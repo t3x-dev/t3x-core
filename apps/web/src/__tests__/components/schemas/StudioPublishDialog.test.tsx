@@ -122,7 +122,7 @@ it('publishes only on explicit submit, pins the checked revision and opens the e
 it('disables stale or blocked previews without attempting a write', () => {
   const { rerender } = render(<StudioPublishDialog {...props} currentReviewHash={undefined} />);
   expect(screen.getByRole('button', { name: 'Publish publicly' })).toBeDisabled();
-  expect(screen.getByRole('alert')).toHaveTextContent('stale');
+  expect(screen.getByRole('alert')).toHaveTextContent('The schema changed');
   rerender(
     <StudioPublishDialog
       {...props}
@@ -133,7 +133,7 @@ it('disables stale or blocked previews without attempting a write', () => {
   rerender(<StudioPublishDialog {...props} candidateIds={[]} />);
   const publish = screen.getByRole('button', { name: 'Publish publicly' });
   expect(publish).toBeDisabled();
-  expect(screen.getByRole('alert')).toHaveTextContent('requires at least one Schema source');
+  expect(screen.getByRole('alert')).toHaveTextContent('Combine a module before publishing');
   fireEvent.click(publish);
   expect(mocks.publish).not.toHaveBeenCalled();
 });
@@ -206,7 +206,6 @@ it('validates metadata and ignores a response after the dialog is unmounted', as
       })
   );
   const { unmount } = render(<StudioPublishDialog {...props} />);
-  expect(screen.getByText('Schema candidate r2 · Workspace r3')).toBeVisible();
   fireEvent.change(screen.getByLabelText('Version'), { target: { value: 'not-semver' } });
   fireEvent.click(screen.getByRole('button', { name: 'Preview as visitor' }));
   expect(screen.getByLabelText('Version')).toHaveAccessibleDescription(

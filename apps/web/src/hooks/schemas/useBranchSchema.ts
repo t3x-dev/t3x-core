@@ -32,16 +32,14 @@ export function useBranchSchema(workspace: WorkspaceCandidate | undefined, readC
     effective?.status === 'unbound' ||
     (effective?.status === 'bound' && !!resultHash && resultHash !== effective.schemaHash);
   const candidateDetail =
-    candidate && hasCandidate
-      ? 'Candidate r' + candidate.revision + (notAdopted ? ' · Not adopted' : ' · Saved')
-      : undefined;
+    candidate && hasCandidate ? (notAdopted ? 'Not in use yet' : 'Saved') : undefined;
   const error =
     draft.error ||
     edit.error ||
     (draft.view && !effective
       ? 'The draft definition could not be verified on this branch.'
       : edit.candidate && target && !candidate
-        ? 'The candidate belongs to another Workspace.'
+        ? 'These changes belong to another draft.'
         : undefined);
   return {
     draft,

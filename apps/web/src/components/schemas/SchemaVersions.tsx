@@ -20,7 +20,6 @@ import {
   workspaceRelease,
 } from '@/domain/schemas/schemaComparison';
 import { schemaSourceReleaseHref } from '@/domain/schemas/schemaProvenance';
-import { schemaVersion } from '@/domain/schemas/schemaReading';
 import { useProjectYSchemaVersions } from '@/hooks/schemas/useProjectYSchemaVersions';
 import { useSessionReadEpoch } from '@/hooks/shared/useSession';
 import type { SchemaComparisonChoice } from './SchemaComparison';
@@ -60,28 +59,22 @@ function WorkspaceVersion({
   const current = release
     ? release.name + ' · ' + release.version
     : adopted === null
-      ? 'Unbound'
+      ? 'No schema'
       : !adopted
-        ? 'Binding unavailable'
+        ? 'Unavailable'
         : snapshot?.schemaHash === adopted && snapshot.status === 'bound'
-          ? schemaVersion(snapshot)
-          : 'Bound definition';
+          ? 'This repository’s own schema'
+          : 'This repository’s own schema';
   return (
-    <section className={s.workspace} aria-label="Workspace and candidate">
+    <section className={s.workspace} aria-label="Draft">
       <header>
-        <h2>Workspace</h2>
-        {workspace && (
-          <span>
-            {workspace.title} · {workspace.targetBranch} · revision {workspace.revision}
-          </span>
-        )}
+        <h2>Draft</h2>
+        {workspace && <span>{workspace.targetBranch}</span>}
       </header>
       {emptyBranch && !pending && !error && !adopted ? (
         <StartRow
           icon={Braces}
-          title={
-            workspace?.authoringLedger || hasCandidate ? 'No Schema adopted' : 'Draft not prepared'
-          }
+          title={workspace?.authoringLedger || hasCandidate ? 'No schema yet' : 'No draft yet'}
         />
       ) : (
         workspace &&
@@ -89,14 +82,12 @@ function WorkspaceVersion({
         !error && (
           <div className={s.entry}>
             <strong>In use</strong>
-            <div>
-              {current} {adopted && <code title={adopted}>{shortHash(adopted)}</code>}
-            </div>
+            <div>{current}</div>
           </div>
         )
       )}
       {pending ? (
-        <output className={s.feedback}>Checking the Workspace…</output>
+        <output className={s.feedback}>Loading the draft…</output>
       ) : error && onRetry ? (
         <p role="alert" className={s.feedback}>
           {error}{' '}
@@ -105,22 +96,14 @@ function WorkspaceVersion({
           </button>
         </p>
       ) : emptyBranch && !hasCandidate ? null : !workspace && !hasCandidate ? (
-        <p className={s.feedback}>{error || 'No Workspace selected.'}</p>
+        <p className={s.feedback}>{error || 'No draft yet'}</p>
       ) : !hasCandidate ? (
-        <p className={s.feedback}>{error || 'No pending candidate in this Workspace.'}</p>
+        <p className={s.feedback}>{error || 'No changes in this draft'}</p>
       ) : (
         <div className={s.entry}>
-          <strong>{label ?? 'Candidate'}</strong>
+          <strong>{label ?? 'Draft'}</strong>
           <div>
-            {error ||
-              (data.expectedCandidate
-                ? emptyBranch && data.candidateNotAdopted
-                  ? 'Not adopted'
-                  : 'Saved separately from the draft'
-                : 'Preview only')}
-            {!error && preview?.schemaHash && (
-              <code title={preview.schemaHash}>{shortHash(preview.schemaHash)}</code>
-            )}
+            {error || (data.expectedCandidate ? 'Not in use yet' : 'Preview only')}
             {!error && sources.length === 1 && (
               <p className={s.source}>
                 Source · {sources[0].canonicalName} · {sources[0].version}
@@ -145,7 +128,7 @@ function WorkspaceVersion({
           <div className={s.actions}>
             {!error && workspace && (
               <button type="button" onClick={() => onCompare({ mode: 'candidate' })}>
-                <GitCompare size={14} aria-hidden="true" /> Compare with Workspace
+                <GitCompare size={14} aria-hidden="true" /> See the changes
               </button>
             )}
             {publication && (
@@ -209,7 +192,7 @@ function Versions(props: Props) {
         ) : noReleases ? (
           <StartRow icon={Tags} title="No published versions" />
         ) : !items.length ? (
-          <p className={s.feedback}>No versions have been published from this repository.</p>
+          <p className={s.feedback}>No published versions</p>
         ) : (
           <ul>
             {items.map((item) => {
@@ -221,7 +204,7 @@ function Versions(props: Props) {
               const Toggle = open ? ChevronDown : ChevronRight;
               const marker = [
                 current === item
-                  ? 'In use by Workspace'
+                  ? 'In use'
                   : item.hash && item.hash === adopted
                     ? 'Same definition'
                     : undefined,
@@ -311,7 +294,7 @@ function Versions(props: Props) {
                         <h3>
                           {item.manifest.title || item.name} · {item.version}
                         </h3>{' '}
-                        <span>Read-only{current === item ? ' · In use by Workspace' : ''}</span>
+                        <span>Read-only{current === item ? ' · In use' : ''}</span>
                         {item.hash && <code title={item.hash}>{shortHash(item.hash)}</code>}
                         {compare}
                         <button

@@ -92,6 +92,7 @@ it('links both directions without editing the draft or replacing the active deta
         {...handlers}
       />
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Modules · 1' }));
     fireEvent.focus(screen.getByLabelText('Name alpha/profile'));
     const source = screen.getByRole('button', { name: 'Select source object person/profile' });
     expect(source).toHaveAttribute('data-related', 'true');
@@ -110,6 +111,7 @@ it('links both directions without editing the draft or replacing the active deta
       'title',
       'Contains fields related to the selected source'
     );
+    vi.mocked(HTMLElement.prototype.scrollIntoView).mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Locate', exact: true }));
     expect(screen.getByLabelText('Name beta/profile')).toBeVisible();
     expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalledOnce();
@@ -152,6 +154,7 @@ describe('Schema data editor', () => {
       />
     );
     const { rerender } = render(editor());
+    fireEvent.click(screen.getByRole('button', { name: 'Modules · 1' }));
     const row = screen.getByRole('button', { name: 'Select source node person', exact: true });
     fireEvent.click(row);
     expect(screen.getByLabelText('Destination node')).toBeVisible();
@@ -326,7 +329,7 @@ describe('Schema data editor', () => {
       button: 0,
       ctrlKey: false,
     });
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete node', exact: true }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete section', exact: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Select source node person', exact: true }));
     fireEvent.change(screen.getByLabelText('Destination node'), { target: { value: 'root' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add here' }));
@@ -675,7 +678,9 @@ describe('Schema editor lifecycle states', () => {
     );
     expect(screen.queryByRole('button', { name: 'Create schema' })).not.toBeInTheDocument();
     rerender(<SchemaDataEditor {...props} />);
-    expect(screen.queryByRole('textbox', { name: 'Find a node or field' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('textbox', { name: 'Find a section or field' })
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('complementary', { name: 'Available Schema sources' })
     ).not.toBeInTheDocument();
@@ -698,7 +703,7 @@ describe('Schema editor lifecycle states', () => {
       />
     );
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Add root node', exact: true })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Add section', exact: true })).toBeEnabled()
     );
     expect(screen.queryByRole('button', { name: 'Create schema' })).not.toBeInTheDocument();
     expect(
@@ -783,7 +788,7 @@ it('keeps an edited Schema after deleting its last node', async () => {
     button: 0,
     ctrlKey: false,
   });
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete node', exact: true }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete section', exact: true }));
   expect(
     screen.getByText('No nodes yet. Add a node or drag one from Schema sources.')
   ).toBeVisible();
@@ -820,7 +825,7 @@ it('keeps the parent picker focused after the Add menu closes and cancels withou
   expect(handlers.onPreview).not.toHaveBeenCalled();
 });
 
-it('edits the selected field through property cards without saving or losing sibling settings', () => {
+it('edits the field in its own row without saving or losing sibling settings', () => {
   const handlers = callbacks();
   render(
     <SchemaDataEditor
@@ -832,11 +837,10 @@ it('edits the selected field through property cards without saving or losing sib
     />
   );
   fireEvent.focus(screen.getByLabelText('Name checklist/title'));
-  const basics = screen.getByRole('region', { name: 'Basic properties' });
-  fireEvent.change(within(basics).getByLabelText('Field type checklist/title'), {
+  fireEvent.change(screen.getByLabelText('Type checklist/title'), {
     target: { value: 'number' },
   });
-  fireEvent.click(within(basics).getByLabelText('Field required checklist/title'));
+  fireEvent.click(screen.getByLabelText('Required checklist/title'));
   const next = handlers.onPreview.mock.lastCall?.[0];
   expect(next.nodes.checklist.slots.title).toEqual({ type: 'number', maxLength: 100 });
   expect(next.nodes.checklist.requiredSlots ?? []).not.toContain('title');
@@ -855,21 +859,24 @@ it('adds root nodes and contextual children, and keeps invalid input from being 
       {...handlers}
     />
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Add root node' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add section' }));
   expect(screen.getByLabelText('Name new_node')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Add child node', exact: true }));
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Actions for new_node' }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Add section inside' }));
   expect(screen.getByLabelText('Name new_node/new_node')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Add field', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add to new_node/new_node' }));
   expect(screen.getByLabelText('Name new_node/new_node/new_field')).toBeVisible();
   fireEvent.focus(screen.getByLabelText('Name new_node'));
   fireEvent.change(screen.getByLabelText('Name new_node'), { target: { value: 'Bad Name' } });
-  expect(screen.getByRole('button', { name: 'Add root node' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Add field', exact: true })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Add child node', exact: true })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Add section' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Add to new_node/new_node' })).toBeDisabled();
   expect(handlers.onSave).not.toHaveBeenCalled();
 });
 
-it('guides a first selection and keeps testing and change notes behind their own disclosures', () => {
+it('opens a field in place and keeps testing and change notes behind their own disclosures', () => {
   const handlers = callbacks();
   const navigationRef = createRef<SchemaEditorNavigation>();
   render(
@@ -882,16 +889,11 @@ it('guides a first selection and keeps testing and change notes behind their own
       {...handlers}
     />
   );
-  expect(screen.getByText('Choose a field to edit')).toBeVisible();
   expect(screen.getByLabelText('Schema change intent')).not.toBeVisible();
-  const fields = within(screen.getByRole('region', { name: 'Fields', exact: true }));
-  expect(fields.getByRole('textbox', { name: 'Find a node or field' })).toBeVisible();
-  expect(fields.getByRole('button', { name: 'Add root node' })).toBeVisible();
-  expect(fields.getByRole('button', { name: 'Add child', exact: true })).toBeVisible();
-  expect(fields.getByRole('button', { name: 'Move to…' })).toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: 'Select first field' }));
-  expect(fields.getByRole('button', { name: 'Move to…' })).toBeEnabled();
-  expect(screen.getByRole('region', { name: 'Basic properties' })).toBeVisible();
+  expect(screen.getByRole('textbox', { name: 'Find a section or field' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add section' })).toBeVisible();
+  expect(screen.queryByLabelText('Sample value')).not.toBeInTheDocument();
+  fireEvent.focus(screen.getByLabelText('Name checklist/title'));
   expect(screen.getByLabelText('Sample value')).not.toBeVisible();
   fireEvent.click(screen.getByText('Test a value', { exact: true }));
   expect(screen.getByLabelText('Sample value')).toBeVisible();

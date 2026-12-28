@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { AVATAR_PNG_BASE64 } from '../fixtures/avatar';
+import { openModules } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 import { API_BASE, cleanupProject, createTestCommitFromTrees, createTestMaterial, createTestProject } from '../fixtures/api-helpers';
 import { generatePrdSchemaCandidateFields } from '../fixtures/test-data-factory';
@@ -71,10 +72,10 @@ test('discover real releases, filter, inspect an exact introduction and open Stu
     await page.screenshot({ path: testInfo.outputPath('release-desktop.png'), animations: 'disabled' });
     await page.getByRole('button', { name: 'Use Schema', exact: true }).click();
     await page.getByLabel('Destination project', { exact: true }).selectOption(projectId);
-    await page.getByRole('button', { name: 'Add & open Studio' }).click();
+    await page.getByRole('button', { name: 'Add to schema' }).click();
     await expect(page).toHaveURL(url => url.pathname.endsWith('/schemas') && url.searchParams.has('candidate'));
-    await expect(page.getByRole('region', { name: 'Schema Studio', exact: true })).toBeVisible();
-    await expect(page.getByRole('complementary', { name: 'Available Schema sources' })).toContainText('Team release definition');
+    await expect(page.getByRole('main', { name: 'Schema editor' })).toBeVisible();
+    await expect(await openModules(page)).toContainText('Team release definition');
     const candidates = (await (await request.get(`${API_BASE}/projects/${projectId}/schema-studio/candidates`)).json()).data.items;
     expect(candidates.some((item: { source?: { canonicalName?: string; version?: string } }) => item.source?.canonicalName === canonicalName && item.source.version === '1.2.3')).toBe(true);
     await page.screenshot({ path: testInfo.outputPath('studio-desktop.png'), animations: 'disabled' });

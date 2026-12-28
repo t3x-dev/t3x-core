@@ -5,21 +5,14 @@ import { canonicalJson, type YValue } from '@t3x-dev/yops';
 import {
   BookOpen,
   Box,
-  Braces,
-  Check,
   ChevronDown,
   FilePlus2,
   FileText,
-  Hash,
-  Layers2,
-  List,
   ListTree,
   MoreHorizontal,
   Plus,
   Search,
-  ToggleRight,
   Trash2,
-  Type,
 } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -44,6 +37,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { fieldConstraintCount } from '@/domain/schemas/fieldValidation';
+import { type SchemaRowChanges, schemaFieldTypeLabels } from '@/domain/schemas/fieldWords';
 import {
   addSchemaField,
   changeSchemaField,
@@ -63,7 +57,6 @@ import {
 } from '@/domain/schemas/schemaSourceMappings';
 import { schemaSourceRelations } from '@/domain/schemas/schemaSourceRelations';
 import type { SchemaSourceIdentity } from '@/hooks/schemas/useSchemaSourceIdentities';
-import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { SchemaSaveState } from '@/types/schemas';
 import { markNavigationTiming } from '@/utils/navigationTiming';
 import styles from './SchemaDataEditor.module.css';
@@ -72,39 +65,18 @@ import {
   SchemaFieldName,
   SchemaFieldProperties,
   SchemaFieldValidation,
-  schemaFieldTypeLabels,
 } from './SchemaDefinitionStructure';
 import { SchemaDetailsPanel } from './SchemaDetailsPanel';
 import overlay from './SchemaEditorOverlay.module.css';
 import { SchemaEditorSelect } from './SchemaEditorSelect';
 import { SchemaFieldTree } from './SchemaFieldTree';
 import { SchemaFieldValueTest } from './SchemaFieldValueTest';
+import type { SchemaSourceItem } from './SchemaModuleSource';
 import { SchemaRelations } from './SchemaRelations';
+import { SchemaRow } from './SchemaRow';
 import { SchemaRules } from './SchemaRules';
 import { SchemaSourceBadge } from './SchemaSourceBadge';
-import { SchemaVisualEditor } from './SchemaVisualEditor';
-import type { SchemaSourceItem } from './SchemaVisualSources';
 import { type SchemaEditorNavigation, useSchemaNavigationGuard } from './useSchemaNavigationGuard';
-
-/** Field types are visual identities; editing and validation still use the definition. */
-function SchemaFieldTypeIcon({ row }: { row: SchemaFieldRow }) {
-  const type = row.kind === 'node' ? 'node' : String(row.definition.type ?? 'any');
-  const icons: Record<string, typeof Type> = {
-    string: Type,
-    boolean: ToggleRight,
-    number: Hash,
-    integer: Hash,
-    array: List,
-    object: Braces,
-  };
-  const Icon =
-    row.kind === 'node' ? (row.definition.repeated ? Layers2 : Box) : (icons[type] ?? FileText);
-  return (
-    <span className={styles.fieldTypeIcon} data-field-type={type}>
-      <Icon aria-hidden="true" />
-    </span>
-  );
-}
 
 function schemaEditorValueKey(definition: SchemaDefinition, mappings: SchemaSourceMappings) {
   const origins = mappings
@@ -120,12 +92,26 @@ function schemaEditorValueKey(definition: SchemaDefinition, mappings: SchemaSour
   return canonicalJson({ definition, origins } as YValue);
 }
 
+/** Keeps a press on a control from closing the row that it is in. */
+function Control({ children }: { children: ReactNode }) {
+  return (
+    <span
+      role="presentation"
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => event.stopPropagation()}
+    >
+      {children}
+    </span>
+  );
+}
+
 export function SchemaDataEditor({
   navigationRef,
   focusSemanticPath,
   onActiveField,
   onRevealError,
   studioSection,
+  changes,
   onShowRules,
   onShowStructure,
   ruleField,
@@ -138,8 +124,6 @@ export function SchemaDataEditor({
   autoSave = false,
   autoSavePaused = false,
   onSaveStateChange,
-  view = 'data',
-  layoutKey = 'schema',
   sources,
   browseHref,
   sourceManagement,
@@ -147,7 +131,6 @@ export function SchemaDataEditor({
   provenance,
   sourceIdentities = {},
   wholeSchemaSource,
-  onComposeSources,
   onValidationChange,
   initialDefinition,
   definitionReceivedAt,
@@ -172,6 +155,8 @@ export function SchemaDataEditor({
   focusSemanticPath?: string;
   onRevealError?: () => void;
   studioSection?: SchemaSection;
+  /** How each row differs from the committed schema. */
+  changes?: SchemaRowChanges['kinds'];
   onShowRules?: (path?: string) => void;
   onShowStructure?: () => void;
   ruleField?: string;
@@ -190,8 +175,6 @@ export function SchemaDataEditor({
   autoSavePaused?: boolean;
   onSaveStateChange?: (state: SchemaSaveState) => void;
   onValidationChange?: (invalid: boolean) => void;
-  view?: 'data' | 'visual';
-  layoutKey?: string;
   sources?: StudioCandidate[];
   browseHref?: string;
   sourceManagement?: ReactNode;
@@ -199,7 +182,6 @@ export function SchemaDataEditor({
   provenance?: Pick<StudioPreview, 'schema' | 'origins' | 'sources' | 'nodeProvenance'>;
   sourceIdentities?: Record<string, SchemaSourceIdentity>;
   wholeSchemaSource?: SchemaSourcePin;
-  onComposeSources?: (sourceId?: string) => void;
   initialDefinition?: SchemaDefinition;
   definitionReceivedAt?: number;
   initiallyDirty?: boolean;
@@ -227,11 +209,6 @@ export function SchemaDataEditor({
   const [definition, setDefinition] = useState<SchemaDefinition>();
   const [dirty, setDirty] = useState(false);
   const [selected, setSelected] = useState<string>();
-  const { value: parentLineMode, select: setParentLineMode } = useViewPreference({
-    key: 't3x.schema.parent-lines',
-    options: ['focus', 'off', 'all'],
-    defaultValue: 'focus',
-  });
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState('');
   const [panel, setPanel] = useState<'properties' | 'rules'>('properties');
@@ -427,7 +404,6 @@ export function SchemaDataEditor({
     if (definition && (!focusSemanticPath || active || !lastFocus.current || !revealField.current))
       onActiveField?.(active?.semanticPath);
   }, [selected, active?.semanticPath, onActiveField, definition, focusSemanticPath, studioSection]);
-  const firstEditableField = visible.find((row) => row.kind === 'slot') ?? visible[0];
 
   function transfer(
     row: SchemaFieldRow,
@@ -620,8 +596,7 @@ export function SchemaDataEditor({
       return caughtUp;
     } catch (cause) {
       if (!alive.current) return false;
-      const message =
-        cause instanceof Error ? cause.message : 'Could not save the Schema candidate.';
+      const message = cause instanceof Error ? cause.message : 'Could not save the schema.';
       setSaveFailure({
         status:
           cause && typeof cause === 'object' && 'code' in cause && cause.code === 'CONFLICT'
@@ -676,7 +651,7 @@ export function SchemaDataEditor({
         : stale
           ? {
               status: 'conflict',
-              message: 'The saved candidate changed. Keep your input and reload before saving.',
+              message: 'The schema changed elsewhere. Keep your input and reload before saving.',
             }
           : (saveFailure ??
             (dirty || validationError
@@ -741,9 +716,9 @@ export function SchemaDataEditor({
     };
   });
 
+  const locked = busy || !!disabledReason || !!validationError || stale;
   const schemaUnavailable = workbenchFooter && !definition;
-  const schemaEmpty =
-    workbenchFooter && !!definition && !rows.length && view === 'data' && panel === 'properties';
+  const schemaEmpty = workbenchFooter && !!definition && !rows.length && panel === 'properties';
   const emptyContent =
     !definition &&
     workbenchFooter &&
@@ -751,7 +726,7 @@ export function SchemaDataEditor({
     !loading &&
     !disabledReason &&
     onCreateBlank ? (
-      <StartRow icon={FilePlus2} title="Blank Schema">
+      <StartRow icon={FilePlus2} title="No schema yet">
         {browseHref && (
           <Link href={browseHref} prefetch={false}>
             Import schema
@@ -813,12 +788,7 @@ export function SchemaDataEditor({
         icon={ListTree}
         title="No nodes yet"
         control={
-          <button
-            type="button"
-            data-primary
-            disabled={busy || !!disabledReason || !!validationError || stale}
-            onClick={() => add(null, 'node')}
-          >
+          <button type="button" data-primary disabled={locked} onClick={() => add(null, 'node')}>
             Add node
           </button>
         }
@@ -826,21 +796,206 @@ export function SchemaDataEditor({
         A node groups related fields, such as a task’s title and owner.
       </StartChoice>
     ) : undefined;
+  const nameInput = (row: SchemaFieldRow) => (
+    <SchemaFieldName
+      label={`Name ${row.semanticPath}`}
+      name={row.name}
+      names={rows
+        .filter(
+          (item) =>
+            JSON.stringify(item.location.slice(0, -1)) === JSON.stringify(row.location.slice(0, -1))
+        )
+        .map((item) => item.name)}
+      onChange={(name) => update(row, name, row.definition)}
+    />
+  );
+  const typeSelect = (row: SchemaFieldRow) => (
+    <select
+      aria-label={`Type ${row.semanticPath}`}
+      value={String(row.definition.type ?? '')}
+      onChange={(event) => {
+        const next = { ...row.definition };
+        if (event.target.value) next.type = event.target.value;
+        else delete next.type;
+        update(row, row.name, next);
+      }}
+    >
+      <option value="">Any type</option>
+      {['string', 'number', 'integer', 'boolean', 'array', 'object', 'null'].map((type) => (
+        <option key={type} value={type}>
+          {schemaFieldTypeLabels[type] ?? type}
+        </option>
+      ))}
+    </select>
+  );
+  const requiredBox = (row: SchemaFieldRow) => (
+    <input
+      type="checkbox"
+      aria-label={`Required ${row.semanticPath}`}
+      checked={row.required}
+      onChange={(event) => update(row, row.name, row.definition, event.target.checked)}
+    />
+  );
+  const rowActions = (row: SchemaFieldRow) => (
+    <span className={`${tree.actions} ${styles.fieldActions}`}>
+      {row.kind === 'node' ? (
+        <button
+          type="button"
+          aria-label={`Add to ${row.semanticPath}`}
+          title="Add field"
+          disabled={locked}
+          onClick={(event) => {
+            event.stopPropagation();
+            add(row, 'slot');
+          }}
+        >
+          <Plus size={14} aria-hidden="true" />
+        </button>
+      ) : null}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={`Actions for ${row.semanticPath}`}
+            disabled={locked}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <MoreHorizontal size={14} />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
+          {row.kind === 'node' ? (
+            <>
+              <DropdownMenuItem onSelect={() => add(row, 'slot')}>
+                <Plus size={14} /> Add field
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={row.definition.repeated === true || row.definition.children === 'any'}
+                onSelect={() => add(row, 'node')}
+              >
+                <Box size={14} /> Add section inside
+              </DropdownMenuItem>
+            </>
+          ) : null}
+          <DropdownMenuItem
+            className="text-[var(--status-error)]"
+            onSelect={() => update(row, row.name, undefined)}
+          >
+            <Trash2 size={14} /> {row.kind === 'node' ? 'Delete section' : 'Delete field'}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </span>
+  );
+  /** The page's own row: names are typed in place, and the rest opens under the pressed row. */
+  const studioRow = (
+    row: SchemaFieldRow,
+    handle: ReactNode,
+    selectRow: () => void,
+    moveTo: ReactNode
+  ) => {
+    const open = selected === row.path;
+    return (
+      <SchemaRow
+        key={row.path}
+        row={row}
+        open={open}
+        change={changes?.get(row.path)}
+        expanded={row.expandable ? !collapsed[row.path] : undefined}
+        onToggle={() => {
+          if (!validationError)
+            setCollapsed((current) => ({ ...current, [row.path]: !current[row.path] }));
+        }}
+        onOpen={() => {
+          if (!open) selectRow();
+          else if (!validationError) setSelected(undefined);
+        }}
+        name={
+          <span
+            className={styles.rowName}
+            data-node={row.kind === 'node' || undefined}
+            onFocus={selectRow}
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+            role="presentation"
+          >
+            {nameInput(row)}
+          </span>
+        }
+        type={open && row.kind === 'slot' ? <Control>{typeSelect(row)}</Control> : undefined}
+        required={
+          open ? (
+            <Control>
+              <span className={styles.rowRequired}>{requiredBox(row)} Required</span>
+            </Control>
+          ) : undefined
+        }
+        actions={
+          <span className={styles.rowActions}>
+            {handle}
+            {rowActions(row)}
+          </span>
+        }
+      >
+        <div className={styles.rowDetails}>
+          <div className={styles.rowTools}>
+            {row.kind === 'node' && (
+              <Button
+                size="sm"
+                variant="canvas-outline"
+                disabled={locked}
+                onClick={() => add(row, 'slot')}
+              >
+                <Plus size={14} aria-hidden="true" /> Add field
+              </Button>
+            )}
+            {moveTo}
+            {onShowRules && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={!!validationError}
+                onClick={() => onShowRules(row.semanticPath)}
+              >
+                View related rules
+              </Button>
+            )}
+            {(row.kind === 'node' || row.definition.type === 'object') && renderSource(row)}
+          </div>
+          <SchemaFieldProperties
+            key={row.path}
+            studio
+            ruleTest={
+              row.kind === 'slot' ? (
+                <SchemaFieldValueTest
+                  disclosure
+                  definition={row.definition}
+                  required={row.required}
+                  path={row.semanticPath}
+                />
+              ) : undefined
+            }
+            kind={row.kind}
+            path={row.semanticPath}
+            value={row.definition}
+            onChange={(value) => update(row, row.name, value)}
+          />
+        </div>
+      </SchemaRow>
+    );
+  };
   const toolbar = (
     <header className={styles.toolbar} hidden={schemaUnavailable}>
-      {workbenchFooter && view === 'data' ? <h2 className={styles.fieldsTitle}>Fields</h2> : null}
-      {view === 'data' ? (
-        <label className={styles.search}>
-          {workbenchFooter ? <Search size={15} aria-hidden="true" /> : null}
-          <input
-            aria-label="Find a node or field"
-            placeholder="Find a node or field…"
-            value={query}
-            disabled={busy || Boolean(validationError)}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-      ) : null}
+      <label className={styles.search}>
+        {workbenchFooter ? <Search size={15} aria-hidden="true" /> : null}
+        <input
+          aria-label="Find a section or field"
+          placeholder="Find a section or field…"
+          value={query}
+          disabled={busy || Boolean(validationError)}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
       {!workbenchFooter ? (
         <span>
           {nodeCount} {nodeCount === 1 ? 'node' : 'nodes'} · {fieldCount}{' '}
@@ -877,46 +1032,39 @@ export function SchemaDataEditor({
         <Button
           variant="canvas-outline"
           size="sm"
-          disabled={busy || !!disabledReason || !!validationError || stale}
+          disabled={locked}
           onClick={() => add(null, 'node')}
         >
-          <Plus size={14} aria-hidden="true" /> Add root node
+          <Plus size={14} aria-hidden="true" /> Add section
         </Button>
-      ) : null}
-      <Popover
-        open={addOpen}
-        onOpenChange={(open) => {
-          setAddOpen(open);
-          if (!open) setAddKind(undefined);
-        }}
-      >
-        <PopoverTrigger asChild>
-          <Button
-            ref={addButton}
-            variant="canvas-outline"
-            size="sm"
-            disabled={busy || !!disabledReason || !!validationError || stale}
-          >
-            <Plus size={14} aria-hidden="true" /> {workbenchFooter ? 'Add child' : 'Add'}{' '}
-            <ChevronDown size={14} aria-hidden="true" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent
-          align="end"
-          sideOffset={8}
-          collisionPadding={12}
-          className={overlay.popover}
-          aria-label={
-            !addKind ? 'Add to schema' : addKind === 'slot' ? 'Add field' : 'Add child node'
-          }
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            addButton.current?.focus();
+      ) : (
+        <Popover
+          open={addOpen}
+          onOpenChange={(open) => {
+            setAddOpen(open);
+            if (!open) setAddKind(undefined);
           }}
         >
-          {!addKind ? (
-            <div className="grid gap-1">
-              {!workbenchFooter ? (
+          <PopoverTrigger asChild>
+            <Button ref={addButton} variant="canvas-outline" size="sm" disabled={locked}>
+              <Plus size={14} aria-hidden="true" /> Add <ChevronDown size={14} aria-hidden="true" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="end"
+            sideOffset={8}
+            collisionPadding={12}
+            className={overlay.popover}
+            aria-label={
+              !addKind ? 'Add to schema' : addKind === 'slot' ? 'Add field' : 'Add section inside'
+            }
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              addButton.current?.focus();
+            }}
+          >
+            {!addKind ? (
+              <div className="grid gap-1">
                 <Button
                   variant="ghost"
                   size="sm"
@@ -928,103 +1076,108 @@ export function SchemaDataEditor({
                 >
                   Top-level node
                 </Button>
-              ) : null}
-              <Button
-                variant="ghost"
-                size="sm"
-                className="justify-start"
-                onClick={() => {
-                  setAddParent(active?.kind === 'node' ? active.path : (active?.parentPath ?? ''));
-                  setAddKind('node');
-                }}
-              >
-                Child node…
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="justify-start"
-                onClick={() => {
-                  setAddParent(active?.kind === 'node' ? active.path : (active?.parentPath ?? ''));
-                  setAddKind('slot');
-                }}
-              >
-                Field…
-              </Button>
-            </div>
-          ) : (
-            <>
-              <div>
-                <h3 className={overlay.heading}>
-                  {addKind === 'slot' ? 'Add field' : 'Add child node'}
-                </h3>
-                <p className={overlay.description}>
-                  Choose the node that will contain the new {addKind === 'slot' ? 'field' : 'node'}.
-                </p>
-              </div>
-              <label className={overlay.field} htmlFor={`${overlayId}-parent`}>
-                Parent node
-                <SchemaEditorSelect
-                  autoFocus
-                  id={`${overlayId}-parent`}
-                  aria-label="Parent node"
-                  value={addParent}
-                  onChange={(event) => setAddParent(event.target.value)}
-                >
-                  <option value="">Choose a node</option>
-                  {rows
-                    .filter((row) => row.kind === 'node')
-                    .map((row) => (
-                      <option
-                        key={row.path}
-                        value={row.path}
-                        disabled={
-                          addKind === 'node' &&
-                          (row.definition.repeated === true || row.definition.children === 'any')
-                        }
-                      >
-                        {row.semanticPath}
-                        {addKind === 'node' &&
-                        (row.definition.repeated === true || row.definition.children === 'any')
-                          ? ' — child nodes unavailable'
-                          : ''}
-                      </option>
-                    ))}
-                </SchemaEditorSelect>
-              </label>
-              {!rows.some((row) => row.kind === 'node') ? (
-                <p className="text-sm">Add a top-level node first. Fields belong to nodes.</p>
-              ) : null}
-              <div className={overlay.actions}>
                 <Button
-                  size="sm"
                   variant="ghost"
+                  size="sm"
+                  className="justify-start"
                   onClick={() => {
-                    setAddKind(undefined);
-                    setAddOpen(false);
+                    setAddParent(
+                      active?.kind === 'node' ? active.path : (active?.parentPath ?? '')
+                    );
+                    setAddKind('node');
                   }}
                 >
-                  Cancel
+                  Child node…
                 </Button>
                 <Button
+                  variant="ghost"
                   size="sm"
-                  disabled={!addParent || busy || !!validationError || stale}
+                  className="justify-start"
                   onClick={() => {
-                    const parent = rows.find((row) => row.path === addParent);
-                    if (parent && addKind) {
-                      add(parent, addKind);
+                    setAddParent(
+                      active?.kind === 'node' ? active.path : (active?.parentPath ?? '')
+                    );
+                    setAddKind('slot');
+                  }}
+                >
+                  Field…
+                </Button>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <h3 className={overlay.heading}>
+                    {addKind === 'slot' ? 'Add field' : 'Add section inside'}
+                  </h3>
+                  <p className={overlay.description}>
+                    Choose the node that will contain the new{' '}
+                    {addKind === 'slot' ? 'field' : 'node'}.
+                  </p>
+                </div>
+                <label className={overlay.field} htmlFor={`${overlayId}-parent`}>
+                  Parent node
+                  <SchemaEditorSelect
+                    autoFocus
+                    id={`${overlayId}-parent`}
+                    aria-label="Parent node"
+                    value={addParent}
+                    onChange={(event) => setAddParent(event.target.value)}
+                  >
+                    <option value="">Choose a node</option>
+                    {rows
+                      .filter((row) => row.kind === 'node')
+                      .map((row) => (
+                        <option
+                          key={row.path}
+                          value={row.path}
+                          disabled={
+                            addKind === 'node' &&
+                            (row.definition.repeated === true || row.definition.children === 'any')
+                          }
+                        >
+                          {row.semanticPath}
+                          {addKind === 'node' &&
+                          (row.definition.repeated === true || row.definition.children === 'any')
+                            ? ' — child nodes unavailable'
+                            : ''}
+                        </option>
+                      ))}
+                  </SchemaEditorSelect>
+                </label>
+                {!rows.some((row) => row.kind === 'node') ? (
+                  <p className="text-sm">Add a top-level node first. Fields belong to nodes.</p>
+                ) : null}
+                <div className={overlay.actions}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
                       setAddKind(undefined);
                       setAddOpen(false);
-                    }
-                  }}
-                >
-                  Add {addKind === 'slot' ? 'field' : 'child node'}
-                </Button>
-              </div>
-            </>
-          )}
-        </PopoverContent>
-      </Popover>
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={!addParent || busy || !!validationError || stale}
+                    onClick={() => {
+                      const parent = rows.find((row) => row.path === addParent);
+                      if (parent && addKind) {
+                        add(parent, addKind);
+                        setAddKind(undefined);
+                        setAddOpen(false);
+                      }
+                    }}
+                  >
+                    Add {addKind === 'slot' ? 'field' : 'child node'}
+                  </Button>
+                </div>
+              </>
+            )}
+          </PopoverContent>
+        </Popover>
+      )}
       {!externalActions ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -1052,7 +1205,6 @@ export function SchemaDataEditor({
       aria-label="Schema data editor"
       className={styles.editor}
       data-schema-editor
-      data-view={view}
       data-workbench-footer={workbenchFooter || undefined}
       data-schema-unavailable={schemaUnavailable || undefined}
       data-schema-empty={schemaEmpty || undefined}
@@ -1060,7 +1212,7 @@ export function SchemaDataEditor({
       {schemaUnavailable && sourceManagement && (sources?.length || previewError) ? (
         <div className={styles.emptyToolbar}>{sourceManagement}</div>
       ) : null}
-      {workbenchFooter && view === 'data' ? null : toolbar}
+      {workbenchFooter ? null : toolbar}
       {(saveConflict ? !externalActions : !!saveFailure) ? (
         <Alert
           title={saveConflict ? 'Schema changed elsewhere' : 'Could not save Schema'}
@@ -1166,10 +1318,10 @@ export function SchemaDataEditor({
         }
       >
         <SchemaFieldValidation key={resetKey} onValidationChange={setFieldError}>
-          <div className={styles.list} hidden={view !== 'data'}>
+          <div className={styles.list}>
             <SchemaFieldTree
               studio={workbenchFooter}
-              toolbar={workbenchFooter && view === 'data' ? toolbar : undefined}
+              toolbar={workbenchFooter ? toolbar : undefined}
               unavailable={schemaUnavailable}
               footer={
                 workbenchFooter && definition && rows.length > 0 ? (
@@ -1209,12 +1361,12 @@ export function SchemaDataEditor({
                   return next;
                 });
               }}
-              disabled={busy || !!disabledReason || !!validationError || stale}
+              disabled={locked}
               projectId={projectId}
-              sources={view === 'data' ? sources : undefined}
+              sources={sources}
               sourceFeedback={sourceFeedback}
               sourceManagement={
-                view === 'data' && ((!workbenchFooter && browseHref) || sourceManagement) ? (
+                (!workbenchFooter && browseHref) || sourceManagement ? (
                   <>
                     {browseHref ? (
                       <Button variant="canvas-ghost" size="sm" asChild>
@@ -1230,491 +1382,178 @@ export function SchemaDataEditor({
               onMove={move}
               onImport={(item, target) => transfer(item.row, target, item)}
               onSelect={select}
-              renderRow={(row, handle, selectRow) => (
-                <StructureTreeRow
-                  editable
-                  key={row.path}
-                  path={row.semanticPath}
-                  depth={row.depth}
-                  kind={row.kind === 'slot' ? 'scalar' : 'mapping'}
-                  expanded={row.expandable ? !collapsed[row.path] : undefined}
-                  selected={selected === row.path}
-                  onSelect={selectRow}
-                  onToggle={() => {
-                    if (!validationError)
-                      setCollapsed((current) => ({ ...current, [row.path]: !current[row.path] }));
-                  }}
-                  icon={
-                    workbenchFooter ? (
-                      <SchemaFieldTypeIcon row={row} />
-                    ) : row.kind === 'node' ? (
-                      <Box aria-hidden="true" />
-                    ) : (
-                      <FileText aria-hidden="true" />
-                    )
-                  }
-                  leading={
-                    <>
-                      {handle}
-                      {!workbenchFooter && (row.kind === 'node' || row.definition.type === 'object')
-                        ? renderSource(row)
-                        : null}
-                    </>
-                  }
-                  iconTitle={row.kind}
-                  label={
-                    <span className={styles.fieldIdentity}>
+              renderRow={(row, handle, selectRow, moveTo) =>
+                workbenchFooter ? (
+                  studioRow(row, handle, selectRow, moveTo)
+                ) : (
+                  <StructureTreeRow
+                    editable
+                    key={row.path}
+                    path={row.semanticPath}
+                    depth={row.depth}
+                    kind={row.kind === 'slot' ? 'scalar' : 'mapping'}
+                    expanded={row.expandable ? !collapsed[row.path] : undefined}
+                    selected={selected === row.path}
+                    onSelect={selectRow}
+                    onToggle={() => {
+                      if (!validationError)
+                        setCollapsed((current) => ({ ...current, [row.path]: !current[row.path] }));
+                    }}
+                    icon={
+                      row.kind === 'node' ? (
+                        <Box aria-hidden="true" />
+                      ) : (
+                        <FileText aria-hidden="true" />
+                      )
+                    }
+                    leading={
+                      <>
+                        {handle}
+                        {row.kind === 'node' || row.definition.type === 'object'
+                          ? renderSource(row)
+                          : null}
+                      </>
+                    }
+                    iconTitle={row.kind}
+                    label={
+                      <span className={styles.fieldIdentity}>
+                        <span
+                          className={styles.fieldName}
+                          onFocus={selectRow}
+                          onClick={(event) => event.stopPropagation()}
+                          onKeyDown={(event) => event.stopPropagation()}
+                          role="presentation"
+                        >
+                          {nameInput(row)}
+                        </span>
+                        {row.kind === 'slot' && fieldConstraintCount(row.definition) > 0 ? (
+                          <span className={styles.ruleCount}>
+                            {fieldConstraintCount(row.definition)}{' '}
+                            {fieldConstraintCount(row.definition) === 1 ? 'rule' : 'rules'}
+                          </span>
+                        ) : null}
+                      </span>
+                    }
+                    preview={
                       <span
-                        className={styles.fieldName}
+                        className={styles.inline}
                         onFocus={selectRow}
-                        onClick={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          selectRow();
+                        }}
                         onKeyDown={(event) => event.stopPropagation()}
                         role="presentation"
                       >
-                        <SchemaFieldName
-                          label={`Name ${row.semanticPath}`}
-                          name={row.name}
-                          names={rows
-                            .filter(
-                              (item) =>
-                                JSON.stringify(item.location.slice(0, -1)) ===
-                                JSON.stringify(row.location.slice(0, -1))
-                            )
-                            .map((item) => item.name)}
-                          onChange={(name) => update(row, name, row.definition)}
-                        />
-                      </span>
-                      {workbenchFooter && (row.kind === 'node' || row.definition.type === 'object')
-                        ? renderSource(row)
-                        : null}
-                      {row.kind === 'slot' && fieldConstraintCount(row.definition) > 0 ? (
-                        <span className={styles.ruleCount}>
-                          {fieldConstraintCount(row.definition)}{' '}
-                          {fieldConstraintCount(row.definition) === 1 ? 'rule' : 'rules'}
-                        </span>
-                      ) : null}
-                    </span>
-                  }
-                  preview={
-                    <span
-                      className={styles.inline}
-                      onFocus={selectRow}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        selectRow();
-                      }}
-                      onKeyDown={(event) => event.stopPropagation()}
-                      role="presentation"
-                    >
-                      <span className={styles.fieldSummary}>
-                        <span>
-                          {row.kind === 'slot'
-                            ? workbenchFooter
-                              ? String(row.definition.type || 'Any type')
-                              : (schemaFieldTypeLabels[String(row.definition.type)] ??
+                        <span className={styles.fieldSummary}>
+                          <span>
+                            {row.kind === 'slot'
+                              ? (schemaFieldTypeLabels[String(row.definition.type)] ??
                                 String(row.definition.type || 'Any type'))
-                            : row.definition.repeated
-                              ? 'Repeatable node'
-                              : 'Node'}
+                              : row.definition.repeated
+                                ? 'Repeatable node'
+                                : 'Node'}
+                          </span>
+                          <span className={styles.requiredColumn}>
+                            {row.required ? 'Required' : 'Optional'}
+                          </span>
                         </span>
-                        <span className={styles.requiredColumn}>
-                          {workbenchFooter ? (
-                            <>
-                              <span
-                                className={styles.requiredMark}
-                                data-required={row.required}
-                                aria-hidden="true"
-                              >
-                                {row.required ? <Check size={11} /> : null}
-                              </span>
-                              <span className="sr-only">
-                                {row.required ? 'Required' : 'Optional'}
-                              </span>
-                            </>
-                          ) : row.required ? (
-                            'Required'
+                        <span className={styles.fieldControls}>
+                          {row.kind === 'slot' ? (
+                            typeSelect(row)
                           ) : (
-                            'Optional'
+                            <span>{row.definition.repeated ? 'Repeatable node' : 'Node'}</span>
                           )}
+                          <span className={styles.requiredColumn}>{requiredBox(row)}</span>
                         </span>
                       </span>
-                      <span className={styles.fieldControls}>
-                        {row.kind === 'slot' ? (
-                          <select
-                            aria-label={`Type ${row.semanticPath}`}
-                            value={String(row.definition.type ?? '')}
-                            onChange={(event) => {
-                              const next = { ...row.definition };
-                              if (event.target.value) next.type = event.target.value;
-                              else delete next.type;
-                              update(row, row.name, next);
-                            }}
-                          >
-                            <option value="">Any type</option>
-                            {[
-                              'string',
-                              'number',
-                              'integer',
-                              'boolean',
-                              'array',
-                              'object',
-                              'null',
-                            ].map((type) => (
-                              <option key={type} value={type}>
-                                {schemaFieldTypeLabels[type] ?? type}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <span>{row.definition.repeated ? 'Repeatable node' : 'Node'}</span>
-                        )}
-                        <span className={styles.requiredColumn}>
-                          <input
-                            type="checkbox"
-                            aria-label={`Required ${row.semanticPath}`}
-                            checked={row.required}
-                            onChange={(event) =>
-                              update(row, row.name, row.definition, event.target.checked)
-                            }
-                          />
-                        </span>
-                      </span>
-                    </span>
-                  }
-                  actions={
-                    <span className={`${tree.actions} ${styles.fieldActions}`}>
-                      {row.kind === 'node' ? (
-                        <button
-                          type="button"
-                          aria-label={`Add to ${row.semanticPath}`}
-                          title="Add field"
-                          disabled={busy || !!disabledReason || !!validationError || stale}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            add(row, 'slot');
-                          }}
-                        >
-                          <Plus size={14} aria-hidden="true" />
-                        </button>
-                      ) : null}
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <button
-                            type="button"
-                            aria-label={`Actions for ${row.semanticPath}`}
-                            disabled={busy || !!disabledReason || !!validationError || stale}
-                            onClick={(event) => event.stopPropagation()}
-                          >
-                            <MoreHorizontal size={14} />
-                          </button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent
-                          align="end"
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          {row.kind === 'node' ? (
-                            <>
-                              <DropdownMenuItem onSelect={() => add(row, 'slot')}>
-                                <Plus size={14} /> Add field
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                disabled={
-                                  row.definition.repeated === true ||
-                                  row.definition.children === 'any'
-                                }
-                                onSelect={() => add(row, 'node')}
-                              >
-                                <Box size={14} /> Add child node
-                              </DropdownMenuItem>
-                            </>
-                          ) : null}
-                          <DropdownMenuItem
-                            className="text-[var(--status-error)]"
-                            onSelect={() => update(row, row.name, undefined)}
-                          >
-                            <Trash2 size={14} />{' '}
-                            {row.kind === 'node' ? 'Delete node' : 'Delete field'}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </span>
-                  }
-                />
-              )}
+                    }
+                    actions={rowActions(row)}
+                  />
+                )
+              }
             />
           </div>
-          {view === 'visual' && definition ? (
-            <SchemaVisualEditor
-              parentLineMode={parentLineMode}
-              onParentLineModeChange={setParentLineMode}
-              definition={definition}
-              rows={rows}
-              selected={selected}
-              key={layoutKey}
-              disabled={busy || !!disabledReason || !!validationError || stale}
-              onSelect={select}
-              onAdd={(row) => add(row, 'slot')}
-              onMove={move}
-              projectId={projectId}
-              onImport={(item, target) => transfer(item.row, target, item)}
-              onClearSelection={() => {
-                if (!validationError) setSelected(undefined);
-              }}
-              onRules={() => {
-                if (!validationError) onShowRules ? onShowRules() : setPanel('rules');
-              }}
-              renderSource={renderSource}
-              sources={sources}
-              onSource={onComposeSources}
-            />
-          ) : null}
-          <SchemaDetailsPanel
-            hidden={schemaUnavailable || schemaEmpty}
-            identity={workbenchFooter && panel === 'properties' ? active?.name : undefined}
-            icon={
-              workbenchFooter && panel === 'properties' && active ? (
-                <SchemaFieldTypeIcon row={active} />
-              ) : undefined
-            }
-            ariaLabel={panel === 'rules' ? 'Schema relations and rules' : 'Schema properties'}
-            title={
-              panel === 'rules'
-                ? 'Relationships & rules'
-                : active?.kind === 'node'
-                  ? 'Node settings'
-                  : active
-                    ? 'Field settings'
-                    : 'Details'
-            }
-            context={
-              panel === 'rules'
-                ? 'These settings apply to the entire schema.'
-                : (active?.semanticPath ?? (workbenchFooter ? '' : 'No selection'))
-            }
-            contentKey={panel === 'rules' ? 'rules' : (active?.path ?? 'empty')}
-            clearDisabled={busy || !!validationError}
-            onClear={
-              active || panel === 'rules'
-                ? () => {
-                    setSelected(undefined);
-                    setPanel('properties');
-                  }
-                : undefined
-            }
-          >
-            <div hidden={panel !== 'properties'}>
-              {active ? (
-                <div key={active.path}>
-                  {view === 'visual' && definition ? (
-                    <div className="mb-4 space-y-2">
-                      <SchemaFieldName
-                        label={`Visual name ${active.semanticPath}`}
-                        name={active.name}
-                        names={rows
-                          .filter(
-                            (row) =>
-                              JSON.stringify(row.location.slice(0, -1)) ===
-                              JSON.stringify(active.location.slice(0, -1))
-                          )
-                          .map((row) => row.name)}
-                        onChange={(name) => update(active, name, active.definition)}
-                      />
-                      {active.kind === 'slot' ? (
-                        <label className="flex items-center gap-2 text-sm">
-                          Type
-                          <select
-                            aria-label={`Visual type ${active.semanticPath}`}
-                            value={String(active.definition.type ?? '')}
-                            onChange={(event) => {
-                              const next = { ...active.definition };
-                              if (event.target.value) next.type = event.target.value;
-                              else delete next.type;
-                              update(active, active.name, next);
-                            }}
-                          >
-                            <option value="">Any type</option>
-                            {[
-                              'string',
-                              'number',
-                              'integer',
-                              'boolean',
-                              'array',
-                              'object',
-                              'null',
-                            ].map((type) => (
-                              <option key={type} value={type}>
-                                {schemaFieldTypeLabels[type] ?? type}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      ) : null}
-                      <label className="flex items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          aria-label={`Visual required ${active.semanticPath}`}
-                          checked={active.required}
-                          onChange={(event) =>
-                            update(active, active.name, active.definition, event.target.checked)
-                          }
-                        />
-                        Required
-                      </label>
-                    </div>
-                  ) : null}
-                  {onShowRules && (
-                    <button
-                      className={styles.relatedRules}
-                      type="button"
-                      disabled={!!validationError}
-                      onClick={() => onShowRules(active.semanticPath)}
-                    >
-                      View related rules
-                    </button>
-                  )}
-                  <SchemaFieldProperties
-                    studio={workbenchFooter}
-                    ruleTest={
-                      workbenchFooter && active.kind === 'slot' ? (
+          {workbenchFooter ? null : (
+            <SchemaDetailsPanel
+              ariaLabel={panel === 'rules' ? 'Schema relations and rules' : 'Schema properties'}
+              title={
+                panel === 'rules'
+                  ? 'Relationships & rules'
+                  : active?.kind === 'node'
+                    ? 'Node settings'
+                    : active
+                      ? 'Field settings'
+                      : 'Details'
+              }
+              context={
+                panel === 'rules'
+                  ? 'These settings apply to the entire schema.'
+                  : (active?.semanticPath ?? 'No selection')
+              }
+              contentKey={panel === 'rules' ? 'rules' : (active?.path ?? 'empty')}
+              clearDisabled={busy || !!validationError}
+              onClear={
+                active || panel === 'rules'
+                  ? () => {
+                      setSelected(undefined);
+                      setPanel('properties');
+                    }
+                  : undefined
+              }
+            >
+              <div hidden={panel !== 'properties'}>
+                {active ? (
+                  <div key={active.path}>
+                    {onShowRules && (
+                      <button
+                        className={styles.relatedRules}
+                        type="button"
+                        disabled={!!validationError}
+                        onClick={() => onShowRules(active.semanticPath)}
+                      >
+                        View related rules
+                      </button>
+                    )}
+                    <SchemaFieldProperties
+                      kind={active.kind}
+                      path={active.semanticPath}
+                      value={active.definition}
+                      onChange={(value) => update(active, active.name, value)}
+                    />
+                    {active.kind === 'slot' ? (
+                      <div className="mt-3">
                         <SchemaFieldValueTest
                           key={active.path}
-                          disclosure
                           definition={active.definition}
                           required={active.required}
                           path={active.semanticPath}
                         />
-                      ) : undefined
-                    }
-                    kind={active.kind}
-                    path={active.semanticPath}
-                    value={active.definition}
-                    onChange={(value) => update(active, active.name, value)}
-                  >
-                    {workbenchFooter && view === 'data' ? (
-                      <div className={styles.propertyBasics}>
-                        {active.kind === 'slot' ? (
-                          <label>
-                            Type
-                            <select
-                              aria-label={`Field type ${active.semanticPath}`}
-                              value={String(active.definition.type ?? '')}
-                              onChange={(event) => {
-                                const next = { ...active.definition };
-                                if (event.target.value) next.type = event.target.value;
-                                else delete next.type;
-                                update(active, active.name, next);
-                              }}
-                            >
-                              <option value="">Any type</option>
-                              {Object.entries(schemaFieldTypeLabels).map(([type, label]) => (
-                                <option key={type} value={type}>
-                                  {label}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        ) : (
-                          <div>
-                            Type · {active.definition.repeated ? 'Repeatable node' : 'Node'}
-                          </div>
-                        )}
-                        <label className={styles.propertyRequired}>
-                          <input
-                            type="checkbox"
-                            aria-label={`Field required ${active.semanticPath}`}
-                            checked={active.required}
-                            onChange={(event) =>
-                              update(active, active.name, active.definition, event.target.checked)
-                            }
-                          />{' '}
-                          Required
-                        </label>
-                        {active.kind === 'node' ? (
-                          <div className={styles.nodeActions}>
-                            <Button
-                              size="sm"
-                              variant="canvas-outline"
-                              disabled={busy || !!disabledReason || !!validationError || stale}
-                              onClick={() => add(active, 'slot')}
-                            >
-                              <Plus size={14} aria-hidden="true" /> Add field
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="canvas-outline"
-                              disabled={
-                                busy ||
-                                !!disabledReason ||
-                                !!validationError ||
-                                stale ||
-                                active.definition.repeated === true ||
-                                active.definition.children === 'any'
-                              }
-                              onClick={() => add(active, 'node')}
-                            >
-                              Add child node
-                            </Button>
-                          </div>
-                        ) : null}
                       </div>
                     ) : null}
-                  </SchemaFieldProperties>
-                  {!workbenchFooter && active.kind === 'slot' ? (
-                    <div className="mt-3">
-                      <SchemaFieldValueTest
-                        key={active.path}
-                        definition={active.definition}
-                        required={active.required}
-                        path={active.semanticPath}
-                      />
-                    </div>
-                  ) : null}
-                </div>
-              ) : workbenchFooter ? (
-                <div className={styles.selectionGuide}>
-                  <Type size={20} aria-hidden="true" />
-                  <h3>Choose a field to edit</h3>
-                  <p>Click a name in Fields to change its type, description or rules.</p>
-                  {firstEditableField ? (
-                    <Button
-                      size="sm"
-                      variant="canvas-outline"
-                      disabled={busy || !!validationError}
-                      onClick={() => select(firstEditableField)}
-                    >
-                      Select first field
-                    </Button>
-                  ) : null}
-                </div>
-              ) : (
-                <p className="text-xs text-[var(--text-secondary)]">
-                  Select a node or field to edit its settings.
-                </p>
-              )}
-            </div>
-            <div hidden={panel !== 'rules'}>
-              {definition && !studioSection ? (
-                <SchemaDefinitionStructure
-                  value={definition}
-                  onChange={change}
-                  onValidationChange={setRulesError}
-                  showNodes={false}
-                  embedded
-                  progressive
-                />
-              ) : null}
-            </div>
-          </SchemaDetailsPanel>
+                  </div>
+                ) : (
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Select a node or field to edit its settings.
+                  </p>
+                )}
+              </div>
+              <div hidden={panel !== 'rules'}>
+                {definition && !studioSection ? (
+                  <SchemaDefinitionStructure
+                    value={definition}
+                    onChange={change}
+                    onValidationChange={setRulesError}
+                    showNodes={false}
+                    embedded
+                    progressive
+                  />
+                ) : null}
+              </div>
+            </SchemaDetailsPanel>
+          )}
         </SchemaFieldValidation>
       </fieldset>
-      {workbenchFooter && !schemaUnavailable && !inRelations && !inRules ? (
-        <footer className={styles.workbenchFooter}>
-          <span>
-            {nodeCount} {nodeCount === 1 ? 'node' : 'nodes'} · {fieldCount}{' '}
-            {fieldCount === 1 ? 'field' : 'fields'}
-          </span>
-        </footer>
-      ) : null}
       {notice ? (
         <output className="sr-only" aria-live="polite">
           {notice}

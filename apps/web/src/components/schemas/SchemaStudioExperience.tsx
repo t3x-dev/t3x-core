@@ -1,11 +1,12 @@
 'use client';
 
-import type { SchemaPreparationTarget, StudioCandidate } from '@t3x-dev/api-client';
-import { Blocks, BookOpen, FilePlus2, LockKeyhole } from 'lucide-react';
+import type { SchemaPreparationTarget } from '@t3x-dev/api-client';
+import { FilePlus2, LockKeyhole } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChangeTally } from '@/components/changes/ChangeTally';
 import { LoadingSpinner } from '@/components/layout/ApiStatus';
 import { BranchLoadError } from '@/components/project/BranchLoadError';
 import { useRepositoryViewData } from '@/components/project/RepositoryRouteContext';
@@ -23,7 +24,6 @@ import {
 } from '@/components/ui/dialog';
 import { DraftRootDialog } from '@/components/workspaces/DraftRootDialog';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
-import { shortHash } from '@/domain/format/formatters';
 import {
   getCanonicalRepositoryPath,
   getProjectIdRepoPath,
@@ -32,6 +32,7 @@ import {
   workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import { isBranchDraft } from '@/domain/project/workspaceEntry';
+import { schemaRowChanges } from '@/domain/schemas/fieldWords';
 import { schemaDocumentScope } from '@/domain/schemas/schemaDocumentRoute';
 import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 import {
@@ -42,6 +43,7 @@ import {
   schemaWorkspaceHref,
 } from '@/domain/schemas/schemaNavigation';
 import { type SchemaSourcePin, schemaSourceKey } from '@/domain/schemas/schemaProvenance';
+import { sharedRules } from '@/domain/schemas/schemaRules';
 import {
   type SchemaSection,
   setSchemaSection,
@@ -63,6 +65,7 @@ import {
   resolveStudioWorkspaceId,
 } from '@/domain/workspaces/studioTargets';
 import { getWorkspaceYOpsRootKey } from '@/domain/workspaces/yopsPaths';
+import { useCommittedSchema } from '@/hooks/commits/useCommittedSchema';
 import {
   type SchemaPreparationAttempt,
   useSchemaContentPreparation,
@@ -80,8 +83,10 @@ import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTimin
 import { useSessionUserId } from '@/hooks/shared/useSession';
 import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
 import type { SchemaSaveState } from '@/types/schemas';
-import type { AdoptionTargetInfo } from './SchemaAdoptionSummary';
+import { takeDraftStart } from './draftStart';
+import type { SchemaTargetInfo } from './SchemaContentPreparationDialog';
 import { SchemaDataEditor } from './SchemaDataEditor';
+import page from './SchemaPage.module.css';
 import { SchemaSourceManager } from './SchemaSourceManager';
 import { SchemaStudioSurface } from './SchemaStudioSurface';
 import type { SchemaEditorNavigation } from './useSchemaNavigationGuard';
@@ -102,136 +107,12 @@ const SchemaYamlEditor = dynamic(() =>
   import('./SchemaYamlEditor').then((module) => module.SchemaYamlEditor)
 );
 
-type ModuleTone = 'blue' | 'purple' | 'orange' | 'green' | 'rose' | 'slate' | 'amber';
-
-type StudioModule = {
-  id: string;
-  title: string;
-  source: string;
-  sourceTone: ModuleTone | 'black';
-  tone: ModuleTone;
-  icon: string;
-  candidate?: StudioCandidate;
-};
-
-type StudioSource = {
-  name: string;
-  tone: ModuleTone | 'black';
-  icon: string;
-  modules: StudioModule[];
-};
-
-const demoSources: StudioSource[] = [
-  {
-    name: 'T3X PRD',
-    tone: 'black',
-    icon: 'ri-checkbox-blank-circle-line',
-    modules: [
-      {
-        id: 'summary',
-        title: 'Summary',
-        source: 'T3X PRD',
-        sourceTone: 'black',
-        tone: 'blue',
-        icon: 'ri-box-3-fill',
-      },
-      {
-        id: 'requirements',
-        title: 'Requirements',
-        source: 'T3X PRD',
-        sourceTone: 'black',
-        tone: 'purple',
-        icon: 'ri-file-list-3-fill',
-      },
-      {
-        id: 'milestones',
-        title: 'Milestones',
-        source: 'T3X PRD',
-        sourceTone: 'black',
-        tone: 'orange',
-        icon: 'ri-flag-2-fill',
-      },
-    ],
-  },
-  {
-    name: 'Release Ops',
-    tone: 'blue',
-    icon: 'ri-rocket-2-fill',
-    modules: [
-      {
-        id: 'rollout',
-        title: 'Rollout',
-        source: 'Release Ops',
-        sourceTone: 'blue',
-        tone: 'green',
-        icon: 'ri-rocket-2-fill',
-      },
-      {
-        id: 'acceptance',
-        title: 'Acceptance',
-        source: 'Release Ops',
-        sourceTone: 'blue',
-        tone: 'rose',
-        icon: 'ri-checkbox-circle-fill',
-      },
-      {
-        id: 'audit',
-        title: 'Audit',
-        source: 'Release Ops',
-        sourceTone: 'blue',
-        tone: 'slate',
-        icon: 'ri-database-2-fill',
-      },
-    ],
-  },
-  {
-    name: 'Risk Kit',
-    tone: 'purple',
-    icon: 'ri-alert-fill',
-    modules: [
-      {
-        id: 'risk',
-        title: 'Risk',
-        source: 'Risk Kit',
-        sourceTone: 'purple',
-        tone: 'amber',
-        icon: 'ri-alert-fill',
-      },
-      {
-        id: 'controls',
-        title: 'Controls',
-        source: 'Risk Kit',
-        sourceTone: 'purple',
-        tone: 'slate',
-        icon: 'ri-shield-check-fill',
-      },
-    ],
-  },
-];
-
-function candidateTone(index: number): ModuleTone {
-  return (['blue', 'purple', 'green', 'rose', 'amber', 'slate'] as const)[index % 6];
-}
-
-function candidateIcon(index: number) {
-  return [
-    'ri-box-3-fill',
-    'ri-file-list-3-fill',
-    'ri-rocket-2-fill',
-    'ri-checkbox-circle-fill',
-    'ri-alert-fill',
-  ][index % 5];
-}
-
 export function SchemaStudioExperience({
   projectId,
-  navigation,
   canEdit,
 }: {
   projectId: string;
   canEdit?: boolean;
-  children?: ReactNode;
-  navigation?: ReactNode;
 }) {
   const params = useSearchParams();
   const router = useRouter();
@@ -351,7 +232,7 @@ export function SchemaStudioExperience({
     target: SchemaPreparationTarget;
     inspectedDraft?: { compositionRevision: number; refHead: string | null };
     attempt: SchemaPreparationAttempt;
-    targetInfo: AdoptionTargetInfo;
+    targetInfo: SchemaTargetInfo;
   }>();
   const [applying, setApplying] = useState(false);
   const [move, setMove] = useState<{ workspaceId: string; placement: DraftRootPlacement }>();
@@ -494,6 +375,12 @@ export function SchemaStudioExperience({
         );
     }
   }
+  const startOnce = useRef(setupWorkspace);
+  startOnce.current = setupWorkspace;
+  useEffect(() => {
+    // The person pressed Edit schema, so a missing draft is made without asking again.
+    if (targetsReady && target && takeDraftStart(projectId)) void startOnce.current();
+  }, [projectId, targetsReady, target]);
   const replaceRoute = router.replace;
   useEffect(() => {
     const next = new URLSearchParams(query);
@@ -919,37 +806,19 @@ export function SchemaStudioExperience({
     setError(undefined);
   }, [candidateSelectionKey, workspaceId]);
 
-  const liveSources = useMemo<StudioSource[]>(() => {
-    if (!candidates.items.length) return [];
-    const bySource = new Map<string, StudioSource>();
-    candidates.items.forEach((candidate, index) => {
-      const sourceName = candidate.source?.canonicalName.split('/').at(-1) ?? 'Unavailable source';
-      const displaySource = sourceName
-        .split(/[-_]/)
-        .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
-        .join(' ');
-      const group = bySource.get(displaySource) ?? {
-        name: displaySource,
-        tone: candidateTone(index),
-        icon: candidateIcon(index),
-        modules: [],
-      };
-      group.modules.push({
+  const modules = useMemo(
+    () =>
+      candidates.items.map((candidate) => ({
         id: candidate.id,
         title: candidate.title ?? 'Unavailable source',
-        source: displaySource,
-        sourceTone: group.tone,
-        tone: candidateTone(index),
-        icon: candidateIcon(index),
+        source: (candidate.source?.canonicalName.split('/').at(-1) ?? 'Unavailable source')
+          .split(/[-_]/)
+          .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
+          .join(' '),
         candidate,
-      });
-      bySource.set(displaySource, group);
-    });
-    return [...bySource.values()];
-  }, [candidates.items]);
-
-  const showExplicitDemo = params?.get('demo') === '1';
-  const visibleSources = liveSources.length ? liveSources : showExplicitDemo ? demoSources : [];
+      })),
+    [candidates.items]
+  );
   const selectedWorkspaceTitle =
     target?.title ??
     (workspaceId || requestedBranch ? 'Workspace unavailable' : 'No draft workspace');
@@ -1227,7 +1096,7 @@ export function SchemaStudioExperience({
         if (!isCurrent()) return;
         assertSchemaPreparationDraft(plan, revision, inspectedDraft);
         if (plan.schemaHash !== fresh.schemaHash)
-          throw new Error('The Schema changed. Reopen the candidate before adopting it.');
+          throw new Error('The schema changed. Reopen it before reviewing.');
         const attempt = {
           data: plan,
           input,
@@ -1248,21 +1117,13 @@ export function SchemaStudioExperience({
           inspectedDraft,
           attempt,
           targetInfo: {
-            title: persistedTarget.title,
             branch: persistedTarget.targetBranch,
             priorHash,
-            priorVersion:
-              currentBinding?.mode === 'pinned' &&
-              priorHash &&
-              currentBinding.schemaHash === priorHash
-                ? currentBinding.version
-                : undefined,
             priorDefinition:
               fresh.workspace.boundSchema ??
               (priorHash && draftView?.currentSchema?.schemaHash === priorHash
                 ? draftView.currentSchema.definition
                 : undefined),
-            sources: fresh.sources,
           },
         });
         return;
@@ -1293,8 +1154,7 @@ export function SchemaStudioExperience({
     intent: string,
     mappings = sourceMappings
   ) {
-    if (!persistedTarget)
-      throw new Error('Create or select a persisted Workspace before saving a Schema candidate.');
+    if (!persistedTarget) throw new Error('Open a draft before saving the schema.');
     if (!selection.length && !currentBinding && !creatingBlank && !activeCandidate)
       throw new Error('Create a blank Schema or choose a source first.');
     const scope = reviewScope;
@@ -1378,9 +1238,6 @@ export function SchemaStudioExperience({
   const workflow = reviewStatus.latest
     ? schemaWorkflowStatus({ ...workflowInput, latest: reviewStatus.latest })
     : draftWorkflow;
-  const adoptsSchema =
-    !!persistedTarget &&
-    (dataDirty || workflow.candidateChanged || data?.impact?.content.ready === false);
   const publication = useSchemaPublication({
     projectId,
     workspaceId,
@@ -1517,11 +1374,6 @@ export function SchemaStudioExperience({
       : undefined
   );
   const saved = savedCandidateRef ?? activeCandidate;
-  const candidateLabel = saved
-    ? 'Candidate r' + saved.revision
-    : dataDirty
-      ? 'Unsaved candidate'
-      : 'Working definition';
   const previewWorkspace = data?.workspace;
   const unboundPreview =
     !!persistedTarget &&
@@ -1540,7 +1392,21 @@ export function SchemaStudioExperience({
     (!hasSchemaEdit && basePreview.data?.workspace?.boundSchema
       ? basePreview.data.workspace.boundSchema
       : data?.schema);
-  const canOpenSettings = !editorUnavailable && editorActions.rules && !definitionOpen && !applying;
+  const head = target ? projectBranches.branchHeads[target.targetBranch] : undefined;
+  const committed = useCommittedSchema(projectId, head ?? null);
+  const rows = useMemo(() => schemaFieldRows(studioDefinition ?? {}), [studioDefinition]);
+  const changes = useMemo(
+    () => schemaRowChanges(rows, committed.snapshot?.definition),
+    [rows, committed.snapshot]
+  );
+  const noSchema =
+    !!persistedTarget &&
+    !readOnly &&
+    !currentBinding &&
+    !selection.length &&
+    !activeCandidate &&
+    !creatingBlank;
+  const numbers = { rows, rules: sharedRules(studioDefinition ?? {}).length };
   function revealError() {
     if (section === invalidArea) navigationRef.current?.focusError?.();
     else {
@@ -1601,7 +1467,7 @@ export function SchemaStudioExperience({
         (requested ? [...new Set([...sourceSelection, requested])] : sourceSelection)
       }
       onImport={candidates.add}
-      modules={visibleSources.flatMap((source) => source.modules)}
+      modules={modules}
       onRemove={(id) => {
         setSourceError(undefined);
         void candidates
@@ -1747,10 +1613,7 @@ export function SchemaStudioExperience({
       : undefined;
 
   return (
-    <section
-      aria-label="Schema Studio"
-      className="flex h-full min-h-0 flex-1 flex-col overflow-hidden"
-    >
+    <section aria-label="Schema" className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       <BranchLoadError
         error={projectBranches.error}
         loading={projectBranches.loading}
@@ -1891,48 +1754,38 @@ export function SchemaStudioExperience({
                 detail={target.targetBranch}
               />
             ) : (
-              <StartRow
-                icon={FilePlus2}
-                title="Set up a private draft"
-                detail={target.targetBranch}
-              >
+              <StartRow icon={FilePlus2} title="No draft yet" detail={target.targetBranch}>
                 <button
                   type="button"
                   data-primary
                   onClick={() => void setupWorkspace()}
                   disabled={settingUp}
                 >
-                  {settingUp ? 'Creating Draft…' : 'Start editing schema'}
+                  {settingUp ? 'Starting…' : 'Edit schema'}
                 </button>
               </StartRow>
             )
           ) : undefined
         }
         hidden={!!preparation}
-        navigation={navigation}
-        sourceTools={
+        moreRef={sourceManagerTrigger}
+        libraryHref={!editorUnavailable && !readOnly ? libraryHref : undefined}
+        readingHref={readingHref}
+        onModules={
+          !editorUnavailable && !readOnly && !applying
+            ? () => setSourceManagerOpen(true)
+            : undefined
+        }
+        numbers={numbers}
+        empty={
+          noSchema &&
+          !canReview &&
           !editorUnavailable &&
-          !readOnly && (
-            <>
-              <Button variant="ghost" size="sm" asChild>
-                <Link href={libraryHref} prefetch={false}>
-                  <BookOpen size={14} aria-hidden />
-                  Schema library
-                </Link>
-              </Button>
-              <Button
-                ref={sourceManagerTrigger}
-                variant="ghost"
-                size="sm"
-                aria-haspopup="dialog"
-                aria-expanded={sourceManagerOpen}
-                disabled={applying}
-                onClick={() => setSourceManagerOpen(true)}
-              >
-                <Blocks size={14} aria-hidden /> Compose with modules
-              </Button>
-            </>
-          )
+          !draftState.loading &&
+          !draftState.error &&
+          !schemaEdit.error &&
+          !reviewStatus.loading &&
+          !reviewStatus.error
         }
         contextLocked={dataDirty || definitionOpen || applying}
         editorInvalid={editorInvalid}
@@ -1941,7 +1794,9 @@ export function SchemaStudioExperience({
           onSelect: (value, origin) => {
             setRuleField(undefined);
             if (origin === 'tab') {
-              selectSection(value);
+              // Changes and History are looked into, so the next visit opens the fields.
+              if (value === 'Changes' || value === 'Versions') setSection(value);
+              else selectSection(value);
               const next = new URLSearchParams(query);
               setSchemaSection(next, value);
               window.history.replaceState(null, '', pathname + '?' + next + window.location.hash);
@@ -1961,39 +1816,26 @@ export function SchemaStudioExperience({
             label: dataDirty
               ? 'Unsaved edits'
               : saved
-                ? 'Candidate r' + saved.revision
+                ? 'Saved changes'
                 : selection.length
-                  ? 'Selected sources'
-                  : 'Working definition',
+                  ? 'Selected modules'
+                  : 'Current draft',
             expectedCandidate: savedCandidateRef,
             returnToStudio: Boolean(savedCandidateRef && !dataDirty && !editorInvalid),
             hasCandidate: Boolean(hasSchemaEdit || dataDirty || selection.length || creatingBlank),
             error: editorInvalid
-              ? 'Resolve errors in ' + invalidArea + ' to check the candidate.'
+              ? 'Resolve errors in ' + invalidArea + ' first.'
               : draftState.error || preview.error || schemaEdit.error,
             pending:
               draftState.loading || preview.loading || recoveringDraft || waitingForLocalBase,
           },
           invalid: editorInvalid,
           invalidArea,
-          actions: (
-            <>
-              {persistedTarget && (
-                <span title={adopted ?? undefined}>
-                  {candidateLabel} · Workspace{' '}
-                  {adopted
-                    ? 'uses ' + shortHash(adopted)
-                    : adopted === null
-                      ? 'unbound'
-                      : 'binding unavailable'}
-                </span>
-              )}
-              <Link href={readingHref} prefetch={false}>
-                <BookOpen size={14} aria-hidden="true" />
-                Read definition
-              </Link>
-            </>
-          ),
+          actions: changes.all.length ? (
+            <button type="button" className={page.tally} onClick={() => setSection('Changes')}>
+              <ChangeTally rows={changes.all} />
+            </button>
+          ) : undefined,
         }}
         onLocateError={revealError}
         dataEditor={() =>
@@ -2004,6 +1846,7 @@ export function SchemaStudioExperience({
               onActiveField={setActiveField}
               onRevealError={revealError}
               studioSection={section}
+              changes={changes.kinds}
               ruleField={ruleField}
               onShowRules={showSettings}
               onShowStructure={() => {
@@ -2035,20 +1878,9 @@ export function SchemaStudioExperience({
                 basePreview.data?.schema
               }
               initialSourceMappings={activeCandidate?.authoringDraft?.sourceMappings}
-              onComposeSources={persistedTarget ? composeSources : undefined}
-              layoutKey={`${projectId}:${workspaceId}`}
               key={`${projectId}:${workspaceId}:${candidateSelectionKey}:${editorReset}`}
               initiallyDirty={creatingBlank && !savedCandidateRef}
-              onCreateBlank={
-                persistedTarget &&
-                !readOnly &&
-                !currentBinding &&
-                !selection.length &&
-                !activeCandidate &&
-                !creatingBlank
-                  ? () => setBlankWorkspace(workspaceId)
-                  : undefined
-              }
+              onCreateBlank={noSchema ? () => setBlankWorkspace(workspaceId) : undefined}
               initialDefinition={
                 (editorBase?.workspaceBase === boundRevision ? editorBase.initial : undefined) ??
                 ((selection.length || currentBinding || creatingBlank || activeCandidate) &&
@@ -2201,37 +2033,27 @@ export function SchemaStudioExperience({
                   : editorInvalid
                     ? invalidArea !== 'Structure'
                       ? 'Not saved · ' + invalidArea
-                      : 'Not saved' + (activeField ? ' · ' + activeField : ' · Invalid input')
+                      : 'Not saved' + (activeField ? ' · ' + activeField : '')
                     : dataDirty && preview.error
-                      ? 'Autosave paused · preview unavailable'
+                      ? 'Not saved · check unavailable'
                       : dataDirty
                         ? !preview.loading && data && !data.report.valid
-                          ? 'Autosave paused · resolve Schema checks'
+                          ? 'Not saved · fix the schema'
                           : 'Waiting to save…'
                         : saveState.status === 'saved'
                           ? 'All changes saved'
-                          : 'Autosave on'
+                          : undefined
         }
-        draftStatus={
-          saveState.status === 'saved' && workflow.candidateChanged
-            ? 'Candidate saved'
-            : workflow.rejected
-              ? 'Changes rejected · draft kept'
-              : workflow.matchesReview && workflow.hasChanges && !editorInvalid && !dataDirty
-                ? 'Ready for review'
-                : (savedCandidateRef || activeCandidate) && workflow.hasChanges
-                  ? 'Draft · not committed'
-                  : draftView?.hasChanges === false && draftView.basis.refHead
-                    ? `Base commit · ${draftView.basis.refHead.slice(7, 19)}`
-                    : draftView?.hasChanges === true
-                      ? 'Draft · not committed'
-                      : draftView?.hasChanges === false
-                        ? 'No changes to review'
-                        : undefined
+        status={
+          editorInvalid || saveState.status === 'conflict' || saveState.status === 'failed'
+            ? 'Blocked'
+            : workflow.matchesReview && workflow.hasChanges && !workflow.rejected && !dataDirty
+              ? 'Ready'
+              : dataDirty || workflow.hasChanges
+                ? 'Draft'
+                : undefined
         }
         pending={applying || preview.loading || candidates.pending}
-        loading={candidates.loading}
-        data={data}
         canEditDefinition={Boolean(
           !readOnly &&
             persistedTarget &&
@@ -2282,8 +2104,6 @@ export function SchemaStudioExperience({
         }
         onPublish={publication.action.open}
         publishBlocker={publication.action.blocker}
-        onRules={() => showSettings()}
-        canOpenRules={canOpenSettings}
         onUndo={() => navigationRef.current?.undo?.()}
         canUndo={!editorUnavailable && editorActions.undo && !definitionOpen && !applying}
         onDiscard={() => navigationRef.current?.discard?.()}
@@ -2306,9 +2126,7 @@ export function SchemaStudioExperience({
           });
         }}
         canDiscardSaved={canDiscardSaved}
-        onInspect={() => inspectDefinition()}
         canReview={canReview}
-        adoptsSchema={adoptsSchema}
       />
       {sourceManager}
       <Dialog
@@ -2319,10 +2137,9 @@ export function SchemaStudioExperience({
       >
         <DialogContent showCloseButton={!applying}>
           <DialogHeader>
-            <DialogTitle>Discard saved Schema draft?</DialogTitle>
+            <DialogTitle>Discard all schema changes?</DialogTitle>
             <DialogDescription>
-              Restore the schema currently used by this Workspace. This discards the saved Schema
-              draft and any unsaved field edits. Content edits and imported sources are kept.
+              The schema goes back to the one this draft uses. Content edits and modules are kept.
             </DialogDescription>
           </DialogHeader>
           {discardError ? (
@@ -2337,7 +2154,7 @@ export function SchemaStudioExperience({
               disabled={applying}
               onClick={() => setDiscardRequest(undefined)}
             >
-              Keep draft
+              Keep changes
             </Button>
             <Button
               variant="destructive"
@@ -2345,7 +2162,7 @@ export function SchemaStudioExperience({
               disabled={applying}
               onClick={() => void discardSavedDraft()}
             >
-              {applying ? 'Discarding…' : 'Discard saved draft'}
+              {applying ? 'Discarding…' : 'Discard changes'}
             </Button>
           </DialogFooter>
         </DialogContent>

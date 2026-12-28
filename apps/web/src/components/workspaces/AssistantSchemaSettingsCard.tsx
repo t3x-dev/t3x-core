@@ -284,9 +284,7 @@ export function AssistantSchemaSettingsContent({
         className={`${styles.card} ${styles.resultCard}`}
         data-applied={record.status === 'applied'}
         data-selected={selectedId === record.settingsId}
-        aria-label={
-          record.status === 'applied' ? 'Schema saved to Draft' : 'Schema candidate saved'
-        }
+        aria-label={record.status === 'applied' ? 'Schema saved to Draft' : 'Schema change saved'}
       >
         {onInspect ? (
           <button
@@ -303,7 +301,7 @@ export function AssistantSchemaSettingsContent({
           <h3>{humanizeComposeIdentifier(record.settings.newName ?? record.settings.name)}</h3>
           <span className={styles.resultStatus} data-applied={record.status === 'applied'}>
             {record.status === 'applied' ? <Check aria-hidden="true" /> : null}
-            {record.status === 'applied' ? 'Saved to Draft' : 'Candidate saved'}
+            {record.status === 'applied' ? 'Saved to Draft' : 'Not applied'}
           </span>
         </header>
         <div className={styles.resultBody}>
@@ -329,14 +327,12 @@ export function AssistantSchemaSettingsContent({
             </div>
           </div>
           {record.status === 'generated' ? (
-            <p className={styles.resultDescription}>
-              Saved in Studio. This candidate has not been applied to the Draft.
-            </p>
+            <p className={styles.resultDescription}>Saved, not in the draft yet.</p>
           ) : null}
           {record.status === 'generated' && record.impact && !record.impact.canAdopt ? (
             <p className={styles.warning}>
-              Content migration is required before saving this Schema. Open Studio to prepare the
-              mapping; existing YAML content has not been changed.
+              Some values must be updated first. Open the schema to do that. Nothing has changed
+              yet.
             </p>
           ) : null}
           <div className={styles.resultActions}>
@@ -361,9 +357,7 @@ export function AssistantSchemaSettingsContent({
                   : 'YAML content is unchanged · No Commit created'}
               </p>
               {record.status === 'applied' ? (
-                <p className={styles.resultDescription}>
-                  Schema saved to the current Draft and synced to Studio.
-                </p>
+                <p className={styles.resultDescription}>Schema saved to the draft.</p>
               ) : null}
               <SchemaAttributeRows rows={summary} label="Confirmed attributes" />
               {record.changes?.length ? (
@@ -384,12 +378,6 @@ export function AssistantSchemaSettingsContent({
                     </code>
                   </dd>
                 </div>
-                {record.candidateRevision !== undefined ? (
-                  <div>
-                    <dt>Studio revision</dt>
-                    <dd>r{record.candidateRevision}</dd>
-                  </div>
-                ) : null}
                 {record.snapshot ? (
                   <div>
                     <dt>Schema snapshot</dt>
@@ -424,8 +412,8 @@ export function AssistantSchemaSettingsContent({
                   }}
                 />
               ) : null}
-              <Link href={studioHref} aria-label="Open Schema Studio">
-                Studio <ArrowUpRight aria-hidden="true" size={12} />
+              <Link href={studioHref} aria-label="Open Schema">
+                Schema <ArrowUpRight aria-hidden="true" size={12} />
               </Link>
             </footer>
           </div>
@@ -500,7 +488,7 @@ export function AssistantSchemaSettingsDetails({
             ? `Commit ${shortHash(committedHash)} · Read-only`
             : applied
               ? 'Saved to Draft'
-              : 'Candidate · Not applied'}
+              : 'Not applied'}
         </div>
         <h2>{humanizeComposeIdentifier(settings.newName ?? settings.name)}</h2>
         <div className={detailsStyles.path}>
@@ -560,7 +548,7 @@ export function AssistantSchemaSettingsDetails({
                   })
                 }
               >
-                Open Schema Studio <ArrowUpRight size={14} aria-hidden="true" />
+                Open Schema <ArrowUpRight size={14} aria-hidden="true" />
               </Link>
             </Button>
           </fieldset>
@@ -574,8 +562,8 @@ export function AssistantSchemaSettingsDetails({
             {committedHash
               ? 'Historical Schema change · Read-only.'
               : applied
-                ? 'Schema saved to Draft and synced to Studio.'
-                : 'This candidate has not been applied to the Draft.'}
+                ? 'Schema saved to the draft.'
+                : 'Not in the draft yet.'}
           </span>
         </section>
         {record.application && !record.application.ready ? (
@@ -583,7 +571,7 @@ export function AssistantSchemaSettingsDetails({
         ) : null}
         {record.status === 'generated' && record.impact?.canAdopt === false ? (
           <p className={styles.warning}>
-            Content migration is required before applying this candidate.
+            Some values must be updated before this change can be applied.
           </p>
         ) : null}
         <section className={detailsStyles.reason}>
@@ -595,9 +583,6 @@ export function AssistantSchemaSettingsDetails({
             <p>
               Result Schema: <code>{record.snapshot.schemaHash}</code>
             </p>
-          ) : null}
-          {record.candidateRevision !== undefined ? (
-            <p>Studio revision: r{record.candidateRevision}</p>
           ) : null}
           <p>
             {committedHash
@@ -817,16 +802,13 @@ export function SettingsForm({
   }
   const path = [value.nodePath, value.name].filter(Boolean).join(' / ');
   return (
-    <section
-      aria-label="Schema change candidate"
-      className={`${styles.card} ${styles.confirmationCard}`}
-    >
+    <section aria-label="Schema change" className={`${styles.card} ${styles.confirmationCard}`}>
       <header className={styles.header}>
         <Braces aria-hidden="true" />
         <h3>
           {changeLabel(value.action)} · {value.name}
         </h3>
-        <span className={styles.pendingStatus}>Candidate · Not applied</span>
+        <span className={styles.pendingStatus}>Not applied</span>
       </header>
       <p className={styles.path} title={path}>
         {path}
@@ -834,7 +816,7 @@ export function SettingsForm({
       {edited ? (
         <div>
           <p className={styles.warning}>
-            Parameters updated. Impact will be recalculated when the candidate is generated.
+            Parameters updated. Affected content is checked again when the change is made.
           </p>
           <dl aria-label="Parameters to confirm" className="my-3 space-y-2 text-xs">
             {Object.entries(confirmationParameters).map(([key, item]) => (
@@ -876,8 +858,8 @@ export function SettingsForm({
       </div>
       {record.studioConflict ? (
         <p className={styles.warning}>
-          Studio has an unadopted candidate r{record.studioConflict.revision}. It will be kept
-          unless you explicitly confirm replacing it.
+          The schema page has other changes that are not applied. They will be kept unless you
+          explicitly confirm replacing them.
         </p>
       ) : null}
       {removing ? (
@@ -1092,10 +1074,10 @@ export function SettingsForm({
         >
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Replace the Studio candidate?</DialogTitle>
+              <DialogTitle>Replace the schema changes?</DialogTitle>
               <DialogDescription>
-                Replace the unadopted Studio candidate r{record.studioConflict?.revision} with this
-                confirmed Schema change and apply it to Draft after validation.{' '}
+                Replace the changes on the schema page with this confirmed Schema change and apply
+                it to Draft after validation.{' '}
                 {renaming
                   ? 'The selected content mapping will also be applied. No Commit is created.'
                   : 'YAML content stays unchanged and no Commit is created.'}
@@ -1104,7 +1086,7 @@ export function SettingsForm({
             {error ? <p role="alert">{error}</p> : null}
             <div className={styles.footer}>
               <Button variant="outline" disabled={saving} onClick={() => setConfirmDiscard(false)}>
-                Keep Studio candidate
+                Keep the current changes
               </Button>
               <Button disabled={saving} onClick={() => void save(value, true)}>
                 Replace & apply to Draft

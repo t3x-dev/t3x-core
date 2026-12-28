@@ -479,7 +479,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
-  it('opens the Schema reader with five views and explicit setup when there is no commit', async () => {
+  it('opens the Schema reader with three views and explicit setup when there is no commit', async () => {
     vi.mocked(fetchProject).mockResolvedValue({ ...TEST_PROJECT, can_edit: true } as never);
     searchParamsValue = new URLSearchParams('tab=schemas');
     renderProjectContent();
@@ -491,10 +491,10 @@ describe('ProjectDetailPage — project-first shell states', () => {
       within(views)
         .getAllByRole('tab')
         .map((tab) => tab.textContent)
-    ).toEqual(['Structure', 'Relations', 'Rules', 'Changes', 'Versions']);
-    expect(within(views).getByRole('tab', { name: 'Structure', selected: true })).toBeVisible();
-    expect(await within(reader).findByText('Blank Schema')).toBeVisible();
-    expect(within(reader).getByRole('link', { name: 'Open Studio' })).toHaveAttribute(
+    ).toEqual(['Fields', 'Relations', 'Rules']);
+    expect(within(views).getByRole('tab', { name: 'Fields', selected: true })).toBeVisible();
+    expect(await within(reader).findByText('Start from scratch')).toBeVisible();
+    expect(within(reader).getByRole('link', { name: 'Create schema' })).toHaveAttribute(
       'href',
       expect.stringContaining('schemaMode=edit')
     );

@@ -6,13 +6,13 @@ import { dump, JSON_SCHEMA } from 'js-yaml';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectStateTab } from '@/components/project/ProjectStateTab';
 import { RepositoryAddressContext } from '@/components/project/RepositoryRouteContext';
-import { PRD_CORE_ARTIFACT, PRD_MODULE_ARTIFACTS } from '@/data/schemaModules';
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
 import type { CommittedSchemaState } from '@/hooks/commits/useCommittedSchema';
 import type { ProjectSummary } from '@/store/projectStore';
 import type { ApiCommit, SkillArtifact } from '@/types/api';
 import type { SchemaArtifactPreview } from '@/types/schemaModules';
 import type { WorkspaceCandidate } from '@/types/workspaces';
+import { PRD_CORE_ARTIFACT, PRD_MODULE_ARTIFACTS } from '../../fixtures/schemaModules';
 
 const hookMocks = vi.hoisted(() => ({
   branchHeads: {} as Record<string, string | null>,

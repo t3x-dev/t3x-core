@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { APIResponse } from '@playwright/test';
 import { API_BASE, cleanupProject } from '../fixtures/api-helpers';
+import { openModules, schemaMenu } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 
 test('import a release into this Workspace, then combine another release with existing edits', async ({ page, request }, testInfo) => {
@@ -36,7 +37,7 @@ test('import a release into this Workspace, then combine another release with ex
     const workspace = () => request.get(`${API_BASE}/projects/${projectId}/workspaces/${workspaceId}`).then(data).then((result) => result.workspace);
     const candidate = () => request.get(`${studio}/edit-candidates/${workspaceId}`).then(data);
     const before = await workspace();
-    const importLink = page.getByRole('link', { name: 'Browse library', exact: true });
+    const importLink = page.getByRole('link', { name: 'Import schema', exact: true });
     await expect(importLink).toBeVisible();
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('new-project.png') });
     await importLink.click();
@@ -74,6 +75,7 @@ test('import a release into this Workspace, then combine another release with ex
     expect(first.baseSources).toMatchObject([{ canonicalName: 't3x/weekly-goals', version: '1.0.0' }]);
     await page.reload();
     await expect(title).toBeEditable();
+    await openModules(page);
     await expect(page.getByRole('button', { name: 'Select source node list', exact: true })).toBeVisible();
     expect((await candidate()).revision).toBe(first.revision);
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('imported-editor.png') });
@@ -82,12 +84,12 @@ test('import a release into this Workspace, then combine another release with ex
     await title.fill('week_title');
     await title.press('Tab');
     // A tab switch neither abandons pending edits nor starts another candidate.
-    await page.getByRole('tab', { name: 'Versions', exact: true }).click();
-    await expect(page.getByRole('tabpanel', { name: 'Versions' })).toBeVisible();
+    await schemaMenu(page, 'History');
+    await expect(page.getByRole('tabpanel', { name: 'History' })).toBeVisible();
     await expect(title).not.toBeVisible();
     await expect.poll(async () => (await candidate()).revision).toBeGreaterThan(first.revision);
     const renamedRevision = (await candidate()).revision;
-    await page.getByRole('tab', { name: 'Structure', exact: true }).click();
+    await page.getByRole('tab', { name: 'Fields', exact: true }).click();
     const originalGoal = page.getByRole('textbox', { name: 'Name items/goal', exact: true });
     await originalGoal.click();
     const length = page.getByLabel('Length ≥ for slot items/goal');
@@ -100,16 +102,16 @@ test('import a release into this Workspace, then combine another release with ex
     await page.reload();
     await expect(renamed).toBeEditable();
     expect((await candidate()).revision).toBe(edited.revision);
-    await page.getByRole('link', { name: 'Schema library', exact: true }).click();
+    await schemaMenu(page, 'Schema library');
     await browse('Weekly goals');
     await confirm.getByRole('button', { name: 'Save source and review', exact: true }).click();
     const combination = page.getByRole('dialog');
-    const save = combination.getByRole('button', { name: 'Save combined candidate' });
+    const save = combination.getByRole('button', { name: 'Save combination' });
     await expect(save).toBeEnabled();
     await combination.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(combination).toHaveCount(0);
     expect((await candidate()).revision).toBe(edited.revision);
-    await page.getByRole('link', { name: 'Schema library', exact: true }).click();
+    await schemaMenu(page, 'Schema library');
     await browse('Care checklist');
     await confirm.getByRole('button', { name: 'Save source and review', exact: true }).click();
     const conflict = combination.getByRole('combobox', { name: 'Source for nodes/items', exact: true });
@@ -135,7 +137,7 @@ test('import a release into this Workspace, then combine another release with ex
     await expect(save).toBeDisabled();
     await keep.click();
     await combination.getByText('Changes to this definition',{exact:false}).click();
-    await expect(combination.getByRole('searchbox',{name:'Filter changed paths'})).toBeVisible();
+    await expect(combination.getByRole('searchbox',{name:'Find a change'})).toBeVisible();
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('modules-combined.png') });
     await save.click();
     await expect(combination).toHaveCount(0);
@@ -151,7 +153,7 @@ test('import a release into this Workspace, then combine another release with ex
     expect(after.baseCommitHash).toEqual(before.baseCommitHash);
     expect(after.yopsDraft).toEqual(before.yopsDraft);
     expect(after.authoringLedger).toEqual(before.authoringLedger);
-    await page.getByRole('button', { name: 'Compose with modules', exact: true }).click();
+    await schemaMenu(page, 'Combine modules…');
     await expect(page.getByRole('dialog')).toContainText('Weekly goals');
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('modules-sources.png') });
     await page.setViewportSize({ width: 390, height: 844 });

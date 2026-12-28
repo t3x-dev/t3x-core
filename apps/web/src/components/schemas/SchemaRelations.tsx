@@ -69,7 +69,7 @@ function RelationForm({
   return (
     <div className={s.form}>
       <div className={s.name}>
-        <span>Relationship type</span>
+        <span>Relation</span>
         <SchemaFieldName
           kind="relation"
           label={'Relationship type name ' + name}
@@ -157,33 +157,27 @@ export function SchemaRelations({
     <section className={s.relations} aria-label="Relationship types">
       <header>
         <h2>Relations</h2>
-        <span>
-          {entries.length} {entries.length === 1 ? 'type' : 'types'}
-        </span>
+        <span>{entries.length}</span>
         {onChange && (
           <button type="button" disabled={!options.length} onClick={add}>
             <Plus size={14} aria-hidden="true" />
-            Add relationship type
+            Add relation
           </button>
         )}
       </header>
       {!entries.length ? (
         <div className={s.empty}>
-          <h3>
-            {onChange
-              ? 'No relationship types in this candidate'
-              : 'This version has no relationship types'}
-          </h3>
+          <h3>{onChange ? 'No relations yet' : 'No relations'}</h3>
           <p>
             {onChange && !options.length
-              ? 'Add nodes in Structure to define a connection.'
-              : 'A relationship type specifies which nodes can be connected and in which direction.'}
+              ? 'Add a section first.'
+              : 'A relation says which sections can point to each other.'}
           </p>
         </div>
       ) : (
         <>
           <div className={s.columns} aria-hidden="true">
-            <span>Relationship type</span>
+            <span>Relation</span>
             <span>From</span>
             <span>To</span>
             <span>Cycle check</span>
@@ -229,9 +223,7 @@ export function SchemaRelations({
                   </span>
                 </summary>
                 <div className={s.detail}>
-                  {!!missing.length && (
-                    <p role="alert">Choose an existing node for each endpoint.</p>
-                  )}
+                  {!!missing.length && <p role="alert">Choose a section for each end.</p>}
                   {!!rules.length && (
                     <p>
                       Required by {rules.join(', ')}.{' '}
@@ -283,19 +275,6 @@ export function SchemaRelations({
           })}
         </>
       )}
-      <aside className={s.example}>
-        <h3>Example · Task dependencies</h3>
-        <p>
-          A → B means task A waits for task B. With cycle checks on, B → A is rejected because the
-          two tasks would wait for each other.
-        </p>
-        <p>
-          {onChange
-            ? 'Define allowed connections here.'
-            : 'Use Edit in Studio to change allowed connections when available.'}{' '}
-          Use Rules to require a connection.
-        </p>
-      </aside>
     </section>
   );
 }

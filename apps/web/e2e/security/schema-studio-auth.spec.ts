@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { openModules } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 import { API_BASE, waitForRequestBudget } from '../fixtures/api-helpers';
 
@@ -217,13 +218,9 @@ test('signed-in Studio preserves community releases while enforcing destination 
     await page.goto(`/project/${target}?tab=schemas&schemaView=studio&candidate=${candidate.id}`, {
       waitUntil: 'domcontentloaded',
     });
-    await page.getByRole('button', { name: 'Start editing schema', exact: true }).click();
-    await expect(
-      page
-        .getByRole('complementary', { name: 'Available Schema sources' })
-        .getByText('Community release definition')
-    ).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Preview candidate adoption', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Edit schema', exact: true }).click();
+    await expect((await openModules(page)).getByText('Community release definition')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Review changes', exact: true })).toBeEnabled();
     await page.screenshot({
       path: testInfo.outputPath('studio-community-release.png'),
       animations: 'disabled',
@@ -231,9 +228,7 @@ test('signed-in Studio preserves community releases while enforcing destination 
     const deletedSource = await api(ownerSession.api_key, 'DELETE', `/projects/${source}`);
     expect(deletedSource.ok(), await deletedSource.text()).toBe(true);
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(
-      page.getByRole('complementary', { name: 'Available Schema sources' })
-    ).toContainText('Community release definition');
+    await expect(await openModules(page)).toContainText('Community release definition');
     const list = await api(
       readerSession.api_key,
       'GET',

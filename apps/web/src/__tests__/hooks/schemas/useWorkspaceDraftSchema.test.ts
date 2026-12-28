@@ -78,7 +78,7 @@ describe('read-only bound Workspace Schema', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.definition).toBeUndefined();
     expect(result.current.hasCandidate).toBe(true);
-    expect(result.current.error).toMatch(/exact bound Schema/);
+    expect(result.current.error).toMatch(/schema of this draft/);
   });
   it('reuses read-only Studio preview only with exact frozen sources and matching result hash', async () => {
     const workspace = await candidate();
@@ -142,7 +142,7 @@ describe('read-only bound Workspace Schema', () => {
     const { result } = renderHook(() => useWorkspaceDraftSchema(withSource));
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.definition).toBeUndefined();
-    expect(result.current.error).toMatch(/exact bound Schema/);
+    expect(result.current.error).toMatch(/schema of this draft/);
   });
 
   it('does not initialize or bind a Workspace that has no binding', async () => {
@@ -206,7 +206,7 @@ describe('read-only bound Workspace Schema', () => {
     const { result } = renderHook(() => useWorkspaceDraftSchema(workspace, view));
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.definition).toBeUndefined();
-    expect(result.current.error).toMatch(/exact bound Schema/);
+    expect(result.current.error).toMatch(/schema of this draft/);
     expect(mocks.registry).not.toHaveBeenCalled();
     expect(mocks.preview).not.toHaveBeenCalled();
   });
@@ -223,6 +223,6 @@ describe('read-only bound Workspace Schema', () => {
     await waitFor(() => expect(result.current.definition).toEqual(definition));
     rerender({ workspace: { ...workspace, revision: 14 }, view });
     expect(result.current.definition).toBeUndefined();
-    await waitFor(() => expect(result.current.error).toMatch(/exact bound Schema/));
+    await waitFor(() => expect(result.current.error).toMatch(/schema of this draft/));
   });
 });

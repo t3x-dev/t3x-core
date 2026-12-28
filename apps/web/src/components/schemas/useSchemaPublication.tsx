@@ -44,9 +44,7 @@ export function useSchemaPublication({
   const blocker =
     reason ??
     studioPublicationBlocker(preview, candidateIds) ??
-    (preview?.workspace?.id !== workspaceId
-      ? 'Check the candidate for this Workspace again.'
-      : undefined);
+    (preview?.workspace?.id !== workspaceId ? 'Check the schema again.' : undefined);
   const action: PublicationAction = {
     revision,
     blocker,

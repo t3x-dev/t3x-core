@@ -1,6 +1,6 @@
 'use client';
 
-import { FileDiff, GitFork, ListChecks, ListTree, Tags } from 'lucide-react';
+import { FileDiff } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { StartRow } from '@/components/project/RepositoryStart';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -14,12 +14,12 @@ import s from './SchemaSections.module.css';
 import { SchemaVersions } from './SchemaVersions';
 import type { PublicationAction } from './useSchemaPublication';
 
-const icons = {
-  Structure: ListTree,
-  Relations: GitFork,
-  Rules: ListChecks,
-  Changes: FileDiff,
-  Versions: Tags,
+const names: Record<SchemaSection, string> = {
+  Structure: 'Fields',
+  Relations: 'Relations',
+  Rules: 'Rules',
+  Changes: 'Changes',
+  Versions: 'History',
 };
 
 export type SchemaViewContext = RuleNavigation & {
@@ -71,15 +71,13 @@ export function SchemaSections({
     >
       <div className={s.nav}>
         <TabsList className={s.list} aria-label="Schema views">
-          {schemaSections.map((label) => {
-            const Icon = icons[label];
-            return (
-              <TabsTrigger className={s.tab} key={label} value={label}>
-                <Icon size={14} aria-hidden="true" />
-                {label}
+          {schemaSections
+            .filter((view) => view === active || (view !== 'Changes' && view !== 'Versions'))
+            .map((view) => (
+              <TabsTrigger className={s.tab} key={view} value={view}>
+                {names[view]}
               </TabsTrigger>
-            );
-          })}
+            ))}
         </TabsList>
         {actions && <div className={s.actions}>{actions}</div>}
       </div>
@@ -102,9 +100,9 @@ export function SchemaSections({
                 data={context.comparison}
                 emptyCandidate={
                   emptyComparison ? (
-                    <StartRow icon={FileDiff} title="No candidate to compare">
+                    <StartRow icon={FileDiff} title="No changes yet">
                       <button type="button" onClick={() => onSelect('Structure')}>
-                        Structure
+                        Back to fields
                       </button>
                     </StartRow>
                   ) : undefined
@@ -128,8 +126,8 @@ export function SchemaSections({
                 editAction={
                   context.editing
                     ? context.invalid && context.invalidArea
-                      ? 'Fix ' + context.invalidArea.toLowerCase()
-                      : 'Edit structure'
+                      ? 'Fix ' + names[context.invalidArea].toLowerCase()
+                      : 'Edit fields'
                     : undefined
                 }
                 onContinue={

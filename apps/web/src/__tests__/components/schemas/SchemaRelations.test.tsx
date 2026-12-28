@@ -34,14 +34,13 @@ it('explains the direction and affected rules without exposing controls in a rea
   fireEvent.click(screen.getByText('depends_on'));
   expect(screen.getByText('Wait for another task.')).toBeVisible();
   expect(screen.getByText('Resolve prerequisites first.')).toBeVisible();
-  expect(screen.getByText(/A → B means task A waits/)).toBeVisible();
   fireEvent.click(screen.getByText('belongs_to'));
   expect(screen.getByText(/Required by needs_link/)).toBeVisible();
-  expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Add|Remove/ })).not.toBeInTheDocument();
   rerender(<SchemaRelations definition={{}} />);
-  expect(screen.getByText('This version has no relationship types')).toBeVisible();
+  expect(screen.getByText('No relations')).toBeVisible();
   rerender(<SchemaRelations definition={{}} onChange={vi.fn()} />);
-  expect(screen.getByRole('button', { name: 'Add relationship type' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Add relation' })).toBeDisabled();
 });
 
 it('distinguishes a collection from its members and only changes the selected type', () => {
@@ -74,7 +73,7 @@ it('distinguishes a collection from its members and only changes the selected ty
       depends_on: { ...tasks.relationTypes.depends_on, from: 'tasks', acyclic: false },
     },
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Add relationship type' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add relation' }));
   expect(screen.getByLabelText('Relationship type name new_relation')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Remove relationship type new_relation' }));
   expect(screen.queryByText('new_relation')).not.toBeInTheDocument();

@@ -210,9 +210,7 @@ export function SchemaYamlEditor({
         <DialogHeader className="shrink-0 gap-1 border-b border-[var(--stroke-divider)] bg-[var(--surface-card)] px-4 py-3 pr-12 text-left">
           <DialogTitle className="text-sm font-medium leading-5">Schema YAML editor</DialogTitle>
           <DialogDescription className="text-xs leading-4">
-            {autoSave
-              ? 'Valid edits are saved automatically as a schema candidate.'
-              : 'Save your edits as a schema candidate.'}
+            {autoSave ? 'Valid edits are saved automatically.' : 'Save your edits.'}
           </DialogDescription>
         </DialogHeader>
         <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[200px_minmax(0,1fr)] sm:grid-rows-1">
@@ -221,11 +219,11 @@ export function SchemaYamlEditor({
             className="flex min-h-0 flex-wrap content-start items-start gap-4 overflow-auto border-b border-[var(--stroke-divider)] bg-[var(--surface-app)] p-4 text-xs sm:flex-col sm:flex-nowrap sm:gap-6 sm:border-r sm:border-b-0"
           >
             <div className="min-w-0 space-y-2">
-              <h3 className="font-medium">Workspace</h3>
+              <h3 className="font-medium">Draft</h3>
               <p className="break-words text-[var(--text-secondary)]">{workspaceTitle}</p>
             </div>
             <div className="min-w-0 space-y-2">
-              <h3 className="font-medium">Candidate status</h3>
+              <h3 className="font-medium">Status</h3>
               <output className="block text-[var(--text-secondary)]" aria-live="polite">
                 {busy === 'review'
                   ? 'Opening review…'
@@ -238,7 +236,7 @@ export function SchemaYamlEditor({
                           ? 'Unsaved · resolve Schema checks'
                           : 'Unsaved changes'
                         : hasSaved.current
-                          ? 'Candidate saved'
+                          ? 'Saved'
                           : 'No unsaved changes'}
               </output>
             </div>
@@ -317,7 +315,7 @@ export function SchemaYamlEditor({
                 disabled={!!busy || !parsed.definition}
                 onClick={() => void save(false, true)}
               >
-                Save candidate and close
+                Save and close
               </Button>
             </>
           ) : (
@@ -328,14 +326,14 @@ export function SchemaYamlEditor({
                 disabled={!!busy || !parsed.definition || !dirty}
                 onClick={() => void save()}
               >
-                {saveFailure ? 'Retry save' : autoSave ? 'Save now' : 'Save candidate'}
+                {saveFailure ? 'Retry save' : autoSave ? 'Save now' : 'Save'}
               </Button>
               <Button
                 size="sm"
                 disabled={!!busy || !parsed.definition}
                 onClick={() => void save(true)}
               >
-                Preview candidate adoption
+                Review changes
               </Button>
             </>
           )}

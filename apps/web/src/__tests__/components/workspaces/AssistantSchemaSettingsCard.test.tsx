@@ -156,7 +156,7 @@ it('shows three independent timeline cards and unlocks sibling Slots after their
   const { rerender } = render(
     <AssistantSchemaSettingsTimeline projectId="p" workspaceId="w" disabled={false} state={state} />
   );
-  const cards = screen.getAllByRole('region', { name: 'Schema change candidate' });
+  const cards = screen.getAllByRole('region', { name: 'Schema change' });
   expect(cards).toHaveLength(3);
   expect(within(cards[0]!).getByRole('heading')).toHaveTextContent('Add Node · owner');
   expect(within(cards[0]!).getByRole('button', { name: 'Confirm', exact: true })).toBeEnabled();
@@ -171,7 +171,7 @@ it('shows three independent timeline cards and unlocks sibling Slots after their
       state={{ ...state, record: { ...applied, cards: [applied, name, phone] } }}
     />
   );
-  const waiting = screen.getAllByRole('region', { name: 'Schema change candidate' });
+  const waiting = screen.getAllByRole('region', { name: 'Schema change' });
   expect(within(waiting[0]!).getByRole('button', { name: 'Confirm', exact: true })).toBeEnabled();
   expect(within(waiting[1]!).getByRole('button', { name: 'Confirm', exact: true })).toBeEnabled();
   expect(
@@ -217,7 +217,7 @@ describe('Assistant settings reuse the Studio property controls', () => {
     const actions = screen.getByRole('group', { name: 'Schema change actions' });
     expect(actions.tagName).toBe('FIELDSET');
     const ask = within(actions).getByRole('button', { name: 'Ask AI' });
-    const studio = within(actions).getByRole('link', { name: 'Open Schema Studio' });
+    const studio = within(actions).getByRole('link', { name: 'Open Schema' });
     for (const control of [ask, studio]) {
       expect(control).toHaveAttribute('data-slot', 'button');
       expect(control).toHaveAttribute('data-variant', 'canvas-outline');
@@ -266,7 +266,7 @@ describe('Assistant settings reuse the Studio property controls', () => {
       expect(within(path).getByText(newPath!)).toBeVisible();
     }
     expect(screen.queryByRole('button', { name: 'Edit', exact: true })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open Schema Studio' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open Schema' })).toHaveAttribute(
       'href',
       '/project/p?tab=schemas&schemaView=studio&workspace=dev'
     );
@@ -292,7 +292,7 @@ describe('Assistant settings reuse the Studio property controls', () => {
         onDiscuss={vi.fn()}
       />
     );
-    expect(screen.getByText('Candidate · Not applied')).toBeVisible();
+    expect(screen.getByText('Not applied')).toBeVisible();
     expect(screen.getByRole('region', { name: 'Proposed Schema definition' })).toHaveTextContent(
       '0'
     );
@@ -311,9 +311,7 @@ describe('Assistant settings reuse the Studio property controls', () => {
     expect(within(header).getByRole('heading', { name: 'Advantage' })).toBeVisible();
     expect(within(header).getByText('Saved to Draft')).toBeVisible();
     const details = screen.getByText('Technical details').closest('details')!;
-    expect(
-      within(details.parentElement!).getByRole('link', { name: 'Open Schema Studio' })
-    ).toBeVisible();
+    expect(within(details.parentElement!).getByRole('link', { name: 'Open Schema' })).toBeVisible();
     expect(within(details).getByText(/YAML content is unchanged/)).not.toBeVisible();
     fireEvent.click(screen.getByText('Technical details'));
     expect(within(details).getByText(/YAML content is unchanged/)).toBeVisible();
@@ -501,13 +499,11 @@ describe('Assistant settings reuse the Studio property controls', () => {
         onResume={vi.fn()}
       />
     );
-    const card = screen.getByRole('region', { name: 'Schema change candidate' });
+    const card = screen.getByRole('region', { name: 'Schema change' });
     expect(within(card.querySelector('header')!).getByRole('heading')).toHaveTextContent(
       'Add Slot · advantage'
     );
-    expect(
-      within(card.querySelector('header')!).getByText('Candidate · Not applied')
-    ).toBeVisible();
+    expect(within(card.querySelector('header')!).getByText('Not applied')).toBeVisible();
     expect(within(card).queryByText('advantage', { exact: true })).not.toBeInTheDocument();
     expect(screen.getByText('Contract path added.')).not.toBeVisible();
     expect(screen.getByText('YAML content stays unchanged · No Commit')).not.toBeVisible();
@@ -665,13 +661,9 @@ describe('Assistant settings reuse the Studio property controls', () => {
       screen.getByText('Technical details').closest('details')!.parentElement
     );
     expect(screen.getByText(/Owner is required/)).not.toBeVisible();
-    expect(
-      screen.getByText('Schema saved to the current Draft and synced to Studio.')
-    ).not.toBeVisible();
+    expect(screen.getByText('Schema saved to the draft.')).not.toBeVisible();
     fireEvent.click(screen.getByText('Technical details'));
-    expect(
-      screen.getByText('Schema saved to the current Draft and synced to Studio.')
-    ).toBeVisible();
+    expect(screen.getByText('Schema saved to the draft.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Save Schema to Draft' })).not.toBeInTheDocument();
   });
   it('summarizes repeated content gaps and discloses readable items separately from technical details', () => {
@@ -739,10 +731,9 @@ describe('Assistant settings reuse the Studio property controls', () => {
     expect(screen.getByText('requirements/learning_plan/owner_phone')).not.toBeVisible();
     fireEvent.click(screen.getByText('Technical details'));
     expect(screen.getByText(hash)).toBeVisible();
-    expect(screen.getByText('r16')).toBeVisible();
     expect(screen.getByText('requirements/learning_plan/owner_phone')).toBeVisible();
     expect(screen.getByRole('list', { name: 'Validation details' }).children).toHaveLength(6);
-    expect(screen.getByRole('link', { name: 'Open Schema Studio' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open Schema' })).toHaveAttribute(
       'href',
       '/project/p?tab=schemas&schemaView=studio&workspace=w'
     );
@@ -791,7 +782,7 @@ describe('Assistant settings reuse the Studio property controls', () => {
     render(
       <AssistantSchemaSettingsCard projectId="p" workspaceId="w" refreshKey="1" disabled={false} />
     );
-    expect(screen.getByText('Candidate saved')).toBeVisible();
+    expect(screen.getByText('Not applied')).toBeVisible();
     expect(screen.getByText('Add Node ·')).toBeVisible();
     expect(
       within(
@@ -800,7 +791,7 @@ describe('Assistant settings reuse the Studio property controls', () => {
           .closest('li')!
       ).getByText('true')
     ).toBeVisible();
-    expect(screen.getByText(/has not been applied to the Draft/)).toBeVisible();
+    expect(screen.getByText('Saved, not in the draft yet.')).toBeVisible();
     expect(screen.queryByText('Saved to Draft')).not.toBeInTheDocument();
     expect(
       screen.queryByRole('region', { name: 'Content needs attention' })
@@ -888,11 +879,11 @@ describe('Assistant settings reuse the Studio property controls', () => {
         onResume={vi.fn()}
       />
     );
-    expect(screen.getByRole('region', { name: 'Schema change candidate' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Schema change' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
-    expect(screen.getByRole('dialog', { name: 'Replace the Studio candidate?' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Replace the schema changes?' })).toBeVisible();
     expect(save).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Keep Studio candidate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep the current changes' }));
     expect(save).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     fireEvent.click(screen.getByRole('button', { name: 'Replace & apply to Draft' }));

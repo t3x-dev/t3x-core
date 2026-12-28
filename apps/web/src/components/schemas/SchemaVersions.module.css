@@ -127,3 +127,15 @@
 .detail > p {
   color: var(--text-secondary);
 }
+
+/* One column on a phone, so words never break into letters. */
+@media (max-width: 640px) {
+  .entry,
+  .release {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .actions {
+    justify-content: flex-start;
+  }
+}

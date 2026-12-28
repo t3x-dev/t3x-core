@@ -9,11 +9,10 @@ export function studioPublicationBlocker(
     !preview.freshness?.candidateId ||
     !preview.freshness.candidateRevision
   )
-    return 'Save and check the Schema candidate before publishing.';
-  if (!candidateIds.length)
-    return 'Public publishing requires at least one Schema source selected in Compose.';
+    return 'Save the schema before publishing.';
+  if (!candidateIds.length) return 'Combine a module before publishing.';
   if (!preview.adoption.allowed)
     return preview.adoption.reason ?? 'The selected sources cannot be published.';
   if (!preview.report.valid || !preview.impact?.canPublish)
-    return 'Resolve definition and content impact checks before publishing.';
+    return 'Fix the checks before publishing.';
 }

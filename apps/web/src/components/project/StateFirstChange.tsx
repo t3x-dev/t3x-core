@@ -35,7 +35,7 @@ export function StateFirstChange({
         ? {
             title: 'Continue editing',
             detail: candidateDetail,
-            help: 'Review the saved candidate in Schema.',
+            help: 'Your schema changes are saved. Open them to continue.',
           }
         : inUse
           ? {

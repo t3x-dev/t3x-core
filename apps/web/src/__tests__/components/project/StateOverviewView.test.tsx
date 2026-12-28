@@ -320,14 +320,14 @@ it('distinguishes the saved candidate from the definition in the current branch 
     />
   );
   const ui = render(content());
-  expect(screen.getByText('Candidate r3 · Not adopted')).toBeVisible();
+  expect(screen.getByText('Not in use yet')).toBeVisible();
   expect(screen.getByText('Continue editing')).toBeVisible();
   schema.candidate.mockReturnValue({
     candidate: { ...candidate, authoringDraft: { resultSchemaHash: 'active' } },
   });
   ui.rerender(content());
   expect(screen.getByText('In use')).toBeVisible();
-  expect(screen.queryByText(/Not adopted/)).toBeNull();
+  expect(screen.queryByText('Not in use yet')).toBeNull();
   schema.draft.mockReturnValue({ view: { ...view, basis: { refName: 'other' } } });
   ui.rerender(content());
   expect(screen.getByText('Status unavailable')).toBeVisible();

@@ -177,7 +177,7 @@ export function useSchemaNavigationGuard(options: {
               {options.pending
                 ? 'A save is in progress.'
                 : options.conflict
-                  ? 'The saved candidate has changed. Keep your input and reload the latest candidate before saving.'
+                  ? 'The schema changed elsewhere. Keep your input and reload before saving.'
                   : 'Saving is unavailable. Stay here to keep your changes or discard them to continue.'}
             </p>
           ) : null}

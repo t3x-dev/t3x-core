@@ -58,7 +58,7 @@ export function useWorkspaceDraftSchema(
     const matches = async (schema: Record<string, unknown>) =>
       !binding.schemaHash || (await definitionHash(schema)) === binding.schemaHash;
     async function read() {
-      const unavailable = 'The exact bound Schema is unavailable. Open Studio to inspect it.';
+      const unavailable = 'The schema of this draft is unavailable.';
       const editRead = hasSharedEdit
         ? Promise.resolve(sharedEdit ?? null)
         : readStudioSchemaEditCandidate(projectId, workspaceId).catch(() => null);

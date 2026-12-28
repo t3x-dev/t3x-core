@@ -182,3 +182,23 @@
 .impact a:hover {
   text-decoration: underline;
 }
+
+/* The switch above already says Changes, so a phone leaves the heading to screen readers. */
+@media (max-width: 640px) {
+  .comparison > header h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .comparison fieldset {
+    flex: 1;
+  }
+  .comparison fieldset button {
+    flex: 1;
+  }
+  .filters > span {
+    white-space: nowrap;
+  }
+}

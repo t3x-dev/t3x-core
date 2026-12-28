@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
+import { openModules } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 
 test('original ecosystem starters are discoverable, filterable and importable at an exact version', async ({ page, request }, testInfo) => {
@@ -30,10 +31,10 @@ test('original ecosystem starters are discoverable, filterable and importable at
     await page.screenshot({ path: testInfo.outputPath('starters-introduction.png'), animations: 'disabled' });
     await page.getByRole('button', { name: 'Use Schema', exact: true }).click();
     await page.getByLabel('Destination project', { exact: true }).selectOption(projectId);
-    await page.getByRole('button', { name: 'Add & open Studio', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Schema Studio', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Start editing schema', exact: true }).click();
-    await expect(page.getByRole('complementary', { name: 'Available Schema sources' })).toContainText('Care checklist');
+    await page.getByRole('button', { name: 'Add to schema', exact: true }).click();
+    await expect(page.getByRole('main', { name: 'Schema editor' })).toBeVisible();
+    await page.getByRole('button', { name: 'Edit schema', exact: true }).click();
+    await expect(await openModules(page)).toContainText('Care checklist');
     const candidates = (await (await request.get(`${API_BASE}/projects/${projectId}/schema-studio/candidates`)).json()).data.items;
     expect(candidates).toHaveLength(1);
     expect(candidates[0].source).toMatchObject({ canonicalName: 't3x/care-checklist', version: '1.0.0' });

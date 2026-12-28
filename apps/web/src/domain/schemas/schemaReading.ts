@@ -11,14 +11,16 @@ import { schemaStateReturn } from './schemaNavigation';
 
 type Query = Pick<URLSearchParams, 'get' | 'has'>;
 
+/** These addresses show one fixed definition, which cannot be edited. */
+export function readsSchema(query: Query) {
+  return (
+    query.has('schemaCommit') || query.has('schemaRevision') || query.get('schemaMode') === 'read'
+  );
+}
+
 // Older direct Studio and import links retain their original target.
 export function opensStudio(query: Query) {
-  if (
-    query.has('schemaCommit') ||
-    query.has('schemaRevision') ||
-    query.get('schemaMode') === 'read'
-  )
-    return false;
+  if (readsSchema(query)) return false;
   return (
     query.get('schemaMode') === 'edit' ||
     query.has('workspace') ||
@@ -84,15 +86,6 @@ export function schemaReadingReturn(
     return;
   const href = stateWorkspaceHref(base, branch, entry, 'schema');
   if (value === href) return { href, label: 'Back to Workspace' };
-}
-
-export function schemaVersion(binding: Binding) {
-  const identity = binding.bindings[0];
-  if (identity?.mode === 'draft_override')
-    return typeof identity.compositionRevision === 'number'
-      ? 'Composition r' + identity.compositionRevision
-      : 'Workspace definition';
-  return typeof identity?.version === 'string' ? identity.version : 'Bound definition';
 }
 
 export function schemaName(binding: Binding) {

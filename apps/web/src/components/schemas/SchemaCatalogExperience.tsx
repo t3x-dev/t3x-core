@@ -1,33 +1,27 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { type ReactNode, useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
+import { useRepositoryViewData } from '@/components/project/RepositoryRouteContext';
 import { legacyExploreLocation } from '@/domain/project/exploreLocation';
 import { getCanonicalRepositoryPath, repositoryBranch } from '@/domain/project/repoPath';
-import { opensStudio } from '@/domain/schemas/schemaReading';
+import { opensStudio, readsSchema } from '@/domain/schemas/schemaReading';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
-import headerStyles from './SchemaCatalogHeader.module.css';
+import { SchemaPage } from './SchemaPage';
 import { SchemaReading } from './SchemaReading';
 import { SchemaStudioExperience } from './SchemaStudioExperience';
-import { SchemaToolbarContext } from './SchemaToolbarSlot';
 
 export function SchemaCatalogExperience({
   projectId,
-  children,
   tab = 'schemas',
   canEdit = false,
 }: {
   projectId: string;
-  children: ReactNode;
   canEdit?: boolean;
   tab?: 'schemas' | 'discover' | 'browse';
 }) {
   if (tab !== 'schemas') return <LegacyCatalogRedirect projectId={projectId} tab={tab} />;
-  return (
-    <ProjectSchemas projectId={projectId} canEdit={canEdit}>
-      {children}
-    </ProjectSchemas>
-  );
+  return <ProjectSchemas projectId={projectId} canEdit={canEdit} />;
 }
 function LegacyCatalogRedirect({
   projectId,
@@ -49,44 +43,38 @@ function LegacyCatalogRedirect({
     </p>
   );
 }
-function ProjectSchemas({
-  projectId,
-  children,
-  canEdit,
-}: {
-  projectId: string;
-  children: ReactNode;
-  canEdit: boolean;
-}) {
-  const [toolbarTarget, setToolbarTarget] = useState<HTMLDivElement | null>(null);
+function ProjectSchemas({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {
   const params = useSearchParams();
-  const studio = opensStudio(params);
+  const branch = repositoryBranch(usePathname(), params);
+  const { workspaces } = useRepositoryViewData(projectId);
+  const plain = canEdit && !readsSchema(params);
+  const drafted = workspaces.workspaces.some(
+    (item) => item.targetBranch === (branch ?? 'main') && item.status !== 'committed'
+  );
+  // Keep an open editor mounted while the drafts are read again, so that no edit is lost.
+  const opened = useRef<string | undefined>(undefined);
+  const address = JSON.stringify([branch, params.toString()]);
+  const editing = opensStudio(params) || (plain && (drafted || opened.current === address));
+  useEffect(() => {
+    opened.current = editing ? address : undefined;
+  }, [editing, address]);
   if (params.get('schemaView') === 'review')
     return <LegacySchemaReviewRedirect projectId={projectId} />;
   return (
-    <SchemaToolbarContext.Provider value={toolbarTarget}>
-      <section
-        className={`${headerStyles.page} flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-[var(--text-primary)]`}
-        aria-label="Schema experience"
-        data-schema-studio={studio || undefined}
-      >
-        <header className={headerStyles.header}>
-          <div className={headerStyles.slot} ref={setToolbarTarget} />
-        </header>
-        {studio ? (
-          <SchemaStudioExperience
-            key={projectId}
-            projectId={projectId}
-            canEdit={canEdit}
-            navigation={null}
-          >
-            {children}
-          </SchemaStudioExperience>
-        ) : (
-          <SchemaReading key={projectId} projectId={projectId} canEdit={canEdit} />
-        )}
-      </section>
-    </SchemaToolbarContext.Provider>
+    <section
+      className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-[var(--text-primary)]"
+      aria-label="Schema experience"
+    >
+      {editing ? (
+        <SchemaStudioExperience key={projectId} projectId={projectId} canEdit={canEdit} />
+      ) : plain && workspaces.loading && !workspaces.workspaces.length ? (
+        <SchemaPage>
+          <output>Loading the schema…</output>
+        </SchemaPage>
+      ) : (
+        <SchemaReading key={projectId} projectId={projectId} canEdit={canEdit} />
+      )}
+    </section>
   );
 }
 

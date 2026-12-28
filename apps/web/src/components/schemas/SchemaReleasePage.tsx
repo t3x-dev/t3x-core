@@ -307,14 +307,14 @@ function ReleaseReading({
           <p>
             {importTarget ? (
               <>
-                Review {item.release.version} as a candidate for{' '}
+                Add {item.release.version} to{' '}
                 <strong>
                   {target.data?.name || 'this repository'} / {importTarget.branch}
                 </strong>
-                . Adoption is a separate step.
+                . Nothing changes until you review it.
               </>
             ) : (
-              'Save this exact release as a candidate. Compare it before applying to a Workspace.'
+              'Add this version to your schema. Nothing changes until you review it.'
             )}
           </p>
           {viewer === 'guest' ? (

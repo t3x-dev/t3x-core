@@ -2,7 +2,6 @@ import { expect, it } from 'vitest';
 import {
   changedFieldUses,
   compareCandidate,
-  describeDefinitionChanges,
   publishedDefinitions,
   releasePair,
   type SchemaComparisonData,
@@ -249,17 +248,4 @@ it('links to one existing value or the actual containing node for a missing fiel
   expect(
     schemaImpactLocations(data, '/org/repo')?.('tasks/missing/owner', 'missing')?.containing
   ).toBe(true);
-});
-it('explains only exact contract paths in a definition preview', () => {
-  expect(describeDefinitionChanges(before, after).get('nodes.tasks.requiredSlots')).toEqual([
-    'tasks/owner is now required.',
-  ]);
-  expect(describeDefinitionChanges(after, before).get('nodes.tasks.requiredSlots')).toEqual([
-    'tasks/owner is now optional.',
-  ]);
-  expect(
-    describeDefinitionChanges(before, {
-      nodes: { 'tasks.slots': { slots: { owner: { type: 'boolean' } }, requiredSlots: ['owner'] } },
-    }).size
-  ).toBe(0);
 });

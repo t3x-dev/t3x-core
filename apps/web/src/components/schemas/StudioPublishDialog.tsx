@@ -75,7 +75,7 @@ export function StudioPublishDialog({
     );
   const blocker =
     preview.reviewHash !== currentReviewHash || preview.workspace?.id !== workspaceId
-      ? 'This preview is stale. Check the current candidate again before publishing.'
+      ? 'The schema changed. Check it again before publishing.'
       : studioPublicationBlocker(preview, candidateIds);
   const parsed = StudioPublishInputSchema.safeParse({
     visibility: 'community',
@@ -345,16 +345,6 @@ export function StudioPublishDialog({
                 </p>
               </section>
               <div className={s.preview} key={currentPreview?.artifactHash ?? 'checked'}>
-                <div className={s.identity}>
-                  <span>
-                    Schema candidate r{preview.freshness.candidateRevision} · Workspace r
-                    {preview.workspace?.revision}
-                  </span>
-                  <span>
-                    Definition{' '}
-                    <code title={preview.schemaHash}>{shortHash(preview.schemaHash)}</code>
-                  </span>
-                </div>
                 {currentPreview ? (
                   <section aria-label="Visitor preview" className={s.visitor}>
                     <h3>Visitor preview</h3>
@@ -424,7 +414,7 @@ export function StudioPublishDialog({
                       <SchemaDefinitionReader
                         compact
                         definition={preview.schema}
-                        version={'candidate r' + preview.freshness.candidateRevision}
+                        version={'Draft'}
                       />
                     )}
                   </>
@@ -447,10 +437,7 @@ export function StudioPublishDialog({
                           currentPreview.version
                         : 'Only the definition and public details will be published.'}
                     </p>
-                    <p>
-                      Workspace content and private source material stay private. No adoption or
-                      commit.
-                    </p>
+                    <p>Your content and sources stay private.</p>
                   </>
                 )}
               </div>

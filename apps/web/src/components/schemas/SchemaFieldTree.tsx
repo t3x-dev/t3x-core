@@ -25,7 +25,8 @@ import {
 import styles from './SchemaDataEditor.module.css';
 import overlay from './SchemaEditorOverlay.module.css';
 import { SchemaEditorSelect } from './SchemaEditorSelect';
-import { type SchemaSourceItem, SchemaVisualSource } from './SchemaVisualSources';
+import { type SchemaSourceItem, SchemaVisualSource } from './SchemaModuleSource';
+import { SchemaColumns } from './SchemaRow';
 
 type TransferItem = { row: SchemaFieldRow; source?: SchemaSourceItem };
 
@@ -83,7 +84,12 @@ export function SchemaFieldTree({
   onMove: (path: string, target: SchemaFieldRow | null) => void;
   onImport: (item: SchemaSourceItem, target: SchemaFieldRow | null) => void;
   onSelect: (row: SchemaFieldRow) => void;
-  renderRow: (row: SchemaFieldRow, handle: ReactNode, select: () => void) => ReactNode;
+  renderRow: (
+    row: SchemaFieldRow,
+    handle: ReactNode,
+    select: () => void,
+    move: ReactNode
+  ) => ReactNode;
 }) {
   const destinationId = useId();
   const sourcesId = useId();
@@ -171,7 +177,9 @@ export function SchemaFieldTree({
   }
   const transferToolbar = active ? (
     <div className={styles.moveToolbar}>
-      <span title={active.row.semanticPath}>{active.row.semanticPath}</span>
+      {studio && !source ? null : (
+        <span title={active.row.semanticPath}>{active.row.semanticPath}</span>
+      )}
       <Popover open={moveOpen} onOpenChange={setMoveOpen}>
         {source && sourcePosition.current ? (
           <PopoverAnchor virtualRef={{ current: sourcePosition.current }} />
@@ -267,18 +275,14 @@ export function SchemaFieldTree({
         </span>
       ) : null}
     </div>
-  ) : (
+  ) : studio ? null : (
     <div className={styles.moveToolbar} hidden={unavailable || !rows.length}>
       <span className={styles.selectionHint}>
         {rows.length ? 'Select a node or field to edit' : 'Schema structure'}
       </span>
-      {studio ? (
-        <Button variant="canvas-outline" size="sm" disabled>
-          Move to…
-        </Button>
-      ) : null}
     </div>
   );
+  const showSources = !!projectId && !unavailable && (!studio || availableSources.length > 0);
   return (
     <DndContext
       sensors={sensors}
@@ -302,31 +306,39 @@ export function SchemaFieldTree({
     >
       <div
         className={styles.fieldWorkarea}
-        data-sources={Boolean(projectId && !unavailable) || undefined}
+        data-studio={studio || undefined}
+        data-sources={showSources || undefined}
       >
-        {projectId && !unavailable ? (
-          <aside className={styles.importSources} aria-label="Available Schema sources">
-            <div className={styles.sourceHeading}>
-              <strong>Schema sources</strong>
-            </div>
-            {studio ? (
+        {studio && (
+          <div className={styles.bar}>
+            {toolbar}
+            {showSources && (
               <Button
                 type="button"
-                variant="ghost"
+                variant="canvas-outline"
                 size="sm"
                 className={styles.sourceToggle}
                 aria-expanded={sourcesOpen}
                 aria-controls={sourcesId}
                 onClick={() => setSourcesOpen(!sourcesOpen)}
               >
-                Schema sources <ChevronDown size={14} aria-hidden="true" />
+                Modules · {availableSources.length} <ChevronDown size={14} aria-hidden="true" />
               </Button>
-            ) : null}
+            )}
+          </div>
+        )}
+        {showSources && projectId && (!studio || sourcesOpen) ? (
+          <aside className={styles.importSources} aria-label="Available Schema sources">
+            {studio ? null : (
+              <div className={styles.sourceHeading}>
+                <strong>Schema sources</strong>
+              </div>
+            )}
             <div id={sourcesId} className={styles.sourceBody}>
               {sourceManagement && <div className={styles.sourceActions}>{sourceManagement}</div>}
               <p className={styles.sourceHelp} hidden={!availableSources.length}>
                 {studio
-                  ? 'Choose a node below to add it.'
+                  ? 'Press a section to add it, or drag it into the list.'
                   : 'Drag a node or object field into your schema, or select one to choose where to add it.'}
               </p>
               {sourceFeedback ? (
@@ -335,9 +347,7 @@ export function SchemaFieldTree({
                 <p>
                   {sourceManagement
                     ? 'No sources yet. Browse templates or manage imported schemas.'
-                    : studio
-                      ? 'Select Compose with modules to add a source.'
-                      : 'No sources added.'}
+                    : 'No sources added.'}
                 </p>
               ) : null}
               {availableSources.map((candidate) => (
@@ -365,27 +375,33 @@ export function SchemaFieldTree({
                 />
               ))}
             </div>
+            {studio && source ? transferToolbar : null}
           </aside>
         ) : null}
         <section className={styles.fieldMain} aria-label={studio ? 'Fields' : undefined}>
-          {toolbar}
+          {!studio && toolbar}
           <div ref={fieldScroll} className={styles.fieldScroll}>
-            <div className={styles.columns} hidden={unavailable || !rows.length}>
-              <span>Name</span>
-              <span>Type</span>
-              <span className={styles.requiredColumn}>Required</span>
-              <span className="sr-only">Actions</span>
-            </div>
+            {studio ? (
+              rows.length > 0 && <SchemaColumns last="Change" />
+            ) : (
+              <div className={styles.columns} hidden={unavailable || !rows.length}>
+                <span>Name</span>
+                <span>Type</span>
+                <span className={styles.requiredColumn}>Required</span>
+                <span className="sr-only">Actions</span>
+              </div>
+            )}
             {!studio ? transferToolbar : null}
             <div
               role="tree"
               aria-label="Schema fields"
-              className={`${tree.tree} ${styles.fieldTree}`}
+              className={studio ? undefined : `${tree.tree} ${styles.fieldTree}`}
             >
               {visible.map((row) => (
                 <DraggableRow
                   key={row.path}
                   row={row}
+                  studio={studio}
                   disabled={disabled}
                   related={
                     relatedPaths.has(row.path)
@@ -396,12 +412,17 @@ export function SchemaFieldTree({
                   }
                   dropDisabled={disabled || !dragging || !canReceive(dragging, row)}
                   render={(handle) =>
-                    renderRow(row, handle, () => {
-                      setSource(undefined);
-                      setDestination('');
-                      setMoveOpen(false);
-                      onSelect(row);
-                    })
+                    renderRow(
+                      row,
+                      handle,
+                      () => {
+                        setSource(undefined);
+                        setDestination('');
+                        setMoveOpen(false);
+                        onSelect(row);
+                      },
+                      studio && !source && row.path === selected ? transferToolbar : null
+                    )
                   }
                 />
               ))}
@@ -419,7 +440,6 @@ export function SchemaFieldTree({
               </div>
             ) : null}
           </div>
-          {studio ? transferToolbar : null}
           {footer}
         </section>
       </div>
@@ -435,9 +455,11 @@ function DraggableRow({
   disabled,
   dropDisabled,
   related,
+  studio,
   render,
 }: {
   row: SchemaFieldRow;
+  studio: boolean;
   disabled: boolean;
   dropDisabled: boolean;
   related?: 'direct' | 'contains';
@@ -462,16 +484,18 @@ function DraggableRow({
             : undefined
       }
     >
-      <span className={styles.treeGuides} aria-hidden="true">
-        {[0, 1, 2, 3, 4, 5, 6, 7].slice(0, row.depth).map((level) => (
-          <span
-            key={level}
-            className={styles.treeGuide}
-            style={{ left: 14 + level * 16 }}
-            data-branch={level === Math.min(row.depth, 8) - 1 || undefined}
-          />
-        ))}
-      </span>
+      {studio ? null : (
+        <span className={styles.treeGuides} aria-hidden="true">
+          {[0, 1, 2, 3, 4, 5, 6, 7].slice(0, row.depth).map((level) => (
+            <span
+              key={level}
+              className={styles.treeGuide}
+              style={{ left: 14 + level * 16 }}
+              data-branch={level === Math.min(row.depth, 8) - 1 || undefined}
+            />
+          ))}
+        </span>
+      )}
       {render(
         <button
           type="button"

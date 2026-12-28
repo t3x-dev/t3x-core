@@ -31,7 +31,7 @@ export function useStudioCandidates(projectId: string, enabled = true) {
               setResult({
                 projectId,
                 items: [],
-                error: error instanceof Error ? error.message : 'Studio unavailable',
+                error: error instanceof Error ? error.message : 'Modules unavailable',
               });
           }
         )

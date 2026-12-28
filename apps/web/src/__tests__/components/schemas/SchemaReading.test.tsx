@@ -88,14 +88,12 @@ describe('Read a specific Schema version', () => {
     first.unmount();
     data.query = new URLSearchParams({ schemaCommit: 'sha256:old', schemaField: field }).toString();
     const linked = render(reader);
-    expect(screen.getByRole('tab', { name: 'Structure' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('complementary', { name: 'Field definition' })).toHaveTextContent(
-      'items/goal'
-    );
+    expect(screen.getByRole('tab', { name: 'Fields' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('treeitem', { selected: true })).toHaveTextContent('goal');
     linked.unmount();
     data.query = '';
     const another = render(<SchemaReading projectId="other" canEdit />);
-    expect(screen.getByRole('tab', { name: 'Structure' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Fields' })).toHaveAttribute('aria-selected', 'true');
     another.unmount();
     render(reader);
     expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true');
@@ -106,7 +104,7 @@ describe('Read a specific Schema version', () => {
     data.prepared = false;
     data.draft.mockReturnValue({});
     render(<SchemaReading projectId="p" canEdit />);
-    expect(screen.getByRole('link', { name: 'Open Studio' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Create schema' })).toHaveAttribute(
       'href',
       '/org/repo/branches/main/schemas?schemaMode=edit&schemaTab=structure&workspace=workspace%3A1'
     );
@@ -114,12 +112,12 @@ describe('Read a specific Schema version', () => {
       'href',
       expect.stringContaining('workspace=workspace%3A1')
     );
-    expect(screen.getByRole('link', { name: 'Compose' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Combine modules' })).toHaveAttribute(
       'href',
       expect.stringContaining('schemaTools=modules')
     );
-    expect(screen.queryByRole('link', { name: 'Edit in Studio' })).toBeNull();
-    expect(screen.getByText(/Define the first node/)).not.toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Edit schema' })).toBeNull();
+    expect(screen.getByText(/Add the first section/)).not.toBeVisible();
     fireEvent.click(screen.getByText('Example · Task'));
     expect(screen.getByText('Text · Required')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Content' }));
@@ -131,10 +129,10 @@ describe('Read a specific Schema version', () => {
   });
 
   it.each([
-    ['relations', 'No nodes to connect'],
+    ['relations', 'No sections to connect'],
     ['rules', 'No fields to check'],
-    ['changes', 'No candidate to compare'],
-    ['versions', 'Draft not prepared'],
+    ['changes', 'No changes yet'],
+    ['versions', 'No draft yet'],
   ])('presents %s on an empty branch without reporting a read failure', (tab, text) => {
     data.head = null;
     data.query = 'schemaTab=' + tab;
@@ -143,10 +141,10 @@ describe('Read a specific Schema version', () => {
     render(<SchemaReading projectId="p" canEdit />);
     expect(screen.getByText(text)).toBeVisible();
     expect(screen.queryByText(/unavailable/i)).toBeNull();
-    expect(screen.getAllByRole('tab')).toHaveLength(5);
+    expect(screen.getAllByRole('tab')).toHaveLength(tab === 'rules' || tab === 'relations' ? 3 : 4);
     if (tab === 'versions') expect(screen.getByText('No published versions')).toBeVisible();
     else if (tab !== 'changes')
-      expect(screen.getByRole('button', { name: 'Go to Structure' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Go to fields' })).toBeEnabled();
   });
 
   it('resumes a saved candidate separately from the adopted private definition before the first commit', () => {
@@ -158,17 +156,18 @@ describe('Read a specific Schema version', () => {
     };
     data.savedEdit.mockReturnValue({ candidate });
     const ui = render(<SchemaReading projectId="p" canEdit />);
-    expect(screen.getByText('Candidate r2 · Not adopted')).toBeVisible();
+    expect(screen.getByText('Schema in progress')).toBeVisible();
+    expect(screen.queryByText(/r2/)).toBeNull();
     expect(screen.getByRole('link', { name: 'Continue editing' })).toHaveAttribute(
       'href',
       expect.stringContaining('workspace=workspace%3A1')
     );
-    expect(screen.queryByText('Blank Schema')).toBeNull();
+    expect(screen.queryByText('Start from scratch')).toBeNull();
     data.savedEdit.mockReturnValue({
       candidate: { ...candidate, authoringDraft: { resultSchemaHash: snapshot.schemaHash } },
     });
     ui.rerender(<SchemaReading projectId="p" canEdit />);
-    expect(screen.getByText('In use · Private draft r4')).toBeVisible();
+    expect(screen.getByText('In your draft')).toBeVisible();
     expect(screen.getByRole('link', { name: 'View draft Schema' })).toHaveAttribute(
       'href',
       expect.stringContaining('schemaRevision=4')
@@ -177,19 +176,19 @@ describe('Read a specific Schema version', () => {
       'href',
       '/org/repo/workspace-shell'
     );
-    expect(screen.queryByText(/Not adopted/)).toBeNull();
+    expect(screen.queryByText('Schema in progress')).toBeNull();
   });
 
   it('does not infer adoption for an unchecked candidate or an unknown draft', () => {
     data.head = null;
     data.savedEdit.mockReturnValue({ candidate: { workspaceId: 'workspace:1', revision: 5 } });
     const ui = render(<SchemaReading projectId="p" canEdit />);
-    expect(screen.getByText('Candidate r5 · Saved')).toBeVisible();
-    expect(screen.queryByText(/Not adopted/)).toBeNull();
+    expect(screen.getByText('Schema in progress')).toBeVisible();
+    expect(screen.queryByText('In your draft')).toBeNull();
     data.draft.mockReturnValue({ view: { ...view, currentSchema: { status: 'unknown' } } });
     ui.rerender(<SchemaReading projectId="p" canEdit />);
     expect(screen.getByRole('alert')).toHaveTextContent('could not be verified');
-    expect(screen.queryByText('Blank Schema')).toBeNull();
+    expect(screen.queryByText('Start from scratch')).toBeNull();
   });
 
   it('does not offer setup when results are pending, unavailable or read-only', () => {
@@ -197,12 +196,12 @@ describe('Read a specific Schema version', () => {
     data.draft.mockReturnValue({ loading: true });
     const ui = render(<SchemaReading projectId="p" canEdit />);
     expect(screen.getByText('Checking the Workspace…')).toBeVisible();
-    expect(screen.queryByText('Blank Schema')).toBeNull();
+    expect(screen.queryByText('Start from scratch')).toBeNull();
     data.draft.mockReturnValue({ error: 'Draft read failed' });
     ui.rerender(<SchemaReading projectId="p" canEdit />);
     expect(screen.getByRole('alert')).toHaveTextContent('Draft read failed');
     expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
-    expect(screen.queryByRole('link', { name: 'Open Studio' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Create schema' })).toBeNull();
     data.draft.mockReturnValue({ view });
     ui.rerender(<SchemaReading projectId="p" canEdit={false} />);
     expect(screen.getByText('No committed Schema')).toBeVisible();
@@ -210,8 +209,7 @@ describe('Read a specific Schema version', () => {
       'href',
       '/org/repo'
     );
-    expect(screen.queryByRole('link', { name: 'Open Studio' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Compose with modules' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Create schema' })).toBeNull();
   });
 
   it('distinguishes an unapplied saved candidate only for the verified Workspace and binding', () => {
@@ -223,7 +221,7 @@ describe('Read a specific Schema version', () => {
     };
     data.savedEdit.mockReturnValue({ candidate });
     const { rerender } = render(<SchemaReading projectId="p" canEdit />);
-    expect(screen.getByText(/Candidate r2 saved, not applied/)).toBeVisible();
+    expect(screen.getByText('Newer changes are in the editor')).toBeVisible();
     for (const other of [
       null,
       { ...candidate, workspaceId: 'another' },
@@ -232,7 +230,7 @@ describe('Read a specific Schema version', () => {
     ]) {
       data.savedEdit.mockReturnValue({ candidate: other });
       rerender(<SchemaReading projectId="p" canEdit />);
-      expect(screen.queryByText(/not applied/)).not.toBeInTheDocument();
+      expect(screen.queryByText('Newer changes are in the editor')).not.toBeInTheDocument();
     }
   });
   it('pins the requested version even after the branch advanced, then returns to the same field', () => {
@@ -244,14 +242,11 @@ describe('Read a specific Schema version', () => {
     }).toString();
     render(<SchemaReading projectId="p" canEdit />);
     expect(data.commit).toHaveBeenCalledWith('p', 'sha256:old');
-    const detail = screen.getByRole('complementary', { name: 'Field definition' });
-    expect(detail).toHaveTextContent('items/goal');
-    expect(detail).toHaveTextContent('Required');
-    expect(screen.getByRole('link', { name: 'Back to State at old' })).toHaveAttribute(
-      'href',
-      back
-    );
-    expect(screen.queryByRole('link', { name: 'Edit in Studio' })).toBeNull();
+    const row = screen.getByRole('treeitem', { selected: true });
+    expect(row).toHaveTextContent('goal');
+    expect(row).toHaveTextContent('Required');
+    expect(screen.getByRole('link', { name: 'Back to State' })).toHaveAttribute('href', back);
+    expect(screen.queryByRole('link', { name: 'Edit schema' })).toBeNull();
   });
   it('resolves commit numbers and only exposes verified locations from that snapshot', () => {
     data.query = 'schemaCommit=5&definitionField=items%2Fgoal';
@@ -275,7 +270,7 @@ describe('Read a specific Schema version', () => {
     render(<SchemaReading projectId="p" canEdit />);
     expect(data.commit).toHaveBeenCalledWith('p', 'sha256:old');
     expect(data.uses).toHaveBeenCalledWith('p', 'sha256:old');
-    const usage = within(screen.getByRole('complementary', { name: 'Field definition' }));
+    const usage = within(screen.getByRole('region', { name: 'Values' }));
     const href = new URL(
       usage.getByRole('link', { name: field }).getAttribute('href')!,
       'http://local'
@@ -286,16 +281,16 @@ describe('Read a specific Schema version', () => {
     expect(usage.getByText('Review data')).toBeVisible();
     const input = screen.getByRole('searchbox');
     fireEvent.change(input, { target: { value: '@@unknown' } });
-    expect(screen.getByText('No matching fields.')).toBeVisible();
-    fireEvent.click(usage.getByRole('button', { name: 'Clear search and show selected' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
-    expect(screen.queryByRole('button', { name: 'Inspect items/goal' })).toBeNull();
-    fireEvent.click(usage.getByRole('button', { name: 'Show selected in tree' }));
-    expect(screen.getByRole('button', { name: 'Inspect items/goal' })).toBeVisible();
+    expect(screen.getByText('No matching fields')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse items' }));
+    expect(screen.queryByRole('treeitem', { selected: true })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand items' }));
+    expect(screen.getByRole('treeitem', { selected: true })).toHaveTextContent('goal');
     fireEvent.click(screen.getByRole('button', { name: 'YAML' }));
     expect(screen.getByRole('button', { name: 'Copy YAML' })).toBeVisible();
-    expect(screen.queryByRole('table')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Tree' }));
+    expect(screen.queryByRole('tree')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
     expect(screen.getByRole('link', { name: field })).toBeVisible();
   });
   it('withholds a version if the address response belongs to a different number', () => {
@@ -312,21 +307,22 @@ describe('Read a specific Schema version', () => {
     render(<SchemaReading projectId="p" canEdit />);
     expect(data.commit).toHaveBeenCalledWith('p', null);
     expect(data.draft).toHaveBeenCalledWith('p', 'workspace:1', 4, true);
-    expect(
-      within(screen.getByRole('region', { name: 'Schema version' })).getByText('Weekly goals')
-    ).toBeVisible();
+    expect(screen.getByRole('treeitem', { name: /goal/, selected: true })).toBeVisible();
     expect(screen.getByRole('link', { name: 'Back to Workspace' })).toHaveAttribute(
       'href',
       '/org/repo/workspace-shell'
     );
     const edit = new URL(
-      screen.getByRole('link', { name: 'Edit in Studio' }).getAttribute('href')!,
+      screen.getByRole('link', { name: 'Edit schema' }).getAttribute('href')!,
       'http://local'
     );
     expect(edit.searchParams.get('workspace')).toBe('workspace:1');
     expect(edit.searchParams.get('definitionField')).toBe('items/goal');
+    const more = screen.getByRole('button', { name: 'More schema actions' });
+    more.focus();
+    fireEvent.keyDown(more, { key: 'Enter' });
     const modules = new URL(
-      screen.getByRole('link', { name: 'Compose with modules' }).getAttribute('href')!,
+      screen.getByRole('menuitem', { name: 'Combine modules…' }).getAttribute('href')!,
       'http://local'
     );
     expect(modules.searchParams.get('schemaTools')).toBe('modules');
@@ -343,18 +339,17 @@ describe('Read a specific Schema version', () => {
     data.query = new URLSearchParams({ ...query, ...next }).toString();
     render(<SchemaReading projectId="p" canEdit />);
     expect(screen.getByRole('alert')).toBeVisible();
-    expect(screen.queryByRole('region', { name: 'Schema version' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Edit in Studio' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Compose with modules' })).toBeNull();
+    expect(screen.queryByRole('tree')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Edit schema' })).toBeNull();
   });
   it('keeps a missing or unbound snapshot distinct from a known draft', () => {
     data.commit.mockReturnValue({ snapshot: null, loading: false });
     const ui = render(<SchemaReading projectId="p" canEdit />);
-    expect(screen.getByText('Definition unavailable')).toBeVisible();
+    expect(screen.getByText('Schema unavailable')).toBeVisible();
     expect(screen.queryByText('Weekly goals')).not.toBeInTheDocument();
     data.commit.mockReturnValue({ snapshot: { status: 'unbound' }, loading: false });
     ui.rerender(<SchemaReading projectId="p" canEdit />);
-    expect(screen.getByText('No Schema bound')).toBeVisible();
+    expect(screen.getByText('No schema yet')).toBeVisible();
   });
 
   it('allows browsing published definitions even without an applied binding or a current candidate', () => {
@@ -371,7 +366,7 @@ describe('Read a specific Schema version', () => {
       versions: [version, { ...version, status: 'draft', version: '2.0', artifactVersionId: 'v2' }],
     });
     render(<SchemaReading projectId="p" canEdit />);
-    expect(screen.getAllByRole('tab')).toHaveLength(5);
+    expect(screen.getAllByRole('tab')).toHaveLength(4);
     expect(screen.queryByText('2.0')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'View team/tasks · 1.0' }));
     expect(screen.queryByRole('link', { name: /View public version/ })).toBeNull();
@@ -407,6 +402,6 @@ describe('Read a specific Schema version', () => {
     render(<SchemaReading projectId="p" canEdit />);
     expect(screen.queryByRole('link', { name: 'Continue editing' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Publish to public catalog…' })).toBeNull();
-    expect(screen.getByText('Candidate r2')).toBeVisible();
+    expect(screen.getByText('Not in use yet')).toBeVisible();
   });
 });

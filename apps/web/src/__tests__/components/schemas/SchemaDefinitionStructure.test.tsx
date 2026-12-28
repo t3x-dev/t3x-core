@@ -38,7 +38,7 @@ function setup(
           onValidationChange={setError}
         />
         <button type="button" disabled={!!error} onClick={() => save(value)}>
-          Save candidate
+          Save
         </button>
       </>
     );
@@ -47,7 +47,7 @@ function setup(
   const change = (label: string, value: string) =>
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   const saved = () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Save candidate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     return save.mock.lastCall?.[0] as Record<string, unknown>;
   };
   return { ...view, change, saved, save };
@@ -80,13 +80,13 @@ describe('complete Schema Structure settings', () => {
     expect(type).toHaveValue('string');
     expect(remove).toBeVisible();
     expect(within(slot).getByLabelText('default for slot product/title')).not.toBeVisible();
-    expect(screen.getByRole('button', { name: 'Save candidate' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     fireEvent.click(
       within(slot).getByRole('button', { name: 'Expand settings for slot product/title' })
     );
     expect(within(slot).getByLabelText('default for slot product/title')).toHaveValue('{');
     change('default for slot product/title', '"kept"');
-    expect(screen.getByRole('button', { name: 'Save candidate' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 
   it('moves node required/repeated into settings and collapses the whole node without losing values', () => {
@@ -237,11 +237,11 @@ describe('complete Schema Structure settings', () => {
     change('default for slot product/title', '{');
     change('description for node product', 'Keep this edit');
     expect(screen.getByLabelText('default for slot product/title')).toHaveValue('{');
-    expect(screen.getByRole('button', { name: 'Save candidate' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Save candidate' }));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(save).not.toHaveBeenCalled();
     change('default for slot product/title', 'false');
-    expect(screen.getByRole('button', { name: 'Save candidate' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
     expect(saved()).toMatchObject({
       nodes: { product: { description: 'Keep this edit', slots: { title: { default: false } } } },
     });
@@ -259,9 +259,9 @@ describe('complete Schema Structure settings', () => {
   ])('rejects invalid %s input %s', (key, value) => {
     const { change } = setup();
     change(`${key} for slot product/title`, value);
-    expect(screen.getByRole('button', { name: 'Save candidate' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     change(`${key} for slot product/title`, '');
-    expect(screen.getByRole('button', { name: 'Save candidate' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 
   it('preserves a newly added nested node and required Slot when a parent Slot is renamed', () => {
@@ -272,7 +272,7 @@ describe('complete Schema Structure settings', () => {
       target: { value: 'defined' },
     });
     const children = within(product.getByRole('region', { name: 'Children of product' }));
-    fireEvent.click(children.getByRole('button', { name: 'Add child node' }));
+    fireEvent.click(children.getByRole('button', { name: 'Add section inside' }));
     const nodeName = children.getByLabelText('Node name product/new_node');
     fireEvent.change(nodeName, { target: { value: 'details' } });
     fireEvent.blur(nodeName);
@@ -358,14 +358,14 @@ describe('complete Schema Structure settings', () => {
     const { change, saved } = setup();
     change('Node name product', 'requirements');
     fireEvent.blur(screen.getByLabelText('Node name product'));
-    expect(screen.getByRole('button', { name: 'Save candidate' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     change('Node name product', 'product');
     change('Slot name title', 'bad key');
     fireEvent.blur(screen.getByLabelText('Slot name title'));
-    expect(screen.getByRole('button', { name: 'Save candidate' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     change('Slot name title', 'untouched');
     fireEvent.blur(screen.getByLabelText('Slot name title'));
-    expect(screen.getByRole('button', { name: 'Save candidate' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     change('Slot name title', 'title');
     expect(saved()).toEqual(definition);
   });
@@ -437,9 +437,9 @@ describe('complete Schema Structure settings', () => {
   it('clears validation errors when an invalid Slot is removed', () => {
     const { change } = setup();
     change('default for slot product/title', '{');
-    expect(screen.getByRole('button', { name: 'Save candidate' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Remove slot title' }));
-    expect(screen.getByRole('button', { name: 'Save candidate' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 
   it('does not crash or silently rewrite invalid rule entries from a YAML draft', () => {
@@ -472,7 +472,7 @@ it('keeps Schema-wide rules collapsed and preserves validation while their setti
   expect(name).toBeVisible();
   fireEvent.change(name, { target: { value: 'invalid name' } });
   fireEvent.click(screen.getByText('depends', { selector: 'strong' }));
-  expect(screen.getByRole('button', { name: 'Save candidate' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   expect(save).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('depends', { selector: 'strong' }));
   fireEvent.change(name, { target: { value: 'depends' } });

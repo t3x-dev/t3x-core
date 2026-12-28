@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { confirmAdoption, expectFixedSchemaReview } from '../fixtures/schema-review';
+import { confirmAdoption, expectFixedSchemaReview, schemaMenu } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 import {
   API_BASE,
@@ -161,7 +161,7 @@ test('reviews a real published upgrade and retains the exact target Workspace th
       waitUntil: 'networkidle',
       }
     );
-    await expect(page.getByRole('region', { name: 'Schema Studio' })).toBeVisible();
+    await expect(page.getByRole('main', { name: 'Schema editor' })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Name system_architecture', exact: true })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('upgrade-active.png'),
@@ -169,8 +169,7 @@ test('reviews a real published upgrade and retains the exact target Workspace th
     });
     const capture = (name: string) => page.screenshot({ path: testInfo.outputPath(name + '.png'), animations: 'disabled' });
     const beforeChanges = await workspace(targetWorkspaceId);
-    const versions = page.getByRole('tab', { name: 'Versions', exact: true });
-    await versions.click();
+    await schemaMenu(page, 'History');
     const releases = page.getByRole('region', { name: 'Published versions' });
     const older = page.getByRole('button', { name: 'View ' + canonicalName + ' · 1.0.0' });
     const newer = page.getByRole('button', { name: 'View ' + canonicalName + ' · 2.0.0' });
@@ -179,8 +178,8 @@ test('reviews a real published upgrade and retains the exact target Workspace th
     await expect(releases.locator('time').first()).not.toHaveText('Time unknown');
     await expect(page.getByText('Source · ' + canonicalName + ' · 2.0.0', { exact: true })).toBeVisible();
     await capture('versions-releases');
-    await expect(releases.getByRole('listitem').filter({ has: older })).toContainText('In use by Workspace');
-    await expect(releases.getByRole('listitem').filter({ has: newer })).not.toContainText('In use by Workspace');
+    await expect(releases.getByRole('listitem').filter({ has: older })).toContainText('In use');
+    await expect(releases.getByRole('listitem').filter({ has: newer })).not.toContainText('In use');
     await newer.click();
     await expect(releases.getByRole('region', { name: 'Published definition 2.0.0' })).toContainText('system_architecture');
     await older.click();
@@ -198,39 +197,37 @@ test('reviews a real published upgrade and retains the exact target Workspace th
     await changes.getByRole('button', { name: 'Published versions' }).click();
     await expect(changes.getByLabel('Before release').locator('option:checked')).toHaveText(canonicalName + ' · 1.0.0');
     await expect(changes.getByLabel('After release').locator('option:checked')).toHaveText(canonicalName + ' · 2.0.0');
-    const filter = changes.getByRole('searchbox', { name: 'Filter changed paths' });
+    const filter = changes.getByRole('searchbox', { name: 'Find a change' });
     await filter.fill('system_architecture');
-    const addedField = changes.getByRole('button', { name: /^Inspect nodes\/system_architecture\// }).first();
-    const path = await addedField.getAttribute('aria-label');
-    await expect(addedField).toHaveAccessibleDescription(/^Added/);
-    await addedField.click();
+    const addedField = changes.getByRole('listitem').filter({ hasText: 'System architecture' }).first();
+    await expect(addedField).toContainText('+');
     await capture('changes-published');
     await capture('versions-comparison');
     await changes.getByRole('button', { name: 'Swap versions' }).click();
     await expect(changes.getByLabel('Before release').locator('option:checked')).toHaveText(canonicalName + ' · 2.0.0');
     await expect(filter).toHaveValue('system_architecture');
-    await expect(changes.getByRole('button', { name: path!, exact: true })).toHaveAccessibleDescription(/^Removed/);
+    await expect(addedField).toContainText('−');
     await capture('changes-reversed');
-    await versions.click();
+    await schemaMenu(page, 'History');
     await expect(older).toHaveAttribute('aria-expanded', 'true');
-    await page.getByRole('tab', { name: 'Changes', exact: true }).click();
+    await schemaMenu(page, 'Compare changes');
     await expect(changes.getByLabel('Before release').locator('option:checked')).toHaveText(canonicalName + ' · 2.0.0');
-    await changes.getByRole('button', { name: 'Draft impact', exact: true }).click();
+    await changes.getByRole('button', { name: 'Affected content', exact: true }).click();
     await expect(changes.getByRole('region', { name: 'Draft assessment' })).toBeVisible();
     await capture('changes-impact');
-    await changes.getByRole('button', { name: 'Candidate', exact: true }).click();
+    await changes.getByRole('button', { name: 'This draft', exact: true }).click();
     await expect(filter).toBeVisible();
     await filter.fill('system_architecture');
-    await expect(addedField).toHaveAccessibleDescription(/^Added/);
+    await expect(addedField).toContainText('+');
     await capture('changes-candidate');
     const afterChanges = await workspace(targetWorkspaceId);
     expect(afterChanges.revision).toBe(beforeChanges.revision);
     expect(afterChanges.schemaBindings).toEqual(beforeChanges.schemaBindings);
-    await page.getByRole('tab', { name: 'Structure', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Preview candidate adoption', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: 'Preview candidate adoption', exact: true }).click();
-    const adoption = page.getByRole('region', { name: 'Confirm Schema adoption' });
-    await expect(adoption).toContainText('2.0.0');
+    await page.getByRole('tab', { name: 'Fields', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Review changes', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Review changes', exact: true }).click();
+    const adoption = page.getByRole('region', { name: 'Check your schema changes' });
+    await expect(adoption).toContainText("System architecture");
     await capture('adoption-upgrade');
     await confirmAdoption(page);
     await expectFixedSchemaReview(page);

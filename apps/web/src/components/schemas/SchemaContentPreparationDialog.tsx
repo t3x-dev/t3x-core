@@ -33,7 +33,7 @@ import {
   type SchemaPreparationAttempt,
   useSchemaContentPreparation,
 } from '@/hooks/schemas/useSchemaContentPreparation';
-import { type AdoptionTargetInfo, SchemaAdoptionSummary } from './SchemaAdoptionSummary';
+import { SchemaDefinitionChanges } from './SchemaDefinitionChanges';
 import {
   newPreparationChange,
   type PreparationChange,
@@ -55,6 +55,12 @@ const summaryClass =
 const chevronClass = 'size-3.5 shrink-0 transition-transform group-open:rotate-90';
 
 /** Shared Studio/Workspace preparation surface. A preview belongs to one exact form and revision. */
+export type SchemaTargetInfo = {
+  branch: string;
+  priorHash?: string | null;
+  priorDefinition?: Record<string, unknown> | null;
+};
+
 export function SchemaContentPreparationDialog({
   projectId,
   workspaceId,
@@ -83,7 +89,7 @@ export function SchemaContentPreparationDialog({
   initialAttempt?: SchemaPreparationAttempt;
   initialSaved?: PreparedSchemaDraft;
   initialError?: string;
-  targetInfo?: AdoptionTargetInfo;
+  targetInfo?: SchemaTargetInfo;
   superseded?: boolean;
   continueToReview?: boolean;
   embedded?: boolean;
@@ -211,7 +217,7 @@ export function SchemaContentPreparationDialog({
       if (epoch.current !== token) return;
       assertSchemaPreparationDraft(data, revision, inspectedDraft);
       if (initialAttempt && data.schemaHash !== initialAttempt.data.schemaHash)
-        throw new Error('The definition changed. Return to Schema and check the candidate again.');
+        throw new Error('The schema changed. Go back and check it again.');
       setContext(data);
       setStale(false);
       setReview({ data, input, requestId: `schema-preparation:${crypto.randomUUID()}` });
@@ -304,6 +310,7 @@ export function SchemaContentPreparationDialog({
       data &&
       schemaPreparationKeepsContent(data)
   );
+  const before = targetInfo?.priorHash === null ? {} : targetInfo?.priorDefinition;
   const differences = data && !compact ? contentDifferences(data.before, data.after) : [];
   const Header = embedded ? 'header' : DialogHeader;
   const Description = embedded ? 'p' : DialogDescription;
@@ -330,23 +337,13 @@ export function SchemaContentPreparationDialog({
             <GitCompareArrows className="size-4" />
           </span>
           <div className="min-w-0 space-y-1">
-            {embedded ? (
-              <p className="mb-2 text-xs text-[var(--text-secondary)]">
-                Schema · {compact ? 'Adopt' : 'Adapt content'} → Review
-              </p>
-            ) : null}
             <Heading {...(embedded ? { id: headingId } : {})} className="text-base font-semibold">
-              {compact
-                ? 'Confirm Schema adoption'
-                : continueToReview
-                  ? 'Update content for this schema'
-                  : 'Prepare Schema content'}
+              {compact ? 'Check your schema changes' : 'Update your content'}
             </Heading>
             <Description className="max-w-3xl text-xs leading-relaxed">
               {compact
-                ? 'Only the definition used by the Workspace draft will change. Its content will stay the same.'
-                : 'Preview how the schema changes affect existing content.'}
-              {continueToReview && ' Review compares the full draft with the branch base.'}
+                ? 'Your values stay as they are.'
+                : 'Some values must change to fit the new schema.'}
             </Description>
           </div>
         </div>
@@ -354,7 +351,7 @@ export function SchemaContentPreparationDialog({
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-[var(--surface-app)] px-6 py-5">
         {superseded && (
           <p role="alert" className="text-sm text-[var(--status-error)]">
-            The Workspace or candidate changed. Return to Schema to check the latest version.
+            The draft or its schema changed. Go back to check the latest version.
           </p>
         )}
         {error ? (
@@ -369,16 +366,19 @@ export function SchemaContentPreparationDialog({
         {busy ? (
           <output className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
             <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
-            Checking the complete Draft…
+            Checking the draft…
           </output>
         ) : null}
-        {targetInfo && data && (
-          <SchemaAdoptionSummary
-            targetInfo={targetInfo}
-            target={target}
-            data={data}
-            compact={compact}
-          />
+        {compact && data && targetInfo && (
+          <section aria-label="Schema changes" className={stepClass}>
+            {before ? (
+              <SchemaDefinitionChanges before={before} after={data.schema} label="Before → Draft" />
+            ) : (
+              <p className="text-sm text-[var(--text-secondary)]">
+                The schema before these changes is unavailable.
+              </p>
+            )}
+          </section>
         )}
         {!compact && (
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
@@ -386,7 +386,7 @@ export function SchemaContentPreparationDialog({
               <section aria-label="Content changes" className={stepClass}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className={stepTitleClass}>Resolve required content changes</h3>
+                    <h3 className={stepTitleClass}>Values to fix</h3>
                     <p className="mt-1 text-xs text-[var(--text-secondary)]">
                       Move or rename existing content, fill missing values, or remove content
                       explicitly.
@@ -622,7 +622,7 @@ export function SchemaContentPreparationDialog({
                     <span>
                       {data.contentValidation === 'not_applicable'
                         ? 'No business content to migrate. Required fields will be checked when content is added.'
-                        : 'Content satisfies the candidate Schema.'}
+                        : 'All values fit the new schema.'}
                     </span>
                   </output>
                 )}
@@ -749,9 +749,7 @@ export function SchemaContentPreparationDialog({
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--stroke-divider)] bg-[var(--surface-elevated)] px-6 py-3">
         <p id={`${headingId}-effect`} className="mr-auto text-xs text-[var(--text-secondary)]">
-          {compact
-            ? 'Applies this definition to the draft and opens Review. No commit or publication.'
-            : 'Applies the schema and content changes to the workspace draft.'}
+          {compact ? 'Nothing is committed yet.' : 'Nothing is committed yet.'}
         </p>
         <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
           {embedded ? 'Back to schema' : 'Cancel'}
@@ -773,9 +771,7 @@ export function SchemaContentPreparationDialog({
           {saved
             ? 'Refresh Draft'
             : continueToReview
-              ? compact
-                ? 'Apply schema and review'
-                : 'Apply changes and review'
+              ? 'Continue to review'
               : 'Save prepared Draft'}
         </Button>
       </div>
