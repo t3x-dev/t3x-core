@@ -186,7 +186,7 @@ test.describe('Open-source workbench visual smoke', () => {
           name: 'history',
           path: () => `${repoRoot}/history`,
           ready: async (p) => {
-            await expect(p.locator(`[data-commit-hash="${promptTargetHash}"]`)).toBeVisible({ timeout: 15000 });
+            await expect(p.locator(`[data-item-id="${promptTargetHash}"]`)).toBeVisible({ timeout: 15000 });
           },
         },
         {

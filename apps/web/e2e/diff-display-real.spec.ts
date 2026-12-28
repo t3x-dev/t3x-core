@@ -49,7 +49,7 @@ test.describe('DiffDisplayView Real UI Test', () => {
 
   test('History opens the selected revision inline', async ({ page }) => {
     await page.goto(`/project/${projectId}/history`);
-    const row = page.locator(`[data-commit-hash="${hash1}"]`);
+    const row = page.locator(`[data-item-id="${hash1}"]`);
     await expect(row).toBeVisible({ timeout: 15000 });
     await row.click();
     await expect(page.getByRole('region', { name: 'Selected commit' })).toContainText('Base commit for diff');

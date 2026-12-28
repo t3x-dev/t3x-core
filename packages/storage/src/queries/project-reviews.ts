@@ -26,12 +26,24 @@ export interface ProjectReviewRecord extends Record<string, unknown> {
   title: string | null;
   operation: Record<string, unknown> | null;
   status: ProjectReviewStatus;
+  /** A recorded check does not allow this Draft to be committed as it is. */
+  blocked: boolean;
+  /** The complete content before and after a Draft, frozen when it was sent for review. */
+  content: { base: unknown; draft: unknown } | null;
   branch: string | null;
   source_branch: string | null;
   workspace_id: string | null;
   actor_id: string | null;
   delegator_id: string | null;
   updated_at: string;
+}
+
+export interface ProjectReviewCounts extends Record<string, unknown> {
+  open: number;
+  done: number;
+  needs_decision: number;
+  blocked: number;
+  ready: number;
 }
 
 export interface ProjectReviewQuery {
@@ -48,17 +60,21 @@ export interface ProjectReviewQuery {
 export async function listProjectReviews(
   db: AnyDB,
   input: ProjectReviewQuery
-): Promise<{ reviews: ProjectReviewRecord[]; counts: { open: number; done: number } }> {
-  const result = await db.execute<{
-    reviews: ProjectReviewRecord[];
-    open: number;
-    done: number;
-  }>(sql`
+): Promise<{
+  reviews: ProjectReviewRecord[];
+  counts: ProjectReviewCounts;
+  /** When each finished review of the last eight days was last updated. */
+  finished: string[];
+}> {
+  const result = await db.execute<
+    ProjectReviewCounts & { reviews: ProjectReviewRecord[]; finished: string[] }
+  >(sql`
     WITH workspaces AS (
       SELECT workspace_id, revision FROM drafts WHERE project_id = ${input.projectId}
     ), latest AS (
       SELECT DISTINCT ON (transition_id) snapshot_id, transition_id, workspace_id, created_at,
         change_projection->>'status' AS projected,
+        change_projection #>> '{actions,accept,disposition}' <> 'allowed' AS denied,
         snapshot #>> '{objects,commit,digest}' AS commit_digest,
         snapshot #>> '{transition,decision,outcome}' AS outcome,
         snapshot #>> '{review,precondition,refName}' AS branch,
@@ -96,7 +112,8 @@ export async function listProjectReviews(
           WHEN w.revision::text <> d.draft_revision THEN 'draft_changed'
           WHEN COALESCE(d.recorded, d.outcome) IN ('accepted', 'overridden') THEN 'approved'
           ELSE 'waiting'
-        END AS status
+        END AS status,
+        COALESCE(d.denied, FALSE) AS denied
       FROM drafts d
       LEFT JOIN branches b ON b.project_id = ${input.projectId} AND b.name = d.branch
       LEFT JOIN workspaces w ON w.workspace_id = d.workspace_id
@@ -106,7 +123,8 @@ export async function listProjectReviews(
         CASE WHEN p.status IN ('open', 'checking', 'ready', 'blocked') AND (
           source.head_commit_hash IS DISTINCT FROM p.source_commit_hash
           OR target.head_commit_hash IS DISTINCT FROM p.target_base_commit_hash
-        ) THEN 'pr_outdated' ELSE 'pr_' || p.status END
+        ) THEN 'pr_outdated' ELSE 'pr_' || p.status END,
+        FALSE
       FROM pull_requests p
       LEFT JOIN branches source ON source.project_id = p.project_id AND source.name = p.source_branch
       LEFT JOIN branches target ON target.project_id = p.project_id AND target.name = p.target_branch
@@ -115,7 +133,9 @@ export async function listProjectReviews(
       SELECT *, status IN (
         'waiting', 'approved', 'draft_changed', 'pr_draft', 'pr_open', 'pr_checking', 'pr_ready', 'pr_blocked',
         'pr_outdated'
-      ) AS is_open
+      ) AS is_open,
+        status IN ('draft_changed', 'pr_blocked', 'pr_outdated')
+          OR (status = 'waiting' AND denied) AS blocked
       FROM entries
     ), page AS (
       SELECT * FROM sorted
@@ -124,10 +144,15 @@ export async function listProjectReviews(
       ORDER BY updated_at DESC, id DESC
       LIMIT ${Math.max(1, Math.min(input.limit, 101))}
     ), rows AS (
-      SELECT page.id, page.kind, page.status, page.branch, page.source_branch, page.workspace_id,
+      SELECT page.id, page.kind, page.status, page.blocked, page.branch, page.source_branch, page.workspace_id,
         to_char(page.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at, page.updated_at AS sort_at,
         COALESCE(p.number, address.number)::text AS number, p.title,
         CASE WHEN s.snapshot_id IS NOT NULL THEN ${reviewOperation} END AS operation,
+        CASE WHEN prep.canonical_json::jsonb #> '{schemaReview,draftContent}' IS NOT NULL
+          THEN jsonb_build_object(
+            'base', prep.canonical_json::jsonb #> '{schemaReview,baseContent}',
+            'draft', prep.canonical_json::jsonb #> '{schemaReview,draftContent}'
+          ) END AS content,
         COALESCE(p.author_id, last_action.actor->>'id') AS actor_id,
         COALESCE(p.author_delegator_id, last_action.actor #>> '{delegator,id}') AS delegator_id
       FROM page
@@ -145,10 +170,18 @@ export async function listProjectReviews(
       (SELECT COALESCE(jsonb_agg(to_jsonb(rows) - 'sort_at' ORDER BY sort_at DESC, id DESC), '[]'::jsonb)
         FROM rows) AS reviews,
       (SELECT count(*)::int FROM sorted WHERE is_open) AS open,
-      (SELECT count(*)::int FROM sorted WHERE NOT is_open) AS done
+      (SELECT count(*)::int FROM sorted WHERE NOT is_open) AS done,
+      (SELECT count(*)::int FROM sorted WHERE status = 'waiting' AND NOT blocked) AS needs_decision,
+      (SELECT count(*)::int FROM sorted WHERE is_open AND blocked) AS blocked,
+      (SELECT count(*)::int FROM sorted WHERE status IN ('approved', 'pr_ready')) AS ready,
+      (SELECT COALESCE(jsonb_agg(
+          to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') ORDER BY updated_at
+        ), '[]'::jsonb)
+        FROM sorted WHERE NOT is_open AND updated_at > NOW() - INTERVAL '8 days') AS finished
   `);
   const [row] = Array.isArray(result)
     ? result
     : (result as { rows: (typeof result)[number][] }).rows;
-  return { reviews: row.reviews, counts: { open: row.open, done: row.done } };
+  const { reviews, finished, open, done, needs_decision, blocked, ready } = row;
+  return { reviews, finished, counts: { open, done, needs_decision, blocked, ready } };
 }

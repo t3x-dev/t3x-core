@@ -14,6 +14,7 @@ import {
   participantName,
   revisionLabel,
 } from '@/domain/history/historySearch';
+import { checksHref } from '@/domain/project/checks';
 import { useActorName, useRecordedUser } from '@/hooks/accounts/useActorLabel';
 import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
 import type { ApiCommit } from '@/types/api';
@@ -38,6 +39,7 @@ export function CommitHistoryDiffCard({
   commit,
   comparing,
   preview,
+  inline,
   loaded,
   mainHead,
   structureHref,
@@ -49,12 +51,13 @@ export function CommitHistoryDiffCard({
   parentError,
   onRetryParent,
   onParentSelect,
-  onListFocus,
   onTrace,
 }: {
   commit: ApiCommit;
   comparing?: boolean;
   preview: boolean;
+  /** Shown under its own row. */
+  inline?: boolean;
   loaded: HistoryRow[];
   mainHead?: string | null;
   structureHref: string;
@@ -66,7 +69,6 @@ export function CommitHistoryDiffCard({
   parentError?: string;
   onRetryParent: () => void;
   onParentSelect: (hash: string) => void;
-  onListFocus: () => void;
   onTrace: (path: string | null) => void;
 }) {
   const actor = commit.committed_by ?? commit.decided_by;
@@ -116,7 +118,20 @@ export function CommitHistoryDiffCard({
           <div className={styles.detailActions}>
             {record && (
               <Link className={styles.textAction} href={record} prefetch={false}>
-                Full record <ArrowRight size={14} aria-hidden="true" />
+                Open commit <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            )}
+            {preview && (
+              <Link
+                className={styles.textAction}
+                href={checksHref(commit.project_id, {
+                  repositoryPath,
+                  commit: commit.hash,
+                  returnTo: historyHref,
+                })}
+                prefetch={false}
+              >
+                View runs
               </Link>
             )}
             <Link
@@ -129,7 +144,10 @@ export function CommitHistoryDiffCard({
             </Link>
           </div>
         </div>
-        <h2>{historyTitle(commit, diff?.changes, schema)}</h2>
+        {/* In the list, the row above already shows this name. */}
+        <h2 className={inline ? 'sr-only' : undefined}>
+          {historyTitle(commit, diff?.changes, schema)}
+        </h2>
         <div className={styles.commitMeta}>
           <span title={commitByline(commit)}>
             {commit.committed_by
@@ -144,11 +162,6 @@ export function CommitHistoryDiffCard({
           <time dateTime={commit.committed_at} title={commit.committed_at}>
             {historyTime(commit.committed_at).replace(/:\d\d$/, '')}
           </time>
-          {preview && (
-            <button type="button" className={styles.mobileListLink} onClick={onListFocus}>
-              Commit list
-            </button>
-          )}
         </div>
         <div className={styles.baseline}>
           {comparing ? (

@@ -63,3 +63,8 @@ it('keeps the parent of a field inside a file whose name has a dot', () => {
     'cluster/checkout.yaml/spec/replicas'
   );
 });
+
+it('lists single values beside sections, so nothing committed is left out', () => {
+  const only = { trip: { title: 'Kyoto', budget: { total: 'A$4,700' } } };
+  expect(outline(buildStateDirectory(rows(only)))).toEqual(['title', 'budget']);
+});

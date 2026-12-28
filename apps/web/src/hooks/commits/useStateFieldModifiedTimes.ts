@@ -2,11 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { serializeStateNodeHistoryValue } from '@/domain/project/stateNodeHistory';
 import { indexStatePointValues } from '@/domain/project/stateViewModel';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
+import { useCommitsList } from '@/hooks/commits/useCommitsList';
 import type { ApiCommit } from '@/types/api';
 
 const EMPTY_TIMES: ReadonlyMap<string, string> = new Map();
 // shortcut: Search 20 revisions per snapshot until the API can project field history in bulk.
 const HISTORY_LIMIT = 20;
+// Overview reads older revisions in one request, and only while each of them is small.
+const OVERVIEW_VALUES = 400;
+const EMPTY_COMMITS: ReadonlyMap<string, ApiCommit> = new Map();
 
 export function useStateFieldModifiedTimes(
   commit: ApiCommit | null,
@@ -14,6 +18,7 @@ export function useStateFieldModifiedTimes(
   overviewPaths?: readonly string[]
 ) {
   const { loadCommit } = useCommitByHash();
+  const { loadCommits } = useCommitsList();
   // The field inspector and the table share only this snapshot's bounded first-parent reads.
   const readParent = useMemo(() => {
     const pending = new Map<string, Promise<ApiCommit>>();
@@ -43,9 +48,11 @@ export function useStateFieldModifiedTimes(
       return next;
     };
   }, [commit, firstParent, loadCommit]);
-  const [result, setResult] = useState<{ commit: ApiCommit; times: Map<string, string> } | null>(
-    null
-  );
+  const [result, setResult] = useState<{
+    commit: ApiCommit;
+    times: Map<string, string>;
+    commits: Map<string, ApiCommit>;
+  } | null>(null);
 
   useEffect(() => {
     if (!commit || commit.contentUnavailable || (commit.parents[0] && !firstParent)) return;
@@ -57,18 +64,26 @@ export function useStateFieldModifiedTimes(
       const pending = new Set(overviewPaths ?? values.keys());
       const seen = new Set<string>();
       const times = new Map<string, string>();
+      const commits = new Map<string, ApiCommit>();
+      const small = values.size <= OVERVIEW_VALUES;
+      let older: Map<string, ApiCommit> | undefined;
 
       for (let index = 0; index < HISTORY_LIMIT && pending.size; index++) {
         seen.add(revision.hash);
         const parentHash = revision.parents[0];
-        // The index may use the loaded snapshot and its parent, but opening
-        // Overview must not start fetching older revisions for folder dates.
-        if (overviewPaths && index > 0 && parentHash) break;
         if (parentHash && seen.has(parentHash)) break;
+        if (overviewPaths && index > 0 && parentHash && !older) {
+          if (!small) break;
+          const page = await loadCommits(selected.project_id, selected.branch, HISTORY_LIMIT);
+          if (cancelled) return;
+          older = new Map(page.map((item) => [item.hash, item]));
+        }
         const parent = parentHash
           ? index === 0
             ? firstParent
-            : await readParent(parentHash, selected.project_id)
+            : older
+              ? (older.get(parentHash) ?? null)
+              : await readParent(parentHash, selected.project_id)
           : null;
         if (cancelled) return;
         if (
@@ -95,11 +110,13 @@ export function useStateFieldModifiedTimes(
             pending.delete(path);
             if (Number.isFinite(Date.parse(revision.committed_at))) {
               times.set(path, revision.committed_at);
+              commits.set(path, revision);
               updated = true;
             }
           }
         }
-        if (updated) setResult({ commit: selected, times: new Map(times) });
+        if (updated)
+          setResult({ commit: selected, times: new Map(times), commits: new Map(commits) });
         if (!parent || !parentValues) break;
         revision = parent;
         values = parentValues;
@@ -111,7 +128,13 @@ export function useStateFieldModifiedTimes(
     return () => {
       cancelled = true;
     };
-  }, [commit, firstParent, readParent, overviewPaths]);
+  }, [commit, firstParent, readParent, overviewPaths, loadCommits]);
 
-  return { times: result && result.commit === commit ? result.times : EMPTY_TIMES, readParent };
+  const current = result?.commit === commit ? result : null;
+  return {
+    times: current?.times ?? EMPTY_TIMES,
+    /** The commit that last changed each path. */
+    commits: current?.commits ?? EMPTY_COMMITS,
+    readParent,
+  };
 }

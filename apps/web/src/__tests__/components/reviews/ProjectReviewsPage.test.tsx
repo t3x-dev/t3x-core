@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ProjectReviewsPage } from '@/components/reviews/ProjectReviewsPage';
 import type { ProjectReview } from '@/domain/project/reviews';
@@ -28,6 +28,11 @@ const draft: ProjectReview = {
   title: null,
   operation: { name: 'set', path: 'plan/list/priority', total: 3 },
   status: 'waiting',
+  blocked: false,
+  change: {
+    before: { budget: { title: 'Budget', total: 'A$4,500' } },
+    after: { budget: { title: 'Budget', total: 'A$4,700' }, day_2: { body: 'Tea ceremony' } },
+  },
   branch: 'main',
   source_branch: null,
   workspace_id: 'first',
@@ -42,6 +47,7 @@ const pullRequest: ProjectReview = {
   number: '4',
   title: 'Name the approver',
   operation: null,
+  change: null,
   status: 'pr_ready',
   source_branch: 'pricing',
   workspace_id: null,
@@ -49,11 +55,18 @@ const pullRequest: ProjectReview = {
   delegator_id: null,
 };
 
+const counts = { needs_decision: 1, blocked: 0, ready: 1 };
+
 beforeEach(() => {
   read.mockClear();
   state.search = '';
   state.result = {
-    data: { reviews: [draft, pullRequest], counts: { open: 2, done: 5 }, next_cursor: null },
+    data: {
+      reviews: [draft, pullRequest],
+      counts: { ...counts, open: 2, done: 5 },
+      finished: [],
+      next_cursor: null,
+    },
   };
 });
 
@@ -62,15 +75,22 @@ it('lists drafts and pull requests in one format and opens each review', () => {
   const [first, second] = within(screen.getByRole('list', { name: 'Reviews' })).getAllByRole(
     'listitem'
   );
-  expect(first).toHaveTextContent('Review #12 · Claude for @dana · to main');
+  // Named by the places it touches, then the values they hold now.
+  expect(first).toHaveTextContent('Budget and Day 2');
+  expect(first).toHaveTextContent('A$4,700, Tea ceremony');
+  expect(first).toHaveTextContent('Claude for @dana');
   expect(first).toHaveTextContent('Needs decision');
-  expect(within(first).getByRole('link', { name: 'Set Priority in List +2 more' })).toHaveAttribute(
+  fireEvent.click(within(first).getByRole('button'));
+  expect(within(first).getByRole('list', { name: 'Changes' })).toHaveTextContent('A$4,500');
+  expect(within(first).getByRole('link', { name: 'Open review' })).toHaveAttribute(
     'href',
     '/team/repo/reviews/12?returnTo=%2Fteam%2Frepo%2Freviews'
   );
-  expect(second).toHaveTextContent('PR #4 · @kim · pricing to main');
-  expect(second).toHaveTextContent('Ready to merge');
-  expect(within(second).getByRole('link')).toHaveAttribute(
+  expect(second).toHaveTextContent('Name the approver');
+  expect(second).toHaveTextContent('pricing into main');
+  expect(second).toHaveTextContent('Ready');
+  fireEvent.click(within(second).getByRole('button'));
+  expect(within(second).getByRole('link', { name: 'Open pull request' })).toHaveAttribute(
     'href',
     '/team/repo/pull-requests?pr=4&prTab=structured-diff'
   );
@@ -83,7 +103,12 @@ it('lists drafts and pull requests in one format and opens each review', () => {
 it('keeps the chosen state while paging', () => {
   state.search = 'state=done&cursor=here';
   state.result = {
-    data: { reviews: [draft], counts: { open: 2, done: 5 }, next_cursor: 'next' },
+    data: {
+      reviews: [draft],
+      counts: { ...counts, open: 2, done: 5 },
+      finished: [],
+      next_cursor: 'next',
+    },
   };
   render(<ProjectReviewsPage projectId="p" />);
   expect(read).toHaveBeenCalledWith('p', 'done', 'here');
@@ -99,11 +124,36 @@ it('keeps the chosen state while paging', () => {
 });
 
 it('says when nothing waits, and never shows an error as an empty list', () => {
-  state.result = { data: { reviews: [], counts: { open: 0, done: 0 }, next_cursor: null } };
+  state.result = {
+    data: { reviews: [], counts: { ...counts, open: 0, done: 0 }, finished: [], next_cursor: null },
+  };
   const { rerender } = render(<ProjectReviewsPage projectId="p" />);
   expect(screen.getByRole('heading', { name: 'Nothing waits for a decision' })).toBeVisible();
   state.result = { error: new Error('Network unavailable') };
   rerender(<ProjectReviewsPage projectId="p" />);
   expect(screen.getByRole('alert')).toHaveTextContent('Network unavailable');
   expect(screen.queryByText('Nothing waits for a decision')).toBeNull();
+});
+
+it('says that a review is blocked, and why only when the row is open', () => {
+  state.result = {
+    data: {
+      reviews: [
+        { ...draft, blocked: true },
+        { ...draft, id: 'draft:2', status: 'rejected' },
+        { ...draft, id: 'draft:3', change: null },
+      ],
+      counts: { ...counts, open: 2, done: 1 },
+      finished: [],
+      next_cursor: null,
+    },
+  };
+  render(<ProjectReviewsPage projectId="p" />);
+  const [blocked, rejected, unknown] = screen.getAllByRole('listitem');
+  expect(blocked).toHaveTextContent('Blocked');
+  expect(screen.queryByText('A check does not allow this change yet.')).toBeNull();
+  fireEvent.click(within(blocked).getByRole('button'));
+  expect(screen.getByText('A check does not allow this change yet.')).toBeVisible();
+  expect(rejected).toHaveTextContent('Rejected');
+  expect(unknown).toHaveTextContent('Set Priority in List +2 more');
 });

@@ -179,7 +179,7 @@ test.describe('DiffDisplayView Full E2E', () => {
   test('History contains both revisions available for comparison', async ({ page }) => {
     await page.goto(`/project/${projectId}/history`);
     for (const hash of [commit1Hash, commit2Hash]) {
-      await expect(page.locator(`[data-commit-hash="${hash}"]`)).toBeVisible({ timeout: 15000 });
+      await expect(page.locator(`[data-item-id="${hash}"]`)).toBeVisible({ timeout: 15000 });
     }
   });
 

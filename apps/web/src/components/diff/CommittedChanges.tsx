@@ -194,13 +194,13 @@ export function CommittedChanges({
           <div className={styles.changesHeading}>
             <h3>Content</h3>
             <span>
-              {changes.length} structure {changes.length === 1 ? 'change' : 'changes'}
+              {changes.length || 'No'} {changes.length === 1 ? 'field' : 'fields'} changed
             </span>
-            <span>
-              {relations === null
-                ? 'Relations unavailable'
-                : relations.length + ' relation ' + (relations.length === 1 ? 'change' : 'changes')}
-            </span>
+            {!!relations?.length && (
+              <span>
+                {relations.length} {relations.length === 1 ? 'relation' : 'relations'} changed
+              </span>
+            )}
           </div>
           {plain ? (
             <WorkspaceReviewComparison

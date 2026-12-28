@@ -293,6 +293,7 @@ export function ProjectDetailPageContent({
           <ProjectReviewsTab
             canEdit={canEdit}
             reviewSource={checksReturnTo(searchParams.get('returnTo'), projectId, pathname)}
+            startNew={searchParams.has('new')}
             initialPullRequestNumber={Number(searchParams.get('pr')) || undefined}
             initialDetailTab={searchParams.get('prTab') ?? undefined}
             initialCheckId={

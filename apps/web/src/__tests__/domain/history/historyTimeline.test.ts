@@ -33,22 +33,20 @@ const graph = [next, merge, tip, fork, base, root];
 const known = new Map(graph.map((c) => [c.hash, c]));
 const main = historyRows(graph.slice(1));
 const none = { author: 'all', search: '', from: '', to: '' };
-const hashes = (t: ReturnType<typeof historyTimeline>) => t.rows.map((row) => row.item.commit.hash);
+const hashes = (t: ReturnType<typeof historyTimeline>) => t.rows.map((row) => row.commit.hash);
 
 describe('history timeline', () => {
-  it('holds the main rail through fork and merge and renders the shared starting point once', () => {
+  it('lists every commit once, newest first and above its parents', () => {
     const view = historyTimeline(historyRows([...graph, root].reverse()), undefined, false, none);
     expect(hashes(view)).toEqual(['45', '44', '43', '42', '41', '40']);
-    expect(view.rows.map((r) => r.rail.lane)).toEqual([1, 0, 1, 1, 0, 0]);
-    expect(view.rows[1].rail.segments.some((p) => p.d.includes('C'))).toBe(true);
-    expect(view.rows[4].rail.segments.some((p) => p.d.includes('C'))).toBe(true);
-    expect(view.rows[2].rail.continuations).toHaveLength(2);
-    expect(view.showBranch).toBe(true);
+    const tied = graph.map((c) => ({ ...c, committed_at: root.committed_at }));
+    const order = hashes(historyTimeline(historyRows(tied), undefined, false, none));
+    expect(order.indexOf('44')).toBeLessThan(order.indexOf('43'));
+    expect(order.at(-1)).toBe('40');
   });
-  it('folds a branch by its actual head and searches the merged work without drawing false edges', () => {
+  it('folds a branch by its actual head and searches the merged work', () => {
     const folded = historyTimeline(main, merge.hash, false, none);
     expect(hashes(folded)).toEqual(['44', '41', '40']);
-    expect(folded.showBranch).toBe(false);
     expect(hashes(historyTimeline(main, merge.hash, true, none))).toEqual([
       '44',
       '43',
@@ -62,8 +60,7 @@ describe('history timeline', () => {
       author: 'Jamie',
     });
     expect(hashes(filtered)).toEqual(['43']);
-    expect(filtered.rows[0].rail.segments).toEqual([]);
-    expect(filtered.rows[0].item.title).toBe('Add Owner in Goals');
+    expect(filtered.rows[0]).toMatchObject({ title: 'Goals', value: 'Jamie' });
     expect(hashes(historyTimeline(main, merge.hash, false, { ...none, search: '#42' }))).toEqual([
       '42',
     ]);
@@ -76,9 +73,14 @@ describe('history timeline', () => {
     expect(historyTitle(user, [{ kind: 'removed', path: 'candidate/list/title' }])).toBe(
       'Review 1 authoring Workspace changes. Keep Friday.'
     );
-    expect(historyTitle(merge, [{ kind: 'removed', path: 'candidate/list/title' }])).toBe(
-      'Remove Title in List'
-    );
+    expect(historyTitle(merge, [{ kind: 'removed', path: 'candidate/list/title' }])).toBe('List');
+    const change = [{ kind: 'modified' as const, path: 'trip/budget/total' }];
+    const wrote = (message: string) => historyTitle({ ...merge, message }, change);
+    expect(wrote('Edit Total in Budget')).toBe('Budget');
+    const item = [{ kind: 'added' as const, path: 'trip/day_3/points/2', item: 2 }];
+    expect(historyTitle({ ...merge, message: 'Edit Points in Day 3' }, item)).toBe('Day 3');
+    expect(wrote('Edit Total in Travel money')).toBe('Travel money');
+    expect(wrote('Edit budget in May')).toBe('Edit budget in May');
     expect(historyRows([merge, tip])[0]).toMatchObject({
       title: 'Workspace submission',
       paths: [],

@@ -18,13 +18,23 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { PageNumbers } from '@/components/page/PageLayout';
 import { StateAuthorReadme } from '@/components/project/StateAuthorReadme';
 import { Button } from '@/components/ui/button';
-import { commitByline, commitTitle, relativeTime, shortHash } from '@/domain/format/formatters';
+import {
+  commitByline,
+  commitTitle,
+  perDay,
+  relativeTime,
+  shortHash,
+} from '@/domain/format/formatters';
+import { countFields } from '@/domain/format/valueText';
 import { commitActorIds } from '@/domain/history/historySearch';
 import { historyCommitHref } from '@/domain/project/objectLocation';
 import { buildStoredStateRows } from '@/domain/project/stateFieldTable';
+import { semanticContentToPlain } from '@/domain/project/stateViewModel';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
+import { COMMITS_READ, useStateActivity } from '@/hooks/commits/useStateActivity';
 import { useStateOverview } from '@/hooks/commits/useStateOverview';
 import type { ApiCommit } from '@/types/api';
 import type { WorkspaceCandidate } from '@/types/workspaces';
@@ -56,7 +66,8 @@ export function StateOverviewView({
   projectVisibility = 'private',
   schemaName,
   schemaHref,
-  modifiedTimes,
+  changedBy,
+  branchCount,
   onViewStructure,
   runsHref,
   validationLabel,
@@ -107,7 +118,9 @@ export function StateOverviewView({
   projectVisibility?: string;
   schemaName?: string;
   schemaHref?: string;
-  modifiedTimes?: ReadonlyMap<string, string>;
+  /** The commit that last changed each path. */
+  changedBy?: ReadonlyMap<string, ApiCommit>;
+  branchCount?: number;
   onViewStructure?: (path?: string) => void;
   refName?: string;
   runsHref?: string;
@@ -167,8 +180,15 @@ export function StateOverviewView({
     () => (semantic ? buildStoredStateRows(semantic) : null),
     [semantic]
   );
+  const activity = useStateActivity(projectId, refName, Boolean(currentCommit) && !headerOnly);
   const commitHref =
     historyHref && currentCommit ? historyCommitHref(historyHref, currentCommit) : undefined;
+
+  const commitCount = !activity.times
+    ? '…'
+    : activity.times.length < COMMITS_READ
+      ? activity.times.length
+      : `${COMMITS_READ}+`;
 
   const projectHeader = (
     <header className={styles.projectHeader} data-design-banner>
@@ -218,6 +238,18 @@ export function StateOverviewView({
             </div>
           </div>
         )}
+        {currentCommit && semantic && !stateLoading && !failed ? (
+          <div className={styles.numbers}>
+            <PageNumbers
+              items={[
+                { label: 'Fields', value: countFields(semanticContentToPlain(semantic)) },
+                { label: 'Branches', value: branchCount ?? 1 },
+                { label: 'Commits', value: commitCount },
+                { label: 'Commits a day', value: perDay(activity.times ?? []) },
+              ]}
+            />
+          </div>
+        ) : null}
         <div className={styles.informationLayout}>
           <div className={styles.mainColumn}>
             <section aria-label="Committed State" className={styles.stateContent}>
@@ -293,7 +325,10 @@ export function StateOverviewView({
                 <StateStructureSummary
                   rows={structureRows}
                   onInspect={onViewStructure}
-                  modifiedTimes={currentCommit ? modifiedTimes : undefined}
+                  content={semantic}
+                  changedBy={currentCommit ? changedBy : undefined}
+                  projectId={projectId}
+                  statuses={version ? undefined : activity.sections}
                 />
               )}
             </section>
