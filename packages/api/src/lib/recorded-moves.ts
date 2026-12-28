@@ -1,4 +1,3 @@
-import { parseDraftActionLedger } from '@t3x-dev/application';
 import { applyNativeYOps, type NativeYValue, parseNativeYOpsPath } from '@t3x-dev/core';
 import {
   type AnyDB,
@@ -15,6 +14,7 @@ export interface RecordedMove {
 
 const PARENT_CACHE_LIMIT = 10_000;
 const parentCache = new Map<string, readonly string[]>();
+const moveCache = new Map<string, RecordedMove[]>();
 
 const startsWith = (path: readonly string[], prefix: readonly string[]) =>
   prefix.length <= path.length && prefix.every((key, index) => path[index] === key);
@@ -139,13 +139,24 @@ async function parentsOf(db: AnyDB, projectId: string, digest: string) {
 
 /** Moves saved with one Commit's own Draft. The Commit itself only keeps the resulting edits. */
 async function ownMoves(db: AnyDB, projectId: string, digest: string): Promise<RecordedMove[]> {
+  const key = `${projectId}:${digest}`;
+  const cached = moveCache.get(key);
+  if (cached) return cached;
+  const moves = await readOwnMoves(db, projectId, digest);
+  if (moveCache.size >= PARENT_CACHE_LIMIT) moveCache.clear();
+  moveCache.set(key, moves);
+  return moves;
+}
+
+async function readOwnMoves(db: AnyDB, projectId: string, digest: string) {
   const receipt = await findTransitionCommitReceipt(db, projectId, digest);
   if (!receipt) return [];
   const stored = await getTransitionProposalPreparation(db, receipt.transitionId);
-  if (!stored) return [];
+  // The saved Draft holds the whole project. Only read it when it can contain a move.
+  if (!stored || !/"(?:move|rename)":/.test(stored.canonicalJson)) return [];
   const preparation = JSON.parse(stored.canonicalJson);
   if (preparation?.schema !== 't3x.application/workspace-authoring-preparation/v1') return [];
-  return parseDraftActionLedger(preparation.ledger).actions.flatMap((action) =>
+  return (preparation.ledger.actions as { operations: unknown[] }[]).flatMap((action) =>
     operationMoves(action.operations)
   );
 }
