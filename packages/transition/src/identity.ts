@@ -75,9 +75,15 @@ export function digestCanonicalProtocolBytes(
 }
 
 export function digestProtocolObject(object: ProtocolObject): `sha256:${string}` {
-  const parsed = parseProtocolObject(object);
-  const kind = kindForSchema(parsed.schema);
-  return digestCanonicalProtocolBytes(kind, parsed.schema, canonicalProtocolObjectBytes(parsed));
+  return digestParsedObject(parseProtocolObject(object));
+}
+
+function digestParsedObject(parsed: ProtocolObject): `sha256:${string}` {
+  return digestCanonicalProtocolBytes(
+    kindForSchema(parsed.schema),
+    parsed.schema,
+    canonicalProtocolBytes(parsed as unknown as ProtocolValue)
+  );
 }
 
 export function describeProtocolObject(object: State): StateDescriptor;
@@ -94,6 +100,6 @@ export function describeProtocolObject(object: ProtocolObject): ObjectDescriptor
   return {
     kind,
     schema: parsed.schema,
-    digest: digestProtocolObject(parsed),
+    digest: digestParsedObject(parsed),
   } as ObjectDescriptor;
 }
