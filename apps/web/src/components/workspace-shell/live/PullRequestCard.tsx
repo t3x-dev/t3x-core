@@ -31,7 +31,10 @@ export function PullRequestCard({
   active: boolean;
 }) {
   const pathname = usePathname();
-  const { created, creating, error, ready, create } = usePreparedPullRequest(projectId, block);
+  const { created, creating, error, ready, create, check } = usePreparedPullRequest(
+    projectId,
+    block
+  );
   return (
     <ChangeCard
       label="Pull request"
@@ -53,6 +56,10 @@ export function PullRequestCard({
             Open pull request
             <ExternalLink aria-hidden="true" size={14} />
           </Link>
+        ) : created === undefined && error ? (
+          <button type="button" className={styles.primary} onClick={check}>
+            Check again
+          </button>
         ) : (
           active && (
             <button

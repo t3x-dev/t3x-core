@@ -3,6 +3,7 @@ import { selectedActionView } from '@t3x-dev/application';
 import { z } from 'zod';
 import { publishWorkspaceAuthoringAction } from '../workspace-authoring';
 import type { AssistantCapabilities } from './contracts';
+import { createGitHubTools } from './github-tools';
 import { presentation, presentationIntent } from './presentation';
 import { createProposalTools } from './proposal-tools';
 import { createPullRequestTools } from './pull-request-tools';
@@ -27,6 +28,7 @@ export function createAssistantCapabilities(
     ...createReadTools(input.db, context),
     ...createTableTools(context),
     ...createPullRequestTools(input.db, context),
+    ...createGitHubTools(input.db, context, { ownerId: input.githubOwnerId, signal: input.signal }),
   };
   const rich = prepared.input.richMessages;
   if (rich) {

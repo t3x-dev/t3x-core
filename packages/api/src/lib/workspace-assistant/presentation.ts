@@ -105,6 +105,8 @@ export function blockFromResult(
     typeof value.pullRequest === 'object'
   )
     return WorkspaceChatBlockSchema.parse({ kind: 'pull_request', ...value.pullRequest });
+  if (name === 'prepareGitHubChange' && value.status === 'available' && 'change' in value)
+    return WorkspaceChatBlockSchema.parse({ kind: 'github', change: value.change });
   if (
     name === 'presentWorkspace' &&
     value.status === 'available' &&

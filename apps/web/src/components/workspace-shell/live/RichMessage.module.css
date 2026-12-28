@@ -183,6 +183,14 @@ button.link {
   padding-top: 12px;
 }
 
+a.primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+a.primary,
 button.primary {
   background: var(--accent-commit);
   color: var(--on-accent);
@@ -192,6 +200,7 @@ button.primary {
   padding: 8px 14px;
 }
 
+a.primary:hover,
 button.primary:hover:not(:disabled) {
   filter: brightness(1.08);
 }
@@ -405,4 +414,31 @@ button.primary:hover:not(:disabled) {
   font-size: 0.875rem;
   overflow-wrap: anywhere;
   white-space: pre-line;
+}
+.fileEdits {
+  display: grid;
+  gap: 8px;
+  padding: 0 16px 14px;
+}
+.fileEdit {
+  min-width: 0;
+  font-size: 13px;
+}
+.fileEdit summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.fileEdit pre {
+  max-height: 240px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  overflow: auto;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.fileEdit pre[data-change="added"] {
+  background: var(--diff-added-bg);
+}
+.fileEdit pre[data-change="removed"] {
+  background: var(--diff-removed-bg);
 }
