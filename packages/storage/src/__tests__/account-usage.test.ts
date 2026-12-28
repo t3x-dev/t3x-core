@@ -2,6 +2,7 @@ import type postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AnyDB } from '../adapters';
 import { createApiKey } from '../queries/api-keys';
+import { getOwnedCheckCounts } from '../queries/check-counts';
 import { countConnectedAppRequest, getConnectedAppUsage } from '../queries/connected-app-requests';
 import { insertConversation } from '../queries/conversations';
 import { saveMaterialFile } from '../queries/material-files';
@@ -89,6 +90,31 @@ describe('Account usage', () => {
       { project_id: large, name: 'Large', deleted: true },
       { project_id: small, name: 'Small', deleted: false },
     ]);
+  });
+
+  it('counts checks and runs in the repositories a user owns', async () => {
+    const id = await project('Checked', 'checker');
+    await project('Never checked', 'checker');
+    const other = await project('Not theirs', 'other-checker');
+    for (const [run, projectId, at] of [
+      ['in-1', id, '2026-12-10T00:00:00Z'],
+      ['in-2', id, '2026-12-11T00:00:00Z'],
+      ['before', id, '2026-11-10T00:00:00Z'],
+      ['other', other, '2026-12-10T00:00:00Z'],
+    ] as const)
+      await sql`INSERT INTO validation_runs
+        (id, project_id, workspace_id, subject_type, subject_hash, workflow_name, workflow_hash,
+         input_hash, validator_hash, environment_hash, provider, status, gate_status, summary,
+         result_json, created_at, started_at, finished_at)
+        VALUES (${run}, ${projectId}, 'ws', 'workspace_draft', 'h', 'w', 'h', 'h', 'h', 'h', 'native',
+         'passed', 'passed', '', '{}', ${at}, ${at}, ${at})`;
+    expect(
+      await getOwnedCheckCounts(db, {
+        user_id: 'checker',
+        from: new Date('2026-12-01T00:00:00Z'),
+        to: new Date('2026-12-31T00:00:00Z'),
+      })
+    ).toEqual([{ project_id: id, name: 'Checked', checks: 2 }]);
   });
 
   it('adds up requests by app and UTC day, and keeps them after the key is gone', async () => {

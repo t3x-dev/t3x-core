@@ -67,6 +67,7 @@ export {
   type QuoteContext,
   type ReportedSourceInput,
 } from './change-sources';
+export * from './check-counts';
 // Collaboration lifecycle
 export {
   CollaborationStorageError,
@@ -526,6 +527,7 @@ export {
   estimateCost,
   getUsageByEndpoint,
   getUsageByModel,
+  getUsageByProject,
   getUsageSummary,
   getUsageTotal,
   type RecordUsageInput,
@@ -533,6 +535,7 @@ export {
   type TokenUsageOutput,
   type UsageByEndpointRow,
   type UsageByModelRow,
+  type UsageByProjectRow,
   type UsageSummaryOptions,
   type UsageSummaryRow,
   type UsageTotal,

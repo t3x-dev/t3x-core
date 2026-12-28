@@ -197,6 +197,7 @@ describe('Usage tracking', () => {
       expect((await get('/api/v1/test-ai', session)).status).toBe(200);
       const body = await (await get(`/api/v1/usage?${RANGE}`, session)).json();
       expect(body.data.total).toMatchObject({ requests: 1, input_tokens: 1000 });
+      expect(body.data.by_project).toMatchObject([{ project_id: projectId, name: 'Counted' }]);
     });
 
     it('reports storage and connected apps, but not to a key limited to one repository', async () => {
@@ -219,6 +220,7 @@ describe('Usage tracking', () => {
           { project_id: projectId, name: 'Counted' },
         ]);
         expect(data.storage.total).toBe(data.storage.repositories[0].total);
+        expect(data.checks).toEqual([]);
         // The credential check and the signed-in person's own page views are not app requests.
         expect(
           data.connected_apps.map((app: { name: string; requests: number }) => [

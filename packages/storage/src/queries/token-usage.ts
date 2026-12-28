@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, gte, isNull, lte, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
+import { projects } from '../schema';
 import { tokenUsage } from '../schema-trees';
 
 // ============================================================
@@ -94,8 +95,6 @@ const MODEL_PRICING: Record<string, { input: number; output: number }> = {
   'gemini-1.5-pro': { input: 1.25 / 1_000_000, output: 5 / 1_000_000 },
 };
 
-const FALLBACK_PRICING = { input: 3 / 1_000_000, output: 15 / 1_000_000 };
-
 // ============================================================
 // Internal Helpers
 // ============================================================
@@ -140,7 +139,7 @@ export async function recordUsage(db: AnyDB, input: RecordUsageInput): Promise<T
       model: input.model,
       inputTokens: input.input_tokens,
       outputTokens: input.output_tokens,
-      estimatedCost: String(cost),
+      estimatedCost: cost === null ? null : String(cost),
       createdAt: new Date(),
     })
     .returning();
@@ -159,13 +158,9 @@ export async function getUsageSummary(
 ): Promise<UsageSummaryRow[]> {
   const { user_id, from, to, group_by } = options;
 
-  // date_trunc's first arg must be a literal, not a parameter binding
-  const truncExpr =
-    group_by === 'day'
-      ? sql`date_trunc('day', ${tokenUsage.createdAt})`
-      : group_by === 'week'
-        ? sql`date_trunc('week', ${tokenUsage.createdAt})`
-        : sql`date_trunc('month', ${tokenUsage.createdAt})`;
+  // UTC, like the days that limits use, whatever time zone the database runs in. A literal,
+  // because date_trunc cannot take its unit as a parameter.
+  const truncExpr = sql<string>`to_char(date_trunc(${sql.raw(`'${group_by}'`)}, ${tokenUsage.createdAt} AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
 
   const results = await db
     .select({
@@ -187,7 +182,7 @@ export async function getUsageSummary(
     .orderBy(truncExpr);
 
   return results.map((r) => ({
-    period: r.period instanceof Date ? r.period.toISOString() : String(r.period),
+    period: r.period,
     requests: Number(r.requests),
     input_tokens: Number(r.inputTokens),
     output_tokens: Number(r.outputTokens),
@@ -275,6 +270,49 @@ export async function getUsageByEndpoint(
   }));
 }
 
+export interface UsageByProjectRow {
+  project_id: string | null;
+  /** Null for calls made outside a repository. */
+  name: string | null;
+  requests: number;
+  input_tokens: number;
+  output_tokens: number;
+}
+
+/** Get usage aggregated by repository, largest first. */
+export async function getUsageByProject(
+  db: AnyDB,
+  options: UsageTotalOptions
+): Promise<UsageByProjectRow[]> {
+  const { user_id, from, to } = options;
+  const tokens = sql`sum(${tokenUsage.inputTokens} + ${tokenUsage.outputTokens})`;
+  const rows = await db
+    .select({
+      project_id: tokenUsage.projectId,
+      name: projects.name,
+      requests: sql<number>`count(*)`,
+      input_tokens: sql<string>`sum(${tokenUsage.inputTokens})`,
+      output_tokens: sql<string>`sum(${tokenUsage.outputTokens})`,
+    })
+    .from(tokenUsage)
+    .leftJoin(projects, eq(projects.projectId, tokenUsage.projectId))
+    .where(
+      and(
+        user_id === null ? isNull(tokenUsage.userId) : eq(tokenUsage.userId, user_id),
+        gte(tokenUsage.createdAt, from),
+        lte(tokenUsage.createdAt, to)
+      )
+    )
+    .groupBy(tokenUsage.projectId, projects.name)
+    .orderBy(sql`${tokens} desc`);
+  return rows.map((row) => ({
+    ...row,
+    requests: Number(row.requests),
+    input_tokens: Number(row.input_tokens),
+    output_tokens: Number(row.output_tokens),
+  }));
+}
+
 /** Get usage aggregated by provider-reported model for a user within a time range. */
 export async function getUsageByModel(
   db: AnyDB,
@@ -309,28 +347,12 @@ export async function getUsageByModel(
   }));
 }
 
-/**
- * Estimate cost for a given model and token counts.
- *
- * Pure function — no DB access. Uses a built-in pricing table
- * with fallback for unknown models.
- */
-export function estimateCost(model: string, inputTokens: number, outputTokens: number): number {
-  if (inputTokens < 0 || outputTokens < 0) {
-    console.warn(
-      `[estimateCost] Negative token count: input=${inputTokens}, output=${outputTokens}`
-    );
-    inputTokens = Math.max(0, inputTokens);
-    outputTokens = Math.max(0, outputTokens);
-  }
+/** Cost from the price list, or null when the model is not on it. T3X does not guess a price. */
+export function estimateCost(
+  model: string,
+  inputTokens: number,
+  outputTokens: number
+): number | null {
   const pricing = MODEL_PRICING[model];
-  if (!pricing) {
-    console.warn(
-      `[estimateCost] Unknown model "${model}", using fallback pricing ($3/$15 per MTok)`
-    );
-  }
-  return (
-    inputTokens * (pricing ?? FALLBACK_PRICING).input +
-    outputTokens * (pricing ?? FALLBACK_PRICING).output
-  );
+  return pricing ? inputTokens * pricing.input + outputTokens * pricing.output : null;
 }
