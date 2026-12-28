@@ -77,7 +77,8 @@ test('find the exact workspace checks, separate a receipt and return to the same
       .getByRole('link')
       .first();
     await expect(receipt).toBeVisible();
-    await expect(list.getByText('No decision recorded').first()).toBeVisible();
+    // The snapshot prepared before the decision shows the decision made on it, too.
+    await expect(list.getByText('No decision recorded')).toHaveCount(0);
     await page.screenshot({
       path: testInfo.outputPath('records-filtered.png'),
       animations: 'disabled',
