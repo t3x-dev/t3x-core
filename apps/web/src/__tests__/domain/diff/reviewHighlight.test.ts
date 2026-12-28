@@ -52,6 +52,32 @@ describe('exact review highlights', () => {
     ]);
   });
 
+  it('highlights an inserted line whole, beside an edited line', () => {
+    const result = expectRoundTrip(
+      'Keep the old wording.\nEnd',
+      'Keep the new wording.\nAn inserted line.\nEnd'
+    );
+    expect(result.filter((s) => s.type === 'added').map((s) => s.text)).toEqual([
+      'new',
+      'An inserted line.\n',
+    ]);
+    expect(result.filter((s) => s.type === 'removed').map((s) => s.text)).toEqual(['old']);
+  });
+
+  it('round-trips many small edits', () => {
+    let seed = 7;
+    const next = (size: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % size;
+    };
+    const parts = ['a', 'b', ' ', '.', '\n', 'a.\n'];
+    const text = () => Array.from({ length: next(12) }, () => parts[next(parts.length)]).join('');
+    for (let i = 0; i < 2000; i++) {
+      const [from, to] = [text(), text()];
+      if (from !== to) expectRoundTrip(from, to);
+    }
+  });
+
   it('bounds quadratic work while preserving all text in a coarse fallback', () => {
     const from = `header\n${Array(700).fill('old').join(' ')}\nfooter`;
     const to = `header\n${Array(700).fill('new').join(' ')}\nfooter`;
