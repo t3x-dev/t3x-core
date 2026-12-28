@@ -39,6 +39,21 @@ function requestedIn(projectId: string, action: DraftActionLedger['actions'][num
   }
 }
 
+/** Name what an operation wrote. Adding to a list or an object must not claim its other parts. */
+function editedPaths(operation: DraftActionLedger['actions'][number]['operations'][number]) {
+  if ('clone' in operation) return [operation.clone.to];
+  if ('populate' in operation) {
+    const { path, values } = operation.populate;
+    return Object.keys(values).map((key) => `${path}/${JSON.stringify(key)}`);
+  }
+  if ('append' in operation) {
+    const { path, value } = operation.append;
+    const key = value && typeof value === 'object' && !Array.isArray(value) && value.key;
+    if (typeof key === 'string') return [`${path}/[key=${JSON.stringify(key)}]`];
+  }
+  return operationPaths([operation]);
+}
+
 /** Who changed the reviewed Draft and why, read from the ledger frozen with the Review. */
 export function reviewedDraftActions(
   projectId: string,
@@ -60,7 +75,7 @@ export function reviewedDraftActions(
           : {}),
       },
       ...(reason ? { reason } : {}),
-      paths: [...new Set(operationPaths(action.operations))],
+      paths: [...new Set(action.operations.flatMap(editedPaths))],
       ...(source ? { source } : {}),
       ...(quoted
         ? {

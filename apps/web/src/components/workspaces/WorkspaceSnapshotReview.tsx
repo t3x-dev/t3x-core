@@ -26,7 +26,7 @@ import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceReviewSnapshot';
 import { ChangeDecisionPanel } from './ChangeDecisionPanel';
 import { ChangeReviewChanges } from './ChangeReviewChanges';
-import { ReviewDraftActions } from './ReviewDraftActions';
+import { useReviewSources } from './ReviewSources';
 import type { ReviewTarget } from './useDraftReviewPreparation';
 import { WorkspaceReviewComparison } from './WorkspaceReviewComparison';
 import {
@@ -176,6 +176,14 @@ export function WorkspaceSnapshotReview({
     snapshotId,
     snapshotNumber,
   });
+  const reviewSources = useReviewSources({
+    projectId,
+    workspaceId,
+    actions: state.data?.draft_actions,
+    fields: changedFields?.map((row) => row.node.path),
+    returnTo: reviewHref,
+    newTab: !!tool,
+  });
   useEffect(() => {
     if (tool && !tool.hidden && history?.inline?.target.snapshotId === snapshotId && snapshotNumber)
       history.replace(reviewHref);
@@ -308,20 +316,24 @@ export function WorkspaceSnapshotReview({
         initiallyExpanded={pane !== 'changes' || params.get('schemaDiagnostics') === '1'}
         overview={
           schemaReview && view && subjectChanges.content ? (
-            <WorkspaceReviewComparison
-              changedFields={changedFields}
-              inlineDetails
-              operations={view.change.operations}
-              reviewRationale={
-                view.claims.rationale.mode === 'unspecified'
-                  ? undefined
-                  : view.claims.rationale.value
-              }
-              before={schemaReview?.baseContent}
-              after={schemaReview?.draftContent}
-              subject="Content"
-              versionLabel="This review"
-            />
+            <div className="space-y-3">
+              <WorkspaceReviewComparison
+                changedFields={changedFields}
+                inlineDetails
+                operations={view.change.operations}
+                reviewRationale={
+                  view.claims.rationale.mode === 'unspecified'
+                    ? undefined
+                    : view.claims.rationale.value
+                }
+                before={schemaReview?.baseContent}
+                after={schemaReview?.draftContent}
+                subject="Content"
+                versionLabel="This review"
+                reviewSources={reviewSources}
+              />
+              {reviewSources.others}
+            </div>
           ) : undefined
         }
         showStatus={!!(commit || decision || laterHref || state.loading)}
@@ -398,13 +410,7 @@ export function WorkspaceSnapshotReview({
           view ? (
             <>
               {recoveryNotice}
-              <ReviewDraftActions
-                projectId={projectId}
-                workspaceId={workspaceId}
-                actions={state.data?.draft_actions}
-                returnTo={reviewHref}
-                newTab={!!tool}
-              />
+              {!(schemaReview && subjectChanges.content) && reviewSources.others}
               {state.projectEvidenceOnly && (
                 <p className="text-xs">
                   This shared Run includes the recorded operations and checks. The full Draft and

@@ -1,0 +1,182 @@
+// @vitest-environment jsdom
+
+import type { ReviewedDraftAction } from '@t3x-dev/api-client';
+import '@testing-library/jest-dom';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { useReviewSources } from '@/components/workspaces/ReviewSources';
+import { WorkspaceReviewComparison } from '@/components/workspaces/WorkspaceReviewComparison';
+import { reviewChangedFields } from '@/domain/workspaces/reviewComparison';
+
+vi.mock('@/hooks/accounts/useActorLabel', () => ({
+  useActorLabel: () => (id: string) => (id === 'user:dana' ? '@dana' : 'AI agent'),
+}));
+
+const { confirmSource } = vi.hoisted(() => ({ confirmSource: vi.fn() }));
+vi.mock('@/infrastructure/sharedApiClient', () => ({
+  getSharedApiClient: () => ({ workspaces: { authoring: { confirmSource } } }),
+}));
+afterEach(() => {
+  cleanup();
+  confirmSource.mockReset();
+});
+
+const edit = (id: number, facts: Partial<ReviewedDraftAction> = {}): ReviewedDraftAction => ({
+  action_id: `a${id}`,
+  channel: 'mcp',
+  actor: { kind: 'agent', id: 'agent:api-key:ak_1', delegator: { kind: 'human', id: 'user:dana' } },
+  reason: `Reason ${id}`,
+  published_at: '2026-12-28T01:00:00.000Z',
+  ...facts,
+});
+
+function Review({ after, actions }: { after: object; actions: ReviewedDraftAction[] }) {
+  const changedFields = reviewChangedFields({}, after);
+  const reviewSources = useReviewSources({
+    actions,
+    fields: changedFields.map((row) => row.node.path),
+    workspaceId: 'ws',
+    returnTo: '/team/repo/reviews/7',
+    projectId: 'p',
+  });
+  return (
+    <>
+      <WorkspaceReviewComparison
+        before={{}}
+        after={after}
+        changedFields={changedFields}
+        inlineDetails
+        reviewSources={reviewSources}
+        subject="Content"
+        versionLabel="This review"
+      />
+      {reviewSources.others}
+    </>
+  );
+}
+const row = (name: string) => screen.getByText(name, { selector: 'strong' }).closest('li')!;
+const pdf = {
+  material_id: 'mat_1',
+  name: 'terms.pdf',
+  check: 'found',
+  added_by_agent: false,
+} as const;
+
+it('goes through the sources one by one and records who verified them', async () => {
+  confirmSource.mockResolvedValue({ confirmation: { actorId: 'user:dana', confirmedAt: '' } });
+  render(
+    <Review
+      after={{ fee: 'None', period: '14 days' }}
+      actions={[
+        edit(1, {
+          paths: ['fee'],
+          reported_source: {
+            quote: 'Paid in 14 days',
+            file: { ...pdf, page: 12, before: 'Refunds are' },
+          },
+        }),
+        edit(2, {
+          paths: ['period'],
+          reported_source: { quote: 'Add the period', url: 'https://chatgpt.com/share/abc' },
+        }),
+      ]}
+    />
+  );
+  expect(screen.getByText('0 of 2 sources verified')).toBeVisible();
+  // The first change is open. The other one says where it came from in one line.
+  const fee = within(row('Fee'));
+  expect(fee.getByText('Paid in 14 days').tagName).toBe('MARK');
+  expect(fee.getByText(/Refunds are/).tagName).toBe('BLOCKQUOTE');
+  expect(fee.getByText('Reason 1')).toBeVisible();
+  expect(fee.getByText('T3X cannot verify this source. A person needs to check it.')).toBeVisible();
+  expect(fee.getByRole('link', { name: 'Open page 12' })).toHaveAttribute(
+    'href',
+    '/api/v1/projects/p/materials/mat_1/file#page=12'
+  );
+  const period = within(row('Period'));
+  expect(period.queryByText('Add the period')).toBeNull();
+  expect(period.getByRole('link', { name: 'ChatGPT conversation' })).toHaveAttribute(
+    'href',
+    'https://chatgpt.com/share/abc'
+  );
+  expect(period.getByText('A person needs to check it')).toBeVisible();
+
+  fireEvent.click(fee.getByRole('button', { name: 'Mark as verified' }));
+  expect(await period.findByText('Add the period')).toBeVisible();
+  expect(confirmSource).toHaveBeenCalledWith('p', 'ws', 'a1');
+  expect(screen.getByText('1 of 2 sources verified')).toBeVisible();
+  expect(fee.getByText('Verified by @dana')).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('keeps the change open when the check cannot be saved', async () => {
+  confirmSource.mockRejectedValue(new Error('offline'));
+  render(
+    <Review
+      after={{ fee: 'None' }}
+      actions={[edit(1, { paths: ['fee'], reported_source: { quote: 'No fee' } })]}
+    />
+  );
+  expect(screen.getByText(/No link was given/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Mark as verified' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not save this. Try again.');
+  expect(screen.getByText('No fee')).toBeVisible();
+});
+
+it('says plainly when no source was given and never links an unsafe address', () => {
+  render(
+    <Review
+      after={{ fee: 'None', period: '14 days' }}
+      actions={[
+        edit(1, { paths: ['fee'] }),
+        edit(2, {
+          paths: ['period'],
+          reported_source: { quote: 'Quoted', url: 'javascript:alert(1)' },
+        }),
+      ]}
+    />
+  );
+  expect(within(row('Fee')).getByText('No source given')).toBeVisible();
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('links a generated edit to the exact turn that asked for it', () => {
+  render(
+    <Review
+      after={{ fee: 'None' }}
+      actions={[
+        edit(1, {
+          paths: ['fee'],
+          channel: 'assistant',
+          source: { conversation_id: 'conv_1', turn_hash: 'sha256:abc' },
+        }),
+      ]}
+    />
+  );
+  expect(screen.getByRole('link', { name: 'Conversation in T3X' })).toHaveAttribute(
+    'href',
+    '/project/p/sources/conversations/conv_1?turn=sha256%3Aabc&returnTo=%2Fteam%2Frepo%2Freviews%2F7'
+  );
+});
+
+it('keeps replaced edits in one closed list and leaves out generated manual descriptions', () => {
+  const manual = {
+    channel: 'manual' as const,
+    reason: 'set title',
+    actor: { kind: 'human', id: 'user:dana' },
+  };
+  render(
+    <Review
+      after={{ fee: 'None' }}
+      actions={[
+        edit(1, { paths: ['fee', 'owner', 'date', 'owner'] }),
+        edit(2, { ...manual, paths: ['title'] }),
+        edit(3, { paths: ['fee'] }),
+      ]}
+    />
+  );
+  expect(screen.getByText('Other edits · 1')).toBeVisible();
+  expect(screen.getByText('Fee, Owner and 1 more')).toBeInTheDocument();
+  expect(screen.queryByText('set title')).toBeNull();
+});

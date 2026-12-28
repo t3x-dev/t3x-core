@@ -1,6 +1,4 @@
 import {
-  Check,
-  CircleAlert,
   ExternalLink,
   FileText,
   Globe,
@@ -9,11 +7,30 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import type { SourceDescription } from '@/domain/workspaces/reportedSource';
 import styles from './SourceBox.module.css';
 
-export type SourceKind = 'file' | 'web' | 'chat';
+const icons: Record<SourceDescription['kind'], LucideIcon> = {
+  file: FileText,
+  web: Globe,
+  chat: MessageSquare,
+};
 
-const icons: Record<SourceKind, LucideIcon> = { file: FileText, web: Globe, chat: MessageSquare };
+/** Opens the original beside T3X, so the change stays on screen. */
+export function SourceLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
+      className={styles.link}
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer nofollow"
+      title={href}
+    >
+      {children}
+      <ExternalLink size={12} aria-hidden="true" />
+    </a>
+  );
+}
 
 /**
  * The exact words that led to a change, and where they are. The same box serves every kind of
@@ -22,24 +39,18 @@ const icons: Record<SourceKind, LucideIcon> = { file: FileText, web: Globe, chat
 export function SourceBox({
   kind,
   name,
-  open,
   before,
   quote,
   after,
-  check,
   note,
   children,
 }: {
-  kind: SourceKind;
+  kind: SourceDescription['kind'];
   name: string;
-  open?: { href: string; label: string };
   before?: string;
   quote: string;
   after?: string;
-  /** What T3X checked by itself. It never says that the words justify the change. */
-  check?: { found: boolean; text: string };
   note?: string;
-  /** Who reported the source, and the person's confirmation. */
   children?: ReactNode;
 }) {
   const Icon = icons[kind];
@@ -48,28 +59,12 @@ export function SourceBox({
       <figcaption className={styles.head}>
         <Icon size={16} aria-hidden="true" />
         <strong>{name}</strong>
-        {open && (
-          <a href={open.href} target="_blank" rel="noopener noreferrer nofollow" title={open.href}>
-            {open.label}
-            <ExternalLink size={12} aria-hidden="true" />
-          </a>
-        )}
       </figcaption>
       <blockquote className={styles.quote}>
         {before && `${before} `}
         <mark>{quote}</mark>
         {after && ` ${after}`}
       </blockquote>
-      {check && (
-        <p className={styles.check} data-found={check.found || undefined}>
-          {check.found ? (
-            <Check size={16} aria-hidden="true" />
-          ) : (
-            <CircleAlert size={16} aria-hidden="true" />
-          )}
-          {check.text}
-        </p>
-      )}
       {note && (
         <div className={styles.note}>
           <p>
@@ -81,5 +76,30 @@ export function SourceBox({
       )}
       {children && <div className={styles.foot}>{children}</div>}
     </figure>
+  );
+}
+
+/** T3X cannot judge an outside source or a file. Say so once, plainly, next to the original. */
+export function SourceStatement({
+  open,
+  fact,
+  verifiedBy,
+  children,
+}: Pick<SourceDescription, 'open' | 'fact'> & {
+  verifiedBy?: string;
+  /** The button that records a person's check. */
+  children?: ReactNode;
+}) {
+  return (
+    <>
+      <p>
+        {verifiedBy
+          ? `Verified by ${verifiedBy}.`
+          : 'T3X cannot verify this source. A person needs to check it.'}
+        {fact && ` ${fact}`}
+      </p>
+      {open && <SourceLink href={open.href}>{open.label}</SourceLink>}
+      {!verifiedBy && children}
+    </>
   );
 }

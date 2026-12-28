@@ -128,7 +128,7 @@ it('shows a quote from a PDF in the same box, with its page and the text around 
   fireEvent.click(screen.getByText('Sources and reasoning'));
   expect(await screen.findByText('terms.pdf, page 12')).toBeVisible();
   expect(locate).toHaveBeenCalledWith('p', 'mat_1', 'within 45 days');
-  expect(screen.getByRole('link', { name: 'Open page' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Open page 12' })).toHaveAttribute(
     'href',
     '/api/v1/projects/p/materials/mat_1/file#page=12'
   );

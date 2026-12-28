@@ -19,9 +19,12 @@ export function useConfirmChangeSource(projectId: string, workspaceId: string) {
           workspaceId,
           actionId
         );
-        if (confirmation) setConfirmed((all) => ({ ...all, [actionId]: confirmation.actorId }));
+        if (!confirmation) return false;
+        setConfirmed((all) => ({ ...all, [actionId]: confirmation.actorId }));
+        return true;
       } catch {
         setFailed(actionId);
+        return false;
       } finally {
         setPending(null);
       }

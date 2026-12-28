@@ -1,7 +1,5 @@
 /* Spacing uses 4, 8, 12, 16 and 24. See docs/design.md. */
 .box {
-  max-width: 36rem;
-  margin-block: 8px;
   overflow: hidden;
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-control);
@@ -24,7 +22,6 @@
 }
 
 .head > svg,
-.check > svg,
 .note svg {
   flex: none;
 }
@@ -35,12 +32,11 @@
   font-weight: 500;
 }
 
-.head a {
+.link {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 4px;
-  margin-inline-start: auto;
   color: var(--accent-commit);
   font-weight: 500;
 }
@@ -61,18 +57,6 @@
   color: var(--text-primary);
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-}
-
-.check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px 12px;
-  color: var(--status-warning);
-}
-
-.check[data-found] {
-  color: var(--status-success);
 }
 
 .note,
@@ -96,4 +80,27 @@
   color: var(--text-primary);
   font-size: 14px;
   line-height: 20px;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.foot button {
+  color: var(--accent-commit);
+  font-weight: 500;
+}
+
+.foot button:disabled {
+  opacity: 0.6;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
 }

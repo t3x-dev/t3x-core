@@ -4,15 +4,15 @@ import {
   lacksSource,
   type ReportedSourceDetails,
 } from '@/domain/workspaces/reportedSource';
-import { SourceBox } from './SourceBox';
+import { SourceBox, SourceStatement } from './SourceBox';
 
-/** What an AI tool said led to an edit, and how far to trust it. */
+/** What an AI tool said led to an edit. */
 export function ReportedSource({
   action,
   projectId,
   source,
   note,
-  confirmedBy,
+  verifiedBy,
   children,
 }: {
   action: { channel: string };
@@ -20,30 +20,24 @@ export function ReportedSource({
   source?: ReportedSourceDetails;
   /** The reason the AI gave for its edit. */
   note?: string;
-  confirmedBy?: string;
+  verifiedBy?: string;
   children?: ReactNode;
 }) {
-  if (lacksSource(action, source))
-    return (
-      <p className="text-[var(--status-warning)]">
-        No source given. The AI did not say what led to this change.
-      </p>
-    );
+  if (lacksSource(action, source)) return <p>No source given.</p>;
   if (!source) return null;
+  const { kind, name, open, fact } = describeReportedSource(projectId, source);
   return (
     <SourceBox
-      {...describeReportedSource(projectId, source)}
+      kind={kind}
+      name={name}
       quote={source.quote}
       before={source.file?.before}
       after={source.file?.after}
       note={note}
     >
-      <p>
-        {confirmedBy
-          ? `Source confirmed by ${confirmedBy}`
-          : 'Source reported by AI, not confirmed'}
+      <SourceStatement open={open} fact={fact} verifiedBy={verifiedBy}>
         {children}
-      </p>
+      </SourceStatement>
     </SourceBox>
   );
 }

@@ -1,6 +1,6 @@
 import type { WorkspaceAuthoringAction } from '@t3x-dev/api-client';
 import { useState } from 'react';
-import { SourceBox } from '@/components/changes/SourceBox';
+import { SourceBox, SourceStatement } from '@/components/changes/SourceBox';
 import {
   actionSources,
   excerptOffset,
@@ -94,16 +94,18 @@ function MaterialQuote({
   note?: string;
 }) {
   const location = useQuoteLocation(projectId, materialId, quote);
+  const { name = materialId, open, fact } = describeQuoteLocation(projectId, location);
   return (
     <SourceBox
       kind="file"
-      name={materialId}
-      {...describeQuoteLocation(projectId, location)}
+      name={name}
       quote={quote}
       before={location?.before}
       after={location?.after}
       note={note}
-    />
+    >
+      {location !== undefined && <SourceStatement open={open} fact={fact} />}
+    </SourceBox>
   );
 }
 
