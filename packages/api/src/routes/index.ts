@@ -37,6 +37,7 @@ export { materialsRoutes } from './materials.openapi';
 export { namespaceRoutes } from './namespaces.openapi';
 export { pinsRoutes } from './pins.openapi';
 export { projectChecksRoutes } from './project-checks.openapi';
+export { projectReviewsRoutes } from './project-reviews.openapi';
 export {
   createProjectVisibilityRoutes,
   projectVisibilityRoutes,

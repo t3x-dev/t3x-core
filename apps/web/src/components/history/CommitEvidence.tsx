@@ -11,6 +11,7 @@ import { checksHref } from '@/domain/project/checks';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
 import { authoringSemanticPath, generatedActionReasons } from '@/domain/workspaces/authoringReview';
 import { commitCardGroups } from '@/domain/workspaces/commitCards';
+import { useActorLabel } from '@/hooks/accounts/useActorLabel';
 import type { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
 import type { ApiCommit } from '@/types/api';
 import { CommitReviewLink } from './CommitReviewLink';
@@ -34,11 +35,15 @@ function operationDescription(action: WorkspaceAuthoringAction) {
   }
 }
 
-function ArchivedActions({ archive }: { archive: CommitArchive }) {
+function ArchivedActions({ archive, projectId }: { archive: CommitArchive; projectId: string }) {
   const { data, loading, error, retry, loadMore } = archive;
   const groups = useMemo(
     () => (data?.source === 'authoring' ? commitCardGroups(data) : []),
     [data]
+  );
+  const label = useActorLabel(
+    groups.map((group) => group.action?.actor.id),
+    projectId
   );
   return (
     <>
@@ -61,7 +66,7 @@ function ArchivedActions({ archive }: { archive: CommitArchive }) {
         return (
           <details className={styles.action} key={group.id} data-change-id={'action:' + group.id}>
             <summary>
-              A{action.sequence} · {action.channel} · {action.actor.id}
+              A{action.sequence} · {action.channel} · {label(action.actor.id)}
               <span>
                 {description ||
                   action.reason ||
@@ -77,6 +82,7 @@ function ArchivedActions({ archive }: { archive: CommitArchive }) {
               {description && !reasons.length && (
                 <p>No separate reason was recorded for this operation.</p>
               )}
+              <p>Recorded by {action.actor.id}</p>
               {action.actor.delegator && <p>On behalf of {action.actor.delegator.id}</p>}
               {reasons.map((reason) => (
                 <p key={reason}>Generated explanation · {reason}</p>
@@ -235,7 +241,7 @@ export function CommitEvidence({
         ))}
       </dl>
       <h4>Archived actions</h4>
-      <ArchivedActions archive={archive} />
+      <ArchivedActions projectId={commit.project_id} archive={archive} />
       <details className={styles.commitId} data-change-id="identity">
         <summary>Commit details</summary>
         <dl>

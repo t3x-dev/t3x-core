@@ -308,6 +308,7 @@ export {
   updatePinAssertions,
 } from './pins';
 export * from './project-check-records';
+export * from './project-reviews';
 export {
   type ChangeProjectVisibilityInput,
   type ChangeProjectVisibilityResult,

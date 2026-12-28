@@ -1,4 +1,6 @@
 import { Check, FileDiff } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { type ReactNode, useContext, useEffect, useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { stageLabel } from '@/components/changes/ChangeStatus';
@@ -10,10 +12,12 @@ import {
 } from '@/components/workspaces/useDraftReviewPreparation';
 import { WorkspaceSnapshotReview } from '@/components/workspaces/WorkspaceSnapshotReview';
 import { changeCrumbs } from '@/domain/changes/changePresentation';
+import { getCanonicalRepositoryPath } from '@/domain/project/repoPath';
 import { authoringSemanticPath, matchesReviewDraft } from '@/domain/workspaces/authoringReview';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import { type DraftRootPlacement, missingDraftRoot } from '@/domain/workspaces/draftRoot';
 import { cardChange, proposalChanges } from '@/domain/workspaces/proposalChanges';
+import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { getWorkspaceYOpsRootKey } from '@/domain/workspaces/yopsPaths';
 import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
 import type { ShellSave } from '@/hooks/workspaces/useShellSave';
@@ -242,6 +246,7 @@ export function ChangesCard({ showCaption }: { showCaption?: (caption?: TabCapti
   const { dirty, items, saving, open } = useContext(LiveEditing)!;
   // The review stays mounted behind the list, so a decision in progress keeps its result.
   const [fixed, setFixed] = useState<{ target: ReviewTarget; opened: number }>();
+  const pathname = usePathname();
   const [reading, setReading] = useState(false);
   const [move, setMove] = useState<DraftRootPlacement>();
   const position = useReadingPosition();
@@ -460,6 +465,22 @@ export function ChangesCard({ showCaption }: { showCaption?: (caption?: TabCapti
                   <button type="button" className={ui.link} onClick={() => setReading(true)}>
                     Back to {reviewNumber ? 'review #' + reviewNumber : 'review'}
                   </button>
+                )}
+                {view.fixedReview && (
+                  <Link
+                    prefetch={false}
+                    className={ui.link}
+                    href={workspaceReviewHref(candidate.projectId, candidate.id, {
+                      branch: view.basis.refName,
+                      repositoryPath: getCanonicalRepositoryPath(pathname),
+                      snapshotId: view.fixedReview.snapshotId,
+                      snapshotNumber: view.fixedReview.number,
+                    })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Open in Reviews
+                  </Link>
                 )}
                 {refHead && (
                   <button type="button" className={ui.link} onClick={() => open(commit(refHead))}>

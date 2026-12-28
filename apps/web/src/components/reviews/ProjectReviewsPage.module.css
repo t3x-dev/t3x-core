@@ -1,0 +1,103 @@
+.states {
+  display: flex;
+  gap: 22px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--stroke-default);
+}
+.states a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.states a:hover {
+  text-decoration: none;
+}
+.states a[aria-current="page"] {
+  border-bottom-color: var(--accent-commit);
+  color: var(--text-primary);
+}
+.states span {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.list {
+  container-type: inline-size;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  overflow: clip;
+}
+.list li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto 56px;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 12px 16px;
+}
+.list li + li {
+  border-top: 1px solid var(--stroke-divider);
+}
+.list li:hover {
+  background: var(--surface-hover);
+}
+.list svg {
+  color: var(--text-secondary);
+}
+.list a {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.list a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.list a:hover {
+  text-decoration: none;
+}
+.list a:focus-visible {
+  outline: none;
+}
+.list a:focus-visible::after {
+  outline: 2px solid var(--accent-commit);
+  outline-offset: -2px;
+}
+.page .list p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.status,
+.list time {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.list time {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.status[data-tone="attention"] {
+  color: var(--accent-commit);
+  font-weight: 500;
+}
+@container (max-width: 570px) {
+  .list li {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+  }
+  .status {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .list time {
+    grid-row: 2;
+    grid-column: 3;
+  }
+}

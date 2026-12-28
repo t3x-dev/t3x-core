@@ -662,7 +662,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       'State',
       'Schema',
       'Run',
-      'Pull requests',
+      'Reviews',
       'Community',
       'Settings',
     ]);

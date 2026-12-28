@@ -23,6 +23,7 @@ import {
   findRepositoryObjectAddress,
   findWorkspaceDraft,
   getLatestTransitionReviewSnapshot,
+  getRepositoryAddresses,
   getTransitionProposalPreparation,
   getTransitionReviewSnapshot,
   insertYOpsLogEntry,
@@ -42,6 +43,7 @@ import { errorResponse, zodErrorHook } from '../lib/errors';
 import { openWorkspace } from '../lib/open-workspace';
 import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
 import { getRequestPrincipal } from '../lib/request-principal';
+import { reviewedDraftActions, reviewPage } from '../lib/review-page';
 import {
   requireTransitionAuthority,
   TransitionPolicyBindingRequiredError,
@@ -192,6 +194,24 @@ const ReviewSnapshotIdSchema = z.string().regex(/^rvs_[0-9a-f]{32}$/);
 
 const WorkspaceTransitionReviewSnapshotResponseSchema = z.object({
   address_number: z.string().optional(),
+  review_path: z.string().optional(),
+  review_url: z.string().optional(),
+  draft_actions: z
+    .array(
+      z.object({
+        action_id: z.string(),
+        channel: z.enum(['manual', 'mcp', 'assistant', 'import']),
+        actor: z.object({
+          kind: z.string(),
+          id: z.string(),
+          delegator: z.object({ kind: z.string(), id: z.string() }).optional(),
+        }),
+        reason: z.string().optional(),
+        source: z.object({ conversation_id: z.string(), turn_hash: z.string() }).optional(),
+        published_at: z.string(),
+      })
+    )
+    .optional(),
   snapshot_id: ReviewSnapshotIdSchema,
   snapshot_digest: TransitionDigestSchema,
   project_id: z.string(),
@@ -211,6 +231,10 @@ const WorkspaceTransitionReviewSnapshotResponseSchema = z.object({
       commit_digest: TransitionDigestSchema.optional(),
     })
     .optional(),
+  outdated: z.enum(['draft', 'branch']).optional().openapi({
+    description:
+      'What moved since an undecided Review was prepared. A Decision on it is refused; prepare a new Review.',
+  }),
   change_projection: z.any(),
   created_at: z.string(),
 });
@@ -747,7 +771,7 @@ workspaceRoutes.openapi(getLatestWorkspaceTransitionReviewSnapshotRoute, async (
       success: true as const,
       data: {
         ...(await transitionReviewSnapshotToWire(db, snapshot)),
-        recorded_outcome: await readWorkspaceReviewOutcome(db, snapshot),
+        ...(await currentReviewFacts(db, snapshot)),
       },
     },
     200
@@ -775,7 +799,7 @@ workspaceRoutes.openapi(getWorkspaceTransitionReviewSnapshotRoute, async (c) => 
       success: true as const,
       data: {
         ...(await transitionReviewSnapshotToWire(db, snapshot)),
-        recorded_outcome: await readWorkspaceReviewOutcome(db, snapshot),
+        ...(await currentReviewFacts(db, snapshot)),
         can_request_accept: canRequest('accepted'),
         can_request_reject: canRequest('rejected'),
         can_request_override: canRequest('overridden'),
@@ -1343,13 +1367,42 @@ function transitionPreconditionToWire(precondition: WorkspaceTransitionPrecondit
   };
 }
 
+/** Facts that may change after the immutable snapshot was written. */
+async function currentReviewFacts(db: AnyDB, record: StoredTransitionReviewSnapshot) {
+  const { review, objects } = record.snapshot as {
+    review: {
+      precondition: { refName: string; refHead: string | null; workspaceRevision: number };
+    };
+    objects: { commit?: unknown };
+  };
+  const { refName, refHead, workspaceRevision } = review.precondition;
+  const [recorded_outcome, draft, branch] = await Promise.all([
+    readWorkspaceReviewOutcome(db, record),
+    findWorkspaceDraft(db, record.projectId, record.workspaceId),
+    findBranchByName(db, record.projectId, refName),
+  ]);
+  const outdated =
+    recorded_outcome || objects.commit
+      ? undefined
+      : branch && branch.headCommitHash !== refHead
+        ? ('branch' as const)
+        : draft && draft.revision !== workspaceRevision
+          ? ('draft' as const)
+          : undefined;
+  return { recorded_outcome, ...(outdated ? { outdated } : {}) };
+}
+
 async function transitionReviewSnapshotToWire(db: AnyDB, record: StoredTransitionReviewSnapshot) {
-  const [preparation, address] = await Promise.all([
+  const [preparation, address, repositories] = await Promise.all([
     getTransitionProposalPreparation(db, record.transitionId),
     findRepositoryObjectAddress(db, record.projectId, 'review', { id: record.snapshotId }),
+    getRepositoryAddresses(db, [record.projectId]),
   ]);
   const frozen = preparation ? JSON.parse(preparation.canonicalJson) : null;
+  const page = reviewPage(repositories.get(record.projectId)?.canonical_path, address?.number);
   return {
+    ...page,
+    draft_actions: reviewedDraftActions(record.projectId, frozen?.ledger),
     address_number: address?.number,
     snapshot_id: record.snapshotId,
     snapshot_digest: record.snapshotDigest,

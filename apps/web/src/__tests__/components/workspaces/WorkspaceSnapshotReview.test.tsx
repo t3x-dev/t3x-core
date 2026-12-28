@@ -36,14 +36,21 @@ vi.mock('@/components/workspaces/ChangeDecisionPanel', () => ({
     renderLayout,
     busy,
     checksHref,
+    outOfDate,
   }: {
     onDecide: (outcome: 'accepted' | 'overridden' | 'rejected', reason?: string) => void;
     commitBlocker?: string;
     renderLayout?: (facts: React.ReactNode, primary: React.ReactNode) => React.ReactNode;
     busy?: boolean;
     checksHref?: string;
+    outOfDate?: string;
   }) => {
-    const facts = <a href={checksHref}>View run</a>;
+    const facts = (
+      <>
+        <a href={checksHref}>View run</a>
+        {outOfDate}
+      </>
+    );
     const button = (
       <button
         disabled={Boolean(commitBlocker) || busy}
@@ -819,4 +826,30 @@ it('restores the same Workspace view preference in a snapshot and respects an ex
   expect(
     screen.getByText('The complete content is unavailable for this revision.')
   ).toBeInTheDocument();
+});
+
+it.each([
+  ['draft', 'The draft has changed since this review was prepared.'],
+  ['branch', 'The branch has moved since this review was prepared.'],
+] as const)('replaces approval with the current draft once the %s moves on', (outdated, text) => {
+  const data = { ...snapshotResponse(), outdated };
+  vi.mocked(useWorkspaceReviewSnapshot).mockReturnValue({
+    decide: vi.fn(),
+    load: vi.fn(),
+    overrideReason: '',
+    setOverrideReason: vi.fn(),
+    state: { data: data as never, deciding: false, error: null, loading: false },
+  });
+  render(
+    <WorkspaceSnapshotReview
+      projectId="proj_1"
+      workspaceId="workspace_prd_handoff"
+      snapshotId={data.snapshot_id}
+    />
+  );
+  expect(screen.getByText(new RegExp(text))).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Approve and commit' })).not.toBeInTheDocument();
+  expect(screen.queryByText('Ready to commit')).not.toBeInTheDocument();
+  const link = screen.getByRole('link', { name: 'Open current draft' });
+  expect(link.getAttribute('href')).not.toContain('reviewSnapshot');
 });

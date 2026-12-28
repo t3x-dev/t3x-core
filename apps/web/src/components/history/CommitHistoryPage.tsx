@@ -18,8 +18,8 @@ import {
 } from '@/components/onboarding/FeatureTourOverlay';
 import { BranchLoadError } from '@/components/project/BranchLoadError';
 import { formatUserFacingError } from '@/domain/format/errors';
-import { shortHash } from '@/domain/format/formatters';
-import { historyDay, historyParticipants } from '@/domain/history/historySearch';
+import { commitByline, shortHash } from '@/domain/format/formatters';
+import { commitActorIds, historyDay, historyParticipants } from '@/domain/history/historySearch';
 import { historyTimeline } from '@/domain/history/historyTimeline';
 import { comparisonHref, historyLocation } from '@/domain/project/historyLocation';
 import { historyCommitHref, stateVersionHref } from '@/domain/project/objectLocation';
@@ -28,6 +28,7 @@ import {
   getProjectIdRepoPath,
   repositoryBranchHref,
 } from '@/domain/project/repoPath';
+import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
 import { useCommitHistoryPages } from '@/hooks/commits/useCommitHistoryPages';
 import { useHistoryPosition } from '@/hooks/commits/useHistoryPosition';
@@ -229,6 +230,17 @@ function CommitHistoryContent({
     }
     return [...authors].sort((a, b) => a.localeCompare(b));
   }, [commits]);
+  const actorName = useActorName(
+    commits.flatMap((item) => commitActorIds(item.commit)),
+    projectId
+  );
+  const authorLabels = new Map(
+    commits.flatMap(({ commit }) =>
+      [commit, { decided_by: commit.decided_by }].map(
+        (record) => [commitByline(record), commitByline(record, actorName)] as const
+      )
+    )
+  );
   const author = useViewPreference({
     key: 't3x.history.author',
     scope: { projectId },
@@ -618,6 +630,7 @@ function CommitHistoryContent({
             onBranch={handleBranchChange}
             author={authorFilter}
             authors={authorOptions}
+            authorLabel={(value) => authorLabels.get(value) ?? value}
             onAuthor={(value) => {
               author.select(value);
               updateQuery({ author: value === 'all' ? null : value });
@@ -746,6 +759,7 @@ function CommitHistoryContent({
                       }
                       isActive={activeHash === item.commit.hash}
                       isSelected={targetHash === item.commit.hash}
+                      actorName={actorName}
                       onOpen={handleNavOpen}
                     />
                   ))}

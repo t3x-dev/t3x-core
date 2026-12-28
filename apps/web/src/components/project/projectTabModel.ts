@@ -24,8 +24,8 @@ export const PROJECT_TABS: ProjectTabDefinition[] = [
   { id: 'state', label: 'State' },
   { id: 'schemas', label: 'Schema' },
   { id: 'workspace-shell', label: 'Workspace' },
+  { id: 'reviews', label: 'Reviews' },
   { id: 'checks', label: 'Run' },
-  { id: 'reviews', label: 'Pull requests', segment: 'pull-requests' },
   { id: 'community', label: 'Community' },
   { id: 'settings', label: 'Settings' },
 ];
@@ -39,10 +39,11 @@ const ROUTABLE_PROJECT_TABS: ProjectTabDefinition[] = [
   { id: 'browse', label: 'Browse' },
 ];
 const PROJECT_TAB_BY_ID = new Map(ROUTABLE_PROJECT_TABS.map((tab) => [tab.id, tab]));
-const PROJECT_TAB_SEGMENTS = new Set(ROUTABLE_PROJECT_TABS.map((tab) => tab.segment ?? tab.id));
 const PROJECT_TAB_ID_BY_SEGMENT = new Map<string, ProjectTabId>(
   ROUTABLE_PROJECT_TABS.map((tab) => [tab.segment ?? tab.id, tab.id])
 );
+// Pull requests are one kind of review and keep their own address.
+PROJECT_TAB_ID_BY_SEGMENT.set('pull-requests', 'reviews');
 
 export function getProjectTabSegment(tabId: ProjectTabId): string {
   return PROJECT_TAB_BY_ID.get(tabId)?.segment ?? tabId;
@@ -53,7 +54,7 @@ export function getProjectTabLabel(tabId: ProjectTabId): string {
 }
 
 export function isProjectTabSegment(value: string | null): boolean {
-  return Boolean(value && PROJECT_TAB_SEGMENTS.has(value));
+  return Boolean(value && PROJECT_TAB_ID_BY_SEGMENT.has(value));
 }
 
 export function parseProjectTab(value: string | null): ProjectTabId {

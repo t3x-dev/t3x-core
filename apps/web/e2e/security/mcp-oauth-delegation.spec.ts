@@ -465,7 +465,8 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
       const title =
         commit.message?.trim() ||
         `Recorded effect · ${commit.operation_count} operation${commit.operation_count === 1 ? '' : 's'}`;
-      const byline = 'Committed by ' + commit.committed_by.id;
+      const agentName = clientInfo.name + ' for @';
+      const byline = 'Committed by ' + agentName;
       const versionPage = await page.context().newPage();
       try {
         await versionPage.goto(
@@ -475,9 +476,11 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
         await expect(version).toContainText(byline);
         await expect(version).toContainText(title);
         await versionPage.screenshot({ path: test.info().outputPath('mcp03-state.png') });
-        await versionPage.goto(`${issuer}/${repository}/history/${commit.address_number}`);
+        await versionPage.goto(
+          `${issuer}/${repository}/history/${commit.address_number}?view=list`
+        );
         const list = versionPage.getByRole('region', { name: 'Commit list' });
-        await expect(list.locator(`[data-commit-hash="${agentCommit}"]`)).toContainText(byline);
+        await expect(list.locator(`[data-commit-hash="${agentCommit}"]`)).toContainText(agentName);
         await expect(versionPage.getByRole('region', { name: 'Selected commit' })).toContainText(
           byline
         );
@@ -579,7 +582,7 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
         const name = 'Review · #' + protectedReview.review.address_number;
         const fixed = reviewPage.getByRole('region', { name, exact: true });
         await expect(fixed.getByRole('heading', { name, exact: true })).toBeVisible();
-        await expect(fixed.getByRole('link', { name: 'Fixed snapshot' })).toHaveAttribute(
+        await expect(fixed.getByRole('link', { name: 'Open in Reviews' })).toHaveAttribute(
           'href',
           new RegExp(path + '(?:\\?|$)')
         );

@@ -1,8 +1,18 @@
 'use client';
 
-import { composeActorLabel } from '@/domain/composePresentation';
+import {
+  composeActorLabel,
+  isMachineCredential,
+  machineActorLabel,
+} from '@/domain/composePresentation';
 import { useQuery } from '@/hooks/shared/useQuery';
 import { getSharedApiClient } from '@/infrastructure/sharedApiClient';
+
+function batches(ids: string[], size: number) {
+  return Array.from({ length: Math.ceil(ids.length / size) }, (_, index) =>
+    ids.slice(index * size, (index + 1) * size)
+  );
+}
 
 export function useActorProfiles(actorIds: readonly (string | undefined)[]) {
   const userIds = [
@@ -12,17 +22,35 @@ export function useActorProfiles(actorIds: readonly (string | undefined)[]) {
     queryKey: ['actor-labels', userIds],
     queryFn: async () => {
       const client = getSharedApiClient();
-      const batches = Array.from({ length: Math.ceil(userIds.length / 100) }, (_, index) =>
-        userIds.slice(index * 100, (index + 1) * 100)
-      );
       return (
-        await Promise.all(batches.map((ids) => client.resolveCollaborationUsers(ids)))
+        await Promise.all(batches(userIds, 100).map((ids) => client.resolveCollaborationUsers(ids)))
       ).flatMap(({ users }) => users);
     },
     enabled: userIds.length > 0 && process.env.NEXT_PUBLIC_AUTH_DISABLED?.toLowerCase() !== 'true',
     staleTime: 60_000,
   });
   return profiles.error ? undefined : profiles.data;
+}
+
+/** Agents and services belong to one project, so only that project can name them. */
+function useProjectActors(actorIds: readonly (string | undefined)[], projectId?: string) {
+  const ids = projectId
+    ? [...new Set(actorIds.flatMap((id) => (id && isMachineCredential(id) ? id : [])))].sort()
+    : [];
+  const actors = useQuery({
+    queryKey: ['project-actor-labels', projectId, ids],
+    queryFn: async () => {
+      const client = getSharedApiClient();
+      return (
+        await Promise.all(
+          batches(ids, 50).map((batch) => client.resolveProjectActors(projectId!, batch))
+        )
+      ).flatMap(({ actors }) => actors);
+    },
+    enabled: ids.length > 0,
+    staleTime: 60_000,
+  });
+  return actors.error ? undefined : actors.data;
 }
 
 /** Use only resolved public profiles. Keep the stored actor as the fallback. */
@@ -36,11 +64,21 @@ export function useRecordedUser(id?: string) {
     : `@${profile.username}`;
 }
 
-export function useActorLabel(actorIds: readonly (string | undefined)[] = []) {
+/** Name people by username and agents by the name and person they work for.
+ * Returns nothing for any other recorded identity, so the caller can show it exactly. */
+export function useActorName(actorIds: readonly (string | undefined)[] = [], projectId?: string) {
   const profiles = useActorProfiles(actorIds);
-  return (id: string) => {
-    if (id === 'human:local-user') return 'You';
+  const actors = useProjectActors(actorIds, projectId);
+  return (id: string): string | undefined => {
+    const actor = actors?.find((entry) => entry.actor_id === id);
+    if (actor) return machineActorLabel(actor.name, actor.delegator?.username);
+    if (isMachineCredential(id)) return composeActorLabel(id);
     const profile = profiles?.find((user) => id === `user:${user.user_id}`);
-    return profile ? `@${profile.username}` : composeActorLabel(id);
+    return profile && `@${profile.username}`;
   };
+}
+
+export function useActorLabel(actorIds: readonly (string | undefined)[] = [], projectId?: string) {
+  const name = useActorName(actorIds, projectId);
+  return (id: string) => (id === 'human:local-user' ? 'You' : (name(id) ?? composeActorLabel(id)));
 }

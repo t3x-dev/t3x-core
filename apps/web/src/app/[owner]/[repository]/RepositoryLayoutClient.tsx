@@ -196,7 +196,7 @@ function RepositoryLayoutContent({
     (query.has('reviewSnapshot') || query.get('reviewPane') === 'checks');
   // A retained live inventory subscribes to focus and realtime events. A direct Review
   // must release it even when it follows a visit to Workspace in the very same tab.
-  const fixedAddress = legacyFixed || /^\/(reviews|changes)(?:\/|$)/.test(viewSuffix);
+  const fixedAddress = legacyFixed || /^\/(reviews\/|changes(?:\/|$))/.test(viewSuffix);
   const shellBranch =
     viewSuffix === '/workspace-shell' ? (repositoryBranch(pathname, query) ?? 'main') : undefined;
   const viewNeedsData =
@@ -216,6 +216,7 @@ function RepositoryLayoutContent({
   const hasProjectTab =
     !view ||
     view === 'workspaces' ||
+    view === 'pull-requests' ||
     PROJECT_TABS.some((tab) => getProjectTabSegment(tab.id) === view);
   const navigationProject =
     hasProjectTab && !creating && !organizationSettings && !retired
@@ -239,7 +240,7 @@ function RepositoryLayoutContent({
       <ProjectDetailProvider
         projectId={detailProjectId ?? null}
         settings={settings}
-        deferStats={settings || view === 'checks' || view === 'pull-requests'}
+        deferStats={settings || ['checks', 'pull-requests', 'reviews'].includes(view)}
         initialProject={initialProject}
       >
         <RepositoryViewData

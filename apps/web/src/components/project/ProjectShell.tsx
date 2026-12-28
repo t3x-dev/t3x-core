@@ -41,6 +41,8 @@ export interface ProjectShellProject {
 
 export interface ProjectShellProps {
   activeTab: ProjectTabId;
+  /** The highlighted tab, when a page belongs to another tab than the one that lays it out. */
+  selectedTab?: ProjectTabId;
   branch?: string | null;
   projectIdNavigation?: boolean;
   hideUnknownVisibility?: boolean;
@@ -64,6 +66,7 @@ export function ProjectShell({
   pullRequestNumber,
   workspaceId,
   pageTitle,
+  selectedTab = activeTab,
 }: ProjectShellProps) {
   const hasLayoutShell = useContext(ProjectShellLayoutContext);
   const visibilityLabel =
@@ -144,7 +147,7 @@ export function ProjectShell({
         end={<AppHeaderControls action={<RepositoryShortcut owner={actualOwner} />} />}
         secondaryNavigation={
           <RepositoryNavigation
-            activeTab={activeTab === 'history' ? 'state' : activeTab}
+            activeTab={selectedTab === 'history' ? 'state' : selectedTab}
             repoPath={repoPath}
             settingsHref={settingsHref}
             onSettingsNavigate={() => {

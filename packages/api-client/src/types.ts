@@ -732,8 +732,23 @@ export interface WorkspaceTransitionDecisionEnvelope extends WorkspaceTransition
   workspace?: Record<string, unknown>;
 }
 
+/** One saved edit of the Draft frozen in a Review. */
+export interface ReviewedDraftAction {
+  action_id: string;
+  channel: 'manual' | 'mcp' | 'assistant' | 'import';
+  actor: { kind: string; id: string; delegator?: { kind: string; id: string } };
+  reason?: string;
+  /** The conversation turn that asked for this edit, when T3X recorded one. */
+  source?: { conversation_id: string; turn_hash: string };
+  published_at: string;
+}
+
 export interface WorkspaceTransitionReviewSnapshotEnvelope {
   address_number?: string;
+  /** Repository page of this Review. The URL is present only when the server knows its Web origin. */
+  review_path?: string;
+  review_url?: string;
+  draft_actions?: ReviewedDraftAction[];
   can_request_accept?: boolean;
   can_request_reject?: boolean;
   can_request_override?: boolean;
@@ -742,6 +757,8 @@ export interface WorkspaceTransitionReviewSnapshotEnvelope {
     outcome: 'accepted' | 'rejected' | 'overridden';
     commit_digest?: string;
   };
+  /** What moved since this undecided Review was prepared. A Decision on it is refused. */
+  outdated?: 'draft' | 'branch';
   schema_review?: import('./schema-studio').WorkspaceFullSchemaReview | null;
   snapshot_id: string;
   snapshot_digest: string;

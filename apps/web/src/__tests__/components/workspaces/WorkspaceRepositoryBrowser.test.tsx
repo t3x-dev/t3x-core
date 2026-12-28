@@ -15,7 +15,7 @@ describe('Workspace repository browser', () => {
     ['state', 'State', '/team/repo/branches/feature%2Fone'],
     ['schemas', 'Schema', '/team/repo/branches/feature%2Fone/schemas?workspace=ws%3A1'],
     ['checks', 'Run', '/team/repo/checks'],
-    ['reviews', 'Pull requests', '/team/repo/pull-requests'],
+    ['reviews', 'Reviews', '/team/repo/reviews'],
     ['community', 'Community', '/team/repo/community'],
     ['settings', 'Settings', '/team/repo/settings'],
   ] as const)('loads the original %s route in the frame', (tool, label, src) => {
@@ -31,10 +31,7 @@ describe('Workspace repository browser', () => {
     render(
       <WorkspaceRepositoryBrowser tool="reviews" candidate={candidate} active showTools={false} />
     );
-    expect(screen.getByTitle('Pull requests page')).toHaveAttribute(
-      'src',
-      '/project/proj_1?tab=pull-requests'
-    );
+    expect(screen.getByTitle('Reviews page')).toHaveAttribute('src', '/project/proj_1?tab=reviews');
   });
 
   it('tracks in-page navigation, uses only the frame history, and refreshes the current page', () => {

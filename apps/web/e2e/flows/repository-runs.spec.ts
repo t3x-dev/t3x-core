@@ -59,7 +59,8 @@ test('find the exact workspace checks, separate a receipt and return to the same
     const q = page.getByRole('searchbox', { name: 'Search run records' });
     const kind = page.getByRole('combobox', { name: 'Record type' });
     const result = page.getByRole('combobox', { name: 'Check result' });
-    await expect(list).toBeVisible();
+    // Reviews have their own tab, so only a search or filter lists them here.
+    await expect(q).toBeVisible();
     await kind.selectOption('review');
     await result.selectOption('passed');
     await q.fill(fixture.workspaceId);
@@ -76,7 +77,8 @@ test('find the exact workspace checks, separate a receipt and return to the same
       .getByRole('link')
       .first();
     await expect(receipt).toBeVisible();
-    await expect(list.getByText('No decision recorded').first()).toBeVisible();
+    // The snapshot prepared before the decision shows the decision made on it, too.
+    await expect(list.getByText('No decision recorded')).toHaveCount(0);
     await page.screenshot({
       path: testInfo.outputPath('records-filtered.png'),
       animations: 'disabled',

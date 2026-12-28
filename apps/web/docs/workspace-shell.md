@@ -131,6 +131,13 @@ branch, and each one must still match the file. If GitHub does not confirm a cha
 card says so and never sends it again. The assistant cannot merge, and agents cannot use
 a person's key. Text from GitHub is never evidence for a proposal.
 
+**Reviews** is the repository tab for everything that needs a decision. It lists each
+prepared draft and each pull request, with who made it and its status. **Pull requests**
+inside that tab keeps their search and filters. A draft appears there once someone or
+an AI app prepares it for review. Its review is a fixed copy, so later edits to the
+draft do not change it. **Run** lists checks and runs. Searches and links to older
+review records still work there.
+
 **A reply with a proposal** has two parts. The assistant first explains the proposal and says
 which part of the request it left out. A short card follows with the change's name
 and one line for each field. The full red and green values open in the tool panel.

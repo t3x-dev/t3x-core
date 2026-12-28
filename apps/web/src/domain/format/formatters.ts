@@ -20,11 +20,15 @@ export function commitHashLabel(hash: string): string {
 export function commitByline(
   commit: CommitDisplayFields & {
     author?: { type: string; name?: string; id?: string } | null;
-  }
+  },
+  /** Leave this out where the exact recorded identity matters, such as filter values. */
+  actorName?: (id: string) => string | undefined
 ): string {
   const actor = commit.committed_by ?? commit.decided_by;
   if (actor) {
-    const label = actor.id.startsWith(`${actor.kind}:`) ? actor.id : `${actor.kind} ${actor.id}`;
+    const label =
+      actorName?.(actor.id) ??
+      (actor.id.startsWith(`${actor.kind}:`) ? actor.id : `${actor.kind} ${actor.id}`);
     return `${commit.committed_by ? 'Committed' : 'Decided'} by ${label}`;
   }
   const legacy = commit.author;

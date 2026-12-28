@@ -96,6 +96,7 @@ import {
   namespaceRoutes,
   pinsRoutes,
   projectChecksRoutes,
+  projectReviewsRoutes,
   projectRoutes,
   promptCompileRoutes,
   providersRoutes,
@@ -314,6 +315,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   }
   api.route('/', autopilotRoutes);
   api.route('/', projectChecksRoutes);
+  api.route('/', projectReviewsRoutes);
   api.route('/', contextRoutes);
   api.route('/', relationsRoutes);
   api.route('/', workspaceValidationRoutes);
@@ -389,6 +391,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
       { name: 'Curation', description: 'Source selection and curation previews' },
       { name: 'Gate', description: 'Quality gate checks (structure, semantic, business)' },
       { name: 'Pull requests', description: 'Branch review and deterministic merge workflows' },
+      { name: 'Reviews', description: 'Prepared drafts and pull requests by decision status' },
       { name: 'Export', description: 'Export operations' },
       { name: 'Generation', description: 'Model generation and provider discovery' },
       { name: 'Runner', description: 'Grey-box agent evaluation' },

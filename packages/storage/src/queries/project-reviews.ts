@@ -1,0 +1,154 @@
+import { sql } from 'drizzle-orm';
+import type { AnyDB } from '../adapters';
+import { reviewOperation } from './project-check-records';
+
+export type ProjectReviewStatus =
+  | 'waiting'
+  | 'approved'
+  | 'committed'
+  | 'rejected'
+  | 'replaced'
+  | 'outdated'
+  | 'draft_changed'
+  | 'pr_draft'
+  | 'pr_open'
+  | 'pr_checking'
+  | 'pr_ready'
+  | 'pr_blocked'
+  | 'pr_outdated'
+  | 'pr_merged'
+  | 'pr_closed';
+
+export interface ProjectReviewRecord extends Record<string, unknown> {
+  id: string;
+  kind: 'draft' | 'pull-request';
+  number: string | null;
+  title: string | null;
+  operation: Record<string, unknown> | null;
+  status: ProjectReviewStatus;
+  branch: string | null;
+  source_branch: string | null;
+  workspace_id: string | null;
+  actor_id: string | null;
+  delegator_id: string | null;
+  updated_at: string;
+}
+
+export interface ProjectReviewQuery {
+  projectId: string;
+  state: 'open' | 'done';
+  before?: { updatedAt: string; id: string };
+  limit: number;
+}
+
+/**
+ * Everything that waits for, or received, a decision: the newest saved Review of
+ * each Draft change, and each pull request. Status is derived when reading.
+ */
+export async function listProjectReviews(
+  db: AnyDB,
+  input: ProjectReviewQuery
+): Promise<{ reviews: ProjectReviewRecord[]; counts: { open: number; done: number } }> {
+  const result = await db.execute<{
+    reviews: ProjectReviewRecord[];
+    open: number;
+    done: number;
+  }>(sql`
+    WITH workspaces AS (
+      SELECT workspace_id, revision FROM drafts WHERE project_id = ${input.projectId}
+    ), latest AS (
+      SELECT DISTINCT ON (transition_id) snapshot_id, transition_id, workspace_id, created_at,
+        change_projection->>'status' AS projected,
+        snapshot #>> '{objects,commit,digest}' AS commit_digest,
+        snapshot #>> '{transition,decision,outcome}' AS outcome,
+        snapshot #>> '{review,precondition,refName}' AS branch,
+        snapshot #>> '{review,precondition,refHead}' AS ref_head,
+        snapshot #>> '{review,precondition,workspaceRevision}' AS draft_revision
+      FROM transition_review_snapshots
+      WHERE project_id = ${input.projectId}
+      ORDER BY transition_id, created_at DESC, snapshot_id DESC
+    ), drafts AS (
+      SELECT latest.*, first_value(latest.snapshot_id) OVER (
+          PARTITION BY latest.workspace_id ORDER BY latest.created_at DESC, latest.snapshot_id DESC
+        ) = latest.snapshot_id AS newest,
+        EXISTS (
+          SELECT 1 FROM transition_command_receipts r
+          WHERE r.project_id = ${input.projectId} AND r.transition_id = latest.transition_id
+            AND r.result_kind = 'commit'
+        ) AS committed,
+        (
+          SELECT o.canonical_json::jsonb #>> '{predicate,outcome}'
+          FROM transition_command_receipts r
+          JOIN transition_objects o ON o.digest = r.result_digest
+          WHERE r.project_id = ${input.projectId} AND r.transition_id = latest.transition_id
+            AND r.result_kind = 'decision'
+          ORDER BY r.created_at DESC LIMIT 1
+        ) AS recorded
+      FROM latest
+    ), entries AS (
+      SELECT 'draft:' || d.transition_id AS id, 'draft' AS kind, d.snapshot_id AS object_id,
+        d.created_at AS updated_at, d.workspace_id, d.branch, NULL::text AS source_branch,
+        CASE
+          WHEN d.committed OR d.commit_digest IS NOT NULL OR d.projected = 'committed' THEN 'committed'
+          WHEN COALESCE(d.recorded, d.outcome) = 'rejected' THEN 'rejected'
+          WHEN NOT d.newest THEN 'replaced'
+          WHEN b.head_commit_hash IS DISTINCT FROM d.ref_head THEN 'outdated'
+          WHEN w.revision::text <> d.draft_revision THEN 'draft_changed'
+          WHEN COALESCE(d.recorded, d.outcome) IN ('accepted', 'overridden') THEN 'approved'
+          ELSE 'waiting'
+        END AS status
+      FROM drafts d
+      LEFT JOIN branches b ON b.project_id = ${input.projectId} AND b.name = d.branch
+      LEFT JOIN workspaces w ON w.workspace_id = d.workspace_id
+      UNION ALL
+      SELECT 'pull-request:' || p.pull_request_id, 'pull-request', p.pull_request_id, p.updated_at,
+        NULL::text, p.target_branch, p.source_branch,
+        CASE WHEN p.status IN ('open', 'checking', 'ready', 'blocked') AND (
+          source.head_commit_hash IS DISTINCT FROM p.source_commit_hash
+          OR target.head_commit_hash IS DISTINCT FROM p.target_base_commit_hash
+        ) THEN 'pr_outdated' ELSE 'pr_' || p.status END
+      FROM pull_requests p
+      LEFT JOIN branches source ON source.project_id = p.project_id AND source.name = p.source_branch
+      LEFT JOIN branches target ON target.project_id = p.project_id AND target.name = p.target_branch
+      WHERE p.project_id = ${input.projectId}
+    ), sorted AS (
+      SELECT *, status IN (
+        'waiting', 'approved', 'draft_changed', 'pr_draft', 'pr_open', 'pr_checking', 'pr_ready', 'pr_blocked',
+        'pr_outdated'
+      ) AS is_open
+      FROM entries
+    ), page AS (
+      SELECT * FROM sorted
+      WHERE is_open = ${input.state === 'open'}
+        ${input.before ? sql`AND (updated_at, id) < (${input.before.updatedAt}::timestamptz, ${input.before.id})` : sql``}
+      ORDER BY updated_at DESC, id DESC
+      LIMIT ${Math.max(1, Math.min(input.limit, 101))}
+    ), rows AS (
+      SELECT page.id, page.kind, page.status, page.branch, page.source_branch, page.workspace_id,
+        to_char(page.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at, page.updated_at AS sort_at,
+        COALESCE(p.number, address.number)::text AS number, p.title,
+        CASE WHEN s.snapshot_id IS NOT NULL THEN ${reviewOperation} END AS operation,
+        COALESCE(p.author_id, last_action.actor->>'id') AS actor_id,
+        COALESCE(p.author_delegator_id, last_action.actor #>> '{delegator,id}') AS delegator_id
+      FROM page
+      LEFT JOIN transition_review_snapshots s ON page.kind = 'draft' AND s.snapshot_id = page.object_id
+      LEFT JOIN repository_object_addresses address
+        ON address.project_id = ${input.projectId} AND address.kind = 'review'
+        AND page.kind = 'draft' AND address.object_id = page.object_id
+      LEFT JOIN pull_requests p ON page.kind = 'pull-request' AND p.pull_request_id = page.object_id
+      LEFT JOIN transition_proposal_preparations prep ON prep.transition_id = s.transition_id
+      LEFT JOIN LATERAL (
+        SELECT prep.canonical_json::jsonb #> '{ledger,actions,-1,actor}' AS actor
+      ) last_action ON TRUE
+    )
+    SELECT
+      (SELECT COALESCE(jsonb_agg(to_jsonb(rows) - 'sort_at' ORDER BY sort_at DESC, id DESC), '[]'::jsonb)
+        FROM rows) AS reviews,
+      (SELECT count(*)::int FROM sorted WHERE is_open) AS open,
+      (SELECT count(*)::int FROM sorted WHERE NOT is_open) AS done
+  `);
+  const [row] = Array.isArray(result)
+    ? result
+    : (result as { rows: (typeof result)[number][] }).rows;
+  return { reviews: row.reviews, counts: { open: row.open, done: row.done } };
+}

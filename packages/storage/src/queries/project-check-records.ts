@@ -17,9 +17,12 @@ export interface ProjectCheckRecordQuery {
   id?: string;
   summary?: boolean;
   kind?: ProjectCheckRecordKind;
+  exclude?: ProjectCheckRecordKind;
   workspace?: string;
   pr?: number;
   commit?: string;
+  /** The review a Decision command committed, when no snapshot itself records that commit. */
+  commitReviewId?: string;
   q?: string;
   before?: { createdAt: string; id: string };
   limit: number;
@@ -64,7 +67,7 @@ function firstOperation(projection: ReturnType<typeof sql>) {
   )
 END`;
 }
-const reviewOperation = firstOperation(sql`jsonb_build_object(
+export const reviewOperation = firstOperation(sql`jsonb_build_object(
   'name', op.key, 'path', ${operationPath}, 'location', ${operationLocation}, 'total', ${operationCount}
 )`);
 const reviewSearchName = firstOperation(sql`concat_ws(' ', op.key, ${operationLocation},
@@ -210,9 +213,15 @@ export async function listProjectCheckRecords(
       ${input.q ? addressJoin : sql``}
       WHERE TRUE
         ${input.kind ? sql`AND records.kind = ${input.kind}` : sql``}
+        ${input.exclude ? sql`AND records.kind <> ${input.exclude}` : sql``}
         ${input.workspace ? sql`AND records.workspace = ${input.workspace}` : sql``}
         ${input.pr ? sql`AND records.pr = ${input.pr}` : sql``}
-        ${input.commit ? sql`AND records.commit_hash = ${input.commit}` : sql``}
+        ${
+          input.commit
+            ? sql`AND (records.commit_hash = ${input.commit}
+                OR records.id = ${`review:${input.commitReviewId ?? ''}`})`
+            : sql``
+        }
         ${input.q ? sql`AND concat_ws(' ', ${address}, records.id, records.workspace, records.commit_hash, records.pr::text, records.search_name) ILIKE ${`%${input.q.replace(/[\\%_]/g, '\\$&')}%`}` : sql``}
         ${input.before ? sql`AND (records.created_at, records.id) < (${input.before.createdAt}::timestamptz, ${input.before.id})` : sql``}
       ORDER BY records.created_at DESC, records.id DESC
