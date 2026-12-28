@@ -1,7 +1,9 @@
 import type { ReviewedDraftAction } from '@t3x-dev/api-client';
+import Link from 'next/link';
 import { activityChannelLabel } from '@/domain/composeActivity';
 import { delegatedActorLabel } from '@/domain/composePresentation';
 import { formatDate } from '@/domain/format/formatters';
+import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
 import { writtenReason } from '@/domain/workspaces/manualStaging';
 import { useActorLabel } from '@/hooks/accounts/useActorLabel';
 
@@ -11,9 +13,14 @@ const VISIBLE = 3;
 export function ReviewDraftActions({
   actions = [],
   projectId,
+  returnTo,
+  newTab,
 }: {
   actions?: ReviewedDraftAction[];
   projectId: string;
+  returnTo: string;
+  /** Beside the chat, a link must not replace the Workspace. */
+  newTab?: boolean;
 }) {
   const shown = actions
     .filter((action) => writtenReason(action) || action.channel !== 'manual')
@@ -34,6 +41,25 @@ export function ReviewDraftActions({
         <time dateTime={action.published_at} title={action.published_at}>
           {formatDate(action.published_at)}
         </time>
+        {action.source && (
+          <>
+            {' · '}
+            <Link
+              prefetch={false}
+              className="underline"
+              href={repositoryConversationSourceHref({
+                projectId,
+                conversationId: action.source.conversation_id,
+                turnHash: action.source.turn_hash,
+                returnTo,
+              })}
+              target={newTab ? '_blank' : undefined}
+              rel={newTab ? 'noopener noreferrer' : undefined}
+            >
+              Open conversation
+            </Link>
+          </>
+        )}
       </p>
     </li>
   );

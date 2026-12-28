@@ -392,7 +392,12 @@ export function WorkspaceSnapshotReview({
           view ? (
             <>
               {recoveryNotice}
-              <ReviewDraftActions projectId={projectId} actions={state.data?.draft_actions} />
+              <ReviewDraftActions
+                projectId={projectId}
+                actions={state.data?.draft_actions}
+                returnTo={reviewHref}
+                newTab={!!tool}
+              />
               {state.projectEvidenceOnly && (
                 <p className="text-xs">
                   This shared Run includes the recorded operations and checks. The full Draft and
@@ -615,7 +620,7 @@ export function WorkspaceSnapshotReview({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Fixed snapshot
+                Open in Reviews
               </Link>
             ) : (
               <>

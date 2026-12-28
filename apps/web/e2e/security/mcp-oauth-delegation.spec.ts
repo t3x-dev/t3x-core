@@ -580,7 +580,7 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
         const name = 'Review · #' + protectedReview.review.address_number;
         const fixed = reviewPage.getByRole('region', { name, exact: true });
         await expect(fixed.getByRole('heading', { name, exact: true })).toBeVisible();
-        await expect(fixed.getByRole('link', { name: 'Fixed snapshot' })).toHaveAttribute(
+        await expect(fixed.getByRole('link', { name: 'Open in Reviews' })).toHaveAttribute(
           'href',
           new RegExp(path + '(?:\\?|$)')
         );

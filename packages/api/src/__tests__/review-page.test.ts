@@ -1,5 +1,6 @@
+import type { DraftActionLedger } from '@t3x-dev/application';
 import { describe, expect, it } from 'vitest';
-import { reviewPage } from '../lib/review-page';
+import { reviewedDraftActions, reviewPage } from '../lib/review-page';
 
 describe('Review page address', () => {
   const page = (env: NodeJS.ProcessEnv, path: string | null = '/dana/launch plan', n = '3') =>
@@ -27,4 +28,28 @@ describe('Review page address', () => {
     expect(page({ T3X_WEB_URL: 'https://t3x.example.test' }, null)).toEqual({});
     expect(reviewPage('/dana/launch', undefined, {})).toEqual({});
   });
+});
+
+it('names the conversation turn behind a generated edit only within its project', () => {
+  const action = (uri?: string) => ({
+    actionId: 'a',
+    channel: 'assistant',
+    actor: { kind: 'human', id: 'user:dana' },
+    publishedAt: '2026-12-28T00:00:00.000Z',
+    ...(uri ? { generation: { preparation: { context: { sources: [{ uri }] } } } } : {}),
+  });
+  const ledger = {
+    actions: [
+      action('t3x://projects/p%201/conversations/c%2F1/turns/sha256%3Aabc'),
+      action('t3x://projects/other/conversations/c/turns/sha256%3Aabc'),
+      action('t3x://projects/p%201/materials/m'),
+      action(),
+    ],
+  } as unknown as DraftActionLedger;
+  expect(reviewedDraftActions('p 1', ledger)?.map((item) => item.source)).toEqual([
+    { conversation_id: 'c/1', turn_hash: 'sha256:abc' },
+    undefined,
+    undefined,
+    undefined,
+  ]);
 });

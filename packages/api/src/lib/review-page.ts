@@ -24,19 +24,38 @@ export function reviewPage(
   return origin ? { review_path, review_url: origin + review_path } : { review_path };
 }
 
+const TURN_URI = /^t3x:\/\/projects\/([^/]+)\/conversations\/([^/]+)\/turns\/([^/]+)$/;
+
+/** The user turn that asked for a generated edit, from the Sources frozen with it. */
+function requestedIn(projectId: string, action: DraftActionLedger['actions'][number]) {
+  for (const { uri } of action.generation?.preparation.context.sources ?? []) {
+    const [, project, conversation, turn] = TURN_URI.exec(uri) ?? [];
+    if (!conversation || !turn || project !== encodeURIComponent(projectId)) continue;
+    return {
+      conversation_id: decodeURIComponent(conversation),
+      turn_hash: decodeURIComponent(turn),
+    };
+  }
+}
+
 /** Who changed the reviewed Draft and why, read from the ledger frozen with the Review. */
-export function reviewedDraftActions(ledger: DraftActionLedger | undefined) {
-  return ledger?.actions.map(({ actionId, channel, actor, reason, publishedAt }) => ({
-    action_id: actionId,
-    channel,
-    actor: {
-      kind: actor.kind,
-      id: actor.id,
-      ...(actor.delegator
-        ? { delegator: { kind: actor.delegator.kind, id: actor.delegator.id } }
-        : {}),
-    },
-    ...(reason ? { reason } : {}),
-    published_at: publishedAt,
-  }));
+export function reviewedDraftActions(projectId: string, ledger: DraftActionLedger | undefined) {
+  return ledger?.actions.map((action) => {
+    const { actionId, channel, actor, reason, publishedAt } = action;
+    const source = requestedIn(projectId, action);
+    return {
+      action_id: actionId,
+      channel,
+      actor: {
+        kind: actor.kind,
+        id: actor.id,
+        ...(actor.delegator
+          ? { delegator: { kind: actor.delegator.kind, id: actor.delegator.id } }
+          : {}),
+      },
+      ...(reason ? { reason } : {}),
+      ...(source ? { source } : {}),
+      published_at: publishedAt,
+    };
+  });
 }

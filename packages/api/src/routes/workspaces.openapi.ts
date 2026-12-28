@@ -207,6 +207,7 @@ const WorkspaceTransitionReviewSnapshotResponseSchema = z.object({
           delegator: z.object({ kind: z.string(), id: z.string() }).optional(),
         }),
         reason: z.string().optional(),
+        source: z.object({ conversation_id: z.string(), turn_hash: z.string() }).optional(),
         published_at: z.string(),
       })
     )
@@ -1372,7 +1373,7 @@ async function transitionReviewSnapshotToWire(db: AnyDB, record: StoredTransitio
   const page = reviewPage(repositories.get(record.projectId)?.canonical_path, address?.number);
   return {
     ...page,
-    draft_actions: reviewedDraftActions(frozen?.ledger),
+    draft_actions: reviewedDraftActions(record.projectId, frozen?.ledger),
     address_number: address?.number,
     snapshot_id: record.snapshotId,
     snapshot_digest: record.snapshotDigest,
