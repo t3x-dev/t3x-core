@@ -6,6 +6,7 @@ import {
   type DraftYOp,
   draftMoves,
   publishDraftAction,
+  simplestMoves,
 } from '../workspace-authoring';
 
 function ledgerAfter(base: DraftDocument, ...edits: DraftYOp[][]) {
@@ -84,5 +85,14 @@ describe('moves of a Draft', () => {
       { rename: { path: 'now/held', to: 'link' } },
     ]);
     expect(draftMoves(ledger)).toEqual([]);
+  });
+
+  it('stops at a limit in a huge reorganisation', () => {
+    const items = Array.from({ length: 250 }, (_, index) => `item_${index}`);
+    const moves = simplestMoves(
+      { now: Object.fromEntries(items.map((item) => [item, 1])) },
+      items.map((item) => ({ from: `now/${item}`, to: `later/${item}` }))
+    );
+    expect(moves).toHaveLength(200);
   });
 });

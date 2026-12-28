@@ -9,6 +9,9 @@ export interface DraftMove {
   readonly to: string;
 }
 
+/** Each move is replayed on the whole content, so a huge reorganisation must not hold the server. */
+const MOST_MOVES = 200;
+
 const depth = (path: string) => path.split('/').length;
 
 /** Where each item of one revision is in another, read from the recorded identities. */
@@ -28,7 +31,8 @@ function relocated(ledger: DraftActionLedger, before: number, after: number): Dr
 /**
  * The fewest moves that explain where every item went. They run in order on `base`:
  * an item inside a moved section is only listed when it also moved within or out of it.
- * A pair that cannot run this way, such as two items that traded places, is left out.
+ * A pair that cannot run this way, such as two items that traded places, is left out,
+ * and so is everything past the limit. Those show as ordinary changes.
  */
 export function simplestMoves(base: DraftDocument, pairs: readonly DraftMove[]): DraftMove[] {
   const moves: DraftMove[] = [];
@@ -36,6 +40,7 @@ export function simplestMoves(base: DraftDocument, pairs: readonly DraftMove[]):
     (a, b) => depth(a.from) - depth(b.from) || depth(a.to) - depth(b.to)
   );
   let document = base;
+  let tried = 0;
   for (const pair of ordered) {
     const from = moves.reduce(
       (path, move) =>
@@ -45,6 +50,7 @@ export function simplestMoves(base: DraftDocument, pairs: readonly DraftMove[]):
       pair.from
     );
     if (from === pair.to) continue;
+    if (++tried > MOST_MOVES) break;
     const move = { from, to: pair.to };
     const result = applyDraftYOps(document, [{ move } as YOp]);
     if (!result.ok) continue;
