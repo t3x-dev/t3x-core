@@ -38,6 +38,7 @@ import {
   applyMoves,
   encodeMovePath,
   movedApart,
+  movesOfShared,
   movesSince,
   operationMoves,
   type RecordedMove,
@@ -457,16 +458,18 @@ function followReconciliationMoves(input: {
 }) {
   if (!input.localMoves.length && !input.branchMoves.length)
     return { base: input.base, ours: input.ours, theirs: input.theirs };
-  const elsewhere = movedApart(input.localMoves, input.branchMoves);
+  const localMoves = movesOfShared(input.base, input.localMoves);
+  const branchMoves = movesOfShared(input.base, input.branchMoves);
+  const elsewhere = movedApart(localMoves, branchMoves);
   if (elsewhere)
     throw new DraftAuthoringConflictError(
       `"${elsewhere.from}" was moved to "${elsewhere.left}" in this Draft and to "${elsewhere.right}" on the branch. Undo one of the moves before syncing.`
     );
-  const all = applyMoves(applyMoves(input.base, input.branchMoves).document, input.localMoves);
+  const all = applyMoves(applyMoves(input.base, branchMoves).document, localMoves);
   return {
     base: all.document,
-    ours: applyMoves(input.ours, input.branchMoves).document,
-    theirs: applyMoves(input.theirs, input.localMoves).document,
+    ours: applyMoves(input.ours, branchMoves).document,
+    theirs: applyMoves(input.theirs, localMoves).document,
   };
 }
 
@@ -483,10 +486,13 @@ function carryForwardEdits(input: {
 }): DraftActionLedger {
   const ledger = createDraftActionLedger(input.base);
   const { previous, current, localOperations, ...action } = input;
-  const moves = operationMoves([
-    ...previous.actions.flatMap((entry) => entry.operations),
-    ...(localOperations ?? []),
-  ]);
+  const moves = movesOfShared(
+    previous.base,
+    operationMoves([
+      ...previous.actions.flatMap((entry) => entry.operations),
+      ...(localOperations ?? []),
+    ])
+  );
   const { document, applied } = applyMoves(input.base, moves);
   const operations: DraftYOp[] = [
     ...applied.map(({ from, to }) => ({

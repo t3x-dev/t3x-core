@@ -57,6 +57,7 @@ vi.mock('../lib/room-manager', () => ({
 // and authMiddleware (for the createApp() integration test below) dynamically
 // import from this module.
 vi.mock('@t3x-dev/storage', () => ({
+  DraftAuthoringConflictError: class extends Error {},
   readAgentDelegation: async () => null,
   touchLastUsed: touchSpy,
   findApiKeyByValue: findApiKeySpy,
