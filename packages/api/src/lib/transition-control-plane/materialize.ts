@@ -14,6 +14,7 @@ import {
   type State,
   type Statement,
 } from '@t3x-dev/transition';
+import { authoredOperations, ReservedFileNameError, reservedFileName } from '../recorded-moves';
 
 type ActorRef = ProposalStatement['actor'];
 
@@ -57,6 +58,19 @@ export async function materializeTransitionProposal(input: {
   effect: Effect;
   proposal: ProposalStatement;
 }) {
+  // A revert puts an earlier version back, so its files return to their own names.
+  const reserved =
+    input.requestKind === 'exact_source_revert'
+      ? null
+      : await reservedFileName(input.db, {
+          projectId: input.projectId,
+          refHead: input.refHead,
+          before: input.base.value,
+          after: input.result.value,
+          draftOperations: [],
+          operations: authoredOperations(input.preparationFacts),
+        });
+  if (reserved) throw new ReservedFileNameError(reserved);
   const request = canonicalTransitionRequest(input.requestFacts);
   const preparation =
     input.preparationFacts === undefined

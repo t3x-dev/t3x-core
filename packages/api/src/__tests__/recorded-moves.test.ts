@@ -1,3 +1,4 @@
+import { applyNativeYOps } from '@t3x-dev/core';
 import {
   getTransitionRefHead,
   getVerifiedTransitionCommitGraph,
@@ -15,6 +16,7 @@ import {
   locateEntry,
   movedApart,
   operationMoves,
+  reservedFileName,
   traceMoves,
 } from '../lib/recorded-moves';
 import {
@@ -22,6 +24,7 @@ import {
   RepositoryMergeInvalidError,
   reviewRepositoryYOpsMerge,
 } from '../lib/repository-state-transition';
+import { proposeTransition } from '../lib/transition-control-plane';
 import {
   initializeWorkspaceAuthoring,
   publishWorkspaceAuthoringAction,
@@ -256,6 +259,13 @@ describe('recorded moves', () => {
     expect(await moves(merged.commitDigest)).toEqual([
       { from: OLD.split('/'), to: NEW.split('/') },
     ]);
+    for (const [commit, path] of [
+      [(await graph(targetDigest)).commit.parents[0]!.digest, OLD],
+      [sourceDigest, NEW],
+    ] as const)
+      expect(
+        await locateEntry(setup.db, { projectId, refHead: merged.commitDigest, path, commit })
+      ).toMatchObject({ path: NEW });
   });
 
   it('stops when the file was moved to two places', async () => {
@@ -326,6 +336,123 @@ describe('recorded moves', () => {
     await edit(workspaceId, [{ move: { from: NEW, to: OLD } }]);
   });
 
+  describe('a new file with a name that another file left', () => {
+    const NOTE = 'files/cluster/plan.yaml';
+    const KEPT = 'files/cluster/kept.yaml';
+    const add = (owner: string) => [{ set: { path: NOTE, value: { owner } } }];
+    const taken = `The name "${NOTE}" belongs to the file that moved to "${KEPT}".`;
+    /** main adds a file and moves it. The other branch or Draft never sees that. */
+    const onMain = async (change: Awaited<ReturnType<typeof project>>['change']) => {
+      await change('main', add('main'));
+      return change('main', [{ move: { from: NOTE, to: KEPT } }]);
+    };
+
+    it('stops a merge until the new file has its own name', async () => {
+      const { projectId, change, graph } = await project();
+      const targetDigest = await onMain(change);
+      const added = await change('edit', add('edit'));
+      const merge = (sourceDigest: string) => ({
+        db: setup.db,
+        projectId,
+        sourceDigest,
+        targetDigest,
+      });
+      await expect(reviewRepositoryYOpsMerge(merge(added))).rejects.toThrow(
+        `The new file "${NOTE}" on the source branch uses the name of the file that moved to "${KEPT}"`
+      );
+      await expect(
+        reviewRepositoryYOpsMerge({
+          db: setup.db,
+          projectId,
+          sourceDigest: targetDigest,
+          targetDigest: added,
+        })
+      ).rejects.toThrow('on the target branch');
+
+      const own = 'files/cluster/own.yaml';
+      const renamed = await change('edit', [{ move: { from: NOTE, to: own } }]);
+      const merged = await commitRepositoryYOpsMerge({
+        ...merge(renamed),
+        refName: 'main',
+        decisions: keepAll(await reviewRepositoryYOpsMerge(merge(renamed))),
+        actor,
+        message: 'Merge edit',
+      });
+      expect((await graph(merged.commitDigest)).state.value).toMatchObject({
+        files: { cluster: { 'kept.yaml': { owner: 'main' }, 'own.yaml': { owner: 'edit' } } },
+      });
+      // Each link still opens its own file, although both files once had the same name.
+      const locate = (commit: string, path: string) =>
+        locateEntry(setup.db, { projectId, refHead: merged.commitDigest, path, commit });
+      expect(await locate(added, NOTE)).toMatchObject({ path: own, value: { owner: 'edit' } });
+      expect(await locate(targetDigest, KEPT)).toMatchObject({ path: KEPT });
+      expect(await locate(added, OLD)).toMatchObject({ path: OLD });
+    });
+
+    it('stops a synced Draft at Review and accepts a new name', async () => {
+      const { projectId, open, edit, commit, change, expected, graph, head } = await project();
+      const workspaceId = await open('main');
+      await edit(workspaceId, add('draft'));
+      const latest = await onMain(change);
+      await reconcileWorkspaceAuthoring(setup.db, {
+        projectId,
+        workspaceId,
+        requestId: `sync:${sequence++}`,
+        actor,
+        expectedWorkspaceRevision: (await expected(workspaceId)).expectedWorkspaceRevision,
+        expectedRefHead: latest,
+      });
+      await expect(commit(workspaceId)).rejects.toThrow(taken);
+      await edit(workspaceId, [{ move: { from: NOTE, to: 'files/cluster/own.yaml' } }]);
+      await commit(workspaceId);
+      expect((await graph(await head('main'))).state.value).toMatchObject({
+        files: { cluster: { 'kept.yaml': { owner: 'main' }, 'own.yaml': { owner: 'draft' } } },
+      });
+    });
+
+    it('stops a Proposal from an agent, but lets the same file go back', async () => {
+      const { projectId, change, graph } = await project();
+      const refHead = await onMain(change);
+      const document = (await graph(refHead)).state.value;
+      const check = (operations: never[]) => {
+        const result = applyNativeYOps(document as never, operations);
+        return reservedFileName(setup.db, {
+          projectId,
+          refHead,
+          before: document,
+          after: result.doc,
+          draftOperations: [],
+          operations: [],
+        });
+      };
+      expect(await check(add('agent') as never)).toEqual({ name: NOTE, owner: KEPT });
+      expect(await check([{ move: { from: KEPT, to: NOTE } }] as never)).toBeNull();
+      const { workspaceId } = { workspaceId: `agent-${sequence++}` };
+      const draft = await upsertWorkspaceDraft(setup.db, {
+        project_id: projectId,
+        workspace_id: workspaceId,
+        title: workspaceId,
+        target_branch: 'main',
+        workspace_state: { targetBranch: 'main' },
+      });
+      await expect(
+        proposeTransition({
+          db: setup.db,
+          projectId,
+          requestId: `propose:${sequence++}`,
+          actor,
+          request: {
+            kind: 'structured_yops',
+            workspaceId,
+            why: 'Add a plan',
+            ifRevision: draft.revision,
+            operations: add('agent'),
+          } as never,
+        })
+      ).rejects.toThrow(taken);
+    });
+  });
+
   it('brings a removed file back under its own name', async () => {
     const { open, edit, change } = await project();
     await change('main', [{ unset: { path: OLD } }]);
@@ -358,6 +485,17 @@ describe('file addresses', () => {
       value: 1,
     });
     expect(entryAtWrittenPath(document, 'a/b')).toBeNull();
+  });
+
+  it('does not open another file that was moved to the name of a removed one', async () => {
+    const { projectId, change, head } = await project();
+    const commit = await head('main');
+    await change('main', [{ unset: { path: OLD } }]);
+    await change('main', [move('files/cluster/search.yaml', OLD)]);
+    const refHead = await head('main');
+    const at = (path: string) => locateEntry(setup.db, { projectId, refHead, path, commit });
+    expect(await at(OLD)).toMatchObject({ path: null });
+    expect(await at('files/cluster/search.yaml')).toMatchObject({ path: OLD, moved: true });
   });
 
   it('keeps pointing at one file when it moves twice and is then removed', async () => {

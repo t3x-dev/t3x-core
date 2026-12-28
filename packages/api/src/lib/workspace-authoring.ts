@@ -39,7 +39,7 @@ import {
   transactWorkspaceReconciliation,
 } from '@t3x-dev/storage';
 import { canonicalizeProtocolValue } from '@t3x-dev/transition';
-import { movedEditTarget, reservedFileName } from './recorded-moves';
+import { movedEditTarget, ReservedFileNameError, reservedFileName } from './recorded-moves';
 import {
   DELETION_AUTHORIZATIONS,
   deletionAuthorizations,
@@ -518,10 +518,7 @@ export async function publishWorkspaceAuthoringAction(
         draftOperations: current.ledger.actions.flatMap((action) => action.operations),
         operations: input.operations,
       });
-      if (reserved)
-        throw new DraftAuthoringConflictError(
-          `The name "${reserved.name}" belongs to the file that moved to "${reserved.owner}". Choose another name.`
-        );
+      if (reserved) throw new ReservedFileNameError(reserved);
       const replayStarted = performance.now();
       // Revalidate the complete ordered Effect against protocol Base. Never use effective Draft as Effect.base.
       const composed = buildAuthoringEffect(result.ledger);

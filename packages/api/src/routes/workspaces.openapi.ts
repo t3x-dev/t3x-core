@@ -42,6 +42,7 @@ import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { openWorkspace } from '../lib/open-workspace';
 import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
+import { ReservedFileNameError } from '../lib/recorded-moves';
 import { getRequestPrincipal } from '../lib/request-principal';
 import { reviewedDraftActions, reviewPage } from '../lib/review-page';
 import {
@@ -1451,6 +1452,7 @@ function workspaceTransitionErrorResponse(c: Parameters<typeof errorResponse>[0]
   if (error instanceof WorkspaceTransitionLegacyHeadError) {
     return errorResponse(c, 'LEGACY_HEAD_READ_ONLY', error.message, { head: error.head });
   }
+  if (error instanceof ReservedFileNameError) return errorResponse(c, 'CONFLICT', error.message);
   if (
     error instanceof ConflictError ||
     error instanceof DraftAuthoringConflictError ||
