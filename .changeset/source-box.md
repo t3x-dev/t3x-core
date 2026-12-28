@@ -6,4 +6,4 @@
 "t3x-webui": minor
 ---
 
-Show the exact words behind a change in one source box, with the original text around them, what T3X checked, and the AI's note kept apart. T3X's own chat uses the same box and names the page of a PDF. Reviews also name the fields each edit changed.
+Show the exact words behind a change inside that change, with the original text around them and the AI's note kept apart. T3X states that a person needs to check outside sources and files, links to the original, and goes through them one by one. T3X's own chat uses the same box and names the page of a PDF.
