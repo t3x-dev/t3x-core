@@ -39,6 +39,7 @@ import {
   listChangeSources,
   listTransitionProposalsForWorkspace,
   NotFoundError,
+  type ReportedSourceInput,
   transactWorkspaceAuthoring,
   transactWorkspaceReconciliation,
 } from '@t3x-dev/storage';
@@ -449,7 +450,7 @@ export async function publishWorkspaceAuthoringAction(
     reason?: string;
     generation?: DraftActionGeneration;
     /** Reported with the edit and kept beside the ledger, so the ledger format is unchanged. */
-    source?: { quote: string; url?: string };
+    source?: ReportedSourceInput;
     validate?: (tx: AnyDB, draft: Awaited<ReturnType<typeof requireWorkspace>>) => Promise<void>;
   },
   options?: {

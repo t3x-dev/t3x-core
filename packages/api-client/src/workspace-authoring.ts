@@ -43,10 +43,24 @@ export interface WorkspaceAuthoringAction {
   deletionConfirmation?: { status: 'required' | 'confirmed'; paths: string[] };
   reportedSource?: ReportedChangeSource;
 }
+export interface ReportedChangeSourceInput {
+  quote: string;
+  url?: string;
+  /** A saved project file that holds these words. T3X refuses words that are not there. */
+  file?: { material_id: string; page?: number; from_image?: boolean };
+}
 /** What the author says led to an edit. Not evidence until a person confirms it. */
 export interface ReportedChangeSource {
   quote: string;
   url?: string;
+  file?: {
+    materialId: string;
+    name: string;
+    page?: number;
+    /** 'found': the words are in the file. 'unreadable': that page has no text to compare. */
+    check: 'found' | 'unreadable';
+    addedByAgent: boolean;
+  };
   createdAt: string;
   confirmation?: { actorId: string; confirmedAt: string };
 }
@@ -145,7 +159,7 @@ export interface PublishWorkspaceAuthoringInput {
   operations: TransitionProtocolValue[];
   reason?: string;
   /** Exact words or passage behind this edit, and a link to it when there is one. */
-  source?: { quote: string; url?: string };
+  source?: ReportedChangeSourceInput;
 }
 export interface PublishWorkspaceSchemaAuthoringInput {
   request_id: string;

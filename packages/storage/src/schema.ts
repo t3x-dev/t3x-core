@@ -28,7 +28,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 // Custom type for vector embeddings (bytea in Postgres)
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+export const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType() {
     return 'bytea';
   },
@@ -82,6 +82,11 @@ export const changeSources = pgTable(
     actionId: text('action_id').notNull(),
     quote: text('quote').notNull(),
     url: text('url'),
+    /** The saved file the words were quoted from. No reference, for the same reason. */
+    materialId: text('material_id'),
+    page: integer('page'),
+    /** 'found' means T3X found the words in that file. 'unreadable' means it had no text to check. */
+    quoteCheck: text('quote_check'),
     createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
     confirmedBy: text('confirmed_by'),
     confirmedAt: timestamp('confirmed_at', { withTimezone: true, precision: 3 }),
@@ -91,6 +96,10 @@ export const changeSources = pgTable(
     check(
       'change_sources_confirmation',
       sql`(${table.confirmedAt} IS NULL) = (${table.confirmedBy} IS NULL)`
+    ),
+    check(
+      'change_sources_file',
+      sql`(${table.materialId} IS NULL) = (${table.quoteCheck} IS NULL) AND (${table.materialId} IS NOT NULL OR ${table.page} IS NULL) AND (${table.quoteCheck} IS NULL OR ${table.quoteCheck} IN ('found', 'unreadable')) AND (${table.page} IS NULL OR ${table.page} > 0)`
     ),
   ]
 );

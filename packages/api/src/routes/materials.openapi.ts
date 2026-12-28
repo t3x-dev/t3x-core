@@ -5,20 +5,26 @@
  */
 
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
-import { type CreateMaterialInput, estimateTokens, type Material } from '@t3x-dev/core';
+import { estimateTokens, type Material } from '@t3x-dev/core';
 import {
   type AnyDB,
   archiveMaterial,
   createMaterial,
   findMaterialById,
   findMaterialByProjectHash,
+  findMaterialFile,
+  findMaterialPage,
   findMaterialsByProject,
+  hasMaterialFile,
   restoreArchivedMaterial,
+  saveMaterialFile,
 } from '@t3x-dev/storage';
+import type { Context } from 'hono';
 import { getDB } from '../lib/db';
-import { zodErrorHook } from '../lib/errors';
+import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
-import { parseSourceAttachment } from '../lib/source-attachments';
+import { parseSourceAttachment, type SourceAttachment } from '../lib/source-attachments';
+import { hasReadableText } from '../lib/source-quote';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -63,6 +69,8 @@ const MaterialParseQualitySchema = z.object({
 const MaterialDetailResponseSchema = MaterialResponseSchema.extend({
   content_text: z.string(),
   page_count: z.number().nullable(),
+  /** Whether the original file was kept. Files added before T3X kept originals have none. */
+  has_file: z.boolean(),
   segment_count: z.number(),
   segments: z.array(MaterialSegmentSchema),
   parse_quality: MaterialParseQualitySchema,
@@ -153,8 +161,107 @@ materialsRoutes.openapi(getMaterialRoute, async (c) => {
 
   return c.json({
     success: true as const,
-    data: toMaterialDetailResponse(material),
+    data: toMaterialDetailResponse(material, await hasMaterialFile(db, material.id)),
   });
+});
+
+const materialParams = z.object({ projectId: z.string(), materialId: z.string() });
+const notFound = {
+  description: 'Material, file or page not found',
+  content: { 'application/json': { schema: ErrorResponseSchema } },
+};
+const getMaterialFileRoute = createRoute({
+  method: 'get',
+  path: '/v1/projects/{projectId}/materials/{materialId}/file',
+  tags: ['Materials'],
+  summary: 'Open the original file of a material',
+  request: { params: materialParams },
+  responses: {
+    200: {
+      description: 'The unchanged file. A PDF opens in the browser. Other files download.',
+      content: { 'application/octet-stream': { schema: z.any() } },
+    },
+    404: notFound,
+  },
+});
+
+/** The project's material, or the response that refuses it. */
+async function readableMaterial(c: Context, projectId: string, materialId: string) {
+  const db = await getDB();
+  const access = await assertProjectAccess(c, db, projectId);
+  if (access instanceof Response) return access;
+  const material = await findMaterialById(db, materialId);
+  return material?.project_id === projectId
+    ? { db, material }
+    : errorResponse(c, 'NOT_FOUND', 'Material not found');
+}
+
+materialsRoutes.openapi(getMaterialFileRoute, async (c) => {
+  const { projectId, materialId } = c.req.valid('param');
+  const found = await readableMaterial(c, projectId, materialId);
+  if (found instanceof Response) return found;
+  const file = await findMaterialFile(found.db, materialId);
+  if (!file) return errorResponse(c, 'NOT_FOUND', 'The original of this file was not kept.');
+  // Only bytes that really are a PDF may open in the browser. The uploader chose the MIME type.
+  const pdf = file.bytes.subarray(0, 5).toString('latin1') === '%PDF-';
+  const name = encodeURIComponent(found.material.filename ?? 'file').replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+  return c.body(new Uint8Array(file.bytes), 200, {
+    'Content-Type': pdf ? 'application/pdf' : 'application/octet-stream',
+    'Content-Disposition': `${pdf ? 'inline' : 'attachment'}; filename*=UTF-8''${name}`,
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'private, no-store',
+  });
+});
+
+const getMaterialPageRoute = createRoute({
+  method: 'get',
+  path: '/v1/projects/{projectId}/materials/{materialId}/pages/{page}',
+  tags: ['Materials'],
+  summary: 'Read the text of one page of a material',
+  request: { params: materialParams.extend({ page: z.coerce.number().int().positive() }) },
+  responses: {
+    200: {
+      description: 'Page text. `readable` is false for a scan or a picture.',
+      content: {
+        'application/json': {
+          schema: SuccessResponseSchema(
+            z.object({
+              material_id: z.string(),
+              page: z.number(),
+              page_count: z.number().nullable(),
+              text: z.string(),
+              readable: z.boolean(),
+            })
+          ),
+        },
+      },
+    },
+    404: notFound,
+  },
+});
+
+materialsRoutes.openapi(getMaterialPageRoute, async (c) => {
+  const { projectId, materialId, page } = c.req.valid('param');
+  const found = await readableMaterial(c, projectId, materialId);
+  if (found instanceof Response) return found;
+  const text = await findMaterialPage(found.db, materialId, page);
+  if (text === null) return errorResponse(c, 'NOT_FOUND', 'This file has no such page.');
+  return c.json(
+    {
+      success: true as const,
+      data: {
+        material_id: materialId,
+        page,
+        page_count: numberMetadata(found.material.metadata.page_count),
+        text,
+        readable: hasReadableText(text),
+      },
+    },
+    200
+  );
 });
 
 const archiveMaterialRoute = createRoute({
@@ -219,7 +326,7 @@ materialsRoutes.openapi(archiveMaterialRoute, async (c) => {
 
   return c.json({
     success: true as const,
-    data: toMaterialDetailResponse(archived),
+    data: toMaterialDetailResponse(archived, await hasMaterialFile(db, archived.id)),
   });
 });
 
@@ -296,10 +403,12 @@ materialsRoutes.openapi(uploadDocumentMaterialRoute, async (c) => {
       );
     }
 
-    const material = await storeMaterial(db, {
-      project_id: projectId,
-      ...(await parseSourceAttachment(Buffer.from(await file.arrayBuffer()), file.name, file.type)),
-    });
+    const attachment = await parseSourceAttachment(
+      Buffer.from(await file.arrayBuffer()),
+      file.name,
+      file.type
+    );
+    const material = await db.transaction((tx) => storeMaterial(tx, projectId, attachment));
     return c.json({ success: true as const, data: toMaterialResponse(material) });
   } catch (err) {
     return c.json(
@@ -315,14 +424,20 @@ materialsRoutes.openapi(uploadDocumentMaterialRoute, async (c) => {
   }
 });
 
-async function storeMaterial(db: AnyDB, input: CreateMaterialInput): Promise<Material> {
-  const existing = await findMaterialByProjectHash(db, input.project_id, input.content_hash);
-  if (!existing) return createMaterial(db, input);
+async function storeMaterial(
+  tx: AnyDB,
+  projectId: string,
+  { material: input, file }: SourceAttachment
+): Promise<Material> {
+  const existing = await findMaterialByProjectHash(tx, projectId, input.content_hash);
+  const material = existing ?? (await createMaterial(tx, { ...input, project_id: projectId }));
+  // Adding a file again also keeps the original of one added before T3X kept originals.
+  if (file) await saveMaterialFile(tx, material.id, file);
   const restored =
-    typeof existing.archived_at === 'string'
-      ? await restoreArchivedMaterial(db, existing.id)
+    typeof material.archived_at === 'string'
+      ? await restoreArchivedMaterial(tx, material.id)
       : null;
-  return restored ?? existing;
+  return restored ?? material;
 }
 
 function toMaterialResponse(material: Material) {
@@ -344,7 +459,7 @@ function toMaterialResponse(material: Material) {
   };
 }
 
-function toMaterialDetailResponse(material: Material) {
+function toMaterialDetailResponse(material: Material, hasFile: boolean) {
   const segments = segmentMaterialText(material);
   const pageCount = numberMetadata(material.metadata.page_count);
 
@@ -352,6 +467,7 @@ function toMaterialDetailResponse(material: Material) {
     ...toMaterialResponse(material),
     content_text: material.content_text,
     page_count: pageCount,
+    has_file: hasFile,
     segment_count: segments.length,
     segments,
     parse_quality: parseQuality(material),
@@ -421,6 +537,13 @@ function parseQuality(material: Material) {
       message: 'No parsed text was extracted from this material.',
     };
   }
+  const readPages = numberMetadata(material.metadata.text_page_count);
+  if (readPages !== null)
+    return {
+      status: 'partial' as const,
+      score: 0.55,
+      message: `Chat reads pages 1 to ${readPages} of ${material.metadata.page_count}. Every page is kept for quotes.`,
+    };
 
   const quality = material.metadata.extraction_quality;
   if (quality === 'poor') {

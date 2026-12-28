@@ -1,4 +1,8 @@
-import type { AssistantSchemaSettingsInput, TransitionProtocolValue } from '@t3x-dev/api-client';
+import type {
+  AssistantSchemaSettingsInput,
+  ReportedChangeSourceInput,
+  TransitionProtocolValue,
+} from '@t3x-dev/api-client';
 /** t3x_edit — compatibility name for a structured_yops Transition proposal. */
 
 import { proposeTransitionHandler, withTransitionApi } from '../transition/index.js';
@@ -89,6 +93,25 @@ export const editDef: ToolDef = {
             type: 'string',
             description:
               'http(s) link to that page, file or conversation. Only a link you were given or opened; leave it out otherwise.',
+          },
+          file: {
+            type: 'object',
+            description:
+              'The saved project file that holds these words. T3X checks them and refuses the edit when they are not there. Find files with t3x_source_context.',
+            properties: {
+              material_id: { type: 'string' },
+              page: {
+                type: 'integer',
+                minimum: 1,
+                description: 'Page of the PDF, counted from 1. Not the number printed on the page.',
+              },
+              from_image: {
+                type: 'boolean',
+                description:
+                  'Set true only when the words are inside a picture or chart on that page. T3X then cannot check them, and Reviews say so.',
+              },
+            },
+            required: ['material_id'],
           },
         },
         required: ['quote'],
@@ -230,9 +253,7 @@ export const editHandler: ToolHandler = async (args) => {
       expected_revision: Number(args.expected_revision),
       operations: args.operations as TransitionProtocolValue[],
       ...(typeof args.why === 'string' ? { reason: args.why } : {}),
-      ...(args.source === undefined
-        ? {}
-        : { source: args.source as { quote: string; url?: string } }),
+      ...(args.source === undefined ? {} : { source: args.source as ReportedChangeSourceInput }),
     })
   );
 };

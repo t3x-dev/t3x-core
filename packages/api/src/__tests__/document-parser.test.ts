@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { parseDocument } from '../lib/import/document-parser';
+import { pdfWithPages } from './fixtures/pdf';
 
 describe('document parser', () => {
   it('parses Markdown files as source text', async () => {
@@ -78,6 +79,14 @@ describe('document parser', () => {
     await expect(
       parseDocument(Buffer.from('not a docx', 'utf-8'), 'legacy.doc', 'application/msword')
     ).rejects.toThrow('Legacy .doc files are not supported yet');
+  });
+
+  it('reads small PDFs from their own bytes, page by page', async () => {
+    for (const count of [1, 3, 4, 2]) {
+      const words = Array.from({ length: count }, (_, i) => `File ${count} page ${i + 1}`);
+      const { pages } = await parseDocument(pdfWithPages(words.map((line) => [line])), 'small.pdf');
+      expect(pages).toEqual(words);
+    }
   });
 });
 

@@ -2,7 +2,9 @@ import type { ApiKey } from '@t3x-dev/core';
 import { insertBranch, insertProject, upsertWorkspaceDraft } from '@t3x-dev/storage';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { materialsRoutes } from '../routes/materials.openapi';
 import { workspaceAuthoringRoutes } from '../routes/workspace-authoring.openapi';
+import { pdfWithPages } from './fixtures/pdf';
 import { grantTestScopedCredentialProjectAccess, setupTestDB } from './setup';
 
 const runtime = vi.hoisted(() => ({ db: null as unknown }));
@@ -203,6 +205,63 @@ describe('Workspace authoring HTTP boundary', () => {
     expect(
       (await app.request(`${url}/actions/edit/source-confirmation`, { method: 'POST' })).status
     ).toBe(404);
+  });
+  it('checks words quoted from a saved PDF before it saves the edit', async () => {
+    const filler = 'This page has enough ordinary words to count as readable text.';
+    const form = new FormData();
+    const pages = [
+      [filler, 'Refunds are paid within 14 days.', 'Terms apply.'],
+      [filler, 'Terms apply.'],
+      [],
+    ];
+    const pdf = pdfWithPages(pages);
+    form.append('file', new File([new Uint8Array(pdf)], 'terms.pdf', { type: 'application/pdf' }));
+    const uploaded = await materialsRoutes.request(`/v1/projects/${projectId}/materials/document`, {
+      method: 'POST',
+      body: form,
+    });
+    expect(uploaded.status).toBe(200);
+    const material_id = (await uploaded.json()).data.id;
+    const agent = await authenticated(credential(['transition:propose']));
+    let count = 0;
+    const attempt = async (quote: string, file: Record<string, unknown>) => {
+      const view = (await (await app.request(url)).json()).data;
+      const request_id = `quoted-${++count}`;
+      const response = await agent.request(`${url}/actions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          request_id,
+          expected_workspace_revision: view.workspaceRevision,
+          expected_revision: view.compositionRevision,
+          expected_ref_head: null,
+          operations: [{ set: { path: 'refund', value: request_id } }],
+          source: { quote, file: { material_id, ...file } },
+        }),
+      });
+      const body = await response.json();
+      if (!body.success) return body.error.message;
+      const saved = (await (await app.request(url)).json()).data.actions.find(
+        (action: { actionId: string }) => action.actionId === request_id
+      );
+      return saved.reportedSource.file;
+    };
+    const refund = 'Refunds are paid within 14 days.';
+    const found = { materialId: material_id, name: 'terms.pdf', check: 'found' };
+    expect(await attempt(refund, { page: 1 })).toEqual({ ...found, page: 1, addedByAgent: false });
+    expect(await attempt(refund, {})).toMatchObject({ ...found, page: 1 });
+    expect(await attempt(refund, { page: 2 })).toMatch('They are on page 1.');
+    expect(await attempt('Refunds are paid within 41 days.', { page: 1 })).toMatch('not on page 1');
+    expect(await attempt('Terms apply.', {})).toMatch('on page 1, 2');
+    expect(await attempt(refund, { page: 9 })).toMatch('has 3 pages');
+    expect(await attempt(refund, { material_id: 'mat_other' })).toMatch('not available');
+    // T3X cannot read a scan or a picture, and says so instead of claiming a check.
+    const unreadable = { page: 3, check: 'unreadable' };
+    expect(await attempt('Signed by Dana', { page: 3 })).toMatchObject(unreadable);
+    expect(await attempt('Sales doubled', { page: 2, from_image: true })).toMatchObject({
+      page: 2,
+      check: 'unreadable',
+    });
   });
   it('exposes an exact reconciliation preview and requires its digest for a decision', async () => {
     const view = await (await app.request(url)).json();

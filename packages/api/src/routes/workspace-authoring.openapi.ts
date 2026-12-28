@@ -15,6 +15,7 @@ import {
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
+import { ReportedSourceError, resolveReportedSource } from '../lib/reported-source';
 import { StudioError } from '../lib/schema-studio-preview';
 import {
   requireTransitionAuthority,
@@ -167,6 +168,14 @@ const ReportedSource = z
         const url = new URL(value);
         return !url.username && !url.password;
       }, 'A source link must not contain sign-in details')
+      .optional(),
+    file: z
+      .object({
+        material_id: Identity,
+        page: z.number().int().positive().max(100_000).optional(),
+        from_image: z.boolean().optional(),
+      })
+      .strict()
       .optional(),
   })
   .strict();
@@ -381,7 +390,8 @@ workspaceAuthoringRoutes.onError((error, c) => {
     error instanceof TransitionProjectScopeDeniedError
   )
     return errorResponse(c, 'FORBIDDEN', error.message);
-  if (error instanceof TypeError) return errorResponse(c, 'INVALID_REQUEST', error.message);
+  if (error instanceof TypeError || error instanceof ReportedSourceError)
+    return errorResponse(c, 'INVALID_REQUEST', error.message);
   throw error;
 });
 workspaceAuthoringRoutes.openapi(read, async (c) => {
@@ -541,7 +551,7 @@ workspaceAuthoringRoutes.openapi(publish, async (c) => {
     expectedRefHead: body.expected_ref_head,
     operations: body.operations as DraftYOp[],
     reason: body.reason,
-    source: body.source,
+    source: body.source && (await resolveReportedSource(db, projectId, body.source)),
   });
   const outcome = result.value;
   return c.json(

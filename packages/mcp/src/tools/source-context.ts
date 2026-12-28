@@ -10,13 +10,24 @@ const maxExcerptLength = 4000;
 export const sourceContextDef: ToolDef = {
   name: 't3x_source_context',
   description:
-    'List project materials, quote an exact fragment of one material or original user turn, or list generation models reported available by the server.',
+    'List project materials, read one page of a PDF, quote an exact fragment of one material or original user turn, or list generation models reported available by the server.',
   inputSchema: {
     type: 'object',
     properties: {
-      action: { type: 'string', enum: ['materials', 'material_excerpt', 'turn_excerpt', 'models'] },
+      action: {
+        type: 'string',
+        enum: ['materials', 'material_page', 'material_excerpt', 'turn_excerpt', 'models'],
+      },
       project_id: { type: 'string', description: 'Required for material and turn actions.' },
-      material_id: { type: 'string', description: 'Exact material ID for material_excerpt.' },
+      material_id: {
+        type: 'string',
+        description: 'Exact material ID for material_page and material_excerpt.',
+      },
+      page: {
+        type: 'integer',
+        minimum: 1,
+        description: 'Page of the PDF for material_page, counted from 1.',
+      },
       source_thread_id: { type: 'string', description: 'Exact Source Thread ID for turn_excerpt.' },
       turn_hash: { type: 'string', description: 'Exact original user turn hash for turn_excerpt.' },
       start: {
@@ -146,6 +157,12 @@ export const sourceContextHandler: ToolHandler = (args) =>
           })),
         next_offset: offset + limit < materials.length ? offset + limit : null,
       };
+    }
+    if (action === 'material_page') {
+      const { page } = args;
+      if (!isSafeBusinessIdentifier(materialId) || !integer(page, 1))
+        throw new T3xApiError('INVALID_ARGUMENT', 'Provide material_id and page.', 400);
+      return client.getProjectSourceMaterialPage(projectId, materialId, page);
     }
     const { start = 0, end, expected_digest: expected } = args;
     if (

@@ -534,6 +534,15 @@ export interface ProjectSourceMaterial {
   archived_at: string | null;
 }
 
+export interface ProjectSourceMaterialPage {
+  material_id: string;
+  page: number;
+  page_count: number | null;
+  text: string;
+  /** False for a scan or a picture. */
+  readable: boolean;
+}
+
 export interface SourceThreadMemory {
   text: string;
   token_estimate: number;
@@ -746,6 +755,13 @@ export interface ReviewedDraftAction {
   reported_source?: {
     quote: string;
     url?: string;
+    file?: {
+      material_id: string;
+      name: string;
+      page?: number;
+      check: 'found' | 'unreadable';
+      added_by_agent: boolean;
+    };
     confirmation?: { actor_id: string; confirmed_at: string };
   };
   published_at: string;

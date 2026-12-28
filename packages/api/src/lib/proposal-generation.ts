@@ -51,7 +51,7 @@ import {
   type SemanticSchemaLayout,
   workspaceSemanticSchemaLayout,
 } from './semantic-schema-layout';
-import { isMachineIngestedMaterial } from './source-attachments';
+import { isMachineIngestedMaterial, sourceTitle } from './source-attachments';
 import { inspectTransition, type TransitionControlPlaneView } from './transition-control-plane';
 import {
   canonicalTransitionRequest,
@@ -714,7 +714,7 @@ export async function resolveProposalGenerationSources(
         digest: sha256(material.content_text),
       },
       content: material.content_text,
-      ...(material.title === undefined ? {} : { title: material.title }),
+      ...(material.title === undefined ? {} : { title: sourceTitle(material) }),
     };
   });
   const hashes = [...new Set(sourceTurnHashes)].sort();

@@ -1,10 +1,29 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { changeSources } from '../schema';
+import { materials } from '../schema-trees';
+
+/** What an author sends with an edit. T3X has already checked `file` when it is present. */
+export interface ReportedSourceInput {
+  quote: string;
+  url?: string;
+  file?: { materialId: string; page?: number; check: QuoteCheck };
+}
+
+/** 'found': the words are in the file. 'unreadable': that page has no text to compare. */
+export type QuoteCheck = 'found' | 'unreadable';
 
 export interface ChangeSource {
   quote: string;
   url?: string;
+  file?: {
+    materialId: string;
+    name: string;
+    page?: number;
+    check: QuoteCheck;
+    /** The file itself came from an AI tool, not from a person. */
+    addedByAgent: boolean;
+  };
   createdAt: string;
   confirmation?: { actorId: string; confirmedAt: string };
 }
@@ -16,10 +35,24 @@ interface WorkspaceKey {
 
 export class ChangeSourceConflictError extends Error {}
 
-function toChangeSource(row: typeof changeSources.$inferSelect): ChangeSource {
+function toChangeSource(
+  row: typeof changeSources.$inferSelect,
+  material: { title: string | null; filename: string | null; createdBy: string | null } | null
+): ChangeSource {
   return {
     quote: row.quote,
     ...(row.url ? { url: row.url } : {}),
+    ...(row.materialId && row.quoteCheck
+      ? {
+          file: {
+            materialId: row.materialId,
+            name: material?.filename ?? material?.title ?? row.materialId,
+            ...(row.page ? { page: row.page } : {}),
+            check: row.quoteCheck as QuoteCheck,
+            addedByAgent: material?.createdBy?.startsWith('agent:') ?? false,
+          },
+        }
+      : {}),
     createdAt: row.createdAt.toISOString(),
     ...(row.confirmedBy && row.confirmedAt
       ? { confirmation: { actorId: row.confirmedBy, confirmedAt: row.confirmedAt.toISOString() } }
@@ -34,8 +67,16 @@ export async function listChangeSources(
 ): Promise<Map<string, ChangeSource>> {
   if (!actionIds.length) return new Map();
   const rows = await db
-    .select()
+    .select({
+      row: changeSources,
+      material: {
+        title: materials.title,
+        filename: materials.filename,
+        createdBy: materials.createdBy,
+      },
+    })
     .from(changeSources)
+    .leftJoin(materials, eq(materials.id, changeSources.materialId))
     .where(
       and(
         eq(changeSources.projectId, key.projectId),
@@ -43,26 +84,38 @@ export async function listChangeSources(
         inArray(changeSources.actionId, actionIds)
       )
     );
-  return new Map(rows.map((row) => [row.actionId, toChangeSource(row)]));
+  return new Map(rows.map(({ row, material }) => [row.actionId, toChangeSource(row, material)]));
 }
 
 /** Save the source with its edit, in the same transaction. A saved source never changes. */
 export async function insertChangeSource(
   tx: AnyDB,
   key: WorkspaceKey & { actionId: string },
-  source: { quote: string; url?: string }
+  source: ReportedSourceInput
 ): Promise<void> {
-  await tx.insert(changeSources).values({ ...key, quote: source.quote, url: source.url ?? null });
+  await tx.insert(changeSources).values({
+    ...key,
+    quote: source.quote,
+    url: source.url ?? null,
+    materialId: source.file?.materialId ?? null,
+    page: source.file?.page ?? null,
+    quoteCheck: source.file?.check ?? null,
+  });
 }
 
 /** A retry must repeat the source it was first sent with. */
 export async function assertSameChangeSource(
   tx: AnyDB,
   key: WorkspaceKey & { actionId: string },
-  source: { quote: string; url?: string } | undefined
+  source: ReportedSourceInput | undefined
 ): Promise<void> {
   const saved = (await listChangeSources(tx, key, [key.actionId])).get(key.actionId);
-  if (saved?.quote !== source?.quote || saved?.url !== source?.url)
+  if (
+    saved?.quote !== source?.quote ||
+    saved?.url !== source?.url ||
+    saved?.file?.materialId !== source?.file?.materialId ||
+    saved?.file?.page !== source?.file?.page
+  )
     throw new ChangeSourceConflictError(`Edit ${key.actionId} was saved with a different source`);
 }
 

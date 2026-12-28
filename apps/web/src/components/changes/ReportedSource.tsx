@@ -1,15 +1,23 @@
 import type { ReactNode } from 'react';
-import { lacksSource, reportedSourceHref } from '@/domain/workspaces/reportedSource';
+import {
+  lacksSource,
+  type ReportedFile,
+  reportedFileCheck,
+  reportedSourceHref,
+  sourceFileHref,
+} from '@/domain/workspaces/reportedSource';
 
 /** What an AI tool said led to an edit, and how far to trust it. */
 export function ReportedSource({
   action,
+  projectId,
   source,
   confirmedBy,
   children,
 }: {
   action: { channel: string };
-  source?: { quote: string; url?: string };
+  projectId: string;
+  source?: { quote: string; url?: string; file?: ReportedFile };
   confirmedBy?: string;
   children?: ReactNode;
 }) {
@@ -26,6 +34,25 @@ export function ReportedSource({
       <blockquote className="border-l-2 border-[var(--stroke-default)] pl-3 whitespace-pre-wrap text-[var(--text-primary)] [overflow-wrap:anywhere]">
         {source.quote}
       </blockquote>
+      {source.file && (
+        <p className="[overflow-wrap:anywhere]">
+          <a
+            className="underline!"
+            href={sourceFileHref(projectId, source.file)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {source.file.name}
+            {source.file.page ? `, page ${source.file.page}` : ''}
+          </a>
+          {' · '}
+          <span
+            className={source.file.check === 'found' ? undefined : 'text-[var(--status-warning)]'}
+          >
+            {reportedFileCheck(source.file)}
+          </span>
+        </p>
+      )}
       <p>
         {confirmedBy
           ? `Source confirmed by ${confirmedBy}`
@@ -34,7 +61,7 @@ export function ReportedSource({
           <>
             {' · '}
             <a
-              className="underline"
+              className="underline!"
               href={href}
               target="_blank"
               rel="noopener noreferrer nofollow"

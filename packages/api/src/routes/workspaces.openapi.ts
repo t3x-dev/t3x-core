@@ -214,6 +214,15 @@ const WorkspaceTransitionReviewSnapshotResponseSchema = z.object({
           .object({
             quote: z.string(),
             url: z.string().optional(),
+            file: z
+              .object({
+                material_id: z.string(),
+                name: z.string(),
+                page: z.number().optional(),
+                check: z.enum(['found', 'unreadable']),
+                added_by_agent: z.boolean(),
+              })
+              .optional(),
             confirmation: z.object({ actor_id: z.string(), confirmed_at: z.string() }).optional(),
           })
           .optional()

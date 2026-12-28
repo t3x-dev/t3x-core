@@ -143,7 +143,7 @@ describe('PostgreSQL schema migrations', () => {
     await setup.sql.unsafe(`
       INSERT INTO projects(project_id, name, namespace_id, created_at)
       VALUES ('sourced', 'Sourced', 'ns_t3x_dev', NOW());
-      DROP TABLE change_sources;
+      DROP TABLE change_sources, material_pages, material_files;
       UPDATE _schema_version SET version = 93;
     `);
     const config = { connectionString: setup.connectionString };
@@ -154,6 +154,9 @@ describe('PostgreSQL schema migrations', () => {
     expect(await setup.sql`SELECT quote, confirmed_by FROM change_sources`).toEqual([
       { quote: 'Exact words', confirmed_by: null },
     ]);
+    await expect(
+      setup.sql`UPDATE change_sources SET page = 2 WHERE action_id = 'edit'`
+    ).rejects.toThrow('change_sources_file');
   });
 
   it('adds Source ingestion receipts to a v86 database and preserves them on repeat migration', async () => {

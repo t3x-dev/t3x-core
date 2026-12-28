@@ -26,12 +26,14 @@ export async function parseDocument(
 
   let text: string;
   let metadata: Partial<ImportMetadata> = {};
+  let pages: string[] | undefined;
 
   switch (effectiveMime) {
     case 'application/pdf': {
       const result = await parsePdf(buffer);
       text = result.text;
       metadata = result.metadata;
+      pages = result.pages;
       break;
     }
     case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': {
@@ -98,7 +100,32 @@ export async function parseDocument(
     paragraphs,
     metadata: fullMetadata,
     raw_text: text,
+    ...(pages ? { pages } : {}),
   };
+}
+
+interface PdfPage {
+  pageNumber: number;
+  getTextContent(options: {
+    normalizeWhitespace: boolean;
+    disableCombineTextItems: boolean;
+  }): Promise<{ items: Array<{ str: string; transform: number[] }> }>;
+}
+
+/** Read one page as pdf-parse does by default: a new line where the text moves up or down. */
+async function readPdfPage(page: PdfPage): Promise<string> {
+  const { items } = await page.getTextContent({
+    normalizeWhitespace: false,
+    disableCombineTextItems: false,
+  });
+  let text = '';
+  let lastY: number | undefined;
+  for (const item of items) {
+    const y = item.transform[5];
+    text += !lastY || lastY === y ? item.str : `\n${item.str}`;
+    lastY = y;
+  }
+  return text;
 }
 
 /**
@@ -106,11 +133,22 @@ export async function parseDocument(
  */
 async function parsePdf(
   buffer: Buffer
-): Promise<{ text: string; metadata: Partial<ImportMetadata> }> {
+): Promise<{ text: string; pages: string[]; metadata: Partial<ImportMetadata> }> {
   try {
     // Dynamic import — pdf-parse is optional
     const pdfParse = (await import('pdf-parse')).default;
-    const data = await pdfParse(buffer);
+    const read = new Map<number, string>();
+    // A small Buffer shares memory with others, and pdf-parse can then read the wrong file.
+    const ownBytes = new Uint8Array(buffer) as Buffer;
+    const data = await pdfParse(ownBytes, {
+      pagerender: async (page: PdfPage) => {
+        const text = await readPdfPage(page);
+        read.set(page.pageNumber, text);
+        return text;
+      },
+    });
+    // A page that cannot be read stays empty, so page numbers always match the file.
+    const pages = Array.from({ length: data.numpages ?? 0 }, (_, i) => read.get(i + 1) ?? '');
 
     const pageCount = data.numpages ?? 0;
     const charsPerPage = pageCount > 0 ? data.text.length / pageCount : 0;
@@ -126,6 +164,7 @@ async function parsePdf(
 
     return {
       text: data.text,
+      pages,
       metadata: {
         title: data.info?.Title,
         author: data.info?.Author,
