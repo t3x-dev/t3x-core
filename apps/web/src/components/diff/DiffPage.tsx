@@ -193,7 +193,7 @@ function Endpoint({
           href={historyCommitHref(history, commit)}
           prefetch={false}
         >
-          {commit.address_number ? '#' + commit.address_number : 'Full record'}
+          {commit.address_number ? '#' + commit.address_number : 'Open commit'}
         </Link>
         <code title={commit.hash}>{shortHash(commit.hash)}</code>
         {commit.branch && !commit.branchUnavailable && (

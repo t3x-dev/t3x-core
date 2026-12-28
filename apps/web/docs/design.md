@@ -185,6 +185,32 @@ can wrap. The body chooses its width independently. When checking navigation
 between pages, compare the brand position and right inset at the same viewport
 width, including on pages with scrolling content.
 
+### Lists of work
+
+Reviews, pull requests, State and History share one layout. Build it from
+[`PageLayout`](../src/components/page/PageLayout.tsx), so every page reads in the
+same order:
+
+1. **Title line.** The page name, one status when it has one, and one main action
+   at the top right.
+2. **Numbers.** Up to four. Draw a number over time as small bars, one for each day.
+3. **List.** Five columns with the same widths on every page: name, value, who or
+   where, status and time.
+
+- **Show the value first.** A row shows the real value, such as **A$4,700**. Do not
+  describe that something changed when the row can show what it is now.
+- **Use one status and five words.** Draft, Needs decision, Blocked, Ready and Done.
+  Leave the column empty when nothing needs attention. Do not add other tags.
+- **Say an outcome in the value column.** Rejected, replaced and closed items did not
+  finish as planned, so they do not use Done.
+- **Open details in place.** Pressing a row opens its details under it. Put
+  explanations there. Write a sentence only when something is blocked or broken.
+- **Use one time format.** Relative for the last day, then a date. The full time is
+  the tooltip.
+- **On a phone, use two lines.** Name and status, then value and time.
+
+See it at `/dev/ui-components` in development.
+
 ### Responsive page spacing
 
 Center the body in the space left after persistent navigation. Measure that
@@ -377,7 +403,9 @@ field in it. Between stages, only the stage and its next action change.
 - **Show what changed first.** Lead with the headline, then where each change is
   and its value. Put IDs, hashes, exact paths and evidence in the row's details.
 - **Use one headline.** [`changeHeadline`](../src/domain/changes/changePresentation.ts)
-  writes the title for the proposal, its Review, its commit and History.
+  writes the title for the proposal, its Review and its commit. A list names the same
+  change by the places it touches, such as **Budget and Day 2**, with
+  [`changePlaces`](../src/domain/format/valueText.ts).
 - **Draw every edit one way.** Put the old value on a red line with **−** and the
   new value under it on a green line with **+**. Mark only the words that differ,
   with a stronger tint. Do not strike text out, and do not join two values with an

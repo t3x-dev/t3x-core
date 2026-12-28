@@ -289,6 +289,43 @@
 .stateContent > .feedback {
   padding: 16px;
 }
+/* The section already draws the frame. */
+.stateContent > div:last-child {
+  border: 0;
+  border-radius: 0;
+}
+.sectionDetails {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+.values {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  font-size: 14px;
+}
+.values > div {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 14px;
+}
+.values dt {
+  color: var(--text-secondary);
+}
+.values dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.fullValue {
+  max-width: 80ch;
+  max-height: 320px;
+  overflow: auto;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .version {
   display: flex;
   align-items: baseline;
@@ -398,69 +435,6 @@
 .directoryMore:focus-visible {
   outline: 2px solid var(--state-tab-accent, var(--ring));
   outline-offset: -2px;
-}
-.structureRow {
-  display: grid;
-  align-items: center;
-  grid-template-columns: minmax(137px, 20%) minmax(0, 1fr) auto 56px 15px;
-  gap: 14px;
-  width: 100%;
-  min-height: 44px;
-  padding: 10px 16px;
-  text-align: left;
-  color: var(--text-primary);
-  font-size: 13px;
-}
-.matchRow {
-  grid-template-columns: minmax(0, 1fr) 0 auto 56px 15px;
-}
-.structureRow + .structureRow {
-  border-top: 1px solid var(--state-divider, var(--stroke-divider));
-}
-.directory button.structureRow:focus-visible {
-  outline: 2px solid var(--state-tab-accent, var(--ring));
-  outline-offset: -2px;
-}
-button.structureRow:hover {
-  background: var(--state-control-hover, var(--hover-bg));
-}
-.structureRow > svg {
-  width: 15px;
-  height: 15px;
-  color: var(--text-secondary);
-}
-.entryName {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-weight: 500;
-}
-.entryName svg {
-  color: var(--identity-sky);
-  flex: none;
-  fill: color-mix(in srgb, currentColor 50%, var(--surface-card));
-  stroke-width: 1.2;
-  width: 16px;
-  height: 16px;
-}
-.entryPreview,
-.entryDate,
-.entryCount {
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-.entryDate {
-  text-align: right;
-}
-.entryPreview {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-button.structureRow:hover .entryName {
-  color: var(--accent-commit);
 }
 .sidebarHint {
   font-size: 13px;
@@ -885,21 +859,6 @@ button.structureRow:hover .entryName {
     padding-inline: 5px;
     font-size: 12px;
   }
-  .structureRow {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: 3px 6px;
-  }
-  .matchRow .entryPreview {
-    display: none;
-  }
-  .entryDate {
-    display: none;
-  }
-  .entryPreview {
-    grid-row: 2;
-    grid-column: 1 / -1;
-    padding-inline-start: 26px;
-  }
 }
 
 .root.embedded {
@@ -963,4 +922,7 @@ button.structureRow:hover .entryName {
     border-top: 0;
     border-inline-start: 1px solid var(--state-divider, var(--stroke-divider));
   }
+}
+.numbers {
+  margin-top: 16px;
 }

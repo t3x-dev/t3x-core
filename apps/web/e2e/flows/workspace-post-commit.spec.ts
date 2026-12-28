@@ -68,6 +68,7 @@ test('post-commit: accepted change renews the main Workspace from the committed 
 
     await page.goto(`${fixture.repoPath}?view=overview&commit=${encodeURIComponent(fixture.commitHash)}`);
     const index = page.getByRole('region', { name: 'Committed State' });
+    await index.getByRole('button', { name: /^Summary/ }).click();
     await index.getByRole('button', { name: 'Open summary in Structure' }).click();
     await expect(
       page.getByRole('region', { name: 'State structure rows' })
@@ -552,8 +553,8 @@ for (const order of ['commit before State', 'State before commit'] as const) {
       await page.screenshot({ path: testInfo.outputPath('approved-title-in-structure.png'), animations: 'disabled' });
       await page.getByRole('tab', { name: 'Overview', exact: true }).click();
       const index = page.getByRole('region', { name: 'Committed State' });
-      await expect(index.getByRole('button', { name: 'Open summary in Structure' })).toBeVisible();
-      await expect(index.getByText(newTitle, { exact: true })).toHaveCount(0);
+      await expect(index.getByText(newTitle, { exact: true })).toBeVisible();
+      await index.getByRole('button', { name: /^Summary/ }).click();
       await index.getByRole('button', { name: 'Open summary in Structure' }).click();
       await expect(fields.getByText(newTitle, { exact: true })).toBeVisible();
       expect(documentRequests).toEqual([]);

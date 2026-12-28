@@ -1,8 +1,8 @@
 'use client';
 
 import { ArrowLeftRight } from 'lucide-react';
-import Link from 'next/link';
-import { type ReactNode, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import type { ReactNode } from 'react';
 import { historyTime, shortHash } from '@/domain/format/formatters';
 import { type HistoryRow, revisionLabel } from '@/domain/history/historySearch';
 import { useCommitHistoryPages } from '@/hooks/commits/useCommitHistoryPages';
@@ -25,24 +25,18 @@ export function ChangeVersions({
     'all',
     true
   );
-  const [choice, setChoice] = useState({ compareFrom: base, compareTo: target });
-  const url = new URL(address, 'https://t3x.local');
-  url.searchParams.set('base', choice.compareFrom);
-  url.searchParams.set('target', choice.compareTo);
-  url.searchParams.delete('node');
   return (
     <HistoryComparison
       commits={commits}
-      base={choice.compareFrom}
-      target={choice.compareTo}
-      update={(next) =>
-        setChoice((current) => ({
-          compareFrom: next.compareFrom ?? current.compareFrom,
-          compareTo: next.compareTo ?? current.compareTo,
-        }))
-      }
-      href={url.pathname + url.search}
-      unchanged={choice.compareFrom === base && choice.compareTo === target}
+      base={base}
+      target={target}
+      href={(from, to) => {
+        const url = new URL(address, 'https://t3x.local');
+        url.searchParams.set('base', from);
+        url.searchParams.set('target', to);
+        url.searchParams.delete('node');
+        return url.pathname + url.search;
+      }}
       status={
         error ? (
           <>
@@ -80,23 +74,32 @@ export function HistoryComparison({
   update,
   href,
   status,
-  unchanged,
 }: {
   commits: HistoryRow[];
   base: string;
   target: string;
-  update: (values: Record<string, string | null>) => void;
-  href: string;
+  /** Keeps one chosen version while the other is still open. */
+  update?: (values: Record<string, string | null>) => void;
+  href: (base: string, target: string) => string;
   status?: ReactNode;
-  unchanged?: boolean;
 }) {
-  const valid = !!base && !!target && base !== target && !unchanged;
+  const router = useRouter();
+  /** Two different versions are all a comparison needs, so it opens at once. */
+  function choose(from: string, to: string) {
+    if (from && to && from !== to) router.push(href(from, to));
+    else update?.({ compareFrom: from, compareTo: to });
+  }
   function endpoint(label: 'Base' | 'Target', value: string) {
-    const key = label === 'Base' ? 'compareFrom' : 'compareTo';
     return (
       <label className={styles.endpoint}>
         {label}
-        <select value={value} title={value} onChange={(e) => update({ [key]: e.target.value })}>
+        <select
+          value={value}
+          title={value}
+          onChange={({ target: { value: chosen } }) =>
+            label === 'Base' ? choose(chosen, target) : choose(base, chosen)
+          }
+        >
           <option disabled value="">
             Choose a commit
           </option>
@@ -123,24 +126,15 @@ export function HistoryComparison({
           type="button"
           aria-label="Swap versions"
           title="Swap versions"
-          onClick={() => update({ compareFrom: target, compareTo: base })}
+          onClick={() => choose(target, base)}
         >
           <ArrowLeftRight size={15} aria-hidden="true" />
         </button>
         {endpoint('Target', target)}
-        {valid ? (
-          <Link prefetch={false} className={styles.compareAction} href={href}>
-            Compare
-          </Link>
-        ) : (
-          <button type="button" className={styles.compareAction} disabled>
-            Compare
-          </button>
-        )}
         <p>
           {base && base === target
             ? 'Choose two different commits.'
-            : (status ?? 'Base → Target · Choose from loaded commits or load older versions.')}
+            : (status ?? 'Choose the version to compare with. Load older commits to see more.')}
         </p>
       </section>
     </div>

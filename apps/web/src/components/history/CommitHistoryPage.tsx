@@ -1,14 +1,6 @@
 'use client';
 
-import {
-  ArrowLeft,
-  GitBranch,
-  GitCommit,
-  GitCompareArrows,
-  History,
-  Keyboard,
-  Loader2,
-} from 'lucide-react';
+import { ArrowLeft, GitBranch, GitCommit, History, Keyboard, Loader2 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorMessage } from '@/components/layout/ApiStatus';
@@ -16,10 +8,12 @@ import {
   FeatureTourOverlay,
   type FeatureTourStep,
 } from '@/components/onboarding/FeatureTourOverlay';
+import { ItemList, PageNumbers, PageTitle } from '@/components/page/PageLayout';
 import { BranchLoadError } from '@/components/project/BranchLoadError';
+import { Button } from '@/components/ui/button';
 import { formatUserFacingError } from '@/domain/format/errors';
-import { commitByline, shortHash } from '@/domain/format/formatters';
-import { commitActorIds, historyDay, historyParticipants } from '@/domain/history/historySearch';
+import { commitByline, perDay, shortHash } from '@/domain/format/formatters';
+import { commitActorIds, historyParticipants } from '@/domain/history/historySearch';
 import { historyTimeline } from '@/domain/history/historyTimeline';
 import { comparisonHref, historyLocation } from '@/domain/project/historyLocation';
 import { historyCommitHref, stateVersionHref } from '@/domain/project/objectLocation';
@@ -81,8 +75,7 @@ const HISTORY_TOUR_STEPS: FeatureTourStep[] = [
     id: 'timeline',
     label: 'Rows',
     title: 'Open commit row',
-    description:
-      'Select a commit to see what changed. Follow the lines to see where branches joined.',
+    description: 'Select a commit to see what changed.',
     target: 'history-timeline',
     tone: 'extract',
     icon: GitCommit,
@@ -218,10 +211,7 @@ function CommitHistoryContent({
     commit?: ApiCommit;
     error?: string;
   } | null>(null);
-  const listRef = useRef<HTMLElement>(null);
-  const detailRef = useRef<HTMLElement>(null);
-  const focusDetail = useRef(false);
-  const [showMobileList, setShowMobileList] = useState(false);
+  const [collapsed, setCollapsed] = useState<string>();
   const { loadCommit } = useCommitByHash();
   const authorOptions = useMemo(() => {
     const authors = new Set<string>();
@@ -275,7 +265,7 @@ function CommitHistoryContent({
       }),
     [commits, head, includeMerged, authorFilter, searchInput, from, to]
   );
-  const visibleCommits = useMemo(() => timeline.rows.map((row) => row.item), [timeline]);
+  const visibleCommits = timeline.rows;
   const targetHash = hasSelection ? selectedCommitHash : visibleCommits[0]?.commit.hash;
   const listedCommit = useMemo(
     () =>
@@ -296,17 +286,6 @@ function CommitHistoryContent({
     previewNumber && !targetHash && !loading && !address.isLoading
       ? formatUserFacingError(address.error, 'Commit not found.')
       : selectedResult?.error;
-  const emptyDetail = loading
-    ? 'Loading commits…'
-    : invalidRange
-      ? 'Correct the date range to see matching commits.'
-      : error
-        ? 'History is incomplete. Retry the list to continue.'
-        : !commits.length
-          ? 'There are no commits to compare here.'
-          : hasMore
-            ? 'Load older commits or adjust the filters to find a version.'
-            : 'Adjust the filters to find a commit.';
   const listQuery = new URLSearchParams(query);
   if (showList) listQuery.set('view', 'list');
   const historyHref =
@@ -323,34 +302,25 @@ function CommitHistoryContent({
   const parentCommit = listedParent ?? resolvedParent?.commit ?? null;
   const parentError = !listedParent ? resolvedParent?.error : undefined;
 
-  const listPosition = useHistoryPosition(
-    !showList || loading || loadingMore
+  const detailReady =
+    selectedCommit &&
+    !selectedCommit.contentUnavailable &&
+    !parentCommit?.contentUnavailable &&
+    (parentCommit || !parentHash);
+  const pagePosition = useHistoryPosition(
+    !detailReady || (showList && (loading || loadingMore))
       ? null
       : JSON.stringify([
           projectId,
           selectedBranch,
-          authorFilter,
-          searchQuery,
-          from,
-          to,
-          includeMerged,
-        ])
-  );
-  const pagePosition = useHistoryPosition(
-    selectedCommit &&
-      !selectedCommit.contentUnavailable &&
-      !parentCommit?.contentUnavailable &&
-      (parentCommit || !parentHash)
-      ? JSON.stringify([
-          projectId,
-          selectedBranch,
-          selectedCommit.hash,
           showList,
+          // Opening another row must not move the list.
+          ...(showList
+            ? [authorFilter, searchQuery, from, to, includeMerged]
+            : [selectedCommit.hash, mode]),
           searchParams.get('field'),
           searchParams.get('trace'),
-          mode,
         ])
-      : null
   );
 
   const updateQuery = useCallback(
@@ -457,25 +427,15 @@ function CommitHistoryContent({
     };
   }, [listedParent, loadCommit, parentHash, projectId, parentRetry]);
 
-  // Narrow layouts stack the panes. Move focus after the new selection renders.
-  useEffect(() => {
-    if (!focusDetail.current) return;
-    focusDetail.current = false;
-    detailRef.current?.focus();
-  }, [selectedCommitHash]);
-
   const commitHashes = useMemo(
     () => visibleCommits.map((item) => item.commit.hash),
     [visibleCommits]
   );
 
-  const handleNavOpen = useCallback(
+  /** Opens a commit, wherever it was asked for. */
+  const selectCommit = useCallback(
     (hash: string) => {
-      if (window.matchMedia?.('(max-width: 760px)').matches) {
-        setShowMobileList(false);
-        if (hash === selectedCommitHash) detailRef.current?.focus();
-        else focusDetail.current = true;
-      }
+      setCollapsed(undefined);
       if (hash !== selectedCommitHash) {
         const address = commits.find(({ commit }) => commit.hash === hash)?.commit.address_number;
         updateQuery(
@@ -488,6 +448,13 @@ function CommitHistoryContent({
     },
     [commits, listPath, selectedCommitHash, updateQuery]
   );
+  const toggleRow = useCallback(
+    (hash: string) => {
+      if (hash === targetHash && collapsed !== hash) setCollapsed(hash);
+      else selectCommit(hash);
+    },
+    [collapsed, selectCommit, targetHash]
+  );
 
   useEffect(() => {
     if (introDemoRequested) setTourOpen(true);
@@ -497,11 +464,11 @@ function CommitHistoryContent({
     ids: commitHashes,
     onSelect: (id) => {
       if (id) {
-        const el = document.querySelector(`[data-commit-hash="${id}"]`);
+        const el = document.querySelector(`[data-item-id="${id}"]`);
         el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
     },
-    onAction: handleNavOpen,
+    onAction: toggleRow,
     enabled: showList && !loading,
   });
 
@@ -527,14 +494,15 @@ function CommitHistoryContent({
   const comparisonReturn = new URL(historyHref, 'https://t3x.local');
   comparisonReturn.searchParams.delete('compareFrom');
   comparisonReturn.searchParams.delete('compareTo');
-  const comparisonLink = comparisonHref(
-    projectId,
-    getCanonicalRepositoryPath(pathname),
-    compareFrom,
-    compareTo,
-    comparisonReturn.pathname + comparisonReturn.search,
-    selectedBranch === 'all' ? undefined : selectedBranch
-  );
+  const compareVersions = (base: string, target: string) =>
+    comparisonHref(
+      projectId,
+      getCanonicalRepositoryPath(pathname),
+      base,
+      target,
+      comparisonReturn.pathname + comparisonReturn.search,
+      selectedBranch === 'all' ? undefined : selectedBranch
+    );
   const branchFeedback = (
     <BranchLoadError
       error={inventory.error}
@@ -543,62 +511,128 @@ function CommitHistoryContent({
     />
   );
 
+  const inList = showList && visibleCommits.some((item) => item.commit.hash === targetHash);
+  const people = new Set(
+    commits.map(
+      ({ commit }) => (commit.committed_by ?? commit.decided_by)?.id ?? commitByline(commit)
+    )
+  );
+  const detail =
+    targetHash || previewNumber ? (
+      <section aria-label="Selected commit" className={styles.detail}>
+        {(targetHash || previewNumber) && !selectedCommit ? (
+          <div className={styles.feedback}>
+            <div>
+              {selectedError ? (
+                <div className={styles.readError}>
+                  <p role="alert">
+                    Could not load commit{' '}
+                    <code>{targetHash ? shortHash(targetHash) : '#' + previewNumber}</code>.{' '}
+                    {selectedError}
+                  </p>
+                  <button
+                    type="button"
+                    className={styles.textAction}
+                    onClick={() =>
+                      targetHash ? setCommitRetry((attempt) => attempt + 1) : address.refetch()
+                    }
+                  >
+                    Retry loading commit
+                  </button>
+                </div>
+              ) : (
+                <output>Loading historical revision…</output>
+              )}
+              {hasSelection && (
+                <button type="button" className={styles.textAction} onClick={closeCommit}>
+                  Back to history
+                </button>
+              )}
+            </div>
+          </div>
+        ) : selectedCommit ? (
+          <CommitHistoryDiffCard
+            key={selectedCommit.hash}
+            comparing={comparing}
+            preview={showList}
+            inline={inList}
+            loaded={commits}
+            mainHead={inventory.error || inventory.loading ? undefined : inventory.branchHeads.main}
+            onTrace={(path) => updateQuery({ trace: path })}
+            commit={selectedCommit}
+            historyHref={historyHref}
+            repositoryPath={getCanonicalRepositoryPath(pathname)}
+            structureHref={withReturnTo(
+              stateVersionHref(
+                getCanonicalRepositoryPath(pathname),
+                selectedCommit,
+                'structure',
+                searchParams.get('trace') || searchParams.get('field') || undefined
+              ),
+              historyHref
+            )}
+            mode={mode === 'yaml' || mode === 'tree' ? mode : 'structure'}
+            onModeChange={(next) => {
+              format.select(next);
+              updateQuery({ format: next });
+            }}
+            parentCommit={parentCommit}
+            parentError={parentError}
+            onRetryParent={() => setParentRetry((attempt) => attempt + 1)}
+            onParentSelect={selectCommit}
+          />
+        ) : null}
+      </section>
+    ) : null;
+
   return (
     <div data-page-scroll className={styles.page} ref={pagePosition}>
-      <header className={styles.header} data-intro-target="history-header">
-        <div className={styles.heading}>
-          <h1
-            className={styles.title}
-            data-intro-target="history-keyboard"
-            title="j / k: navigate · o: open · Esc: deselect"
-          >
-            {showList ? 'History' : 'Commit record'}
-          </h1>
+      <div
+        data-intro-target="history-header"
+        title={showList ? 'j / k: navigate · o: open · Esc: deselect' : undefined}
+      >
+        <PageTitle
+          title="History"
+          action={
+            (selectedCommit || comparing) && (
+              <Button
+                size="sm"
+                aria-expanded={comparing}
+                onClick={() =>
+                  updateQuery(
+                    comparing
+                      ? { compareFrom: null, compareTo: null }
+                      : { compareFrom: '', compareTo: selectedCommit?.hash ?? '' }
+                  )
+                }
+              >
+                {comparing ? 'Close comparison' : 'Compare versions'}
+              </Button>
+            )
+          }
+        >
           {!showList && (
             <button
               className={styles.backButton}
               type="button"
-              onClick={() => {
-                if (searchParams.get('view') !== 'record') setShowMobileList(true);
-                updateQuery({ view: 'list', format: null, trace: null }, true);
-              }}
+              onClick={() => updateQuery({ view: 'list', format: null, trace: null }, true)}
             >
               <ArrowLeft size={15} aria-hidden="true" />
-              {searchParams.get('view') === 'record' ? 'Back to History' : 'Show commit list'}
+              All commits
             </button>
           )}
-          {(selectedCommit || comparing) && (
+          {returnHref ? (
             <button
-              type="button"
               className={styles.backButton}
-              aria-expanded={comparing}
-              onClick={() => {
-                updateQuery(
-                  comparing
-                    ? { compareFrom: null, compareTo: null }
-                    : {
-                        compareFrom: selectedCommit?.parents[0] ?? '',
-                        compareTo: selectedCommit?.hash ?? '',
-                      }
-                );
-              }}
+              onClick={() => router.push(returnHref)}
+              type="button"
             >
-              <GitCompareArrows aria-hidden="true" size={15} />
-              {comparing ? 'Close comparison' : 'Compare versions'}
+              <ArrowLeft size={15} aria-hidden="true" />
+              <span>{backLabel}</span>
             </button>
-          )}
-        </div>
-        {returnHref ? (
-          <button
-            className={styles.backButton}
-            onClick={() => router.push(returnHref)}
-            type="button"
-          >
-            <ArrowLeft size={15} strokeWidth={2} />
-            <span>{backLabel}</span>
-          </button>
-        ) : null}
-      </header>
+          ) : null}
+        </PageTitle>
+      </div>
 
       {comparing && (
         <HistoryComparison
@@ -606,254 +640,171 @@ function CommitHistoryContent({
           base={compareFrom}
           target={compareTo}
           update={updateQuery}
-          href={comparisonLink}
+          href={compareVersions}
         />
       )}
-      <div
-        className={styles.split}
-        data-single={!showList || undefined}
-        data-previewing={
-          (hasSelection && showList && !showMobileList && !comparing && !introDemoRequested) ||
-          undefined
-        }
-      >
-        <section
-          hidden={!showList}
-          id="commit-history-list"
-          aria-label="Commit list"
-          className={styles.list}
-          ref={listRef}
-        >
-          <HistoryFilters
-            branch={selectedBranch}
-            branches={inventory.branches}
-            onBranch={handleBranchChange}
-            author={authorFilter}
-            authors={authorOptions}
-            authorLabel={(value) => authorLabels.get(value) ?? value}
-            onAuthor={(value) => {
-              author.select(value);
-              updateQuery({ author: value === 'all' ? null : value });
-            }}
-            search={searchInput}
-            onSearch={(value) => {
-              setSearchInput(value);
-              updateQuery({ q: value || null });
-            }}
-            from={from}
-            to={to}
-            update={updateQuery}
-            open={filtersOpen}
-            active={filtered}
-            onClear={() => {
-              setSearchInput('');
-              author.select('all');
-              updateQuery({
-                q: null,
-                author: null,
-                from: null,
-                to: null,
-                filters: filtersOpen ? 'open' : null,
-              });
-            }}
-          />
-          {branchFeedback}
-          {timeline.hasMerge && !filtered && (
-            <label className={styles.includeMerged}>
-              <input
-                type="checkbox"
-                checked={includeMerged}
-                onChange={(e) => updateQuery({ merged: e.target.checked ? 'show' : null })}
-              />
-              Include merged commits
-            </label>
+      {showList && commits.length > 0 && (
+        <PageNumbers
+          items={[
+            { label: 'Commits', value: hasMore ? `${commits.length}+` : commits.length },
+            { label: 'People', value: people.size },
+            { label: 'Branches', value: inventory.branches.length || '…' },
+            {
+              label: 'Commits a day',
+              value: perDay(commits.map((row) => row.commit.committed_at)),
+            },
+          ]}
+        />
+      )}
+      <section hidden={!showList} id="commit-history-list" aria-label="Commit list">
+        <HistoryFilters
+          branch={selectedBranch}
+          branches={inventory.branches}
+          onBranch={handleBranchChange}
+          author={authorFilter}
+          authors={authorOptions}
+          authorLabel={(value) => authorLabels.get(value) ?? value}
+          onAuthor={(value) => {
+            author.select(value);
+            updateQuery({ author: value === 'all' ? null : value });
+          }}
+          search={searchInput}
+          onSearch={(value) => {
+            setSearchInput(value);
+            updateQuery({ q: value || null });
+          }}
+          from={from}
+          to={to}
+          update={updateQuery}
+          open={filtersOpen}
+          active={filtered}
+          onClear={() => {
+            setSearchInput('');
+            author.select('all');
+            updateQuery({
+              q: null,
+              author: null,
+              from: null,
+              to: null,
+              filters: filtersOpen ? 'open' : null,
+            });
+          }}
+        />
+        {branchFeedback}
+        {timeline.hasMerge && !filtered && (
+          <label className={styles.includeMerged}>
+            <input
+              type="checkbox"
+              checked={includeMerged}
+              onChange={(e) => updateQuery({ merged: e.target.checked ? 'show' : null })}
+            />
+            Include merged commits
+          </label>
+        )}
+        {invalidRange && (
+          <p className={styles.rangeError} role="alert">
+            Choose an end date on or after the start date.
+          </p>
+        )}
+        {!loading && commits.length > 0 && !invalidRange && (
+          <div className={styles.loaded}>
+            <output>
+              {filtered
+                ? `${visibleCommits.length} ${visibleCommits.length === 1 ? 'match' : 'matches'} · `
+                : ''}
+              {commits.length} {commits.length === 1 ? 'commit' : 'commits'} loaded
+            </output>
+            {hasMore && !error && (
+              <button
+                className={styles.textAction}
+                type="button"
+                disabled={loadingMore}
+                onClick={loadMore}
+              >
+                {loadingMore ? 'Loading older commits…' : 'Load older commits'}
+              </button>
+            )}
+          </div>
+        )}
+        {error && !loading && (
+          <p role="alert" className={styles.rangeError}>
+            {error}{' '}
+            <button type="button" className={styles.textAction} onClick={retry}>
+              {changed ? 'Refresh history' : 'Retry history'}
+            </button>
+          </p>
+        )}
+        {selectedCommitHash &&
+          selectedCommit &&
+          !loading &&
+          !invalidRange &&
+          !visibleCommits.some((item) => item.commit.hash === selectedCommitHash) && (
+            <p className={styles.scopeNote}>The selected commit is outside this list.</p>
           )}
-          {invalidRange && (
-            <p className={styles.rangeError} role="alert">
-              Choose an end date on or after the start date.
-            </p>
-          )}
-          {!loading && commits.length > 0 && !invalidRange && (
-            <div className={styles.loaded}>
-              <output>
-                {filtered
-                  ? `${visibleCommits.length} ${visibleCommits.length === 1 ? 'match' : 'matches'} · `
-                  : ''}
-                {commits.length} {commits.length === 1 ? 'commit' : 'commits'} loaded
-              </output>
-              {hasMore && !error && (
-                <button
-                  className={styles.textAction}
-                  type="button"
-                  disabled={loadingMore}
-                  onClick={loadMore}
-                >
-                  {loadingMore ? 'Loading older commits…' : 'Load older commits'}
-                </button>
-              )}
+        {showList && !inList && !invalidRange && detail && (
+          <div className={styles.outside}>{detail}</div>
+        )}
+        <div>
+          {/* Loading */}
+          {loading && (
+            <div className={styles.feedback}>
+              <Loader2 className={styles.spinner} size={20} />
+              Loading history...
             </div>
           )}
-          {error && !loading && (
-            <p role="alert" className={styles.rangeError}>
-              {error}{' '}
-              <button type="button" className={styles.textAction} onClick={retry}>
-                {changed ? 'Refresh history' : 'Retry history'}
-              </button>
-            </p>
-          )}
-          {selectedCommitHash &&
-            selectedCommit &&
-            !loading &&
-            !invalidRange &&
-            !visibleCommits.some((item) => item.commit.hash === selectedCommitHash) && (
-              <p className={styles.scopeNote}>The selected commit is outside this list.</p>
-            )}
-          <div className={styles.content} ref={listPosition}>
-            {/* Loading */}
-            {loading && (
-              <div className={styles.feedback}>
-                <Loader2 className={styles.spinner} size={20} />
-                Loading history...
-              </div>
-            )}
 
-            {/* Empty state */}
-            {!loading && !error && commits.length === 0 && (
-              <div className={styles.feedback}>
-                <div>
-                  <History size={28} strokeWidth={1.5} />
-                  <p>No commits found</p>
-                  {selectedBranch !== 'all' && (
-                    <button
-                      type="button"
-                      onClick={() => handleBranchChange('all')}
-                      className="mt-2 text-xs text-[var(--action)] hover:underline"
-                    >
-                      Show all branches
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Commit timeline */}
-            {!loading &&
-              !invalidRange &&
-              commits.length > 0 &&
-              (visibleCommits.length > 0 ? (
-                <div className={styles.timeline} data-intro-target="history-timeline">
-                  {timeline.rows.map(({ rail, item }, index) => (
-                    <CommitHistoryRow
-                      key={item.commit.hash}
-                      item={item}
-                      rail={rail}
-                      width={timeline.width}
-                      showDay={
-                        index === 0 ||
-                        historyDay(item.commit.committed_at) !==
-                          historyDay(visibleCommits[index - 1]!.commit.committed_at)
-                      }
-                      showBranch={
-                        timeline.showBranch ||
-                        (selectedBranch !== 'all' && item.commit.branch !== selectedBranch)
-                      }
-                      isActive={activeHash === item.commit.hash}
-                      isSelected={targetHash === item.commit.hash}
-                      actorName={actorName}
-                      onOpen={handleNavOpen}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className={styles.feedback}>
-                  {hasMore || error
-                    ? 'No matches in the loaded commits.'
-                    : 'No commits match these filters.'}
-                </div>
-              ))}
-          </div>
-        </section>
-        <section
-          aria-label="Selected commit"
-          className={styles.detail}
-          ref={detailRef}
-          tabIndex={-1}
-        >
-          {(targetHash || previewNumber) && !selectedCommit ? (
+          {/* Empty state */}
+          {!loading && !error && commits.length === 0 && (
             <div className={styles.feedback}>
               <div>
-                {selectedError ? (
-                  <div className={styles.readError}>
-                    <p role="alert">
-                      Could not load commit{' '}
-                      <code>{targetHash ? shortHash(targetHash) : '#' + previewNumber}</code>.{' '}
-                      {selectedError}
-                    </p>
-                    <button
-                      type="button"
-                      className={styles.textAction}
-                      onClick={() =>
-                        targetHash ? setCommitRetry((attempt) => attempt + 1) : address.refetch()
-                      }
-                    >
-                      Retry loading commit
-                    </button>
-                  </div>
-                ) : (
-                  <output>Loading historical revision…</output>
-                )}
-                {hasSelection && (
-                  <button type="button" className={styles.textAction} onClick={closeCommit}>
-                    Back to history
+                <History size={28} strokeWidth={1.5} />
+                <p>No commits found</p>
+                {selectedBranch !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => handleBranchChange('all')}
+                    className="mt-2 text-xs text-[var(--action)] hover:underline"
+                  >
+                    Show all branches
                   </button>
                 )}
               </div>
             </div>
-          ) : selectedCommit ? (
-            <CommitHistoryDiffCard
-              key={selectedCommit.hash}
-              comparing={comparing}
-              preview={showList}
-              loaded={commits}
-              mainHead={
-                inventory.error || inventory.loading ? undefined : inventory.branchHeads.main
-              }
-              onTrace={(path) => updateQuery({ trace: path })}
-              commit={selectedCommit}
-              historyHref={historyHref}
-              repositoryPath={getCanonicalRepositoryPath(pathname)}
-              structureHref={withReturnTo(
-                stateVersionHref(
-                  getCanonicalRepositoryPath(pathname),
-                  selectedCommit,
-                  'structure',
-                  searchParams.get('trace') || searchParams.get('field') || undefined
-                ),
-                historyHref
-              )}
-              mode={mode === 'yaml' || mode === 'tree' ? mode : 'structure'}
-              onModeChange={(next) => {
-                format.select(next);
-                updateQuery({ format: next });
-              }}
-              parentCommit={parentCommit}
-              parentError={parentError}
-              onRetryParent={() => setParentRetry((attempt) => attempt + 1)}
-              onParentSelect={handleNavOpen}
-              onListFocus={() => {
-                setShowMobileList(true);
-                requestAnimationFrame(() => {
-                  const row =
-                    listRef.current?.querySelector<HTMLButtonElement>('[aria-current="true"]');
-                  (row ?? listRef.current?.querySelector('select'))?.focus();
-                });
-              }}
-            />
-          ) : (
-            <p className={styles.feedback}>{emptyDetail}</p>
           )}
-        </section>
-      </div>
+
+          {/* Commit timeline */}
+          {!loading &&
+            !invalidRange &&
+            commits.length > 0 &&
+            (visibleCommits.length > 0 ? (
+              <div data-intro-target="history-timeline">
+                <ItemList label="Commits" columns={['Name', 'Now', 'Branch', 'Status', 'Time']}>
+                  {visibleCommits.map((item) => {
+                    const { hash } = item.commit;
+                    return (
+                      <CommitHistoryRow
+                        key={hash}
+                        item={item}
+                        isActive={activeHash === hash}
+                        open={targetHash === hash && collapsed !== hash}
+                        onOpen={toggleRow}
+                      >
+                        {inList && targetHash === hash ? detail : null}
+                      </CommitHistoryRow>
+                    );
+                  })}
+                </ItemList>
+              </div>
+            ) : (
+              <div className={styles.feedback}>
+                {hasMore || error
+                  ? 'No matches in the loaded commits.'
+                  : 'No commits match these filters.'}
+              </div>
+            ))}
+        </div>
+      </section>
+      {!showList && detail}
       <FeatureTourOverlay
         open={tourOpen}
         title="History"

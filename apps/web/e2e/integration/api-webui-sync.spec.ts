@@ -94,7 +94,7 @@ test.describe('API-WebUI Sync', () => {
     });
 
     await page.goto(`/project/${projectId}/history`);
-    const row = page.locator(`[data-commit-hash="${commitHash}"]`);
+    const row = page.locator(`[data-item-id="${commitHash}"]`);
     await expect(row).toContainText('Sync test commit', { timeout: 15000 });
   });
 });

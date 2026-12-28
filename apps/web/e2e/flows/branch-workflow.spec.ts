@@ -100,13 +100,13 @@ test.describe('Branch Workflow', () => {
 
   test('BR-06: History shows commits across branches', async ({ page }) => {
     await page.goto(`/project/${projectId}/history`);
-    await expect(page.locator(`[data-commit-hash="${mainCommitHash}"]`)).toBeVisible();
-    await expect(page.locator(`[data-commit-hash="${featureCommitHash}"]`)).toBeVisible();
+    await expect(page.locator(`[data-item-id="${mainCommitHash}"]`)).toBeVisible();
+    await expect(page.locator(`[data-item-id="${featureCommitHash}"]`)).toBeVisible();
   });
 
   test('BR-07: History keeps the branch label on the selected commit', async ({ page }) => {
     await page.goto(`/project/${projectId}/history?branch=${encodeURIComponent(featureBranchName)}`);
-    const row = page.locator(`[data-commit-hash="${featureCommitHash}"]`);
+    const row = page.locator(`[data-item-id="${featureCommitHash}"]`);
     await expect(row).toContainText(featureBranchName);
     await expect(row).toContainText('Feature branch commit');
   });

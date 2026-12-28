@@ -22,7 +22,6 @@ import {
   GitPullRequest,
   GitPullRequestArrow,
   PencilLine,
-  Plus,
   RefreshCw,
   Search,
   SearchX,
@@ -30,6 +29,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ItemList, ItemRow, PageTitle } from '@/components/page/PageLayout';
 import { ReviewSections } from '@/components/reviews/ReviewSections';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
@@ -43,6 +43,7 @@ import {
   getProjectIdRepoPath,
   pullRequestsHref,
 } from '@/domain/project/repoPath';
+import { REVIEW_STATES } from '@/domain/project/reviews';
 import { prReportHref } from '@/domain/project/runNavigation';
 import { useActorName, useRecordedUser } from '@/hooks/accounts/useActorLabel';
 import { PR_LIST_FRESH_MS, pullRequestListKey } from '@/hooks/projects/usePrefetchPullRequestList';
@@ -62,7 +63,6 @@ import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTimin
 import { invalidateQueries, useQuery } from '@/hooks/shared/useQuery';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
-import { useSettingsStore } from '@/store/settingsStore';
 import { cn } from '@/utils/cn';
 import { FirstPullRequest } from './FirstPullRequest';
 import createStyles from './ProjectReviewsCreate.module.css';
@@ -582,6 +582,7 @@ export function ProjectReviewsTab({
   canEdit = true,
   repositoryPath,
   initialPullRequestNumber,
+  startNew = false,
   reviewSource,
   initialDetailTab,
   initialCheckId,
@@ -592,6 +593,8 @@ export function ProjectReviewsTab({
   canEdit?: boolean;
   repositoryPath?: string;
   initialPullRequestNumber?: number;
+  /** Open the form for a new pull request instead of the list. */
+  startNew?: boolean;
   reviewSource?: string | null;
   initialDetailTab?: string;
   initialCheckId?: string;
@@ -610,8 +613,7 @@ export function ProjectReviewsTab({
     saveMergeDecision,
   } = useProjectPullRequestsApi();
   const [pullRequests, setPullRequests] = useState(() => (projectId ? [] : INITIAL_PULL_REQUESTS));
-  const design = useSettingsStore((state) => state.designVariant);
-  const [previewId, setPreviewId] = useState<string>();
+  const [openRowId, setOpenRowId] = useState<string>();
   const listId = useId();
   const searchInput = useRef<HTMLInputElement>(null);
   const [baseBranches, setBaseBranches] = useState(() => (projectId ? [] : BASE_BRANCHES));
@@ -636,7 +638,9 @@ export function ProjectReviewsTab({
     defaultValue: 'all',
   });
   const statusFilter = mode === 'open' ? status.value : 'all';
-  const [view, setView] = useState<PullRequestView>(initialPullRequestNumber ? 'detail' : 'list');
+  const [view, setView] = useState<PullRequestView>(
+    initialPullRequestNumber ? 'detail' : startNew && canEdit ? 'create' : 'list'
+  );
   const [selectedId, setSelectedId] = useState(
     projectId ? '' : (INITIAL_PULL_REQUESTS[0]?.id ?? '')
   );
@@ -1556,7 +1560,6 @@ export function ProjectReviewsTab({
   }
 
   const resultHref = completed ? resultCommitHref(completed, projectId, repositoryPath) : undefined;
-  const preview = visiblePullRequests.find((pr) => pr.id === previewId) ?? visiblePullRequests[0];
 
   function renderChecks(pullRequest: ProjectPullRequest) {
     const summary = describeCheckStates(pullRequest);
@@ -1582,16 +1585,49 @@ export function ProjectReviewsTab({
   }
 
   function renderRow(pullRequest: ProjectPullRequest) {
+    const { id, number, title, description, readinessCurrent } = pullRequest;
+    const outdated =
+      (pullRequest.status === 'ready' || pullRequest.status === 'blocked') &&
+      readinessCurrent === false;
+    const { status, outcome, note } =
+      REVIEW_STATES[outdated ? 'pr_outdated' : (`pr_${pullRequest.status}` as const)];
+    const open = openRowId === id;
     return (
-      <li className={listStyles.item} key={pullRequest.id}>
-        <PullRequestRow
-          author={authorName(pullRequest, actorName)}
-          highlighted={pullRequest.id === highlightedId}
-          onOpen={() => openPullRequest(pullRequest)}
-          pullRequest={pullRequest}
-        />
-        {renderChecks(pullRequest)}
-      </li>
+      <ItemRow
+        key={id}
+        name={title}
+        value={outcome ?? `${pullRequest.sourceBranch} into ${pullRequest.targetBranch}`}
+        quiet={!!outcome}
+        who={authorName(pullRequest, actorName)}
+        whoTitle={pullRequest.author}
+        status={status}
+        time={pullRequest.updatedAtIso}
+        current={id === highlightedId}
+        open={open}
+        onOpen={() => setOpenRowId(open ? undefined : id)}
+      >
+        <div className={listStyles.details}>
+          {note && <p>{note}</p>}
+          {description && <p className={listStyles.description}>{description}</p>}
+          <footer>
+            <Button
+              size="sm"
+              aria-label={`View PR #${number}: ${title}`}
+              onClick={() => openPullRequest(pullRequest)}
+            >
+              Open pull request
+              <ArrowRight aria-hidden="true" />
+            </Button>
+            <span>PR #{number}</span>
+            {outcome && (
+              <span>
+                {pullRequest.sourceBranch} into {pullRequest.targetBranch}
+              </span>
+            )}
+            {renderChecks(pullRequest)}
+          </footer>
+        </div>
+      </ItemRow>
     );
   }
 
@@ -1610,12 +1646,9 @@ export function ProjectReviewsTab({
   ) {
     return (
       <section className={listStyles.listPage}>
-        <header className={listStyles.pageHeader}>
-          <div>
-            <h1>Pull requests</h1>
-            <ReviewSections repositoryPath={repositoryPath} pullRequests />
-          </div>
-        </header>
+        <PageTitle title="Pull requests">
+          <ReviewSections repositoryPath={repositoryPath} pullRequests />
+        </PageTitle>
         <div className={listStyles.listFrame}>
           <FirstPullRequest
             key={JSON.stringify([userId, readEpoch, projectId, compareRefreshKey])}
@@ -1635,28 +1668,28 @@ export function ProjectReviewsTab({
   }
   return (
     <section className={listStyles.listPage}>
-      <header className={listStyles.pageHeader}>
-        <div>
-          <h1>Pull requests</h1>
-          <ReviewSections repositoryPath={repositoryPath} pullRequests />
-        </div>
-        {canEdit && !filterUnavailable ? (
-          <Button
-            aria-label="Create PR"
-            className={listStyles.newButton}
-            onClick={() => {
-              setApiError(null);
-              setView('create');
-            }}
-            type="button"
-          >
-            <Plus aria-hidden="true" />
-            New pull request
-          </Button>
-        ) : !canEdit ? (
-          <span className={listStyles.resultCount}>Read-only access</span>
-        ) : null}
-      </header>
+      <PageTitle
+        title="Pull requests"
+        action={
+          canEdit && !filterUnavailable ? (
+            <Button
+              aria-label="Create PR"
+              size="sm"
+              onClick={() => {
+                setApiError(null);
+                setView('create');
+              }}
+              type="button"
+            >
+              New pull request
+            </Button>
+          ) : !canEdit ? (
+            <span className={listStyles.resultCount}>Read-only access</span>
+          ) : null
+        }
+      >
+        <ReviewSections repositoryPath={repositoryPath} pullRequests />
+      </PageTitle>
       {completed &&
         !hasListFilters &&
         completed.id === highlightedId &&
@@ -1750,10 +1783,10 @@ export function ProjectReviewsTab({
                 value={statusFilter}
               >
                 <option value="all">All open PRs</option>
-                <option value="ready">Ready to merge</option>
+                <option value="ready">Ready</option>
                 <option value="checking">Checks running</option>
-                <option value="open">Open · awaiting checks</option>
-                <option value="blocked">Needs decision</option>
+                <option value="open">Waiting for checks</option>
+                <option value="blocked">Blocked</option>
                 <option value="draft">Draft</option>
               </select>
               <ChevronDown aria-hidden="true" />
@@ -1804,74 +1837,9 @@ export function ProjectReviewsTab({
             </Button>
           </section>
         ) : visiblePullRequests.length > 0 ? (
-          design === 'design3' && mode === 'open' ? (
-            <div className={listStyles.reviewBoard}>
-              {[
-                { label: 'Needs attention', bucket: 'attention' },
-                { label: 'In progress', bucket: 'progress' },
-                { label: 'Ready', bucket: 'ready' },
-              ].map(({ label, bucket }) => {
-                const items = visiblePullRequests.filter((pr) => readinessLane(pr) === bucket);
-                return (
-                  <section key={bucket} aria-label={label} data-lane={bucket}>
-                    <header>
-                      <h2>{label}</h2>
-                      <span>{items.length}</span>
-                    </header>
-                    {items.length ? (
-                      <PullRequestList>{items.map(renderRow)}</PullRequestList>
-                    ) : (
-                      <p className={listStyles.blankLane}>No matching PRs</p>
-                    )}
-                  </section>
-                );
-              })}
-            </div>
-          ) : design === 'design2' && preview ? (
-            <div className={listStyles.reviewBrowser}>
-              <nav aria-label="Pull request index">
-                {visiblePullRequests.map((pr) => (
-                  <button
-                    key={pr.id}
-                    type="button"
-                    aria-pressed={pr.id === preview.id}
-                    onClick={() => setPreviewId(pr.id)}
-                  >
-                    <small>
-                      #{pr.number}
-                      {pr.id === highlightedId && ' · New'}
-                    </small>
-                    <strong>{pr.title}</strong>
-                  </button>
-                ))}
-              </nav>
-              <article aria-label="Pull request preview">
-                <div className={listStyles.previewBranches}>
-                  <ListReadinessBadge pullRequest={preview} />
-                  {renderChecks(preview)}
-                </div>
-                <h2>{preview.title}</h2>
-                <p className={listStyles.previewBranches}>
-                  <code>{preview.sourceBranch}</code>
-                  <ArrowRight size={14} aria-hidden="true" />
-                  <code>{preview.targetBranch}</code>
-                </p>
-                {preview.description && <p>{preview.description}</p>}
-                <p className={listStyles.previewBranches}>
-                  {preview.author && (
-                    <span title={preview.author}>{authorName(preview, actorName)} · </span>
-                  )}
-                  <time dateTime={preview.updatedAtIso}>{preview.updatedAt}</time>
-                </p>
-                <Button variant="outline" onClick={() => openPullRequest(preview)}>
-                  Open PR #{preview.number}
-                  <ArrowRight size={14} aria-hidden="true" />
-                </Button>
-              </article>
-            </div>
-          ) : (
-            <PullRequestList>{visiblePullRequests.map(renderRow)}</PullRequestList>
-          )
+          <ItemList label="Pull requests" columns={['Name', 'Branches', 'Who', 'Status', 'Time']}>
+            {visiblePullRequests.map(renderRow)}
+          </ItemList>
         ) : (
           <section className={listStyles.empty}>
             {hasListFilters ? (
@@ -1963,44 +1931,15 @@ function ModeButton({
   );
 }
 
-function readinessLane(pr: ProjectPullRequest) {
-  if (pr.status === 'blocked' || (pr.status === 'ready' && pr.readinessCurrent === false))
-    return 'attention';
-  return pr.status === 'ready' ? 'ready' : 'progress';
-}
-
 function describeCheckStates(pr: ProjectPullRequest) {
   const states = pr.checkStates ?? pr.checks;
   if (!states) return 'View checks';
   if (!states.length)
     return pr.status === 'open' || pr.status === 'checking' ? 'No results yet' : 'None recorded';
-  if (pr.readinessCurrent === false && (pr.status === 'ready' || pr.status === 'blocked')) {
-    return `${states.length} previous`;
-  }
-  for (const status of ['failed', 'blocked', 'running', 'pending', 'warning'] as const) {
-    const matches = states.filter((check) => check.status === status);
-    if (matches.length) {
-      if (pr.status === 'merged' || pr.status === 'closed') return `${states.length} recorded`;
-      return `${matches.length} ${status}${status === 'warning' && matches.length !== 1 ? 's' : ''} · ${states.length} total`;
-    }
-  }
-  return `${states.length} recorded`;
-}
-
-function PullRequestList({ children }: { children: React.ReactNode }) {
-  return (
-    <div className={listStyles.listFrame}>
-      <div className={listStyles.columnHeaders} aria-hidden="true">
-        <span>Pull request</span>
-        <span>Author</span>
-        <span>Source → Target</span>
-        <span>Checks</span>
-        <span>Status</span>
-        <span>Updated</span>
-      </div>
-      <ul className={listStyles.rows}>{children}</ul>
-    </div>
-  );
+  if (pr.readinessCurrent === false && (pr.status === 'ready' || pr.status === 'blocked'))
+    return `${states.length} ${states.length === 1 ? 'check' : 'checks'} from an earlier version`;
+  const passed = states.filter((check) => check.status === 'passed').length;
+  return `${passed} of ${states.length} checks passed`;
 }
 
 /** Demo and older records already hold a display name. */
@@ -2009,75 +1948,6 @@ function authorName(
   actorName: (id: string) => string | undefined
 ) {
   return actorName(pullRequest.author) ?? pullRequest.author;
-}
-
-function PullRequestRow({
-  author,
-  highlighted,
-  onOpen,
-  pullRequest,
-}: {
-  author: string;
-  highlighted: boolean;
-  onOpen: () => void;
-  pullRequest: ProjectPullRequest;
-}) {
-  const metaId = useId();
-  return (
-    <button
-      aria-label={`View PR #${pullRequest.number}: ${pullRequest.title}`}
-      aria-describedby={`${metaId}-by ${metaId}-direction ${metaId}`}
-      className={listStyles.row}
-      onClick={onOpen}
-      type="button"
-    >
-      <span className={listStyles.title}>
-        <small>#{pullRequest.number}</small>
-        <span>
-          {pullRequest.title}
-          {highlighted ? (
-            <em>
-              {pullRequest.status === 'merged'
-                ? 'Just merged'
-                : pullRequest.status === 'closed'
-                  ? 'Just closed'
-                  : 'New'}
-            </em>
-          ) : null}
-        </span>
-      </span>
-      <span className={listStyles.author} title={pullRequest.author} id={`${metaId}-by`}>
-        <span className="sr-only">By </span>
-        {author || '—'}
-      </span>
-      <span className={listStyles.branches} id={`${metaId}-direction`}>
-        <code>{pullRequest.sourceBranch}</code>
-        <span className={listStyles.branchTarget}>
-          <ArrowRight aria-hidden="true" />
-          <span className="sr-only">into </span>
-          <code>{pullRequest.targetBranch}</code>
-        </span>
-      </span>
-      <span id={metaId} className={listStyles.rowMeta}>
-        <ListReadinessBadge pullRequest={pullRequest} />
-        <time
-          className={listStyles.updated}
-          dateTime={pullRequest.updatedAtIso}
-          title={pullRequest.updatedAt}
-        >
-          {pullRequest.updatedAtIso
-            ? new Date(pullRequest.updatedAtIso).toLocaleString('en-US', {
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-                hour12: false,
-              })
-            : pullRequest.updatedAt}
-        </time>
-      </span>
-    </button>
-  );
 }
 
 function ListReadinessBadge({

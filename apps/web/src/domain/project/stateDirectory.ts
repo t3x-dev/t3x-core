@@ -20,8 +20,6 @@ interface RowNode {
   children: RowNode[];
 }
 
-const isContainer = (row: StatePointRow) => row.type === 'object' || row.type === 'array';
-
 function toTree(rows: StatePointRow[]): RowNode[] {
   const roots: RowNode[] = [];
   const open: RowNode[] = [];
@@ -69,14 +67,15 @@ function readFolder(nodes: RowNode[]): StateDirectoryEntry[] | null {
 /**
  * The content index on State. A key such as `checkout.yaml` holding an object is a
  * file, and the objects around it are folders. Content without files lists its
- * top-level sections, or the sections inside its only root.
+ * top-level sections, or everything inside its only root.
  */
 export function buildStateDirectory(rows: StatePointRow[]): StateDirectoryEntry[] {
   const roots = toTree(rows);
   const files = readFolder(roots);
   if (files) return files;
-  const sections = roots.length > 1 ? roots : (roots[0]?.children ?? []);
-  return sections.filter((node) => isContainer(node.row)).map((node) => entry(node, 'section'));
+  const only = roots.length === 1 ? roots[0]! : null;
+  const sections = only?.children.length ? only.children : roots;
+  return sections.map((node) => entry(node, 'section'));
 }
 
 export function flattenStateDirectory(entries: StateDirectoryEntry[]): StateDirectoryEntry[] {

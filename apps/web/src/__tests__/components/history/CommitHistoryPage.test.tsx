@@ -93,6 +93,12 @@ const selected: ApiCommit = {
   content: { trees: [{ key: 'prd', slots: { title: 'Revised' }, children: [] }], relations: [] },
 };
 
+/** The newest commit starts open. Close it first, so that opening it is a choice. */
+function choose(row: HTMLElement) {
+  if (row.getAttribute('aria-expanded') === 'true') fireEvent.click(row);
+  fireEvent.click(row);
+}
+
 describe('History node navigation', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -119,37 +125,60 @@ describe('History node navigation', () => {
     });
     mocks.loadBranches.mockResolvedValue({ branches: [{ branch_id: 'main', name: 'main' }] });
   });
-  it('chooses by full hash, keeps its single-commit preview and rejects equal endpoints', async () => {
+  it('compares as soon as both versions are chosen and rejects equal ones', async () => {
     mocks.pathname = '/org/demo/branches/main/history';
     mocks.search = 'q=title';
+    mocks.routerPush.mockImplementation(() => {});
     render(<CommitHistoryPage projectId="proj_test" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Compare versions' }));
     const base = screen.getByRole('combobox', { name: 'Base' });
     const target = screen.getByRole('combobox', { name: 'Target' });
-    expect(base).toHaveValue(root.hash);
+    expect(base).toHaveValue('');
     expect(target).toHaveValue(selected.hash);
-    expect(screen.getByText('Single commit · second vs root')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Swap versions' }));
-    expect(base).toHaveValue(selected.hash);
-    expect(target).toHaveValue(root.hash);
-    const href = new URL(
-      screen.getByRole('link', { name: 'Compare' }).getAttribute('href')!,
-      'http://localhost'
-    );
+    fireEvent.change(base, { target: { value: selected.hash } });
+    expect(screen.getByText('Choose two different commits.')).toBeVisible();
+    expect(mocks.routerPush).not.toHaveBeenCalled();
+    fireEvent.change(base, { target: { value: root.hash } });
+    const href = new URL(mocks.routerPush.mock.calls[0]![0], 'http://localhost');
     expect(href.pathname).toBe('/org/demo/branches/main/diff');
-    expect(href.searchParams.get('base')).toBe(selected.hash);
-    expect(href.searchParams.get('target')).toBe(root.hash);
+    expect(href.searchParams.get('base')).toBe(root.hash);
+    expect(href.searchParams.get('target')).toBe(selected.hash);
     const back = new URL(href.searchParams.get('returnTo')!, href);
     expect(back.pathname).toBe(mocks.pathname);
     expect(back.searchParams.get('commit')).toBe(selected.hash);
     expect(back.searchParams.get('q')).toBe('title');
     expect(back.searchParams.has('compareFrom')).toBe(false);
-    fireEvent.change(target, { target: { value: selected.hash } });
-    expect(screen.getByRole('button', { name: 'Compare' })).toBeDisabled();
-    expect(screen.queryByRole('link', { name: 'Compare' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Close comparison' }));
     expect(screen.queryByRole('combobox', { name: 'Base' })).not.toBeInTheDocument();
     expect(new URLSearchParams(mocks.search).get('q')).toBe('title');
+  });
+
+  it('shows the numbers, then each commit by what it touched and its value now', async () => {
+    const generated = {
+      ...selected,
+      message: 'Edit Title in Prd',
+      committed_by: { kind: 'human' as const, id: 'human:Lin' },
+    };
+    mocks.loadCommits.mockResolvedValue([generated, root]);
+    render(<CommitHistoryPage projectId="proj_test" />);
+    const list = await screen.findByRole('list', { name: 'Commits' });
+    const rows = [...list.children].map((item) => item.firstElementChild!);
+    expect(rows[0]).toHaveTextContent(/^Prd Revised main .*Sep/);
+    expect(rows[1]).toHaveTextContent(/^Initial state Original main .*Sep/);
+    // The newest commit is open, and pressing its row closes it.
+    expect(rows[0]).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('region', { name: 'Selected commit' })).toBeVisible();
+    fireEvent.click(rows[0]);
+    expect(screen.queryByRole('region', { name: 'Selected commit' })).toBeNull();
+    fireEvent.click(rows[1]);
+    expect(rows[1]).toHaveAttribute('aria-expanded', 'true');
+    expect(list.children[1]).toContainElement(
+      screen.getByRole('region', { name: 'Selected commit' })
+    );
+    const number = (label: string) => screen.getByText(label).nextElementSibling;
+    expect(number('Commits')).toHaveTextContent('2');
+    expect(number('People')).toHaveTextContent('2');
+    expect(number('Branches')).toHaveTextContent('1');
   });
 
   it('opens a direct version without reading the list until requested', async () => {
@@ -165,11 +194,11 @@ describe('History node navigation', () => {
       expect(version.searchParams.get('commit')).toBe(target.hash);
       expect(version.searchParams.get('field')).toBe('prd/title');
     }
-    fireEvent.click(screen.getByRole('button', { name: 'Show commit list' }));
+    fireEvent.click(screen.getByRole('button', { name: 'All commits' }));
     expect(await screen.findByRole('button', { name: /Update title/ })).toBeInTheDocument();
-    const record = screen.getByRole('link', { name: 'Full record' });
+    const record = screen.getByRole('link', { name: 'Open commit' });
     act(() => navigate(record.getAttribute('href')!));
-    expect(screen.getByRole('heading', { name: 'Commit record' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'History' })).toBeVisible();
     expect(screen.queryByRole('region', { name: 'Commit list' })).not.toBeInTheDocument();
   });
 
@@ -203,8 +232,8 @@ describe('History node navigation', () => {
     render(<CommitHistoryPage projectId="proj_test" commitHash={selected.hash} />);
     expect(await screen.findByText('Baseline: first parent only.')).toBeInTheDocument();
     expect(await screen.findByText('depends_on →')).toBeInTheDocument();
-    expect(screen.getByText('0 structure changes')).toBeInTheDocument();
-    expect(screen.getByText('1 relation change')).toBeInTheDocument();
+    expect(screen.getByText('No fields changed')).toBeInTheDocument();
+    expect(screen.getByText('1 relation changed')).toBeInTheDocument();
     expect(screen.getByText('9')).toBeInTheDocument();
     expect(screen.getByText(otherHash)).toBeInTheDocument();
     expect(mocks.loadCommit).toHaveBeenCalledWith(root.hash, 'proj_test');
@@ -256,7 +285,7 @@ describe('History node navigation', () => {
       },
     });
     render(<CommitHistoryPage projectId="proj_test" />);
-    expect(await screen.findByRole('heading', { name: 'Remove Title in Prd' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Prd' })).toBeVisible();
     expect(screen.getByText(/The Schema still defines/)).toHaveTextContent('title');
     expect(screen.queryByText(title)).toBeNull();
     const trace = screen.getByRole('link', { name: 'Field history' });
@@ -275,7 +304,6 @@ describe('History node navigation', () => {
       fireEvent.click(saved.closest('details')!.querySelector('summary')!);
     expect(saved).toBeVisible();
     expect(screen.queryByRole('link', { name: 'View in #6' })).toBeNull();
-    expect(screen.getByText(title)).toBeVisible();
     const action = screen.getByText(/A1 · manual/);
     fireEvent.click(action);
     expect(screen.getByText(/No separate reason/)).toBeVisible();
@@ -314,7 +342,7 @@ describe('History node navigation', () => {
     const section = screen.getByRole('region', { name: 'Schema changes' });
     expect(section).toHaveTextContent('list/title');
     expect(section).toHaveTextContent('string · required');
-    expect(screen.queryByText('0 structure changes')).toBeNull();
+    expect(screen.queryByText('No fields changed')).toBeNull();
     expect(screen.getByText('No changes to content or relations.')).toBeInTheDocument();
   });
 
@@ -413,7 +441,7 @@ describe('History node navigation', () => {
       },
     });
     render(<CommitHistoryPage projectId="proj_test" />);
-    const full = await screen.findByRole('link', { name: 'Full record' });
+    const full = await screen.findByRole('link', { name: 'Open commit' });
     expect(mocks.checks).not.toHaveBeenCalled();
     act(() => navigate(full.getAttribute('href')!));
     const review = await screen.findByRole('link', { name: 'View original review' });
@@ -430,10 +458,10 @@ describe('History node navigation', () => {
       'kind=review&commit=sha256%3Asecond'
     );
   });
-  it('keeps the commit list beside the comparison and switches revisions in place', async () => {
+  it('keeps the commit list around the open commit and switches revisions in place', async () => {
     mocks.loadCommits.mockResolvedValue([selected, root]);
     render(<CommitHistoryPage projectId="proj_test" />);
-    fireEvent.click(await screen.findByRole('button', { name: /Update title/ }));
+    choose(await screen.findByRole('button', { name: /Update title/ }));
     expect(await screen.findByRole('heading', { name: 'Update title' })).toBeInTheDocument();
     const link = screen.getByRole('link', { name: /View State at/ });
     const version = new URL(link.getAttribute('href')!, 'http://localhost');
@@ -442,17 +470,20 @@ describe('History node navigation', () => {
     expect(version.searchParams.get('commit')).toBe(selected.hash);
     expect(version.searchParams.get('branch')).toBe('main');
     expect(version.searchParams.get('returnTo')).toBe('/project/proj_test/history?' + mocks.search);
-    expect(screen.getByText('Original', { exact: true })).toBeInTheDocument();
-    expect(screen.getByText('Revised', { exact: true })).toBeInTheDocument();
+    const detail = within(screen.getByRole('region', { name: 'Selected commit' }));
+    expect(detail.getByText('Original', { exact: true })).toBeInTheDocument();
+    expect(detail.getByText('Revised', { exact: true })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Structure YAML' })).toBeNull();
-    act(() => navigate(screen.getByRole('link', { name: 'Full record' }).getAttribute('href')!));
+    act(() => navigate(screen.getByRole('link', { name: 'Open commit' }).getAttribute('href')!));
     fireEvent.click(screen.getByRole('button', { name: 'Structure YAML' }));
     expect(await screen.findByRole('region', { name: 'Commit YAML' })).toHaveTextContent('Revised');
     expect(screen.getByRole('region', { name: 'Parent YAML' })).toHaveTextContent('Original');
-    fireEvent.click(screen.getByRole('button', { name: 'Back to History' }));
-    fireEvent.click(screen.getByRole('button', { name: /Initial state/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'All commits' }));
+    choose(screen.getByRole('button', { name: /Initial state/ }));
     expect(await screen.findByText(/Empty base/)).toBeInTheDocument();
-    expect(screen.queryByText('Revised')).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Selected commit' })).queryByText('Revised')
+    ).not.toBeInTheDocument();
     expect(mocks.loadCommit).not.toHaveBeenCalled();
   });
   it('keeps list filters, version and expanded changes on the return trip from a numbered State', async () => {
@@ -467,9 +498,7 @@ describe('History node navigation', () => {
     const version = new URL(link.getAttribute('href')!, location.href);
     expect(version.pathname).toBe('/team/repo/commits/9');
     expect(version.searchParams.get('returnTo')).toBe(mocks.pathname + '?' + mocks.search);
-    const listPanel = screen.getByRole('region', { name: 'Commit list' });
-    const scroller = listPanel.querySelector('[data-intro-target="history-timeline"]')!
-      .parentElement!;
+    const scroller = ui.container.querySelector('[data-page-scroll]')!;
     scroller.scrollTop = 188;
     const change = ui.container.querySelector<HTMLDetailsElement>('details[data-change-id]')!;
     change.open = false;
@@ -482,10 +511,7 @@ describe('History node navigation', () => {
     expect(again.container.querySelector<HTMLDetailsElement>('details[data-change-id]')!.open).toBe(
       false
     );
-    expect(
-      again.container.querySelector('[data-intro-target="history-timeline"]')!.parentElement!
-        .scrollTop
-    ).toBe(188);
+    expect(again.container.querySelector('[data-page-scroll]')!.scrollTop).toBe(188);
     fireEvent.click(screen.getByRole('button', { name: 'Back to State' }));
     expect(mocks.routerPush).toHaveBeenCalledWith('/team/repo/commits/10');
   });
@@ -515,9 +541,9 @@ describe('History node navigation', () => {
     render(<CommitHistoryPage projectId="proj_test" />);
 
     const list = screen.getByRole('region', { name: 'Commit list' });
-    const card = screen.getByRole('region', { name: 'Selected commit' });
+    const card = await screen.findByRole('region', { name: 'Selected commit' });
     expect(await within(list).findByRole('button', { name: /No commit message/ })).toHaveAttribute(
-      'aria-current',
+      'aria-expanded',
       'true'
     );
     expect(within(card).getByRole('heading', { name: 'No commit message' })).toBeInTheDocument();
@@ -552,10 +578,10 @@ describe('History node navigation', () => {
     ]);
     render(<CommitHistoryPage projectId="proj_test" />);
     const list = screen.getByRole('region', { name: 'Commit list' });
-    const card = screen.getByRole('region', { name: 'Selected commit' });
+    const card = await screen.findByRole('region', { name: 'Selected commit' });
     expect(
       await within(list).findByRole('button', { name: /Recorded effect · 3 operations/ })
-    ).toHaveTextContent('agent:editor');
+    ).toBeVisible();
     expect(
       within(card).getByRole('heading', { name: 'Recorded effect · 3 operations' })
     ).toBeVisible();
@@ -567,7 +593,7 @@ describe('History node navigation', () => {
     mocks.loadCommits.mockResolvedValue([selected]);
     mocks.loadCommit.mockRejectedValue(new Error('Parent unavailable'));
     render(<CommitHistoryPage projectId="proj_test" />);
-    fireEvent.click(await screen.findByRole('button', { name: /Update title/ }));
+    choose(await screen.findByRole('button', { name: /Update title/ }));
     await waitFor(() => expect(mocks.loadCommit).toHaveBeenCalledWith(root.hash, 'proj_test'));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Comparison unavailable. Parent unavailable'
@@ -631,7 +657,7 @@ describe('History node navigation', () => {
     expect(screen.queryByRole('button', { name: 'Load older commits' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(screen.getByRole('searchbox')).toHaveValue('');
-    expect(document.querySelectorAll('[data-commit-hash]')).toHaveLength(101);
+    expect(document.querySelectorAll('[data-item-id]')).toHaveLength(101);
   });
 
   it('retains earlier results through retry and rejects shifted pagination boundaries', async () => {
@@ -652,7 +678,7 @@ describe('History node navigation', () => {
     expect(screen.getByRole('button', { name: /Beta/ })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Retry history' }));
     expect(await screen.findByRole('button', { name: 'Refresh history' })).toBeVisible();
-    expect(document.querySelectorAll('[data-commit-hash]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-item-id]')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Refresh history' }));
     expect(await screen.findByText('0 matches · 2 commits loaded')).toBeVisible();
     expect(screen.getByRole('searchbox')).toHaveValue('Beta');
@@ -794,7 +820,7 @@ describe('History node navigation', () => {
       returnTo: '/team/repo/community',
     }).toString();
     render(<CommitHistoryPage projectId="proj_test" />);
-    fireEvent.click(await screen.findByRole('button', { name: /Update title/ }));
+    choose(await screen.findByRole('button', { name: /Update title/ }));
     await screen.findByRole('heading', { name: 'Update title' });
     expect(new URLSearchParams(mocks.search).get('commit')).toBe(selected.hash);
     expect(
@@ -837,16 +863,18 @@ describe('History node navigation', () => {
 
   it('follows browser back and forward changes to the selected revision', async () => {
     render(<CommitHistoryPage projectId="proj_test" />);
-    fireEvent.click(await screen.findByRole('button', { name: /Update title/ }));
+    choose(await screen.findByRole('button', { name: /Update title/ }));
     await screen.findByRole('heading', { name: 'Update title' });
     const detail = `/project/proj_test/history?${mocks.search}`;
     act(() => navigate('/project/proj_test/history?branch=main&view=list'));
     expect(await screen.findByRole('button', { name: /Update title/ })).toBeInTheDocument();
     act(() => navigate(detail));
-    expect(await screen.findByText('Revised', { exact: true })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Selected commit' })).toHaveTextContent(
+      'Revised'
+    );
   });
 
-  it('uses the split History view for old canvas links and keeps the selected commit', async () => {
+  it('uses the History list for old canvas links and keeps the selected commit', async () => {
     mocks.search = new URLSearchParams({
       branch: 'main',
       view: 'canvas',
@@ -984,7 +1012,7 @@ describe('History node navigation', () => {
       branches: [{ name: 'feature/release' }, { name: 'main' }],
     });
     const view = render(<CommitHistoryPage projectId="proj_test" />);
-    fireEvent.click(await screen.findByRole('button', { name: /Update title/ }));
+    choose(await screen.findByRole('button', { name: /Update title/ }));
     const url = new URL(mocks.pathname + '?' + mocks.search, 'http://local');
     expect(url.pathname).toBe('/team/repo/history/42');
     expect(url.searchParams.has('branch')).toBe(false);

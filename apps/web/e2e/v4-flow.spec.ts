@@ -58,7 +58,7 @@ test.describe('V4 WebUI Flow', () => {
       if (msg.type() === 'error') errors.push(msg.text());
     });
     await page.goto(`/project/${projectId}/history`);
-    await expect(page.locator(`[data-commit-hash="${commitHash}"]`)).toBeVisible({ timeout: 15000 });
+    await expect(page.locator(`[data-item-id="${commitHash}"]`)).toBeVisible({ timeout: 15000 });
     expect(errors.filter((e) => !e.includes('React'))).toHaveLength(0);
   });
 

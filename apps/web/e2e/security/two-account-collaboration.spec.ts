@@ -296,6 +296,10 @@ test.describe('two-account browser collaboration', () => {
         .toBeVisible({ timeout: 1_500 })
         .catch(async () => {
           await pageB
+            .getByRole('list', { name: 'Pull requests' })
+            .getByRole('button', { name: new RegExp(`^${escapeRegExp(pullRequestTitle)}`) })
+            .click();
+          await pageB
             .getByRole('button', {
               name: new RegExp(`View PR #\\d+: ${escapeRegExp(pullRequestTitle)}`),
             })
@@ -315,6 +319,10 @@ test.describe('two-account browser collaboration', () => {
         .toHaveAttribute('aria-current', 'page', { timeout: 2_000 })
         .catch(async () => pullRequestsA.click());
       await expect(pullRequestsA).toHaveAttribute('aria-current', 'page');
+      await pageA
+        .getByRole('list', { name: 'Pull requests' })
+        .getByRole('button', { name: new RegExp(`^${escapeRegExp(pullRequestTitle)}`) })
+        .click();
       await pageA
         .getByRole('button', {
           name: new RegExp(`View PR #\\d+: ${escapeRegExp(pullRequestTitle)}`),

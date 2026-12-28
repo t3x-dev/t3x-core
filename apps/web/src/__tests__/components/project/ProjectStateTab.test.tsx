@@ -63,7 +63,7 @@ vi.mock('@/components/project/StateOverviewView', () => ({
     commitDigest,
     reader,
     schemaHref,
-    modifiedTimes,
+    changedBy,
     onViewStructure,
     historyHref,
     workspaceHref,
@@ -72,7 +72,7 @@ vi.mock('@/components/project/StateOverviewView', () => ({
     commitDigest: string | null;
     reader?: (expanded: boolean, expand: () => void) => import('react').ReactNode;
     schemaHref?: string;
-    modifiedTimes?: ReadonlyMap<string, string>;
+    changedBy?: ReadonlyMap<string, ApiCommit>;
     onViewStructure?: (path: string) => void;
     historyHref?: string;
     workspaceHref?: string;
@@ -89,8 +89,8 @@ vi.mock('@/components/project/StateOverviewView', () => ({
         <button type="button" onClick={() => onViewStructure?.('prd/summary')}>
           Open summary in Structure
         </button>
-        {modifiedTimes?.get('prd/summary')}
-        {modifiedTimes?.get('prd/requirements')}
+        {changedBy?.get('prd/summary')?.committed_at}
+        {changedBy?.get('prd/requirements')?.committed_at}
         {commit?.hash === commitDigest ? (
           <a href={`${historyHref}&commit=${encodeURIComponent(commit.hash)}`}>{commit.message}</a>
         ) : null}
@@ -1876,7 +1876,7 @@ describe('ProjectStateTab', () => {
     expect(trace).toHaveTextContent('Matches Base · no change');
   });
 
-  it('dates changed folders without fetching older history or guessing unchanged dates', async () => {
+  it('dates changed sections, reads older history at most once and never guesses a date', async () => {
     navigationMocks.search = 'view=overview';
     hookMocks.loadCommit.mockResolvedValue({ ...PARENT_COMMIT, parents: ['older'] });
     renderStateTab();
@@ -1884,6 +1884,7 @@ describe('ProjectStateTab', () => {
     await waitFor(() => expect(index).toHaveTextContent(PRD_COMMIT.committed_at));
     expect(index).not.toHaveTextContent(PARENT_COMMIT.committed_at);
     expect(hookMocks.loadCommit).toHaveBeenCalledExactlyOnceWith(PARENT_COMMIT.hash, 'proj_test');
+    expect(hookMocks.loadCommits.mock.calls.filter(([, , limit]) => limit === 20)).toHaveLength(1);
   });
 
   it('opens a directory at its field without using search and keeps the exact version on return', async () => {

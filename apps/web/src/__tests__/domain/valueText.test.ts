@@ -1,0 +1,68 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { itemTime, perDay } from '@/domain/format/formatters';
+import {
+  changePlaces,
+  changeValues,
+  countFields,
+  sectionName,
+  valueText,
+} from '@/domain/format/valueText';
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 11, 28, 12));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it.each([
+  ['A$4,700', 'A$4,700'],
+  ['  ', 'Empty text'],
+  [false, 'false'],
+  [null, 'null'],
+  [[], 'Empty list'],
+  [['Dana', 'Lin'], 'Dana, Lin'],
+  [[{ day: 1 }, { day: 2 }], '2 items'],
+  [{}, 'Empty'],
+  [{ title: 'Budget', total: 'A$4,700' }, 'A$4,700'],
+  [{ total: 10, currency: 'AUD' }, 'Total: 10, Currency: AUD'],
+  [{ hotel: { title: 'Ryokan' }, day_1: { body: 'Tea' } }, 'Ryokan, Day 1'],
+  [{ key: 'budget', slots: { total: 10 }, children: [] }, '10'],
+])('shows %j as one line', (value, text) => {
+  expect(valueText(value, 'Budget')).toBe(text);
+});
+
+it('cuts a long value without splitting a character', () => {
+  expect(Array.from(valueText('😀'.repeat(500)))).toHaveLength(160);
+});
+
+it('names a section by its own title and counts the values inside it', () => {
+  expect(sectionName('day_2', { title: 'Tea ceremony' })).toBe('Tea ceremony');
+  expect(sectionName('day_2', { body: 'Tea' })).toBe('Day 2');
+  expect(countFields({ a: 1, b: ['x', 'y'], c: { d: null }, e: [{ f: 1, g: 2 }] })).toBe(5);
+});
+
+it('names a change by its places and shows only what is there now', () => {
+  const change = (place: string, after?: unknown) => ({
+    kind: after === undefined ? ('removed' as const) : ('edited' as const),
+    crumbs: ['Trip', place, 'Total'],
+    after,
+  });
+  const changes = [change('Budget', 'A$4,700'), change('Day 2', 'Tea'), change('Day 2')];
+  expect(changePlaces(changes)).toBe('Budget and Day 2');
+  expect(changePlaces([...changes, change('Day 3', 1)])).toBe('Budget, Day 2 and 1 more');
+  expect(changeValues(changes)).toBe('A$4,700, Tea');
+  expect(changeValues([change('Day 2')])).toBe('Removed');
+  expect(changePlaces([])).toBe('No content changes');
+});
+
+it('shows a relative time for one day, then a date, and counts the last seven days', () => {
+  const at = (...parts: [number, number, number, number?]) => new Date(...parts).toISOString();
+  expect(itemTime(at(2026, 11, 28, 11))).toBe('1h ago');
+  expect(itemTime(at(2026, 11, 20))).toBe('20 Dec');
+  expect(itemTime(at(2025, 11, 20))).toBe('20 Dec 2025');
+  expect(
+    perDay([at(2026, 11, 28, 1), at(2026, 11, 28, 2), at(2026, 11, 22), at(2026, 11, 21), 'bad'])
+  ).toEqual([1, 0, 0, 0, 0, 0, 2]);
+});
