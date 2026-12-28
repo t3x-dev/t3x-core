@@ -1,7 +1,7 @@
 import type { NativeYOp as YOp } from '@t3x-dev/core';
 import { parseNativeYOpsPath as parsePath } from '@t3x-dev/core';
 import { applyDraftYOps, isMapping } from './document';
-import { documentPaths, lineageAt, mappingGet, nodeIdForPath, yValuesEqual } from './replay';
+import { documentPaths, lineageIndexAt, mappingGet, nodeIdForPath, yValuesEqual } from './replay';
 import type { DraftActionLedger, DraftDocument, DraftNodeCard, DraftNodeLineage } from './types';
 
 function renameTarget(path: string, key: string): string {
@@ -17,11 +17,13 @@ function renameTarget(path: string, key: string): string {
     );
   return [...encoded, JSON.stringify(key)].join('/');
 }
-function samePath(a: string, b: string) {
-  return JSON.stringify(parsePath(a)) === JSON.stringify(parsePath(b));
-}
+/** One spelling for a path, because quoting a segment is optional. */
+const pathKey = (path: string) => JSON.stringify(parsePath(path));
+
 function pathExists(paths: string[], target: string) {
-  return paths.find((path) => samePath(path, target));
+  if (paths.includes(target)) return target;
+  const wanted = pathKey(target);
+  return paths.find((path) => pathKey(path) === wanted);
 }
 
 export function affectedNodeCards(
@@ -32,20 +34,22 @@ export function affectedNodeCards(
   afterRevision = ledger.compositionRevision,
   operations: readonly YOp[] = []
 ): DraftNodeCard[] {
+  const lineageBefore = lineageIndexAt(ledger, beforeRevision);
+  const lineageAfter = lineageIndexAt(ledger, afterRevision);
   const paths = [...new Set([...documentPaths(after), ...documentPaths(before)])];
-  const touched = operationPaths(operations);
+  const touchedKeys = new Set(operationPaths(operations).map(pathKey));
+  const touched = (path: string) => touchedKeys.has(pathKey(path));
   const changed = paths.filter(
     (path) =>
       !yValuesEqual(mappingGet(before, path), mappingGet(after, path)) ||
-      lineageAt(ledger, path, beforeRevision)?.nodeId !==
-        lineageAt(ledger, path, afterRevision)?.nodeId
+      lineageBefore.get(path)?.nodeId !== lineageAfter.get(path)?.nodeId
   );
   const owners = changed
     .filter((path) => {
       const b = mappingGet(before, path),
         a = mappingGet(after, path);
       // Nested mappings are represented by changed children unless structurally replaced.
-      return !(isMapping(a) && isMapping(b) && !touched.some((t) => samePath(t, path)));
+      return !(isMapping(a) && isMapping(b) && !touched(path));
     })
     .filter(
       (path) =>
@@ -55,14 +59,14 @@ export function affectedNodeCards(
             path.startsWith(`${parent}/`) &&
             (mappingGet(before, parent) === undefined ||
               mappingGet(after, parent) === undefined ||
-              touched.some((t) => samePath(t, parent)))
+              touched(parent))
         )
     );
   const cards = new Map<string, DraftNodeCard>();
   for (const path of owners) {
     const b = mappingGet(before, path),
       a = mappingGet(after, path);
-    const identity = lineageAt(ledger, path, a === undefined ? beforeRevision : afterRevision);
+    const identity = (a === undefined ? lineageBefore : lineageAfter).get(path);
     const nodeId = identity?.nodeId ?? nodeIdForPath(path);
     const existing = cards.get(nodeId);
     cards.set(nodeId, {
@@ -85,12 +89,26 @@ export function nextLineage(
   afterRevision: number
 ): DraftNodeLineage[] {
   const lineage = ledger.lineage.map((entry) => ({ ...entry }));
+  // A path has at most one current entry.
+  const current = new Map(
+    lineage.filter((entry) => entry.toRevision === null).map((entry) => [entry.path, entry])
+  );
+  const close = (entry: (typeof lineage)[number]) => {
+    entry.toRevision = afterRevision;
+    current.delete(entry.path);
+  };
+  const open = (nodeId: string, path: string) => {
+    const entry = { nodeId, path, fromRevision: afterRevision, toRevision: null };
+    lineage.push(entry);
+    current.set(path, entry);
+  };
   let doc = before;
+  let paths = documentPaths(doc);
   for (const [index, op] of operations.entries()) {
     const applied = applyDraftYOps(doc, [op]);
     if (!applied.ok) throw new Error(applied.message);
-    const beforePaths = documentPaths(doc),
-      afterPaths = documentPaths(applied.doc);
+    const beforePaths = paths;
+    const afterPaths = documentPaths(applied.doc);
     const relocation =
       'rename' in op
         ? { from: op.rename.path, to: renameTarget(op.rename.path, op.rename.to) }
@@ -104,34 +122,18 @@ export function nextLineage(
         (e) => e.toRevision === null && (e.path === from || e.path.startsWith(`${from}/`))
       )) {
         const target = to + entry.path.slice(from.length);
-        for (const occupied of lineage.filter(
-          (e) => e.toRevision === null && e.path === target && e !== entry
-        ))
-          occupied.toRevision = afterRevision;
-        entry.toRevision = afterRevision;
-        lineage.push({
-          nodeId: entry.nodeId,
-          path: target,
-          fromRevision: afterRevision,
-          toRevision: null,
-        });
+        const occupied = current.get(target);
+        if (occupied) close(occupied);
+        if (entry !== occupied) close(entry);
+        open(entry.nodeId, target);
       }
     }
-    for (const entry of lineage) {
-      if (entry.toRevision === null && !afterPaths.includes(entry.path))
-        entry.toRevision = afterRevision;
-    }
-    for (const path of afterPaths) {
-      if (!lineage.some((e) => e.path === path && e.toRevision === null)) {
-        lineage.push({
-          nodeId: `${nodeIdForPath(path)}@${afterRevision}:${index}`,
-          path,
-          fromRevision: afterRevision,
-          toRevision: null,
-        });
-      }
-    }
+    const present = new Set(afterPaths);
+    for (const entry of [...current.values()]) if (!present.has(entry.path)) close(entry);
+    for (const path of afterPaths)
+      if (!current.has(path)) open(`${nodeIdForPath(path)}@${afterRevision}:${index}`, path);
     doc = applied.doc;
+    paths = afterPaths;
   }
   return lineage;
 }

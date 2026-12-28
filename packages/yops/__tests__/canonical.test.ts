@@ -82,3 +82,17 @@ describe('compareYValues', () => {
     expect(compareYValues([], {})).toBeLessThan(0);
   });
 });
+
+describe('compareCodepoints after a shared prefix', () => {
+  it.each([
+    ['service-1', 'service-2', -1],
+    ['service', 'service-1', -1],
+    ['a\u{1F600}', 'a\uFF01', 1],
+    ['a\uFF01', 'a\u{1F600}', -1],
+    ['a\u{1F600}', 'a\u{1F601}', -1],
+    ['a\u{1F600}', 'az', 1],
+    ['same', 'same', 0],
+  ])('orders %j and %j by codepoint', (left, right, expected) => {
+    expect(compareCodepoints(left, right)).toBe(expected);
+  });
+});

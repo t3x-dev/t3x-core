@@ -28,6 +28,11 @@ export function hasOwnKey(map: object, key: string): boolean {
  * `Object.prototype.__proto__` setter.
  */
 export function setOwnKey<T>(map: Record<string, T>, key: string, value: T): void {
+  // Assigning any other name on a plain object creates the same own property, much faster.
+  if (key !== '__proto__') {
+    map[key] = value;
+    return;
+  }
   Object.defineProperty(map, key, {
     value,
     enumerable: true,

@@ -139,6 +139,11 @@ function descriptorSchema(kind: string): string {
 
 export function parseObjectDescriptor(value: unknown, path = '$'): ObjectDescriptor {
   assertProtocolDomain(value);
+  return objectDescriptor(value, path);
+}
+
+// The checks below read values that already passed the domain check as part of their object.
+function objectDescriptor(value: unknown, path: string): ObjectDescriptor {
   const record = closedRecord(value, path, ['kind', 'schema', 'digest']);
   const kind = stringValue(record.kind, `${path}.kind`);
   literal(record.schema, descriptorSchema(kind), `${path}.schema`);
@@ -151,7 +156,7 @@ function descriptorOfKind<K extends ObjectDescriptor['kind']>(
   kind: K,
   path: string
 ): Extract<ObjectDescriptor, { kind: K }> {
-  const descriptor = parseObjectDescriptor(value, path);
+  const descriptor = objectDescriptor(value, path);
   if (descriptor.kind !== kind) schemaError(`Expected a ${kind} descriptor`, path);
   return descriptor as Extract<ObjectDescriptor, { kind: K }>;
 }
@@ -169,7 +174,6 @@ function evidenceRef(value: unknown, path: string): EvidenceRef {
   resourceDescriptor(record.resource, `${path}.resource`);
   const locator = closedRecord(record.locator, `${path}.locator`, ['scheme', 'value']);
   identifier(locator.scheme, `${path}.locator.scheme`);
-  assertProtocolDomain(locator.value);
   return value as EvidenceRef;
 }
 
@@ -264,20 +268,25 @@ function mutationDriverRef(value: unknown, path: string): void {
 
 export function parseState(value: unknown): State {
   assertProtocolDomain(value);
+  return stateObject(value);
+}
+
+function stateObject(value: unknown): State {
   const record = closedRecord(value, '$', ['schema', 'codec', 'value']);
   literal(record.schema, STATE_SCHEMA, '$.schema');
   stateCodecRef(record.codec, '$.codec');
-  assertProtocolDomain(record.value);
   return value as State;
 }
 
 export function parseEffectDefinition(value: unknown): EffectDefinition {
   assertProtocolDomain(value);
+  return effectDefinition(value);
+}
+
+function effectDefinition(value: unknown): EffectDefinition {
   const record = closedRecord(value, '$', ['driver', 'operations', 'inputs']);
   mutationDriverRef(record.driver, '$.driver');
-  for (const [index, operation] of arrayValue(record.operations, '$.operations').entries()) {
-    assertProtocolDomain(operation);
-    canonicalizeProtocolValue(operation as ProtocolValue);
+  for (const index of arrayValue(record.operations, '$.operations').keys()) {
     if (!(index in (record.operations as unknown[]))) {
       throw new NonCanonicalValueError('Sparse operation arrays are not canonical', '$.operations');
     }
@@ -288,7 +297,7 @@ export function parseEffectDefinition(value: unknown): EffectDefinition {
   for (const [index, input] of inputs.entries()) {
     const inputRecord = closedRecord(input, `$.inputs[${index}]`, ['role', 'object']);
     const role = identifier(inputRecord.role, `$.inputs[${index}].role`);
-    parseObjectDescriptor(inputRecord.object, `$.inputs[${index}].object`);
+    objectDescriptor(inputRecord.object, `$.inputs[${index}].object`);
     if (previousRole !== undefined && previousRole >= role) {
       const message = previousRole === role ? 'Effect input roles must be unique' : 'Effect inputs';
       throw new NonCanonicalValueError(
@@ -303,6 +312,10 @@ export function parseEffectDefinition(value: unknown): EffectDefinition {
 
 export function parseEffect(value: unknown): Effect {
   assertProtocolDomain(value);
+  return effectObject(value);
+}
+
+function effectObject(value: unknown): Effect {
   const record = closedRecord(value, '$', [
     'schema',
     'base',
@@ -313,7 +326,7 @@ export function parseEffect(value: unknown): Effect {
   ]);
   literal(record.schema, EFFECT_SCHEMA, '$.schema');
   descriptorOfKind(record.base, 'state', '$.base');
-  parseEffectDefinition({
+  effectDefinition({
     driver: record.driver,
     operations: record.operations,
     inputs: record.inputs,
@@ -324,6 +337,10 @@ export function parseEffect(value: unknown): Effect {
 
 export function parseStatement(value: unknown): Statement {
   assertProtocolDomain(value);
+  return statementObject(value);
+}
+
+function statementObject(value: unknown): Statement {
   const record = closedRecord(value, '$', [
     'schema',
     'subjects',
@@ -335,7 +352,7 @@ export function parseStatement(value: unknown): Statement {
   const subjects = arrayValue(record.subjects, '$.subjects');
   if (subjects.length === 0) schemaError('Statements require at least one subject', '$.subjects');
   const parsedSubjects = subjects.map((subject, index) =>
-    parseObjectDescriptor(subject, `$.subjects[${index}]`)
+    objectDescriptor(subject, `$.subjects[${index}]`)
   );
   canonicalSet(parsedSubjects, '$.subjects');
   actorRef(record.actor, '$.actor');
@@ -351,8 +368,6 @@ export function parseStatement(value: unknown): Statement {
       schemaError('Decision must subject exactly one Proposal descriptor', '$.subjects');
     }
     decisionPredicate(record.predicate, '$.predicate');
-  } else {
-    assertProtocolDomain(record.predicate);
   }
   return value as Statement;
 }
@@ -375,6 +390,10 @@ export function parseDecisionStatement(value: unknown): DecisionStatement {
 
 export function parseCommitV2(value: unknown): CommitV2 {
   assertProtocolDomain(value);
+  return commitObject(value);
+}
+
+function commitObject(value: unknown): CommitV2 {
   const record = closedRecord(value, '$', ['schema', 'parents', 'decision', 'result']);
   literal(record.schema, COMMIT_V2_SCHEMA, '$.schema');
   for (const [index, parent] of arrayValue(record.parents, '$.parents').entries()) {
@@ -410,13 +429,13 @@ export function parseProtocolObject(value: unknown): ProtocolObject {
   );
   switch (record.schema) {
     case STATE_SCHEMA:
-      return parseState(value);
+      return stateObject(value);
     case EFFECT_SCHEMA:
-      return parseEffect(value);
+      return effectObject(value);
     case STATEMENT_SCHEMA:
-      return parseStatement(value);
+      return statementObject(value);
     case COMMIT_V2_SCHEMA:
-      return parseCommitV2(value);
+      return commitObject(value);
     default:
       return schemaError('Unknown protocol object schema', '$.schema');
   }
