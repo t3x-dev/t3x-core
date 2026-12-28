@@ -18,7 +18,7 @@ export async function readProposalReceipt(
   if (receipt.operationId !== operationId || receipt.transitionId !== transitionId) return;
   if (receipt.status === 'candidate' || receipt.status === 'no_change')
     return { status: receipt.status, workspaceRevision: receipt.workspaceRevision } as const;
-  const { changes } = receipt;
+  const { changes, commit } = receipt;
   if (
     receipt.status === 'published' &&
     receipt.actionId &&
@@ -26,5 +26,5 @@ export async function readProposalReceipt(
     changes.action.generation?.transitionId === transitionId &&
     Array.isArray(changes.cards)
   )
-    return { status: 'published', changes } as const;
+    return { status: 'published', changes, commit } as const;
 }

@@ -439,13 +439,13 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
       try {
         await reviewPage.goto(`${issuer}/${repository}/reviews/${agentReviewNumber}`);
         await reviewPage.getByRole('button', { name: 'Refresh', exact: true }).click();
-        await expect(reviewPage.getByRole('heading', { name: 'Recorded review' })).toBeVisible();
+        await expect(reviewPage.getByText('Done', { exact: true })).toBeVisible();
         await expect(reviewPage.getByRole('button', { name: 'Approve and commit' })).toHaveCount(0);
         await expect(reviewPage.getByRole('button', { name: 'Reject change' })).toHaveCount(0);
         await expect(
-          reviewPage.getByRole('link', { name: 'View commit in History' })
+          reviewPage.getByRole('link', { name: 'View in History' })
         ).toHaveAttribute('href', new RegExp(encodeURIComponent(agentCommit)));
-        await expect(reviewPage.getByText('Committed. This snapshot stays available for reference.')).toBeVisible();
+        await expect(reviewPage.getByText(/^Committed · /)).toBeVisible();
         await reviewPage.screenshot({
           path: test.info().outputPath('fixed-review-after-mcp-commit.png'),
         });
@@ -581,7 +581,7 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
         await expect(reviewPage).toHaveURL((url) => url.pathname === new URL(root + path).pathname);
         const name = 'Review · #' + protectedReview.review.address_number;
         const fixed = reviewPage.getByRole('region', { name, exact: true });
-        await expect(fixed.getByRole('heading', { name, exact: true })).toBeVisible();
+        await expect(fixed.getByRole('heading', { level: 2 }).first()).toBeVisible();
         await expect(fixed.getByRole('link', { name: 'Open in Reviews' })).toHaveAttribute(
           'href',
           new RegExp(path + '(?:\\?|$)')
@@ -1035,8 +1035,8 @@ test('reopen a fixed Review after its owner approves and commits on the Web', as
   expect(decision.ok()).toBe(true);
   const commit = (await decision.json()).data.review_snapshot.objects.commit.digest as string;
   await page.goto(url);
-  await expect(page.getByRole('heading', { name: 'Recorded review' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'View commit in History' })).toHaveAttribute(
+  await expect(page.getByText('Done', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'View in History' })).toHaveAttribute(
     'href',
     new RegExp(encodeURIComponent(commit))
   );

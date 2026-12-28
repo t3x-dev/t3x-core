@@ -43,7 +43,7 @@ export function StateLink({ candidate, hash }: { candidate: WorkspaceCandidate; 
   );
 }
 
-function CommitLink({ candidate, hash }: { candidate: WorkspaceCandidate; hash: string }) {
+export function CommitLink({ candidate, hash }: { candidate: WorkspaceCandidate; hash: string }) {
   const repositoryPath = getCanonicalRepositoryPath(usePathname());
   const { projectId, targetBranch: branch } = candidate;
   const href = getProjectIdHistoryPath(projectId, {
@@ -54,7 +54,7 @@ function CommitLink({ candidate, hash }: { candidate: WorkspaceCandidate; hash: 
   });
   return (
     <Link prefetch={false} href={href} title={hash} className={ui.link}>
-      Result commit <code>{shortHash(hash)}</code>
+      View in History
       <ArrowUpRight aria-hidden="true" size={14} />
     </Link>
   );
@@ -142,8 +142,8 @@ export function ContinueDraft({
   );
 }
 
-export function CommitNext({ hash, reviewedRevision }: { hash: string; reviewedRevision: number }) {
-  const { candidate, canEdit, commit, working, activity } = useContext(LiveDraft)!;
+export function CommitNext({ reviewedRevision }: { reviewedRevision: number }) {
+  const { candidate, canEdit, working, activity } = useContext(LiveDraft)!;
   const { open, saving, dirty } = useContext(LiveEditing)!;
   const [error, setError] = useState<string>();
   const current = useRef(true);
@@ -169,10 +169,6 @@ export function CommitNext({ hash, reviewedRevision }: { hash: string; reviewedR
   }
   return (
     <>
-      <StateLink candidate={candidate} hash={hash} />
-      <button type="button" className={ui.link} onClick={() => open(commit(hash))}>
-        View commit changes
-      </button>
       {canEdit &&
         (dirty || saving.frozen ? (
           <button type="button" className={ui.link} onClick={() => open('save')}>
@@ -181,7 +177,7 @@ export function CommitNext({ hash, reviewedRevision }: { hash: string; reviewedR
         ) : (
           <button
             type="button"
-            className={ui.link}
+            className={ui.primary}
             disabled={activity.loading || working}
             onClick={() => void resume()}
           >

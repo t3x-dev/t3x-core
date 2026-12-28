@@ -10,7 +10,7 @@ describe('Review presentation', () => {
   it('does not turn absent checks into success, and filters real failures without changing totals', () => {
     const rendered = render(<WorkspaceReviewValidation checks={[]} />);
     expect(screen.getByText('Not prepared')).toBeVisible();
-    expect(screen.queryByText(/checks complete/)).toBeNull();
+    expect(screen.queryByText(/passed|failed/)).toBeNull();
     rendered.rerender(<WorkspaceReviewValidation checks={[]} running />);
     expect(screen.getByText('Preparing…')).toBeVisible();
     const checks: ChangeCheckRow[] = [
@@ -44,23 +44,23 @@ describe('Review presentation', () => {
       },
     ];
     rendered.rerender(<WorkspaceReviewValidation checks={checks} />);
-    expect(screen.getByText('1 failed')).toBeVisible();
-    expect(screen.getByText('2 of 3 checks complete')).toBeVisible();
-    fireEvent.click(screen.getByText('Checks', { exact: true }));
+    expect(screen.getByText('1 of 3 failed')).toBeVisible();
+    // A failure opens the list without a press.
     expect(screen.getByRole('group', { name: 'Filter checks' })).toBeVisible();
     expect(screen.getByRole('listitem', { name: 'Schema: Not applicable' })).toBeVisible();
     expect(screen.getByRole('listitem', { name: 'Runner: Not recorded' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Failed (1)' }));
     expect(screen.getByText(/Result differs/)).toBeVisible();
     expect(screen.queryByText('Recorded integrity.')).toBeNull();
-    expect(screen.getByText('2 of 3 checks complete')).toBeVisible();
+    expect(screen.getByText('1 of 3 failed')).toBeVisible();
     rendered.rerender(
       <WorkspaceReviewValidation checks={[{ ...checks[0], status: 'inconclusive' }]} />
     );
     expect(screen.getByText('Inconclusive checks')).toBeVisible();
-    expect(screen.queryByText('Checks passed')).toBeNull();
+    expect(screen.queryByText(/passed/)).toBeNull();
     rendered.rerender(<WorkspaceReviewValidation checks={[checks[0]]} />);
-    expect(screen.getByText('Checks passed')).toBeVisible();
+    expect(screen.getByText('1 of 1 passed')).toBeVisible();
+    fireEvent.click(screen.getByText('Checks', { exact: true }));
     expect(screen.getByText('No failed checks recorded.')).toBeVisible();
   });
 

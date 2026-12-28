@@ -161,7 +161,7 @@ describe('Shell proposal lists', () => {
     expect(screen.getByText('null')).toBeVisible();
   });
 
-  it('accounts for all 29 fields and counts six distinct cases across grouped inputs', () => {
+  it('lists the places of a large change and accounts for all 29 fields', () => {
     const card = (path: string) => ({ nodeId: path, path: 'candidate/' + path, after: 'new' });
     const cards = [
       ...['one', 'two', 'three'].map((key) => card('instructions/' + key)),
@@ -173,17 +173,17 @@ describe('Shell proposal lists', () => {
         )
       ).flat(),
     ];
-    const { container } = render(<ProposalSummary cards={cards} />);
+    render(<ProposalSummary cards={cards} />);
     expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      'Instructions3 fields',
-      'Checks1 field',
-      'Manifest1 field',
-      'Evals · 6 cases24 fields',
+      'Instructionsnew3 changes',
+      'Checksnew1 change',
+      'Manifestnew1 change',
+      'Case 0new4 changes',
+      'Case 1new4 changes',
     ]);
-    expect(container).not.toHaveTextContent('27 more');
-    expect(
-      proposalChanges(cards).categories.reduce((sum, category) => sum + category.fields, 0)
-    ).toBe(29);
+    fireEvent.click(screen.getByRole('button', { name: '4 more' }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(9);
+    expect(proposalChanges(cards).total).toBe(29);
   });
 
   it('keeps the chat summary short and shows an explicit empty state', () => {

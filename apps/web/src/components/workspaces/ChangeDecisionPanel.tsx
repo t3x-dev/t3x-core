@@ -38,6 +38,13 @@ import styles from './WorkspaceReviewWorkbench.module.css';
 
 type DecisionOutcome = 'accepted' | 'overridden' | 'rejected';
 
+export interface DecisionParts {
+  facts?: ReactNode;
+  primary?: ReactNode;
+  more?: ReactNode;
+  checks?: ReactNode;
+}
+
 export function ChangeDecisionPanel({
   branch,
   busy,
@@ -51,7 +58,6 @@ export function ChangeDecisionPanel({
   contentValidation,
   embedded = false,
   historical = false,
-  reviewLayout = false,
   diagnostics,
   working = false,
   readOnly = false,
@@ -63,7 +69,8 @@ export function ChangeDecisionPanel({
   readOnly?: boolean;
   /** Why this Review can no longer be decided. */
   outOfDate?: string;
-  renderLayout?: (facts: ReactNode, primary: ReactNode, more: ReactNode) => ReactNode;
+  /** The page decides where the reasons, the buttons and the checks go. */
+  renderLayout?: (parts: DecisionParts) => ReactNode;
   onLocate?: (path: string) => void;
   branch: string | null;
   busy: boolean;
@@ -77,7 +84,6 @@ export function ChangeDecisionPanel({
   contentValidation?: 'not_applicable';
   embedded?: boolean;
   historical?: boolean;
-  reviewLayout?: boolean;
   diagnostics?: import('react').ReactNode;
 }) {
   const reasonId = useId();
@@ -85,9 +91,6 @@ export function ChangeDecisionPanel({
   const [reasonError, setReasonError] = useState(false);
   const checks = changeCheckRows(view, contentValidation);
   const blockers = changeDecisionBlockers(view);
-  const baseValueWarnings = view.checks.runner.runs
-    .flatMap((run) => run.predicate.findings)
-    .filter((finding) => finding.severity === 'warning' && finding.code === 'BASE_VALUE_CONFLICT');
   const decided = view.decision.observation === 'supplied';
   const acceptAllowed = !commitBlocker && view.capabilities.accept.disposition === 'allowed';
   const overrideAllowed =
@@ -193,12 +196,26 @@ export function ChangeDecisionPanel({
         </DropdownMenuContent>
       </DropdownMenu>
     ) : null;
+  const reviewChecks = (
+    <WorkspaceReviewValidation
+      checks={checks}
+      actions={
+        checksHref ? (
+          <Link className="underline" href={checksHref}>
+            Open Run
+          </Link>
+        ) : null
+      }
+    >
+      {diagnostics}
+    </WorkspaceReviewValidation>
+  );
   const facts = (
     <section
       aria-label="Decision"
       data-inline={!!renderLayout || undefined}
       className={
-        reviewLayout
+        renderLayout
           ? styles.decision
           : embedded
             ? 'overflow-hidden'
@@ -207,7 +224,7 @@ export function ChangeDecisionPanel({
     >
       <header
         className={
-          renderLayout && status.tone === 'ready' && !contentValidation
+          renderLayout && (QUIET.has(status.tone) || decided || historical) && !contentValidation
             ? 'sr-only'
             : `border-b px-4 py-3 ${STATUS_TONE[status.tone].header}`
         }
@@ -245,20 +262,7 @@ export function ChangeDecisionPanel({
         </dl>
       )}
 
-      {reviewLayout ? (
-        <WorkspaceReviewValidation
-          checks={checks}
-          actions={
-            checksHref ? (
-              <Link className="underline" href={checksHref}>
-                Open Run
-              </Link>
-            ) : null
-          }
-        >
-          {diagnostics}
-        </WorkspaceReviewValidation>
-      ) : (
+      {renderLayout ? null : (
         <section aria-label="Checks" className="border-b border-[var(--stroke-divider)] px-4 py-3">
           <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-tertiary)]">
             Checks
@@ -292,23 +296,6 @@ export function ChangeDecisionPanel({
               </p>
             </div>
           ))}
-        </section>
-      ) : null}
-
-      {baseValueWarnings.length > 0 ? (
-        <section aria-label="Review warnings" className="flex gap-2 px-4 pt-3">
-          <AlertTriangle
-            aria-hidden="true"
-            className="mt-0.5 size-4 shrink-0 text-[var(--status-warning)]"
-          />
-          <div>
-            <p className="text-xs font-semibold text-[var(--text-primary)]">
-              Replaces earlier values ({baseValueWarnings.length})
-            </p>
-            <p className="mt-0.5 text-xs leading-5 text-[var(--text-secondary)]">
-              A generated step changed values that already existed. Open Run to see the paths.
-            </p>
-          </div>
         </section>
       ) : null}
 
@@ -363,7 +350,7 @@ export function ChangeDecisionPanel({
           ) : null}
 
           {!renderLayout && (
-            <div className={reviewLayout ? styles.decisionActions : 'grid gap-2 px-4 py-3'}>
+            <div className={'grid gap-2 px-4 py-3'}>
               {!acceptAllowed && onEdit ? (
                 <Button disabled={busy} onClick={onEdit} type="button" variant="canvas-outline">
                   <Pencil aria-hidden="true" className="size-4" />
@@ -379,7 +366,7 @@ export function ChangeDecisionPanel({
       )}
     </section>
   );
-  return renderLayout ? renderLayout(facts, primary, more) : facts;
+  return renderLayout ? renderLayout({ facts, primary, more, checks: reviewChecks }) : facts;
 }
 
 function CheckRow({ check, summaryOnly }: { check: ChangeCheckRow; summaryOnly?: boolean }) {
@@ -444,6 +431,9 @@ function CheckRow({ check, summaryOnly }: { check: ChangeCheckRow; summaryOnly?:
 }
 
 type Tone = 'ready' | 'blocked' | 'override' | 'done' | 'rejected' | 'historical';
+
+/** The page title already says these. */
+const QUIET = new Set<Tone>(['ready', 'done', 'rejected']);
 
 const STATUS_TONE: Record<Tone, { header: string; icon: string }> = {
   historical: {

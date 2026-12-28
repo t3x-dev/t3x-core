@@ -5,7 +5,7 @@ export async function expectFixedSchemaReview(page: Page) {
   const number = new URL(page.url()).pathname.split('/').at(-1);
   const name = 'Review · #' + number;
   const review = page.getByRole('region', { name, exact: true });
-  await expect(review.getByRole('heading', { name, exact: true })).toBeVisible();
+  await expect(review.getByRole('heading', { level: 1 })).toBeVisible();
 }
 
 export async function confirmAdoption(page: Page) {

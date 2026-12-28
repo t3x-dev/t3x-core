@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { changeHeadline } from '@/domain/changes/changePresentation';
 import { moveChange, placeMoves } from '@/domain/changes/moves';
 import { committedStateDiff } from '@/domain/diff/committedStateDiff';
+import { structuredChangeIndex } from '@/domain/diff/structuredStateDiff';
 import { changeValues } from '@/domain/format/valueText';
+import { historyTitle } from '@/domain/history/historySearch';
 import { editsByChange } from '@/domain/workspaces/changeEdits';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
-import { proposalChanges } from '@/domain/workspaces/proposalChanges';
+import { documentChanges, proposalChanges } from '@/domain/workspaces/proposalChanges';
 import { reviewChangedFields } from '@/domain/workspaces/reviewComparison';
+import type { ApiCommit } from '@/types/api';
 
 const before = {
   plan: {
@@ -78,7 +81,7 @@ describe('moved items', () => {
   it('reads the two places of a saved edit when the server sent no list', () => {
     const value = { title: 'Return a link' };
     const card = { nodeId: 'a', path: 'b', beforePath: 'a', afterPath: 'b' };
-    expect(proposalChanges([{ ...card, before: value, after: value }]).headline).toBe(
+    expect(proposalChanges([{ ...card, before: value, after: value }]).message).toBe(
       'Rename A to B'
     );
   });
@@ -98,6 +101,39 @@ describe('moved items', () => {
       ['plan/later/list', true],
       ['plan/later/list/priority', false],
     ]);
+  });
+
+  it('has one name and one count in the draft, Reviews and History', () => {
+    const list = { title: 'List open changes' };
+    const section = (key: string, children: object[]) => ({ key, slots: {}, children });
+    const stored = (holder: string, key: string) => ({
+      relations: [],
+      trees: [
+        section(
+          'plan',
+          ['requirements', 'later'].map((name) =>
+            section(name, name === holder ? [{ key, slots: list, children: [] }] : [])
+          )
+        ),
+      ],
+    });
+    const plain = (holder: string, key: string) => ({
+      plan: { requirements: {}, later: {}, [holder]: { [key]: list } },
+    });
+    for (const [holder, key, message, name] of [
+      ['later', 'list', 'Move List to Later', 'Later'],
+      ['requirements', 'open_list', 'Rename List to Open list', 'Requirements'],
+    ] as const) {
+      const moved = [{ from: 'plan/requirements/list', to: `plan/${holder}/${key}` }];
+      const change = documentChanges(plain('requirements', 'list'), plain(holder, key), moved);
+      expect(change).toMatchObject({ total: 1, name, message });
+      const index = structuredChangeIndex(stored('requirements', 'list'), stored(holder, key));
+      const commit = { message, parents: ['base'] } as ApiCommit;
+      expect(historyTitle(commit, index)).toBe(name);
+      // A person can write the same words about something else.
+      const own = { ...commit, message: 'Move the launch to Friday' };
+      expect(historyTitle(own, index)).toBe('Move the launch to Friday');
+    }
   });
 
   it('gives History the same changes', () => {

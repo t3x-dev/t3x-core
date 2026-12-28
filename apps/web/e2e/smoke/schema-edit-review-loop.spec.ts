@@ -33,7 +33,7 @@ test('saved snapshot → edit → Review → commit → edit again, including em
       await page.getByRole('button', { name: 'Approve and commit', exact: true }).click();
       const result = await data(await response);
       expect(result.commit.schema).toBe('t3x/commit/v2');
-      await expect(page.getByRole('link', { name: 'View commit in History' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'View in History' })).toBeVisible();
       await page.getByRole('link', { name: 'Schema', exact: true }).click();
       await expect(page.getByRole('region', { name: 'Schema version' })).toBeVisible();
       await expect(page.getByText('Read-only', { exact: true })).toBeVisible();
@@ -63,8 +63,10 @@ test('saved snapshot → edit → Review → commit → edit again, including em
     await page.getByRole('button', { name: 'Preview candidate adoption', exact: true }).click();
     await confirmAdoption(page);
     await expectFixedSchemaReview(page);
-    const basis = page.getByRole('region', { name: 'Schema comparison basis' });
-    await expect(basis).toContainText('No base commit · No Schema → Reviewed Schema ' + proposedHash);
+    await page.getByText('Version details', { exact: true }).click();
+    const versions = page.getByRole('region', { name: 'Workspace Review' });
+    await expect(versions).toContainText('Base Schemaunbound');
+    await expect(versions.locator('dd').filter({ hasText: proposedHash })).toBeVisible();
     await page.screenshot({ path:testInfo.outputPath('adoption-review.png'),animations:'disabled' });
     await page.getByRole('navigation', { name: 'Review subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
     const typeChange = page.getByRole('table', { name: 'Schema field changes' }).getByRole('row').filter({
@@ -90,8 +92,8 @@ test('saved snapshot → edit → Review → commit → edit again, including em
     await page.getByRole('button', { name: 'Preview candidate adoption', exact: true }).click();
     await confirmAdoption(page);
     await expectFixedSchemaReview(page);
-    await expect(basis).toContainText('Base commit');
-    await expect(basis).toContainText('Schema ' + proposedHash + ' → Reviewed Schema');
+    await page.getByText('Version details', { exact: true }).click();
+    await expect(versions.locator('dt:text-is("Base Schema") + dd')).toContainText(proposedHash);
     await page.screenshot({ path:testInfo.outputPath('adoption-next-review.png'),animations:'disabled' });
     await commit();
 
@@ -184,7 +186,7 @@ test('new empty project adopts the unmodified Skill Schema, commits, and stays e
     const response = page.waitForResponse(response => response.url().endsWith(`/workspaces/${workspaceId}/transition/decide`) && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Approve and commit', exact: true }).click();
     expect((await data(await response)).commit.schema).toBe('t3x/commit/v2');
-    await expect(page.getByRole('link', { name: 'View commit in History' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'View in History' })).toBeVisible();
     await page.getByRole('link', { name: 'Schema', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Schema version' })).toBeVisible();
     await expect(page.getByText('Read-only', { exact: true })).toBeVisible();

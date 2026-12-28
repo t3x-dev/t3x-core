@@ -3,24 +3,14 @@
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
 import { ChevronDown, ChevronRight, Copy } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
-import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { JsonBlock } from '@/components/shared/JsonView';
 import { Button } from '@/components/ui/button';
-import { changeCrumbs } from '@/domain/changes/changePresentation';
-import { moveChange } from '@/domain/changes/moves';
-import { workspaceMessage } from '@/domain/format/formatters';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import type { DraftStructureNode } from '@/domain/workspaces/draftStructure';
-import {
-  operationsAtReviewPath,
-  type ReviewComparisonRow,
-  reviewComparisonRows,
-  reviewRowId,
-} from '@/domain/workspaces/reviewComparison';
+import { operationsAtReviewPath, reviewComparisonRows } from '@/domain/workspaces/reviewComparison';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useSettingsStore } from '@/store/settingsStore';
 import { ChangeMarker } from './changeMarkers';
-import type { ReviewSources } from './ReviewSources';
 import styles from './WorkspaceReviewWorkbench.module.css';
 
 export function WorkspaceReviewComparison({
@@ -31,10 +21,8 @@ export function WorkspaceReviewComparison({
   operations,
   reviewRationale,
   inlineDetails = false,
-  changedFields,
   showEvidence = true,
   committed = false,
-  reviewSources,
 }: {
   before: unknown;
   after: unknown;
@@ -43,17 +31,11 @@ export function WorkspaceReviewComparison({
   operations?: readonly TransitionProtocolValue[];
   reviewRationale?: string;
   inlineDetails?: boolean;
-  changedFields?: ReviewComparisonRow[];
   showEvidence?: boolean;
   committed?: boolean;
-  /** What led to each change, and which sources still need a person. */
-  reviewSources?: ReviewSources;
 }) {
   const design = useSettingsStore((state) => state.designVariant);
-  const rows = useMemo(
-    () => changedFields ?? reviewComparisonRows(before, after),
-    [before, after, changedFields]
-  );
+  const rows = useMemo(() => reviewComparisonRows(before, after), [before, after]);
   const { value: fullTree, select: setFullTree } = useViewPreference({
     key: committed ? 't3x.history.full-tree' : 't3x.workspace.review-full-tree',
     options: [false, true],
@@ -70,12 +52,7 @@ export function WorkspaceReviewComparison({
     }
     return paths;
   }, [rows]);
-  // Undefined follows the review: it opens the next change whose source needs a person.
-  const [chosenPath, setSelectedPath] = useState<string | null>();
-  const selectedPath =
-    chosenPath === undefined
-      ? changedFields?.map(reviewRowId).find((id) => reviewSources?.needsPerson(id))
-      : chosenPath;
+  const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [copyStatus, setCopyStatus] = useState('');
   const hidden = new Set<string>();
@@ -85,8 +62,8 @@ export function WorkspaceReviewComparison({
     return !parentHidden && (fullTree || affected.has(row.node.path));
   });
   const selected =
-    visible.find((row) => reviewRowId(row) === selectedPath) ??
-    (inlineDetails || changedFields
+    visible.find((row) => row.node.path === selectedPath) ??
+    (inlineDetails
       ? undefined
       : (visible.find((row) => row.kind !== 'unchanged' && !row.node.expandable) ??
         visible.find((row) => row.kind !== 'unchanged') ??
@@ -217,67 +194,6 @@ export function WorkspaceReviewComparison({
       )}
     </>
   );
-  if (changedFields)
-    return (
-      <div className={styles.changedFields}>
-        {reviewRationale && !workspaceMessage.test(reviewRationale.trim()) && (
-          <h3>{reviewRationale}</h3>
-        )}
-        {reviewSources && reviewSources.total > 0 && (
-          <p className={styles.sourceCount}>
-            {reviewSources.verified} of {reviewSources.total} sources verified
-          </p>
-        )}
-        <ChangeRows label={`${subject} changes`}>
-          {changedFields.map((row) => {
-            const id = reviewRowId(row);
-            const expanded = !!selected && reviewRowId(selected) === id;
-            const semanticPath =
-              authoringSemanticPath(row.node.path) || row.node.path || row.node.key;
-            const from = row.move && (authoringSemanticPath(row.move.from) ?? row.move.from);
-            const moved = from === undefined ? undefined : moveChange({ from, to: semanticPath });
-            return (
-              <ChangeRow
-                key={id}
-                {...(moved ?? {
-                  crumbs: changeCrumbs(semanticPath),
-                  kind: row.kind === 'added' || row.kind === 'removed' ? row.kind : 'edited',
-                  before: row.before?.value,
-                  after: row.after?.value,
-                })}
-                expanded={expanded}
-                toggleLabel={`Inspect ${row.node.path || '(root)'}`}
-                onToggle={() => {
-                  setSelectedPath(expanded ? null : id);
-                  setCopyStatus('');
-                }}
-                source={reviewSources?.line(id)}
-              >
-                {reviewSources?.details(id, () => setSelectedPath(undefined))}
-                <div className={styles.fieldPath}>
-                  {moved && (
-                    <>
-                      <code>{from}</code> to{' '}
-                    </>
-                  )}
-                  <code>{path || '(root)'}</code>
-                  {copyPath}
-                </div>
-                {showEvidence && (
-                  <details className={styles.fieldEvidence}>
-                    <summary>
-                      Field evidence{fieldOps.length ? ` · ${fieldOps.length}` : ''}
-                    </summary>
-                    {evidence}
-                  </details>
-                )}
-                <p>{versionLabel}</p>
-              </ChangeRow>
-            );
-          })}
-        </ChangeRows>
-      </div>
-    );
   return (
     <div className={styles.comparison} data-layout={inlineDetails ? 'inline' : design}>
       <div className={styles.comparisonTree}>

@@ -25,7 +25,7 @@ test('find the exact workspace checks, separate a receipt and return to the same
     await page.goto(fixture.repoPath + '/branches/main/workspaces');
     await page.getByRole('button', { name: 'Review changes', exact: true }).click();
     await page.getByRole('button', { name: 'Approve and commit', exact: true }).click();
-    await expect(page.getByRole('link', { name: 'View commit in History' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'View in History' })).toBeVisible();
     await page.goto(fixture.repoPath + '?view=overview');
     const runs = page.getByRole('link', { name: /^Runs for / });
     await runs.click();

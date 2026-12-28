@@ -6,6 +6,7 @@ import { readProposalReceipt } from '@/queries/proposalReceipt';
 
 type Result = {
   changes?: WorkspaceAssistantReceipt['changes'];
+  commit?: WorkspaceAssistantReceipt['commit'];
   status?: 'candidate' | 'no_change';
   workspaceRevision?: number;
   error?: string;
@@ -30,7 +31,7 @@ async function readReply(
       throw new Error('The original receipt could not be verified.');
     if (receipt.status !== 'published') return receipt;
     if (!actionId || receipt.changes.action.actionId === actionId)
-      return { changes: receipt.changes };
+      return { changes: receipt.changes, commit: receipt.commit };
   } else if (actionId) {
     const { selected } = await getSharedApiClient().workspaces.authoring.read(
       projectId,

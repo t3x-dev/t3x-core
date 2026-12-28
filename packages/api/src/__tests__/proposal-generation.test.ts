@@ -1264,7 +1264,11 @@ it('generates incrementally over saved manual edits, then publishes one verified
   const archived = await findWorkspaceDraft(db, data.projectId, data.workspaceId);
   expect(
     await readGenerationReceipt(db, archived!.workspace_state!, proposed.view.transitionId)
-  ).toEqual({ action: view.selected!.action, cards: view.selected!.cards });
+  ).toEqual({
+    action: view.selected!.action,
+    cards: view.selected!.cards,
+    commit: { hash: committed.commitDigest, committedAt: expect.any(String) },
+  });
 });
 
 it('allows structurally valid Draft edits despite semantic findings and retains them for Review', async () => {

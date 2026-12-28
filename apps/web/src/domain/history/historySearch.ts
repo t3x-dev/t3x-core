@@ -4,7 +4,13 @@ import {
   type StructuredDiffChange,
   structuredChangeIndex,
 } from '@/domain/diff/structuredStateDiff';
-import { commitByline, commitTitle, shortHash, workspaceMessage } from '@/domain/format/formatters';
+import {
+  commitByline,
+  commitTitle,
+  countedMessage,
+  shortHash,
+  workspaceMessage,
+} from '@/domain/format/formatters';
 import { changePlaces, changeValues, type ValuedChange } from '@/domain/format/valueText';
 import { schemaRecord } from '@/domain/schemas/schemaFieldEditing';
 import type { ApiCommit } from '@/types/api';
@@ -79,20 +85,44 @@ function wholeLists(changes: readonly ValuedChange[]): ValuedChange[] {
   return [...lists.values()];
 }
 
+/** One moved item is stored as an item that left and an item that came. Name its new place. */
+function movedPlace(message: string, changes: readonly ValuedChange[]) {
+  const holds = (kind: ValuedChange['kind'], ...steps: string[]) => {
+    for (const { kind: is, crumbs } of changes) {
+      const at = crumbs.findIndex((_, start) =>
+        steps.every((step, index) => crumbs[start + index] === step)
+      );
+      if (is === kind && at >= 0) return crumbs.slice(0, at + steps.length);
+    }
+    return undefined;
+  };
+  const move = /^Move (.+?)(?: to (.+))?$/.exec(message);
+  const rename = /^Rename (.+) to (.+)$/.exec(message);
+  const [, item, place] = move ?? [];
+  const [, old, name] = rename ?? [];
+  const crumbs = move
+    ? holds('removed', item!) && holds('added', ...(place ? [place, item!] : [item!]))
+    : rename && holds('removed', old!) && holds('added', name!);
+  return crumbs && changePlaces([{ kind: 'moved', crumbs }]);
+}
+
 function placesFor(saved: string, changes: readonly ValuedChange[]) {
   // Commits saved before an edit was called an update start with the older word.
-  const message = saved.replace(/^Edit /, 'Update ');
+  // A Schema change in the same commit is not part of the place.
+  const message = saved.replace(/^Edit /, 'Update ').replace(/ and update Schema$/, '');
   const headline = changeHeadline(changes);
   const places = changePlaces(changes);
   // The stored difference does not know about moves, so such a message is read by itself.
   const moved = /^(?:Change|Move|Rename) \d+ items in (.+)$/.exec(message)?.[1];
   if (moved) return /^\d+ places$/.test(moved) ? places : moved;
-  if (message === headline) return places;
+  const item = movedPlace(message, changes);
+  if (item) return item;
+  if (message === headline || countedMessage.test(message)) return places;
   const [done] = headline.split(' in ');
   if (!done || !message.startsWith(`${done} in `)) return undefined;
   // The recorded place can carry a title that the stored path does not have.
   const place = message.slice(done.length + 4);
-  return /^\d+ places$/.test(place) ? places : place;
+  return place;
 }
 
 /** Summaries are local descriptions of the first-parent difference. Never replace

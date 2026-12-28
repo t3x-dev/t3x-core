@@ -5,6 +5,7 @@ import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { type ChangeStage, stageLabel } from '@/components/changes/ChangeStatus';
 import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import { changeKinds, changeWords, listChanges } from '@/domain/changes/changePresentation';
+import { changeValues, placeOf } from '@/domain/format/valueText';
 import { previewDraftValue } from '@/domain/workspaces/draftStructure';
 import {
   type ChangeGroup,
@@ -17,6 +18,7 @@ import styles from './ProposalChanges.module.css';
 
 const pageSize = 8;
 const preview = 3;
+const parts = 5;
 const signs = { added: '+', edited: '~', moved: '~', renamed: '~', removed: '−' } as const;
 
 function countLabels(counts: ChangeGroup['counts']) {
@@ -213,13 +215,13 @@ export function ProposalList({
   );
 }
 
-/** What the change does, in the same words as its Review, commit and History entry. */
+/** The same name that its Review and History entry show. */
 export const ProposalHeadline = memo(function ProposalHeadline({
   cards,
 }: {
   cards: WorkspaceAuthoringCard[];
 }) {
-  return proposalChanges(cards).headline;
+  return proposalChanges(cards).name;
 });
 
 /** An edited list says what happened to its items. Its length alone would hide that. */
@@ -228,11 +230,11 @@ function briefValue(kind: ChangeKind, before: unknown, after: unknown) {
   if (kind === 'renamed') return `Renamed from ${before}`;
   if (Array.isArray(before) && Array.isArray(after)) {
     const { changes, reordered } = listChanges(before, after);
-    const parts = changeKinds.flatMap((item) => {
+    const counts = changeKinds.flatMap((item) => {
       const count = changes.filter((change) => change.kind === item).length;
       return count ? [`${count} ${count === 1 ? 'item' : 'items'} ${changeWords[item]}`] : [];
     });
-    return [...parts, reordered && 'Order changed'].filter(Boolean).join(', ') || 'Updated';
+    return [...counts, reordered && 'Order changed'].filter(Boolean).join(', ') || 'Updated';
   }
   return previewDraftValue(kind === 'removed' ? before : after) || 'Empty value';
 }
@@ -243,29 +245,30 @@ export const ProposalSummary = memo(function ProposalSummary({
 }: {
   cards: WorkspaceAuthoringCard[];
 }) {
-  const { rows, categories, total } = proposalChanges(cards);
+  const { rows, total } = proposalChanges(cards);
   const [all, setAll] = useState(false);
   if (!total) return <p className={styles.empty}>No content changes.</p>;
-  if (total > pageSize) {
-    const shown = all ? categories : categories.slice(0, 6);
+  // The same places that name the change, so the list and the title agree.
+  const places = new Map<string, ProposalChange[]>();
+  for (const row of rows) places.set(placeOf(row), [...(places.get(placeOf(row)) ?? []), row]);
+  if (total > pageSize && places.size > 1) {
+    const hidden = places.size - parts;
     return (
       <>
-        <ul className={styles.categories}>
-          {shown.map(({ key, name, fields, cases }) => (
-            <li key={key}>
+        <ul className={styles.parts}>
+          {[...places].slice(0, all ? undefined : parts).map(([place, changes]) => (
+            <li key={place}>
+              <strong>{place}</strong>
+              <span>{changeValues(changes.slice(0, 1))}</span>
               <span>
-                {name}
-                {cases > 0 && ` · ${cases} ${cases === 1 ? 'case' : 'cases'}`}
-              </span>
-              <span>
-                {fields} {fields === 1 ? 'field' : 'fields'}
+                {changes.length} {changes.length === 1 ? 'change' : 'changes'}
               </span>
             </li>
           ))}
         </ul>
-        {categories.length > 6 && (
+        {hidden > 0 && (
           <button type="button" className={styles.reveal} onClick={() => setAll(!all)}>
-            {all ? 'Show fewer' : `Show ${categories.length - 6} more categories`}
+            {all ? 'Show fewer' : `${hidden} more`}
           </button>
         )}
       </>

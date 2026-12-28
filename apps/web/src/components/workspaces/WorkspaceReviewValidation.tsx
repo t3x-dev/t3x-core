@@ -45,13 +45,13 @@ export function WorkspaceReviewValidation({
         ? 'Recorded in fixed review'
         : 'Not prepared'
       : failed
-        ? `${failed} failed`
+        ? `${failed} of ${applicable} failed`
         : completed < applicable
           ? checks.some((check) => check.status === 'inconclusive')
             ? 'Inconclusive checks'
             : 'Checks not recorded'
           : applicable
-            ? 'Checks passed'
+            ? `${completed} of ${applicable} passed`
             : 'Not applicable';
   const Icon = running
     ? Loader2
@@ -61,7 +61,7 @@ export function WorkspaceReviewValidation({
         ? CheckCircle2
         : CircleDashed;
   return (
-    <details className={styles.validation}>
+    <details className={styles.validation} open={failed > 0 || undefined}>
       <summary>
         <strong>Checks</strong>
         <Icon size={15} aria-hidden="true" className={running ? 'animate-spin' : undefined} />
@@ -76,11 +76,6 @@ export function WorkspaceReviewValidation({
         >
           {status}
         </span>
-        {checks.length ? (
-          <small>
-            {completed} of {applicable} checks complete
-          </small>
-        ) : null}
       </summary>
       <div className={styles.validationBody}>
         <div className={styles.validationTools}>

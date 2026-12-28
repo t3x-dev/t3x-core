@@ -56,6 +56,10 @@ export function commitByline(
 export const workspaceMessage =
   /^Review \d+ (?:authoring|structured) Workspace changes\.$|^Review Workspace draft$/;
 
+/** T3X counted these fields itself. Later versions can count the same change differently. */
+export const countedMessage =
+  /^(?:Add|Edit|Update|Remove|Change) \d+ fields in \d+ places(?: and update Schema)?$/;
+
 /** A conversation title is source context, never a substitute for a committed description. */
 export function commitTitle(message: string | null | undefined, operationCount?: number): string {
   const recorded = message?.trim();

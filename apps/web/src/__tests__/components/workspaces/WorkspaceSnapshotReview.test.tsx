@@ -40,7 +40,7 @@ vi.mock('@/components/workspaces/ChangeDecisionPanel', () => ({
   }: {
     onDecide: (outcome: 'accepted' | 'overridden' | 'rejected', reason?: string) => void;
     commitBlocker?: string;
-    renderLayout?: (facts: React.ReactNode, primary: React.ReactNode) => React.ReactNode;
+    renderLayout?: (parts: { facts: React.ReactNode; primary: React.ReactNode }) => React.ReactNode;
     busy?: boolean;
     checksHref?: string;
     outOfDate?: string;
@@ -62,7 +62,7 @@ vi.mock('@/components/workspaces/ChangeDecisionPanel', () => ({
       </button>
     );
     return renderLayout ? (
-      renderLayout(facts, button)
+      renderLayout({ facts, primary: button })
     ) : (
       <>
         {facts}
@@ -106,6 +106,8 @@ function snapshotResponse() {
           objectIntegrity: 'verified',
           replay: { observation: 'observed', outcomes: ['verified'] },
           validation: { runs: [] },
+          runner: { observation: 'no_statement_observed', runs: [] },
+          humanConfirmation: { observation: 'no_statement_observed', runs: [] },
         },
         change: {
           base: { digest: `sha256:${'a'.repeat(64)}` },
@@ -223,10 +225,6 @@ describe('WorkspaceSnapshotReview', () => {
       />
     );
 
-    expect(screen.getByRole('link', { name: 'Current draft' })).toHaveAttribute(
-      'href',
-      '/project/proj_1?tab=workspaces&workspace=workspace_prd_handoff&workspaceMode=review&branch=feature%2Frelease&reviewPane=yaml'
-    );
     expect(await screen.findByRole('heading', { name: 'Review' })).toBeInTheDocument();
     const checks = new URL(
       screen.getByRole('link', { name: 'View run' }).getAttribute('href')!,
@@ -237,17 +235,11 @@ describe('WorkspaceSnapshotReview', () => {
     expect(back.searchParams.get('reviewPane')).toBe('yaml');
     expect(screen.queryByRole('link', { name: 'View History' })).not.toBeInTheDocument();
     expect(decide).not.toHaveBeenCalled();
-    expect(screen.getByRole('link', { name: 'Review', current: 'page' })).toHaveAttribute(
-      'draggable',
-      'false'
-    );
-    expect(screen.getByRole('link', { name: 'Classic workspace' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Edit in Classic workspace' })).toHaveAttribute(
       'href',
       '/project/proj_1?tab=workspaces&workspace=workspace_prd_handoff&workspaceMode=compose&branch=feature%2Frelease'
     );
-    const summary = screen.getByRole('region', { name: 'Change summary' });
-    expect(summary).toHaveTextContent('2 operations into feature/release');
-    expect(summary).toHaveTextContent('Cut log noise');
+    expect(screen.getByRole('main')).toHaveTextContent('Needs decision');
     expect(screen.getAllByText('Unavailable for this revision.')).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'Approve and commit' }));
     expect(decide).toHaveBeenCalledWith('accepted', undefined);
@@ -305,7 +297,7 @@ describe('WorkspaceSnapshotReview', () => {
     );
     const rendered = render(pane());
     const region = screen.getByRole('region', { name: 'Review · #17' });
-    expect(region).toHaveTextContent('3 changed fields · 1 removed');
+    expect(region).toHaveTextContent('Review #17 · feature/release · 3 changes');
     for (const path of ['timeout', 'obsolete', 'offline'])
       expect(screen.getByRole('button', { name: 'Inspect ' + path })).toBeVisible();
     const inspect = screen.getByRole('button', { name: 'Inspect timeout' });
@@ -383,16 +375,7 @@ it.each([
     branch === 'main'
       ? '/owner/repo/workspace-shell'
       : '/owner/repo/branches/feature%2Frelease/workspace-shell';
-  expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('href', shell);
   expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute('href', shell);
-  expect(screen.getByRole('link', { name: 'Current draft' })).toHaveAttribute(
-    'href',
-    shell + '?tool=review'
-  );
-  expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute(
-    'href',
-    '/owner/repo/reviews/1?reviewPane=yaml'
-  );
 });
 
 it('keeps the original Review and links the committed result without offering State navigation', () => {
@@ -431,7 +414,7 @@ it('keeps the original Review and links the committed result without offering St
   expect(delivery.searchParams.get('workspaceTool')).toBe('delivery');
   expect(delivery.searchParams.get('returnTo')).toContain('reviewSnapshot=rvs_old');
   const history = new URL(
-    screen.getByRole('link', { name: 'View commit in History' }).getAttribute('href')!,
+    screen.getByRole('link', { name: 'View in History' }).getAttribute('href')!,
     'http://localhost'
   );
   expect(history.searchParams.get('commit')).toBe('sha256:committed');
@@ -441,10 +424,6 @@ it('keeps the original Review and links the committed result without offering St
   );
   expect(run.pathname).toBe('/owner/repo/checks/review%3Arvs_old');
   expect(run.searchParams.get('returnTo')).toContain('reviewSnapshot=rvs_old');
-  expect(screen.getByRole('link', { name: 'View result snapshot' })).toHaveAttribute(
-    'href',
-    '/owner/repo/branches/feature%2Frelease/workspaces?workspace=workspace_prd_handoff&workspaceMode=review&reviewSnapshot=rvs_committed&reviewPane=yaml'
-  );
   expect(replace).not.toHaveBeenCalled();
 });
 
@@ -485,10 +464,6 @@ it('keeps the complete frozen Schema and content visible without loading a newer
     'title',
     expect.stringContaining('no conclusive validation result')
   );
-  const basis = screen.getByRole('region', { name: 'Schema comparison basis' });
-  expect(basis).toHaveTextContent('Branch base · No Schema → Reviewed Schema aaaaaaa');
-  expect(basis).not.toHaveTextContent('No base commit');
-  expect(basis).toHaveTextContent('Includes any earlier draft edits');
   expect(screen.getByRole('region', { name: 'Reviewed Content' })).toHaveTextContent(
     'Frozen complete Draft'
   );
@@ -686,7 +661,7 @@ it('rechecks the branch without replacing edits and distinguishes acceptance fro
   rendered.rerender(pane(true));
   expect(screen.getByText(/No commit was made. Your Draft is preserved/)).toBeVisible();
   expect(screen.queryByText(/Accepted. No commit/)).toBeNull();
-  expect(screen.queryByRole('link', { name: 'View commit in History' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'View in History' })).toBeNull();
 });
 
 it('keeps the confirmed commit visible alongside a failed latest-status refresh', () => {
@@ -720,10 +695,10 @@ it('keeps the confirmed commit visible alongside a failed latest-status refresh'
     />
   );
   expect(screen.getByRole('alert', { name: 'Could not refresh decision status' })).toBeVisible();
-  expect(screen.getByText('Committed. This snapshot stays available for reference.')).toBeVisible();
+  expect(screen.getByText(/^Committed/)).toBeVisible();
   expect(
     new URL(
-      screen.getByRole('link', { name: 'View commit in History' }).getAttribute('href')!,
+      screen.getByRole('link', { name: 'View in History' }).getAttribute('href')!,
       'http://localhost'
     ).searchParams.get('commit')
   ).toBe(commit);
@@ -852,4 +827,77 @@ it.each([
   expect(screen.queryByText('Ready to commit')).not.toBeInTheDocument();
   const link = screen.getByRole('link', { name: 'Open current draft' });
   expect(link.getAttribute('href')).not.toContain('reviewSnapshot');
+});
+
+it('lists the Schema changes below the content changes, closed until they are opened', () => {
+  route.query = 'reviewPane=changes';
+  const data = snapshotResponse();
+  Object.assign(data, {
+    schema_review: {
+      base: { status: 'unbound', schemaHash: null, definition: null, bindings: [] },
+      draft: { status: 'bound', schemaHash: 'sha256:draft', definition: {}, bindings: [] },
+      changes: [{ kind: 'ADD', path: 'nodes.item', summary: 'Item added' }],
+      actionCount: 1,
+      contentValidation: 'not_applicable',
+      baseContent: {},
+      draftContent: { title: 'Kyoto' },
+    },
+  });
+  vi.mocked(useWorkspaceReviewSnapshot).mockReturnValue({
+    decide: vi.fn(),
+    load: vi.fn(),
+    overrideReason: '',
+    setOverrideReason: vi.fn(),
+    state: { data: data as never, deciding: false, error: null, loading: false },
+  });
+  render(
+    <WorkspaceSnapshotReview
+      projectId="proj_1"
+      workspaceId="workspace_prd_handoff"
+      snapshotId={data.snapshot_id}
+    />
+  );
+  expect(screen.getByRole('button', { name: 'Inspect title' })).toBeVisible();
+  const summary = screen.getByText('Schema · 1 change');
+  expect(screen.getByText('nodes.item')).not.toBeVisible();
+  fireEvent.click(summary);
+  expect(screen.getByText('nodes.item')).toBeVisible();
+});
+
+it.each([
+  ['Update Title in Trip', false],
+  ['Edit Title in Trip', false],
+  ['Add 9 fields in 4 places', false],
+  ['Kyoto suits the children better', true],
+])('shows the reason "%s" only when a person or agent wrote it', (value, shown) => {
+  route.query = 'reviewPane=changes';
+  const data = snapshotResponse();
+  Object.assign(data.snapshot.transition.claims, { rationale: { mode: 'authored', value } });
+  const schema = { status: 'unbound', schemaHash: null, definition: null, bindings: [] };
+  Object.assign(data, {
+    schema_review: {
+      base: schema,
+      draft: schema,
+      changes: [],
+      actionCount: 1,
+      baseContent: { trip: { title: 'Osaka' } },
+      draftContent: { trip: { title: 'Kyoto' } },
+    },
+  });
+  vi.mocked(useWorkspaceReviewSnapshot).mockReturnValue({
+    decide: vi.fn(),
+    load: vi.fn(),
+    overrideReason: '',
+    setOverrideReason: vi.fn(),
+    state: { data: data as never, deciding: false, error: null, loading: false },
+  });
+  render(
+    <WorkspaceSnapshotReview
+      projectId="proj_1"
+      workspaceId="workspace_prd_handoff"
+      snapshotId={data.snapshot_id}
+    />
+  );
+  expect(screen.getByRole('heading', { level: 1, name: 'Trip' })).toBeVisible();
+  expect(screen.queryAllByText(value)).toHaveLength(shown ? 1 : 0);
 });

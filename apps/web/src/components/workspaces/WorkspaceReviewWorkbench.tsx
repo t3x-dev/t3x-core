@@ -80,6 +80,7 @@ export function WorkspaceReviewWorkbench({
   contentStatus,
   sidebar,
   readiness,
+  checks,
   readinessBelowDetails = false,
   children,
 }: {
@@ -104,6 +105,8 @@ export function WorkspaceReviewWorkbench({
   contentStatus?: ReactNode;
   sidebar?: ReactNode;
   readiness: ReactNode;
+  /** Shown after the change, because the change comes first. */
+  checks?: ReactNode;
   readinessBelowDetails?: boolean;
   children: ReactNode;
 }) {
@@ -139,17 +142,18 @@ export function WorkspaceReviewWorkbench({
       {overview && (
         <div className={styles.overview}>
           {!expanded && overview}
+          {checks}
           <button
             type="button"
             className={styles.expandDetails}
             aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}
           >
-            <ChevronRight size={14} aria-hidden="true" /> Details{' '}
-            <span>Full tree, YAML and operations</span>
+            <ChevronRight size={14} aria-hidden="true" /> Details
           </button>
         </div>
       )}
+      {!overview && checks ? <div className={styles.checks}>{checks}</div> : null}
       {(!overview || expanded) && (
         <>
           {!hideNavigation ? (

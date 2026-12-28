@@ -2,7 +2,7 @@
 
 import { Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { WorkspaceReviewComparison } from '@/components/workspaces/WorkspaceReviewComparison';
+import { ReviewChangeList } from '@/components/workspaces/ReviewChangeList';
 import type { SchemaDefinition } from '@/domain/schemas/schemaFieldEditing';
 import {
   type ReviewComparisonRow,
@@ -45,13 +45,15 @@ export function SchemaDefinitionChanges({
         </label>
       </div>
       {visible.length ? (
-        <WorkspaceReviewComparison
+        <ReviewChangeList
           key={label}
-          subject="Schema"
-          showEvidence={false}
-          before={before}
-          after={after}
-          changedFields={visible}
+          label="Schema changes"
+          changes={visible.map((row) => ({
+            path: row.node.path,
+            kind: row.kind === 'added' || row.kind === 'removed' ? row.kind : 'edited',
+            before: row.before?.value,
+            after: row.after?.value,
+          }))}
           versionLabel={label}
         />
       ) : (

@@ -398,7 +398,7 @@ export function liveTools({
         refHead
       ),
       label: 'Proposal preview',
-      tabLabel: proposalChanges(preview.cards).headline,
+      tabLabel: proposalChanges(preview.cards).name,
       icon: ListChecks,
       tone: 'purple',
       pinnedRead: true,

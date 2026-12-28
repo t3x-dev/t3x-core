@@ -68,7 +68,7 @@ export function countFields(value: unknown): number {
 export type ValuedChange = NamedChange & { after?: unknown };
 
 /** A position in a list is not a place that a person named. */
-function placeOf({ crumbs }: NamedChange) {
+export function placeOf({ crumbs }: NamedChange) {
   const named = /^Item \d+$/.test(crumbs.at(-1) ?? '') ? crumbs.slice(0, -1) : crumbs;
   return named.at(-2) ?? named[0] ?? 'Document';
 }

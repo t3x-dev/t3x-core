@@ -1086,7 +1086,8 @@ describe('Workspace Shell view preferences', () => {
     api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
     send();
     await screen.findByRole('button', { name: 'Apply to draft' });
-    api.fetch.mockResolvedValueOnce(turn('Next answer.'));
+    // The older card first looks for the commit that holds it.
+    api.fetch.mockResolvedValueOnce(receipt()).mockResolvedValueOnce(turn('Next answer.'));
     send('Another question');
     await screen.findByText('Next answer.');
     click('Open tools');
@@ -1109,7 +1110,7 @@ describe('Workspace Shell view preferences', () => {
     fireEvent.mouseDown(screen.getByRole('tab', { name: label }), { button: 0 });
     cleanup();
 
-    api.fetch.mockResolvedValueOnce(published());
+    api.fetch.mockImplementation(async () => published());
     await open();
     await within(screen.getByRole('tabpanel')).findByText('Content version 2 → 3');
     await screen.findByRole('tab', { name: label });
@@ -1127,7 +1128,7 @@ describe('Workspace Shell view preferences', () => {
     cleanup();
 
     const requests = api.fetch.mock.calls.length;
-    api.fetch.mockResolvedValueOnce(receipt('unrelated'));
+    api.fetch.mockImplementation(async () => receipt('unrelated'));
     await open();
     expect(api.fetch).toHaveBeenCalledTimes(requests);
     click('Open tools');
@@ -2428,7 +2429,7 @@ describe('live Workspace Shell replies', () => {
     const link = await screen.findByRole('link', { name: /in State/ });
     expect(link).toHaveAttribute('href', expect.stringContaining('commit=branch-before'));
     const result = new URL(
-      screen.getByRole('link', { name: /Result commit/ }).getAttribute('href')!,
+      screen.getByRole('link', { name: /View in History/ }).getAttribute('href')!,
       location.href
     );
     expect(result.searchParams.get('commit')).toBe('branch-before');
@@ -3599,7 +3600,7 @@ describe('live Workspace Shell replies', () => {
     api.fetch.mockImplementation(async () => receipt());
     api.previewCandidate.mockClear();
     await open();
-    const panel = within(await screen.findByRole('tabpanel', { name: /^Update Timeout/ }));
+    const panel = within(await screen.findByRole('tabpanel', { name: /^Network/ }));
     const apply = await panel.findByRole('button', { name: 'Apply to draft' });
     expect(api.previewCandidate).toHaveBeenCalledWith(
       'project',
@@ -3634,7 +3635,7 @@ describe('live Workspace Shell replies', () => {
     api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
     send();
     await screen.findByRole('button', { name: 'View diff' });
-    const tab = await screen.findByRole('tab', { name: /^Update Timeout/ });
+    const tab = await screen.findByRole('tab', { name: /^Network/ });
     expect(tab).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('region', { name: 'Tool panel' })).not.toContainElement(
       document.activeElement as HTMLElement
@@ -3846,7 +3847,8 @@ describe('live Workspace Shell replies', () => {
     api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
     send();
     await screen.findByRole('button', { name: 'Apply to draft' });
-    api.fetch.mockResolvedValueOnce(turn('Next answer.'));
+    // The older card first looks for the commit that holds it.
+    api.fetch.mockResolvedValueOnce(receipt()).mockResolvedValueOnce(turn('Next answer.'));
     send('Another question');
     await screen.findByText('Next answer.');
     api.fetch.mockResolvedValueOnce(receipt());

@@ -84,6 +84,9 @@ describe('history timeline', () => {
     }
     const item = [{ kind: 'added' as const, path: 'trip/day_3/points/2', item: 2 }];
     expect(historyTitle({ ...merge, message: 'Edit Points in Day 3' }, item)).toBe('Day 3');
+    expect(wrote('Edit Total in Budget and update Schema')).toBe('Budget');
+    // An older count of the same change is not a name.
+    expect(wrote('Add 23 fields in 9 places and update Schema')).toBe('Budget');
     expect(historyRows([merge, tip])[0]).toMatchObject({
       title: 'Workspace submission',
       paths: [],

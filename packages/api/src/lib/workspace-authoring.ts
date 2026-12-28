@@ -881,6 +881,19 @@ export interface WorkspaceAuthoringHistoryEntry {
   schemaHash?: string | null;
 }
 
+/** The Commit that took in the round with this basis. Nothing is returned while it is a Draft. */
+export function findAuthoringCommit(workspace: Record<string, unknown>, basis: unknown) {
+  const canonicalBasis = canonicalizeProtocolValue(JSON.parse(JSON.stringify(basis ?? null)));
+  const entry = (
+    Array.isArray(workspace.authoringHistory)
+      ? (workspace.authoringHistory as WorkspaceAuthoringHistoryEntry[])
+      : []
+  ).find(
+    (item) => canonicalizeProtocolValue(JSON.parse(JSON.stringify(item.basis))) === canonicalBasis
+  );
+  return entry && { hash: entry.commitDigest, committedAt: entry.committedAt };
+}
+
 /** Recover the frozen ledger of a committed round whose basis matches, from its Commit preparation. */
 export async function findRetiredAuthoringLedger(
   db: AnyDB,
