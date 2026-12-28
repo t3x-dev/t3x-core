@@ -59,12 +59,12 @@ export {
 export {
   assertSameChangeSource,
   type ChangeSource,
-  type QuoteContext,
   ChangeSourceConflictError,
   confirmChangeSource,
   insertChangeSource,
   listChangeSources,
   type QuoteCheck,
+  type QuoteContext,
   type ReportedSourceInput,
 } from './change-sources';
 // Collaboration lifecycle
