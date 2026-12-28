@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname, useSearchParams } from 'next/navigation';
-import { createContext, type ReactNode, useContext, useMemo } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 import { getCanonicalRepositoryPath } from '@/domain/project/repoPath';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
@@ -18,6 +18,8 @@ interface ReviewEntry {
 
 interface ReviewHistory {
   inline?: ReviewEntry;
+  /** Changes each time Back or Forward lands on a Review, even if React never saw it leave. */
+  arrivals: number;
   open: (projectId: string, workspaceId: string, target: ReviewTarget) => void;
   leave: () => void;
   replace: (href: string) => void;
@@ -41,10 +43,19 @@ export function WorkspaceReviewHistory({ children }: { children: ReactNode }) {
   const key = typeof window === 'undefined' ? undefined : window.history.state?.t3xReview;
   const candidate = entries.get(key);
   const inline = candidate?.href === location ? candidate : undefined;
+  const [arrivals, setArrivals] = useState(0);
+  useEffect(() => {
+    const arrive = (event: PopStateEvent) => {
+      if (event.state?.t3xReview) setArrivals((count) => count + 1);
+    };
+    window.addEventListener('popstate', arrive);
+    return () => window.removeEventListener('popstate', arrive);
+  }, []);
 
   const history = useMemo<ReviewHistory>(
     () => ({
       inline,
+      arrivals,
       open(projectId, workspaceId, target) {
         if (
           inline?.projectId === projectId &&
@@ -85,7 +96,7 @@ export function WorkspaceReviewHistory({ children }: { children: ReactNode }) {
         window.history.replaceState({ t3xReview: key }, '', href);
       },
     }),
-    [entries, inline, key, path, query]
+    [entries, inline, arrivals, key, path, query]
   );
   return <Context.Provider value={history}>{children}</Context.Provider>;
 }
