@@ -454,13 +454,11 @@ export interface HealthResponse {
 
 // Status types
 export interface StatusResponse {
+  status: string;
   version: string;
-  environment: string;
-  uptime_seconds: number;
-  database: {
-    connected: boolean;
-    type: string;
-  };
+  uptime: number;
+  database: string;
+  projects_count: string;
 }
 
 // Generation types

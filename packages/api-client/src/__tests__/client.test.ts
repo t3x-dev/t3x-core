@@ -6,6 +6,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { createClient, T3xApiError, T3xClient } from '../client.js';
+import type { StatusResponse } from '../types.js';
 
 // Helper: create a mock fetch that returns given data
 function mockFetch(data: unknown, status = 200, ok = true) {
@@ -313,12 +314,22 @@ describe('T3xClient', () => {
 
   describe('status', () => {
     it('calls GET /v1/status', async () => {
-      const statusData = { version: '1.0', environment: 'test', uptime_seconds: 100 };
+      const statusData: StatusResponse = {
+        status: 'ok',
+        version: '1.0.0',
+        uptime: 100,
+        database: 'connected',
+        projects_count: 'empty',
+      };
       const fn = mockFetch(successResponse(statusData));
       const client = createTestClient(fn);
 
       const result = await client.status();
       expect(result).toEqual(statusData);
+      expect(fn).toHaveBeenCalledWith(
+        'http://localhost:8000/v1/status',
+        expect.objectContaining({ method: 'GET' })
+      );
     });
   });
 
