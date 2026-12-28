@@ -1,6 +1,7 @@
 import type { ReviewedDraftAction } from '@t3x-dev/api-client';
 import Link from 'next/link';
 import { ReportedSource } from '@/components/changes/ReportedSource';
+import { operationCrumbs } from '@/domain/changes/changePresentation';
 import { activityChannelLabel } from '@/domain/composeActivity';
 import { delegatedActorLabel } from '@/domain/composePresentation';
 import { formatDate } from '@/domain/format/formatters';
@@ -11,6 +12,14 @@ import { useActorLabel } from '@/hooks/accounts/useActorLabel';
 import { useConfirmChangeSource } from '@/hooks/workspaces/useConfirmChangeSource';
 
 const VISIBLE = 3;
+const NAMED_FIELDS = 2;
+
+/** Say which fields an edit changed, so a person can match a source to its change. */
+function changedFields(paths: string[] = []) {
+  const names = [...new Set(paths.map((path) => operationCrumbs(path).join(' › ')))];
+  const more = names.length - NAMED_FIELDS;
+  return names.slice(0, NAMED_FIELDS).join(', ') + (more > 0 ? ` and ${more} more` : '');
+}
 
 /** Who changed the reviewed Draft and why. Manual edits need a written reason to appear. */
 export function ReviewDraftActions({
@@ -41,8 +50,14 @@ export function ReviewDraftActions({
   const unsourced = shown.filter((action) => lacksSource(action, action.reported_source)).length;
   const row = (action: ReviewedDraftAction) => {
     const confirmer = confirmedBy(action);
+    const fields = changedFields(action.paths);
     return (
       <li key={action.action_id}>
+        {fields && (
+          <p className="text-sm font-medium text-[var(--text-primary)] [overflow-wrap:anywhere]">
+            {fields}
+          </p>
+        )}
         {!action.reported_source && (
           <p className="text-sm text-[var(--text-primary)] [overflow-wrap:anywhere]">
             {writtenReason(action) || 'No reason given'}

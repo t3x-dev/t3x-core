@@ -209,6 +209,7 @@ const WorkspaceTransitionReviewSnapshotResponseSchema = z.object({
           delegator: z.object({ kind: z.string(), id: z.string() }).optional(),
         }),
         reason: z.string().optional(),
+        paths: z.array(z.string()).openapi({ description: 'The places this edit changed.' }),
         source: z.object({ conversation_id: z.string(), turn_hash: z.string() }).optional(),
         reported_source: z
           .object({

@@ -64,7 +64,7 @@ export async function resolveReportedSource(
       materialId,
       page: at,
       check: 'found',
-      ...quoteContext(pages.slice(at - 1, at + 1).join('\n'), source.quote),
+      ...contextOnPage(pages, at, source.quote),
     },
   });
   if (page) {
@@ -84,6 +84,14 @@ export async function resolveReportedSource(
   );
 }
 
+/** Stay on the page, unless the words themselves run on to the next one. */
+function contextOnPage(pages: string[], page: number, quote: string): QuoteContext | null {
+  return (
+    quoteContext(pages[page - 1]!, quote) ??
+    quoteContext(pages.slice(page - 1, page + 1).join('\n'), quote)
+  );
+}
+
 /** Where saved words are now, for a source that was recorded without a page. */
 export async function locateQuote(
   db: AnyDB,
@@ -94,9 +102,8 @@ export async function locateQuote(
   const text = await readMaterialPages(db, material);
   const pages = pagesWithQuote(text, quote);
   const first = pages[0];
-  const context = quoteContext(
-    first ? text.slice(first - 1, first + 1).join('\n') : material.content_text,
-    quote
-  );
+  const context = first
+    ? contextOnPage(text, first, quote)
+    : quoteContext(material.content_text, quote);
   return { found: !!context, pages, ...context };
 }

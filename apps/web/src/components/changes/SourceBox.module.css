@@ -57,7 +57,7 @@
 
 .quote mark {
   border-radius: 2px;
-  background: color-mix(in srgb, var(--accent-branch) 24%, transparent);
+  background: var(--highlight-yellow-bg);
   color: var(--text-primary);
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;

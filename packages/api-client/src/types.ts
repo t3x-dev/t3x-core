@@ -749,6 +749,8 @@ export interface ReviewedDraftAction {
   channel: 'manual' | 'mcp' | 'assistant' | 'import';
   actor: { kind: string; id: string; delegator?: { kind: string; id: string } };
   reason?: string;
+  /** The places this edit changed. An older server does not send them. */
+  paths?: string[];
   /** The conversation turn that asked for this edit, when T3X recorded one. */
   source?: { conversation_id: string; turn_hash: string };
   /** What the author says led to this edit. Not evidence until a person confirms it. */

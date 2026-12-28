@@ -160,3 +160,20 @@ it('opens the original at the quoted page and says what T3X could check', () => 
   // Finding the words is not the same as a person agreeing that they justify the change.
   expect(screen.getAllByRole('button', { name: 'Confirm this is right' })).toHaveLength(2);
 });
+
+it('names the fields each edit changed', () => {
+  const at = (slot: string) => `content/trees/[key=candidate]/children/[key=terms]/slots/${slot}`;
+  render(
+    <ReviewDraftActions
+      workspaceId="ws"
+      returnTo="/team/repo/reviews/7"
+      projectId="p"
+      actions={[
+        edit(1, { paths: [at('cancel_period')] }),
+        edit(2, { paths: ['fee', 'fee', 'owner', 'date', 'place'].map(at) }),
+      ]}
+    />
+  );
+  expect(screen.getByText('Terms › Cancel period')).toBeVisible();
+  expect(screen.getByText('Terms › Fee, Terms › Owner and 2 more')).toBeVisible();
+});

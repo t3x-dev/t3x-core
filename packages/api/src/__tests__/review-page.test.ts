@@ -36,6 +36,7 @@ it('names the conversation turn behind a generated edit only within its project'
     channel: 'assistant',
     actor: { kind: 'human', id: 'user:dana' },
     publishedAt: '2026-12-28T00:00:00.000Z',
+    operations: [{ set: { path: 'a/b', value: 1 } }, { set: { path: 'a/b', value: 2 } }],
     ...(uri ? { generation: { preparation: { context: { sources: [{ uri }] } } } } : {}),
   });
   const ledger = {
@@ -52,4 +53,5 @@ it('names the conversation turn behind a generated edit only within its project'
     undefined,
     undefined,
   ]);
+  expect(reviewedDraftActions('p 1', ledger)?.[0]?.paths).toEqual(['a/b']);
 });

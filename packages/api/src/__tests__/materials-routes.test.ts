@@ -371,7 +371,7 @@ describe('Materials Routes', () => {
     it('finds quoted words again without storing the text of the file', async () => {
       const filler = 'Ordinary words that make this page readable text for T3X.';
       const bytes = pdfWithPages([
-        [filler, 'Shared line.'],
+        [filler, 'Shared line.', 'Runs over'],
         [filler, 'Pay in 45 days.', 'Shared line.'],
       ]);
       const { id } = await upload(bytes, 'fees.pdf', 'application/pdf');
@@ -393,6 +393,12 @@ describe('Materials Routes', () => {
         after: 'Shared line.',
       });
       expect(await locate('Shared line.')).toMatchObject({ found: true, pages: [1, 2] });
+      // The text around the words stays on their page, unless the words run on to the next one.
+      expect(await locate('Shared line. Runs over')).not.toHaveProperty('after');
+      expect(await locate('Runs over Ordinary words')).toMatchObject({
+        pages: [1],
+        after: 'that make this page readable text for T3X. Pay in 45 days. Shared line.',
+      });
       expect(await locate('Pay in 54 days.')).toMatchObject({ found: false, pages: [] });
 
       const note = await upload(Buffer.from('Notes. Add undo. Thanks.'), 'n.txt', 'text/plain');

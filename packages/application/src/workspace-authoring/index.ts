@@ -12,6 +12,7 @@ export {
   WORKSPACE_DRAFT_LEDGER_KEY,
   WORKSPACE_DRAFT_SAVE_PATHS,
 } from './inventory';
+export { operationPaths } from './lineage';
 export { draftLedgerAtRevision, parseDraftActionLedger } from './persistence';
 export {
   listDraftActions,

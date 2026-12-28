@@ -1,4 +1,4 @@
-import type { DraftActionLedger } from '@t3x-dev/application';
+import { type DraftActionLedger, operationPaths } from '@t3x-dev/application';
 import type { ChangeSource } from '@t3x-dev/storage';
 
 /** The Web origin is deployment configuration. Never infer it from a request header. */
@@ -60,6 +60,7 @@ export function reviewedDraftActions(
           : {}),
       },
       ...(reason ? { reason } : {}),
+      paths: [...new Set(operationPaths(action.operations))],
       ...(source ? { source } : {}),
       ...(quoted
         ? {
