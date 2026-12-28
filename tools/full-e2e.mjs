@@ -83,6 +83,9 @@ const runtimeEnv = {
   T3X_E2E_EXTERNAL_SERVERS: '1',
   T3X_E2E_FULL: '1',
   T3X_E2E_AUTH_ENABLED: authEnabled ? '1' : '0',
+  // The disposable test database, so slow specs can start a new request window.
+  T3X_E2E_DATABASE_URL:
+    process.env.DATABASE_URL ?? `postgresql://postgres:password@127.0.0.1:${pgPort}/t3x`,
   T3X_PG_PORT: pgPort,
   TRUST_PROXY: '1',
   WEBUI_PORT: webPort,

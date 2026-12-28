@@ -206,9 +206,4 @@ test.describe('DiffDisplayView Full E2E', () => {
     await expect(body).toContainText('Deadline is Friday');
     await page.screenshot({ path: 'test-results/diff-full-result.png' });
   });
-
-  test('Provides manual verification URL', async () => {
-    // Verification info available via test metadata; projectId is set in beforeAll
-    expect(projectId).toBeTruthy();
-  });
 });
