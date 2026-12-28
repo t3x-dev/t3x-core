@@ -1,6 +1,8 @@
-import { sql } from 'drizzle-orm';
+import { and, type SQL, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
+import { projects } from '../schema';
 import { reviewOperation } from './project-check-records';
+import { type ListProjectsOptions, projectConditions } from './projects';
 
 export type ProjectReviewStatus =
   | 'waiting'
@@ -69,6 +71,77 @@ const NEEDS = {
   ready: sql`(status IN ('approved', 'pr_ready'))`,
 } satisfies Record<ProjectReviewNeed, unknown>;
 
+/** The state of each Review and pull request in the projects that `scope` selects. */
+const reviewStates = (scope: SQL) => sql`workspaces AS (
+      SELECT project_id, workspace_id, revision FROM drafts WHERE project_id IN (${scope})
+    ), latest AS (
+      SELECT DISTINCT ON (project_id, transition_id) project_id, snapshot_id, transition_id, workspace_id, created_at,
+        change_projection->>'status' AS projected,
+        change_projection #>> '{actions,accept,disposition}' <> 'allowed' AS denied,
+        snapshot #>> '{objects,commit,digest}' AS commit_digest,
+        snapshot #>> '{transition,decision,outcome}' AS outcome,
+        snapshot #>> '{review,precondition,refName}' AS branch,
+        snapshot #>> '{review,precondition,refHead}' AS ref_head,
+        snapshot #>> '{review,precondition,workspaceRevision}' AS draft_revision
+      FROM transition_review_snapshots
+      WHERE project_id IN (${scope})
+      ORDER BY project_id, transition_id, created_at DESC, snapshot_id DESC
+    ), drafts AS (
+      SELECT latest.*, first_value(latest.snapshot_id) OVER (
+          PARTITION BY latest.project_id, latest.workspace_id ORDER BY latest.created_at DESC, latest.snapshot_id DESC
+        ) = latest.snapshot_id AS newest,
+        EXISTS (
+          SELECT 1 FROM transition_command_receipts r
+          WHERE r.project_id = latest.project_id AND r.transition_id = latest.transition_id
+            AND r.result_kind = 'commit'
+        ) AS committed,
+        (
+          SELECT o.canonical_json::jsonb #>> '{predicate,outcome}'
+          FROM transition_command_receipts r
+          JOIN transition_objects o ON o.digest = r.result_digest
+          WHERE r.project_id = latest.project_id AND r.transition_id = latest.transition_id
+            AND r.result_kind = 'decision'
+          ORDER BY r.created_at DESC LIMIT 1
+        ) AS recorded
+      FROM latest
+    ), entries AS (
+      SELECT d.project_id, 'draft:' || d.transition_id AS id, 'draft' AS kind, d.snapshot_id AS object_id,
+        d.created_at AS updated_at, d.workspace_id, d.branch, NULL::text AS source_branch,
+        CASE
+          WHEN d.committed OR d.commit_digest IS NOT NULL OR d.projected = 'committed' THEN 'committed'
+          WHEN COALESCE(d.recorded, d.outcome) = 'rejected' THEN 'rejected'
+          WHEN NOT d.newest THEN 'replaced'
+          WHEN b.head_commit_hash IS DISTINCT FROM d.ref_head THEN 'outdated'
+          WHEN w.revision::text <> d.draft_revision THEN 'draft_changed'
+          WHEN COALESCE(d.recorded, d.outcome) IN ('accepted', 'overridden') THEN 'approved'
+          ELSE 'waiting'
+        END AS status,
+        COALESCE(d.denied, FALSE) AS denied
+      FROM drafts d
+      LEFT JOIN branches b ON b.project_id = d.project_id AND b.name = d.branch
+      LEFT JOIN workspaces w ON w.project_id = d.project_id AND w.workspace_id = d.workspace_id
+      UNION ALL
+      SELECT p.project_id, 'pull-request:' || p.pull_request_id, 'pull-request', p.pull_request_id, p.updated_at,
+        NULL::text, p.target_branch, p.source_branch,
+        CASE WHEN p.status IN ('open', 'checking', 'ready', 'blocked') AND (
+          source.head_commit_hash IS DISTINCT FROM p.source_commit_hash
+          OR target.head_commit_hash IS DISTINCT FROM p.target_base_commit_hash
+        ) THEN 'pr_outdated' ELSE 'pr_' || p.status END,
+        FALSE
+      FROM pull_requests p
+      LEFT JOIN branches source ON source.project_id = p.project_id AND source.name = p.source_branch
+      LEFT JOIN branches target ON target.project_id = p.project_id AND target.name = p.target_branch
+      WHERE p.project_id IN (${scope})
+    ), sorted AS (
+      SELECT *, status IN (
+        'waiting', 'approved', 'draft_changed', 'pr_draft', 'pr_open', 'pr_checking', 'pr_ready', 'pr_blocked',
+        'pr_outdated'
+      ) AS is_open,
+        status IN ('draft_changed', 'pr_blocked', 'pr_outdated')
+          OR (status = 'waiting' AND denied) AS blocked
+      FROM entries
+    )`;
+
 /**
  * Everything that waits for, or received, a decision: the newest saved Review of
  * each Draft change, and each pull request. Status is derived when reading.
@@ -85,75 +158,7 @@ export async function listProjectReviews(
   const result = await db.execute<
     ProjectReviewCounts & { reviews: ProjectReviewRecord[]; finished: string[] }
   >(sql`
-    WITH workspaces AS (
-      SELECT workspace_id, revision FROM drafts WHERE project_id = ${input.projectId}
-    ), latest AS (
-      SELECT DISTINCT ON (transition_id) snapshot_id, transition_id, workspace_id, created_at,
-        change_projection->>'status' AS projected,
-        change_projection #>> '{actions,accept,disposition}' <> 'allowed' AS denied,
-        snapshot #>> '{objects,commit,digest}' AS commit_digest,
-        snapshot #>> '{transition,decision,outcome}' AS outcome,
-        snapshot #>> '{review,precondition,refName}' AS branch,
-        snapshot #>> '{review,precondition,refHead}' AS ref_head,
-        snapshot #>> '{review,precondition,workspaceRevision}' AS draft_revision
-      FROM transition_review_snapshots
-      WHERE project_id = ${input.projectId}
-      ORDER BY transition_id, created_at DESC, snapshot_id DESC
-    ), drafts AS (
-      SELECT latest.*, first_value(latest.snapshot_id) OVER (
-          PARTITION BY latest.workspace_id ORDER BY latest.created_at DESC, latest.snapshot_id DESC
-        ) = latest.snapshot_id AS newest,
-        EXISTS (
-          SELECT 1 FROM transition_command_receipts r
-          WHERE r.project_id = ${input.projectId} AND r.transition_id = latest.transition_id
-            AND r.result_kind = 'commit'
-        ) AS committed,
-        (
-          SELECT o.canonical_json::jsonb #>> '{predicate,outcome}'
-          FROM transition_command_receipts r
-          JOIN transition_objects o ON o.digest = r.result_digest
-          WHERE r.project_id = ${input.projectId} AND r.transition_id = latest.transition_id
-            AND r.result_kind = 'decision'
-          ORDER BY r.created_at DESC LIMIT 1
-        ) AS recorded
-      FROM latest
-    ), entries AS (
-      SELECT 'draft:' || d.transition_id AS id, 'draft' AS kind, d.snapshot_id AS object_id,
-        d.created_at AS updated_at, d.workspace_id, d.branch, NULL::text AS source_branch,
-        CASE
-          WHEN d.committed OR d.commit_digest IS NOT NULL OR d.projected = 'committed' THEN 'committed'
-          WHEN COALESCE(d.recorded, d.outcome) = 'rejected' THEN 'rejected'
-          WHEN NOT d.newest THEN 'replaced'
-          WHEN b.head_commit_hash IS DISTINCT FROM d.ref_head THEN 'outdated'
-          WHEN w.revision::text <> d.draft_revision THEN 'draft_changed'
-          WHEN COALESCE(d.recorded, d.outcome) IN ('accepted', 'overridden') THEN 'approved'
-          ELSE 'waiting'
-        END AS status,
-        COALESCE(d.denied, FALSE) AS denied
-      FROM drafts d
-      LEFT JOIN branches b ON b.project_id = ${input.projectId} AND b.name = d.branch
-      LEFT JOIN workspaces w ON w.workspace_id = d.workspace_id
-      UNION ALL
-      SELECT 'pull-request:' || p.pull_request_id, 'pull-request', p.pull_request_id, p.updated_at,
-        NULL::text, p.target_branch, p.source_branch,
-        CASE WHEN p.status IN ('open', 'checking', 'ready', 'blocked') AND (
-          source.head_commit_hash IS DISTINCT FROM p.source_commit_hash
-          OR target.head_commit_hash IS DISTINCT FROM p.target_base_commit_hash
-        ) THEN 'pr_outdated' ELSE 'pr_' || p.status END,
-        FALSE
-      FROM pull_requests p
-      LEFT JOIN branches source ON source.project_id = p.project_id AND source.name = p.source_branch
-      LEFT JOIN branches target ON target.project_id = p.project_id AND target.name = p.target_branch
-      WHERE p.project_id = ${input.projectId}
-    ), sorted AS (
-      SELECT *, status IN (
-        'waiting', 'approved', 'draft_changed', 'pr_draft', 'pr_open', 'pr_checking', 'pr_ready', 'pr_blocked',
-        'pr_outdated'
-      ) AS is_open,
-        status IN ('draft_changed', 'pr_blocked', 'pr_outdated')
-          OR (status = 'waiting' AND denied) AS blocked
-      FROM entries
-    ), page AS (
+    WITH ${reviewStates(sql`${input.projectId}`)}, page AS (
       SELECT * FROM sorted
       WHERE is_open = ${input.state === 'open'}
         ${input.need ? sql`AND ${NEEDS[input.need]}` : sql``}
@@ -213,4 +218,40 @@ export async function listProjectReviews(
     : (result as { rows: (typeof result)[number][] }).rows;
   const { reviews, finished, open, done, needs_decision, blocked, ready } = row;
   return { reviews, finished, counts: { open, done, needs_decision, blocked, ready } };
+}
+
+export interface ProjectOpenReviews {
+  project_id: string;
+  needs_decision: number;
+  blocked: number;
+  ready: number;
+}
+
+/**
+ * How many projects this caller may list, and which of them have an open Review that
+ * needs a decision, is blocked or is ready.
+ */
+export async function listProjectsWithOpenReviews(
+  db: AnyDB,
+  options: Pick<ListProjectsOptions, 'authority' | 'namespace_id'>
+): Promise<{ total: number; projects: ProjectOpenReviews[] }> {
+  const result = await db.execute<{ total: number; projects: ProjectOpenReviews[] }>(sql`
+    WITH visible AS MATERIALIZED (
+      SELECT ${projects.projectId} AS project_id FROM ${projects}
+      WHERE ${and(...projectConditions(options))}
+    ), ${reviewStates(sql`SELECT project_id FROM visible`)}, needs AS (
+      SELECT project_id,
+        count(*) FILTER (WHERE ${NEEDS.needs_decision})::int AS needs_decision,
+        count(*) FILTER (WHERE ${NEEDS.blocked})::int AS blocked,
+        count(*) FILTER (WHERE ${NEEDS.ready})::int AS ready
+      FROM sorted WHERE is_open GROUP BY project_id
+    )
+    SELECT (SELECT count(*)::int FROM visible) AS total,
+      (SELECT COALESCE(jsonb_agg(to_jsonb(needs) ORDER BY project_id), '[]'::jsonb)
+        FROM needs WHERE needs_decision + blocked + ready > 0) AS projects
+  `);
+  const [row] = Array.isArray(result)
+    ? result
+    : (result as { rows: (typeof result)[number][] }).rows;
+  return { total: row.total, projects: row.projects };
 }

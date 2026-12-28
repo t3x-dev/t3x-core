@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ProjectLifecyclePolicyDeniedError } from '../lib/project-lifecycle-policy';
 import { createPrdStarterContent } from '../lib/project-starter';
 import { decodeRepositorySemanticContentState } from '../lib/repository-state-transition';
+import { projectReviewsRoutes } from '../routes/project-reviews.openapi';
 import { projectRoutes } from '../routes/projects.openapi';
 import { setupTestDB } from './setup';
 
@@ -45,6 +46,7 @@ describe('private no-AI PRD starter', () => {
       return next();
     });
     app.route('/', projectRoutes);
+    app.route('/', projectReviewsRoutes);
     return app;
   }
 
@@ -101,6 +103,35 @@ describe('private no-AI PRD starter', () => {
     expect(
       (await getTransitionRefHead(mockDB, { projectId: data.project_id, refName: 'main' })).head
     ).toBeNull();
+  });
+
+  it('lists what changed last, and tells an empty project from one that was not read', async () => {
+    const list = async (query = '') =>
+      (await (await appFor().request(`/v1/projects?cursor=${query}`)).json()).data.items as {
+        name: string;
+        last_change?: { message: string | null; at: string } | null;
+      }[];
+    const named = (items: Awaited<ReturnType<typeof list>>, name: string) =>
+      items.find((item) => item.name === name);
+    const items = await list();
+    expect(named(items, 'My-PRD')?.last_change).toEqual({
+      message: expect.stringMatching(/\S/),
+      at: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/),
+    });
+    expect(named(items, 'Empty-project')?.last_change).toBeNull();
+    expect(named(await list('&include_counts=false'), 'My-PRD')).not.toHaveProperty('last_change');
+  });
+
+  it('counts open reviews only across the repositories the caller can list', async () => {
+    const read = async (query = '', userId = owner) => {
+      const response = await appFor(userId).request(`/v1/open-reviews${query}`);
+      return { status: response.status, data: (await response.json()).data };
+    };
+    expect(await read()).toEqual({ status: 200, data: { total: 2, projects: [] } });
+    expect(await read('?namespace=prd-starter-owner')).toMatchObject({ data: { total: 2 } });
+    expect(await read('', 'user_other_starter')).toMatchObject({ data: { total: 0 } });
+    expect((await read('?namespace=prd-starter-owner', 'user_other_starter')).status).toBe(403);
+    expect((await read('?namespace=no-such-name')).status).toBe(404);
   });
 
   it('rejects unknown starters before mutation', async () => {

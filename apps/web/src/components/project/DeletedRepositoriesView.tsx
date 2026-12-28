@@ -1,8 +1,18 @@
 'use client';
 
-import { ArrowLeft, CheckCircle2, Info, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Info,
+  RefreshCw,
+  RotateCcw,
+  Search,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { ItemList, ItemRow, PageTitle } from '@/components/page/PageLayout';
 import { AlertDialog } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import {
@@ -20,10 +30,14 @@ import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import palette from '@/styles/management-palette.module.css';
 import type { Project } from '@/types/api';
 import { cn } from '@/utils/cn';
-import styles from './DeletedRepositoriesView.module.css';
-import { RepositoryMark, RepositoryVisibility } from './RepositoryIdentity';
+import styles from './ProjectDirectoryPage.module.css';
+import { RepositoryMark, visibilityOptions } from './RepositoryIdentity';
 import management from './RepositoryManagement.module.css';
 import { RepositorySelect } from './RepositorySelect';
+
+const PAGE = 20;
+const description = ({ metadata }: Project) =>
+  typeof metadata?.description === 'string' ? metadata.description.trim() : '';
 
 export function DeletedRepositoriesView({
   namespace,
@@ -41,6 +55,7 @@ export function DeletedRepositoriesView({
     defaultValue: 'deleted',
   });
   const [page, setPage] = useState(1);
+  const [openId, setOpenId] = useState<string>();
   const matching = list.projects.filter((project) =>
     `${project.name} ${project.metadata?.description ?? ''}`
       .toLowerCase()
@@ -51,9 +66,9 @@ export function DeletedRepositoriesView({
       ? a.name.localeCompare(b.name)
       : Date.parse(b.deleted_at ?? '') - Date.parse(a.deleted_at ?? '')
   );
-  const totalPages = Math.max(1, Math.ceil(matching.length / 4));
+  const totalPages = Math.max(1, Math.ceil(matching.length / PAGE));
   const currentPage = Math.min(page, totalPages);
-  const displayed = matching.slice((currentPage - 1) * 4, currentPage * 4);
+  const displayed = matching.slice((currentPage - 1) * PAGE, currentPage * PAGE);
   const [target, setTarget] = useState<{ project: Project; action: 'restore' | 'delete' } | null>(
     null
   );
@@ -106,67 +121,64 @@ export function DeletedRepositoriesView({
     }
   }
 
+  const blocked = list.pending || list.loading || Boolean(list.error);
+  function ask(project: Project, action: 'restore' | 'delete') {
+    setTarget({ project, action });
+    setError(null);
+    setConfirmation('');
+  }
+
   return (
-    <div className={cn(palette.scope, management.scope, styles.page)}>
-      <Link href={backHref} scroll={false} className={management.backLink}>
-        <ArrowLeft aria-hidden="true" className="size-4" /> Back to repositories
-      </Link>
-      <header className={management.heading}>
-        <p className={management.context}>{namespace}</p>
-        <h1>Deleted repositories</h1>
-        <p>
-          Restore repositories you still need, or permanently delete them to release their names.
-        </p>
-      </header>
-      <div className={cn(management.notice, styles.retentionNote)}>
-        <Info aria-hidden="true" className="size-4" />
-        <p>
-          Data and all names stay reserved until permanent deletion. Only repositories you can
-          manage are shown.
-        </p>
-      </div>
-      <div className={styles.toolbar}>
-        <label className={styles.search} htmlFor="deleted-repository-search">
-          <Search aria-hidden="true" size={16} />
-          <Input
-            id="deleted-repository-search"
-            type="search"
-            aria-label="Search deleted repositories"
-            placeholder="Find a deleted repository…"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
+    <div className={cn(palette.scope, management.scope)}>
+      <PageTitle title="Deleted repositories">
+        <Link href={backHref} scroll={false} className={cn(management.backLink, 'mb-0!')}>
+          <ArrowLeft aria-hidden="true" className="size-4" /> Back to repositories
+        </Link>
+      </PageTitle>
+      {list.projects.length > 0 && (
+        <div className={styles.toolbar}>
+          <label className={styles.search} htmlFor="deleted-repository-search">
+            <Search aria-hidden="true" size={16} />
+            <Input
+              id="deleted-repository-search"
+              type="search"
+              aria-label="Search deleted repositories"
+              placeholder="Find a deleted repository"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setPage(1);
+              }}
+            />
+          </label>
+          <RepositorySelect
+            label="Sort deleted repositories"
+            value={sort}
+            onValueChange={(value) => {
+              setSort(value === 'name' ? 'name' : 'deleted');
               setPage(1);
             }}
+            options={[
+              { value: 'deleted', label: 'Recently deleted' },
+              { value: 'name', label: 'Name A–Z' },
+            ]}
           />
-        </label>
-        <RepositorySelect
-          label="Sort deleted repositories"
-          value={sort}
-          onValueChange={(value) => {
-            setSort(value === 'name' ? 'name' : 'deleted');
-            setPage(1);
-          }}
-          options={[
-            { value: 'deleted', label: 'Recently deleted' },
-            { value: 'name', label: 'Name A–Z' },
-          ]}
-        />
-        <Button
-          aria-label="Refresh deleted repositories"
-          title="Refresh deleted repositories"
-          disabled={list.loading || list.pending}
-          onClick={() => void list.refresh()}
-          size="icon"
-          variant="outline"
-        >
-          <RefreshCw
-            aria-hidden="true"
-            className={list.loading ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
-          />
-        </Button>
-      </div>
-      <output className={styles.listStatus} aria-live="polite">
+          <Button
+            aria-label="Refresh deleted repositories"
+            title="Refresh deleted repositories"
+            disabled={list.loading || list.pending}
+            onClick={() => void list.refresh()}
+            size="icon"
+            variant="outline"
+          >
+            <RefreshCw
+              aria-hidden="true"
+              className={list.loading ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
+            />
+          </Button>
+        </div>
+      )}
+      <output className="sr-only" aria-live="polite">
         {list.loading
           ? 'Loading deleted repositories…'
           : list.error
@@ -192,134 +204,109 @@ export function DeletedRepositoriesView({
         </div>
       )}
       {list.error && (
-        <div role="alert" className={cn(management.notice, styles.errorState)}>
+        <div role="alert" className={cn(management.notice, styles.notice)}>
           <p>Couldn&apos;t load deleted repositories. {list.error}</p>
           <Button disabled={list.loading} onClick={() => void list.refresh()} variant="outline">
             Retry
           </Button>
         </div>
       )}
-      <div className={styles.listFrame} aria-busy={list.loading}>
-        {list.loading && list.projects.length === 0 ? (
-          <output className={cn('block', styles.loading)}>Loading deleted repositories...</output>
-        ) : !list.error && list.projects.length === 0 ? (
-          <div className={styles.emptyState}>
-            <span className={styles.emptyIcon} aria-hidden="true">
-              <Trash2 className="size-5" />
-            </span>
-            <h2>No deleted repositories</h2>
-            <p>No deleted repositories to manage in this namespace.</p>
-            <p>Repositories you delete will appear here while their data is kept.</p>
-          </div>
-        ) : list.projects.length > 0 ? (
-          <ul aria-label="Deleted repositories" className={styles.cards}>
+      <div aria-busy={list.loading}>
+        {displayed.length > 0 ? (
+          <ItemList
+            label="Deleted repositories"
+            columns={['Repository', 'About', 'Visibility', 'Status', 'Deleted']}
+          >
             {displayed.map((project) => (
-              <li key={project.project_id} className={styles.repository}>
-                <div className={styles.cardBody}>
-                  <RepositoryMark id={project.project_id} />
-                  <div className={styles.repositoryCopy}>
-                    <h3 title={`${project.namespace ?? namespace}/${project.name}`}>
-                      {project.name}
-                    </h3>
-                    {typeof project.metadata?.description === 'string' &&
-                      project.metadata.description.trim() && (
-                        <p className={styles.description}>{project.metadata.description}</p>
-                      )}
-                    <div className={styles.metadata}>
-                      <RepositoryVisibility value={project.visibility} />
-                      <p className={styles.deletedAt}>
-                        Deleted{' '}
-                        {project.deleted_at ? (
-                          <time
-                            dateTime={project.deleted_at}
-                            title={new Date(project.deleted_at).toLocaleString()}
-                          >
-                            {new Date(project.deleted_at).toLocaleDateString(undefined, {
-                              year: 'numeric',
-                              month: 'short',
-                              day: 'numeric',
-                            })}
-                          </time>
-                        ) : (
-                          'at an unknown time'
-                        )}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-                <div className={styles.actions}>
+              <ItemRow
+                key={project.project_id}
+                name={project.name}
+                icon={
+                  <RepositoryMark
+                    id={project.project_id}
+                    icon={project.repository_profile?.icon}
+                    className={styles.mark}
+                  />
+                }
+                value={description(project) || 'No description'}
+                quiet={!description(project)}
+                who={visibilityOptions.find((option) => option.value === project.visibility)?.label}
+                time={project.deleted_at ?? undefined}
+                open={openId === project.project_id}
+                onOpen={() =>
+                  setOpenId(openId === project.project_id ? undefined : project.project_id)
+                }
+              >
+                <div className={styles.details}>
+                  <p>The data and every name are kept until you delete it permanently.</p>
                   {project.can_restore && (
                     <Button
-                      disabled={list.pending || list.loading || Boolean(list.error)}
+                      size="sm"
+                      disabled={blocked}
                       variant="outline"
-                      onClick={() => {
-                        setTarget({ project, action: 'restore' });
-                        setError(null);
-                        setConfirmation('');
-                      }}
+                      onClick={() => ask(project, 'restore')}
                     >
                       <RotateCcw aria-hidden="true" className="size-4" /> Restore
                     </Button>
                   )}
                   {project.can_permanently_delete && (
                     <Button
-                      disabled={list.pending || list.loading || Boolean(list.error)}
-                      className={styles.permanentDelete}
+                      size="sm"
+                      disabled={blocked}
+                      className={styles.danger}
                       variant="ghost"
-                      onClick={() => {
-                        setTarget({ project, action: 'delete' });
-                        setError(null);
-                        setConfirmation('');
-                      }}
+                      onClick={() => ask(project, 'delete')}
                     >
                       Permanently delete
                     </Button>
                   )}
                 </div>
-              </li>
+              </ItemRow>
             ))}
-          </ul>
-        ) : null}
+          </ItemList>
+        ) : list.loading ? (
+          <div className={styles.empty}>Loading deleted repositories…</div>
+        ) : list.error ? null : (
+          <div className={styles.empty}>
+            <h2>{list.projects.length ? 'No repositories match' : 'No deleted repositories'}</h2>
+            {list.projects.length > 0 && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setQuery('');
+                  setPage(1);
+                }}
+              >
+                Clear search
+              </Button>
+            )}
+          </div>
+        )}
       </div>
-      {!list.loading && !list.error && list.projects.length > 0 && matching.length === 0 && (
-        <div className={styles.emptyState}>
-          <Search aria-hidden="true" size={20} />
-          <h2>No repositories found</h2>
-          <p>Try another name or description.</p>
-          <Button
-            variant="outline"
-            onClick={() => {
-              setQuery('');
-              setPage(1);
-            }}
-          >
-            Clear search
-          </Button>
-        </div>
-      )}
-      {!list.error && (
-        <footer className={styles.pagination}>
-          <span>
-            {matching.length ? (currentPage - 1) * 4 + 1 : 0}–
-            {Math.min(currentPage * 4, matching.length)} of {matching.length} repositories
-          </span>
+      {!list.error && totalPages > 1 && (
+        <footer className={styles.footer}>
           <nav aria-label="Deleted repositories pagination">
             <Button
+              aria-label="Previous page"
               disabled={list.loading || list.pending || currentPage === 1}
               variant="outline"
+              size="icon-sm"
               onClick={() => setPage(currentPage - 1)}
             >
-              Previous
+              <ChevronLeft aria-hidden="true" size={16} />
             </Button>
             <span>
-              Page {currentPage} of {totalPages}
+              {(currentPage - 1) * PAGE + 1}–{Math.min(currentPage * PAGE, matching.length)} of{' '}
+              {matching.length}
             </span>
             <Button
+              aria-label="Next page"
               disabled={list.loading || list.pending || currentPage >= totalPages}
               variant="outline"
+              size="icon-sm"
               onClick={() => setPage(currentPage + 1)}
             >
-              Next
+              <ChevronRight aria-hidden="true" size={16} />
             </Button>
           </nav>
         </footer>

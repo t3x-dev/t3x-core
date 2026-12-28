@@ -1,4 +1,5 @@
 import type {
+  OpenReviews,
   ProjectReviewNeed,
   ProjectReviewPage,
   ProjectReviewState,
@@ -18,6 +19,18 @@ export async function getProjectReviews(
   return handleResponse<ProjectReviewPage>(
     await fetchWithTimeout(
       `${API_V1}/projects/${encodeURIComponent(projectId)}/reviews?${params}`,
+      undefined,
+      undefined,
+      signal
+    )
+  );
+}
+
+/** Every repository the caller can list, not only the page on screen. */
+export async function getOpenReviews(namespace?: string, signal?: AbortSignal) {
+  return handleResponse<OpenReviews>(
+    await fetchWithTimeout(
+      `${API_V1}/open-reviews${namespace ? `?${new URLSearchParams({ namespace })}` : ''}`,
       undefined,
       undefined,
       signal

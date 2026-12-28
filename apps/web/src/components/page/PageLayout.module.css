@@ -233,6 +233,19 @@ a.row:hover {
 .list li[data-select]:has(> label > strong) .name {
   padding-left: 46px;
 }
+.list li[data-menu] {
+  position: relative;
+}
+.menu {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+/* One row with a menu moves every row, so the columns stay in line. */
+.list:has(li[data-menu]) .columns,
+.list:has(li[data-menu]) .row {
+  padding-right: 48px;
+}
 .note {
   grid-column: 1 / -1;
   margin-top: -4px;
@@ -306,5 +319,8 @@ a.row:hover {
   }
   .time {
     grid-area: 2 / 2;
+  }
+  .menu {
+    top: 14px;
   }
 }

@@ -76,6 +76,8 @@ export interface ListProjectsOptions {
   offset?: number;
   /** Opaque cursor for keyset pagination. Empty string = first page in cursor mode. */
   cursor?: string;
+  /** With a cursor: newest commit first. A project without one counts from its creation. */
+  sort?: 'updated';
   /** Filter by owner. Authenticated callers receive only projects owned by this user. */
   owner_id?: string;
   /** Filter projects by their persisted namespace resource ID. */
@@ -166,23 +168,8 @@ export async function findProjectByIdIncludingDeleted(
   return project ?? null;
 }
 
-/**
- * Find all projects
- */
-export async function findProjects(
-  db: AnyDB,
-  options: ListProjectsOptions & { cursor: string }
-): Promise<CursorPage<Project>>;
-export async function findProjects(
-  db: AnyDB,
-  options?: Omit<ListProjectsOptions, 'cursor'>
-): Promise<Project[]>;
-export async function findProjects(
-  db: AnyDB,
-  options: ListProjectsOptions = {}
-): Promise<Project[] | CursorPage<Project>> {
-  const limit = options.limit ?? 100;
-
+/** Which projects a list may show. Every list of projects uses these same rules. */
+export function projectConditions(options: ListProjectsOptions): SQL[] {
   // Owner filter: authenticated callers see only their own projects. Unowned
   // rows are legacy local data and must be claimed explicitly before auth use.
   const ownerCondition = options.owner_id ? eq(projects.ownerId, options.owner_id) : undefined;
@@ -265,7 +252,11 @@ export async function findProjects(
       : sql`case when jsonb_typeof(${projects.metadataJson}::jsonb->'description') = 'string'
           then left(${projects.metadataJson}::jsonb->>'description', ${options.public_description_limit})
           end`;
-  const discoveryConditions = [
+  return [
+    statusCondition,
+    ownerCondition,
+    namespaceCondition,
+    authorityCondition,
     options.visibility ? eq(projects.visibility, options.visibility) : undefined,
     escapedSearch
       ? options.directory_search
@@ -313,47 +304,58 @@ export async function findProjects(
         )`
       : undefined,
   ].filter((condition): condition is SQL => !!condition);
+}
+
+/**
+ * Find all projects
+ */
+export async function findProjects(
+  db: AnyDB,
+  options: ListProjectsOptions & { cursor: string }
+): Promise<CursorPage<Project>>;
+export async function findProjects(
+  db: AnyDB,
+  options?: Omit<ListProjectsOptions, 'cursor'>
+): Promise<Project[]>;
+export async function findProjects(
+  db: AnyDB,
+  options: ListProjectsOptions = {}
+): Promise<Project[] | CursorPage<Project>> {
+  const limit = options.limit ?? 100;
+
+  const conditions = projectConditions(options);
 
   if (options.cursor !== undefined) {
-    // Cursor pagination mode
-    const conditions = [statusCondition, ...discoveryConditions];
-
-    if (ownerCondition) conditions.push(ownerCondition);
-    if (namespaceCondition) conditions.push(namespaceCondition);
-    if (authorityCondition) conditions.push(authorityCondition);
-
+    // Cursor pagination mode. A cursor holds milliseconds, so the commit time is read as such.
+    const time: SQL<Date> = (
+      options.sort === 'updated'
+        ? sql<Date>`date_trunc('milliseconds', COALESCE(
+            (SELECT max(newest.created_at) FROM transition_commits newest
+              WHERE ${eq(sql`newest.project_id`, projects.projectId)}),
+            ${projects.createdAt}
+          ))`
+        : sql<Date>`${projects.createdAt}`
+    ).mapWith(projects.createdAt);
     if (options.cursor !== '') {
       const { t, k } = decodeCursor(options.cursor);
-      const cursorDate = new Date(t);
-      // Keyset: (created_at < t) OR (created_at = t AND project_id < k)
-      conditions.push(
-        or(
-          lt(projects.createdAt, cursorDate),
-          and(eq(projects.createdAt, cursorDate), lt(projects.projectId, k))
-        )!
-      );
+      const at = sql`${new Date(t).toISOString()}::timestamptz`;
+      // Keyset: (time < t) OR (time = t AND project_id < k)
+      conditions.push(or(lt(time, at), and(eq(time, at), lt(projects.projectId, k)))!);
     }
 
     const rows = await db
-      .select()
+      .select({ ...getTableColumns(projects), time })
       .from(projects)
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(desc(projects.createdAt), desc(projects.projectId))
+      .where(and(...conditions))
+      .orderBy(desc(time), desc(projects.projectId))
       .limit(limit + 1);
 
-    return toCursorPage(rows, limit, (p) => ({
-      t: p.createdAt.toISOString(),
-      k: p.projectId,
-    }));
+    const page = toCursorPage(rows, limit, (p) => ({ t: p.time.toISOString(), k: p.projectId }));
+    return { ...page, items: page.items.map(({ time: _time, ...project }) => project) };
   }
 
   // Legacy offset/limit mode
   const offset = options.offset ?? 0;
-  const conditions = [statusCondition, ...discoveryConditions];
-  if (ownerCondition) conditions.push(ownerCondition);
-  if (namespaceCondition) conditions.push(namespaceCondition);
-  if (authorityCondition) conditions.push(authorityCondition);
-
   return db
     .select()
     .from(projects)
@@ -562,6 +564,27 @@ export async function findProjectListCounts(db: AnyDB, projectIds: string[]) {
   return new Map(rows.map(({ projectId, ...counts }) => [projectId, counts]));
 }
 
+/** The newest commit, named by the message its proposal was saved with. */
+const projectLastChange = sql<{ message: string | null; at: string } | null>`(
+  SELECT jsonb_build_object(
+    'message', COALESCE(
+      proposal.canonical_json::jsonb #>> '{predicate,intent,value}',
+      proposal.canonical_json::jsonb #>> '{predicate,rationale,value}'
+    ),
+    'at', to_char(newest.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+  )
+  FROM (
+    SELECT digest, created_at FROM transition_commits
+    WHERE project_id = ${projects.projectId}
+    ORDER BY created_at DESC, digest DESC LIMIT 1
+  ) newest
+  JOIN transition_objects saved ON saved.digest = newest.digest
+  LEFT JOIN transition_objects decision
+    ON decision.digest = saved.canonical_json::jsonb #>> '{decision,digest}'
+  LEFT JOIN transition_objects proposal
+    ON proposal.digest = decision.canonical_json::jsonb #>> '{subjects,0,digest}'
+)`;
+
 /** Enrich the authorized page with counts and addresses from one database read. */
 export async function findProjectListDetails(
   db: AnyDB,
@@ -574,7 +597,7 @@ export async function findProjectListDetails(
           projectId: projects.projectId,
           name: projects.name,
           ...repositoryAddressColumns,
-          ...(includeCounts ? { counts: projectListCounts } : {}),
+          ...(includeCounts ? { counts: projectListCounts, lastChange: projectLastChange } : {}),
         })
         .from(projects)
         .leftJoin(namespaces, eq(namespaces.namespaceId, projects.namespaceId))
@@ -582,7 +605,10 @@ export async function findProjectListDetails(
         .where(inArray(projects.projectId, projectIds))
     : [];
   return new Map(
-    rows.map((row) => [row.projectId, { counts: row.counts, address: repositoryAddress(row, row) }])
+    rows.map((row) => [
+      row.projectId,
+      { counts: row.counts, lastChange: row.lastChange, address: repositoryAddress(row, row) },
+    ])
   );
 }
 

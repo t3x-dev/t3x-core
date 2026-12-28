@@ -62,7 +62,7 @@ test.describe('Home Page', () => {
     await page.goto('/');
 
     // Project should appear in the list
-    const projectEntry = page.locator('article').filter({ hasText: projectName }).first();
+    const projectEntry = page.getByRole('listitem').filter({ hasText: projectName }).first();
     await expect(projectEntry).toBeVisible({ timeout: 15000 });
   });
 
@@ -75,8 +75,8 @@ test.describe('Home Page', () => {
     projectIdsToCleanup.push(projectId);
 
     await page.goto('/');
-    const projectCard = page.locator('article').filter({ hasText: projectName }).first();
-    await projectCard.getByRole('link', { name: projectName, exact: true }).click();
+    const projectCard = page.getByRole('listitem').filter({ hasText: projectName }).first();
+    await projectCard.getByRole('link').click();
 
     await expect(page).toHaveURL(new RegExp(`/t3x-dev/${projectName}$`));
     await expect(page.getByRole('tab', { name: 'Overview', exact: true })).toBeVisible({
@@ -118,7 +118,7 @@ test.describe('Home Page', () => {
 
     await page.goto('/');
     await page.getByRole('searchbox', { name: 'Find a repository' }).fill(projectName);
-    const repositoryCard = page.locator('article').filter({ hasText: projectName }).first();
+    const repositoryCard = page.getByRole('listitem').filter({ hasText: projectName }).first();
     await expect(repositoryCard).toBeVisible();
 
     await repositoryCard.getByRole('button', { name: `Actions for ${projectName}` }).click();
@@ -134,7 +134,7 @@ test.describe('Home Page', () => {
     await renamedResponse;
     await page.getByRole('searchbox', { name: 'Find a repository' }).fill('');
     await expect(page.getByText(renamedProjectName).first()).toBeVisible();
-    const renamedCard = page.locator('article').filter({ hasText: renamedProjectName }).first();
+    const renamedCard = page.getByRole('listitem').filter({ hasText: renamedProjectName }).first();
     await renamedCard.getByRole('button', { name: `Actions for ${renamedProjectName}` }).click();
     await page.getByRole('menuitem', { name: `Delete repository ${renamedProjectName}` }).click();
     const deletedResponse = page.waitForResponse(
@@ -179,10 +179,6 @@ test.describe('Home Page', () => {
     await expect(
       page.getByRole('heading', { name: "Couldn't load repositories" })
     ).toHaveCount(0);
-    await expect(
-      page
-        .getByRole('heading', { name: /^Repositories/ })
-        .or(page.getByRole('heading', { name: 'No repositories yet', exact: true }))
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Repositories', exact: true })).toBeVisible();
   });
 });

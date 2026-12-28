@@ -13,7 +13,9 @@ import {
 import { invalidateSessionReads, setSessionUser } from '@/infrastructure/session';
 import { deferred } from './deferred';
 
-const leanScope = { filters: { include_counts: false as const } };
+const leanScope = {
+  filters: { include_counts: false as const, sort: 'updated' as const },
+};
 const account = (id: string) => setSessionUser({ id, name: null, username: null });
 const firstPage = {
   items: [{ project_id: 'p1', name: 'Private repository' }],
@@ -37,6 +39,7 @@ it('shares the prefetched request and displays the cached first page on return',
     useProjects(20, undefined, 'on-demand', {
       directoryUserId: 'directory-reader',
       deferCounts: true,
+      sort: 'updated',
     });
   const first = renderHook(renderDirectory);
   await act(async () => response.resolve(Response.json({ success: true, data: firstPage })));
@@ -87,7 +90,11 @@ it.each([20, 200])('shares the idle first page for %i accessible repositories', 
     expect(readCachedRepositoryDirectoryPage('idle-reader', leanScope)).toEqual(page)
   );
   const directory = renderHook(() =>
-    useProjects(20, undefined, 'on-demand', { directoryUserId: 'idle-reader', deferCounts: true })
+    useProjects(20, undefined, 'on-demand', {
+      directoryUserId: 'idle-reader',
+      deferCounts: true,
+      sort: 'updated',
+    })
   );
   expect(directory.result.current.projects).toEqual(items);
   expect(directory.result.current.hasMore).toBe(total > 20);
@@ -157,7 +164,12 @@ it('reuses a namespace first page and isolates filters, counts, accessible scope
   );
   const directory = renderHook(
     ({ namespace, search }: { namespace: string; search?: string }) =>
-      useProjects(20, namespace, 'on-demand', { directoryUserId: user, deferCounts: true, search }),
+      useProjects(20, namespace, 'on-demand', {
+        directoryUserId: user,
+        deferCounts: true,
+        sort: 'updated',
+        search,
+      }),
     { initialProps: { namespace: 'alpha' } }
   );
   expect(directory.result.current.projects[0]?.name).toBe('alpha:all:first');

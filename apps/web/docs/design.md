@@ -187,9 +187,9 @@ width, including on pages with scrolling content.
 
 ### Lists of work
 
-Reviews, pull requests, State and History share one layout. Build it from
-[`PageLayout`](../src/components/page/PageLayout.tsx), so every page reads in the
-same order:
+Repositories, Reviews, pull requests, State and History share one layout. Build it
+from [`PageLayout`](../src/components/page/PageLayout.tsx), so every page reads in
+the same order:
 
 1. **Title line.** The page name, one status when it has one, and one main action
    at the top right.

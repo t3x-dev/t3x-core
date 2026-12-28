@@ -380,5 +380,43 @@ describe('Projects Storage', () => {
         outputsCount: 0,
       });
     });
+
+    it('pages through the newest commits first, and an empty project by its creation', async () => {
+      const { project } = await seedDemoWorkspace(db, { ownerId: 'project-order' });
+      const make = (name: string) =>
+        insertProject(db, { ...testData.project({ name }), ownerId: 'project-order' });
+      const second = await make('Second');
+      const third = await make('Third');
+      const at = (id: string, time: string) =>
+        db
+          .update(projects)
+          .set({ createdAt: new Date(time) })
+          .where(eq(projects.projectId, id));
+      // Created first, but its commit is the newest thing that happened.
+      await at(project!.projectId, '2020-01-01T00:00:00Z');
+      await at(second.projectId, '2021-01-01T00:00:00Z');
+      await at(third.projectId, '2022-01-01T00:00:00Z');
+      const read = async (sort?: 'updated') => {
+        const ids: string[] = [];
+        for (let cursor: string | null = ''; cursor !== null; ) {
+          const page = await findProjects(db, {
+            owner_id: 'project-order',
+            limit: 1,
+            cursor,
+            sort,
+          });
+          expect(page.items[0]).not.toHaveProperty('time');
+          ids.push(...page.items.map((item) => item.projectId));
+          cursor = page.next_cursor;
+        }
+        return ids;
+      };
+      expect(await read()).toEqual([third.projectId, second.projectId, project!.projectId]);
+      expect(await read('updated')).toEqual([
+        project!.projectId,
+        third.projectId,
+        second.projectId,
+      ]);
+    });
   });
 });

@@ -166,7 +166,7 @@ test('Workspace centers chat alone and gives an open panel the remaining width',
   }
 });
 
-test('Repository cards keep their size across rows and short search results', async ({ page }) => {
+test('Repository rows keep their size and columns in a short search result', async ({ page }) => {
   const names = ['alpha', 'beta', 'gamma', 'deployment-configuration-staging-and-production'];
   const items = names.map((name, index) => ({
     project_id: `repo-${index}`,
@@ -176,8 +176,7 @@ test('Repository cards keep their size across rows and short search results', as
     created_at: '2026-01-01T00:00:00Z',
     visibility: 'private',
     can_edit: true,
-    commits_count: index,
-    branches_count: 1,
+    last_change: index ? { message: `Change ${index}`, at: '2026-01-02T00:00:00Z' } : null,
     ...(index === 3 && {
       metadata: { description: 'Environment overrides and release configuration.' },
       repository_profile: { tags: ['release', 'production'] },
@@ -188,26 +187,28 @@ test('Repository cards keep their size across rows and short search results', as
   );
   await page.setViewportSize({ width: 1169, height: 1258 });
   await page.goto('/repositories');
-  const cards = page.getByRole('article');
-  await expect(cards).toHaveCount(items.length);
-  const boxes = await cards.evaluateAll((elements) =>
+  const rows = page.getByRole('list', { name: 'Repositories' }).getByRole('listitem');
+  await expect(rows).toHaveCount(items.length);
+  const boxes = await rows.evaluateAll((elements) =>
     elements.map((element) => {
       const { width, height, top } = element.getBoundingClientRect();
-      return { width, height, top, overflow: element.scrollHeight - element.clientHeight };
+      const change = element.querySelector('a')!.children[1]!.getBoundingClientRect();
+      return { width, height, top, change: change.left };
     })
   );
-  expect(boxes[2].top).toBe(boxes[0].top);
-  expect(boxes[3].top).toBeGreaterThan(boxes[0].top);
-  for (const box of boxes) {
-    expect(box.height).toBe(boxes[0].height);
-    expect(box.width).toBeCloseTo(boxes[0].width, 0);
-    expect(box.overflow).toBe(0);
+  for (const [index, box] of boxes.entries()) {
+    // Only the first row has no line above it.
+    expect(Math.abs(box.height - boxes[0].height)).toBeLessThanOrEqual(1);
+    expect(box.width).toBe(boxes[0].width);
+    expect(box.change).toBe(boxes[0].change);
+    if (index) expect(box.top).toBeGreaterThan(boxes[index - 1].top);
   }
   await page.getByRole('searchbox', { name: 'Find a repository' }).fill('deployment');
-  await expect(cards).toHaveCount(1);
-  await expect(cards.getByRole('button', { name: 'release', exact: true })).toBeVisible();
-  expect((await bounds(cards)).width).toBeCloseTo(boxes[0].width, 0);
-  expect(await cards.evaluate((card) => card.getBoundingClientRect().height)).toBe(boxes[0].height);
+  await expect(rows).toHaveCount(1);
+  expect((await bounds(rows)).width).toBeCloseTo(boxes[0].width, 0);
+  // Words that only the description holds are shown with the row that they found.
+  await page.getByRole('searchbox', { name: 'Find a repository' }).fill('overrides');
+  await expect(rows).toContainText('Environment overrides and release configuration.');
 });
 
 test('Browsing, account and report pages share the same edges', async ({ page }) => {

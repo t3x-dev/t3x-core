@@ -1,10 +1,18 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
-import { listProjectReviews, type ProjectReviewStatus } from '@t3x-dev/storage';
+import {
+  findNamespaceBySlug,
+  listProjectReviews,
+  listProjectsWithOpenReviews,
+  type ProjectReviewStatus,
+} from '@t3x-dev/storage';
+import { isAuthenticationDisabled } from '../lib/auth-config';
 import { getDB } from '../lib/db';
 import { createError } from '../lib/errors';
-import { assertProjectAccess } from '../lib/project-access';
+import { assertNamespaceAccess } from '../lib/namespace-access';
+import { assertProjectAccess, getProjectListAuthority } from '../lib/project-access';
 import { reviewListChange } from '../lib/review-list-change';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
+import { NamespaceSlugSchema } from '../schemas/namespaces';
 
 const STATUSES = [
   'waiting',
@@ -153,4 +161,62 @@ projectReviewsRoutes.openapi(listProjectReviewsRoute, async (c) => {
     },
     200
   );
+});
+
+const listOpenReviewsRoute = createRoute({
+  method: 'get',
+  path: '/v1/open-reviews',
+  tags: ['Reviews'],
+  summary: 'Count the open reviews of each repository that has one, across a whole list',
+  request: { query: z.object({ namespace: NamespaceSlugSchema.optional() }) },
+  responses: {
+    200: {
+      description:
+        'Only repositories with an open review that needs a decision, is blocked or ready',
+      content: {
+        'application/json': {
+          schema: SuccessResponseSchema(
+            z.object({
+              total: z.number().int().describe('Every repository in the list'),
+              projects: z.array(
+                z.object({
+                  project_id: z.string(),
+                  needs_decision: z.number().int(),
+                  blocked: z.number().int(),
+                  ready: z.number().int(),
+                })
+              ),
+            })
+          ),
+        },
+      },
+    },
+    403: {
+      description: 'Access denied',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: 'Namespace not found',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+projectReviewsRoutes.openapi(listOpenReviewsRoute, async (c) => {
+  const { namespace: slug } = c.req.valid('query');
+  const authority = getProjectListAuthority(c);
+  if (!authority && !isAuthenticationDisabled())
+    return c.json(createError('FORBIDDEN', 'Project access denied'), 403);
+  const db = await getDB();
+  const namespace = slug ? await findNamespaceBySlug(db, slug) : null;
+  if (slug && !namespace) return c.json(createError('NOT_FOUND', 'Namespace not found'), 404);
+  if (namespace) {
+    const denied = await assertNamespaceAccess(c, db, namespace, 'namespace:read');
+    if (denied) return denied;
+  }
+  const data = await listProjectsWithOpenReviews(db, {
+    authority,
+    namespace_id: namespace?.namespaceId,
+  });
+  return c.json({ success: true as const, data }, 200);
 });

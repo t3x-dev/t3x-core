@@ -58,6 +58,25 @@ export interface ProjectReviewPage {
   next_cursor: string | null;
 }
 
+export type OpenReviewCounts = Record<ProjectReviewNeed, number>;
+export interface OpenReviews {
+  /** Every repository in the list, with or without an open review. */
+  total: number;
+  /** Only the repositories where something is open. */
+  projects: ({ project_id: string } & OpenReviewCounts)[];
+}
+
+/** A repository shows the first of these that it has. What waits for a person comes first. */
+export function repositoryStatus(
+  open: OpenReviewCounts | undefined,
+  asked?: ProjectReviewNeed
+): ItemStatus | undefined {
+  if (!open) return undefined;
+  const needs = Object.keys(REVIEW_NEEDS) as ProjectReviewNeed[];
+  const need = asked && open[asked] ? asked : needs.find((id) => open[id] > 0);
+  return need && REVIEW_NEEDS[need];
+}
+
 interface ReviewState {
   status?: ItemStatus;
   /** What came of a review that did not change the branch. Shown in place of a value. */

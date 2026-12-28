@@ -72,7 +72,8 @@ it('rejects an old API active-list response and becomes interactive after retryi
   expect(requested.searchParams.get('namespace')).toBe('t3x-dev');
   expect(requested.searchParams.get('status')).toBe('deleted');
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
+  fireEvent.click(await screen.findByRole('button', { name: /^deleted-repository / }));
+  fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
   expect(
     within(screen.getByRole('dialog')).getByRole('button', { name: 'Restore repository' })
   ).toBeEnabled();
@@ -100,13 +101,9 @@ it('does not mistake an old API empty active list for an empty deleted list', as
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'incompatible deleted-repository list'
   );
-  expect(
-    screen.queryByText('No deleted repositories to manage in this namespace.')
-  ).not.toBeInTheDocument();
+  expect(screen.queryByText('No deleted repositories')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  expect(
-    await screen.findByText('No deleted repositories to manage in this namespace.')
-  ).toBeInTheDocument();
+  expect(await screen.findByText('No deleted repositories')).toBeInTheDocument();
 });
 
 it.each([

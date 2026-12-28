@@ -64,6 +64,7 @@ export function useProjects(
     enabled = true,
     directoryUserId,
     deferCounts = false,
+    sort,
   }: {
     search?: string;
     tagSearch?: string;
@@ -73,6 +74,7 @@ export function useProjects(
     enabled?: boolean;
     directoryUserId?: string;
     deferCounts?: boolean;
+    sort?: 'updated';
   } = {}
 ): UseProjectsResult {
   const epoch = useSyncExternalStore(
@@ -84,10 +86,17 @@ export function useProjects(
   const tag_query = tagSearch?.trim() || undefined;
   const filters = useMemo(
     () =>
-      q || tag_query || editableOnly || visibility || tags?.length
-        ? { q, tag_query, editable: editableOnly ? (true as const) : undefined, visibility, tags }
+      q || tag_query || editableOnly || visibility || tags?.length || sort
+        ? {
+            q,
+            tag_query,
+            editable: editableOnly ? (true as const) : undefined,
+            visibility,
+            tags,
+            sort,
+          }
         : undefined,
-    [q, tag_query, editableOnly, visibility, tags]
+    [q, tag_query, editableOnly, visibility, tags, sort]
   );
   const directoryScope = useMemo(
     () => ({
