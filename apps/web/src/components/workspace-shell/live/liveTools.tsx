@@ -250,6 +250,7 @@ export function liveTools({
     draft,
     <p>{actions.length} recent actions</p>,
     <ActivityCard
+      projectId={projectId}
       view={view}
       actions={actions}
       cards={cards}

@@ -21,8 +21,10 @@ import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'rea
 import { StateAuthorReadme } from '@/components/project/StateAuthorReadme';
 import { Button } from '@/components/ui/button';
 import { commitByline, commitTitle, relativeTime, shortHash } from '@/domain/format/formatters';
+import { commitActorIds } from '@/domain/history/historySearch';
 import { historyCommitHref } from '@/domain/project/objectLocation';
 import { buildStoredStateRows } from '@/domain/project/stateFieldTable';
+import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { useStateOverview } from '@/hooks/commits/useStateOverview';
 import type { ApiCommit } from '@/types/api';
 import type { WorkspaceCandidate } from '@/types/workspaces';
@@ -129,6 +131,7 @@ export function StateOverviewView({
   const rootRef = useRef<HTMLDivElement>(null);
   const readmeHeaderRef = useRef<HTMLElement>(null);
   const [editing, setEditing] = useState(false);
+  const actorName = useActorName(commitActorIds(currentCommit), projectId);
   useEffect(() => setEditing(false), [projectId, introductionSource]);
   useEffect(() => {
     setContentsOpen(false);
@@ -239,7 +242,9 @@ export function StateOverviewView({
                     </div>
                     <div>
                       <dt className="sr-only">Who</dt>
-                      <dd>{commitByline(currentCommit)}</dd>
+                      <dd title={commitByline(currentCommit)}>
+                        {commitByline(currentCommit, actorName)}
+                      </dd>
                     </div>
                     <div>
                       <dt className="sr-only">Commit</dt>

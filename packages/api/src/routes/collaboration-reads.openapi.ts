@@ -9,6 +9,7 @@ import {
   ListProjectInvitationsResponseSchema,
   ListReceivedCollaborationInvitationsResponseSchema,
   ResolveCollaborationUsersResponseSchema,
+  ResolveProjectActorsResponseSchema,
   SearchCollaborationUsersResponseSchema,
 } from '@t3x-dev/api-client';
 import {
@@ -20,6 +21,7 @@ import {
   listNamespaceMemberViews,
   listProjectGrantViews,
   listProjectInvitationViews,
+  listProjectMachineActors,
   listReceivedInvitationViews,
   type StoredNamespaceMemberView,
   type StoredPrincipalProfile,
@@ -235,6 +237,81 @@ collaborationReadRoutes.openapi(resolveUsersRoute, async (c) => {
       })),
     },
   });
+});
+
+const MACHINE_ACTOR = /^(agent|service):api-key:(.+)$/;
+
+const resolveProjectActorsRoute = createRoute({
+  method: 'get',
+  path: '/v1/projects/{id}/actors',
+  tags: ['Collaboration'],
+  summary: 'Name the agents and services recorded in a project',
+  request: {
+    params: IdParamSchema,
+    query: z.object({
+      ids: z
+        .string()
+        .min(1)
+        .max(15_000)
+        .transform((value) => [...new Set(value.split(','))])
+        .pipe(z.array(z.string().min(1).max(300)).max(50)),
+    }),
+  },
+  responses: {
+    200: {
+      description: 'Names for actors whose credential belongs to this project',
+      content: {
+        'application/json': { schema: SuccessResponseSchema(ResolveProjectActorsResponseSchema) },
+      },
+    },
+    403: {
+      description: 'Project access denied',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: 'Project not found',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+collaborationReadRoutes.openapi(resolveProjectActorsRoute, async (c) => {
+  const db = await getDB();
+  const { id } = c.req.valid('param');
+  const access = await assertProjectAccess(c, db, id, 'project:read');
+  if (access instanceof Response) return access;
+  const recorded = c.req.valid('query').ids.flatMap((actorId) => {
+    const [, kind, keyId] = MACHINE_ACTOR.exec(actorId) ?? [];
+    return kind && keyId ? [{ actorId, kind, keyId }] : [];
+  });
+  const keys = await listProjectMachineActors(
+    db,
+    id,
+    recorded.map((actor) => actor.keyId)
+  );
+  return c.json(
+    {
+      success: true as const,
+      data: {
+        actors: recorded.flatMap(({ actorId, kind, keyId }) => {
+          const key = keys.find((entry) => entry.id === keyId && entry.kind === kind);
+          return key
+            ? [
+                {
+                  actor_id: actorId,
+                  kind: kind as 'agent' | 'service',
+                  name: key.name,
+                  delegator: key.delegator
+                    ? { user_id: key.delegator.id, username: key.delegator.username }
+                    : null,
+                },
+              ]
+            : [];
+        }),
+      },
+    },
+    200
+  );
 });
 
 const listReceivedInvitationsRoute = createRoute({

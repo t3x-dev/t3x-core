@@ -732,8 +732,21 @@ export interface WorkspaceTransitionDecisionEnvelope extends WorkspaceTransition
   workspace?: Record<string, unknown>;
 }
 
+/** One saved edit of the Draft frozen in a Review. */
+export interface ReviewedDraftAction {
+  action_id: string;
+  channel: 'manual' | 'mcp' | 'assistant' | 'import';
+  actor: { kind: string; id: string; delegator?: { kind: string; id: string } };
+  reason?: string;
+  published_at: string;
+}
+
 export interface WorkspaceTransitionReviewSnapshotEnvelope {
   address_number?: string;
+  /** Repository page of this Review. The URL is present only when the server knows its Web origin. */
+  review_path?: string;
+  review_url?: string;
+  draft_actions?: ReviewedDraftAction[];
   can_request_accept?: boolean;
   can_request_reject?: boolean;
   can_request_override?: boolean;

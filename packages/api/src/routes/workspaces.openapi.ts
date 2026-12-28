@@ -23,6 +23,7 @@ import {
   findRepositoryObjectAddress,
   findWorkspaceDraft,
   getLatestTransitionReviewSnapshot,
+  getRepositoryAddresses,
   getTransitionProposalPreparation,
   getTransitionReviewSnapshot,
   insertYOpsLogEntry,
@@ -42,6 +43,7 @@ import { errorResponse, zodErrorHook } from '../lib/errors';
 import { openWorkspace } from '../lib/open-workspace';
 import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
 import { getRequestPrincipal } from '../lib/request-principal';
+import { reviewedDraftActions, reviewPage } from '../lib/review-page';
 import {
   requireTransitionAuthority,
   TransitionPolicyBindingRequiredError,
@@ -192,6 +194,23 @@ const ReviewSnapshotIdSchema = z.string().regex(/^rvs_[0-9a-f]{32}$/);
 
 const WorkspaceTransitionReviewSnapshotResponseSchema = z.object({
   address_number: z.string().optional(),
+  review_path: z.string().optional(),
+  review_url: z.string().optional(),
+  draft_actions: z
+    .array(
+      z.object({
+        action_id: z.string(),
+        channel: z.enum(['manual', 'mcp', 'assistant', 'import']),
+        actor: z.object({
+          kind: z.string(),
+          id: z.string(),
+          delegator: z.object({ kind: z.string(), id: z.string() }).optional(),
+        }),
+        reason: z.string().optional(),
+        published_at: z.string(),
+      })
+    )
+    .optional(),
   snapshot_id: ReviewSnapshotIdSchema,
   snapshot_digest: TransitionDigestSchema,
   project_id: z.string(),
@@ -1344,12 +1363,16 @@ function transitionPreconditionToWire(precondition: WorkspaceTransitionPrecondit
 }
 
 async function transitionReviewSnapshotToWire(db: AnyDB, record: StoredTransitionReviewSnapshot) {
-  const [preparation, address] = await Promise.all([
+  const [preparation, address, repositories] = await Promise.all([
     getTransitionProposalPreparation(db, record.transitionId),
     findRepositoryObjectAddress(db, record.projectId, 'review', { id: record.snapshotId }),
+    getRepositoryAddresses(db, [record.projectId]),
   ]);
   const frozen = preparation ? JSON.parse(preparation.canonicalJson) : null;
+  const page = reviewPage(repositories.get(record.projectId)?.canonical_path, address?.number);
   return {
+    ...page,
+    draft_actions: reviewedDraftActions(frozen?.ledger),
     address_number: address?.number,
     snapshot_id: record.snapshotId,
     snapshot_digest: record.snapshotDigest,

@@ -8,12 +8,13 @@ import { committedStateDiff } from '@/domain/diff/committedStateDiff';
 import { commitByline, historyTime, shortHash } from '@/domain/format/formatters';
 import { containsCommit, mergeRange } from '@/domain/history/commitRange';
 import {
+  commitActorIds,
   type HistoryRow,
   historyTitle,
   participantName,
   revisionLabel,
 } from '@/domain/history/historySearch';
-import { useRecordedUser } from '@/hooks/accounts/useActorLabel';
+import { useActorName, useRecordedUser } from '@/hooks/accounts/useActorLabel';
 import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
 import type { ApiCommit } from '@/types/api';
 import { CommitEvidence } from './CommitEvidence';
@@ -70,6 +71,7 @@ export function CommitHistoryDiffCard({
 }) {
   const actor = commit.committed_by ?? commit.decided_by;
   const account = useRecordedUser(actor?.kind === 'human' ? actor.id : undefined);
+  const actorName = useActorName(commitActorIds(commit), commit.project_id);
   const archive = useWorkspaceCommitChanges(commit.project_id, commit.hash);
   const schema = archive.data?.schemaReview;
   const [parent, ...others] = commit.parents;
@@ -137,7 +139,7 @@ export function CommitHistoryDiffCard({
               : commit.decided_by
                 ? 'Decided by '
                 : ''}
-            {account || participantName(commit)}
+            {account || participantName(commit, actorName)}
           </span>
           <time dateTime={commit.committed_at} title={commit.committed_at}>
             {historyTime(commit.committed_at).replace(/:\d\d$/, '')}

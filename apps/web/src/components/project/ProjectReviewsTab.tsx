@@ -43,7 +43,7 @@ import {
   pullRequestsHref,
 } from '@/domain/project/repoPath';
 import { prReportHref } from '@/domain/project/runNavigation';
-import { useRecordedUser } from '@/hooks/accounts/useActorLabel';
+import { useActorName, useRecordedUser } from '@/hooks/accounts/useActorLabel';
 import { PR_LIST_FRESH_MS, pullRequestListKey } from '@/hooks/projects/usePrefetchPullRequestList';
 import type {
   ApiProjectPullRequest,
@@ -959,6 +959,10 @@ export function ProjectReviewsTab({
     query,
     statusFilter,
   ]);
+  const actorName = useActorName(
+    visiblePullRequests.map((pr) => pr.author),
+    projectId
+  );
 
   const counts = page?.state_counts ?? {
     open: openPullRequests.length,
@@ -1580,6 +1584,7 @@ export function ProjectReviewsTab({
     return (
       <li className={listStyles.item} key={pullRequest.id}>
         <PullRequestRow
+          author={authorName(pullRequest, actorName)}
           highlighted={pullRequest.id === highlightedId}
           onOpen={() => openPullRequest(pullRequest)}
           pullRequest={pullRequest}
@@ -1850,7 +1855,9 @@ export function ProjectReviewsTab({
                 </p>
                 {preview.description && <p>{preview.description}</p>}
                 <p className={listStyles.previewBranches}>
-                  {preview.author && <span>{preview.author} · </span>}
+                  {preview.author && (
+                    <span title={preview.author}>{authorName(preview, actorName)} · </span>
+                  )}
                   <time dateTime={preview.updatedAtIso}>{preview.updatedAt}</time>
                 </p>
                 <Button variant="outline" onClick={() => openPullRequest(preview)}>
@@ -1993,11 +2000,21 @@ function PullRequestList({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Demo and older records already hold a display name. */
+function authorName(
+  pullRequest: ProjectPullRequest,
+  actorName: (id: string) => string | undefined
+) {
+  return actorName(pullRequest.author) ?? pullRequest.author;
+}
+
 function PullRequestRow({
+  author,
   highlighted,
   onOpen,
   pullRequest,
 }: {
+  author: string;
   highlighted: boolean;
   onOpen: () => void;
   pullRequest: ProjectPullRequest;
@@ -2026,9 +2043,9 @@ function PullRequestRow({
           ) : null}
         </span>
       </span>
-      <span className={listStyles.author} id={`${metaId}-by`}>
+      <span className={listStyles.author} title={pullRequest.author} id={`${metaId}-by`}>
         <span className="sr-only">By </span>
-        {pullRequest.author || '—'}
+        {author || '—'}
       </span>
       <span className={listStyles.branches} id={`${metaId}-direction`}>
         <code>{pullRequest.sourceBranch}</code>
@@ -2728,9 +2745,11 @@ function PullRequestDetailView({
   const [copied, setCopied] = useState(false);
   const tabsId = useId();
   // Keep one review session across tabs so pending decision saves are not discarded.
-  const authorLabel = useRecordedUser(
+  const recordedUser = useRecordedUser(
     pullRequest.authorKind === 'human' ? pullRequest.author : undefined
   );
+  const actorName = useActorName([pullRequest.author], projectId);
+  const authorLabel = recordedUser ?? authorName(pullRequest, actorName);
   // A rerun replaces check IDs even when the heads and the displayed time stay the same.
   const reviewKey = JSON.stringify([
     pullRequest.number,

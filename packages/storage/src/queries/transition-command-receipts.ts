@@ -3,7 +3,7 @@ import {
   type ProposalStatement,
   parseSerializedTransitionObject,
 } from '@t3x-dev/core';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import {
   type TransitionCommandReceiptRecord,
@@ -148,6 +148,26 @@ export async function findTransitionCommandReceipt(
     )
     .limit(1);
   return row === undefined ? null : receipt(row);
+}
+
+/** Find which Transitions have a recorded Decision or Commit without loading their objects. */
+export async function listDecidedTransitionIds(
+  db: AnyDB,
+  projectId: string,
+  transitionIds: string[]
+): Promise<Set<string>> {
+  if (!transitionIds.length) return new Set();
+  const rows = await db
+    .selectDistinct({ transitionId: transitionCommandReceipts.transitionId })
+    .from(transitionCommandReceipts)
+    .where(
+      and(
+        eq(transitionCommandReceipts.projectId, projectId),
+        inArray(transitionCommandReceipts.transitionId, transitionIds),
+        inArray(transitionCommandReceipts.action, ['decide', 'commit'])
+      )
+    );
+  return new Set(rows.map((row) => row.transitionId));
 }
 
 /** Read command results for this Transition even after its target ref has advanced. */

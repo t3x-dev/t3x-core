@@ -43,7 +43,7 @@ function sameReviewEvidence(receipt: CheckRecord, earlier: CheckRecord) {
   const b = reviewTarget(earlier);
   if (!a || !b || a.workspace !== b.workspace || a.revision !== b.revision) return false;
   const id = textValue(receipt.payload.transition_id);
-  if (!id || id !== earlier.payload.transition_id || !recordedDecision(receipt)) return false;
+  if (!id || id !== earlier.payload.transition_id || !snapshotDecision(receipt)) return false;
   const digest = textValue(receipt.payload.review_digest);
   if (!digest || digest !== earlier.payload.review_digest) return false;
   const previous = receipt.payload.supersedes_snapshot_id;
@@ -54,9 +54,9 @@ function sameReviewEvidence(receipt: CheckRecord, earlier: CheckRecord) {
       receipt.payload.supersedes_snapshot_digest !== earlier.payload.snapshot_digest)
   )
     return false;
-  if (recordedDecision(earlier) || checkRecordView(earlier).commit) return false;
   const first = object(receipt.payload.snapshot);
   const second = object(earlier.payload.snapshot);
+  if (snapshotDecision(earlier) || object(object(second.objects).commit).digest) return false;
   const result = textValue(object(object(first.objects).result).digest);
   if (!result || result !== object(object(second.objects).result).digest) return false;
   if (object(object(second.transition).decision).observation !== 'not_supplied') return false;
@@ -164,9 +164,14 @@ export function runSubject(record: CheckRecord, view: ReturnType<typeof checkRec
   );
 }
 
+function snapshotDecision(record: CheckRecord) {
+  return textValue(object(object(object(record.payload.snapshot).transition).decision).outcome);
+}
+
+/** A Decision made through MCP is recorded beside the fixed snapshot, not inside it. */
 export function recordedDecision(record: CheckRecord) {
   if (record.kind !== 'review') return;
-  return textValue(object(object(object(record.payload.snapshot).transition).decision).outcome);
+  return snapshotDecision(record) || textValue(object(record.payload.recorded_outcome).outcome);
 }
 
 /** Keep server-side authorization, exact scope and cursor order. Only the result and

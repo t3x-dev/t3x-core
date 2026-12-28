@@ -7,6 +7,7 @@ export const draftReviewDef: ToolDef = {
   description: [
     'Prepare a fixed Review of the complete saved Workspace Draft, or read an existing Review by snapshot ID. Requires the API backend.',
     'For prepare, pass the exact revisions and basis head from the saved Draft. Preparation runs server-side checks and leaves Decision and Commit to separate tools.',
+    'The result starts with the address of the Review page. Give it to the person, who reads the changes and decides there.',
     'For read, pass snapshot_id. The snapshot provides fixed operations, checks, evidence, and Decision preconditions.',
   ].join('\n'),
   inputSchema: {
@@ -120,5 +121,19 @@ export const draftReviewHandler: ToolHandler = async (args) =>
         { transition_id: transitionId }
       );
     }
-    return { status: 'prepared', ...prepared, review };
+    // Put the page first: hosts can cut long results, and the person needs this address.
+    const page = review.review_url ?? review.review_path;
+    return {
+      status: 'prepared',
+      ...(page
+        ? {
+            review_page: page,
+            next_step: review.review_url
+              ? 'Give the person this link. They can read the changes and decide on that page.'
+              : 'Tell the person to open this path on their T3X site. They can read the changes and decide on that page.',
+          }
+        : {}),
+      ...prepared,
+      review,
+    };
   });

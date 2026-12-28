@@ -2,11 +2,13 @@ import type { ApiKey } from '@t3x-dev/core';
 import type { AnyDB } from '@t3x-dev/storage';
 import {
   collaborationInvitations,
+  createApiKey,
   findOrCreateUser,
   insertPersonalNamespace,
   insertProject,
   namespaceMemberships,
   projectGrants,
+  revokeApiKey,
   users,
 } from '@t3x-dev/storage';
 import { Hono } from 'hono';
@@ -289,6 +291,40 @@ describe('collaboration read routes', () => {
     );
     expect(payload.data.users).toHaveLength(2);
     expect(JSON.stringify(payload)).not.toContain('guest@example.com');
+  });
+
+  it('names only this project agents, and only for people who can read the project', async () => {
+    const create = (name: string, project: string) =>
+      createApiKey(mockDB, {
+        name,
+        keyValue: `t3xk_${name}`,
+        projectId: project,
+        userId: 'user_collaboration_reader_owner',
+        principalKind: 'agent',
+      });
+    const other = await insertProject(mockDB, {
+      name: 'Other agent project',
+      ownerId: 'user_collaboration_reader_owner',
+      namespaceId,
+    });
+    const claude = await create('Claude', projectId);
+    const elsewhere = await create('Elsewhere', other.projectId);
+    await revokeApiKey(mockDB, claude.id);
+    const ids = [claude.id, elsewhere.id].map((id) => `agent:api-key:${id}`);
+    const read = (user: string) =>
+      appFor(user).request(`/v1/projects/${projectId}/actors?ids=${[...ids, 'user:x'].join(',')}`);
+
+    const named = await read('user_collaboration_reader_owner');
+    expect(named.status).toBe(200);
+    expect((await named.json()).data.actors).toEqual([
+      {
+        actor_id: ids[0],
+        kind: 'agent',
+        name: 'Claude',
+        delegator: { user_id: 'user_collaboration_reader_owner', username: 'reader-owner' },
+      },
+    ]);
+    expect((await read('user_collaboration_reader_outsider')).status).toBe(403);
   });
 
   it('requires a signed-in principal to resolve user IDs', async () => {

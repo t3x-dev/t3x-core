@@ -317,6 +317,14 @@
     {
       "source": "collaboration-reads.openapi.ts",
       "method": "GET",
+      "path": "/v1/projects/{id}/actors",
+      "policy": "project",
+      "rationale": "Project read access is evaluated before names of that project's recorded agents are returned.",
+      "action": "project:read"
+    },
+    {
+      "source": "collaboration-reads.openapi.ts",
+      "method": "GET",
       "path": "/v1/invitations",
       "policy": "authenticated",
       "rationale": "Returns only pending invitations addressed to the authenticated user."
