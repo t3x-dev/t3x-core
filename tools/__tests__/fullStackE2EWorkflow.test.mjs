@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import yaml from 'js-yaml';
+import { phases } from '../mcp-qualification.mjs';
 
 const root = new URL('../..', import.meta.url);
 
@@ -25,12 +26,19 @@ test('every suite runs on its own and none can be skipped or ignored', () => {
   assert.equal(suites['runs-on'], 'ubuntu-24.04');
   assert.equal(suites.strategy['fail-fast'], false);
   assert.equal(suites['continue-on-error'], undefined);
-  const runs = suites.strategy.matrix.include.flatMap(({ run, shard }) =>
+  const commands = suites.strategy.matrix.include.flatMap(({ run, shard }) =>
     run
       .trim()
       .split('\n')
       .map((command) => (shard ? `${command} ${shard}` : command))
   );
+  const mcp = 'node tools/mcp-qualification.mjs --run ';
+  const runs = commands.filter((command) => !command.startsWith(mcp));
+  const mcpPhases = commands
+    .filter((command) => command.startsWith(mcp))
+    .flatMap((command) => command.slice(mcp.length).split(' '));
+  // Every planned phase runs exactly once, so a new phase cannot be forgotten here.
+  assert.deepEqual(mcpPhases.sort(), phases.map(({ name }) => name).sort());
   assert.deepEqual(runs, [
     'pnpm verify:versions:no-manifest',
     'pnpm check',
@@ -56,8 +64,10 @@ test('every suite runs on its own and none can be skipped or ignored', () => {
 });
 
 test('browser suites build their own pages and never restore a cached build', () => {
-  const browser = jobs.suites.strategy.matrix.include.filter(({ run }) => run.includes('e2e:'));
-  assert.equal(browser.length, 3);
+  const browser = jobs.suites.strategy.matrix.include.filter(({ run }) =>
+    /e2e:|mcp-qualification/.test(run)
+  );
+  assert.equal(browser.length, 6);
   assert.ok(browser.every((suite) => suite.browser === true));
   const cache = jobs.suites.steps.find(({ uses }) => uses?.startsWith('actions/cache@'));
   assert.equal(cache.if, '${{ !matrix.browser }}');

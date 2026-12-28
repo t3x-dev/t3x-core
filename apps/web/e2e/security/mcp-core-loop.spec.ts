@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { CommitHistoryProjectionV2, StoredRepositoryCommit } from '@t3x-dev/api-client';
 import { expect, type Page, test } from '@playwright/test';
 import { load as loadYaml } from 'js-yaml';
+import { waitForRequestBudget } from '../fixtures/api-helpers';
 import {
   account,
   type ApiCall,
@@ -322,6 +323,8 @@ async function qualifyCore(input: {
       commit_digest: committed.commit_digest,
     });
     expect((await branch(human, ref)).head_commit_hash).toBe(committed.commit_digest);
+    // The browser, setup calls and agents share one address, so its request limit runs out sooner.
+    if (input.web) await waitForRequestBudget(input.web.request, 'fresh');
     const bound = await invoke<{ schema_hash: string }>(machine, 't3x_committed_state', {
       action: 'schema_binding',
       project_id,
@@ -855,7 +858,7 @@ test.describe('MCP core qualification', () => {
     request,
   }, testInfo) => {
     test.skip(qualificationPhase !== 'web', 'Run the Web phase on a fresh qualification stack.');
-    test.setTimeout(120000);
+    test.setTimeout(180000);
     const owner = account('web');
     const person = await registerBrowser(page, owner);
     const outsider = await registerDirect(request, account('other'));

@@ -11,6 +11,7 @@ import type {
   WorkspaceDeployment,
 } from '@t3x-dev/api-client';
 import { expect, test } from '@playwright/test';
+import { waitForRequestBudget } from '../fixtures/api-helpers';
 import {
   account,
   type DraftVersion,
@@ -29,7 +30,7 @@ test.skip(
 );
 
 test('Web-authorized MCP Source to Commit and preview rollback', async ({ page }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const port = Number(process.env.T3X_E2E_F3_MODEL_PORT);
   expect(Number.isInteger(port) && port > 0).toBe(true);
   expect(process.env.OPENAI_BASE_URL).toBe(`http://127.0.0.1:${port}/v1`);
@@ -347,6 +348,7 @@ test('Web-authorized MCP Source to Commit and preview rollback', async ({ page }
     };
     const firstCommit = await approve(firstReview, null);
     const firstDeploy = await deploy(firstCommit, await exportCommit(firstCommit, firstValue));
+    await waitForRequestBudget(page.request, 'fresh');
     const secondTitle = 'Revised preview title';
     await edit('prd/title', secondTitle);
     const secondCommit = await approve(await prepareReview(), firstCommit);

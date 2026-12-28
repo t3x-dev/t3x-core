@@ -789,7 +789,8 @@ test('Web preselection and Chat consent share one guarded repository approval', 
   page,
   browser,
 }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(210_000);
+  await waitForRequestBudget(page.request, 'fresh');
   const route = issuer + '/api/v1/mcp-delegations';
   const consent = (query: URLSearchParams) => route + '/consent?' + query;
   const screen = (query: URLSearchParams) => issuer + '/settings/agent-access/authorize?' + query;
@@ -934,6 +935,8 @@ test('a registered Web launcher carries its preselection through PKCE to the sel
   page,
   request,
 }) => {
+  test.setTimeout(120_000);
+  await waitForRequestBudget(request, 90);
   const identity = account('launcher');
   const owner = await registerBrowser(page, identity);
   const { project_id } = await owner.actor<{ project_id: string }>('POST', '/projects', {

@@ -358,6 +358,7 @@ The coordinator builds the checkout, uses a fresh authenticated embedded
 database for each phase, and writes `qualification.json` with individual
 scenario outcomes and evidence paths. The report identifies fixture-backed
 dependencies. A skipped or empty phase cannot qualify its scenarios.
+Every merge to `dev` runs all phases in the full-stack qualification workflow.
 
 Open the [qualification workbench](../../tools/mcp-workbench/index.html) in a
 browser and select the complete report folder. It reads the phase outcomes and

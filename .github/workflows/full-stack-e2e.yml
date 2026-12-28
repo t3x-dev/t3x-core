@@ -105,6 +105,25 @@ jobs:
             browser: true
             database: true
             run: pnpm e2e:auth
+          # Outside AI apps. Each group of phases builds once, then starts a fresh stack per phase.
+          - id: mcp-1
+            name: AI app tests (1/3)
+            browser: true
+            run: node tools/mcp-qualification.mjs --run oauth-delegation workspace-validation-oci
+          - id: mcp-2
+            name: AI app tests (2/3)
+            browser: true
+            run: >-
+              node tools/mcp-qualification.mjs --run write-recovery api web restore presentation
+              repositories workspace-candidate workspace-reconciliation transition-authority
+              transition-statement schema-authoring
+          - id: mcp-3
+            name: AI app tests (3/3)
+            browser: true
+            run: >-
+              node tools/mcp-qualification.mjs --run source-context source-ingestion
+              proposal-generation journey source-artifact commit-validation workspace-validation
+              repository-runs
     env:
       NODE_OPTIONS: --max-old-space-size=6144
     services:
