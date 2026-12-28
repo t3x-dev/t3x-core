@@ -63,6 +63,7 @@ function governedDraft(input: string) {
         challenges: [],
       },
     ],
+    alternatives: [],
     warnings: [],
   };
 }
