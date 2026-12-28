@@ -98,7 +98,8 @@ function CheckRecordsPage({
     repositoryBranch(pathname, params) ??
     (origin && repositoryBranch(origin.pathname, origin.searchParams));
   const workspaceHref = workspaceShellLocation(base, branch);
-  const showTools = !recordId && (scoped || current?.error || !!current?.records.length);
+  // An empty list can still have reviews to search or filter: they are left out of it.
+  const showTools = !recordId && Boolean(scoped || current);
   const record = recordId ? current?.records[0] : undefined;
   const target = record && reviewTarget(record);
   const title = record && runTitle(record);
@@ -164,7 +165,7 @@ function CheckRecordsPage({
           {!recordId ? <RunSections base={base} onChoose={onChoose} /> : null}
         </div>
         <div className={styles.headerActions}>
-          {showTools ? (
+          {showTools && (scoped || current?.error || current?.records.length) ? (
             <Link href={workspaceHref} prefetch={false}>
               Open Workspace <ArrowRight size={14} />
             </Link>
@@ -326,8 +327,8 @@ function CheckRecordsPage({
         <div className={styles.start}>
           <StartRow
             icon={ListChecks}
-            title="No run records yet"
-            detail="Prepare a review in Workspace."
+            title="No checks or runs yet"
+            detail="Drafts and pull requests that need a decision are in Reviews."
           >
             <Link href={workspaceHref} prefetch={false} data-primary>
               Open Workspace
