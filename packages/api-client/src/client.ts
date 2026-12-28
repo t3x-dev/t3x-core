@@ -325,6 +325,11 @@ export class T3xClient {
             `${authoringPath(projectId, workspaceId)}/candidates/${encodeURIComponent(transitionId)}/publication`,
             input
           ),
+        confirmSource: (projectId, workspaceId, actionId) =>
+          this.request(
+            'POST',
+            `${authoringPath(projectId, workspaceId)}/actions/${encodeURIComponent(actionId)}/source-confirmation`
+          ),
         confirmDeletion: (projectId, workspaceId, actionId, input) =>
           this.request(
             'POST',

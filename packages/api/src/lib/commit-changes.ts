@@ -15,18 +15,20 @@ import {
   DraftAuthoringConflictError,
   findTransitionCommitReceipt,
   getRepositoryDecisionAuditByDigest,
+  getTransitionProposalMembership,
   getVerifiedTransitionCommitGraph,
+  listChangeSources,
   resolveTransitionProposalGraph,
 } from '@t3x-dev/storage';
 import { diffYSchemas, normalizeYSchemaObject } from '@t3x-dev/yschema';
-import { buildAuthoringEffect } from './workspace-authoring';
+import { buildAuthoringEffect, withReportedSource } from './workspace-authoring';
 import {
   frozenWorkspaceSchemaReview,
   recoverCommittedSchema,
   unboundWorkspaceSchema,
 } from './workspace-schema-review';
 
-/** Read only immutable Commit evidence. Never consult the live Workspace. */
+/** Read immutable Commit evidence and the sources reported with it. Never consult the live Workspace. */
 export async function readCommitChanges(
   db: AnyDB,
   projectId: string,
@@ -61,6 +63,18 @@ export async function readCommitChanges(
         .filter((action) => beforeSequence === undefined || action.sequence < beforeSequence)
         .slice(0, 20)
     : [];
+  // Recorded beside the ledger. Everything else here comes from immutable Commit evidence.
+  const membership =
+    receipt && actions.length
+      ? await getTransitionProposalMembership(db, projectId, receipt.transitionId)
+      : null;
+  const reported = membership
+    ? await listChangeSources(
+        db,
+        { projectId, workspaceId: membership.workspaceId },
+        actions.map((action) => action.actionId)
+      )
+    : new Map();
   let schemaReview = graph ? frozenWorkspaceSchemaReview(graph) : null;
   if (!schemaReview) {
     const recover = async (hash: string, decisionDigest: string) => {
@@ -103,7 +117,11 @@ export async function readCommitChanges(
     base: committed.base.value,
     current: committed.state.value,
     actions: actions.map((action) => ({
-      action: { ...action, operations: JSON.parse(JSON.stringify(action.operations)) },
+      action: {
+        ...action,
+        operations: JSON.parse(JSON.stringify(action.operations)),
+        ...withReportedSource(reported, action.actionId),
+      },
       cards: [...selectedActionView(ledger!, action.actionId)!.cards],
       before: replayToRevision(ledger!, action.beforeRevision),
       after: replayToRevision(ledger!, action.afterRevision),

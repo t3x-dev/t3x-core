@@ -56,6 +56,14 @@ export {
   getBusinessRules,
   putBusinessRules,
 } from './business-rules';
+export {
+  assertSameChangeSource,
+  type ChangeSource,
+  ChangeSourceConflictError,
+  confirmChangeSource,
+  insertChangeSource,
+  listChangeSources,
+} from './change-sources';
 // Collaboration lifecycle
 export {
   CollaborationStorageError,

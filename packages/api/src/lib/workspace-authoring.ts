@@ -26,6 +26,8 @@ import {
 import { createYOpsEffect, createYOpsState, describeTransitionObject } from '@t3x-dev/core';
 import {
   type AnyDB,
+  assertSameChangeSource,
+  type ChangeSource,
   ConflictError,
   DraftAuthoringConflictError,
   findDraftReviewSnapshot,
@@ -33,6 +35,8 @@ import {
   findWorkspaceDraft,
   getTransitionProposalPreparation,
   getTransitionRefHead,
+  insertChangeSource,
+  listChangeSources,
   listTransitionProposalsForWorkspace,
   NotFoundError,
   transactWorkspaceAuthoring,
@@ -444,6 +448,8 @@ export async function publishWorkspaceAuthoringAction(
     expectedRefHead: string | null;
     reason?: string;
     generation?: DraftActionGeneration;
+    /** Reported with the edit and kept beside the ledger, so the ledger format is unchanged. */
+    source?: { quote: string; url?: string };
     validate?: (tx: AnyDB, draft: Awaited<ReturnType<typeof requireWorkspace>>) => Promise<void>;
   },
   options?: {
@@ -461,7 +467,7 @@ export async function publishWorkspaceAuthoringAction(
     async (tx, draft) => {
       const workspace = draft.workspace_state!;
       const current = workspaceAuthoringState(workspace);
-      const { validate: _validate, ...command } = input;
+      const { validate: _validate, source, ...command } = input;
       const result = publishDraftAction(current.ledger, {
         ...command,
         publishedAt: new Date().toISOString(),
@@ -474,8 +480,10 @@ export async function publishWorkspaceAuthoringAction(
       if (
         result.kind === 'reused' ||
         (result.kind === 'no_change' && result.ledger === current.ledger)
-      )
+      ) {
+        if (result.kind === 'reused') await assertSameChangeSource(tx, input, source);
         return { workspace: null, value: result };
+      }
       if (result.kind === 'conflict' || result.kind === 'rejected')
         throw new DraftAuthoringConflictError(result.message);
       if (draft.revision !== input.expectedWorkspaceRevision)
@@ -530,10 +538,29 @@ export async function publishWorkspaceAuthoringAction(
       if (timings) timings.replay_ms = performance.now() - replayStarted;
       // A generated change to a never-bound Draft was prepared against the starter Schema.
       const bound = input.generation ? withStarterSchema(workspace) : workspace;
+      if (source && result.kind === 'published')
+        await insertChangeSource(
+          tx,
+          {
+            projectId: input.projectId,
+            workspaceId: input.workspaceId,
+            actionId: input.actionId,
+          },
+          source
+        );
       return { workspace: { ...bound, authoringLedger: result.ledger }, value: result };
     },
     timings
   );
+}
+
+/** The source reported with one edit, if any. */
+export function withReportedSource(
+  sources: Map<string, ChangeSource>,
+  actionId: string
+): { reportedSource?: ChangeSource } {
+  const reportedSource = sources.get(actionId);
+  return reportedSource ? { reportedSource } : {};
 }
 
 export function buildAuthoringEffect(ledger: DraftActionLedger) {
@@ -634,6 +661,11 @@ export async function readWorkspaceAuthoring(
     .filter((a) => input.beforeSequence === undefined || a.sequence < input.beforeSequence)
     .slice(0, limit);
   const selected = selectedActionView(ledger, input.actionId);
+  const reported = await listChangeSources(
+    db,
+    input,
+    [...actions, ...(selected ? [selected.action] : [])].map((action) => action.actionId)
+  );
   if (input.actionId && !selected) throw new NotFoundError(input.actionId);
   const { pendingCandidates, candidateWindowTruncated } = await readWorkspaceAuthoringCandidates(
     db,
@@ -709,6 +741,7 @@ export async function readWorkspaceAuthoring(
       const subject = deletionSubject(input.projectId, input.workspaceId, basis, ledger, action);
       return {
         ...action,
+        ...withReportedSource(reported, action.actionId),
         ...(subject
           ? {
               deletionConfirmation: {
@@ -730,6 +763,10 @@ export async function readWorkspaceAuthoring(
     selected: selected
       ? {
           ...selected,
+          action: {
+            ...selected.action,
+            ...withReportedSource(reported, selected.action.actionId),
+          },
           before: replayToRevision(ledger, selected.action.beforeRevision),
           after: replayToRevision(ledger, selected.action.afterRevision),
         }

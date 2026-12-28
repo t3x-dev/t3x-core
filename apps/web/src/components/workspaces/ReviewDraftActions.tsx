@@ -1,11 +1,14 @@
 import type { ReviewedDraftAction } from '@t3x-dev/api-client';
 import Link from 'next/link';
+import { ReportedSource } from '@/components/changes/ReportedSource';
 import { activityChannelLabel } from '@/domain/composeActivity';
 import { delegatedActorLabel } from '@/domain/composePresentation';
 import { formatDate } from '@/domain/format/formatters';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
 import { writtenReason } from '@/domain/workspaces/manualStaging';
+import { lacksSource } from '@/domain/workspaces/reportedSource';
 import { useActorLabel } from '@/hooks/accounts/useActorLabel';
+import { useConfirmChangeSource } from '@/hooks/workspaces/useConfirmChangeSource';
 
 const VISIBLE = 3;
 
@@ -13,11 +16,13 @@ const VISIBLE = 3;
 export function ReviewDraftActions({
   actions = [],
   projectId,
+  workspaceId,
   returnTo,
   newTab,
 }: {
   actions?: ReviewedDraftAction[];
   projectId: string;
+  workspaceId: string;
   returnTo: string;
   /** Beside the chat, a link must not replace the Workspace. */
   newTab?: boolean;
@@ -25,47 +30,81 @@ export function ReviewDraftActions({
   const shown = actions
     .filter((action) => writtenReason(action) || action.channel !== 'manual')
     .reverse();
+  const sources = useConfirmChangeSource(projectId, workspaceId);
+  const confirmedBy = ({ action_id, reported_source }: ReviewedDraftAction) =>
+    reported_source?.confirmation?.actor_id ?? sources.confirmed[action_id];
   const label = useActorLabel(
-    shown.flatMap(({ actor }) => [actor.id, actor.delegator?.id]),
+    shown.flatMap((action) => [action.actor.id, action.actor.delegator?.id, confirmedBy(action)]),
     projectId
   );
   if (!shown.length) return null;
-  const row = (action: ReviewedDraftAction) => (
-    <li key={action.action_id}>
-      <p className="text-sm text-[var(--text-primary)] [overflow-wrap:anywhere]">
-        {writtenReason(action) || 'No reason given'}
-      </p>
-      <p>
-        <span title={action.actor.id}>{delegatedActorLabel(action.actor, label)}</span> ·{' '}
-        {activityChannelLabel(action.channel)} ·{' '}
-        <time dateTime={action.published_at} title={action.published_at}>
-          {formatDate(action.published_at)}
-        </time>
-        {action.source && (
-          <>
-            {' · '}
-            <Link
-              prefetch={false}
-              className="underline"
-              href={repositoryConversationSourceHref({
-                projectId,
-                conversationId: action.source.conversation_id,
-                turnHash: action.source.turn_hash,
-                returnTo,
-              })}
-              target={newTab ? '_blank' : undefined}
-              rel={newTab ? 'noopener noreferrer' : undefined}
-            >
-              Open conversation
-            </Link>
-          </>
+  const unsourced = shown.filter((action) => lacksSource(action, action.reported_source)).length;
+  const row = (action: ReviewedDraftAction) => {
+    const confirmer = confirmedBy(action);
+    return (
+      <li key={action.action_id}>
+        <p className="text-sm text-[var(--text-primary)] [overflow-wrap:anywhere]">
+          {writtenReason(action) || 'No reason given'}
+        </p>
+        <p>
+          <span title={action.actor.id}>{delegatedActorLabel(action.actor, label)}</span> ·{' '}
+          {activityChannelLabel(action.channel)} ·{' '}
+          <time dateTime={action.published_at} title={action.published_at}>
+            {formatDate(action.published_at)}
+          </time>
+          {action.source && (
+            <>
+              {' · '}
+              <Link
+                prefetch={false}
+                className="underline"
+                href={repositoryConversationSourceHref({
+                  projectId,
+                  conversationId: action.source.conversation_id,
+                  turnHash: action.source.turn_hash,
+                  returnTo,
+                })}
+                target={newTab ? '_blank' : undefined}
+                rel={newTab ? 'noopener noreferrer' : undefined}
+              >
+                Open conversation
+              </Link>
+            </>
+          )}
+        </p>
+        <ReportedSource
+          action={action}
+          source={action.reported_source}
+          confirmedBy={confirmer && label(confirmer)}
+        >
+          {!confirmer && (
+            <>
+              {' · '}
+              <button
+                type="button"
+                className="cursor-pointer underline disabled:opacity-60"
+                disabled={sources.pending !== null}
+                onClick={() => void sources.confirm(action.action_id)}
+              >
+                Confirm this is right
+              </button>
+            </>
+          )}
+        </ReportedSource>
+        {sources.failed === action.action_id && (
+          <p role="alert">Could not save your confirmation. Try again.</p>
         )}
-      </p>
-    </li>
-  );
+      </li>
+    );
+  };
   return (
     <section aria-label="Reasons for this change">
       <h2 className="font-medium">Reasons for this change</h2>
+      {unsourced > 0 && shown.length > 1 && (
+        <p className="text-[var(--status-warning)]">
+          {unsourced} of {shown.length} edits have no source.
+        </p>
+      )}
       <ul className="mt-1 space-y-2">{shown.slice(0, VISIBLE).map(row)}</ul>
       {shown.length > VISIBLE && (
         <details className="mt-2">

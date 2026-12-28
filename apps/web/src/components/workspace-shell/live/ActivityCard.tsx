@@ -5,6 +5,7 @@ import type {
 } from '@t3x-dev/api-client';
 import { ChevronRight } from 'lucide-react';
 import { createContext, useContext, useSyncExternalStore } from 'react';
+import { ReportedSource } from '@/components/changes/ReportedSource';
 import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import { activityChannelLabel } from '@/domain/composeActivity';
 import { delegatedActorLabel } from '@/domain/composePresentation';
@@ -64,7 +65,11 @@ function Byline({ action, label }: { action: Action; label: (id: string) => stri
   );
 }
 function authors(action: Action) {
-  return [action.actor?.id, action.actor?.delegator?.id];
+  return [
+    action.actor?.id,
+    action.actor?.delegator?.id,
+    action.reportedSource?.confirmation?.actorId,
+  ];
 }
 
 export function ActivityCard({
@@ -158,11 +163,17 @@ export function ActionRecord({
 }) {
   const label = useActorLabel(authors(action), projectId);
   const changes = proposalChanges(cards);
+  const confirmer = action.reportedSource?.confirmation?.actorId;
   const reason = writtenReason(action);
   return (
     <>
       <Byline action={action} label={label} />
       {reason && <p>{reason}</p>}
+      <ReportedSource
+        action={action}
+        source={action.reportedSource}
+        confirmedBy={confirmer && label(confirmer)}
+      />
       {action.deletionConfirmation?.status === 'required' && (
         <ProposalWarnings warnings={['Confirm the deletions in Workspace before review.']} />
       )}

@@ -158,6 +158,52 @@ describe('Workspace authoring HTTP boundary', () => {
     );
     expect((await post(target, body)).status).toBe(409);
   });
+  it('keeps the source an agent reports beside its edit until a person confirms it', async () => {
+    const before = (await (await app.request(url)).json()).data;
+    const agent = await authenticated(credential(['transition:inspect', 'transition:propose']));
+    const send = (target: string, body?: unknown) =>
+      agent.request(target, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+    const source = { quote: 'Please add the city', url: 'https://chatgpt.com/share/abc' };
+    const request = {
+      request_id: 'sourced',
+      expected_workspace_revision: before.workspaceRevision,
+      expected_revision: before.compositionRevision,
+      expected_ref_head: null,
+      operations: [{ set: { path: 'city', value: 'Perth' } }],
+      source,
+    };
+    for (const url_ of ['javascript:alert(1)', 'https://me@example.com/'])
+      expect(
+        (await send(`${url}/actions`, { ...request, source: { quote: 'x', url: url_ } })).status
+      ).toBe(400);
+    const saved = (await (await send(`${url}/actions`, request)).json()).data;
+    expect(saved.kind).toBe('published');
+    // The saved edit itself keeps its format; the source sits beside it.
+    expect(saved.action).not.toHaveProperty('source');
+    expect((await (await send(`${url}/actions`, request)).json()).data.kind).toBe('reused');
+    expect(
+      (await send(`${url}/actions`, { ...request, source: { quote: 'Something else' } })).status
+    ).toBe(409);
+
+    const reported = async () =>
+      (await (await app.request(url)).json()).data.actions.find(
+        (action: { actionId: string }) => action.actionId === 'sourced'
+      ).reportedSource;
+    expect(await reported()).toMatchObject(source);
+    expect(await reported()).not.toHaveProperty('confirmation');
+
+    const confirmation = `${url}/actions/sourced/source-confirmation`;
+    expect((await send(confirmation)).status).toBe(403);
+    expect((await app.request(confirmation, { method: 'POST' })).status).toBe(200);
+    expect((await reported()).confirmation.actorId).toBe('human:local-user');
+    expect(
+      (await app.request(`${url}/actions/edit/source-confirmation`, { method: 'POST' })).status
+    ).toBe(404);
+  });
   it('exposes an exact reconciliation preview and requires its digest for a decision', async () => {
     const view = await (await app.request(url)).json();
     const prepared = await post(`${url}/reconciliation/preparations`, {
