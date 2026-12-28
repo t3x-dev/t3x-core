@@ -2,6 +2,7 @@
  * CLI Status Commands Tests
  */
 
+import { stripVTControlCharacters } from 'node:util';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockClient = {
@@ -18,7 +19,7 @@ vi.mock('ora', () => ({
   default: vi.fn(() => mockSpinner),
 }));
 
-vi.spyOn(console, 'log').mockImplementation(() => {});
+const mockLog = vi.spyOn(console, 'log').mockImplementation(() => {});
 vi.spyOn(console, 'error').mockImplementation(() => {});
 const mockExit = vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
 
@@ -89,19 +90,33 @@ describe('registerStatusCommands', () => {
   });
 
   describe('status', () => {
-    it('shows status info', async () => {
+    it.each([
+      { status: 'ok', uptime: 125, database: 'connected', connected: 'Yes' },
+      { status: 'degraded', uptime: 0, database: 'disconnected', connected: 'No' },
+    ])('shows the API status when the database is $database', async ({
+      status,
+      uptime,
+      database,
+      connected,
+    }) => {
       mockClient.status.mockResolvedValue({
-        version: '1.0.0',
-        environment: 'development',
-        uptime_seconds: 3600,
-        database: { type: 'embedded', connected: true },
+        status,
+        version: '1.2.3',
+        uptime,
+        database,
+        projects_count: 'available',
       });
 
-      const program = createProgram();
-      await program.parseAsync(['node', 'test', 'status']);
+      await createProgram().parseAsync(['node', 'test', 'status']);
 
-      expect(mockClient.status).toHaveBeenCalled();
+      const output = stripVTControlCharacters(mockLog.mock.calls.flat().join('\n'));
+      expect(output).toContain(`Status: ${status}`);
+      expect(output).toContain('Version: 1.2.3');
+      expect(output).toContain(`Uptime: ${uptime}s`);
+      expect(output).toContain(`Connected: ${connected}`);
+      expect(output).not.toMatch(/undefined|NaN|Environment:|Type:/);
       expect(mockSpinner.stop).toHaveBeenCalled();
+      expect(mockExit).not.toHaveBeenCalled();
     });
 
     it('handles error', async () => {

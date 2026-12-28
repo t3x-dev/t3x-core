@@ -43,19 +43,19 @@ export function registerStatusCommands(program: Command): void {
 
       try {
         const client = getClientWithAuth();
-        const status = await client.status();
+        const { status, version, uptime, database } = await client.status();
 
         spinner.stop();
 
+        const statusColor = status === 'ok' ? chalk.green : chalk.red;
         console.log();
-        console.log(`Version: ${status.version}`);
-        console.log(`Environment: ${status.environment}`);
-        console.log(`Uptime: ${Math.floor(status.uptime_seconds / 60)} minutes`);
+        console.log(`Status: ${statusColor(status)}`);
+        console.log(`Version: ${version}`);
+        console.log(`Uptime: ${uptime}s`);
         console.log();
         console.log('Database:');
-        console.log(`  Type: ${status.database.type}`);
         console.log(
-          `  Connected: ${status.database.connected ? chalk.green('Yes') : chalk.red('No')}`
+          `  Connected: ${database === 'connected' ? chalk.green('Yes') : chalk.red('No')}`
         );
       } catch (err) {
         spinner.stop();
