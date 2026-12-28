@@ -9,7 +9,7 @@ import {
 import { resultLabel } from '@/domain/project/runRecords';
 import styles from './RunStatus.module.css';
 
-export function RunStatus({ status }: { status: string }) {
+export function RunStatus({ status, label }: { status: string; label?: string }) {
   const failed = ['failed', 'blocked', 'error'].includes(status);
   const warning = ['warning', 'stale', 'timed_out', 'environment_required'].includes(status);
   const active = ['running', 'pending'].includes(status);
@@ -31,7 +31,7 @@ export function RunStatus({ status }: { status: string }) {
       data-result={failed ? 'failed' : warning ? 'warning' : active ? 'active' : status}
     >
       <Icon size={15} aria-hidden="true" />
-      {resultLabel(status)}
+      {label ?? resultLabel(status)}
     </span>
   );
 }
