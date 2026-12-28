@@ -77,7 +77,7 @@ test('read a draft relationship, edit and resume its candidate without changing 
     await page.getByRole('tab', { name: 'Changes' }).click();
     const comparison = page.getByRole('region', { name: 'Schema comparison' });
     const cyclesChange = comparison.getByRole('button', { name: 'Inspect relationTypes/depends_on/acyclic' });
-    await expect(cyclesChange).toHaveAccessibleDescription(/Removed.*true.*Added.*false/);
+    await expect(cyclesChange).toHaveAccessibleDescription(/Updated true to false/);
     await cyclesChange.click();
     await expect(comparison.getByRole('button', { name: 'Copy path' })).toBeVisible();
     await capture('changes-relationship');
