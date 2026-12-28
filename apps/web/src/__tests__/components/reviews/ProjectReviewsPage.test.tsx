@@ -111,7 +111,7 @@ it('keeps the chosen state while paging', () => {
     },
   };
   render(<ProjectReviewsPage projectId="p" />);
-  expect(read).toHaveBeenCalledWith('p', 'done', 'here');
+  expect(read).toHaveBeenCalledWith('p', 'done', 'here', undefined);
   expect(screen.getByRole('link', { name: 'Done 5' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByRole('link', { name: 'Older reviews' })).toHaveAttribute(
     'href',
@@ -121,6 +121,34 @@ it('keeps the chosen state while paging', () => {
     'href',
     '/team/repo/reviews?state=done'
   );
+});
+
+it('filters the list by a number above it, keeps that while paging and clears it again', () => {
+  state.search = 'need=blocked';
+  state.result = {
+    data: {
+      reviews: [{ ...draft, blocked: true }],
+      counts: { needs_decision: 21, blocked: 30, ready: 7, open: 58, done: 5 },
+      finished: [],
+      next_cursor: 'next',
+    },
+  };
+  const { rerender } = render(<ProjectReviewsPage projectId="p" />);
+  expect(read).toHaveBeenCalledWith('p', 'open', undefined, 'blocked');
+  expect(screen.getByRole('link', { name: 'Needs decision' })).toHaveAttribute(
+    'href',
+    '/team/repo/reviews?need=needs_decision'
+  );
+  const chosen = screen.getByRole('link', { name: 'Blocked' });
+  expect(chosen).toHaveAttribute('aria-current', 'true');
+  expect(chosen).toHaveAttribute('href', '/team/repo/reviews');
+  expect(screen.getByRole('link', { name: 'Older reviews' })).toHaveAttribute(
+    'href',
+    '/team/repo/reviews?need=blocked&cursor=next'
+  );
+  state.search = 'need=anything';
+  rerender(<ProjectReviewsPage projectId="p" />);
+  expect(read).toHaveBeenLastCalledWith('p', 'open', undefined, undefined);
 });
 
 it('says when nothing waits, and never shows an error as an empty list', () => {

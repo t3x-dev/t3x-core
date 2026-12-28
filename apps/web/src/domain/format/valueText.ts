@@ -39,7 +39,7 @@ function read(value: unknown, name?: string): string {
   if (plain.length === 1) return read(plain[0]![1]);
   if (plain.length)
     return plain.map(([key, item]) => `${displayName(key)}: ${read(item)}`).join(', ');
-  if (fields.length === 1) return read(fields[0]![1]);
+  if (fields.length === 1) return read(fields[0]![1], name);
   // Sections inside a section are named, so the row still says what is there.
   return fields.map(([key, item]) => sectionName(key, item)).join(', ');
 }
@@ -67,8 +67,21 @@ export function countFields(value: unknown): number {
 
 export type ValuedChange = NamedChange & { after?: unknown };
 
+/** The first item of an empty group arrives inside that group. Name the item, not the group. */
+function itemName(key: string, value: Record<string, unknown>): string {
+  const inner = Object.entries(fieldsOf(value));
+  const [only] = inner;
+  return inner.length === 1 && only && isObject(only[1])
+    ? itemName(only[0], only[1])
+    : sectionName(key, value);
+}
+
 /** A position in a list is not a place that a person named. */
-export function placeOf({ crumbs }: NamedChange) {
+export function placeOf({ kind, crumbs, before, after }: NamedChange) {
+  // An item that is added or removed as a whole is itself the place.
+  const item = kind === 'added' ? after : kind === 'removed' ? before : undefined;
+  if (isObject(item) && crumbs.length && !/^Item \d+$/.test(crumbs.at(-1)!))
+    return itemName(crumbs.at(-1)!, item);
   const named = /^Item \d+$/.test(crumbs.at(-1) ?? '') ? crumbs.slice(0, -1) : crumbs;
   return named.at(-2) ?? named[0] ?? 'Document';
 }
@@ -90,5 +103,9 @@ export function changeValues(changes: readonly ValuedChange[]) {
         ? [`${change.kind === 'moved' ? 'Moved' : 'Renamed'} to ${change.after}`]
         : [valueText(change.after, placeOf(change))]
   );
-  return values.length ? short(values.join(', ')) : changes.length ? 'Removed' : '';
+  // A new title is often already the name of the row.
+  const place = changePlaces(changes);
+  const others = values.filter((value) => !same(value, place));
+  const shown = others.length ? others : values;
+  return shown.length ? short(shown.join(', ')) : changes.length ? 'Removed' : '';
 }

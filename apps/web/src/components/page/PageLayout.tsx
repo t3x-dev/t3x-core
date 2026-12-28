@@ -52,17 +52,31 @@ export function PageTitle({
   );
 }
 
-/** Up to four numbers. A list of numbers is drawn as one bar for each day, oldest first. */
+/** Up to four numbers. A list of numbers is drawn as one bar for each day, oldest first.
+ * A number with a link filters the list below to what it counts. */
 export function PageNumbers({
   items,
 }: {
-  items: readonly { label: string; value: string | number | readonly number[] }[];
+  items: readonly {
+    label: string;
+    value: string | number | readonly number[];
+    href?: string;
+    current?: boolean;
+  }[];
 }) {
   return (
     <dl className={styles.numbers}>
-      {items.map(({ label, value }) => (
-        <div key={label}>
-          <dt>{label}</dt>
+      {items.map(({ label, value, href, current }) => (
+        <div key={label} data-current={current || undefined}>
+          <dt>
+            {href ? (
+              <Link href={href} scroll={false} aria-current={current || undefined}>
+                {label}
+              </Link>
+            ) : (
+              label
+            )}
+          </dt>
           <dd>
             {typeof value === 'object' ? (
               <span

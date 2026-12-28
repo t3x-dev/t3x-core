@@ -772,28 +772,39 @@ async function withCommitFields(
   return { ...entry, ...(await commitReadFields(db, projectId, graph, receipt, summary)) };
 }
 
+type HistoryCommit = Awaited<ReturnType<typeof withCommitFields>>;
+/** Branches share most of their history, so one request reads each commit once. */
+type HistoryReads = Map<string, Promise<HistoryCommit | undefined>>;
+
 async function listCommitHistoryForRef(
   db: RepositoryDB,
   projectId: string,
   refName: string,
-  options: HistoryPage
+  options: HistoryPage,
+  reads: HistoryReads = new Map()
 ) {
   const head = await getTransitionRefHead(db, { projectId, refName });
   if (head.format === 'empty') return [];
-  const commits = [];
+  const read = async (digest: string) => {
+    const entry =
+      digest === head.head
+        ? projectCommitV2(head.commit, head.recordedAt)
+        : await getCommitHistoryEntry(db, projectId, digest);
+    return entry ? withCommitFields(db, projectId, entry, options.summary) : undefined;
+  };
+  const commits: HistoryCommit[] = [];
   const seen = new Set<string>();
   const stack = [head.head];
   while (stack.length > 0 && commits.length < options.limit + options.offset) {
     const digest = stack.shift()!;
     if (seen.has(digest)) continue;
     seen.add(digest);
-    const entry =
-      digest === head.head
-        ? projectCommitV2(head.commit, head.recordedAt)
-        : await getCommitHistoryEntry(db, projectId, digest);
-    if (!entry) continue;
-    commits.push(await withCommitFields(db, projectId, entry, options.summary));
-    stack.push(...entry.parents);
+    const known = reads.get(digest) ?? read(digest);
+    reads.set(digest, known);
+    const commit = await known;
+    if (!commit) continue;
+    commits.push(commit);
+    stack.push(...commit.parents);
   }
   return commits.slice(options.offset, options.offset + options.limit);
 }
@@ -804,13 +815,16 @@ async function listCommitHistoryForAllRefs(
   options: HistoryPage
 ) {
   const branches = await findBranchesByProject(db, { projectId, limit: 1000, offset: 0 });
-  const byDigest = new Map<string, Awaited<ReturnType<typeof withCommitFields>>>();
+  const byDigest = new Map<string, HistoryCommit>();
+  const reads: HistoryReads = new Map();
   for (const branch of branches) {
-    const entries = await listCommitHistoryForRef(db, projectId, branch.name, {
-      limit: options.limit + options.offset,
-      offset: 0,
-      summary: options.summary,
-    });
+    const entries = await listCommitHistoryForRef(
+      db,
+      projectId,
+      branch.name,
+      { limit: options.limit + options.offset, offset: 0, summary: options.summary },
+      reads
+    );
     for (const entry of entries) {
       if (!byDigest.has(entry.id)) byDigest.set(entry.id, entry);
     }

@@ -7,6 +7,13 @@ import { getProjectIdRepoPath, pullRequestsHref } from './repoPath';
 import { operationHeading } from './runRecords';
 
 export type ProjectReviewState = 'open' | 'done';
+/** The numbers above the list. Each one also filters it. */
+export const REVIEW_NEEDS = {
+  needs_decision: 'Needs decision',
+  blocked: 'Blocked',
+  ready: 'Ready',
+} as const satisfies Record<string, ItemStatus>;
+export type ProjectReviewNeed = keyof typeof REVIEW_NEEDS;
 export type ProjectReviewStatus =
   | 'waiting'
   | 'approved'
