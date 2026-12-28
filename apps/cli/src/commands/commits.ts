@@ -2,9 +2,8 @@
  * Commit Commands
  */
 
-import { createClient } from '@t3x-dev/api-client';
 import type { Command } from 'commander';
-import { createSpinner, error, formatDate, getApiUrl, printTable } from '../utils.js';
+import { createSpinner, error, formatDate, getClientWithAuth, printTable } from '../utils.js';
 
 /** Register: t3x list commits */
 export function registerListCommits(parent: Command): void {
@@ -21,7 +20,7 @@ export function registerListCommits(parent: Command): void {
       spinner.start();
 
       try {
-        const client = createClient({ baseUrl: getApiUrl() });
+        const client = getClientWithAuth();
         const result = await client.listCommits(options.project, {
           limit: parseInt(options.limit, 10),
           offset: parseInt(options.offset, 10),
@@ -68,7 +67,7 @@ export function registerShowCommit(parent: Command): void {
       spinner.start();
 
       try {
-        const client = createClient({ baseUrl: getApiUrl() });
+        const client = getClientWithAuth();
         const commit = await client.getCommit(options.project, hash);
 
         spinner.stop();

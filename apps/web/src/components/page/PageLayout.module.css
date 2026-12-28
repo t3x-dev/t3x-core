@@ -90,6 +90,30 @@ header.title h1 {
   background: var(--action);
   border-radius: 2px 2px 0 0;
 }
+.of {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+.meter {
+  display: block;
+  height: 6px;
+  margin-block: 6px 4px;
+  border-radius: 999px;
+  background: var(--hover-bg);
+  overflow: hidden;
+}
+.meter span {
+  display: block;
+  height: 100%;
+  background: var(--action);
+}
+.meter[data-level="near"] span {
+  background: var(--status-warning);
+}
+.meter[data-level="full"] span {
+  background: var(--status-error);
+}
 .list {
   min-width: 0;
   border: 1px solid var(--stroke-default);
@@ -130,7 +154,7 @@ header.title h1 {
   font-size: 15px;
 }
 .columns + ul > li,
-.list li + li {
+.list > ul > li + li {
   border-top: 1px solid var(--stroke-divider);
 }
 button.row,

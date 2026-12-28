@@ -6,6 +6,7 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
 COPY tools/hooks/install-hooks.mjs ./tools/hooks/
 COPY packages/ ./packages/
+COPY examples/official-projects/weekly-goals/project.json ./examples/official-projects/weekly-goals/project.json
 COPY apps/mcp/ ./apps/mcp/
 COPY apps/runner/ ./apps/runner/
 

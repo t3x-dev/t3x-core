@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const storageMock = vi.hoisted(() => ({
   findConversationById: vi.fn(),
   findTurnsByHashes: vi.fn(),
-  recordUsage: vi.fn(),
 }));
 const providerMock = vi.hoisted(() => ({ resolveProviderAndModel: vi.fn() }));
 const transitionMock = vi.hoisted(() => ({ resolveWorkspaceExtractionContext: vi.fn() }));
@@ -50,7 +49,6 @@ describe('createSourceChatDraftReply', () => {
         content: 'Use audit trail as the proposal summary.',
       },
     ]);
-    storageMock.recordUsage.mockResolvedValue(undefined);
   });
 
   it('lets the provider bind source items by catalog target_id', async () => {

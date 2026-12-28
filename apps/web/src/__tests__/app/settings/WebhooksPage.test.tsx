@@ -1,16 +1,13 @@
 // @vitest-environment jsdom
 
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebhooksPage from '@/app/settings/webhooks/page';
 
-const listWebhooks = vi.fn();
-const createWebhook = vi.fn();
-const updateWebhook = vi.fn();
-const deleteWebhook = vi.fn();
-const testWebhook = vi.fn();
+const fetchMock = vi.fn<typeof fetch>();
+const createWebhook = vi.hoisted(() => vi.fn());
 let searchParams = new URLSearchParams('project=proj_test');
 
 vi.mock('next/navigation', () => ({
@@ -23,21 +20,63 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-vi.mock('@/hooks/webhooks/useWebhookCommands', () => ({
-  useWebhookCommands: () => ({
-    listWebhooks,
-    createWebhook,
-    updateWebhook,
-    deleteWebhook,
-    testWebhook,
-  }),
+vi.mock('@/infrastructure', async () => ({
+  ...(await import('@/infrastructure/misc')),
+  createWebhook,
 }));
 
 describe('WebhooksPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     searchParams = new URLSearchParams('project=proj_test');
-    listWebhooks.mockResolvedValue([]);
+    fetchMock.mockImplementation(async () => Response.json({ success: true, data: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('sends the selected project as a single encoded project_id on load and retry', async () => {
+    searchParams = new URLSearchParams({ project: ' proj+a&b ' });
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        { success: false, error: { code: 'ERROR', message: 'Try again' } },
+        { status: 400 }
+      )
+    );
+    render(<WebhooksPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('No webhooks configured for this project.')).toBeVisible();
+
+    const url = '/api/v1/webhooks?project_id=proj%2Ba%26b';
+    expect(fetchMock.mock.calls.map(([request]) => request)).toEqual([url, url]);
+  });
+
+  it('ignores late list errors after switching projects', async () => {
+    let resolveFirst!: (response: Response) => void;
+    fetchMock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveFirst = resolve;
+      })
+    );
+    const { rerender } = render(<WebhooksPage />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    searchParams = new URLSearchParams('project=proj_next');
+    rerender(<WebhooksPage />);
+    const empty = await screen.findByText('No webhooks configured for this project.');
+    expect(fetchMock.mock.lastCall?.[0]).toBe('/api/v1/webhooks?project_id=proj_next');
+
+    await act(async () => {
+      resolveFirst(
+        Response.json(
+          { success: false, error: { code: 'ERROR', message: 'Old project' } },
+          { status: 400 }
+        )
+      );
+    });
+    expect(empty).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   });
 
   it('renders the automation page structure and its empty live-data state', async () => {
@@ -55,7 +94,7 @@ describe('WebhooksPage', () => {
 
   it('opens the integrated creation drawer with the reference defaults', async () => {
     render(<WebhooksPage />);
-    await waitFor(() => expect(listWebhooks).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 
     fireEvent.click(screen.getByRole('button', { name: 'New webhook' }));
 
@@ -73,7 +112,7 @@ describe('WebhooksPage', () => {
   it('keeps a failed save and the entered endpoint in the drawer', async () => {
     createWebhook.mockRejectedValueOnce(new Error('This endpoint already exists.'));
     render(<WebhooksPage />);
-    await waitFor(() => expect(listWebhooks).toHaveBeenCalledOnce());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
 
     const opener = screen.getByRole('button', { name: 'New webhook' });
     fireEvent.click(opener);
@@ -94,14 +133,14 @@ describe('WebhooksPage', () => {
 
   it('describes the unscoped empty list without claiming a current project', async () => {
     searchParams = new URLSearchParams();
-    listWebhooks.mockResolvedValue([]);
     render(<WebhooksPage />);
     expect(await screen.findByText('No webhooks configured.')).toBeInTheDocument();
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/webhooks');
   });
 
   it('moves focus into the webhook dialog, traps Tab, and returns focus after Escape', async () => {
     render(<WebhooksPage />);
-    await waitFor(() => expect(listWebhooks).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const opener = screen.getByRole('button', { name: 'New webhook' });
     fireEvent.click(opener);
 
@@ -131,7 +170,7 @@ describe('WebhooksPage', () => {
     });
 
     render(<WebhooksPage />);
-    await waitFor(() => expect(listWebhooks).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole('button', { name: 'New webhook' }));
     fireEvent.change(screen.getByLabelText('Endpoint URL'), {
       target: { value: 'https://example.com/webhook' },

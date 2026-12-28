@@ -63,3 +63,18 @@ it('gives the page one heading, one status and its numbers, with days as bars', 
     '50%',
   ]);
 });
+
+it('shows how much of a limit is used, and warns before it is reached', () => {
+  const number = (label: string, used: number) => ({
+    label,
+    value: 1,
+    limit: { of: '20 MB', used },
+  });
+  render(<PageNumbers items={[number('Low', 0.4), number('Near', 0.75), number('Over', 1.2)]} />);
+  const meter = (percent: number) => screen.getByRole('img', { name: `${percent}% used` });
+  expect(screen.getByText('Low').nextElementSibling).toHaveTextContent('1 of 20 MB');
+  expect(meter(40)).not.toHaveAttribute('data-level');
+  expect(meter(75)).toHaveAttribute('data-level', 'near');
+  expect(meter(120)).toHaveAttribute('data-level', 'full');
+  expect(meter(120).firstElementChild).toHaveStyle({ width: '100%' });
+});

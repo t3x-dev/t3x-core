@@ -585,9 +585,15 @@ function asInferenceRuntimeContext(context: unknown): InferenceRuntimeContext {
 }
 
 /** Bind one application-scoped runtime without introducing process-global state. */
-export function createInferenceRuntimeMiddleware(runtime: InferenceRuntime): MiddlewareHandler {
+export function createInferenceRuntimeMiddleware(
+  runtime: InferenceRuntime,
+  forRequest?: (context: Context, runtime: InferenceRuntime) => InferenceRuntime
+): MiddlewareHandler {
   return async (context, next) => {
-    asInferenceRuntimeContext(context).set('inferenceRuntime', runtime);
+    asInferenceRuntimeContext(context).set(
+      'inferenceRuntime',
+      forRequest?.(context, runtime) ?? runtime
+    );
     await next();
   };
 }

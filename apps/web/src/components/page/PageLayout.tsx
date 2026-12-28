@@ -52,21 +52,21 @@ export function PageTitle({
   );
 }
 
-/** Up to four numbers. A list of numbers is drawn as one bar for each day, oldest first.
- * A number with a link filters the list below to what it counts. */
-export function PageNumbers({
-  items,
-}: {
-  items: readonly {
-    label: string;
-    value: string | number | readonly number[];
-    href?: string;
-    current?: boolean;
-  }[];
-}) {
+export interface PageNumber {
+  label: string;
+  value: string | number | readonly number[];
+  /** What the value counts towards, and how much of it is used, from 0 to 1. */
+  limit?: { of: string; used: number };
+  /** A link filters the list below to what the number counts. */
+  href?: string;
+  current?: boolean;
+}
+
+/** Up to four numbers. A list of numbers is drawn as one bar for each day, oldest first. */
+export function PageNumbers({ items }: { items: readonly PageNumber[] }) {
   return (
     <dl className={styles.numbers}>
-      {items.map(({ label, value, href, current }) => (
+      {items.map(({ label, value, limit, href, current }) => (
         <div key={label} data-current={current || undefined}>
           <dt>
             {href ? (
@@ -95,6 +95,19 @@ export function PageNumbers({
               </span>
             ) : (
               value
+            )}
+            {limit && (
+              <>
+                <span className={styles.of}> of {limit.of}</span>
+                <span
+                  className={styles.meter}
+                  data-level={limit.used >= 1 ? 'full' : limit.used >= 0.75 ? 'near' : undefined}
+                  role="img"
+                  aria-label={`${Math.round(limit.used * 100)}% used`}
+                >
+                  <span style={{ width: `${Math.min(1, limit.used) * 100}%` }} />
+                </span>
+              </>
             )}
           </dd>
         </div>

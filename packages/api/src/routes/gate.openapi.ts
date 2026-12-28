@@ -29,7 +29,6 @@ import {
 import { bindInferenceProvider } from '../lib/inference-provider';
 import { assertProjectAccess } from '../lib/project-access';
 import { getLLMProvider, getProviderRegistry } from '../lib/provider-registry';
-import { getUserId, recordUsageFireAndForget } from '../lib/usage-tracking';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
 export const gateRoutes = new OpenAPIHono({
@@ -310,22 +309,6 @@ gateRoutes.openapi(gateCheckRoute, async (c) => {
       skipSemantic,
       skipBusiness,
     });
-
-    // Record usage (fire-and-forget)
-    const inputTokens =
-      (result.semantic?.usage.inputTokens ?? 0) + (result.business?.usage.inputTokens ?? 0);
-    const outputTokens =
-      (result.semantic?.usage.outputTokens ?? 0) + (result.business?.usage.outputTokens ?? 0);
-    if ((inputTokens || outputTokens) && resolvedProjectId) {
-      recordUsageFireAndForget(db, {
-        user_id: getUserId(c) ?? undefined,
-        project_id: resolvedProjectId,
-        endpoint: 'gate_check',
-        model: resolvedModel ?? provider?.id ?? 'unknown',
-        input_tokens: inputTokens,
-        output_tokens: outputTokens,
-      });
-    }
 
     return c.json(
       {
