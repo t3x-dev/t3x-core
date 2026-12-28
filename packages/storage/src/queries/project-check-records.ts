@@ -152,7 +152,7 @@ const pullRequestSummary = sql`jsonb_build_object(
     SELECT coalesce(jsonb_agg(jsonb_build_object(
       'checkId', c.check_id, 'kind', c.kind, 'title', c.title, 'status', c.status,
       'message', left(c.message, 240)
-    ) ORDER BY c.check_id), '[]'::jsonb)
+    ) ORDER BY c.kind, c.title, c.check_id), '[]'::jsonb)
     FROM pull_request_checks c WHERE c.pull_request_id = p.pull_request_id
   )
 )`;
