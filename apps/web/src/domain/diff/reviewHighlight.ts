@@ -30,25 +30,30 @@ function diffTokens(a: string[], b: string[], budget: { cells: number }): Review
   const left = a.slice(start, endA);
   const right = b.slice(start, endB);
   const cells = (left.length + 1) * (right.length + 1);
-  if (!left.length || !right.length || cells > budget.cells) {
-    append(result, 'removed', left.join(''));
-    append(result, 'added', right.join(''));
-  } else {
+  const matches: [number, number][] = [];
+  if (left.length && right.length && cells <= budget.cells) {
     budget.cells -= cells;
     const { aIndices, bIndices } = lcsIndices(left, right, (x, y) => x === y);
-    let ai = 0;
-    let bi = 0;
-    for (let i = 0; i < aIndices.length; i++) {
-      append(result, 'removed', left.slice(ai, aIndices[i]).join(''));
-      append(result, 'added', right.slice(bi, bIndices[i]).join(''));
-      append(result, 'unchanged', left[aIndices[i]]);
-      ai = aIndices[i] + 1;
-      bi = bIndices[i] + 1;
-    }
-    append(result, 'removed', left.slice(ai).join(''));
-    append(result, 'added', right.slice(bi).join(''));
+    aIndices.forEach((index, i) => {
+      matches.push([start + index, start + bIndices[i]]);
+    });
   }
-  append(result, 'unchanged', a.slice(endA).join(''));
+  for (let i = 0; endA + i < a.length; i++) matches.push([endA + i, endB + i]);
+  let ai = start;
+  let bi = start;
+  for (let [am, bm] of matches) {
+    // Match the first equal token. An inserted line then keeps its own ending, instead of
+    // borrowing the full stop of the line above.
+    if (am === ai && b[bi] === a[am]) bm = bi;
+    else if (bm === bi && a[ai] === b[bm]) am = ai;
+    append(result, 'removed', a.slice(ai, am).join(''));
+    append(result, 'added', b.slice(bi, bm).join(''));
+    append(result, 'unchanged', a[am]);
+    ai = am + 1;
+    bi = bm + 1;
+  }
+  append(result, 'removed', a.slice(ai).join(''));
+  append(result, 'added', b.slice(bi).join(''));
   return result;
 }
 
