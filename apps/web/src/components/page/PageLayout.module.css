@@ -1,0 +1,223 @@
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 40px;
+  padding-block: var(--page-top-space) var(--page-section-gap);
+}
+header.title h1 {
+  min-height: 0;
+  margin: 0;
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 32px;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 0 var(--page-section-gap);
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-surface);
+  background: var(--surface-card);
+}
+.numbers > div {
+  padding: 12px 16px;
+}
+.numbers > div + div {
+  border-left: 1px solid var(--stroke-divider);
+}
+.numbers dt {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+.numbers dd {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  font-variant-numeric: tabular-nums;
+}
+.days {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 30px;
+  margin-top: 2px;
+}
+.days span {
+  flex: 1;
+  min-height: 2px;
+  background: var(--action);
+  border-radius: 2px 2px 0 0;
+}
+.list {
+  min-width: 0;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-surface);
+  background: var(--surface-card);
+  overflow: clip;
+  container-type: inline-size;
+}
+.list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Every list shares these widths, so columns line up from page to page. */
+.columns,
+.row {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) 150px 130px 80px;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 6px 16px;
+  text-align: left;
+}
+.columns {
+  min-height: 36px;
+  background: var(--surface-panel);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.columns span:last-child,
+.time {
+  text-align: right;
+}
+.row {
+  min-height: 48px;
+  color: var(--text-primary);
+  font-size: 15px;
+}
+.columns + ul > li,
+.list li + li {
+  border-top: 1px solid var(--stroke-divider);
+}
+button.row,
+a.row {
+  cursor: pointer;
+}
+button.row:hover,
+a.row:hover {
+  background: var(--hover-bg);
+  text-decoration: none;
+}
+.row[aria-expanded="true"],
+.row[aria-current="true"] {
+  background: var(--action-soft);
+}
+.row[data-active] {
+  box-shadow: inset 2px 0 var(--action);
+}
+.row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.name,
+.value,
+.who,
+.time {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.name {
+  font-weight: 600;
+}
+.name svg {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  margin-right: 8px;
+  vertical-align: -2px;
+  color: var(--text-secondary);
+}
+.quiet,
+.who,
+.time {
+  color: var(--text-secondary);
+}
+.who,
+.time {
+  font-size: 14px;
+}
+.time {
+  font-variant-numeric: tabular-nums;
+}
+.details {
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--stroke-divider);
+}
+.statusCell {
+  display: flex;
+}
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.status svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.status[data-status="Needs decision"] {
+  color: color-mix(in srgb, var(--status-warning) 65%, var(--text-primary));
+}
+.status[data-status="Blocked"] {
+  color: color-mix(in srgb, var(--status-error) 80%, var(--text-primary));
+}
+.status[data-status="Ready"] {
+  color: var(--action);
+}
+.status:is([data-status="Draft"], [data-status="Done"]) {
+  color: var(--text-secondary);
+}
+
+@media (max-width: 760px) {
+  .numbers {
+    grid-template-columns: 1fr 1fr;
+  }
+  .numbers > div:nth-child(3) {
+    border-left: 0;
+  }
+  .numbers > div:nth-child(n + 3) {
+    border-top: 1px solid var(--stroke-divider);
+  }
+}
+/* The name and status share the first line. The value and time share the second. */
+@container (max-width: 700px) {
+  .columns,
+  .who {
+    display: none;
+  }
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    padding-block: 9px;
+  }
+  .value {
+    grid-area: 2 / 1;
+  }
+  .statusCell {
+    grid-area: 1 / 2;
+  }
+  .time {
+    grid-area: 2 / 2;
+  }
+}

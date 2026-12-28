@@ -480,7 +480,7 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
           `${issuer}/${repository}/history/${commit.address_number}?view=list`
         );
         const list = versionPage.getByRole('region', { name: 'Commit list' });
-        await expect(list.locator(`[data-commit-hash="${agentCommit}"]`)).toContainText(agentName);
+        await expect(list.locator(`[data-item-id="${agentCommit}"]`)).toBeVisible();
         await expect(versionPage.getByRole('region', { name: 'Selected commit' })).toContainText(
           byline
         );

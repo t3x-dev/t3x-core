@@ -22,34 +22,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  qualify:
-    name: Full qualification
-    # Playwright 1.58 cannot install Chromium on Ubuntu 26.04.
+  # Pin one commit first, so every suite tests the same code even if a branch moves.
+  resolve:
+    name: Resolve commit
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    env:
-      NODE_OPTIONS: --max-old-space-size=6144
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: password
-          POSTGRES_DB: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.exact.outputs.sha }}
     steps:
       - name: Checkout requested ref
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.sha }}
-          fetch-depth: 0
 
       - name: Resolve exact qualification SHA
         id: exact
@@ -64,6 +48,87 @@ jobs:
           fi
           echo "sha=${qualified_sha}" >> "${GITHUB_OUTPUT}"
 
+  suites:
+    name: ${{ matrix.name }}
+    needs: resolve
+    # Playwright 1.58 cannot install Chromium on Ubuntu 26.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: release
+            name: Release checks and local install
+            run: |
+              pnpm verify:versions:no-manifest
+              pnpm check
+              pnpm check:release-surface
+              pnpm standards:validate
+              pnpm build
+              pnpm build:local-runtime
+              pnpm verify:versions
+              pnpm smoke:local-install
+          - id: packages
+            name: Package tests
+            database: true
+            run: pnpm test:ci:packages
+          - id: api-1
+            name: API tests (1/2)
+            database: true
+            shard: 1/2
+            run: pnpm test:ci:api
+          - id: api-2
+            name: API tests (2/2)
+            database: true
+            shard: 2/2
+            run: pnpm test:ci:api
+          - id: web-1
+            name: Web tests (1/2)
+            shard: 1/2
+            run: pnpm test:ci:web
+          - id: web-2
+            name: Web tests (2/2)
+            shard: 2/2
+            run: pnpm test:ci:web
+          # Archive fixtures require the disposable embedded database owned by this runner.
+          - id: browser-1
+            name: Browser tests (1/2)
+            browser: true
+            run: pnpm e2e:full -- e2e --shard=1/2
+          - id: browser-2
+            name: Browser tests (2/2)
+            browser: true
+            run: pnpm e2e:full -- e2e --shard=2/2
+          - id: browser-auth
+            name: Signed-in browser tests
+            browser: true
+            database: true
+            run: pnpm e2e:auth
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144
+    services:
+      postgres:
+        image: ${{ matrix.database && 'postgres:16' || '' }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout pinned commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+
       - name: Install pnpm
         uses: pnpm/action-setup@v4
 
@@ -73,131 +138,55 @@ jobs:
           node-version: 20
           cache: pnpm
 
+      # Browser suites always build their own pages, so they never restore a cache.
       - name: Cache Turbo
+        if: ${{ !matrix.browser }}
         uses: actions/cache@v4
         with:
           path: .turbo
-          key: full-e2e-turbo-${{ runner.os }}-${{ steps.exact.outputs.sha }}
+          key: full-e2e-${{ matrix.id }}-${{ runner.os }}-${{ needs.resolve.outputs.sha }}
           restore-keys: |
-            full-e2e-turbo-${{ runner.os }}-${{ github.ref_name }}-
-            full-e2e-turbo-${{ runner.os }}-dev-
-            full-e2e-turbo-${{ runner.os }}-
+            full-e2e-${{ matrix.id }}-${{ runner.os }}-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Install Chromium
+        if: ${{ matrix.browser }}
         run: pnpm --filter t3x-webui exec playwright install --with-deps chromium
 
-      - name: Verify package versions
-        run: pnpm verify:versions:no-manifest
+      - name: Select the external database
+        if: ${{ matrix.database }}
+        run: echo "DATABASE_URL=postgresql://postgres:password@localhost:5432/postgres" >> "$GITHUB_ENV"
 
-      - name: Lint and format check
-        run: pnpm check
-
-      - name: Check release surface
-        run: pnpm check:release-surface
-
-      - name: Check standards matrix
-        run: pnpm standards:validate
-
-      - name: Build packages
-        run: pnpm build
-
-      - name: Run full TypeScript test suite
+      - name: Run suite
         env:
-          DATABASE_URL: postgresql://postgres:password@localhost:5432/postgres
-        run: pnpm test
+          T3X_TEST_SHARD: ${{ matrix.shard }}
+        run: ${{ matrix.run }}
 
-      - name: Run Workspace concurrency gate
-        env:
-          DATABASE_URL: postgresql://postgres:password@localhost:5432/postgres
-        run: pnpm test:workspace-concurrency-gate
-
-      - name: Run Workspace reconciliation gate
-        env:
-          DATABASE_URL: postgresql://postgres:password@localhost:5432/postgres
-        run: pnpm test:workspace-reconciliation-gate
-
-      - name: Run Workspace structured conflict gate
-        env:
-          DATABASE_URL: postgresql://postgres:password@localhost:5432/postgres
-        run: pnpm test:workspace-structured-conflict-gate
-
-      - name: Run Workspace protected ref gate
-        env:
-          DATABASE_URL: postgresql://postgres:password@localhost:5432/postgres
-        run: pnpm test:workspace-protected-ref-gate
-
-      - name: Build local runtime artifact
-        run: pnpm build:local-runtime
-
-      - name: Verify package versions with manifest
-        run: pnpm verify:versions
-
-      - name: Smoke local install
-        run: pnpm smoke:local-install
-
-      # Archive fixtures require the disposable embedded database owned by this runner.
-      # A Turbo cache hit skips the Next build guard. Start each browser profile
-      # with an empty output directory so it cannot serve another profile's pages.
-      - name: Run full browser qualification
-        run: |
-          rm -rf -- apps/web/.next
-          pnpm e2e:full
-
-      - name: Run authenticated browser qualification
-        if: ${{ !cancelled() }}
-        env:
-          DATABASE_URL: postgresql://postgres:password@localhost:5432/postgres
-        run: |
-          rm -rf -- apps/web/.next
-          pnpm e2e:auth
-
-      - name: Publish qualification summary
+      - name: Upload suite results
         if: always()
-        shell: bash
-        run: |
-          node --input-type=module <<'NODE'
-          import fs from 'node:fs';
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-stack-e2e-${{ matrix.id }}-${{ needs.resolve.outputs.sha }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 14
 
-          const qualifications = [
-            ['Full browser (auth disabled)', 'test-results/full-e2e/run-summary.json'],
-            ['Authenticated browser', 'test-results/full-e2e-auth/run-summary.json'],
-          ];
-          const sections = qualifications.map(([name, summaryPath]) => {
-            if (!fs.existsSync(summaryPath)) {
-              return `### ${name}\n\nNo qualification summary was produced. Check the preceding setup steps.\n`;
-            }
-
-            const result = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
-            const body = [
-              `- Status: **${result.status}**`,
-              `- Test exit code: \`${result.test_exit_code}\``,
-              `- API: \`${result.api_url}\``,
-              `- WebUI: \`${result.webui_url}\``,
-              result.error ? `- Error: ${result.error}` : null,
-            ].filter(Boolean).join('\n');
-            return `### ${name}\n\n${body}\n`;
-          });
-
-          fs.appendFileSync(
-            process.env.GITHUB_STEP_SUMMARY,
-            `## Full-Stack E2E\n\n- Qualified SHA: \`${process.env.QUALIFIED_SHA}\`\n- Event: \`${process.env.QUALIFICATION_EVENT}\`\n\n${sections.join('\n')}`
-          );
-          NODE
-        env:
-          QUALIFIED_SHA: ${{ steps.exact.outputs.sha }}
-          QUALIFICATION_EVENT: ${{ github.event_name }}
-
+  qualify:
+    name: Full qualification
+    needs: [resolve, suites]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      QUALIFIED_SHA: ${{ needs.resolve.outputs.sha }}
+      QUALIFICATION_EVENT: ${{ github.event_name }}
+      QUALIFICATION_STATUS: ${{ needs.suites.result }}
+      REQUESTED_REF: ${{ inputs.ref || github.sha }}
+    steps:
       - name: Write qualification attestation
-        if: always()
         shell: bash
-        env:
-          QUALIFIED_SHA: ${{ steps.exact.outputs.sha }}
-          QUALIFICATION_EVENT: ${{ github.event_name }}
-          QUALIFICATION_STATUS: ${{ job.status }}
-          REQUESTED_REF: ${{ inputs.ref || github.sha }}
         run: |
           mkdir -p test-results/qualification
           node --input-type=module <<'NODE'
@@ -217,15 +206,14 @@ jobs:
             }, null, 2)}\n`
           );
           NODE
+          echo "## Full-Stack E2E: ${QUALIFICATION_STATUS} at \`${QUALIFIED_SHA}\`" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload qualification artifacts
-        if: always()
+      - name: Upload qualification attestation
         uses: actions/upload-artifact@v4
         with:
-          name: full-stack-e2e-${{ steps.exact.outputs.sha || github.run_id }}
-          path: |
-            test-results/qualification/
-            test-results/full-e2e/
-            test-results/full-e2e-auth/
-          if-no-files-found: warn
+          name: full-stack-e2e-${{ needs.resolve.outputs.sha || github.run_id }}
+          path: test-results/qualification/
           retention-days: 14
+
+      - name: Require every suite
+        run: test "$QUALIFICATION_STATUS" = success

@@ -17,6 +17,18 @@ export function commitHashLabel(hash: string): string {
   return `hash:${shortHash(hash)}`;
 }
 
+/** Who made this commit, by name alone, for a list. */
+export function commitActor(
+  commit: Parameters<typeof commitByline>[0],
+  actorName: (id: string) => string | undefined
+) {
+  const actor = commit.committed_by ?? commit.decided_by;
+  if (!actor) return commit.author?.name ?? commit.author?.id;
+  return (
+    actorName(actor.id) ?? (actor.id === 'human:local-user' ? 'You' : actor.id.replace(/^\w+:/, ''))
+  );
+}
+
 export function commitByline(
   commit: CommitDisplayFields & {
     author?: { type: string; name?: string; id?: string } | null;
@@ -64,6 +76,36 @@ export function relativeTime(iso: string): string {
   const days = Math.floor(hours / 24);
   if (days < 30) return `${days}d ago`;
   return new Date(iso).toLocaleDateString();
+}
+
+const itemDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+const itemYear = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
+/** The time in a list row: how long ago for the last day, then the date. */
+export function itemTime(iso: string): string {
+  const date = new Date(iso);
+  const age = Date.now() - date.getTime();
+  if (age < 86_400_000) return relativeTime(iso);
+  return (date.getFullYear() === new Date().getFullYear() ? itemDate : itemYear).format(date);
+}
+
+/** How many of these times fall on each of the last seven days, oldest first. */
+export function perDay(times: readonly string[], now = Date.now()): number[] {
+  const today = new Date(now);
+  const days = Array.from({ length: 7 }, (_, index) =>
+    new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6 + index).getTime()
+  );
+  const counts = days.map(() => 0);
+  for (const iso of times) {
+    const time = Date.parse(iso);
+    const day = days.findLastIndex((start) => time >= start);
+    if (day >= 0) counts[day]!++;
+  }
+  return counts;
 }
 
 const commitTime = new Intl.DateTimeFormat('en-GB', {

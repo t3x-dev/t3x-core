@@ -43,7 +43,7 @@ describe('History list projections', () => {
     );
     expect(historyTime('?')).toBe('Time unknown');
   });
-  it('only counts against the known first parent and never changes API order', () => {
+  it('only describes a change against the known first parent and never changes API order', () => {
     const merge = {
       ...commit,
       hash: 'merge',
@@ -52,13 +52,11 @@ describe('History list projections', () => {
       content: { trees: [], relations: [] },
     };
     const revisions = [commit, merge];
-    expect(historyRows([merge])[0].diffStats).toBeUndefined();
-    expect(
-      historyRows([{ ...commit, contentUnavailable: true }, merge])[0].diffStats
-    ).toBeUndefined();
-    expect(historyRows(revisions).map((r) => r.diffStats)).toEqual([
-      { addedCount: 0, modifiedCount: 0, removedCount: 1 },
-      { addedCount: 1, modifiedCount: 0, removedCount: 0 },
+    expect(historyRows([merge])[0].value).toBe('');
+    expect(historyRows([{ ...commit, contentUnavailable: true }, merge])[0].value).toBe('');
+    expect(historyRows(revisions).map((r) => [r.paths.length, r.value])).toEqual([
+      [1, 'Removed'],
+      [1, expect.stringMatching(/./)],
     ]);
     expect(revisions[0]).toBe(commit);
   });

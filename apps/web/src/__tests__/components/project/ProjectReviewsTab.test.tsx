@@ -10,7 +10,6 @@ Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
 });
 
 import { clearAllCache } from '@/hooks/shared/useQuery';
-import { useSettingsStore } from '@/store/settingsStore';
 
 const branchInventory = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/shared/useBranches', () => ({ useBranches: branchInventory }));
@@ -227,6 +226,17 @@ describe('first pull request', () => {
   });
 });
 
+const prRows = () =>
+  within(screen.getByRole('list', { name: 'Pull requests' }))
+    .getAllByRole('button')
+    .filter((button) => button.hasAttribute('aria-expanded'));
+/** A row opens its details in place. The pull request opens from there. */
+function openPullRequest(index = 0) {
+  const row = prRows()[index]!;
+  if (row.getAttribute('aria-expanded') === 'false') fireEvent.click(row);
+  fireEvent.click(screen.getByRole('button', { name: /^View PR #\d+:/ }));
+}
+
 describe('ProjectReviewsTab', () => {
   it('opens a linked PR number from Community against the real project API', async () => {
     const linkedRequest = {
@@ -442,12 +452,8 @@ describe('ProjectReviewsTab', () => {
     expect(screen.getByText('Release note cleanup')).toBeInTheDocument();
     expect(screen.getByText('PRD Schema v3 rollout')).toBeInTheDocument();
     expect(screen.getByText('Audience handoff updates')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /View PR #17:/ })).toHaveTextContent(
-      'Ready to merge'
-    );
-    expect(screen.getByRole('button', { name: /View PR #18:/ })).toHaveTextContent(
-      'Needs decision'
-    );
+    expect(prRows()[0]).toHaveTextContent('Ready');
+    expect(prRows()[1]).toHaveTextContent('Blocked');
     expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Owners/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Release lane/ })).not.toBeInTheDocument();
@@ -486,7 +492,7 @@ describe('ProjectReviewsTab', () => {
     fireEvent.click(screen.getByRole('tab', { name: '1 Merged' }));
     expect(search).toHaveValue('#14');
     expect(screen.queryByRole('combobox', { name: 'Pull request status' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /View PR #14:/ })).toBeInTheDocument();
+    expect(prRows()).toHaveLength(1);
     expect(screen.getByText('1 of 1')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: '3 Open' }));
@@ -494,9 +500,10 @@ describe('ProjectReviewsTab', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
     expect(search).toHaveValue('');
     expect(search).toHaveFocus();
-    expect(screen.getAllByRole('button', { name: /^View PR #/ })).toHaveLength(3);
+    expect(prRows()).toHaveLength(3);
     fireEvent.change(search, { target: { value: '17' } });
-    expect(screen.getAllByRole('button', { name: /^View PR #/ })).toHaveLength(1);
+    expect(prRows()).toHaveLength(1);
+    fireEvent.click(prRows()[0]!);
     expect(screen.getByRole('button', { name: /View PR #17:/ })).toBeInTheDocument();
   });
 
@@ -508,7 +515,7 @@ describe('ProjectReviewsTab', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Pull request status' }), {
       target: { value: 'ready' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /View PR #17:/ }));
+    openPullRequest();
     fireEvent.click(screen.getByRole('button', { name: /Pull requests \/ #17/ }));
     expect(screen.getByRole('searchbox', { name: 'Search pull requests' })).toHaveValue('#17');
     expect(screen.getByRole('combobox', { name: 'Pull request status' })).toHaveValue('ready');
@@ -1090,15 +1097,17 @@ describe('ProjectReviewsTab', () => {
     expect(screen.getByRole('heading', { name: 'Pull requests' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '4 Open' })).toBeInTheDocument();
     expect(screen.getByText('Output bundle refresh')).toBeInTheDocument();
-    expect(screen.getByText('New')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /View PR #20:/ })).toHaveTextContent('Checks queued');
+    const created = prRows()[0]!;
+    expect(created).toHaveAttribute('aria-current', 'true');
+    fireEvent.click(created);
+    expect(screen.getByText('The checks have not run yet.')).toBeVisible();
     expect(screen.queryByText('Merge simulation')).not.toBeInTheDocument();
   });
 
   it('opens existing PRs into a structured PR detail skeleton', () => {
     render(<ProjectReviewsTab />);
 
-    fireEvent.click(screen.getAllByRole('button', { name: /^View PR #/ })[0]);
+    openPullRequest();
 
     expect(screen.getByText('Overview')).toBeInTheDocument();
     expect(screen.getByText('Changes')).toBeInTheDocument();
@@ -1123,7 +1132,7 @@ describe('ProjectReviewsTab', () => {
     fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
     expect(screen.getByRole('heading', { name: 'New pull request' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Create pull request' }));
-    fireEvent.click(screen.getAllByRole('button', { name: /^View PR #/ })[0]);
+    openPullRequest();
 
     expect(screen.getByText('Checks queued')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Rerun readiness' }));
@@ -1204,7 +1213,7 @@ describe('ProjectReviewsTab', () => {
   it('moves a merged PR into the merged list only after confirmation', () => {
     render(<ProjectReviewsTab />);
 
-    fireEvent.click(screen.getAllByRole('button', { name: /^View PR #/ })[0]);
+    openPullRequest();
     fireEvent.click(screen.getByRole('button', { name: 'Merge PR' }));
     expect(screen.getByRole('button', { name: 'Confirm merge' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Close PR' })).toBeNull();
@@ -1217,10 +1226,11 @@ describe('ProjectReviewsTab', () => {
     expect(screen.getByRole('tab', { name: '2 Open' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '2 Merged' })).toBeInTheDocument();
     expect(screen.getByText('Release note cleanup')).toBeInTheDocument();
-    expect(screen.getByText('Just merged')).toBeInTheDocument();
-    expect(screen.getAllByText(/^Merged$/).length).toBeGreaterThan(0);
+    const merged = prRows().find((row) => row.textContent?.includes('Release note cleanup'))!;
+    expect(merged).toHaveAttribute('aria-current', 'true');
+    expect(merged).toHaveTextContent('Done');
 
-    fireEvent.click(screen.getByText('Release note cleanup').closest('button')!);
+    openPullRequest(prRows().indexOf(merged));
     expect(screen.getByText('Merged')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Merge PR' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Rerun readiness' })).not.toBeInTheDocument();
@@ -1229,7 +1239,7 @@ describe('ProjectReviewsTab', () => {
   it('closes an open PR without merging and moves it into the closed list', () => {
     render(<ProjectReviewsTab />);
 
-    fireEvent.click(screen.getAllByRole('button', { name: /^View PR #/ })[0]);
+    openPullRequest();
     fireEvent.click(screen.getByRole('button', { name: 'Close PR' }));
 
     expect(screen.getByText(/Close without merging/i)).toBeInTheDocument();
@@ -1244,10 +1254,9 @@ describe('ProjectReviewsTab', () => {
     expect(screen.getByRole('tab', { name: '2 Open' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '1 Closed' })).toBeInTheDocument();
     expect(screen.getByText('Release note cleanup')).toBeInTheDocument();
-    expect(screen.getByText('Just closed')).toBeInTheDocument();
-    expect(screen.getAllByText(/^Closed$/).length).toBeGreaterThan(0);
+    expect(prRows()[0]).toHaveTextContent('Closed without merging');
 
-    fireEvent.click(screen.getByText('Release note cleanup').closest('button')!);
+    openPullRequest();
     expect(screen.getByText('Closed')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Merge PR' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Rerun readiness' })).not.toBeInTheDocument();
@@ -1256,7 +1265,7 @@ describe('ProjectReviewsTab', () => {
   it('applies a selected conflict side and enables merge on a blocked PR', () => {
     render(<ProjectReviewsTab />);
 
-    fireEvent.click(screen.getAllByRole('button', { name: /^View PR #/ })[1]);
+    openPullRequest(1);
     fireEvent.click(screen.getByText('Changes'));
 
     expect(
@@ -1296,7 +1305,8 @@ describe('ProjectReviewsTab', () => {
 
     render(<ProjectReviewsTab projectId="proj_real" />);
 
-    fireEvent.click(await screen.findByRole('button', { name: /^View PR #/ }));
+    await screen.findByRole('list', { name: 'Pull requests' });
+    openPullRequest();
     expect(await screen.findByRole('heading', { name: 'Resolve conflict' })).toBeInTheDocument();
     expect(await screen.findByText('2 of 2 conflicts still need a decision.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
@@ -1454,80 +1464,40 @@ describe('ProjectReviewsTab', () => {
     expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
   });
 
-  it('previews another PR in the split browser without loading its full review', async () => {
-    useSettingsStore.setState({ designVariant: 'design2' });
-    pullRequestApi.fetchPullRequests.mockResolvedValue({
-      pull_requests: [
-        blockedPullRequest,
-        { ...blockedPullRequest, id: 'pr_second', number: 2, title: 'Update event capacity' },
-      ],
-      counts: { active: 2, merged: 0 },
-    });
-    try {
-      render(<ProjectReviewsTab projectId="proj_real" />);
-      const index = await screen.findByRole('navigation', { name: 'Pull request index' });
-      fireEvent.click(within(index).getByRole('button', { name: /Update event capacity/ }));
-      const preview = screen.getByRole('article', { name: 'Pull request preview' });
-      expect(within(preview).getByRole('heading', { name: 'Update event capacity' })).toBeVisible();
-      expect(within(preview).getByRole('button', { name: 'Open PR #2' })).toBeEnabled();
-      expect(pullRequestApi.fetchPullRequest).not.toHaveBeenCalled();
-    } finally {
-      useSettingsStore.setState({ designVariant: 'design1' });
-    }
-  });
-
-  it('keeps an outdated ready result out of the ready lane', async () => {
-    useSettingsStore.setState({ designVariant: 'design3' });
+  it('gives each list row one status, and none while its checks run', async () => {
     pullRequestApi.fetchPullRequests.mockResolvedValue({
       pull_requests: [
         { ...blockedPullRequest, status: 'ready', readiness_current: false },
-        {
-          ...blockedPullRequest,
-          id: 'pr_current',
-          number: 2,
-          status: 'ready',
-          readiness_current: true,
-        },
-        { ...blockedPullRequest, id: 'pr_checking', number: 3, status: 'checking' },
+        { ...blockedPullRequest, id: 'pr_2', number: 2, status: 'ready', readiness_current: true },
+        { ...blockedPullRequest, id: 'pr_3', number: 3, status: 'checking' },
       ],
       counts: { active: 3, merged: 0 },
     });
-    try {
-      render(<ProjectReviewsTab projectId="proj_real" />);
-      for (const [lane, number] of [
-        ['Needs attention', 1],
-        ['Ready', 2],
-        ['In progress', 3],
-      ] as const) {
-        const region = await screen.findByRole('region', { name: lane, exact: true });
-        expect(
-          within(region).getByRole('button', { name: new RegExp('^View PR #' + number + ':') })
-        ).toBeVisible();
-        expect(within(region).getAllByRole('listitem')).toHaveLength(1);
-      }
-    } finally {
-      useSettingsStore.setState({ designVariant: 'design1' });
-    }
+    render(<ProjectReviewsTab projectId="proj_real" />);
+    await screen.findByRole('list', { name: 'Pull requests' });
+    expect(prRows().map((row) => row.querySelector('[data-status]')?.textContent)).toEqual([
+      'Blocked',
+      'Ready',
+      undefined,
+    ]);
+    fireEvent.click(prRows()[2]!);
+    expect(screen.getByText('The checks are running.')).toBeVisible();
   });
 
-  it('links directly from the review desk to the checks of a previously blocked PR', async () => {
-    useSettingsStore.setState({ designVariant: 'design3' });
+  it('links from an open row to the checks of a previously blocked PR', async () => {
     pullRequestApi.fetchPullRequests.mockResolvedValue({
       pull_requests: [{ ...blockedPullRequest, readiness_current: false }],
       counts: { active: 1, merged: 0 },
     });
-    try {
-      render(<ProjectReviewsTab projectId="proj_real" repositoryPath="/team/spec" />);
-      const checks = await screen.findByRole('link', { name: 'Checks for PR #1' });
-      expect(checks).toHaveAttribute('href', '/team/spec/pull-requests?pr=1&prTab=checks');
-      const row = screen.getByRole('button', { name: /View PR #1:/ });
-      expect(row).toHaveAccessibleDescription(/Checks outdated.*Previously blocked/);
-      expect(row).toHaveTextContent('Previously blocked');
-      expect(row).toHaveTextContent('Checks outdated');
-      expect(pullRequestApi.rerunReadiness).not.toHaveBeenCalled();
-    } finally {
-      useSettingsStore.setState({ designVariant: 'design1' });
-    }
+    render(<ProjectReviewsTab projectId="proj_real" repositoryPath="/team/spec" />);
+    await screen.findByRole('list', { name: 'Pull requests' });
+    fireEvent.click(prRows()[0]!);
+    expect(screen.getByRole('link', { name: 'Checks for PR #1' })).toHaveAttribute(
+      'href',
+      '/team/spec/pull-requests?pr=1&prTab=checks'
+    );
+    expect(screen.getByText(/A branch moved after the checks ran/)).toBeVisible();
+    expect(pullRequestApi.rerunReadiness).not.toHaveBeenCalled();
   });
 
   it('shows current check records independently from the PR decision, without loading details', async () => {
@@ -1557,11 +1527,13 @@ describe('ProjectReviewsTab', () => {
     });
     render(<ProjectReviewsTab projectId="repo-checks" repositoryPath="/team/checks" />);
     for (const [index, summary] of [
-      '1 blocked · 2 total',
-      '1 previous',
+      '1 of 2 checks passed',
+      '1 check from an earlier version',
       'No results yet',
       'View checks',
     ].entries()) {
+      await screen.findByRole('list', { name: 'Pull requests' });
+      fireEvent.click(prRows()[index]!);
       const shortcut = await screen.findByRole('link', { name: `Checks for PR #${index + 1}` });
       expect(shortcut).toHaveTextContent(summary);
       expect(shortcut).toHaveAttribute(
@@ -1569,13 +1541,12 @@ describe('ProjectReviewsTab', () => {
         `/team/checks/pull-requests?pr=${index + 1}&prTab=checks`
       );
     }
+    fireEvent.click(prRows()[0]!);
     expect(screen.getByRole('link', { name: 'Checks for PR #1' })).toHaveAttribute(
       'title',
       expect.stringContaining('schema compatibility · blocked')
     );
-    expect(screen.getByRole('button', { name: /View PR #2:/ })).toHaveTextContent(
-      'Checks outdated'
-    );
+    expect(prRows()[1]).toHaveTextContent('Blocked');
     expect(pullRequestApi.fetchPullRequest).not.toHaveBeenCalled();
   });
 
@@ -1585,9 +1556,9 @@ describe('ProjectReviewsTab', () => {
       counts: { active: 1, merged: 0 },
     });
     render(<ProjectReviewsTab projectId="proj_real" />);
-    const row = await screen.findByRole('button', { name: /View PR #1:/ });
-    expect(row).toHaveTextContent('Checks outdated');
-    expect(row).not.toHaveTextContent('Ready to merge');
+    await screen.findByRole('list', { name: 'Pull requests' });
+    expect(prRows()[0]).toHaveTextContent('Blocked');
+    expect(prRows()[0]).not.toHaveTextContent('Ready');
   });
 
   it('replaces the migration action with rerun guidance after the source branch moves', async () => {
@@ -1735,7 +1706,8 @@ describe('ProjectReviewsTab', () => {
     });
     const navigate = vi.fn();
     render(<ProjectReviewsTab projectId="proj_real" onPullRequestNumberChange={navigate} />);
-    fireEvent.click(await screen.findByRole('button', { name: /View PR #1:/ }));
+    await screen.findByRole('list', { name: 'Pull requests' });
+    openPullRequest();
     expect(navigate).toHaveBeenCalledWith(1);
     expect(screen.queryByRole('button', { name: 'Close PR' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Merge PR' })).toBeNull();

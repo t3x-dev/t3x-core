@@ -1,0 +1,210 @@
+import {
+  CircleAlert,
+  CircleCheck,
+  CircleDashed,
+  CircleDot,
+  Diamond,
+  type LucideIcon,
+} from 'lucide-react';
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { itemTime } from '@/domain/format/formatters';
+import type { ItemStatus } from '@/domain/format/itemStatus';
+import styles from './PageLayout.module.css';
+
+const ICONS: Record<ItemStatus, LucideIcon> = {
+  Draft: CircleDashed,
+  'Needs decision': Diamond,
+  Blocked: CircleAlert,
+  Ready: CircleDot,
+  Done: CircleCheck,
+};
+
+export function StatusLabel({ status }: { status: ItemStatus }) {
+  const Icon = ICONS[status];
+  return (
+    <span className={styles.status} data-status={status}>
+      <Icon aria-hidden="true" />
+      {status}
+    </span>
+  );
+}
+
+/** What this page is, then its one main action at the top right. */
+export function PageTitle({
+  title,
+  status,
+  action,
+  children,
+}: {
+  title: string;
+  status?: ItemStatus;
+  action?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <header className={styles.title}>
+      <h1>{title}</h1>
+      {status && <StatusLabel status={status} />}
+      {children}
+      {action && <div className={styles.action}>{action}</div>}
+    </header>
+  );
+}
+
+/** Up to four numbers. A list of numbers is drawn as one bar for each day, oldest first. */
+export function PageNumbers({
+  items,
+}: {
+  items: readonly { label: string; value: string | number | readonly number[] }[];
+}) {
+  return (
+    <dl className={styles.numbers}>
+      {items.map(({ label, value }) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>
+            {typeof value === 'object' ? (
+              <span
+                className={styles.days}
+                role="img"
+                aria-label={`Last ${value.length} days, oldest first: ${value.join(', ')}`}
+                title={value.join(', ')}
+              >
+                {value.map((count, index) => (
+                  <span
+                    // biome-ignore lint/suspicious/noArrayIndexKey: a bar is its day
+                    key={index}
+                    style={{ height: `${(count / Math.max(1, ...value)) * 100}%` }}
+                  />
+                ))}
+              </span>
+            ) : (
+              value
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** The same five columns on every page: name, value, who or where, status and time. */
+export function ItemList({
+  label,
+  columns,
+  before,
+  after,
+  children,
+}: {
+  label: string;
+  columns: readonly [string, string, string, string, string];
+  before?: ReactNode;
+  after?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.list}>
+      {before}
+      <div className={styles.columns} aria-hidden="true">
+        {columns.map((column) => (
+          <span key={column}>{column}</span>
+        ))}
+      </div>
+      <ul aria-label={label}>{children}</ul>
+      {after}
+    </div>
+  );
+}
+
+export interface ItemRowProps {
+  name: string;
+  /** An icon that says what kind of thing this is, or the depth of a nested row. */
+  icon?: ReactNode;
+  depth?: number;
+  /** The real value. A quiet value says that there is none. */
+  value: string;
+  quiet?: boolean;
+  who?: string;
+  whoTitle?: string;
+  status?: ItemStatus;
+  time?: string;
+  href?: string;
+  onOpen?: () => void;
+  /** Details open under the row that was pressed. */
+  open?: boolean;
+  current?: boolean;
+  active?: boolean;
+  id?: string;
+  children?: ReactNode;
+}
+
+export function ItemRow({
+  name,
+  icon,
+  depth = 0,
+  value,
+  quiet,
+  who,
+  whoTitle,
+  status,
+  time,
+  href,
+  onOpen,
+  open,
+  current,
+  active,
+  id,
+  children,
+}: ItemRowProps) {
+  const when = time ? new Date(time) : undefined;
+  const known = when && Number.isFinite(when.getTime());
+  const cells = (
+    <>
+      <span
+        className={styles.name}
+        title={name}
+        style={depth ? { paddingInlineStart: depth * 20 } : undefined}
+      >
+        {icon}
+        {name}
+      </span>{' '}
+      <span className={`${styles.value} ${quiet ? styles.quiet : ''}`} title={value}>
+        {value}
+      </span>{' '}
+      <span className={styles.who} title={whoTitle ?? who}>
+        {who}
+      </span>{' '}
+      <span className={styles.statusCell}>{status && <StatusLabel status={status} />}</span>{' '}
+      <span className={styles.time}>
+        {known && (
+          <time dateTime={time} title={when.toLocaleString()}>
+            {itemTime(time!)}
+          </time>
+        )}
+      </span>
+    </>
+  );
+  const shared = {
+    className: styles.row,
+    'data-active': active || undefined,
+    'data-item-id': id,
+    'aria-current': current || undefined,
+  };
+  return (
+    <li>
+      {href ? (
+        <Link {...shared} href={href} prefetch={false} draggable={false}>
+          {cells}
+        </Link>
+      ) : onOpen ? (
+        <button {...shared} type="button" aria-expanded={open} onClick={onOpen}>
+          {cells}
+        </button>
+      ) : (
+        <div {...shared}>{cells}</div>
+      )}
+      {open && children ? <div className={styles.details}>{children}</div> : null}
+    </li>
+  );
+}

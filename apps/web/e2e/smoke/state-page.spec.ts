@@ -111,15 +111,13 @@ test('State page smoke: repository controls, snapshot views, and History remain 
     await expect(
       committedState.getByText('Workspace commit: PRD audience handoff', { exact: true })
     ).toBeVisible();
-    await expect(committedState.getByRole('button')).toHaveCount(2);
-    await expect(
-      committedState.getByRole('button', { name: 'Open requirements in Structure' })
-    ).toBeVisible();
-    await expect(committedState.locator('[aria-expanded]')).toHaveCount(0);
+    const values = committedState.getByRole('list', { name: 'Committed values' });
+    await expect(values.getByRole('button', { name: /^Requirements/ })).toBeVisible();
+    await expect(values.getByRole('button', { name: /^Title PRD audience handoff/ })).toBeVisible();
     await expect(committedState.getByText('prd', { exact: true })).toHaveCount(0);
-    await expect(committedState.getByText('PRD audience handoff', { exact: true })).toHaveCount(0);
 
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('state-render-desktop.png') });
+    await values.getByRole('button', { name: /^Summary/ }).click();
     await committedState.getByRole('button', { name: 'Open summary in Structure', exact: true }).click();
     await expect(page).toHaveURL(
       (url) => url.searchParams.get('view') === 'structure' && url.searchParams.get('field') === 'prd/summary'
@@ -150,7 +148,7 @@ test('State page smoke: repository controls, snapshot views, and History remain 
 
     await page.getByRole('link', { name: 'History', exact: true }).click();
     await expect(page).toHaveURL((url) => url.pathname.endsWith('/branches/feature%2Fprd-audience/history'));
-    await expect(page.locator(`[data-commit-hash="${commitHash}"]`)).toBeVisible();
+    await expect(page.locator(`[data-item-id="${commitHash}"]`)).toBeVisible();
     await page.goBack();
     await expect(page.getByRole('tab', { name: 'Overview', exact: true })).toBeVisible();
     await page.getByRole('tab', { name: 'Structure', exact: true }).click();

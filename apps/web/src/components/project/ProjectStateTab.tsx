@@ -601,7 +601,11 @@ export function ProjectStateTab({
         : undefined,
     [activeView, pointRows]
   );
-  const { times: modifiedTimes, readParent } = useStateFieldModifiedTimes(
+  const {
+    times: modifiedTimes,
+    commits: changedBy,
+    readParent,
+  } = useStateFieldModifiedTimes(
     activeView === 'structure' || overviewPaths?.length ? headCommit : null,
     context?.parentCommit ?? null,
     overviewPaths
@@ -1044,7 +1048,8 @@ export function ProjectStateTab({
                 introductionSource={focusedCommitHash ? 'version' : 'repository'}
                 schemaName={schemaName}
                 schemaHref={schemaFromState}
-                modifiedTimes={modifiedTimes}
+                changedBy={changedBy}
+                branchCount={branchOptions.length}
                 onViewStructure={(path) => {
                   if (reading && path) {
                     delete reading.state.tree;

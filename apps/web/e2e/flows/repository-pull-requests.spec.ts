@@ -38,14 +38,20 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
 
     await page.goto(url);
     const search = page.getByRole('searchbox', { name: 'Search pull requests' });
-    const row = page.getByRole('button', {
-      name: 'View PR #' + number + ': Finish the delivery checklist',
-    });
+    const row = page
+      .getByRole('list', { name: 'Pull requests' })
+      .getByRole('button', { name: /^Finish the delivery checklist/ });
     const shortcut = page.getByRole('link', { name: 'Checks for PR #' + number, exact: true });
     await expect(row).toContainText(author);
     await expect(row).toContainText('review-checklist');
     await expect(row).toContainText('main');
+    await row.click();
     await expect(shortcut).toContainText(String(checks.length));
+    await expect(
+      page.getByRole('button', {
+        name: 'View PR #' + number + ': Finish the delivery checklist',
+      })
+    ).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('prlist-results.png'),
       animations: 'disabled',

@@ -1,4 +1,4 @@
-import { layoutCompactCommitGraph } from './compactCommitGraph';
+import { layoutHistoryLanes } from './historyLaneLayout';
 import { type HistoryRow, matchesHistory } from './historySearch';
 
 export function historyTimeline(
@@ -31,19 +31,11 @@ export function historyTimeline(
     (item) =>
       (!folded || mainline.has(item.commit.hash)) && matchesHistory(item.commit, filters, item)
   );
-  const graph = layoutCompactCommitGraph(
-    visible.map((item) => item.commit),
-    {
-      mode: filtering ? 'matches' : folded ? 'firstParent' : 'all',
-    }
-  );
+  // A commit always comes above its parents, even when their times tie.
+  const { nodes } = layoutHistoryLanes(visible.map((item) => item.commit));
   return {
-    rows: graph.rows.map((rail) => ({ rail, item: byHash.get(rail.commit.hash)! })),
-    width: graph.width,
+    rows: nodes.toReversed().map((node) => byHash.get(node.hash)!),
     hasMerge,
     folded,
-    showBranch:
-      new Set(visible.map((row) => (row.commit.branchUnavailable ? '' : row.commit.branch))).size >
-      1,
   };
 }

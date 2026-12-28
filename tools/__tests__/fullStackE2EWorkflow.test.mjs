@@ -1,54 +1,84 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import yaml from 'js-yaml';
 
 const root = new URL('../..', import.meta.url);
 
-test('full-stack E2E qualifies exact dev pushes, supports reruns, and produces attestations', () => {
-  const workflow = readText('.github/workflows/full-stack-e2e.yml');
+const workflowText = readText('.github/workflows/full-stack-e2e.yml');
+const { on: triggers, jobs } = yaml.load(workflowText);
 
-  assert.match(workflow, /^name: CI - Full-Stack E2E Qualification$/m);
-  assert.match(workflow, /^ {2}push:\n {4}branches:\n {6}- dev$/m);
-  assert.match(workflow, /^\s+workflow_dispatch:$/m);
-  assert.doesNotMatch(workflow, /^\s+pull_request:/m);
-  assert.match(workflow, /^ {4}runs-on: ubuntu-24\.04$/m);
-  assert.match(workflow, /^ {6}NODE_OPTIONS: --max-old-space-size=6144$/m);
-  assert.match(workflow, /image: postgres:16/);
-  assert.match(workflow, /pnpm check$/m);
-  assert.match(workflow, /pnpm build$/m);
-  assert.match(workflow, /pnpm test$/m);
-  assert.match(workflow, /pnpm test:workspace-concurrency-gate$/m);
-  assert.match(workflow, /pnpm test:workspace-reconciliation-gate$/m);
-  assert.match(workflow, /pnpm test:workspace-structured-conflict-gate$/m);
-  assert.match(workflow, /pnpm test:workspace-protected-ref-gate$/m);
-  assert.match(workflow, /pnpm build:local-runtime$/m);
-  assert.match(workflow, /pnpm smoke:local-install$/m);
-  assert.match(workflow, /playwright install --with-deps chromium/);
-  assert.match(workflow, /pnpm e2e:full$/m);
-  assert.match(workflow, /pnpm e2e:auth$/m);
-  assert.match(
-    workflow,
-    /- name: Run authenticated browser qualification\n\s+if: \$\{\{ !cancelled\(\) \}\}/
-  );
-  assert.ok(workflow.indexOf('pnpm e2e:full') < workflow.indexOf('pnpm e2e:auth'));
-  assert.match(workflow, /if: always\(\)/);
-  assert.match(workflow, /actions\/upload-artifact@v4/);
-  assert.match(workflow, /Resolve exact qualification SHA/);
-  assert.match(workflow, /expected pushed SHA/);
-  assert.match(workflow, /t3x\.dev\/qualification-attestation\/v1/);
-  assert.match(workflow, /test-results\/qualification\/attestation\.json/);
-  assert.match(workflow, /test-results\/qualification\//);
-  assert.match(workflow, /test-results\/full-e2e\//);
-  assert.match(workflow, /test-results\/full-e2e-auth\//);
+test('full-stack E2E qualifies exact dev pushes and supports reruns', () => {
+  assert.match(workflowText, /^name: CI - Full-Stack E2E Qualification$/m);
+  assert.deepEqual(Object.keys(triggers).sort(), ['push', 'workflow_dispatch']);
+  assert.deepEqual(triggers.push, { branches: ['dev'] });
+  assert.match(workflowText, /expected pushed SHA/);
+  assert.deepEqual(jobs.resolve.outputs, { sha: '${{ steps.exact.outputs.sha }}' });
+
+  const checkout = jobs.suites.steps.find(({ uses }) => uses?.startsWith('actions/checkout@'));
+  assert.equal(checkout.with.ref, '${{ needs.resolve.outputs.sha }}');
 });
 
-test('each browser profile clears the previous Next output before Turbo can restore it', () => {
-  const workflow = yaml.load(readText('.github/workflows/full-stack-e2e.yml'));
-  for (const profile of ['full', 'auth']) {
-    const command = `pnpm e2e:${profile}`;
-    const step = workflow.jobs.qualify.steps.find(({ run }) => run?.includes(command));
-    assert.deepEqual(step?.run.trim().split('\n'), ['rm -rf -- apps/web/.next', command]);
+test('every suite runs on its own and none can be skipped or ignored', () => {
+  const { suites } = jobs;
+  assert.equal(suites['runs-on'], 'ubuntu-24.04');
+  assert.equal(suites.strategy['fail-fast'], false);
+  assert.equal(suites['continue-on-error'], undefined);
+  const runs = suites.strategy.matrix.include.flatMap(({ run, shard }) =>
+    run
+      .trim()
+      .split('\n')
+      .map((command) => (shard ? `${command} ${shard}` : command))
+  );
+  assert.deepEqual(runs, [
+    'pnpm verify:versions:no-manifest',
+    'pnpm check',
+    'pnpm check:release-surface',
+    'pnpm standards:validate',
+    'pnpm build',
+    'pnpm build:local-runtime',
+    'pnpm verify:versions',
+    'pnpm smoke:local-install',
+    'pnpm test:ci:packages',
+    'pnpm test:ci:api 1/2',
+    'pnpm test:ci:api 2/2',
+    'pnpm test:ci:web 1/2',
+    'pnpm test:ci:web 2/2',
+    'pnpm e2e:full -- e2e --shard=1/2',
+    'pnpm e2e:full -- e2e --shard=2/2',
+    'pnpm e2e:auth',
+  ]);
+  const step = suites.steps.find(({ run }) => run === '${{ matrix.run }}');
+  assert.equal(step.if, undefined);
+  assert.equal(step['continue-on-error'], undefined);
+  assert.equal(step.env.T3X_TEST_SHARD, '${{ matrix.shard }}');
+});
+
+test('browser suites build their own pages and never restore a cached build', () => {
+  const browser = jobs.suites.strategy.matrix.include.filter(({ run }) => run.includes('e2e:'));
+  assert.equal(browser.length, 3);
+  assert.ok(browser.every((suite) => suite.browser === true));
+  const cache = jobs.suites.steps.find(({ uses }) => uses?.startsWith('actions/cache@'));
+  assert.equal(cache.if, '${{ !matrix.browser }}');
+  // The archive fixtures need the disposable database that the runner owns.
+  assert.ok(browser.filter(({ run }) => run.includes('e2e:full')).every((s) => !s.database));
+});
+
+test('qualification passes only when every suite passes, and always leaves an attestation', () => {
+  const { qualify } = jobs;
+  assert.deepEqual(qualify.needs, ['resolve', 'suites']);
+  assert.equal(qualify.if, '${{ always() }}');
+  assert.equal(qualify.env.QUALIFICATION_STATUS, '${{ needs.suites.result }}');
+  assert.match(workflowText, /t3x\.dev\/qualification-attestation\/v1/);
+  const gate = qualify.steps.at(-1);
+  assert.equal(gate.if, undefined);
+  assert.equal(gate['continue-on-error'], undefined);
+  for (const status of ['success', 'failure', 'cancelled', 'skipped', '']) {
+    const result = spawnSync('bash', ['-e', '-c', gate.run], {
+      env: { ...process.env, QUALIFICATION_STATUS: status },
+    });
+    assert.equal(result.status === 0, status === 'success', status || '<empty>');
   }
 });
 

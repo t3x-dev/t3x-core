@@ -55,37 +55,36 @@ test('State opens History and Commit with its inline parent Diff and a complete 
 
     const targetRow = page.getByRole('button').filter({ hasText: 'Repository navigation revision' });
     await expect(targetRow).toContainText('Repository navigation revision');
+    // The newest commit starts open. Closing it first makes opening it a choice.
+    await targetRow.click();
+    await expect(targetRow).toHaveAttribute('aria-expanded', 'false');
     await targetRow.click();
     await expect(page).toHaveURL((url) => /\/history\/\d+$/.test(url.pathname));
 
-    await expect(
-      page.getByRole('heading', { name: 'Repository navigation revision', exact: true })
-    ).toBeVisible({ timeout: 15_000 });
     const selected = page.getByRole('region', { name: 'Selected commit' });
-    const fullRecord = selected.getByRole('link', { name: 'Full record' });
+    const fullRecord = selected.getByRole('link', { name: 'Open commit' });
     await expect(page.getByRole('region', { name: 'Commit list' })).toBeVisible();
-    await expect(selected.getByText('3 structure changes', { exact: true })).toBeVisible();
+    await expect(selected.getByText('3 fields changed', { exact: true })).toBeVisible();
     await expect(selected.getByText('Good reply', { exact: true })).toBeVisible();
     await fullRecord.click();
     await expect(selected.getByRole('button', { name: 'Structure diff' })).toBeVisible();
-    await page.getByRole('button', { name: 'Back to History', exact: true }).click();
+    await page.getByRole('button', { name: 'All commits', exact: true }).click();
     await expect(fullRecord).toBeVisible();
 
     await selected.getByRole('link', { name: /View State at/ }).click();
     await page.getByRole('link', { name: 'Back to History', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Repository navigation revision', exact: true })).toBeVisible();
+    await expect(selected.getByText('3 fields changed', { exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Compare versions', exact: true }).click();
-    await expect(page.getByRole('combobox', { name: 'Base' })).toHaveValue(baseHash);
     await expect(page.getByRole('combobox', { name: 'Target' })).toHaveValue(targetHash);
-    await page.getByRole('link', { name: 'Compare', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Base' }).selectOption(baseHash);
     const netChanges = page.getByRole('region', { name: 'Net changes' });
-    await expect(netChanges.getByText('3 structure changes', { exact: true })).toBeVisible();
+    await expect(netChanges.getByText('3 fields changed', { exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'View base State' }).click();
     await page.getByRole('link', { name: 'Back to comparison' }).click();
     await page.getByRole('button', { name: 'Swap', exact:true }).click();
     await expect(page).toHaveURL(url => url.searchParams.get('base') === targetHash && url.searchParams.get('target') === baseHash);
-    await expect(netChanges.getByText('3 structure changes', { exact: true })).toBeVisible();
+    await expect(netChanges.getByText('3 fields changed', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'YAML', exact:true }).click();
     await page.getByRole('button', { name: 'Unified' }).click();
     await expect(page.getByRole('button', { name: 'Unified' })).toHaveAttribute('aria-pressed', 'true');
@@ -95,10 +94,9 @@ test('State opens History and Commit with its inline parent Diff and a complete 
     await page.getByRole('button', { name: 'Back to History', exact:true }).click();
     await expect(fullRecord).toBeVisible();
     await page.getByRole('button', { name: 'Compare versions', exact: true }).click();
-    await expect(page.getByRole('combobox', { name: 'Base' })).toHaveValue(baseHash);
     await expect(page.getByRole('combobox', { name: 'Target' })).toHaveValue(targetHash);
     await page.getByRole('button', { name: 'Close comparison' }).click();
-    await expect(selected.getByText('3 structure changes', { exact: true })).toBeVisible();
+    await expect(selected.getByText('3 fields changed', { exact: true })).toBeVisible();
 
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL((url) => url.pathname.endsWith('/branches/main/history'));

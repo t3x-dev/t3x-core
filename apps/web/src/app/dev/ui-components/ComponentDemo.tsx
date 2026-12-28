@@ -31,6 +31,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { AppearancePalette } from './AppearancePalette';
 import { ChangeGallery } from './ChangeGallery';
+import { ListGallery } from './ListGallery';
 
 function Sample({
   name,
@@ -70,6 +71,10 @@ export function ComponentDemo() {
         </header>
 
         <AppearancePalette />
+
+        <div className="mt-7">
+          <ListGallery />
+        </div>
 
         <div className="mt-7">
           <ChangeGallery />

@@ -125,7 +125,7 @@ describe('Compare committed versions', () => {
   it('pins the exact project, both versions, their field links and the source on swap', async () => {
     render(comparison);
     const net = await screen.findByRole('region', { name: 'Net changes' });
-    expect(net).toHaveTextContent('1 structure change');
+    expect(net).toHaveTextContent('1 field changed');
     expect(net).toHaveTextContent('Original');
     expect(net).toHaveTextContent('Revised');
     expect(mocks.loadCommit).toHaveBeenCalledWith(root.hash, 'proj_test');
@@ -149,12 +149,12 @@ describe('Compare committed versions', () => {
 
   it('keeps view state for the same field in the reverse direction', async () => {
     const ui = render(comparison);
-    await screen.findByText('1 structure change');
+    await screen.findByText('1 field changed');
     const row = () => ui.container.querySelector<HTMLDetailsElement>('details[data-change-id]')!;
     row().open = false;
     mocks.loadDiff.mockResolvedValue({ ...frame, base: frame.target, target: frame.base });
     ui.rerender(<DiffPage projectId="proj_test" baseHash={selected.hash} targetHash={root.hash} />);
-    await screen.findByText('1 structure change');
+    await screen.findByText('1 field changed');
     expect(row().open).toBe(false);
     expect(screen.getByRole('region', { name: 'Base version' })).toHaveTextContent('Update title');
     expect(screen.getByRole('region', { name: 'Target version' })).toHaveTextContent(
@@ -191,10 +191,7 @@ describe('Compare committed versions', () => {
     expect(screen.getByRole('combobox', { name: 'Base' })).toHaveValue(root.hash);
     expect(screen.getByRole('combobox', { name: 'Target' })).toHaveValue(selected.hash);
     fireEvent.click(screen.getByRole('button', { name: 'Swap versions' }));
-    const chooser = new URL(
-      (await screen.findByRole('link', { name: 'Compare' })).getAttribute('href')!,
-      origin
-    );
+    const chooser = new URL(mocks.routerPush.mock.calls.at(-1)![0], origin);
     expect(chooser.pathname).toBe(path);
     expect(Object.fromEntries(chooser.searchParams)).toMatchObject({
       returnTo: source,

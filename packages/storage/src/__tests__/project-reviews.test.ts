@@ -22,6 +22,8 @@ async function review(input: {
   outcome?: string;
   commit?: string;
   ledger?: object;
+  schemaReview?: object;
+  accept?: string;
 }) {
   const transition = input.transition ?? `trn_${input.id}`;
   await sql.unsafe(
@@ -45,15 +47,19 @@ async function review(input: {
         objects: { commit: input.commit ? { digest: input.commit } : undefined },
         transition: { decision: { outcome: input.outcome } },
       }),
-      JSON.stringify({ schema: 't3x.application/change-projection/v1', status: 'reviewing' }),
+      JSON.stringify({
+        schema: 't3x.application/change-projection/v1',
+        status: 'reviewing',
+        actions: { accept: { disposition: input.accept } },
+      }),
       input.at,
     ]
   );
-  if (input.ledger)
+  if (input.ledger || input.schemaReview)
     await sql.unsafe(
       `INSERT INTO transition_proposal_preparations (transition_id, canonical_json, digest)
        VALUES ($1, $2, 'digest')`,
-      [transition, JSON.stringify({ ledger: input.ledger })]
+      [transition, JSON.stringify({ ledger: input.ledger, schemaReview: input.schemaReview })]
     );
 }
 
@@ -130,7 +136,16 @@ it('separates what waits for a decision from what is done', async () => {
   });
 
   const open = await listProjectReviews(db, { projectId: PROJECT, state: 'open', limit: 20 });
-  expect(open.counts).toEqual({ open: 4, done: 5 });
+  expect(open.counts).toEqual({
+    open: 4,
+    done: 5,
+    needs_decision: 1,
+    blocked: 2,
+    ready: 1,
+  });
+  // The closed pull request finished today. Older reviews are outside the window.
+  expect(open.finished).toHaveLength(1);
+  expect(open.reviews.map((item) => item.blocked)).toEqual([true, false, false, true]);
   expect(open.reviews.map((item) => [item.title ?? item.id, item.status])).toEqual([
     ['Moved', 'pr_outdated'],
     ['Ready', 'pr_ready'],
@@ -166,6 +181,32 @@ it('separates what waits for a decision from what is done', async () => {
     await listProjectReviews(db, { projectId: 'proj_other', state: 'open', limit: 5 })
   ).toEqual({
     reviews: [],
-    counts: { open: 0, done: 0 },
+    counts: { open: 0, done: 0, needs_decision: 0, blocked: 0, ready: 0 },
+    finished: [],
   });
+});
+
+it('marks a Draft that its checks do not allow as blocked, with the content it changes', async () => {
+  const content = { baseContent: { total: 1 }, draftContent: { total: 2 } };
+  await review({
+    id: 'stopped',
+    workspace: 'six',
+    at: '2026-02-01T00:00:00Z',
+    accept: 'denied',
+    schemaReview: content,
+  });
+  await review({ id: 'fine', workspace: 'seven', at: '2026-02-02T00:00:00Z', accept: 'allowed' });
+  const { reviews, counts } = await listProjectReviews(db, {
+    projectId: PROJECT,
+    state: 'open',
+    limit: 20,
+  });
+  const find = (id: string) => reviews.find((item) => item.id === `draft:trn_${id}`);
+  expect(find('stopped')).toMatchObject({
+    status: 'waiting',
+    blocked: true,
+    content: { base: { total: 1 }, draft: { total: 2 } },
+  });
+  expect(find('fine')).toMatchObject({ blocked: false, content: null });
+  expect(counts).toMatchObject({ needs_decision: 2, blocked: 3 });
 });

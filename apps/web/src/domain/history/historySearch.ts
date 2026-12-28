@@ -5,6 +5,7 @@ import {
   structuredChangeIndex,
 } from '@/domain/diff/structuredStateDiff';
 import { commitByline, commitTitle, shortHash, workspaceMessage } from '@/domain/format/formatters';
+import { changePlaces, changeValues, type ValuedChange } from '@/domain/format/valueText';
 import { schemaRecord } from '@/domain/schemas/schemaFieldEditing';
 import type { ApiCommit } from '@/types/api';
 
@@ -45,8 +46,49 @@ export function historyParticipants(commit: ApiCommit) {
   return participants;
 }
 
-type Change = Pick<StructuredDiffChange, 'kind' | 'path' | 'structurePath' | 'item'>;
+type Change = Pick<StructuredDiffChange, 'kind' | 'path' | 'structurePath' | 'item'> & {
+  after?: unknown;
+};
 const schemaMessage = 'Review Schema changes and the complete Workspace Draft.';
+
+function named(changes: readonly Change[]): ValuedChange[] {
+  return changes.map((change) => ({
+    kind: change.kind === 'modified' ? 'edited' : change.kind,
+    crumbs: storedCrumbs(change),
+    after: change.after,
+  }));
+}
+
+/** A message that T3X wrote says what was done to which place. The place names the commit. */
+function writtenPlaces(message: string, items: readonly ValuedChange[]) {
+  return placesFor(message, items) ?? placesFor(message, wholeLists(items));
+}
+
+/** A message can speak of a list, while the stored difference speaks of its items. */
+function wholeLists(changes: readonly ValuedChange[]): ValuedChange[] {
+  const lists = new Map(
+    changes.map((change) => {
+      const item = /^Item \d+$/.test(change.crumbs.at(-1) ?? '');
+      const crumbs = item ? change.crumbs.slice(0, -1) : change.crumbs;
+      return [
+        JSON.stringify(crumbs),
+        item ? { ...change, crumbs, kind: 'edited' as const } : change,
+      ];
+    })
+  );
+  return [...lists.values()];
+}
+
+function placesFor(message: string, changes: readonly ValuedChange[]) {
+  const headline = changeHeadline(changes);
+  const places = changePlaces(changes);
+  if (message === headline) return places;
+  const [done] = headline.split(' in ');
+  if (!done || !message.startsWith(`${done} in `)) return undefined;
+  // The recorded place can carry a title that the stored path does not have.
+  const place = message.slice(done.length + 4);
+  return /^\d+ places$/.test(place) ? places : place;
+}
 
 /** Summaries are local descriptions of the first-parent difference. Never replace
  * the recorded message in evidence, nor infer a change from an operation count. */
@@ -57,7 +99,10 @@ export function historyTitle(
 ) {
   const message = commit.message?.trim();
   if (!message || (message !== schemaMessage && !workspaceMessage.test(message)))
-    return commitTitle(message, commit.operation_count).split('\n')[0]!;
+    return (
+      (message && changes?.length && writtenPlaces(message, named(changes))) ||
+      commitTitle(message, commit.operation_count).split('\n')[0]!
+    );
   if (
     !changes?.length &&
     message === schemaMessage &&
@@ -76,12 +121,7 @@ export function historyTitle(
       : !commit.parents.length
         ? 'Initial version'
         : 'Workspace submission';
-  return changeHeadline(
-    changes.map((change) => ({
-      kind: change.kind === 'modified' ? 'edited' : change.kind,
-      crumbs: storedCrumbs(change),
-    }))
-  );
+  return changePlaces(named(changes));
 }
 
 export function matchesHistory(
@@ -126,13 +166,12 @@ export function historyRows(revisions: ApiCommit[]) {
         (!commit.parents.length || (parent && !parent.contentUnavailable))
           ? structuredChangeIndex(parent?.content ?? { trees: [], relations: [] }, commit.content)
           : undefined;
-      const diffStats = changes && { addedCount: 0, modifiedCount: 0, removedCount: 0 };
-      if (changes && diffStats) for (const { kind } of changes) diffStats[`${kind}Count`]++;
       return {
         commit,
         title: historyTitle(commit, changes),
+        /** What the changed fields hold now. Empty when the change is not known. */
+        value: changes ? changeValues(named(changes)) || 'No content changes' : '',
         paths: changes?.map((change) => change.path) ?? [],
-        diffStats,
       };
     });
 }

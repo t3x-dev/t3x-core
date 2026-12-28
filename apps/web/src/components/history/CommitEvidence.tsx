@@ -179,7 +179,7 @@ export function CommitEvidence({
   return (
     <section className={styles.evidence} aria-label="Commit evidence">
       <header>
-        <h3>Record and evidence</h3>
+        <h3>Where this came from</h3>
         <CommitReviewLink commit={commit} className={styles.textAction} />
         <Link
           prefetch={false}

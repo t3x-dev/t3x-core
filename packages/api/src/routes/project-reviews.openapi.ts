@@ -3,6 +3,7 @@ import { listProjectReviews, type ProjectReviewStatus } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
 import { createError } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
+import { reviewListChange } from '../lib/review-list-change';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
 const STATUSES = [
@@ -56,6 +57,11 @@ const listProjectReviewsRoute = createRoute({
                   title: z.string().nullable(),
                   operation: z.record(z.string(), z.unknown()).nullable(),
                   status: z.enum(STATUSES),
+                  blocked: z.boolean(),
+                  change: z
+                    .object({ before: z.unknown().optional(), after: z.unknown().optional() })
+                    .nullable()
+                    .describe('Only the parts that differ. Null when not recorded or too large.'),
                   branch: z.string().nullable(),
                   source_branch: z.string().nullable(),
                   workspace_id: z.string().nullable(),
@@ -64,7 +70,16 @@ const listProjectReviewsRoute = createRoute({
                   updated_at: z.string(),
                 })
               ),
-              counts: z.object({ open: z.number().int(), done: z.number().int() }),
+              counts: z.object({
+                open: z.number().int(),
+                done: z.number().int(),
+                needs_decision: z.number().int(),
+                blocked: z.number().int(),
+                ready: z.number().int(),
+              }),
+              finished: z
+                .array(z.string())
+                .describe('When each review finished in the last eight days'),
               next_cursor: z.string().nullable(),
             })
           ),
@@ -103,7 +118,10 @@ projectReviewsRoutes.openapi(listProjectReviewsRoute, async (c) => {
     }
   }
   const page = await listProjectReviews(db, { projectId, state, before, limit: limit + 1 });
-  const reviews = page.reviews.slice(0, limit);
+  const reviews = page.reviews.slice(0, limit).map(({ content, ...review }) => ({
+    ...review,
+    change: content && reviewListChange(content.base, content.draft),
+  }));
   const last = reviews.at(-1);
   const next =
     page.reviews.length > limit && last
@@ -112,7 +130,10 @@ projectReviewsRoutes.openapi(listProjectReviewsRoute, async (c) => {
         )
       : null;
   return c.json(
-    { success: true as const, data: { reviews, counts: page.counts, next_cursor: next } },
+    {
+      success: true as const,
+      data: { reviews, counts: page.counts, finished: page.finished, next_cursor: next },
+    },
     200
   );
 });

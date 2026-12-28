@@ -47,9 +47,8 @@ for (const side of ['source', 'target'] as const) {
         expect(await mainHead()).toBe(target);
         if (side === 'source') {
           await page.goto(root + '/branches/feature/history');
-          const featureCommit = page.locator(`[data-commit-hash="${source}"]`);
+          const featureCommit = page.locator(`[data-item-id="${source}"]`);
           await expect(featureCommit).toContainText('feature edit 2');
-          await featureCommit.click();
           await expect(page.getByRole('region', { name: 'Selected commit' })).toContainText('feature edit 2');
           await expect(
             page.getByRole('button', { name: /start merge|execute merge|^merge$|merge into main/i })
@@ -251,7 +250,7 @@ for (const side of ['source', 'target'] as const) {
         const resultLink = page.getByRole('link', { name: /Result commit/ });
         await expect(resultLink).toHaveAttribute('title', hash);
         await expect(page).toHaveURL((u) => !u.searchParams.has('pr'));
-        await expect(page.getByRole('button', { name: /^View PR #\d+:/ })).toBeVisible();
+        await expect(page.getByRole('list', { name: 'Pull requests' })).toBeVisible();
         await capture('receipt');
         await page.getByRole('button', { name: 'View PR #' + number, exact: true }).click();
         await page.getByRole('tab', { name: 'Overview' }).click();
@@ -260,7 +259,7 @@ for (const side of ['source', 'target'] as const) {
         await capture('merged');
         const short = hash.replace('sha256:', '').slice(0, 7);
         await resultLink.click();
-        await expect(page.getByRole('heading', { name: 'Commit record', exact: true })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'History', exact: true })).toBeVisible();
         await expect(page).toHaveURL((url) => url.pathname === root + '/history/' + commit.address_number);
         const pinned = page
           .getByRole('region', { name: 'Selected commit' })

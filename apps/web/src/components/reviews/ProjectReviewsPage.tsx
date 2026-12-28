@@ -1,12 +1,16 @@
 'use client';
 
-import { ArrowRight, ClipboardCheck, GitPullRequest, RefreshCw } from 'lucide-react';
+import { ArrowRight, ClipboardCheck, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { useMemo, useState } from 'react';
+import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import page from '@/components/checks/ProjectChecksPage.module.css';
+import { ItemList, ItemRow, PageNumbers, PageTitle } from '@/components/page/PageLayout';
 import { StartRow } from '@/components/project/RepositoryStart';
 import { Button } from '@/components/ui/button';
 import { delegatedActorLabel } from '@/domain/composePresentation';
+import { perDay } from '@/domain/format/formatters';
 import {
   getCanonicalRepositoryPath,
   getProjectIdRepoPath,
@@ -16,10 +20,10 @@ import {
   type ProjectReview,
   type ProjectReviewState,
   projectReviewHref,
-  REVIEW_STATUS,
+  reviewChanges,
   reviewReference,
-  reviewRoute,
-  reviewTitle,
+  reviewState,
+  reviewSummary,
 } from '@/domain/project/reviews';
 import { useActorLabel } from '@/hooks/accounts/useActorLabel';
 import { useProjectReviews } from '@/hooks/projects/useProjectReviews';
@@ -53,17 +57,42 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
   }
   return (
     <div className={`${page.page} ${styles.page}`}>
-      <header className={`${page.header} ${page.listHeader}`}>
-        <div>
-          <h1>Reviews</h1>
-          <ReviewSections repositoryPath={repositoryPath} />
-        </div>
-        <div className={page.headerActions}>
-          <Button variant="outline" size="sm" disabled={isLoading} onClick={() => refetch()}>
-            <RefreshCw size={14} /> Refresh
-          </Button>
-        </div>
-      </header>
+      <PageTitle
+        title="Reviews"
+        action={
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Refresh"
+              title="Refresh"
+              disabled={isLoading}
+              onClick={() => refetch()}
+            >
+              <RefreshCw size={14} aria-hidden="true" />
+            </Button>
+            {repositoryPath && (
+              <Button asChild size="sm" className="text-[var(--on-accent)]!">
+                <Link href={`${repositoryPath}/pull-requests?new=1`} prefetch={false}>
+                  New pull request
+                </Link>
+              </Button>
+            )}
+          </>
+        }
+      >
+        <ReviewSections repositoryPath={repositoryPath} />
+      </PageTitle>
+      {data && !error && data.counts.open + data.counts.done > 0 ? (
+        <PageNumbers
+          items={[
+            { label: 'Needs decision', value: data.counts.needs_decision },
+            { label: 'Blocked', value: data.counts.blocked },
+            { label: 'Ready', value: data.counts.ready },
+            { label: 'Finished a day', value: perDay(data.finished) },
+          ]}
+        />
+      ) : null}
       <nav aria-label="Review states" className={styles.states}>
         {STATES.map(({ id, label: name }) => (
           <Link key={id} href={href(id)} aria-current={state === id ? 'page' : undefined}>
@@ -82,26 +111,28 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
       ) : !data ? (
         <output className={page.empty}>Loading reviews…</output>
       ) : reviews.length ? (
-        <ul aria-label="Reviews" className={styles.list}>
+        <ItemList label="Reviews" columns={['Name', 'Change', 'Who', 'Status', 'Time']}>
           {reviews.map((review) => (
             <ReviewRow
               key={review.id}
               review={review}
               href={projectReviewHref(projectId, review, repositoryPath, href(state, cursor))}
               actor={
-                review.actor_id
-                  ? delegatedActorLabel(
-                      {
-                        id: review.actor_id,
-                        delegator: review.delegator_id ? { id: review.delegator_id } : undefined,
-                      },
-                      label
-                    )
-                  : undefined
+                review.actor_id === 'service:t3x-proposal-generator' && review.delegator_id
+                  ? `T3X for ${label(review.delegator_id)}`
+                  : review.actor_id
+                    ? delegatedActorLabel(
+                        {
+                          id: review.actor_id,
+                          delegator: review.delegator_id ? { id: review.delegator_id } : undefined,
+                        },
+                        label
+                      )
+                    : undefined
               }
             />
           ))}
-        </ul>
+        </ItemList>
       ) : (
         <div className={page.start}>
           <StartRow
@@ -133,6 +164,8 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
   );
 }
 
+const SHOWN = 5;
+
 function ReviewRow({
   review,
   href,
@@ -142,26 +175,42 @@ function ReviewRow({
   href: string;
   actor?: string;
 }) {
-  const Icon = review.kind === 'draft' ? ClipboardCheck : GitPullRequest;
-  const status = REVIEW_STATUS[review.status];
-  const updated = new Date(review.updated_at);
+  const [open, setOpen] = useState(false);
+  const changes = useMemo(() => reviewChanges(review), [review]);
+  const { status, note } = reviewState(review);
+  const hidden = changes.length - SHOWN;
   return (
-    <li>
-      <Icon size={16} aria-hidden="true" />
-      <div>
-        <Link href={href}>{reviewTitle(review)}</Link>
-        <p>
-          {reviewReference(review)}
-          {actor ? <span title={review.actor_id ?? undefined}> · {actor}</span> : null}
-          {reviewRoute(review) ? ` · ${reviewRoute(review)}` : null}
-        </p>
+    <ItemRow
+      {...reviewSummary(review, changes)}
+      who={actor}
+      status={status}
+      time={review.updated_at}
+      open={open}
+      onOpen={() => setOpen(!open)}
+    >
+      <div className={styles.details}>
+        {note && <p>{note}</p>}
+        {changes.length > 0 && (
+          <ChangeRows label="Changes">
+            {changes.slice(0, SHOWN).map(({ key, crumbs, kind, before, after }) => (
+              <ChangeRow key={key} crumbs={crumbs} kind={kind} before={before} after={after} />
+            ))}
+          </ChangeRows>
+        )}
+        <footer>
+          <Button asChild size="sm" className="text-[var(--on-accent)]!">
+            <Link href={href}>
+              Open {review.kind === 'draft' ? 'review' : 'pull request'}
+              <ArrowRight aria-hidden="true" />
+            </Link>
+          </Button>
+          <span>
+            {reviewReference(review)}
+            {review.branch ? ` · ${review.branch}` : ''}
+            {hidden > 0 ? ` · ${hidden} more ${hidden === 1 ? 'change' : 'changes'}` : ''}
+          </span>
+        </footer>
       </div>
-      <span className={styles.status} data-tone={status.tone}>
-        {status.label}
-      </span>
-      <time dateTime={review.updated_at} title={updated.toLocaleString()}>
-        {updated.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
-      </time>
-    </li>
+    </ItemRow>
   );
 }
