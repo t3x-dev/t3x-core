@@ -45,8 +45,8 @@ test('every suite runs on its own and none can be skipped or ignored', () => {
     'pnpm test:ci:api 2/2',
     'pnpm test:ci:web 1/2',
     'pnpm test:ci:web 2/2',
-    'pnpm e2e:full -- --shard=1/2',
-    'pnpm e2e:full -- --shard=2/2',
+    'pnpm e2e:full -- e2e --shard=1/2',
+    'pnpm e2e:full -- e2e --shard=2/2',
     'pnpm e2e:auth',
   ]);
   const step = suites.steps.find(({ run }) => run === '${{ matrix.run }}');

@@ -95,11 +95,11 @@ jobs:
           - id: browser-1
             name: Browser tests (1/2)
             browser: true
-            run: pnpm e2e:full -- --shard=1/2
+            run: pnpm e2e:full -- e2e --shard=1/2
           - id: browser-2
             name: Browser tests (2/2)
             browser: true
-            run: pnpm e2e:full -- --shard=2/2
+            run: pnpm e2e:full -- e2e --shard=2/2
           - id: browser-auth
             name: Signed-in browser tests
             browser: true
