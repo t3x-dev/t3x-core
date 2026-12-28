@@ -4,6 +4,7 @@ import {
   WorkspaceSchemaDefinitionSnapshotSchema,
 } from '@t3x-dev/api-client';
 import {
+  actionMoves,
   compileDraftComposition,
   createDraftActionLedger,
   currentComposition,
@@ -13,6 +14,7 @@ import {
   type DraftActionLedger,
   type DraftDocument,
   type DraftYOp,
+  draftMoves,
   importLegacyDocument,
   listDraftActions,
   netDiffCards,
@@ -770,6 +772,7 @@ export async function readWorkspaceAuthoring(
           },
           before: replayToRevision(ledger, selected.action.beforeRevision),
           after: replayToRevision(ledger, selected.action.afterRevision),
+          moves: actionMoves(ledger, selected.action),
         }
       : null,
     base: ledger.base,
@@ -784,6 +787,7 @@ export async function readWorkspaceAuthoring(
           schemaReview.base.schemaHash !== schemaReview.draft.schemaHash
         : undefined,
     netDiff: netDiffCards(ledger),
+    moves: draftMoves(ledger),
     node: history
       ? {
           ...history,

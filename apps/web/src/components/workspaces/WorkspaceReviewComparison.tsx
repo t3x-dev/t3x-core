@@ -7,6 +7,7 @@ import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { JsonBlock } from '@/components/shared/JsonView';
 import { Button } from '@/components/ui/button';
 import { changeCrumbs } from '@/domain/changes/changePresentation';
+import { moveChange } from '@/domain/changes/moves';
 import { workspaceMessage } from '@/domain/format/formatters';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import type { DraftStructureNode } from '@/domain/workspaces/draftStructure';
@@ -14,6 +15,7 @@ import {
   operationsAtReviewPath,
   type ReviewComparisonRow,
   reviewComparisonRows,
+  reviewRowId,
 } from '@/domain/workspaces/reviewComparison';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -72,7 +74,7 @@ export function WorkspaceReviewComparison({
   const [chosenPath, setSelectedPath] = useState<string | null>();
   const selectedPath =
     chosenPath === undefined
-      ? changedFields?.find((row) => reviewSources?.needsPerson(row.node.path))?.node.path
+      ? changedFields?.map(reviewRowId).find((id) => reviewSources?.needsPerson(id))
       : chosenPath;
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [copyStatus, setCopyStatus] = useState('');
@@ -83,7 +85,7 @@ export function WorkspaceReviewComparison({
     return !parentHidden && (fullTree || affected.has(row.node.path));
   });
   const selected =
-    visible.find((row) => row.node.path === selectedPath) ??
+    visible.find((row) => reviewRowId(row) === selectedPath) ??
     (inlineDetails || changedFields
       ? undefined
       : (visible.find((row) => row.kind !== 'unchanged' && !row.node.expandable) ??
@@ -228,26 +230,36 @@ export function WorkspaceReviewComparison({
         )}
         <ChangeRows label={`${subject} changes`}>
           {changedFields.map((row) => {
-            const expanded = selected?.node.path === row.node.path;
+            const id = reviewRowId(row);
+            const expanded = !!selected && reviewRowId(selected) === id;
             const semanticPath =
               authoringSemanticPath(row.node.path) || row.node.path || row.node.key;
+            const from = row.move && (authoringSemanticPath(row.move.from) ?? row.move.from);
+            const moved = from === undefined ? undefined : moveChange({ from, to: semanticPath });
             return (
               <ChangeRow
-                key={row.node.path}
-                crumbs={changeCrumbs(semanticPath)}
-                kind={row.kind === 'added' || row.kind === 'removed' ? row.kind : 'edited'}
-                before={row.before?.value}
-                after={row.after?.value}
+                key={id}
+                {...(moved ?? {
+                  crumbs: changeCrumbs(semanticPath),
+                  kind: row.kind === 'added' || row.kind === 'removed' ? row.kind : 'edited',
+                  before: row.before?.value,
+                  after: row.after?.value,
+                })}
                 expanded={expanded}
                 toggleLabel={`Inspect ${row.node.path || '(root)'}`}
                 onToggle={() => {
-                  setSelectedPath(expanded ? null : row.node.path);
+                  setSelectedPath(expanded ? null : id);
                   setCopyStatus('');
                 }}
-                source={reviewSources?.line(row.node.path)}
+                source={reviewSources?.line(id)}
               >
-                {reviewSources?.details(row.node.path, () => setSelectedPath(undefined))}
+                {reviewSources?.details(id, () => setSelectedPath(undefined))}
                 <div className={styles.fieldPath}>
+                  {moved && (
+                    <>
+                      <code>{from}</code> to{' '}
+                    </>
+                  )}
                   <code>{path || '(root)'}</code>
                   {copyPath}
                 </div>

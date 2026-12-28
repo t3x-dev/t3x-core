@@ -42,6 +42,17 @@ describe('review list change', () => {
     expect(reviewListChange({ a: 1 }, { a: 1 })).toEqual({ before: {}, after: {} });
   });
 
+  it('names what was moved, as steps that run on the earlier content', () => {
+    const base = { now: { list: { rank: 1 } } };
+    const draft = { later: { list: { rank: 2 } } };
+    const moves = [{ from: 'now/list', to: 'later/list' }];
+    expect(reviewListChange(base, draft, moves)?.moves).toEqual(moves);
+    expect(reviewListChange(base, draft, [{ from: 'none', to: 'later' }])).not.toHaveProperty(
+      'moves'
+    );
+    expect(reviewListChange(base, draft, null)).not.toHaveProperty('moves');
+  });
+
   it('cuts long text around the first difference and leaves out a very large change', () => {
     const long = 'x'.repeat(1000);
     const change = reviewListChange({ a: `${long}old${long}` }, { a: `${long}new${long}` });

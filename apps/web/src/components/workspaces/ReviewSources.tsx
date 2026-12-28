@@ -9,7 +9,7 @@ import { activityChannelLabel } from '@/domain/composeActivity';
 import { delegatedActorLabel } from '@/domain/composePresentation';
 import { formatDate } from '@/domain/format/formatters';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
-import { editsByChange } from '@/domain/workspaces/changeEdits';
+import { type ChangedPlace, editsByChange } from '@/domain/workspaces/changeEdits';
 import { writtenReason } from '@/domain/workspaces/manualStaging';
 import {
   describeReportedSource,
@@ -39,7 +39,7 @@ export function useReviewSources({
   newTab,
 }: {
   actions?: ReviewedDraftAction[];
-  fields?: readonly string[];
+  fields?: readonly (string | ChangedPlace)[];
   projectId: string;
   workspaceId: string;
   returnTo: string;

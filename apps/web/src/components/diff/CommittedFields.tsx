@@ -1,9 +1,11 @@
 'use client';
 
+import type { WorkspaceMove } from '@t3x-dev/api-client';
 import { History } from 'lucide-react';
 import Link from 'next/link';
 import { ChangeDetailsRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { changeCrumbs, storedCrumbs } from '@/domain/changes/changePresentation';
+import { moveChange } from '@/domain/changes/moves';
 import type { CommittedStateDiff } from '@/domain/diff/committedStateDiff';
 import { revisionLabel } from '@/domain/history/historySearch';
 import { historyCommitHref, stateVersionHref } from '@/domain/project/objectLocation';
@@ -16,6 +18,7 @@ type Changes = CommittedStateDiff['changes'];
 
 export function CommittedFields({
   changes,
+  moves = [],
   before,
   after,
   repositoryPath,
@@ -26,6 +29,8 @@ export function CommittedFields({
   onTrace,
 }: {
   changes: Changes;
+  /** Items that were moved or renamed. Their own edits are in `changes`. */
+  moves?: readonly WorkspaceMove[];
   before: ApiCommit | null;
   after: ApiCommit;
   repositoryPath?: string;
@@ -120,6 +125,24 @@ export function CommittedFields({
       </ChangeDetailsRow>
     );
   }
+  function movedCard(move: WorkspaceMove) {
+    return (
+      <ChangeDetailsRow
+        key={'moved:' + move.to}
+        changeId={'moved:' + move.to}
+        title={move.to}
+        {...moveChange(move)}
+      >
+        <p>
+          <code>{move.from}</code> to <code>{move.to}</code>
+        </p>
+        <div className={styles.fieldLinks}>
+          {valueLink(before, move.from)}
+          {valueLink(after, move.to)}
+        </div>
+      </ChangeDetailsRow>
+    );
+  }
   return (
     <>
       {field && (!tracing || exact < 0) && (
@@ -132,14 +155,18 @@ export function CommittedFields({
               : 'Selected field'}
         </p>
       )}
-      {changes.length === 0 ? (
+      {changes.length + moves.length === 0 ? (
         <p className={styles.scope}>No changes to tree nodes or stored fields.</p>
       ) : changes.length <= 6 || groups.size === 1 ? (
         <div className={styles.changeList}>
-          <ChangeRows>{[...groups.values()].flat().map(card)}</ChangeRows>
+          <ChangeRows>
+            {moves.map(movedCard)}
+            {[...groups.values()].flat().map(card)}
+          </ChangeRows>
         </div>
       ) : (
         <div className={styles.changeList}>
+          {moves.length > 0 && <ChangeRows>{moves.map(movedCard)}</ChangeRows>}
           {[...groups].map(([path, indices]) => (
             <details
               className={styles.objectGroup}

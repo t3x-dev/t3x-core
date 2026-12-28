@@ -13,6 +13,7 @@ export {
   WORKSPACE_DRAFT_SAVE_PATHS,
 } from './inventory';
 export { operationPaths } from './lineage';
+export { actionMoves, type DraftMove, draftMoves, simplestMoves } from './moves';
 export { draftLedgerAtRevision, parseDraftActionLedger } from './persistence';
 export {
   listDraftActions,

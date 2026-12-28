@@ -6,6 +6,7 @@ import {
   displayName,
   pathSteps,
 } from '@/domain/changes/changePresentation';
+import { isMoved, moveChange } from '@/domain/changes/moves';
 import { authoringSemanticPath } from './authoringReview';
 import { replyFields } from './chatReferences';
 import { composePathSegment, composeValuesEqual } from './composeObjectChanges';
@@ -93,15 +94,49 @@ function changedParts(field: Field): Field[] {
   return [field];
 }
 
+const noChanges = (): Record<ChangeKind, number> => ({
+  added: 0,
+  edited: 0,
+  moved: 0,
+  renamed: 0,
+  removed: 0,
+});
+
+/** The new place of an item is its own row. What changed inside it follows as usual. */
+function movedField(card: WorkspaceAuthoringCard) {
+  if (!isMoved(card)) return [];
+  const semantic = (path: string) => authoringSemanticPath(path) ?? path;
+  const [field] = replyFields([{ ...card, before: undefined }]);
+  const label = semantic(card.afterPath);
+  const { kind, before, after } = moveChange({ from: semantic(card.beforePath), to: label });
+  return [
+    {
+      path: card.afterPath,
+      beforePath: card.beforePath,
+      label,
+      title: field?.path === card.path ? field.title : undefined,
+      before,
+      after,
+      moved: kind,
+    },
+  ];
+}
+
 export function proposalChanges(cards: WorkspaceAuthoringCard[]) {
-  const counts = { added: 0, edited: 0, removed: 0 };
+  const counts = noChanges();
   const groups = new Map<string, ChangeGroup>();
-  const fields = replyFields(cards).flatMap(changedParts);
+  const fields: (Field & { moved?: 'moved' | 'renamed' })[] = [
+    ...cards.flatMap(movedField),
+    ...replyFields(
+      cards.filter((card) => !isMoved(card) || !composeValuesEqual(card.before, card.after))
+    ).flatMap(changedParts),
+  ];
   const categories = new Map<string, { name: string; fields: number; cases: Set<string> }>();
   const rows: ProposalChange[] = [];
-  fields.forEach((field, index) => {
+  fields.forEach(({ moved, ...field }, index) => {
     const { label, path, title, before, after } = field;
-    const kind = before === undefined ? 'added' : after === undefined ? 'removed' : 'edited';
+    const kind =
+      moved ?? (before === undefined ? 'added' : after === undefined ? 'removed' : 'edited');
     counts[kind]++;
     const parts = pathSteps(label);
     const parent = parts.slice(0, -1).join('/');
@@ -111,7 +146,7 @@ export function proposalChanges(cards: WorkspaceAuthoringCard[]) {
       key,
       path: parent,
       title,
-      counts: { added: 0, edited: 0, removed: 0 },
+      counts: noChanges(),
       rows: [],
     };
     group.counts[kind]++;

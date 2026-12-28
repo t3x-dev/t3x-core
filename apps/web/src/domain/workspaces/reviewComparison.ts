@@ -1,4 +1,5 @@
-import type { TransitionProtocolValue } from '@t3x-dev/api-client';
+import type { TransitionProtocolValue, WorkspaceMove } from '@t3x-dev/api-client';
+import { placeMoves } from '@/domain/changes/moves';
 import { composeValuesEqual } from './composeObjectChanges';
 import {
   DRAFT_YOP_NAMES,
@@ -13,6 +14,8 @@ export interface ReviewComparisonRow {
   before?: DraftStructureNode;
   after?: DraftStructureNode;
   kind: 'added' | 'removed' | 'changed' | 'unchanged';
+  /** The item itself was moved or renamed. Its own edits are separate rows. */
+  move?: WorkspaceMove;
 }
 
 /** Align exact read-model paths, including semantic keys and recorded relations. */
@@ -74,14 +77,32 @@ export function reviewComparisonRows(before: unknown, after: unknown): ReviewCom
 
 /** Show the affected fields without counting a changed container again for each child.
  * Keep empty containers, type changes and reorder-only changes inspectable. */
-export function reviewChangedFields(before: unknown, after: unknown): ReviewComparisonRow[] {
-  const changed = reviewComparisonRows(before, after).filter((row) => row.kind !== 'unchanged');
+export function reviewChangedFields(
+  before: unknown,
+  after: unknown,
+  moves?: readonly WorkspaceMove[]
+): ReviewComparisonRow[] {
+  const placed = placeMoves(before, moves);
+  const rows = reviewComparisonRows(placed.before, after);
+  const changed = rows.filter((row) => row.kind !== 'unchanged');
   const parents = new Set(changed.map((row) => row.node.parentPath));
-  return changed.filter(
-    (row) =>
-      !parents.has(row.node.path) || (row.before && row.after && row.before.kind !== row.after.kind)
-  );
+  const moved = placed.moves.flatMap((move) => {
+    const row = rows.find(({ node }) => node.path === move.to);
+    return row ? [{ ...row, kind: 'changed' as const, move }] : [];
+  });
+  return [
+    ...moved,
+    ...changed.filter(
+      (row) =>
+        !parents.has(row.node.path) ||
+        (row.before && row.after && row.before.kind !== row.after.kind)
+    ),
+  ];
 }
+
+/** A moved value that was also edited has two rows at one path. */
+export const reviewRowId = ({ node, move }: ReviewComparisonRow) =>
+  (move ? 'moved:' : '') + node.path;
 
 /** Field evidence must address the exact read-model path in the fixed revision. */
 export function operationsAtReviewPath(

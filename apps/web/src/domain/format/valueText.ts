@@ -84,7 +84,11 @@ export function changePlaces(changes: readonly NamedChange[]) {
 /** What the changed fields hold now. */
 export function changeValues(changes: readonly ValuedChange[]) {
   const values = changes.flatMap((change) =>
-    change.kind === 'removed' ? [] : [valueText(change.after, placeOf(change))]
+    change.kind === 'removed'
+      ? []
+      : change.kind === 'moved' || change.kind === 'renamed'
+        ? [`${change.kind === 'moved' ? 'Moved' : 'Renamed'} to ${change.after}`]
+        : [valueText(change.after, placeOf(change))]
   );
   return values.length ? short(values.join(', ')) : changes.length ? 'Removed' : '';
 }

@@ -19,7 +19,7 @@ import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import { workspaceCommitBlocker, workspaceDecisionView } from '@/domain/workspaces/changeDecision';
 import { fieldChangeGroups } from '@/domain/workspaces/changeFields';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
-import { reviewChangedFields } from '@/domain/workspaces/reviewComparison';
+import { reviewChangedFields, reviewRowId } from '@/domain/workspaces/reviewComparison';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
@@ -125,9 +125,13 @@ export function WorkspaceSnapshotReview({
   const changedFields = useMemo(
     () =>
       schemaReview?.baseContent !== undefined && schemaReview.draftContent !== undefined
-        ? reviewChangedFields(schemaReview.baseContent, schemaReview.draftContent)
+        ? reviewChangedFields(
+            schemaReview.baseContent,
+            schemaReview.draftContent,
+            state.data?.moves
+          )
         : undefined,
-    [schemaReview?.baseContent, schemaReview?.draftContent]
+    [schemaReview?.baseContent, schemaReview?.draftContent, state.data?.moves]
   );
   const changedCount = changedFields?.length ?? 0;
   const removalCount = changedFields?.filter((row) => row.kind === 'removed').length ?? 0;
@@ -180,7 +184,11 @@ export function WorkspaceSnapshotReview({
     projectId,
     workspaceId,
     actions: state.data?.draft_actions,
-    fields: changedFields?.map((row) => row.node.path),
+    fields: changedFields?.map((row) => ({
+      id: reviewRowId(row),
+      path: row.node.path,
+      move: row.move,
+    })),
     returnTo: reviewHref,
     newTab: !!tool,
   });
@@ -682,7 +690,7 @@ export function WorkspaceSnapshotReview({
                 ? ' · Read-only snapshot'
                 : subjectChanges.content &&
                   (changedCount
-                    ? ` · ${changedCount} changed ${changedCount === 1 ? 'field' : 'fields'}`
+                    ? ` · ${changedCount} ${changedFields?.some((row) => row.move) ? 'changes' : changedCount === 1 ? 'changed field' : 'changed fields'}`
                     : ' · Content changes')}
               {removalCount > 0 && ` · ${removalCount} removed`}
               {subjectChanges.schema

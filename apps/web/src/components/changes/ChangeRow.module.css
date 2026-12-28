@@ -146,6 +146,20 @@
   padding-block: 2px;
 }
 
+.update > .word + .side {
+  grid-column: 2;
+}
+
+.word {
+  grid-column: 2;
+  padding-block: 2px;
+  color: var(--text-secondary);
+}
+
+.word + .side {
+  grid-column: 2;
+}
+
 .now {
   display: grid;
   grid-column: 1 / -1;

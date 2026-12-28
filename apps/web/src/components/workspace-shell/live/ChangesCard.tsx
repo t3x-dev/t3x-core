@@ -164,7 +164,9 @@ function SaveOutcome() {
 function ChangeList() {
   const { fields, inputs, items, open, preview, saving } = useContext(LiveEditing)!;
   const { canEdit, view } = useContext(LiveDraft)!;
-  const saved = proposalChanges(composeDraftChangeCards(view.netDiff, view.base, view.current));
+  const saved = proposalChanges(
+    composeDraftChangeCards(view.netDiff, view.base, view.current, view.moves)
+  );
   const stage = view.fixedReview ? 'reviewing' : 'draft';
   const editLink = (path: string) => (
     <button

@@ -17,7 +17,7 @@ import {
   expandComposeActivityCards,
   groupComposeActivity,
 } from '@/domain/composeActivity';
-import { composeCardsAtPath } from '@/domain/workspaces/composeDraftChanges';
+import { composeCardsAtPath, savedChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import {
   composeObjectChangeCards,
   composeValuesEqual,
@@ -289,11 +289,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
         const details: Record<string, WorkspaceAuthoringCard[]> = {};
         const projectedItems: OperationStackItem[] = [];
         if (first.selected) {
-          details[first.selected.action.actionId] = composeObjectChangeCards(
-            first.selected.cards,
-            first.selected.before,
-            first.selected.after
-          );
+          details[first.selected.action.actionId] = savedChangeCards(first.selected);
           projectedItems.push(
             ...composeActionOperationItems(first.selected.action, first.selected.before)
           );
@@ -310,11 +306,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
                 throw new Error('Event details are unavailable. Refresh activity to retry.');
               if (result.workspaceRevision !== first.workspaceRevision)
                 throw new Error('Draft changed. Refresh activity to load a consistent history.');
-              details[action.actionId] = composeObjectChangeCards(
-                result.selected.cards,
-                result.selected.before,
-                result.selected.after
-              );
+              details[action.actionId] = savedChangeCards(result.selected);
               projectedItems.push(
                 ...composeActionOperationItems(result.selected.action, result.selected.before)
               );

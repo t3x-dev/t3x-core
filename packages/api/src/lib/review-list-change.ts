@@ -1,3 +1,5 @@
+import { type DraftDocument, type DraftMove, simplestMoves } from '@t3x-dev/application';
+
 const LARGEST = 24_000;
 const TEXT = 240;
 
@@ -102,8 +104,13 @@ function differing(before: unknown, after: unknown): [unknown, unknown] {
 
 /** The parts of a Draft that a list needs to name a change and show its value.
  * Nothing is returned for a very large change, so one review cannot slow the list. */
-export function reviewListChange(base: unknown, draft: unknown) {
+export function reviewListChange(
+  base: unknown,
+  draft: unknown,
+  relocated?: readonly DraftMove[] | null
+) {
   const [before, after] = differing(base, draft);
-  const change = { before, after };
+  const moves = relocated ? simplestMoves(base as DraftDocument, relocated) : [];
+  const change = { before, after, ...(moves.length ? { moves } : {}) };
   return JSON.stringify(change).length > LARGEST ? null : change;
 }

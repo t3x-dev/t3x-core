@@ -9,7 +9,7 @@
 
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { WorkspaceFullSchemaReviewSchema } from '@t3x-dev/api-client';
-import type { DraftActionLedger } from '@t3x-dev/application';
+import { type DraftActionLedger, draftMoves } from '@t3x-dev/application';
 import {
   type Draft,
   describeTransitionObject,
@@ -238,6 +238,13 @@ const WorkspaceTransitionReviewSnapshotResponseSchema = z.object({
       })
     )
     .optional(),
+  moves: z
+    .array(z.object({ from: z.string(), to: z.string() }))
+    .optional()
+    .openapi({
+      description:
+        'What was moved or renamed in the Draft, in order. Run it on the base content to compare the rest.',
+    }),
   snapshot_id: ReviewSnapshotIdSchema,
   snapshot_digest: TransitionDigestSchema,
   project_id: z.string(),
@@ -1435,6 +1442,7 @@ async function transitionReviewSnapshotToWire(db: AnyDB, record: StoredTransitio
   return {
     ...page,
     draft_actions: reviewedDraftActions(record.projectId, ledger, reported),
+    moves: ledger && draftMoves(ledger),
     address_number: address?.number,
     snapshot_id: record.snapshotId,
     snapshot_digest: record.snapshotDigest,

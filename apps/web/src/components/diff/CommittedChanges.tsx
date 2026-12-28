@@ -144,7 +144,8 @@ export function CommittedChanges({
   schema?: SchemaPair;
   onTrace?: (path: string) => void;
 }) {
-  const { changes, relations } = diff;
+  const { changes, relations, moved } = diff;
+  const count = moved ? moved.moves.length + moved.changes.length : changes.length;
   const schemaFirst =
     !changes.length && relations?.length === 0 && !tree && !yaml && !field && !!schema;
   const removed =
@@ -194,7 +195,8 @@ export function CommittedChanges({
           <div className={styles.changesHeading}>
             <h3>Content</h3>
             <span>
-              {changes.length || 'No'} {changes.length === 1 ? 'field' : 'fields'} changed
+              {count || 'No'}{' '}
+              {moved ? (count === 1 ? 'item' : 'items') : count === 1 ? 'field' : 'fields'} changed
             </span>
             {!!relations?.length && (
               <span>
@@ -234,7 +236,8 @@ export function CommittedChanges({
             </div>
           ) : (
             <CommittedFields
-              changes={changes}
+              changes={moved?.changes ?? changes}
+              moves={moved?.moves}
               before={before}
               after={after}
               repositoryPath={repositoryPath}

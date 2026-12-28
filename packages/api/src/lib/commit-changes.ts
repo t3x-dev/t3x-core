@@ -3,6 +3,8 @@ import {
   type WorkspaceCommitChanges,
 } from '@t3x-dev/api-client';
 import {
+  actionMoves,
+  draftMoves,
   listDraftActions,
   netDiffCards,
   parseDraftActionLedger,
@@ -125,6 +127,7 @@ export async function readCommitChanges(
       cards: [...selectedActionView(ledger!, action.actionId)!.cards],
       before: replayToRevision(ledger!, action.beforeRevision),
       after: replayToRevision(ledger!, action.afterRevision),
+      moves: actionMoves(ledger!, action),
     })),
     nextBeforeSequence: actions.length === 20 ? actions.at(-1)!.sequence : null,
     netDiff: ledger
@@ -137,6 +140,7 @@ export async function readCommitChanges(
             after: committed.state.value,
           },
         ],
+    moves: ledger ? draftMoves(ledger) : [],
     schemaCards: (preparation?.schemaCards ?? []).map((card: unknown) =>
       AssistantSchemaSettingsViewSchema.parse(card)
     ),

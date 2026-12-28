@@ -4,12 +4,12 @@ import { composeDraftChangeCards, composeDraftValueAtPath } from './composeDraft
 /** History and card search must split the same action into the same selectable cards. */
 export function commitCardGroups(data: WorkspaceCommitChanges) {
   return data.source === 'authoring'
-    ? data.actions.map(({ action, cards, before, after }) => ({
+    ? data.actions.map(({ action, cards, before, after, moves }) => ({
         id: action.actionId,
         title: action.reason || 'Committed content change',
         date: action.publishedAt,
         action,
-        cards: composeDraftChangeCards(cards, before, after),
+        cards: composeDraftChangeCards(cards, before, after, moves),
       }))
     : [
         {

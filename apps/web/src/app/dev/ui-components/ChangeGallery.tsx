@@ -61,6 +61,28 @@ const values: Example[] = [
   },
 ];
 
+const moves: Example[] = [
+  {
+    crumbs: ['Later', 'List open changes'],
+    kind: 'moved',
+    before: 'Requirements',
+    after: 'Later',
+  },
+  {
+    crumbs: ['Later', 'List open changes', 'Priority'],
+    kind: 'edited',
+    before: 'must',
+    after: 'could',
+  },
+  { crumbs: ['Requirements', 'Share link'], kind: 'renamed', before: 'Link', after: 'Share link' },
+  {
+    crumbs: ['Plans', 'Goal'],
+    kind: 'moved',
+    before: 'The first plan › Summary of what we agreed › Outcome',
+    after: 'Plans › Goal',
+  },
+];
+
 const stages: Record<'proposed' | 'draft' | 'review' | 'committed', [string, string]> = {
   proposed: ['Nothing is saved yet.', 'Apply to draft'],
   draft: ['Saved, not reviewed.', 'Review changes'],
@@ -121,6 +143,9 @@ export function ChangeGallery() {
           notice={<p>A warning or a recovery step stays above the action.</p>}
         >
           <Rows examples={values} />
+        </ChangeCard>
+        <ChangeCard label="Moved and renamed items" stage="earlier" title={changeHeadline(moves)}>
+          <Rows examples={moves} />
         </ChangeCard>
       </div>
       <h2 className="mt-7 text-lg font-semibold">Corners and spacing</h2>

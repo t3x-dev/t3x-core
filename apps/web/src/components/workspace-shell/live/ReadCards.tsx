@@ -67,7 +67,9 @@ export function CommitChanges({ projectId, hash }: { projectId: string; hash: st
   if (loading || !data) return <output>Loading commit…</output>;
   return (
     <>
-      <ChangeRows cards={composeDraftChangeCards(data.netDiff, data.base, data.current)} />
+      <ChangeRows
+        cards={composeDraftChangeCards(data.netDiff, data.base, data.current, data.moves)}
+      />
       <details>
         <summary>Commit details</summary>
         <code>{hash}</code>
