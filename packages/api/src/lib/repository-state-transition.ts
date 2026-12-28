@@ -48,8 +48,10 @@ import type { CanonicalTimestamp, EvidenceRef, ProtocolValue } from '@t3x-dev/tr
 import {
   followMoves,
   movedApart,
+  movesOfShared,
   movesSince,
   type RecordedMove,
+  reservedMergeName,
   traceMoves,
   valueAtKeys,
   writtenMovePath,
@@ -377,7 +379,10 @@ function assertMergeKeepsMovedEntries(
   sourceMoves: readonly RecordedMove[],
   targetMoves: readonly RecordedMove[]
 ) {
-  const apart = movedApart(sourceMoves, targetMoves);
+  const apart = movedApart(
+    movesOfShared(states.base.value, sourceMoves),
+    movesOfShared(states.base.value, targetMoves)
+  );
   if (apart)
     throw new RepositoryMergeInvalidError(
       `"${apart.from}" was moved to "${apart.left}" on the source branch and to "${apart.right}" on the target branch. Move it to the same path on both, then merge again.`
@@ -475,6 +480,16 @@ async function loadRepositoryMergeContext(input: {
     sourceMoves!,
     targetMoves!
   );
+  const reserved = await reservedMergeName(input.db, {
+    projectId: input.projectId,
+    base: mergeBaseState.value,
+    source: { digest: input.sourceDigest, value: source.state.value },
+    target: { digest: input.targetDigest, value: target.state.value },
+  });
+  if (reserved)
+    throw new RepositoryMergeInvalidError(
+      `The new file "${reserved.name}" on the ${reserved.side} branch uses the name of the file that moved to "${reserved.owner}" on the other branch. Rename the new file, then merge again.`
+    );
   let content: RepositoryMergeContext['content'];
   try {
     content = mergeContentInputs(mergeBaseState, source.state, target.state);

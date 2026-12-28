@@ -43,6 +43,7 @@ import {
 import { defaultProposalGenerationModel } from '../lib/proposal-generation-model';
 import { createProposalGenerationPostureProvider } from '../lib/proposal-generation-posture-provider';
 import { describeProviderFailure } from '../lib/provider-failure';
+import { ReservedFileNameError } from '../lib/recorded-moves';
 import { getRequestPrincipal } from '../lib/request-principal';
 import {
   requireTransitionAuthority,
@@ -497,6 +498,7 @@ function controlPlaneError(c: Context, error: unknown) {
     error instanceof TransitionDecisionDeniedError ||
     error instanceof GenerationPolicyIncompatibleError ||
     error instanceof WorkspaceTransitionReviewStaleError ||
+    error instanceof ReservedFileNameError ||
     error instanceof ConflictError
   ) {
     return errorResponse(c, 'CONFLICT', error.message, {
