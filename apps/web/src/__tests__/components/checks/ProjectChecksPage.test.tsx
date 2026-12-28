@@ -156,18 +156,17 @@ describe('Repository Checks', () => {
     );
     expect(mocks.push).not.toHaveBeenCalled();
   });
-  it('offers a Workspace entry when the unfiltered repository has no records', async () => {
+  it('keeps search available when the unfiltered list has only reviews to find', async () => {
     mocks.query = 'q=&kind=';
     mocks.list.mockResolvedValue({ records: [], next_cursor: null });
     render(<ProjectChecksPage projectId="p" />);
-    expect(await screen.findByRole('heading', { name: 'No run records yet' })).toBeVisible();
-    expect(screen.getByText('Prepare a review in Workspace.')).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'No checks or runs yet' })).toBeVisible();
     expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
       'href',
       '/owner/repo/workspace-shell'
     );
-    expect(screen.queryByLabelText('Search run records')).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Search run records')).toBeVisible();
+    expect(screen.getByRole('combobox', { name: 'Record type' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
   });
   it.each([
