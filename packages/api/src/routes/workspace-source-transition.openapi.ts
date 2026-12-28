@@ -9,6 +9,7 @@ import { TransitionProtocolError } from '@t3x-dev/transition';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
+import { ReservedFileNameError } from '../lib/recorded-moves';
 import { getRequestPrincipal } from '../lib/request-principal';
 import {
   TransitionPolicyBindingRequiredError,
@@ -468,6 +469,7 @@ function sourceTransitionErrorResponse(c: Parameters<typeof errorResponse>[0], e
   if (
     error instanceof ConflictError ||
     error instanceof WorkspaceTransitionReviewStaleError ||
+    error instanceof ReservedFileNameError ||
     error instanceof TransitionHeadConflictError
   ) {
     return errorResponse(c, 'STALE_REVIEW', 'Workspace or ref facts changed; review again.');

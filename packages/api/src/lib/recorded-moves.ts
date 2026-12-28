@@ -1,6 +1,8 @@
+import { isDeepStrictEqual } from 'node:util';
 import { applyNativeYOps, type NativeYValue, parseNativeYOpsPath } from '@t3x-dev/core';
 import {
   type AnyDB,
+  DraftAuthoringConflictError,
   findTransitionCommitReceipt,
   getTransitionCommit,
   getTransitionProposalPreparation,
@@ -111,6 +113,16 @@ export function applyMoves<T>(
   return { document: current, applied, occupied };
 }
 
+/**
+ * Keep the moves of entries that the shared version already had. An entry that one side created is
+ * a different one from an entry that the other side created with the same name.
+ */
+export function movesOfShared(shared: unknown, moves: readonly RecordedMove[]): RecordedMove[] {
+  return moves.filter(
+    (move, index) => valueAtKeys(shared, traceMoves(moves.slice(0, index), move.from)) !== undefined
+  );
+}
+
 /** An entry that both sides moved, but to different places. No automatic choice is safe. */
 export function movedApart(left: readonly RecordedMove[], right: readonly RecordedMove[]) {
   for (const [index, move] of left.entries()) {
@@ -138,6 +150,17 @@ async function parentsOf(db: AnyDB, projectId: string, digest: string) {
   return parents;
 }
 
+/** Every operation an author saved in the Draft behind a Proposal. */
+export function authoredOperations(preparation: unknown): unknown[] {
+  const saved = preparation as
+    | { schema?: string; ledger: { actions: { operations: unknown[] }[] } }
+    | null
+    | undefined;
+  return saved?.schema === 't3x.application/workspace-authoring-preparation/v1'
+    ? saved.ledger.actions.flatMap((action) => action.operations)
+    : [];
+}
+
 /** Moves saved with one Commit's own Draft. The Commit itself only keeps the resulting edits. */
 async function ownMoves(db: AnyDB, projectId: string, digest: string): Promise<RecordedMove[]> {
   const key = `${projectId}:${digest}`;
@@ -155,11 +178,7 @@ async function readOwnMoves(db: AnyDB, projectId: string, digest: string) {
   const stored = await getTransitionProposalPreparation(db, receipt.transitionId);
   // The saved Draft holds the whole project. Only read it when it can contain a move.
   if (!stored || !/"(?:move|rename)":/.test(stored.canonicalJson)) return [];
-  const preparation = JSON.parse(stored.canonicalJson);
-  if (preparation?.schema !== 't3x.application/workspace-authoring-preparation/v1') return [];
-  return (preparation.ledger.actions as { operations: unknown[] }[]).flatMap((action) =>
-    operationMoves(action.operations)
-  );
+  return operationMoves(authoredOperations(JSON.parse(stored.canonicalJson)));
 }
 
 /** Commits reachable from a head but not from the excluded one, oldest first. */
@@ -295,18 +314,78 @@ export async function reservedFileName(
     ...operationMoves(input.draftOperations),
     ...operationMoves(input.operations),
   ];
+  return takenName(created, moves, (owner, path) => {
+    const held = valueAtKeys(input.after, owner);
+    // Without a recorded move, unchanged content shows that the file itself went back.
+    const wentBack =
+      held === undefined &&
+      isDeepStrictEqual(valueAtKeys(input.before, owner), valueAtKeys(input.after, path));
+    return wentBack ? 'same file' : held !== undefined;
+  });
+}
+
+/**
+ * A merge can bring in a new file under a name that a file on the other branch has left. Neither
+ * branch could see that alone.
+ */
+export async function reservedMergeName(
+  db: AnyDB,
+  input: {
+    projectId: string;
+    base: unknown;
+    source: { digest: string; value: unknown };
+    target: { digest: string; value: unknown };
+  }
+): Promise<{ name: string; owner: string; side: 'source' | 'target' } | null> {
+  for (const side of ['source', 'target'] as const) {
+    const [ours, theirs] = [input[side], input[side === 'source' ? 'target' : 'source']];
+    const created = filePaths(ours.value).filter(
+      (path) =>
+        valueAtKeys(theirs.value, path) === undefined && valueAtKeys(input.base, path) === undefined
+    );
+    if (!created.length) continue;
+    const moves = [
+      ...(await movesSince(db, input.projectId, theirs.digest, null)),
+      ...(await movesSince(db, input.projectId, ours.digest, theirs.digest)),
+    ];
+    const taken = takenName(
+      created,
+      moves,
+      (owner) =>
+        valueAtKeys(theirs.value, owner) !== undefined ||
+        valueAtKeys(ours.value, owner) !== undefined
+    );
+    if (taken) return { ...taken, side };
+  }
+  return null;
+}
+
+function takenName(
+  created: readonly string[][],
+  moves: readonly RecordedMove[],
+  holds: (owner: string[], path: string[]) => boolean | 'same file'
+): { name: string; owner: string } | null {
   for (const path of created) {
     const index = moves.map((move) => startsWith(path, move.from)).lastIndexOf(true);
     if (index < 0) continue;
     const owner = followMoves(moves.slice(index), path);
     // The file itself came back to an earlier name.
     if (samePath(owner, path)) continue;
+    const held = holds(owner, path);
+    if (held === 'same file') continue;
     // A moved folder only reserves the names of files that it held.
-    if (!samePath(path, moves[index]!.from) && valueAtKeys(input.after, owner) === undefined)
-      continue;
+    if (!held && !samePath(path, moves[index]!.from)) continue;
     return { name: writtenMovePath(path), owner: writtenMovePath(owner) };
   }
   return null;
+}
+
+/** A new file asks for a name that belongs to a file that has moved. */
+export class ReservedFileNameError extends DraftAuthoringConflictError {
+  constructor({ name, owner }: { name: string; owner: string }) {
+    super(`The name "${name}" belongs to the file that moved to "${owner}". Choose another name.`);
+    this.name = 'ReservedFileNameError';
+  }
 }
 
 type Located = { keys: string[]; value: unknown };
@@ -326,6 +405,72 @@ export function entryAtWrittenPath(document: unknown, written: string): Located 
     return null;
   };
   return walk(document, 0, []);
+}
+
+/** Every path an entry had, from the newest move back. */
+function namesBefore(moves: readonly RecordedMove[], path: readonly string[]): string[][] {
+  const names = [[...path]];
+  for (const move of [...moves].reverse()) {
+    const name = traceMoves([move], names.at(-1)!);
+    if (!samePath(name, names.at(-1)!)) names.push(name);
+  }
+  return names;
+}
+
+/** Nothing can move onto an entry that is still there, so a move to its path means it was removed. */
+function nameTaken(
+  moves: readonly RecordedMove[],
+  origin: readonly string[],
+  names: readonly string[][]
+) {
+  let current = [...origin];
+  for (const [index, move] of moves.entries()) {
+    if (startsWith(current, move.to) && !startsWith(current, move.from)) {
+      const mover = [...move.from, ...current.slice(move.to.length)];
+      // Two branches can both record the same move of this entry.
+      const before = traceMoves(moves.slice(0, index), mover);
+      if (![origin, ...names].some((name) => samePath(name, before))) return true;
+    }
+    current = followMoves([move], current);
+  }
+  return false;
+}
+
+/**
+ * Moves after a Commit that concern one of its entries. A branch that was merged in later may have
+ * moved another file with the same name, so its moves only count for an entry both sides shared.
+ */
+async function laterMoves(
+  db: AnyDB,
+  input: {
+    projectId: string;
+    refHead: string;
+    commit: string;
+    keys: readonly string[];
+    read: (digest: string) => Promise<unknown>;
+  }
+): Promise<RecordedMove[]> {
+  const { projectId, commit } = input;
+  const after = new Set([commit]);
+  const found: { moves: RecordedMove[]; follows: boolean }[] = [];
+  const besideParents = new Set<string>();
+  const commits = await commitsSince(db, projectId, input.refHead, commit);
+  for (const digest of commits) {
+    const parents = await parentsOf(db, projectId, digest);
+    const follows = parents.some((parent) => after.has(parent));
+    if (follows) after.add(digest);
+    else for (const parent of parents) besideParents.add(parent);
+    found.push({ moves: await ownMoves(db, projectId, digest), follows });
+  }
+  if (found.every(({ moves, follows }) => follows || !moves.length))
+    return found.flatMap(({ moves }) => moves);
+  let shared = false;
+  for (const parent of besideParents) {
+    if (shared || commits.includes(parent)) continue;
+    const origin = traceMoves(await movesSince(db, projectId, commit, parent), input.keys);
+    shared = valueAtKeys(await input.read(parent), origin) !== undefined;
+  }
+  return found.flatMap(({ moves, follows }) => (follows || shared ? moves : []));
 }
 
 export interface LocatedEntry {
@@ -365,10 +510,17 @@ export async function locateEntry(
       await movesSince(db, projectId, input.commit, refHead),
       original.keys
     );
-    return at(
-      followMoves(await movesSince(db, projectId, refHead, input.commit), shared),
-      original.keys
-    );
+    const later = await laterMoves(db, {
+      projectId,
+      refHead,
+      commit: input.commit,
+      keys: original.keys,
+      read,
+    });
+    const earlier = await movesSince(db, projectId, input.commit, null);
+    if (nameTaken(later, shared, namesBefore(earlier, original.keys)))
+      return { path: null, moved: false };
+    return at(followMoves(later, shared), original.keys);
   }
 
   const current = entryAtWrittenPath(document, input.path);
