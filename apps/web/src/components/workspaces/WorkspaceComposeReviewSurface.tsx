@@ -2596,6 +2596,9 @@ function ComposeSurface({
             schemaBlocked={
               queue.dirty ? 'Wait for Content changes to save before saving Schema.' : undefined
             }
+            unsavedContent={
+              queue.dirty ? 'Wait for your other changes to save before adding files.' : undefined
+            }
             onSchemaChanged={refreshSchema}
             current={workingCurrent}
             workingCopyError={workingCopy.error}

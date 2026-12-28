@@ -1,4 +1,4 @@
-import { numberedRepositoryObject, repositoryObjectHref } from './objectLocation';
+import { numberedRepositoryObject, permanentFile, repositoryObjectHref } from './objectLocation';
 import {
   repositoryBranchHref,
   repositoryBranchRoute,
@@ -21,6 +21,7 @@ export function isSupportedRepositorySuffix(suffix: string): boolean {
   if (scoped) return BRANCH_SUFFIX.test(scoped.suffix);
   return (
     numberedRepositoryObject(suffix) !== null ||
+    permanentFile(suffix) !== null ||
     /^(?:\/?|\/(?:state|workspaces|workspace-shell|pull-requests|reviews|checks|community|schemas|discover|browse|settings|diff|history)\/?|\/checks\/[^/]+\/?|\/merge\/[^/]+\/?|\/changes\/[^/]+\/[^/]+\/?|\/sources\/conversations\/[^/]+\/?)$/.test(
       suffix
     )

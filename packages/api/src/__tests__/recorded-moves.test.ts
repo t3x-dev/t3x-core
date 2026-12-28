@@ -10,7 +10,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   applyMoves,
   commitMoves,
+  entryAtWrittenPath,
   followMoves,
+  locateEntry,
   movedApart,
   operationMoves,
   traceMoves,
@@ -309,6 +311,28 @@ describe('recorded moves', () => {
     expect(await moves(digest)).toEqual(recorded);
   });
 
+  it('keeps a file name for its file after a move', async () => {
+    const { open, edit, change } = await project();
+    await change('main', MOVE);
+    const workspaceId = await open('main');
+    const taken = `The name "${OLD}" belongs to the file that moved to "${NEW}".`;
+    await expect(
+      edit(workspaceId, [{ set: { path: OLD, value: { other: true } } }])
+    ).rejects.toThrow(taken);
+    // Another file cannot be moved there either, but the file itself can go back.
+    await expect(
+      edit(workspaceId, [{ move: { from: 'files/cluster/search.yaml', to: OLD } }])
+    ).rejects.toThrow(taken);
+    await edit(workspaceId, [{ move: { from: NEW, to: OLD } }]);
+  });
+
+  it('brings a removed file back under its own name', async () => {
+    const { open, edit, change } = await project();
+    await change('main', [{ unset: { path: OLD } }]);
+    const workspaceId = await open('main');
+    await edit(workspaceId, [{ set: { path: OLD, value: { replicas: 1 } } }]);
+  });
+
   it('refuses an edit at the old path and names the new one', async () => {
     const { open, edit, change } = await project();
     await change('main', MOVE);
@@ -316,9 +340,47 @@ describe('recorded moves', () => {
     await expect(edit(workspaceId, EDIT)).rejects.toThrow(
       `"${OLD}" was moved to "${NEW}". Make this edit at the new path.`
     );
-    // A whole new file at the old path is a deliberate choice.
-    await expect(
-      edit(workspaceId, [{ set: { path: OLD, value: { replicas: 1 } } }])
-    ).resolves.toBeDefined();
+  });
+});
+
+describe('file addresses', () => {
+  const move = (from: string, to: string) => ({ move: { from, to } });
+  const quoted = (path: string) =>
+    path
+      .split('/')
+      .map((key) => JSON.stringify(key))
+      .join('/');
+
+  it('reads a name that contains a slash', () => {
+    const document = { a: { 'b/c.yaml': { d: 1 } } };
+    expect(entryAtWrittenPath(document, 'a/b/c.yaml/d')).toEqual({
+      keys: ['a', 'b/c.yaml', 'd'],
+      value: 1,
+    });
+    expect(entryAtWrittenPath(document, 'a/b')).toBeNull();
+  });
+
+  it('keeps pointing at one file when it moves twice and is then removed', async () => {
+    const { projectId, change, head } = await project();
+    const first = await head('main');
+    await change('main', [move(quoted(OLD), quoted('files/tmp/checkout.yaml'))]);
+    const second = await change('main', [
+      move(quoted('files/tmp/checkout.yaml'), quoted(NEW)),
+      { set: { path: `${quoted(NEW)}/replicas`, value: 9 } },
+    ]);
+    const locate = (refHead: string, path: string, commit?: string) =>
+      locateEntry(setup.db, { projectId, refHead, path, commit });
+    const moved = { path: NEW, value: { replicas: 9, image: 'c:1' }, moved: true };
+    expect(await locate(second, OLD, first)).toEqual(moved);
+    expect(await locate(second, OLD)).toEqual(moved);
+    expect(await locate(second, `${OLD}/replicas`, first)).toMatchObject({
+      path: `${NEW}/replicas`,
+      value: 9,
+    });
+    expect(await locate(second, NEW)).toMatchObject({ path: NEW, moved: false });
+    expect(await locate(second, 'files/none.yaml')).toBeNull();
+
+    const third = await change('main', [{ unset: { path: quoted(NEW) } }]);
+    expect(await locate(third, OLD, first)).toEqual({ path: null, moved: false });
   });
 });

@@ -52,6 +52,7 @@ import { checksHref } from '@/domain/project/checks';
 import {
   commitStructureHref,
   historyCommitHref,
+  permanentFileHref,
   stateVersionHref,
 } from '@/domain/project/objectLocation';
 import {
@@ -1769,6 +1770,15 @@ function StateFieldTracePanel({
         key={JSON.stringify([headCommit.project_id, headCommit.hash, row.id])}
         name={row.key}
         path={row.writtenPath ?? row.path}
+        permanentHref={
+          repositoryPath && headCommit.address_number
+            ? permanentFileHref(
+                repositoryPath,
+                headCommit.address_number,
+                row.writtenPath ?? row.path
+              )
+            : undefined
+        }
         revision={shortHash(headCommit.hash)}
         current={currentField.value}
         previous={previousField?.value}

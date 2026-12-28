@@ -1,0 +1,131 @@
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  color: var(--text-secondary);
+}
+.panel [role="alert"] {
+  color: var(--status-error);
+}
+.panel button {
+  min-height: 32px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-control);
+  padding: 0 12px;
+  background: var(--surface-panel);
+  color: var(--text-primary);
+}
+.panel button:hover:not(:disabled) {
+  background: var(--surface-app);
+}
+.panel .primary,
+.panel .primary:hover:not(:disabled) {
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--on-accent);
+}
+.panel code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font: 12px / 1.6 var(--font-mono);
+}
+.drop {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-height: 340px;
+  border: 2px dashed var(--stroke-default);
+  border-radius: var(--radius-xl);
+}
+.drop[data-over] {
+  border-color: var(--action);
+  background: var(--action-soft);
+}
+.drop svg {
+  width: 28px;
+  height: 28px;
+}
+.drop strong {
+  color: var(--text-primary);
+  font-size: 15px;
+}
+.drop button {
+  margin-top: 8px;
+}
+.folder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.folder input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-control);
+  padding: 0 10px;
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  font: 12px var(--font-mono);
+}
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.questions {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--diff-modified-border);
+  border-radius: var(--corner-control);
+  padding: 14px;
+  background: var(--diff-modified-bg);
+}
+.questions h3 {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.question {
+  display: grid;
+  gap: 8px;
+}
+.choice,
+.end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.end output {
+  flex: 1;
+}
+.files li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  border-bottom: 1px solid var(--stroke-divider);
+  padding: 8px 4px;
+}
+.files li[data-tone="added"] span {
+  color: var(--diff-added-text);
+}
+.files li[data-tone="changed"] span,
+.files li[data-tone="moved"] span {
+  color: var(--diff-modified-text);
+}
+.files li[data-tone="problem"] span {
+  color: var(--status-error);
+}
+.files + p {
+  margin-top: 10px;
+}

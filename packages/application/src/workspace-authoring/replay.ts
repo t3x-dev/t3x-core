@@ -22,8 +22,19 @@ export function yValuesEqual(
   left: DraftDocument | undefined,
   right: DraftDocument | undefined
 ): boolean {
-  if (left === undefined && right === undefined) return true;
+  if (left === right) return true;
   if (left === undefined || right === undefined) return false;
+  if (Array.isArray(left) && Array.isArray(right))
+    return (
+      left.length === right.length && left.every((item, index) => yValuesEqual(item, right[index]))
+    );
+  if (isMapping(left) && isMapping(right)) {
+    const keys = Object.keys(left);
+    return (
+      keys.length === Object.keys(right).length &&
+      keys.every((key) => Object.hasOwn(right, key) && yValuesEqual(left[key], right[key]))
+    );
+  }
   return canonicalJson(left) === canonicalJson(right);
 }
 
@@ -85,6 +96,19 @@ export function lineageAt(ledger: DraftActionLedger, path: string, revision: num
       entry.fromRevision <= revision &&
       (entry.toRevision === null || revision < entry.toRevision)
   );
+}
+
+/** `lineageAt` for many paths at one revision. */
+export function lineageIndexAt(ledger: DraftActionLedger, revision: number) {
+  const index = new Map<string, DraftNodeLineage>();
+  for (const entry of ledger.lineage)
+    if (
+      !index.has(entry.path) &&
+      entry.fromRevision <= revision &&
+      (entry.toRevision === null || revision < entry.toRevision)
+    )
+      index.set(entry.path, entry);
+  return index;
 }
 
 export function nodeIdForPath(path: string): string {

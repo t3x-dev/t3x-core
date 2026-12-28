@@ -27,6 +27,18 @@ import type { YValue } from './types';
  * advance both iterators.
  */
 export function compareCodepoints(a: string, b: string): number {
+  const length = Math.min(a.length, b.length);
+  let index = 0;
+  while (index < length && a.charCodeAt(index) === b.charCodeAt(index)) index++;
+  if (index === length) return Math.sign(a.length - b.length);
+  const unit = a.charCodeAt(index);
+  const other = b.charCodeAt(index);
+  // Code units and codepoints only disagree from the surrogates up.
+  if (unit < 0xd800 || other < 0xd800) return unit < other ? -1 : 1;
+  return compareByCodepoint(a, b);
+}
+
+function compareByCodepoint(a: string, b: string): number {
   const ai = a[Symbol.iterator]();
   const bi = b[Symbol.iterator]();
   while (true) {

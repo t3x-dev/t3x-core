@@ -4,6 +4,7 @@ import {
   findTransitionCommitReceipt,
   getTransitionCommit,
   getTransitionProposalPreparation,
+  getVerifiedTransitionCommitGraph,
 } from '@t3x-dev/storage';
 
 /** One mapping entry that an author renamed or moved, as the keys that lead to it. */
@@ -258,4 +259,123 @@ export async function movedEditTarget(
     return { from: writtenMovePath(move.from), to: writtenMovePath(to) };
   }
   return null;
+}
+
+const FILE_NAME = /\.(?:ya?ml|json|md)$/i;
+
+/** Every entry named like a file, as the keys that lead to it. */
+function filePaths(document: unknown, keys: string[] = []): string[][] {
+  if (document === null || typeof document !== 'object' || Array.isArray(document)) return [];
+  return Object.entries(document).flatMap(([key, value]) =>
+    FILE_NAME.test(key) ? [[...keys, key]] : filePaths(value, [...keys, key])
+  );
+}
+
+/**
+ * A file name stays with its file after a move, so a link to it can never open another file.
+ * Find a new file that would take such a name. Adding a removed file again brings back that file.
+ */
+export async function reservedFileName(
+  db: AnyDB,
+  input: {
+    projectId: string;
+    refHead: string | null;
+    before: unknown;
+    after: unknown;
+    draftOperations: readonly unknown[];
+    operations: readonly unknown[];
+  }
+): Promise<{ name: string; owner: string } | null> {
+  const created = filePaths(input.after).filter(
+    (path) => valueAtKeys(input.before, path) === undefined
+  );
+  if (!created.length) return null;
+  const moves = [
+    ...(await movesSince(db, input.projectId, input.refHead, null)),
+    ...operationMoves(input.draftOperations),
+    ...operationMoves(input.operations),
+  ];
+  for (const path of created) {
+    const index = moves.map((move) => startsWith(path, move.from)).lastIndexOf(true);
+    if (index < 0) continue;
+    const owner = followMoves(moves.slice(index), path);
+    // The file itself came back to an earlier name.
+    if (samePath(owner, path)) continue;
+    // A moved folder only reserves the names of files that it held.
+    if (!samePath(path, moves[index]!.from) && valueAtKeys(input.after, owner) === undefined)
+      continue;
+    return { name: writtenMovePath(path), owner: writtenMovePath(owner) };
+  }
+  return null;
+}
+
+type Located = { keys: string[]; value: unknown };
+
+/** The entry at a written path. An entry name may itself contain a slash. */
+export function entryAtWrittenPath(document: unknown, written: string): Located | null {
+  const parts = written.split('/').filter(Boolean);
+  const walk = (value: unknown, index: number, keys: string[]): Located | null => {
+    if (index === parts.length) return keys.length ? { keys, value } : null;
+    if (value === null || typeof value !== 'object') return null;
+    for (let end = index + 1; end <= parts.length; end++) {
+      const key = parts.slice(index, end).join('/');
+      if (!Object.hasOwn(value, key)) continue;
+      const found = walk((value as Record<string, unknown>)[key], end, [...keys, key]);
+      if (found) return found;
+    }
+    return null;
+  };
+  return walk(document, 0, []);
+}
+
+export interface LocatedEntry {
+  /** Where the entry is now, or null when the branch no longer has it. */
+  path: string | null;
+  value?: unknown;
+  moved: boolean;
+}
+
+/**
+ * Find an entry on a branch by a path it had. With a Commit, the path is read as it was in that
+ * Commit, so the pair keeps pointing at one entry however often it moves. Without one, a path that
+ * is in use wins, and a path that is free leads to the entry that last left it.
+ */
+export async function locateEntry(
+  db: AnyDB,
+  input: { projectId: string; refHead: string; path: string; commit?: string }
+): Promise<LocatedEntry | null> {
+  const { projectId, refHead } = input;
+  const read = async (digest: string) =>
+    (await getVerifiedTransitionCommitGraph(db, projectId, digest))?.state.value;
+  const document = await read(refHead);
+  const at = (keys: readonly string[], from: readonly string[]): LocatedEntry => {
+    const value = valueAtKeys(document, keys);
+    if (value === undefined) return { path: null, moved: false };
+    return { path: writtenMovePath(keys), value, moved: !samePath(keys, from) };
+  };
+
+  if (input.commit) {
+    const original = entryAtWrittenPath(
+      input.commit === refHead ? document : await read(input.commit),
+      input.path
+    );
+    if (!original) return null;
+    // The Commit can be on another branch: go back to what both share, then forward.
+    const shared = traceMoves(
+      await movesSince(db, projectId, input.commit, refHead),
+      original.keys
+    );
+    return at(
+      followMoves(await movesSince(db, projectId, refHead, input.commit), shared),
+      original.keys
+    );
+  }
+
+  const current = entryAtWrittenPath(document, input.path);
+  if (current) return at(current.keys, current.keys);
+  const keys = input.path.split('/').filter(Boolean);
+  const moves = await movesSince(db, projectId, refHead, null);
+  const left = moves.map((move) => startsWith(keys, move.from)).lastIndexOf(true);
+  if (left < 0) return null;
+  return at(followMoves(moves.slice(left), keys), keys);
 }
