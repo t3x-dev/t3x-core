@@ -1,10 +1,19 @@
 /** Names and headlines for changes. The exact path stays with the data that is shown. */
-export type ChangeKind = 'added' | 'edited' | 'removed';
+export type ChangeKind = 'added' | 'edited' | 'moved' | 'renamed' | 'removed';
+export const changeKinds: readonly ChangeKind[] = [
+  'added',
+  'edited',
+  'moved',
+  'renamed',
+  'removed',
+];
 
 export interface NamedChange {
   kind: ChangeKind;
   /** The object that holds the field, then the field. */
   crumbs: string[];
+  /** The old name of a renamed item. */
+  before?: unknown;
 }
 
 /** A plain key reads as words. Any other key is shown exactly as it is stored. */
@@ -79,8 +88,20 @@ export function storedCrumbs({
 }
 
 /** The words people read. An edit keeps the field and gives it a new value, so it is an update. */
-export const changeWords = { added: 'added', edited: 'updated', removed: 'removed' } as const;
-const verbs = { added: 'Add', edited: 'Update', removed: 'Remove' } as const;
+export const changeWords = {
+  added: 'added',
+  edited: 'updated',
+  moved: 'moved',
+  renamed: 'renamed',
+  removed: 'removed',
+} as const;
+const verbs = {
+  added: 'Add',
+  edited: 'Update',
+  moved: 'Move',
+  renamed: 'Rename',
+  removed: 'Remove',
+} as const;
 
 /** One headline for the same change in chat, Review and its commit. */
 export function changeHeadline(changes: readonly NamedChange[]) {
@@ -96,9 +117,15 @@ export function changeHeadline(changes: readonly NamedChange[]) {
   const [owner] = owners;
   if (changes.length === 1) {
     const field = first.crumbs.at(-1);
+    if (first.kind === 'renamed') return `Rename ${first.before} to ${field}`;
+    if (first.kind === 'moved') return owner ? `Move ${field} to ${owner}` : `Move ${field}`;
     return owner ? `${verb} ${field} in ${owner}` : `${verb} ${field}`;
   }
-  const fields = `${verb} ${changes.length} fields`;
+  // A moved item can hold many fields, so it is not counted as one.
+  const noun = changes.some(({ kind }) => kind === 'moved' || kind === 'renamed')
+    ? 'items'
+    : 'fields';
+  const fields = `${verb} ${changes.length} ${noun}`;
   if (owners.length === 1) return owner ? `${fields} in ${owner}` : fields;
   if (owners.length === 2 && owners.every(Boolean)) return `${fields} in ${owners.join(' and ')}`;
   return `${fields} in ${owners.length} places`;

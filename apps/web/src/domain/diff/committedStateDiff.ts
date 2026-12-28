@@ -1,3 +1,7 @@
+import type { WorkspaceMove } from '@t3x-dev/api-client';
+import { yvalueToTrees } from '@t3x-dev/core';
+import { placeMoves } from '@/domain/changes/moves';
+import { type StateTreeContent, semanticContentToPlain } from '@/domain/project/stateViewModel';
 import type { ApiCommit } from '@/types/api';
 import { buildStructuredStateDiff } from './structuredStateDiff';
 
@@ -25,7 +29,32 @@ function unmatched(edges: Relation[], other: Relation[], kind: 'added' | 'remove
   });
 }
 
-export function committedStateDiff(baseline: Content, head: Content) {
+/** The changes that remain once every moved item is at its new place. */
+function besidesMoves(baseline: Content, head: Content, recorded: readonly WorkspaceMove[]) {
+  const { before, moves } = placeMoves(semanticContentToPlain(baseline), recorded);
+  if (!moves.length) return undefined;
+  const isTree = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value);
+  const entries = Object.entries(before);
+  const placed: StateTreeContent = {
+    ...baseline,
+    trees: yvalueToTrees(
+      Object.fromEntries(entries.filter(([, value]) => isTree(value))) as Parameters<
+        typeof yvalueToTrees
+      >[0]
+    ),
+    rootValues: Object.fromEntries(entries.filter(([, value]) => !isTree(value))),
+  };
+  return {
+    moves,
+    changes: buildStructuredStateDiff({ baseline: placed, head, literalValues: true }),
+  };
+}
+
+export function committedStateDiff(
+  baseline: Content,
+  head: Content,
+  moves: readonly WorkspaceMove[] = []
+) {
   const changes = buildStructuredStateDiff({ baseline, head, literalValues: true });
   const relations =
     Array.isArray(baseline.relations) && Array.isArray(head.relations)
@@ -34,7 +63,11 @@ export function committedStateDiff(baseline: Content, head: Content) {
           ...unmatched(head.relations, baseline.relations, 'added'),
         ]
       : null;
-  return { changes, relations };
+  return {
+    changes,
+    relations,
+    moved: moves.length ? besidesMoves(baseline, head, moves) : undefined,
+  };
 }
 
 export type CommittedStateDiff = ReturnType<typeof committedStateDiff>;

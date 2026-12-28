@@ -16,11 +16,19 @@ export interface WorkspaceCommitChanges {
     cards: WorkspaceAuthoringCard[];
     before: TransitionProtocolValue;
     after: TransitionProtocolValue;
+    moves?: WorkspaceMove[];
   }>;
   nextBeforeSequence: number | null;
   netDiff: WorkspaceAuthoringCard[];
+  moves?: WorkspaceMove[];
   schemaCards: import('./assistant-schema-settings').AssistantSchemaSettingsView[];
   schemaReview: import('./schema-studio').WorkspaceFullSchemaReview | null;
+}
+/** An item that kept its identity at a new place or under a new name. Run them in order on the
+ * earlier content to compare the rest. An older server does not send them. */
+export interface WorkspaceMove {
+  from: string;
+  to: string;
 }
 export interface WorkspaceAuthoringActor {
   kind: 'human' | 'agent' | 'service';
@@ -110,6 +118,7 @@ export interface WorkspaceAuthoringView {
     cards: WorkspaceAuthoringCard[];
     before?: TransitionProtocolValue;
     after?: TransitionProtocolValue;
+    moves?: WorkspaceMove[];
   } | null;
   base?: TransitionProtocolValue;
   current?: TransitionProtocolValue;
@@ -120,6 +129,7 @@ export interface WorkspaceAuthoringView {
   /** Net effective Schema change. Omitted when the Base contract is unknown. */
   schemaHasChanges?: boolean;
   netDiff: WorkspaceAuthoringCard[];
+  moves?: WorkspaceMove[];
   node: {
     nodeId: string;
     path: string | null;

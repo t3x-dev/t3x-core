@@ -29,7 +29,12 @@ export interface ProjectReviewRecord extends Record<string, unknown> {
   /** A recorded check does not allow this Draft to be committed as it is. */
   blocked: boolean;
   /** The complete content before and after a Draft, frozen when it was sent for review. */
-  content: { base: unknown; draft: unknown } | null;
+  content: {
+    base: unknown;
+    draft: unknown;
+    /** Items that kept their identity at another place. Null when nothing was moved. */
+    relocated?: { from: string; to: string }[] | null;
+  } | null;
   branch: string | null;
   source_branch: string | null;
   workspace_id: string | null;
@@ -152,7 +157,19 @@ export async function listProjectReviews(
           THEN jsonb_build_object(
             'base', prep.canonical_json::jsonb #> '{schemaReview,baseContent}',
             'draft', prep.canonical_json::jsonb #> '{schemaReview,draftContent}'
-          ) END AS content,
+          )
+          -- Reading every identity is only worth it when an edit moved or renamed something.
+          || CASE WHEN prep.canonical_json ~ '"(move|rename)":' THEN jsonb_build_object(
+            'relocated', (
+              SELECT jsonb_agg(jsonb_build_object('from', old.path, 'to', now.path) ORDER BY old.path)
+              FROM jsonb_to_recordset(prep.canonical_json::jsonb #> '{ledger,lineage}')
+                AS old("nodeId" text, path text, "fromRevision" int)
+              JOIN jsonb_to_recordset(prep.canonical_json::jsonb #> '{ledger,lineage}')
+                AS now("nodeId" text, path text, "toRevision" int)
+                ON now."nodeId" = old."nodeId" AND now."toRevision" IS NULL AND now.path <> old.path
+              WHERE old."fromRevision" = 0
+            )
+          ) ELSE '{}'::jsonb END END AS content,
         COALESCE(p.author_id, last_action.actor->>'id') AS actor_id,
         COALESCE(p.author_delegator_id, last_action.actor #>> '{delegator,id}') AS delegator_id
       FROM page

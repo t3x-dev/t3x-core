@@ -59,7 +59,14 @@ const listProjectReviewsRoute = createRoute({
                   status: z.enum(STATUSES),
                   blocked: z.boolean(),
                   change: z
-                    .object({ before: z.unknown().optional(), after: z.unknown().optional() })
+                    .object({
+                      before: z.unknown().optional(),
+                      after: z.unknown().optional(),
+                      moves: z
+                        .array(z.object({ from: z.string(), to: z.string() }))
+                        .optional()
+                        .describe('What was moved or renamed, in order.'),
+                    })
                     .nullable()
                     .describe('Only the parts that differ. Null when not recorded or too large.'),
                   branch: z.string().nullable(),
@@ -120,7 +127,7 @@ projectReviewsRoutes.openapi(listProjectReviewsRoute, async (c) => {
   const page = await listProjectReviews(db, { projectId, state, before, limit: limit + 1 });
   const reviews = page.reviews.slice(0, limit).map(({ content, ...review }) => ({
     ...review,
-    change: content && reviewListChange(content.base, content.draft),
+    change: content && reviewListChange(content.base, content.draft, content.relocated),
   }));
   const last = reviews.at(-1);
   const next =

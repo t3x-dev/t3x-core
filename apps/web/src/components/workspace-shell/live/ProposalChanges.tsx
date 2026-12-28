@@ -4,7 +4,7 @@ import { memo, type ReactNode, useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { type ChangeStage, stageLabel } from '@/components/changes/ChangeStatus';
 import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
-import { changeWords, listChanges } from '@/domain/changes/changePresentation';
+import { changeKinds, changeWords, listChanges } from '@/domain/changes/changePresentation';
 import { previewDraftValue } from '@/domain/workspaces/draftStructure';
 import {
   type ChangeGroup,
@@ -15,13 +15,14 @@ import {
 } from '@/domain/workspaces/proposalChanges';
 import styles from './ProposalChanges.module.css';
 
-const kinds: ChangeKind[] = ['added', 'edited', 'removed'];
 const pageSize = 8;
 const preview = 3;
-const signs = { added: '+', edited: '~', removed: '−' } as const;
+const signs = { added: '+', edited: '~', moved: '~', renamed: '~', removed: '−' } as const;
 
 function countLabels(counts: ChangeGroup['counts']) {
-  return kinds.filter((kind) => counts[kind]).map((kind) => counts[kind] + ' ' + changeWords[kind]);
+  return changeKinds
+    .filter((kind) => counts[kind])
+    .map((kind) => counts[kind] + ' ' + changeWords[kind]);
 }
 
 export function Counts({ total, parts }: { total: number; parts: string[] }) {
@@ -223,9 +224,11 @@ export const ProposalHeadline = memo(function ProposalHeadline({
 
 /** An edited list says what happened to its items. Its length alone would hide that. */
 function briefValue(kind: ChangeKind, before: unknown, after: unknown) {
+  if (kind === 'moved') return `Moved from ${before} to ${after}`;
+  if (kind === 'renamed') return `Renamed from ${before}`;
   if (Array.isArray(before) && Array.isArray(after)) {
     const { changes, reordered } = listChanges(before, after);
-    const parts = kinds.flatMap((item) => {
+    const parts = changeKinds.flatMap((item) => {
       const count = changes.filter((change) => change.kind === item).length;
       return count ? [`${count} ${count === 1 ? 'item' : 'items'} ${changeWords[item]}`] : [];
     });

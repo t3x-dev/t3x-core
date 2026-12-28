@@ -1,5 +1,11 @@
-import type { TransitionProtocolValue, WorkspaceAuthoringCard } from '@t3x-dev/api-client';
-import { resolvePath } from '@t3x-dev/yops';
+import type {
+  TransitionProtocolValue,
+  WorkspaceAuthoringCard,
+  WorkspaceAuthoringView,
+  WorkspaceMove,
+} from '@t3x-dev/api-client';
+import { resolvePath, type YValue } from '@t3x-dev/yops';
+import { placeMoves } from '@/domain/changes/moves';
 import { composeObjectChangeCards } from './composeObjectChanges';
 
 type Value = TransitionProtocolValue | undefined;
@@ -58,12 +64,36 @@ function unchanged(card: WorkspaceAuthoringCard) {
   return JSON.stringify(card.before) === JSON.stringify(card.after);
 }
 
-/** Structural business objects stay together; older generic documents keep their field view. */
+/** Structural business objects stay together; older generic documents keep their field view.
+ * A moved item is one card that keeps its value, and its own edits follow at the new place. */
 export function composeDraftChangeCards(
   cards: readonly WorkspaceAuthoringCard[],
   before?: TransitionProtocolValue,
-  after?: TransitionProtocolValue
-) {
+  after?: TransitionProtocolValue,
+  moves?: readonly WorkspaceMove[]
+): WorkspaceAuthoringCard[] {
+  if (moves?.length && before !== undefined && after !== undefined) {
+    const placed = placeMoves(before, moves);
+    if (placed.moves.length) {
+      const root = { nodeId: 'document', path: '', before: placed.before, after };
+      return [
+        ...placed.moves.map(({ from, to }) => {
+          const value = resolvePath(after as YValue, to) as Value;
+          return {
+            nodeId:
+              cards.find((card) => card.beforePath === from || card.path === from)?.nodeId ??
+              `moved:${from}`,
+            path: to,
+            beforePath: from,
+            afterPath: to,
+            before: value,
+            after: value,
+          };
+        }),
+        ...composeDraftChangeCards([root], placed.before, after),
+      ];
+    }
+  }
   const visit = (card: WorkspaceAuthoringCard): WorkspaceAuthoringCard[] => {
     if (unchanged(card)) return [];
     if (card.before === undefined || card.after === undefined) return [card];
@@ -83,6 +113,18 @@ export function composeDraftChangeCards(
   return composeObjectChangeCards(cards, before, after).flatMap((card) =>
     card.objectChange ? [card] : visit(card)
   );
+}
+
+/** What one saved edit did, with a moved item as one card. */
+export function savedChangeCards({
+  cards,
+  before,
+  after,
+  moves,
+}: NonNullable<WorkspaceAuthoringView['selected']>): WorkspaceAuthoringCard[] {
+  return moves?.length
+    ? composeDraftChangeCards(cards, before, after, moves)
+    : composeObjectChangeCards(cards, before, after);
 }
 
 function atPath(card: WorkspaceAuthoringCard, path: string): WorkspaceAuthoringCard | undefined {

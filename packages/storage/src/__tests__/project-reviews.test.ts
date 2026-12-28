@@ -210,3 +210,31 @@ it('marks a Draft that its checks do not allow as blocked, with the content it c
   expect(find('fine')).toMatchObject({ blocked: false, content: null });
   expect(counts).toMatchObject({ needs_decision: 2, blocked: 3 });
 });
+
+it('returns the items that kept their identity at another place', async () => {
+  const lineage = [
+    { nodeId: 'node:list', path: 'now/list', fromRevision: 0, toRevision: 1 },
+    { nodeId: 'node:list', path: 'later/list', fromRevision: 1, toRevision: null },
+    { nodeId: 'node:same', path: 'same', fromRevision: 0, toRevision: null },
+    { nodeId: 'node:later@1:0', path: 'later', fromRevision: 1, toRevision: 2 },
+    { nodeId: 'node:later@1:0', path: 'next', fromRevision: 2, toRevision: null },
+  ];
+  const move = { move: { from: 'now/list', to: 'later/list' } };
+  await review({
+    id: 'moved',
+    workspace: 'moving',
+    at: '2026-02-03T00:00:00Z',
+    ledger: { lineage, actions: [{ operations: [move] }] },
+    schemaReview: { baseContent: { now: { list: null } }, draftContent: {} },
+  });
+  const { reviews } = await listProjectReviews(db, {
+    projectId: PROJECT,
+    state: 'open',
+    limit: 20,
+  });
+  expect(reviews.find(({ workspace_id }) => workspace_id === 'moving')?.content).toEqual({
+    base: { now: { list: null } },
+    draft: {},
+    relocated: [{ from: 'now/list', to: 'later/list' }],
+  });
+});

@@ -1,4 +1,4 @@
-import type { TransitionProtocolValue } from '@t3x-dev/api-client';
+import type { TransitionProtocolValue, WorkspaceMove } from '@t3x-dev/api-client';
 import type { ItemStatus } from '@/domain/format/itemStatus';
 import { changePlaces, changeValues } from '@/domain/format/valueText';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
@@ -33,7 +33,11 @@ export interface ProjectReview {
   status: ProjectReviewStatus;
   blocked: boolean;
   /** Only the parts that differ. Null when they were not recorded or are too large. */
-  change: { before?: TransitionProtocolValue; after?: TransitionProtocolValue } | null;
+  change: {
+    before?: TransitionProtocolValue;
+    after?: TransitionProtocolValue;
+    moves?: WorkspaceMove[];
+  } | null;
   branch: string | null;
   source_branch: string | null;
   workspace_id: string | null;
@@ -86,9 +90,9 @@ export function reviewState(review: ProjectReview): ReviewState {
 /** The same rows, names and values that the review itself shows. */
 export function reviewChanges(review: ProjectReview) {
   if (!review.change) return [];
-  const { before, after } = review.change;
+  const { before, after, moves } = review.change;
   const card = { nodeId: review.id, path: '', before, after };
-  return proposalChanges(composeDraftChangeCards([card], before, after)).rows;
+  return proposalChanges(composeDraftChangeCards([card], before, after, moves)).rows;
 }
 export type ReviewChange = ReturnType<typeof reviewChanges>[number];
 

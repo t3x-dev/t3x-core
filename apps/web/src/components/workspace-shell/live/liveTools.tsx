@@ -20,6 +20,7 @@ import { type ReactNode, useContext } from 'react';
 import { AssistantSchemaSettingsDetails } from '@/components/workspaces/AssistantSchemaSettingsCard';
 import { CommittedResult } from '@/components/workspaces/WorkspaceCardSearch';
 import { WorkspaceSnapshotReview } from '@/components/workspaces/WorkspaceSnapshotReview';
+import { isMoved } from '@/domain/changes/moves';
 import { shortHash } from '@/domain/format/formatters';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
 import { type CommitCardLocation, commitCardLocation } from '@/domain/workspaces/cardSearch';
@@ -147,7 +148,7 @@ export function liveTools({
     : refHead === null
       ? 'Empty branch'
       : 'Last commit unavailable';
-  const diff = composeDraftChangeCards(view.netDiff, view.base, view.current);
+  const diff = composeDraftChangeCards(view.netDiff, view.base, view.current, view.moves);
   const tools: ReadTool[] = [];
   const fields = new Map<string, ReadTool>();
   const activity = new Map<string, ReadTool>();
@@ -171,11 +172,12 @@ export function liveTools({
     ...changesTool(
       local?.items.length ?? 0,
       unknownSave,
-      new Set(
-        replyFields([...diff, ...(local?.items.map(({ card }) => card) ?? [])]).map(
+      new Set([
+        ...diff.filter(isMoved).map(({ path }) => `moved:${path}`),
+        ...replyFields([...diff, ...(local?.items.map(({ card }) => card) ?? [])]).map(
           ({ path }) => path
-        )
-      ).size
+        ),
+      ]).size
     ),
     identity: base + ' → ' + draft,
     summary: <ChangeRows compact cards={diff} />,

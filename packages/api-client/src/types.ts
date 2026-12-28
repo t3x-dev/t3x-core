@@ -1,4 +1,4 @@
-import type { WorkspaceAuthoringCapability } from './workspace-authoring';
+import type { WorkspaceAuthoringCapability, WorkspaceMove } from './workspace-authoring';
 /**
  * T3X API Client Types
  */
@@ -778,6 +778,8 @@ export interface WorkspaceTransitionReviewSnapshotEnvelope {
   review_path?: string;
   review_url?: string;
   draft_actions?: ReviewedDraftAction[];
+  /** What was moved or renamed, in order. An older server does not send them. */
+  moves?: WorkspaceMove[];
   can_request_accept?: boolean;
   can_request_reject?: boolean;
   can_request_override?: boolean;

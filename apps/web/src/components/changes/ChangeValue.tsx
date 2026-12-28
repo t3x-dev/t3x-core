@@ -9,6 +9,8 @@ import styles from './ChangeRow.module.css';
 const signs = {
   added: ['+', 'Added'],
   edited: ['~', 'Updated'],
+  moved: ['~', 'Moved'],
+  renamed: ['~', 'Renamed'],
   removed: ['−', 'Removed'],
 } as const;
 const limit = 3;
@@ -105,10 +107,13 @@ const isShort = (value: unknown) =>
  * Short values share a line. Longer ones stack, with the arrow in front of the new value.
  */
 function Update({
+  word,
   inline,
   before,
   after,
 }: {
+  /** What changed when it is not the value: the place or the name. */
+  word?: string;
   inline: boolean;
   before: ReactNode;
   after: ReactNode;
@@ -116,9 +121,15 @@ function Update({
   const [sign, name] = signs.edited;
   return (
     <div className={styles.update} data-kind="edited" data-inline={inline || undefined}>
-      <span className={styles.sign} role="img" aria-label={name}>
+      <span
+        className={styles.sign}
+        role="img"
+        aria-label={word ? undefined : name}
+        aria-hidden={!!word}
+      >
         {sign}
       </span>
+      {word && <span className={styles.word}>{word}</span>}
       <div className={styles.side} data-side="before">
         {before}
       </div>
@@ -230,7 +241,14 @@ export function ChangeValue({
 }) {
   return (
     <div id={id} className={styles.value} data-expanded={expanded || undefined}>
-      {kind !== 'edited' ? (
+      {kind === 'moved' || kind === 'renamed' ? (
+        <Update
+          word={signs[kind][1]}
+          inline={isShort(before) && isShort(after)}
+          before={<span className={styles.text}>{String(before)}</span>}
+          after={<span className={styles.text}>{String(after)}</span>}
+        />
+      ) : kind !== 'edited' ? (
         <Line kind={kind} inline={isShort(kind === 'added' ? after : before)}>
           <Value value={kind === 'added' ? after : before} expanded={expanded} />
         </Line>

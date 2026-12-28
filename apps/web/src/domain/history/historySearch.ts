@@ -84,6 +84,9 @@ function placesFor(saved: string, changes: readonly ValuedChange[]) {
   const message = saved.replace(/^Edit /, 'Update ');
   const headline = changeHeadline(changes);
   const places = changePlaces(changes);
+  // The stored difference does not know about moves, so such a message is read by itself.
+  const moved = /^(?:Change|Move|Rename) \d+ items in (.+)$/.exec(message)?.[1];
+  if (moved) return /^\d+ places$/.test(moved) ? places : moved;
   if (message === headline) return places;
   const [done] = headline.split(' in ');
   if (!done || !message.startsWith(`${done} in `)) return undefined;

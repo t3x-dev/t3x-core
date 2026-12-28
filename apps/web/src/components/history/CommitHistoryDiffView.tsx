@@ -78,10 +78,12 @@ export function CommitHistoryDiffCard({
   const schema = archive.data?.schemaReview;
   const [parent, ...others] = commit.parents;
   const baseline = parent ? parentCommit?.content : EMPTY_CONTENT;
+  // Moves are recorded against the first parent, which is the base of this comparison.
+  const moves = archive.data?.moves;
   const incomplete = commit.contentUnavailable || parentCommit?.contentUnavailable;
   const diff = useMemo(
-    () => (baseline && !incomplete ? committedStateDiff(baseline, commit.content) : null),
-    [baseline, commit.content, incomplete]
+    () => (baseline && !incomplete ? committedStateDiff(baseline, commit.content, moves) : null),
+    [baseline, commit.content, incomplete, moves]
   );
   const url = new URL(historyHref, 'https://t3x.local');
   const trace = !preview && mode === 'structure' ? url.searchParams.get('trace') : null;
