@@ -79,22 +79,22 @@ export function getApiUrl(): string {
 }
 
 /**
- * Get API key from environment
+ * An environment key takes precedence over the saved key.
  */
 export function getApiKey(): string | undefined {
   return process.env.T3X_API_KEY || getFileApiKey();
+}
+
+export function getAuthHeaders(): Record<string, string> {
+  const apiKey = getApiKey();
+  return apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
 }
 
 /**
  * Create an API client with optional Bearer token auth
  */
 export function getClientWithAuth(): T3xClient {
-  const headers: Record<string, string> = {};
-  const apiKey = getApiKey();
-  if (apiKey) {
-    headers.Authorization = `Bearer ${apiKey}`;
-  }
-  return createClient({ baseUrl: getApiUrl(), headers });
+  return createClient({ baseUrl: getApiUrl(), headers: getAuthHeaders() });
 }
 
 /**

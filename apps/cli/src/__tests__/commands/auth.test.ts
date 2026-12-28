@@ -9,6 +9,8 @@ const mockExit = vi.spyOn(process, 'exit').mockImplementation((() => {}) as neve
 
 import { Command } from 'commander';
 import { registerAuthCommands } from '../../commands/auth.js';
+import { registerListBranches } from '../../commands/branches.js';
+import { registerGateCommands } from '../../commands/gate.js';
 
 function createProgram() {
   const program = new Command();
@@ -36,6 +38,7 @@ describe('auth commands', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     if (originalApiKey === undefined) delete process.env.T3X_API_KEY;
     else process.env.T3X_API_KEY = originalApiKey;
 
@@ -54,6 +57,59 @@ describe('auth commands', () => {
 
     const stored = JSON.parse(readFileSync(configPath, 'utf8')) as { api_key: string };
     expect(stored.api_key).toBe('t3xk_local_test_key');
+    expect(mockExit).not.toHaveBeenCalled();
+  });
+
+  it('sends the saved key on client requests and omits it after logout', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async () => Response.json({ success: true, data: { branches: [] } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const listBranches = async () => {
+      const program = createProgram();
+      registerListBranches(program.command('list'));
+      await program.parseAsync(['node', 'test', 'list', 'branches', '-p', 'proj_1']);
+      return new Headers(fetchMock.mock.lastCall?.[1]?.headers).get('Authorization');
+    };
+
+    await createProgram().parseAsync(['node', 'test', 'auth', 'use-key', 't3xk_file_key']);
+    expect(await listBranches()).toBe('Bearer t3xk_file_key');
+    process.env.T3X_API_KEY = 't3xk_env_override';
+    expect(await listBranches()).toBe('Bearer t3xk_env_override');
+    delete process.env.T3X_API_KEY;
+    await createProgram().parseAsync(['node', 'test', 'auth', 'logout']);
+    expect(await listBranches()).toBeNull();
+    expect(mockExit).not.toHaveBeenCalled();
+  });
+
+  it('sends the saved key when fetching a commit and running its gate check', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json({
+          success: true,
+          data: { semantic: { frames: [{}], relations: [] } },
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          success: true,
+          data: { passed: true, structure: { passed: true, checks: {} } },
+        })
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    await createProgram().parseAsync(['node', 'test', 'auth', 'use-key', 't3xk_file_key']);
+    const program = createProgram();
+    registerGateCommands(program);
+    await program.parseAsync(['node', 'test', 'gate', 'check', 'commit_1', '--structure-only']);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer t3xk_file_key');
+    }
+    expect(new Headers(fetchMock.mock.calls[1][1]?.headers).get('Content-Type')).toBe(
+      'application/json'
+    );
     expect(mockExit).not.toHaveBeenCalled();
   });
 

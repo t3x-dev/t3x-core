@@ -2,9 +2,15 @@
  * Share Commands
  */
 
-import { createClient } from '@t3x-dev/api-client';
 import type { Command } from 'commander';
-import { createSpinner, error, formatDate, getApiUrl, printTable, success } from '../utils.js';
+import {
+  createSpinner,
+  error,
+  formatDate,
+  getClientWithAuth,
+  printTable,
+  success,
+} from '../utils.js';
 
 export function registerShareCommands(program: Command): void {
   const share = program.command('share').description('Manage share links');
@@ -23,7 +29,7 @@ export function registerShareCommands(program: Command): void {
       spinner.start();
 
       try {
-        const client = createClient({ baseUrl: getApiUrl() });
+        const client = getClientWithAuth();
         const token = await client.createShareToken({
           project_id: options.project,
           entity_type: options.entityType,
@@ -60,7 +66,7 @@ export function registerShareCommands(program: Command): void {
       spinner.start();
 
       try {
-        const client = createClient({ baseUrl: getApiUrl() });
+        const client = getClientWithAuth();
         const tokens = await client.listShareTokensByEntity('project', options.project);
 
         spinner.stop();
@@ -107,7 +113,7 @@ export function registerShareCommands(program: Command): void {
       spinner.start();
 
       try {
-        const client = createClient({ baseUrl: getApiUrl() });
+        const client = getClientWithAuth();
         await client.revokeShareToken(id);
 
         spinner.stop();

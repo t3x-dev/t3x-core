@@ -2,10 +2,9 @@
  * Status Commands
  */
 
-import { createClient } from '@t3x-dev/api-client';
 import chalk from 'chalk';
 import type { Command } from 'commander';
-import { createSpinner, error, getApiUrl } from '../utils.js';
+import { createSpinner, error, getClientWithAuth } from '../utils.js';
 
 export function registerStatusCommands(program: Command): void {
   // Health check
@@ -17,7 +16,7 @@ export function registerStatusCommands(program: Command): void {
       spinner.start();
 
       try {
-        const client = createClient({ baseUrl: getApiUrl() });
+        const client = getClientWithAuth();
         const health = await client.health();
 
         spinner.stop();
@@ -43,7 +42,7 @@ export function registerStatusCommands(program: Command): void {
       spinner.start();
 
       try {
-        const client = createClient({ baseUrl: getApiUrl() });
+        const client = getClientWithAuth();
         const status = await client.status();
 
         spinner.stop();

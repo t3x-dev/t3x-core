@@ -2,9 +2,15 @@
  * Branch Commands
  */
 
-import { createClient } from '@t3x-dev/api-client';
 import type { Command } from 'commander';
-import { createSpinner, error, formatDate, getApiUrl, printTable, success } from '../utils.js';
+import {
+  createSpinner,
+  error,
+  formatDate,
+  getClientWithAuth,
+  printTable,
+  success,
+} from '../utils.js';
 
 /** Register: t3x list branches */
 export function registerListBranches(parent: Command): void {
@@ -17,7 +23,7 @@ export function registerListBranches(parent: Command): void {
       spinner.start();
 
       try {
-        const client = createClient({ baseUrl: getApiUrl() });
+        const client = getClientWithAuth();
         const result = await client.listBranches(options.project);
 
         spinner.stop();
@@ -56,7 +62,7 @@ export function registerCreateBranch(parent: Command): void {
       spinner.start();
 
       try {
-        const client = createClient({ baseUrl: getApiUrl() });
+        const client = getClientWithAuth();
         const branch = await client.createBranch({
           project_id: options.project,
           name,
@@ -84,7 +90,7 @@ export function registerSwitchBranch(program: Command): void {
       spinner.start();
 
       try {
-        const client = createClient({ baseUrl: getApiUrl() });
+        const client = getClientWithAuth();
         const branch = await client.switchBranch(options.project, name);
 
         spinner.stop();
@@ -108,7 +114,7 @@ export function registerCurrentBranch(program: Command): void {
       spinner.start();
 
       try {
-        const client = createClient({ baseUrl: getApiUrl() });
+        const client = getClientWithAuth();
         const branch = await client.getCurrentBranch(options.project);
 
         spinner.stop();

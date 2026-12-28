@@ -66,16 +66,13 @@ function createProgram() {
 }
 
 describe('Project commands (kubectl-style)', () => {
-  const originalApiKey = process.env.T3X_API_KEY;
-
   beforeEach(() => {
     vi.clearAllMocks();
-    delete process.env.T3X_API_KEY;
+    vi.stubEnv('T3X_API_KEY', undefined);
   });
 
   afterEach(() => {
-    if (originalApiKey === undefined) delete process.env.T3X_API_KEY;
-    else process.env.T3X_API_KEY = originalApiKey;
+    vi.unstubAllEnvs();
   });
 
   describe('list projects', () => {
@@ -161,7 +158,8 @@ describe('Project commands (kubectl-style)', () => {
     });
 
     it('passes bearer auth headers when creating a project', async () => {
-      process.env.T3X_API_KEY = 't3xk_test';
+      vi.stubEnv('T3X_API_URL', 'http://localhost:8000/api');
+      vi.stubEnv('T3X_API_KEY', 't3xk_test');
       mockClient.createProject.mockResolvedValue({ project_id: 'proj_new' });
 
       const program = createProgram();
