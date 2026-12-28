@@ -38,6 +38,7 @@ import {
 } from './lib/provider-runtime';
 import { repositoryReadTimingMiddleware } from './lib/repository-read-timing';
 import type { TransitionControlPlaneOptions } from './lib/transition-control-plane';
+import { connectedAppUsageMiddleware, recordInferenceUsage } from './lib/usage-tracking';
 import {
   createWorkspaceSourceRunnerProvider,
   type WorkspaceSourceTransitionCapabilities,
@@ -199,7 +200,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   app.use('*', requestIdMiddleware);
   app.use('*', createDeploymentCapabilitiesMiddleware(options?.deploymentCapabilities));
   app.use('*', createGenerationProviderRuntimeMiddleware(providerRuntime));
-  app.use('*', createInferenceRuntimeMiddleware(inferenceRuntime));
+  app.use('*', createInferenceRuntimeMiddleware(inferenceRuntime, recordInferenceUsage));
   app.use('*', corsMiddleware);
   app.use('*', loggerMiddleware);
   if (options?.repositoryReadTiming) app.use('*', repositoryReadTimingMiddleware);
@@ -221,6 +222,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
 
   app.use('*', createRateLimitL2(rateLimitStore));
   app.use('*', repositoryDelegationMiddleware);
+  app.use('*', connectedAppUsageMiddleware);
 
   // Health check at root (not under /api)
   app.route('/', healthRoutes);

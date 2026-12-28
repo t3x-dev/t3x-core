@@ -16,7 +16,7 @@ import {
   isGenerationRuntimeProviderId,
   LLMProviderError,
 } from '@t3x-dev/core';
-import { type Project, recordUsage } from '@t3x-dev/storage';
+import type { Project } from '@t3x-dev/storage';
 import type { Context } from 'hono';
 import { ProxyAgent, fetch as undiciFetch } from 'undici';
 import { getDB } from '../lib/db';
@@ -785,23 +785,6 @@ generationRoutes.openapi(generationRoute, async (c) => {
       }
     );
     const result = execution.value;
-
-    if (body?.project_id && result.usage) {
-      // biome-ignore lint/suspicious/noExplicitAny: generic error handler
-      const apiKeyCtx = (c as any).get('apiKey') as { user_id?: string } | undefined;
-      getDB()
-        .then((db) =>
-          recordUsage(db, {
-            user_id: apiKeyCtx?.user_id,
-            project_id: body!.project_id!,
-            endpoint: 'chat',
-            model: result.model,
-            input_tokens: result.usage!.input_tokens ?? 0,
-            output_tokens: result.usage!.output_tokens ?? 0,
-          })
-        )
-        .catch((err) => pinoLogger.warn({ err }, 'Failed to record chat usage'));
-    }
 
     return c.json({ success: true as const, data: result }, 200);
   } catch (err) {

@@ -14,6 +14,7 @@ import { insertProject } from '../queries/projects';
 import {
   estimateCost,
   getUsageByModel,
+  getUsageByProject,
   getUsageSummary,
   getUsageTotal,
   recordUsage,
@@ -214,6 +215,41 @@ describe('Token Usage Storage', () => {
     });
   });
 
+  describe('getUsageByProject', () => {
+    it('groups by repository, largest first, and keeps calls outside one', async () => {
+      const user_id = 'user_by_project';
+      const call = (project_id: string | undefined, input_tokens: number) =>
+        recordUsage(db, {
+          user_id,
+          project_id,
+          endpoint: 'chat',
+          model: 'unpriced-model',
+          input_tokens,
+          output_tokens: 1,
+        });
+      await call(undefined, 5);
+      await call(testProjectId, 1_500_000_000);
+      await call(testProjectId, 1_500_000_000);
+      const range = { user_id, from: new Date(0), to: new Date(Date.now() + 1_000) };
+
+      expect(await getUsageByProject(db, range)).toEqual([
+        {
+          project_id: testProjectId,
+          name: 'Token-Usage-Test',
+          requests: 2,
+          // More than a 32-bit number can hold.
+          input_tokens: 3_000_000_000,
+          output_tokens: 2,
+        },
+        { project_id: null, name: null, requests: 1, input_tokens: 5, output_tokens: 1 },
+      ]);
+      expect(await getUsageTotal(db, range)).toMatchObject({
+        input_tokens: 3_000_000_005,
+        estimated_cost: 0,
+      });
+    });
+  });
+
   describe('getUsageByModel', () => {
     it('groups records by model and orders by request count', async () => {
       const userId = 'user_by_model';
@@ -257,10 +293,8 @@ describe('Token Usage Storage', () => {
       expect(cost).toBeCloseTo(0.00045, 6);
     });
 
-    it('uses fallback pricing for unknown model', () => {
-      // Fallback = same as claude-sonnet-4-5: 3/1M input, 15/1M output
-      const cost = estimateCost('unknown-model-xyz', 1000, 500);
-      expect(cost).toBeCloseTo(0.0105, 6);
+    it('gives no cost for a model without a known price', () => {
+      expect(estimateCost('unknown-model-xyz', 1000, 500)).toBeNull();
     });
 
     it('returns 0 for zero tokens', () => {

@@ -67,6 +67,7 @@ export {
   type QuoteContext,
   type ReportedSourceInput,
 } from './change-sources';
+export * from './check-counts';
 // Collaboration lifecycle
 export {
   CollaborationStorageError,
@@ -114,6 +115,7 @@ export {
   type ListComparisonsOptions,
   listComparisons,
 } from './comparisons';
+export * from './connected-app-requests';
 export * from './content-snapshots';
 // Conversation Contexts (per-conversation context customization)
 export {
@@ -507,6 +509,7 @@ export {
   updateSourceTextRevision,
 } from './source-text-revisions';
 export * from './state-presentations';
+export * from './stored-bytes';
 // Templates (reusable prompt templates)
 export {
   type CreateTemplateInput,
@@ -524,6 +527,7 @@ export {
   estimateCost,
   getUsageByEndpoint,
   getUsageByModel,
+  getUsageByProject,
   getUsageSummary,
   getUsageTotal,
   type RecordUsageInput,
@@ -531,6 +535,7 @@ export {
   type TokenUsageOutput,
   type UsageByEndpointRow,
   type UsageByModelRow,
+  type UsageByProjectRow,
   type UsageSummaryOptions,
   type UsageSummaryRow,
   type UsageTotal,

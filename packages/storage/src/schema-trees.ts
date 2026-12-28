@@ -14,6 +14,7 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
@@ -1374,9 +1375,7 @@ export const tokenUsage = pgTable(
     userId: text('user_id'),
 
     /** Project scope */
-    projectId: text('project_id')
-      .notNull()
-      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    projectId: text('project_id').references(() => projects.projectId, { onDelete: 'cascade' }),
 
     /** API endpoint that triggered the LLM call */
     endpoint: text('endpoint').notNull(),
@@ -1407,3 +1406,19 @@ export const tokenUsage = pgTable(
 
 export type TokenUsageRecord = typeof tokenUsage.$inferSelect;
 export type TokenUsageInsert = typeof tokenUsage.$inferInsert;
+
+/** How many requests each connected app made on each UTC day. It is a count, not a log. */
+export const connectedAppRequests = pgTable(
+  'connected_app_requests',
+  {
+    keyId: text('key_id').notNull(),
+    day: date('day').notNull(),
+    userId: text('user_id'),
+    projectId: text('project_id').references(() => projects.projectId, { onDelete: 'set null' }),
+    requests: integer('requests').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.keyId, table.day] }),
+    index('idx_connected_app_requests_user').on(table.userId, table.day),
+  ]
+);

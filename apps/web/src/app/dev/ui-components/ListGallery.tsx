@@ -32,6 +32,13 @@ export function ListGallery() {
           { label: 'Finished a day', value: [1, 0, 2, 4, 3, 0, 2] },
         ]}
       />
+      <PageNumbers
+        items={[
+          { label: 'AI today', value: '$0.04', limit: { of: '$0.10', used: 0.4 } },
+          { label: 'Storage', value: '16 MB', limit: { of: '20 MB', used: 0.8 } },
+          { label: 'Private repositories', value: 5, limit: { of: '5', used: 1 } },
+        ]}
+      />
       <ItemList label="Example rows" columns={['Name', 'Value', 'Who', 'Status', 'Time']}>
         {rows.map(({ note, ...row }, index) => (
           <ItemRow

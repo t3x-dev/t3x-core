@@ -3,7 +3,7 @@ import {
   type ExtractionTarget,
   type LLMProvider,
 } from '@t3x-dev/core';
-import { type AnyDB, findConversationById, findTurnsByHashes, recordUsage } from '@t3x-dev/storage';
+import { type AnyDB, findConversationById, findTurnsByHashes } from '@t3x-dev/storage';
 import { z } from 'zod';
 import {
   executeMeteredInference,
@@ -584,15 +584,6 @@ export async function createSourceChatDraftReply(
     input_tokens: replyResult.usage.inputTokens,
     output_tokens: replyResult.usage.outputTokens,
   };
-
-  await recordUsage(db, {
-    user_id: input.userId,
-    project_id: input.projectId,
-    endpoint: 'source-chat-draft-reply',
-    model: providerResolution.model,
-    input_tokens: usage.input_tokens ?? 0,
-    output_tokens: usage.output_tokens ?? 0,
-  }).catch(() => undefined);
 
   return {
     content: renderReply(display),

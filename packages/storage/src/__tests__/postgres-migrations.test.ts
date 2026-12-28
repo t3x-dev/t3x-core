@@ -159,6 +159,32 @@ describe('PostgreSQL schema migrations', () => {
     ).rejects.toThrow('change_sources_file');
   });
 
+  it('adds connected app counts to a v95 database and keeps recorded AI calls', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      INSERT INTO projects(project_id, name, namespace_id, created_at)
+      VALUES ('counted', 'Counted', 'ns_t3x_dev', NOW());
+      DROP TABLE connected_app_requests;
+      ALTER TABLE token_usage ALTER COLUMN project_id SET NOT NULL;
+      INSERT INTO token_usage(id, project_id, endpoint, model, input_tokens, output_tokens)
+      VALUES ('tu_before', 'counted', 'chat', 'm', 1, 1);
+      UPDATE _schema_version SET version = 95;
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    await setup.sql`INSERT INTO token_usage(id, endpoint, model, input_tokens, output_tokens)
+      VALUES ('tu_no_project', 'chat', 'm', 1, 1)`;
+    await setup.sql`INSERT INTO connected_app_requests(key_id, day, project_id, requests)
+      VALUES ('ak', '2026-12-28', 'counted', 3)`;
+    await migratePostgresStorage(config);
+    expect(await setup.sql`SELECT id, project_id FROM token_usage ORDER BY id`).toEqual([
+      { id: 'tu_before', project_id: 'counted' },
+      { id: 'tu_no_project', project_id: null },
+    ]);
+    expect(await setup.sql`SELECT requests FROM connected_app_requests`).toEqual([{ requests: 3 }]);
+  });
+
   it('adds Source ingestion receipts to a v86 database and preserves them on repeat migration', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;
