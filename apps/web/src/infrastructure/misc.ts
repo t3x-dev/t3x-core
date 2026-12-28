@@ -18,7 +18,14 @@ import {
   type TestConnectionResult,
   toLocalProviderId,
 } from '@/types/providers';
-import { API_V1, ApiError, fetchWithTimeout, handleResponse, injectAuthHeaders } from './core';
+import {
+  API_V1,
+  ApiError,
+  buildQueryString,
+  fetchWithTimeout,
+  handleResponse,
+  injectAuthHeaders,
+} from './core';
 
 export type {
   LocalProviderCredentialInput,
@@ -213,8 +220,9 @@ export interface UpdateWebhookInput {
   active?: boolean;
 }
 
-export async function listWebhooks(): Promise<WebhookData[]> {
-  const res = await fetchWithTimeout(`${API_V1}/webhooks`);
+export async function listWebhooks(projectId?: string): Promise<WebhookData[]> {
+  const query = buildQueryString({ project_id: projectId });
+  const res = await fetchWithTimeout(`${API_V1}/webhooks${query ? `?${query}` : ''}`);
   return handleResponse<WebhookData[]>(res);
 }
 
