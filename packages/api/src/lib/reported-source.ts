@@ -1,4 +1,9 @@
-import { type AnyDB, findMaterialById, type ReportedSourceInput } from '@t3x-dev/storage';
+import {
+  type AnyDB,
+  findMaterialById,
+  type QuoteContext,
+  type ReportedSourceInput,
+} from '@t3x-dev/storage';
 import { readMaterialPages } from './material-pages';
 import { hasReadableText, pagesWithQuote, quoteContext } from './source-quote';
 
@@ -58,7 +63,7 @@ export async function resolveReportedSource(
       materialId,
       page: at,
       check: 'found',
-      ...quoteContext(pages.slice(at - 1, at + 1).join('\n'), source.quote),
+      ...contextOnPage(pages, at, source.quote),
     },
   });
   if (page) {
@@ -75,5 +80,13 @@ export async function resolveReportedSource(
     found.length
       ? `These words are on page ${pageList(found)}. Send the page you mean.`
       : 'These words are not in the text of this file. Copy them exactly, or send the page when they are on a scanned page.'
+  );
+}
+
+/** Stay on the page, unless the words themselves run on to the next one. */
+function contextOnPage(pages: string[], page: number, quote: string): QuoteContext | null {
+  return (
+    quoteContext(pages[page - 1]!, quote) ??
+    quoteContext(pages.slice(page - 1, page + 1).join('\n'), quote)
   );
 }
