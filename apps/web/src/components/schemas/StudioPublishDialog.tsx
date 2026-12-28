@@ -22,7 +22,6 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { shortHash } from '@/domain/format/formatters';
 import { exploreContentPath } from '@/domain/project/exploreLocation';
 import { schemaSourceReleaseHref } from '@/domain/schemas/schemaProvenance';
 import { studioPublicationBlocker } from '@/domain/schemas/studioPublication';

@@ -8,7 +8,7 @@ import { canonicalJson, type YValue } from '@t3x-dev/yops';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import type { PublishedSchemaVersionManifest } from '@/types/schemaModules';
 import type { WorkspaceCandidate } from '@/types/workspaces';
-import { type SchemaDefinition, schemaFieldRows, schemaRecord } from './schemaFieldEditing';
+import { type SchemaDefinition, schemaRecord } from './schemaFieldEditing';
 import { bindingFields } from './schemaReading';
 import { schemaUsage } from './schemaUsage';
 

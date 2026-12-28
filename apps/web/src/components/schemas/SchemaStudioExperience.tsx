@@ -33,11 +33,11 @@ import {
 } from '@/domain/project/repoPath';
 import { isBranchDraft } from '@/domain/project/workspaceEntry';
 import { schemaRowChanges } from '@/domain/schemas/fieldWords';
+import { type ReviewBlocker, reviewBlockers } from '@/domain/schemas/reviewBlockers';
 import { schemaDocumentScope } from '@/domain/schemas/schemaDocumentRoute';
 import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 import {
   schemaBrowseHref,
-  schemaReviewHref,
   schemaSourceHref,
   schemaStateReturn,
   schemaWorkspaceHref,
@@ -84,6 +84,7 @@ import { useSessionUserId } from '@/hooks/shared/useSession';
 import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
 import type { SchemaSaveState } from '@/types/schemas';
 import { takeDraftStart } from './draftStart';
+import { SchemaBlockers } from './SchemaBlockers';
 import type { SchemaTargetInfo } from './SchemaContentPreparationDialog';
 import { SchemaDataEditor } from './SchemaDataEditor';
 import page from './SchemaPage.module.css';
@@ -988,30 +989,18 @@ export function SchemaStudioExperience({
     });
   }
 
-  function inspectDefinition(saved = false) {
-    if (!persistedTarget) {
-      setError('Select a valid Workspace to inspect Schema checks.');
-      return;
-    }
-    const diagnosticsParams = new URLSearchParams({ schemaDiagnostics: '1', schemaSelection: '1' });
-    for (const id of selection) diagnosticsParams.append('schemaSource', id);
-    const navigate = () =>
-      router.push(
-        `${schemaReviewHref(projectId, persistedTarget.id, undefined, persistedTarget.targetBranch, repositoryPath)}&${diagnosticsParams}`
-      );
-    if (!saved && navigationRef.current) navigationRef.current.requestNavigation(navigate);
-    else navigate();
-  }
-
   const reviewScope = `${projectId}:${workspaceId}`;
   const activeReviewScope = useRef(reviewScope);
   activeReviewScope.current = reviewScope;
+  const [blocked, setBlocked] = useState<{ scope: string; items: ReviewBlocker[] }>();
+  const blockers = blocked?.scope === reviewScope ? blocked.items : undefined;
 
   async function openReview(savedEdit?: NonNullable<typeof lastSavedEdit.current>) {
     if (applying || (!savedEdit && (editorInvalid || !canReview))) return;
-    if (!persistedTarget) return inspectDefinition();
+    if (!persistedTarget) return setError('Open a draft before the review.');
     setApplying(true);
     setError(undefined);
+    setBlocked(undefined);
     const targetId = persistedTarget.id;
     const isCurrent = () => mounted.current && activeReviewScope.current === reviewScope;
     try {
@@ -1058,9 +1047,10 @@ export function SchemaStudioExperience({
           return;
         }
       }
-      if (!fresh.report.valid || !fresh.adoption.allowed || fresh.impact?.status === 'blocked') {
+      const blockers = reviewBlockers(fresh);
+      if (blockers.length) {
         if (savedEdit) setDefinitionOpen(false);
-        inspectDefinition(!!savedEdit);
+        setBlocked({ scope: reviewScope, items: blockers });
         return;
       }
       if (fresh.workspace?.id !== targetId) throw new Error('The target Workspace is unavailable.');
@@ -1413,6 +1403,11 @@ export function SchemaStudioExperience({
       setSection(invalidArea);
       requestAnimationFrame(() => navigationRef.current?.focusError?.());
     }
+  }
+  function openField(path: string) {
+    setRuleField(undefined);
+    setSection('Structure');
+    requestAnimationFrame(() => navigationRef.current?.openField?.(path));
   }
   function showSettings(path?: string) {
     setRuleField(path);
@@ -1777,6 +1772,15 @@ export function SchemaStudioExperience({
             : undefined
         }
         numbers={numbers}
+        blockers={
+          blockers && (
+            <SchemaBlockers
+              items={blockers}
+              fields={new Set(rows.map((row) => row.semanticPath))}
+              onOpen={openField}
+            />
+          )
+        }
         empty={
           noSchema &&
           !canReview &&
@@ -1933,6 +1937,7 @@ export function SchemaStudioExperience({
               onDirtyChange={updateDataDirty}
               onPreview={(definition, mappings) => {
                 ++localEditVersion.current;
+                setBlocked(undefined);
                 setSourceMappings(mappings ?? []);
                 if (!editorBase && basePreview.data && data) {
                   setEditorBase({
@@ -2045,7 +2050,10 @@ export function SchemaStudioExperience({
                           : undefined
         }
         status={
-          editorInvalid || saveState.status === 'conflict' || saveState.status === 'failed'
+          blockers ||
+          editorInvalid ||
+          saveState.status === 'conflict' ||
+          saveState.status === 'failed'
             ? 'Blocked'
             : workflow.matchesReview && workflow.hasChanges && !workflow.rejected && !dataDirty
               ? 'Ready'

@@ -61,7 +61,7 @@ it.each([
   false,
 ])('redirects legacy Schema review without losing snapshot or branch (snapshot=%s)', (fixed) => {
   mocks.query =
-    'schemaView=review&workspace=draft%2Fa&branch=feature%2Fa&reviewPane=yaml&schemaDiagnostics=1' +
+    'schemaView=review&workspace=draft%2Fa&branch=feature%2Fa&reviewPane=yaml' +
     (fixed ? '&reviewSnapshot=snapshot%3Aa%2Bb' : '');
   render(<SchemaCatalogExperience projectId="p">{null}</SchemaCatalogExperience>);
   const url = new URL(mocks.replace.mock.calls[0][0], 'http://local');
@@ -71,6 +71,5 @@ it.each([
   expect(url.searchParams.has('branch')).toBe(false);
   expect(url.searchParams.get('reviewSnapshot')).toBe(fixed ? 'snapshot:a+b' : null);
   expect(url.searchParams.get('reviewPane')).toBe('yaml');
-  expect(url.searchParams.get('schemaDiagnostics')).toBe('1');
   expect(screen.queryByText('Project Studio')).not.toBeInTheDocument();
 });

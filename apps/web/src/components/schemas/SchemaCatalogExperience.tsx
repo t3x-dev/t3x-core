@@ -89,7 +89,7 @@ function LegacySchemaReviewRedirect({ projectId }: { projectId: string }) {
         branch: repositoryBranch(pathname, params) ?? undefined,
         repositoryPath: getCanonicalRepositoryPath(pathname),
         pane: params.get('reviewPane'),
-      }) + (params.get('schemaDiagnostics') === '1' ? '&schemaDiagnostics=1' : '')
+      })
     : null;
   useEffect(() => {
     if (href) router.replace(href);

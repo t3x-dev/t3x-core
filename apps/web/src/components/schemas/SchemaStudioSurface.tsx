@@ -25,6 +25,7 @@ export function SchemaStudioSurface({
   libraryHref,
   moreRef,
   branchControl,
+  blockers,
   status,
   saveStatus,
   pending = false,
@@ -53,6 +54,7 @@ export function SchemaStudioSurface({
   setup?: ReactNode;
   sections?: Omit<ComponentProps<typeof SchemaSections>, 'children'>;
   numbers?: ComponentProps<typeof SchemaPage>['numbers'];
+  blockers?: ReactNode;
   empty?: boolean;
   contextLocked?: boolean;
   sourceHref?: string;
@@ -199,6 +201,7 @@ export function SchemaStudioSurface({
           <ArrowLeft size={14} aria-hidden="true" /> Back to source
         </Link>
       )}
+      {blockers}
       {sections ? <SchemaSections {...sections}>{editor}</SchemaSections> : editor}
     </SchemaPage>
   );

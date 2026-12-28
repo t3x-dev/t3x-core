@@ -42,7 +42,7 @@ describe('legacy Changes entry', () => {
   });
   it('preserves context and the fragment on the canonical route without allowing query overrides', () => {
     route.path = '/owner/repo/changes/legacy/rvs_saved';
-    route.query += '&reviewSnapshot=wrong&workspace=wrong&schemaDiagnostics=1';
+    route.query += '&reviewSnapshot=wrong&workspace=wrong&returnTo=%2Fa';
     window.location.hash = '#evidence';
     try {
       render(
@@ -60,7 +60,7 @@ describe('legacy Changes entry', () => {
         workspaceMode: 'review',
         reviewSnapshot: 'rvs_saved',
         reviewPane: 'yaml',
-        schemaDiagnostics: '1',
+        returnTo: '/a',
       });
       expect(replace).toHaveBeenLastCalledWith(href + '#evidence');
     } finally {

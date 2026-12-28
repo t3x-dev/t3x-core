@@ -20,13 +20,11 @@ export function WorkspaceReviewValidation({
   running = false,
   prepared = false,
   actions,
-  children,
 }: {
   checks: readonly ChangeCheckRow[];
   running?: boolean;
   prepared?: boolean;
   actions?: ReactNode;
-  children?: ReactNode;
 }) {
   const { value: failedOnly, select: setFailedOnly } = useViewPreference({
     key: 't3x.workspace.failed-only',
@@ -128,7 +126,6 @@ export function WorkspaceReviewValidation({
           </ul>
         )}
         {failedOnly && checks.length > 0 && !failed ? <p>No failed checks recorded.</p> : null}
-        {children}
       </div>
     </details>
   );

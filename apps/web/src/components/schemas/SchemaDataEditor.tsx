@@ -377,15 +377,18 @@ export function SchemaDataEditor({
   const lastFocus = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!focusSemanticPath || lastFocus.current === focusSemanticPath) return;
-    const row = rows.find((item) => item.semanticPath === focusSemanticPath);
-    if (!row) return;
-    lastFocus.current = focusSemanticPath;
+    if (openField(focusSemanticPath)) lastFocus.current = focusSemanticPath;
+  }, [focusSemanticPath, rows]);
+  function openField(path: string) {
+    const row = rows.find((item) => item.semanticPath === path);
+    if (!row) return false;
     revealField.current = row.path;
     setSelected(row.path);
     setPanel('properties');
     setQuery('');
     setCollapsed({});
-  }, [focusSemanticPath, rows]);
+    return true;
+  }
   const active = rows.find((row) => row.path === selected);
   useEffect(() => {
     if (
@@ -694,6 +697,7 @@ export function SchemaDataEditor({
       requestNavigation: navigation.requestNavigation,
       save,
       focusError,
+      openField,
       undo: () => {
         if (canUndo) undo();
       },

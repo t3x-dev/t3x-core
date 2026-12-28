@@ -58,7 +58,6 @@ export function ChangeDecisionPanel({
   contentValidation,
   embedded = false,
   historical = false,
-  diagnostics,
   working = false,
   readOnly = false,
   outOfDate,
@@ -84,7 +83,6 @@ export function ChangeDecisionPanel({
   contentValidation?: 'not_applicable';
   embedded?: boolean;
   historical?: boolean;
-  diagnostics?: import('react').ReactNode;
 }) {
   const reasonId = useId();
   const reasonRef = useRef<HTMLTextAreaElement>(null);
@@ -206,9 +204,7 @@ export function ChangeDecisionPanel({
           </Link>
         ) : null
       }
-    >
-      {diagnostics}
-    </WorkspaceReviewValidation>
+    />
   );
   const facts = (
     <section

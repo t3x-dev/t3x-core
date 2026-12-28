@@ -15,6 +15,7 @@ export type SchemaEditorNavigation = {
   requestNavigation: (navigate: () => void) => void;
   save?: () => Promise<boolean>;
   focusError?: () => void;
+  openField?: (path: string) => void;
   undo?: () => void;
   openRules?: () => void;
   describeChanges?: () => void;

@@ -29,10 +29,6 @@ function control(label: string) {
   fireEvent.focus(screen.getByLabelText(label.replace(/^(Type|Required) /, 'Name ')));
   return screen.getByLabelText(label);
 }
-async function findControl(label: string) {
-  await screen.findByLabelText(label.replace(/^(Type|Required) /, 'Name '));
-  return control(label);
-}
 function openMore() {
   if (!screen.queryByRole('menu'))
     fireEvent.keyDown(screen.getByRole('button', { name: 'More schema actions' }), {
@@ -693,7 +689,7 @@ it('protects an in-use source without treating checkbox selection as an applied 
   fireEvent.click(studioReviewAction());
   expect(
     screen.getByRole('complementary', { name: 'Could not complete Schema action' })
-  ).toHaveTextContent('Select a valid Workspace');
+  ).toHaveTextContent('Open a draft before the review.');
   expect(mocks.apply).not.toHaveBeenCalled();
 });
 
@@ -1289,7 +1285,7 @@ it.each([
   'definition',
   'authorization',
   'impact',
-])('opens diagnostics instead of preparing or committing when fresh %s checks fail', async (failure) => {
+])('says what to fix instead of preparing or committing when fresh %s checks fail', async (failure) => {
   mocks.query = 'workspace=workspace_branch%3Amain&candidate=provider';
   mocks.workspaces = [
     {
@@ -1309,17 +1305,15 @@ it.each([
     ...mocks.data,
     ...(failure === 'definition' ? { report: { valid: false, issues: [] } } : {}),
     ...(failure === 'authorization' ? { adoption: { allowed: false } } : {}),
-    ...(failure === 'impact' ? { impact: { status: 'blocked' } } : {}),
+    ...(failure === 'impact' ? { impact: { status: 'blocked', items: [] } } : {}),
   });
   render(<SchemaStudioExperience projectId="p" />);
   fireEvent.click(studioReviewAction());
-  await waitFor(() =>
-    expect(mocks.push).toHaveBeenCalledWith(
-      expect.stringContaining(
-        'workspaceMode=review&schemaDiagnostics=1&schemaSelection=1&schemaSource=provider'
-      )
-    )
-  );
+  expect(
+    await screen.findByRole('region', { name: '1 thing to fix before the review' })
+  ).toBeVisible();
+  expect(screen.getByText('Blocked')).toBeVisible();
+  expect(mocks.push).not.toHaveBeenCalled();
   expect(mocks.apply).not.toHaveBeenCalled();
   expect(mocks.prepareContent).not.toHaveBeenCalled();
   expect(mocks.fullReview).not.toHaveBeenCalled();
@@ -1698,12 +1692,12 @@ it.each([
   else expect(control('Type chosen/title')).toBeVisible();
 });
 
-it('requires a valid Workspace for diagnostics and never opens a retired check dialog', () => {
+it('asks for a draft before a review', () => {
   render(<SchemaStudioExperience projectId="p" />);
   fireEvent.click(studioReviewAction());
   expect(
     screen.getByRole('complementary', { name: 'Could not complete Schema action' })
-  ).toHaveTextContent('Select a valid Workspace');
+  ).toHaveTextContent('Open a draft before the review.');
   expect(screen.queryByRole('dialog', { name: 'Schema checks' })).not.toBeInTheDocument();
   expect(mocks.apply).not.toHaveBeenCalled();
   expect(mocks.push).not.toHaveBeenCalled();
@@ -1887,11 +1881,6 @@ it('protects unsaved edits before switching branches', async () => {
   );
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
 });
-
-function selectSchemaAction(name: string) {
-  fireEvent.keyDown(screen.getByRole('button', { name: 'More schema actions' }), { key: 'Enter' });
-  fireEvent.click(screen.getByRole('menuitem', { name, exact: true }));
-}
 
 function openSources() {
   if (screen.queryByRole('dialog', { name: 'Schema sources' })) return;
@@ -2991,15 +2980,15 @@ it('retains a saved YAML revision when Review fails and retries without saving a
   expect(mocks.saveSchemaEdit).toHaveBeenCalledTimes(1);
 });
 
-it('sends blocked YAML candidates to Review diagnostics without applying them', async () => {
+it('says what to fix in a blocked YAML draft without applying it', async () => {
   setupYamlDraft();
   mocks.livePreview.mockResolvedValue({ ...mocks.data, report: { valid: false, issues: [] } });
   fireEvent.click(control('Required checklist/title'));
   openYaml();
   fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
-  await waitFor(() =>
-    expect(mocks.push).toHaveBeenCalledWith(expect.stringContaining('schemaDiagnostics=1'))
-  );
+  expect(
+    await screen.findByRole('region', { name: '1 thing to fix before the review' })
+  ).toBeVisible();
   expect(mocks.fullReview).not.toHaveBeenCalled();
   expect(mocks.prepareContent).not.toHaveBeenCalled();
   expect(mocks.apply).not.toHaveBeenCalled();

@@ -5,7 +5,6 @@ import {
   repositoryBranchHref,
   repositoryBranchRoute,
 } from '@/domain/project/repoPath';
-import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { safeInternalReturnTo } from '@/utils/navigationReturn';
 
 const readingKeys = [
@@ -115,17 +114,6 @@ export function schemaWorkspaceHref(
   return base
     ? repositoryBranchHref(base, '/schemas', workspace.targetBranch, params)
     : `${pathname}?${params}`;
-}
-
-/** All Schema review entry points use the shared Workspace workbench. */
-export function schemaReviewHref(
-  projectId: string,
-  workspaceId: string,
-  snapshotId?: string,
-  branch?: string,
-  repositoryPath?: string
-) {
-  return workspaceReviewHref(projectId, workspaceId, { snapshotId, branch, repositoryPath });
 }
 
 /** A State return opens the original commit; it never changes the Schema editing target. */

@@ -39,7 +39,7 @@ import {
   Type,
 } from 'lucide-react';
 import NextLink from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import type { ChangeEvent, CSSProperties, FormEvent, ReactNode, RefObject } from 'react';
 import {
   useCallback,
@@ -243,7 +243,6 @@ import {
   workspaceReviewSubjectChanges,
 } from './WorkspaceReviewWorkbench';
 import workbenchStyles from './WorkspaceReviewWorkbench.module.css';
-import { WorkspaceSchemaDiagnostics } from './WorkspaceSchemaDiagnostics';
 import { WorkspaceShareCard } from './WorkspaceShareCard';
 import { WorkspaceSnapshotReview } from './WorkspaceSnapshotReview';
 import { WorkspaceToolFrame } from './WorkspaceToolFrame';
@@ -4111,7 +4110,6 @@ function WorkspaceDraftPreview({
       ),
     [authoring, controller.candidate, controller.review]
   );
-  const diagnosticsRequested = useSearchParams().get('schemaDiagnostics') === '1';
   const candidate = authoringReview?.candidate ?? controller.candidate;
   const operations = candidate.yopsDraft.operations;
   const [comparison, setComparison] = useState<{
@@ -4279,7 +4277,6 @@ function WorkspaceDraftPreview({
     !controller.review.reviewSnapshot &&
     !view &&
     !committedId &&
-    !diagnosticsRequested &&
     !controller.isBusy &&
     !preparingSchema &&
     !schemaPreparation &&
@@ -4471,7 +4468,6 @@ function WorkspaceDraftPreview({
         readiness={
           showEmptyWorkbench ? null : (
             <WorkspaceReviewSummary
-              candidate={candidate}
               controller={controller}
               snapshotStatus={snapshotStatus}
               fixedReviewHref={fixedReviewHref}
@@ -4615,7 +4611,6 @@ function WorkspaceDraftPreview({
 }
 
 function WorkspaceReviewSummary({
-  candidate,
   controller,
   snapshotStatus,
   fixedReviewHref,
@@ -4631,7 +4626,6 @@ function WorkspaceReviewSummary({
   onOpen,
   onPrepare,
 }: {
-  candidate: WorkspaceCandidate;
   controller: WorkspaceComposeReviewController;
   snapshotStatus: DraftSnapshotStatus;
   fixedReviewHref?: string;
@@ -4697,14 +4691,7 @@ function WorkspaceReviewSummary({
             Open Run <ExternalLink aria-hidden="true" />
           </Button>
         }
-      >
-        <WorkspaceSchemaDiagnostics
-          key={`${candidate.projectId}:${candidate.id}:${candidate.revision}`}
-          projectId={candidate.projectId}
-          workspaceId={candidate.id}
-          revision={candidate.revision}
-        />
-      </WorkspaceReviewValidation>
+      />
       {preparationError ? (
         <div role="alert">
           <p>{preparationError}</p>
