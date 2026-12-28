@@ -26,10 +26,10 @@ const IMAGE_SIGNATURES: Array<{ mimeType: string; matches: (bytes: Buffer) => bo
 export interface SourceAttachment {
   material: Omit<CreateMaterialInput, 'project_id' | 'created_by'>;
   /** The original to keep. An image has none, because its material already holds every byte. */
-  file?: { bytes: Buffer; pages?: string[] };
+  file?: { bytes: Buffer };
 }
 
-/** As many whole pages as fit in chat context. The text of every page is kept with the file. */
+/** As many whole pages as fit in chat context. Any other page is read from the original. */
 function leadingPages(pages: string[]): { text: string; count: number } {
   let text = '';
   for (const [index, page] of pages.entries()) {
@@ -97,7 +97,7 @@ export async function parseSourceAttachment(
       },
       token_estimate: estimateTokens(text),
     },
-    file: { bytes: buffer, ...(pages ? { pages } : {}) },
+    file: { bytes: buffer },
   };
 }
 

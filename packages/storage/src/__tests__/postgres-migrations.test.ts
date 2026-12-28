@@ -143,7 +143,7 @@ describe('PostgreSQL schema migrations', () => {
     await setup.sql.unsafe(`
       INSERT INTO projects(project_id, name, namespace_id, created_at)
       VALUES ('sourced', 'Sourced', 'ns_t3x_dev', NOW());
-      DROP TABLE change_sources, material_pages, material_files;
+      DROP TABLE change_sources, material_files;
       UPDATE _schema_version SET version = 93;
     `);
     const config = { connectionString: setup.connectionString };

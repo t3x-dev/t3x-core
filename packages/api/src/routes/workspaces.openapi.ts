@@ -221,6 +221,8 @@ const WorkspaceTransitionReviewSnapshotResponseSchema = z.object({
                 page: z.number().optional(),
                 check: z.enum(['found', 'unreadable']),
                 added_by_agent: z.boolean(),
+                before: z.string().optional(),
+                after: z.string().optional(),
               })
               .optional(),
             confirmation: z.object({ actor_id: z.string(), confirmed_at: z.string() }).optional(),

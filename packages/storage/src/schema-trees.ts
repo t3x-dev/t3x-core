@@ -636,19 +636,6 @@ export const materialFiles = pgTable('material_files', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** Text of each page of that file. A scanned page has little or none. */
-export const materialPages = pgTable(
-  'material_pages',
-  {
-    materialId: text('material_id')
-      .notNull()
-      .references(() => materials.id, { onDelete: 'cascade' }),
-    page: integer('page').notNull(),
-    content: text('content').notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.materialId, table.page] })]
-);
-
 // ═══════════════════════════════════════════════════════════════════════════
 // pins: Source Selection Mechanism
 // ═══════════════════════════════════════════════════════════════════════════

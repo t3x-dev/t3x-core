@@ -248,7 +248,13 @@ describe('Workspace authoring HTTP boundary', () => {
     };
     const refund = 'Refunds are paid within 14 days.';
     const found = { materialId: material_id, name: 'terms.pdf', check: 'found' };
-    expect(await attempt(refund, { page: 1 })).toEqual({ ...found, page: 1, addedByAgent: false });
+    expect(await attempt(refund, { page: 1 })).toEqual({
+      ...found,
+      page: 1,
+      addedByAgent: false,
+      before: filler,
+      after: `Terms apply. ${filler} Terms apply.`,
+    });
     expect(await attempt(refund, {})).toMatchObject({ ...found, page: 1 });
     expect(await attempt(refund, { page: 2 })).toMatch('They are on page 1.');
     expect(await attempt('Refunds are paid within 41 days.', { page: 1 })).toMatch('not on page 1');

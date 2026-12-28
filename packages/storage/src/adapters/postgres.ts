@@ -2952,7 +2952,7 @@ async function recordSchemaVersion(
       CONSTRAINT change_sources_confirmation CHECK ((confirmed_at IS NULL) = (confirmed_by IS NULL))
     );
   `);
-  // v95. Original files and the text of their pages, so a quote can point to one page.
+  // v95. Original files, so a quote can point to a page. T3X keeps the text around the quote only.
   await sql.unsafe(`
     CREATE TABLE IF NOT EXISTS material_files (
       material_id TEXT PRIMARY KEY REFERENCES materials(id) ON DELETE CASCADE,
@@ -2961,21 +2961,18 @@ async function recordSchemaVersion(
       bytes BYTEA NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-    CREATE TABLE IF NOT EXISTS material_pages (
-      material_id TEXT NOT NULL REFERENCES materials(id) ON DELETE CASCADE,
-      page INTEGER NOT NULL,
-      content TEXT NOT NULL,
-      PRIMARY KEY (material_id, page)
-    );
     ALTER TABLE change_sources ADD COLUMN IF NOT EXISTS material_id TEXT;
     ALTER TABLE change_sources ADD COLUMN IF NOT EXISTS page INTEGER;
     ALTER TABLE change_sources ADD COLUMN IF NOT EXISTS quote_check TEXT;
+    ALTER TABLE change_sources ADD COLUMN IF NOT EXISTS text_before TEXT;
+    ALTER TABLE change_sources ADD COLUMN IF NOT EXISTS text_after TEXT;
     ALTER TABLE change_sources DROP CONSTRAINT IF EXISTS change_sources_file;
     ALTER TABLE change_sources ADD CONSTRAINT change_sources_file CHECK (
       (material_id IS NULL) = (quote_check IS NULL)
       AND (material_id IS NOT NULL OR page IS NULL)
       AND (quote_check IS NULL OR quote_check IN ('found', 'unreadable'))
       AND (page IS NULL OR page > 0)
+      AND (quote_check IS NOT DISTINCT FROM 'found' OR (text_before IS NULL AND text_after IS NULL))
     );
   `);
   await sql.unsafe(`

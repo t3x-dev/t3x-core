@@ -60,6 +60,8 @@ export interface ReportedChangeSource {
     /** 'found': the words are in the file. 'unreadable': that page has no text to compare. */
     check: 'found' | 'unreadable';
     addedByAgent: boolean;
+    before?: string;
+    after?: string;
   };
   createdAt: string;
   confirmation?: { actorId: string; confirmedAt: string };

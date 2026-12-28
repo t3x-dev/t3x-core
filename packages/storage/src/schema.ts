@@ -87,6 +87,9 @@ export const changeSources = pgTable(
     page: integer('page'),
     /** 'found' means T3X found the words in that file. 'unreadable' means it had no text to check. */
     quoteCheck: text('quote_check'),
+    /** A little of the original text on each side of the words, copied when T3X found them. */
+    textBefore: text('text_before'),
+    textAfter: text('text_after'),
     createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
     confirmedBy: text('confirmed_by'),
     confirmedAt: timestamp('confirmed_at', { withTimezone: true, precision: 3 }),
@@ -99,7 +102,7 @@ export const changeSources = pgTable(
     ),
     check(
       'change_sources_file',
-      sql`(${table.materialId} IS NULL) = (${table.quoteCheck} IS NULL) AND (${table.materialId} IS NOT NULL OR ${table.page} IS NULL) AND (${table.quoteCheck} IS NULL OR ${table.quoteCheck} IN ('found', 'unreadable')) AND (${table.page} IS NULL OR ${table.page} > 0)`
+      sql`(${table.materialId} IS NULL) = (${table.quoteCheck} IS NULL) AND (${table.materialId} IS NOT NULL OR ${table.page} IS NULL) AND (${table.quoteCheck} IS NULL OR ${table.quoteCheck} IN ('found', 'unreadable')) AND (${table.page} IS NULL OR ${table.page} > 0) AND (${table.quoteCheck} IS NOT DISTINCT FROM 'found' OR (${table.textBefore} IS NULL AND ${table.textAfter} IS NULL))`
     ),
   ]
 );

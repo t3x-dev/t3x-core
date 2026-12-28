@@ -13,7 +13,6 @@ import {
   findMaterialById,
   findMaterialByProjectHash,
   findMaterialFile,
-  findMaterialPage,
   findMaterialsByProject,
   hasMaterialFile,
   restoreArchivedMaterial,
@@ -22,6 +21,7 @@ import {
 import type { Context } from 'hono';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
+import { readMaterialPages } from '../lib/material-pages';
 import { assertProjectAccess } from '../lib/project-access';
 import { parseSourceAttachment, type SourceAttachment } from '../lib/source-attachments';
 import { hasReadableText } from '../lib/source-quote';
@@ -231,7 +231,7 @@ const getMaterialPageRoute = createRoute({
             z.object({
               material_id: z.string(),
               page: z.number(),
-              page_count: z.number().nullable(),
+              page_count: z.number(),
               text: z.string(),
               readable: z.boolean(),
             })
@@ -247,15 +247,16 @@ materialsRoutes.openapi(getMaterialPageRoute, async (c) => {
   const { projectId, materialId, page } = c.req.valid('param');
   const found = await readableMaterial(c, projectId, materialId);
   if (found instanceof Response) return found;
-  const text = await findMaterialPage(found.db, materialId, page);
-  if (text === null) return errorResponse(c, 'NOT_FOUND', 'This file has no such page.');
+  const pages = await readMaterialPages(found.db, found.material);
+  const text = pages[page - 1];
+  if (text === undefined) return errorResponse(c, 'NOT_FOUND', 'This file has no such page.');
   return c.json(
     {
       success: true as const,
       data: {
         material_id: materialId,
         page,
-        page_count: numberMetadata(found.material.metadata.page_count),
+        page_count: pages.length,
         text,
         readable: hasReadableText(text),
       },
@@ -542,7 +543,7 @@ function parseQuality(material: Material) {
     return {
       status: 'partial' as const,
       score: 0.55,
-      message: `Chat reads pages 1 to ${readPages} of ${material.metadata.page_count}. Every page is kept for quotes.`,
+      message: `Chat reads pages 1 to ${readPages} of ${material.metadata.page_count}. Quotes can come from any page.`,
     };
 
   const quality = material.metadata.extraction_quality;

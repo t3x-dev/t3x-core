@@ -7,7 +7,13 @@ import { materials } from '../schema-trees';
 export interface ReportedSourceInput {
   quote: string;
   url?: string;
-  file?: { materialId: string; page?: number; check: QuoteCheck };
+  file?: { materialId: string; page?: number; check: QuoteCheck } & QuoteContext;
+}
+
+/** The original text just before and after the words. Only present when T3X found them. */
+export interface QuoteContext {
+  before?: string;
+  after?: string;
 }
 
 /** 'found': the words are in the file. 'unreadable': that page has no text to compare. */
@@ -23,7 +29,7 @@ export interface ChangeSource {
     check: QuoteCheck;
     /** The file itself came from an AI tool, not from a person. */
     addedByAgent: boolean;
-  };
+  } & QuoteContext;
   createdAt: string;
   confirmation?: { actorId: string; confirmedAt: string };
 }
@@ -49,6 +55,8 @@ function toChangeSource(
             name: material?.filename ?? material?.title ?? row.materialId,
             ...(row.page ? { page: row.page } : {}),
             check: row.quoteCheck as QuoteCheck,
+            ...(row.textBefore ? { before: row.textBefore } : {}),
+            ...(row.textAfter ? { after: row.textAfter } : {}),
             addedByAgent: material?.createdBy?.startsWith('agent:') ?? false,
           },
         }
@@ -100,6 +108,8 @@ export async function insertChangeSource(
     materialId: source.file?.materialId ?? null,
     page: source.file?.page ?? null,
     quoteCheck: source.file?.check ?? null,
+    textBefore: source.file?.before || null,
+    textAfter: source.file?.after || null,
   });
 }
 

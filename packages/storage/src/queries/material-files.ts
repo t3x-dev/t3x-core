@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { and, asc, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
-import { materialFiles, materialPages } from '../schema-trees';
+import { materialFiles } from '../schema-trees';
 
 export interface MaterialFile {
   bytes: Buffer;
@@ -10,13 +10,11 @@ export interface MaterialFile {
 
 export class MaterialFileConflictError extends Error {}
 
-const PAGES_PER_INSERT = 200;
-
-/** Keep the file a material was read from, and the text of each page. A saved file never changes. */
+/** Keep the file a material was read from. A saved file never changes. */
 export async function saveMaterialFile(
   tx: AnyDB,
   materialId: string,
-  file: { bytes: Buffer; pages?: string[] }
+  file: { bytes: Buffer }
 ): Promise<void> {
   const sha256 = createHash('sha256').update(file.bytes).digest('hex');
   const [saved] = await tx
@@ -31,16 +29,7 @@ export async function saveMaterialFile(
       .where(eq(materialFiles.materialId, materialId));
     if (existing?.sha256 !== sha256)
       throw new MaterialFileConflictError('This material was saved from a different file.');
-    return;
   }
-  const rows = (file.pages ?? []).map((content, index) => ({
-    materialId,
-    page: index + 1,
-    // Postgres text cannot hold a null character.
-    content: content.replaceAll('\u0000', ''),
-  }));
-  for (let start = 0; start < rows.length; start += PAGES_PER_INSERT)
-    await tx.insert(materialPages).values(rows.slice(start, start + PAGES_PER_INSERT));
 }
 
 export async function findMaterialFile(
@@ -60,26 +49,4 @@ export async function hasMaterialFile(db: AnyDB, materialId: string): Promise<bo
     .from(materialFiles)
     .where(eq(materialFiles.materialId, materialId));
   return !!file;
-}
-
-/** Text of every page in order. Empty for a file without pages. */
-export async function listMaterialPages(db: AnyDB, materialId: string): Promise<string[]> {
-  const rows = await db
-    .select({ content: materialPages.content })
-    .from(materialPages)
-    .where(eq(materialPages.materialId, materialId))
-    .orderBy(asc(materialPages.page));
-  return rows.map((row) => row.content);
-}
-
-export async function findMaterialPage(
-  db: AnyDB,
-  materialId: string,
-  page: number
-): Promise<string | null> {
-  const [row] = await db
-    .select({ content: materialPages.content })
-    .from(materialPages)
-    .where(and(eq(materialPages.materialId, materialId), eq(materialPages.page, page)));
-  return row?.content ?? null;
 }

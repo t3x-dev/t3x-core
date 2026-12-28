@@ -74,6 +74,8 @@ export function reviewedDraftActions(
                       ...(quoted.file.page ? { page: quoted.file.page } : {}),
                       check: quoted.file.check,
                       added_by_agent: quoted.file.addedByAgent,
+                      ...(quoted.file.before ? { before: quoted.file.before } : {}),
+                      ...(quoted.file.after ? { after: quoted.file.after } : {}),
                     },
                   }
                 : {}),

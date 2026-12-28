@@ -1,10 +1,6 @@
-import {
-  type AnyDB,
-  findMaterialById,
-  listMaterialPages,
-  type ReportedSourceInput,
-} from '@t3x-dev/storage';
-import { containsQuote, hasReadableText, pagesWithQuote } from './source-quote';
+import { type AnyDB, findMaterialById, type ReportedSourceInput } from '@t3x-dev/storage';
+import { readMaterialPages } from './material-pages';
+import { hasReadableText, pagesWithQuote, quoteContext } from './source-quote';
 
 /** The author can fix every one of these, so the message says how. */
 export class ReportedSourceError extends Error {}
@@ -33,38 +29,48 @@ export async function resolveReportedSource(
   const material = await findMaterialById(db, materialId);
   if (!material || material.project_id !== projectId || material.archived_at)
     throw new ReportedSourceError(`File ${materialId} is not available in this project.`);
-  const saved = (check: 'found' | 'unreadable', at = page): ReportedSourceInput => ({
+  const unreadable: ReportedSourceInput = {
     ...reported,
-    file: { materialId, ...(at ? { page: at } : {}), check },
-  });
+    file: { materialId, ...(page ? { page } : {}), check: 'unreadable' },
+  };
   if (material.source_type === 'image') {
     if (page) throw new ReportedSourceError('An image has no pages. Send it without a page.');
-    return saved('unreadable');
+    return unreadable;
   }
 
-  const pages = await listMaterialPages(db, materialId);
+  const pages = await readMaterialPages(db, material);
   if (!pages.length) {
     if (page)
       throw new ReportedSourceError(
         'T3X has no page numbers for this file. Send the quote without a page.'
       );
-    if (containsQuote(material.content_text, source.quote)) return saved('found');
+    const context = quoteContext(material.content_text, source.quote);
+    if (context) return { ...reported, file: { materialId, check: 'found', ...context } };
     throw new ReportedSourceError('These words are not in the file. Copy them exactly.');
   }
 
   if (page && page > pages.length)
     throw new ReportedSourceError(`This file has ${pages.length} pages. Page ${page} is not one.`);
   const found = pagesWithQuote(pages, source.quote);
+  const foundOn = (at: number): ReportedSourceInput => ({
+    ...reported,
+    file: {
+      materialId,
+      page: at,
+      check: 'found',
+      ...quoteContext(pages.slice(at - 1, at + 1).join('\n'), source.quote),
+    },
+  });
   if (page) {
-    if (found.includes(page)) return saved('found');
-    if (fromImage || !hasReadableText(pages[page - 1]!)) return saved('unreadable');
+    if (found.includes(page)) return foundOn(page);
+    if (fromImage || !hasReadableText(pages[page - 1]!)) return unreadable;
     throw new ReportedSourceError(
       found.length
         ? `These words are not on page ${page}. They are on page ${pageList(found)}.`
         : `These words are not on page ${page}, or on any other page. Copy them exactly, or set from_image when they are inside a picture.`
     );
   }
-  if (found.length === 1) return saved('found', found[0]);
+  if (found.length === 1) return foundOn(found[0]!);
   throw new ReportedSourceError(
     found.length
       ? `These words are on page ${pageList(found)}. Send the page you mean.`

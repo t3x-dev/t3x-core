@@ -537,7 +537,7 @@ export interface ProjectSourceMaterial {
 export interface ProjectSourceMaterialPage {
   material_id: string;
   page: number;
-  page_count: number | null;
+  page_count: number;
   text: string;
   /** False for a scan or a picture. */
   readable: boolean;
@@ -761,6 +761,9 @@ export interface ReviewedDraftAction {
       page?: number;
       check: 'found' | 'unreadable';
       added_by_agent: boolean;
+      /** The original text on each side of the quote. Only present when T3X found the words. */
+      before?: string;
+      after?: string;
     };
     confirmation?: { actor_id: string; confirmed_at: string };
   };

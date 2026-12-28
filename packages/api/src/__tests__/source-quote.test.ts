@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { containsQuote, pagesWithQuote } from '../lib/source-quote';
+import { containsQuote, pagesWithQuote, quoteContext } from '../lib/source-quote';
 
 describe('quoted words', () => {
   it.each([
@@ -30,5 +30,24 @@ describe('quoted words', () => {
     expect(pagesWithQuote(pages, 'Terms.')).toEqual([1, 2]);
     expect(pagesWithQuote(pages, 'The buyer pays in May.')).toEqual([1]);
     expect(pagesWithQuote(pages, 'pays in May.')).toEqual([2]);
+  });
+
+  it('copies the original text around the words, cut between words', () => {
+    const page = `Clause 9. “Fees”\nstay the same. Cancel within\n45 days of the invoice. No fee ap-\nplies.`;
+    expect(quoteContext(page, 'Cancel within 45 days of the invoice.')).toEqual({
+      before: 'Clause 9. “Fees” stay the same.',
+      after: 'No fee ap- plies.',
+    });
+    expect(quoteContext('Only this.', 'Only this.')).toEqual({});
+    expect(quoteContext(page, 'Cancel within 54 days')).toBeNull();
+    expect(quoteContext('an e\uFB03cient cafe\u0301 plan', 'caf\u00e9')).toEqual({
+      before: 'an e\uFB03cient',
+      after: 'plan',
+    });
+
+    const long = quoteContext(`${'before '.repeat(90)}QUOTE${' after'.repeat(90)}`, 'QUOTE');
+    expect(long?.before).toMatch(/^…(before )+before$/);
+    expect(long?.after).toMatch(/^(after )+after…$/);
+    expect(long!.before!.length + long!.after!.length).toBeLessThanOrEqual(322);
   });
 });

@@ -248,9 +248,7 @@ export {
 } from './leaves';
 export {
   findMaterialFile,
-  findMaterialPage,
   hasMaterialFile,
-  listMaterialPages,
   type MaterialFile,
   MaterialFileConflictError,
   saveMaterialFile,
