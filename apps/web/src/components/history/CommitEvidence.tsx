@@ -4,6 +4,7 @@ import type { WorkspaceAuthoringAction } from '@t3x-dev/api-client';
 import Link from 'next/link';
 import { useMemo } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
+import { ReportedSource } from '@/components/changes/ReportedSource';
 import { changeCrumbs } from '@/domain/changes/changePresentation';
 import { formatChangeValue } from '@/domain/diff/structuredStateDiff';
 import { commitByline, historyTime } from '@/domain/format/formatters';
@@ -42,7 +43,10 @@ function ArchivedActions({ archive, projectId }: { archive: CommitArchive; proje
     [data]
   );
   const label = useActorLabel(
-    groups.map((group) => group.action?.actor.id),
+    groups.flatMap(({ action }) => [
+      action?.actor.id,
+      action?.reportedSource?.confirmation?.actorId,
+    ]),
     projectId
   );
   return (
@@ -63,6 +67,7 @@ function ArchivedActions({ archive, projectId }: { archive: CommitArchive; proje
         const action = group.action!;
         const reasons = generatedActionReasons(action);
         const description = operationDescription(action);
+        const confirmer = action.reportedSource?.confirmation?.actorId;
         return (
           <details className={styles.action} key={group.id} data-change-id={'action:' + group.id}>
             <summary>
@@ -84,6 +89,11 @@ function ArchivedActions({ archive, projectId }: { archive: CommitArchive; proje
               )}
               <p>Recorded by {action.actor.id}</p>
               {action.actor.delegator && <p>On behalf of {action.actor.delegator.id}</p>}
+              <ReportedSource
+                action={action}
+                source={action.reportedSource}
+                confirmedBy={confirmer && label(confirmer)}
+              />
               {reasons.map((reason) => (
                 <p key={reason}>Generated explanation · {reason}</p>
               ))}

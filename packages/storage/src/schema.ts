@@ -67,6 +67,34 @@ export const sourceIngestionReceipts = pgTable(
   (table) => [primaryKey({ columns: [table.projectId, table.actorId, table.requestId] })]
 );
 
+/**
+ * What a person said, or read, that led to one saved Draft edit, as reported with that edit.
+ * It is kept beside the immutable authoring ledger and never counts as verified evidence.
+ */
+export const changeSources = pgTable(
+  'change_sources',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    // No reference: a commit keeps its sources after its Workspace is deleted.
+    workspaceId: text('workspace_id').notNull(),
+    actionId: text('action_id').notNull(),
+    quote: text('quote').notNull(),
+    url: text('url'),
+    createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+    confirmedBy: text('confirmed_by'),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true, precision: 3 }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.workspaceId, table.actionId] }),
+    check(
+      'change_sources_confirmation',
+      sql`(${table.confirmedAt} IS NULL) = (${table.confirmedBy} IS NULL)`
+    ),
+  ]
+);
+
 export const namespaces = pgTable(
   'namespaces',
   {

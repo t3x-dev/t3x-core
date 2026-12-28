@@ -9,6 +9,7 @@
 
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { WorkspaceFullSchemaReviewSchema } from '@t3x-dev/api-client';
+import type { DraftActionLedger } from '@t3x-dev/application';
 import {
   type Draft,
   describeTransitionObject,
@@ -27,6 +28,7 @@ import {
   getTransitionProposalPreparation,
   getTransitionReviewSnapshot,
   insertYOpsLogEntry,
+  listChangeSources,
   listTransitionReviewSnapshots,
   listWorkspaceDrafts,
   listWorkspaceDraftsForOwner,
@@ -208,6 +210,17 @@ const WorkspaceTransitionReviewSnapshotResponseSchema = z.object({
         }),
         reason: z.string().optional(),
         source: z.object({ conversation_id: z.string(), turn_hash: z.string() }).optional(),
+        reported_source: z
+          .object({
+            quote: z.string(),
+            url: z.string().optional(),
+            confirmation: z.object({ actor_id: z.string(), confirmed_at: z.string() }).optional(),
+          })
+          .optional()
+          .openapi({
+            description:
+              'What the author of this edit says led to it. Not evidence until a person confirms it.',
+          }),
         published_at: z.string(),
       })
     )
@@ -1399,10 +1412,16 @@ async function transitionReviewSnapshotToWire(db: AnyDB, record: StoredTransitio
     getRepositoryAddresses(db, [record.projectId]),
   ]);
   const frozen = preparation ? JSON.parse(preparation.canonicalJson) : null;
+  const ledger: DraftActionLedger | undefined = frozen?.ledger;
+  const reported = await listChangeSources(
+    db,
+    record,
+    ledger?.actions.map((action) => action.actionId) ?? []
+  );
   const page = reviewPage(repositories.get(record.projectId)?.canonical_path, address?.number);
   return {
     ...page,
-    draft_actions: reviewedDraftActions(record.projectId, frozen?.ledger),
+    draft_actions: reviewedDraftActions(record.projectId, ledger, reported),
     address_number: address?.number,
     snapshot_id: record.snapshotId,
     snapshot_digest: record.snapshotDigest,

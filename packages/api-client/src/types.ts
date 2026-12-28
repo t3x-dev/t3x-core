@@ -742,6 +742,12 @@ export interface ReviewedDraftAction {
   reason?: string;
   /** The conversation turn that asked for this edit, when T3X recorded one. */
   source?: { conversation_id: string; turn_hash: string };
+  /** What the author says led to this edit. Not evidence until a person confirms it. */
+  reported_source?: {
+    quote: string;
+    url?: string;
+    confirmation?: { actor_id: string; confirmed_at: string };
+  };
   published_at: string;
 }
 

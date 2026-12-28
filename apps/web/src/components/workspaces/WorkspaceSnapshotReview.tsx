@@ -400,6 +400,7 @@ export function WorkspaceSnapshotReview({
               {recoveryNotice}
               <ReviewDraftActions
                 projectId={projectId}
+                workspaceId={workspaceId}
                 actions={state.data?.draft_actions}
                 returnTo={reviewHref}
                 newTab={!!tool}

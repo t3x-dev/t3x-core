@@ -1,4 +1,5 @@
 import type { DraftActionLedger } from '@t3x-dev/application';
+import type { ChangeSource } from '@t3x-dev/storage';
 
 /** The Web origin is deployment configuration. Never infer it from a request header. */
 function webOrigin(env: NodeJS.ProcessEnv): string | undefined {
@@ -39,10 +40,15 @@ function requestedIn(projectId: string, action: DraftActionLedger['actions'][num
 }
 
 /** Who changed the reviewed Draft and why, read from the ledger frozen with the Review. */
-export function reviewedDraftActions(projectId: string, ledger: DraftActionLedger | undefined) {
+export function reviewedDraftActions(
+  projectId: string,
+  ledger: DraftActionLedger | undefined,
+  reported: Map<string, ChangeSource> = new Map()
+) {
   return ledger?.actions.map((action) => {
     const { actionId, channel, actor, reason, publishedAt } = action;
     const source = requestedIn(projectId, action);
+    const quoted = reported.get(actionId);
     return {
       action_id: actionId,
       channel,
@@ -55,6 +61,22 @@ export function reviewedDraftActions(projectId: string, ledger: DraftActionLedge
       },
       ...(reason ? { reason } : {}),
       ...(source ? { source } : {}),
+      ...(quoted
+        ? {
+            reported_source: {
+              quote: quoted.quote,
+              ...(quoted.url ? { url: quoted.url } : {}),
+              ...(quoted.confirmation
+                ? {
+                    confirmation: {
+                      actor_id: quoted.confirmation.actorId,
+                      confirmed_at: quoted.confirmation.confirmedAt,
+                    },
+                  }
+                : {}),
+            },
+          }
+        : {}),
       published_at: publishedAt,
     };
   });

@@ -4,7 +4,9 @@ import type { DraftDocument } from '@t3x-dev/application';
 import { type DraftYOp, DraftYOpSchema, restoreDocumentOperations } from '@t3x-dev/application';
 import { YOPS_STATE_CODEC_VERSION, YOPS_STATE_MEDIA_TYPE } from '@t3x-dev/core';
 import {
+  ChangeSourceConflictError,
   ConflictError,
+  confirmChangeSource,
   DraftAuthoringConflictError,
   findWorkspaceDraft,
   getVerifiedTransitionCommitGraph,
@@ -154,6 +156,20 @@ const ManualOperations = z
     })
   )
   .max(1000);
+/** Where an edit came from outside T3X. Reviews show it as reported until a person confirms it. */
+const ReportedSource = z
+  .object({
+    quote: z.string().trim().min(1).max(4000),
+    url: z
+      .url({ protocol: /^https?$/ })
+      .max(2048)
+      .refine((value) => {
+        const url = new URL(value);
+        return !url.username && !url.password;
+      }, 'A source link must not contain sign-in details')
+      .optional(),
+  })
+  .strict();
 const LocalChanges = z
   .object({
     expected_revision: z.number().int().nonnegative(),
@@ -180,6 +196,7 @@ const publish = createRoute({
               expected_ref_head: RefHead,
               operations: ManualOperations,
               reason: z.string().trim().max(2000).optional(),
+              source: ReportedSource.optional(),
             })
             .strict(),
         },
@@ -347,7 +364,11 @@ workspaceAuthoringRoutes.onError((error, c) => {
       },
       409
     );
-  if (error instanceof ConflictError || error instanceof DraftAuthoringConflictError)
+  if (
+    error instanceof ConflictError ||
+    error instanceof DraftAuthoringConflictError ||
+    error instanceof ChangeSourceConflictError
+  )
     return c.json(
       { success: false, error: { code: 'DRAFT_CONFLICT', message: error.message } },
       409
@@ -520,6 +541,7 @@ workspaceAuthoringRoutes.openapi(publish, async (c) => {
     expectedRefHead: body.expected_ref_head,
     operations: body.operations as DraftYOp[],
     reason: body.reason,
+    source: body.source,
   });
   const outcome = result.value;
   return c.json(
@@ -739,6 +761,31 @@ workspaceAuthoringRoutes.openapi(confirmDeletion, async (c) => {
     },
     200
   );
+});
+
+const confirmSource = createRoute({
+  method: 'post',
+  path: '/v1/projects/{projectId}/workspaces/{workspaceId}/authoring/actions/{actionId}/source-confirmation',
+  tags: ['Workspaces'],
+  summary: 'Confirm that the source reported with an edit is right',
+  request: { params: Params.extend({ actionId: Identity }) },
+  responses,
+});
+workspaceAuthoringRoutes.openapi(confirmSource, async (c) => {
+  const params = c.req.valid('param');
+  const db = await getDB();
+  const access = await assertProjectAccess(c, db, params.projectId, 'project:edit');
+  if (access instanceof Response) return access;
+  const { actor } = requireTransitionAuthority({
+    apiKey: transitionApiKey(c),
+    projectId: params.projectId,
+    scope: 'transition:propose',
+  });
+  if (actor.kind !== 'human')
+    return errorResponse(c, 'FORBIDDEN', 'Only a person can confirm a source');
+  const source = await confirmChangeSource(db, params, actor.id);
+  if (!source) return errorResponse(c, 'NOT_FOUND', 'This edit has no reported source');
+  return c.json({ success: true as const, data: source }, 200);
 });
 
 const CandidateParams = Params.extend({ transitionId: z.string().regex(/^trn_[0-9a-f]{32}$/) });

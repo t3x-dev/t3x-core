@@ -41,6 +41,14 @@ export interface WorkspaceAuthoringAction {
   affectedNodeIds?: string[];
   generation?: { transitionId: string; preparationDigest: string; preparation: unknown };
   deletionConfirmation?: { status: 'required' | 'confirmed'; paths: string[] };
+  reportedSource?: ReportedChangeSource;
+}
+/** What the author says led to an edit. Not evidence until a person confirms it. */
+export interface ReportedChangeSource {
+  quote: string;
+  url?: string;
+  createdAt: string;
+  confirmation?: { actorId: string; confirmedAt: string };
 }
 export interface WorkspaceAuthoringCard {
   nodeId: string;
@@ -136,6 +144,8 @@ export interface PublishWorkspaceAuthoringInput {
   expected_ref_head: string | null;
   operations: TransitionProtocolValue[];
   reason?: string;
+  /** Exact words or passage behind this edit, and a link to it when there is one. */
+  source?: { quote: string; url?: string };
 }
 export interface PublishWorkspaceSchemaAuthoringInput {
   request_id: string;
@@ -240,6 +250,11 @@ export interface WorkspaceAuthoringCapability {
     preparationDigest: string;
     workspaceRevision: number;
   }>;
+  confirmSource(
+    projectId: string,
+    workspaceId: string,
+    actionId: string
+  ): Promise<ReportedChangeSource>;
   confirmDeletion(
     projectId: string,
     workspaceId: string,

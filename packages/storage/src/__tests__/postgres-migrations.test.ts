@@ -137,6 +137,25 @@ describe('PostgreSQL schema migrations', () => {
     ]);
   });
 
+  it('adds change sources to a v93 database and preserves them on repeat migration', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      INSERT INTO projects(project_id, name, namespace_id, created_at)
+      VALUES ('sourced', 'Sourced', 'ns_t3x_dev', NOW());
+      DROP TABLE change_sources;
+      UPDATE _schema_version SET version = 93;
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    await setup.sql`INSERT INTO change_sources(project_id, workspace_id, action_id, quote)
+      VALUES ('sourced', 'ws', 'edit', 'Exact words')`;
+    await migratePostgresStorage(config);
+    expect(await setup.sql`SELECT quote, confirmed_by FROM change_sources`).toEqual([
+      { quote: 'Exact words', confirmed_by: null },
+    ]);
+  });
+
   it('adds Source ingestion receipts to a v86 database and preserves them on repeat migration', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;

@@ -2,12 +2,17 @@
 
 import type { ReviewedDraftAction } from '@t3x-dev/api-client';
 import '@testing-library/jest-dom';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { ReviewDraftActions } from '@/components/workspaces/ReviewDraftActions';
 
 vi.mock('@/hooks/accounts/useActorLabel', () => ({
   useActorLabel: () => (id: string) => (id === 'user:dana' ? '@dana' : 'AI agent'),
+}));
+
+const { confirmSource } = vi.hoisted(() => ({ confirmSource: vi.fn() }));
+vi.mock('@/infrastructure/sharedApiClient', () => ({
+  getSharedApiClient: () => ({ workspaces: { authoring: { confirmSource } } }),
 }));
 
 const edit = (id: number, facts: Partial<ReviewedDraftAction> = {}): ReviewedDraftAction => ({
@@ -22,6 +27,7 @@ const edit = (id: number, facts: Partial<ReviewedDraftAction> = {}): ReviewedDra
 it('shows the newest reasons with the agent and the person it works for', () => {
   render(
     <ReviewDraftActions
+      workspaceId="ws"
       returnTo="/team/repo/reviews/7"
       projectId="p"
       actions={[1, 2, 3, 4].map((id) => edit(id))}
@@ -42,6 +48,7 @@ it('says when an agent gave no reason and leaves out generated manual descriptio
   };
   const { rerender, container } = render(
     <ReviewDraftActions
+      workspaceId="ws"
       returnTo="/team/repo/reviews/7"
       projectId="p"
       actions={[edit(1, { reason: undefined }), edit(2, manual)]}
@@ -50,7 +57,12 @@ it('says when an agent gave no reason and leaves out generated manual descriptio
   expect(screen.getAllByRole('listitem')).toHaveLength(1);
   expect(screen.getByText('No reason given')).toBeVisible();
   rerender(
-    <ReviewDraftActions returnTo="/team/repo/reviews/7" projectId="p" actions={[edit(2, manual)]} />
+    <ReviewDraftActions
+      workspaceId="ws"
+      returnTo="/team/repo/reviews/7"
+      projectId="p"
+      actions={[edit(2, manual)]}
+    />
   );
   expect(container).toBeEmptyDOMElement();
 });
@@ -59,6 +71,7 @@ it('links a generated edit to the exact turn that asked for it', () => {
   const source = { conversation_id: 'conv_1', turn_hash: 'sha256:abc' };
   render(
     <ReviewDraftActions
+      workspaceId="ws"
       returnTo="/team/repo/reviews/7"
       projectId="p"
       actions={[edit(1), edit(2, { source })]}
@@ -68,4 +81,42 @@ it('links a generated edit to the exact turn that asked for it', () => {
     'href',
     '/project/p/sources/conversations/conv_1?turn=sha256%3Aabc&returnTo=%2Fteam%2Frepo%2Freviews%2F7'
   );
+});
+
+it('shows what an outside chat reported and lets a person confirm it', async () => {
+  confirmSource.mockResolvedValue({ confirmation: { actorId: 'user:dana', confirmedAt: '' } });
+  const reported_source = { quote: 'Please add the city', url: 'https://chatgpt.com/share/abc' };
+  render(
+    <ReviewDraftActions
+      workspaceId="ws"
+      returnTo="/team/repo/reviews/7"
+      projectId="p"
+      actions={[edit(1, { reported_source })]}
+    />
+  );
+  expect(screen.getByText('Please add the city')).toBeVisible();
+  expect(screen.getByText(/Source reported by AI, not confirmed/)).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Open original (chatgpt.com)' })).toHaveAttribute(
+    'href',
+    'https://chatgpt.com/share/abc'
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm this is right' }));
+  expect(await screen.findByText(/Source confirmed by @dana/)).toBeVisible();
+  expect(confirmSource).toHaveBeenCalledWith('p', 'ws', 'a1');
+  expect(screen.queryByRole('button', { name: 'Confirm this is right' })).toBeNull();
+});
+
+it('warns when an AI edit has no source and never links an unsafe address', () => {
+  const reported_source = { quote: 'Quoted', url: 'javascript:alert(1)' };
+  render(
+    <ReviewDraftActions
+      workspaceId="ws"
+      returnTo="/team/repo/reviews/7"
+      projectId="p"
+      actions={[edit(1), edit(2, { reported_source })]}
+    />
+  );
+  expect(screen.getByText(/No source given/)).toBeVisible();
+  expect(screen.getByText('1 of 2 edits have no source.')).toBeVisible();
+  expect(screen.queryByRole('link', { name: /Open original/ })).toBeNull();
 });

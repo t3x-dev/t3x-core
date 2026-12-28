@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 93;
+export const POSTGRES_SCHEMA_VERSION = 94;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -2937,6 +2937,21 @@ async function recordSchemaVersion(
         ON content_snapshots(source_project_id,published_at,snapshot_id) WHERE show_source AND withdrawn_at IS NULL;
     `);
   }
+  // v94. Workspaces are temporary, so commits keep these rows after a Workspace is deleted.
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS change_sources (
+      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+      workspace_id TEXT NOT NULL,
+      action_id TEXT NOT NULL,
+      quote TEXT NOT NULL,
+      url TEXT,
+      created_at TIMESTAMPTZ(3) NOT NULL DEFAULT NOW(),
+      confirmed_by TEXT,
+      confirmed_at TIMESTAMPTZ(3),
+      PRIMARY KEY (project_id, workspace_id, action_id),
+      CONSTRAINT change_sources_confirmation CHECK ((confirmed_at IS NULL) = (confirmed_by IS NULL))
+    );
+  `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)
     VALUES (TRUE, ${POSTGRES_SCHEMA_VERSION}, NOW())

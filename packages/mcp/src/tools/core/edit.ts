@@ -74,6 +74,25 @@ export const editDef: ToolDef = {
         description: 'Non-empty canonical YOps operation array.',
       },
       why: { type: 'string', description: 'Optional concise rationale.' },
+      source: {
+        type: 'object',
+        description:
+          'For mode=draft: what led to this edit. Send it with every edit. Reviews warn when it is missing.',
+        properties: {
+          quote: {
+            type: 'string',
+            maxLength: 4000,
+            description:
+              'The exact words the person wrote in this conversation, or the exact passage from the page or file. Copy it; never paraphrase or invent it.',
+          },
+          url: {
+            type: 'string',
+            description:
+              'http(s) link to that page, file or conversation. Only a link you were given or opened; leave it out otherwise.',
+          },
+        },
+        required: ['quote'],
+      },
       if_revision: { type: 'number', description: 'Optional positive Workspace revision.' },
     },
     required: ['project_id', 'workspace_id', 'request_id'],
@@ -211,6 +230,9 @@ export const editHandler: ToolHandler = async (args) => {
       expected_revision: Number(args.expected_revision),
       operations: args.operations as TransitionProtocolValue[],
       ...(typeof args.why === 'string' ? { reason: args.why } : {}),
+      ...(args.source === undefined
+        ? {}
+        : { source: args.source as { quote: string; url?: string } }),
     })
   );
 };

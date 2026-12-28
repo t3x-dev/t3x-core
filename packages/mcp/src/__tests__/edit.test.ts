@@ -99,6 +99,16 @@ describe('immutable Draft commands', () => {
     });
     expect(mockApiClient.proposeTransition).not.toHaveBeenCalled();
   });
+  it('sends the reported source with a Draft save', async () => {
+    const source = { quote: 'Call it New', url: 'https://example.com/chat' };
+    mockApiClient.workspaces.authoring.publish.mockResolvedValue({ kind: 'published' });
+    await editHandler({ ...request, source });
+    expect(mockApiClient.workspaces.authoring.publish).toHaveBeenCalledWith(
+      'proj_1',
+      'ws',
+      expect.objectContaining({ source })
+    );
+  });
   it('refuses unguarded saves and storage-only mutation', async () => {
     expect((await editHandler({ ...request, expected_revision: undefined })).isError).toBe(true);
     expect((await editHandler({ ...request, expected_ref_head: undefined })).isError).toBe(true);
