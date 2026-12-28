@@ -314,39 +314,30 @@ closing the tool, opening a different Draft and reloading the page.
 #### Workspace Shell targets and lifetime
 
 Within a workspace, identify a tool target by the task, object and any pinned
-version. Comparisons include both versions in order. Chat references, tool
-search and card links reuse the tab for the same target. Different ranges
-open separately. Renaming or reordering tools must preserve those targets.
-A menu can offer the latest version without changing an open comparison.
+version. Comparisons include both versions in order. Chat references and
+card links reopen the same target. Different ranges open separately.
+Renaming a tool must preserve those targets.
 Show a missing or ambiguous reference as unavailable.
 
 Keep unsent text and reading position with each conversation. Switching
-conversations within a project leaves its tools open. Keep the target,
-unapplied input and reading position with each tab across layout changes,
-including hiding or focusing tools. Removing a picker entry leaves an open
-result available. Check the tab being closed for pending input or an
-unconfirmed layout preview, even when another tab is active. Cancelling
-keeps the input.
-
-All appearance controls on one preview page share the displayed layout and
-the last applied layout. Only **Apply layout** changes the restore point.
-Cancelling a trial restores that choice, including after several previews.
-The [current shell surface](#workspace-shell-navigation) limits both values.
+conversations within a project leaves its panel open. The panel is a stack:
+something pressed in chat starts a new one, something pressed in the panel goes
+deeper, and **Back** removes the last entry. Closing the panel hides unapplied
+input without discarding it.
 
 For live references, include the workspace, content epoch, baseline and
 Content revision in a Draft target. A reset can restart revision numbering.
 A fixed Review uses the exact snapshot ID. Keep an open read-only card on
-its inspected data when the picker advances. **Changes** is the exception: it
+its inspected data when the draft advances. **Changes** is the exception: it
 owns the working draft, so it follows acknowledged local writes. An external
 change is announced there and waits for an explicit reload. The [live tool catalog](../src/components/workspace-shell/live/liveTools.tsx)
-resolves links, card actions, search and **Current work**. The shell owns
+resolves links and card actions. The shell owns
 navigation and retains open reads. It has no authority to save.
 
-**Verify** Open a field comparison from search, then save a newer draft. The
-comparison must keep its range while **Changes** shows the new one. Switch
-layouts and cancel closing an inactive editor. Its input and the unsent
-message must still belong to their original targets. Apply one layout,
-try another and cancel. Reopening Appearance must show the applied choice.
+**Verify** Open a field comparison from chat, then save a newer draft. The
+comparison must keep its range while **Changes** shows the new one. Type in
+an editor, close the panel and open the field again. Its input and the unsent
+message must still belong to their original targets.
 
 ### A-02: Read, refresh and invalidation
 

@@ -14,7 +14,7 @@ export function ReviewNext({
 }) {
   const draft = useContext(LiveDraft);
   if (!draft || !action || !draft.view.hasChanges) return null;
-  const { activity, view, changes, showList } = draft;
+  const { activity, view, changes } = draft;
   if (
     activity.newActivity ||
     action.afterRevision !== view.compositionRevision ||
@@ -25,10 +25,7 @@ export function ReviewNext({
     <button
       type="button"
       className={ui.primary}
-      onClick={(event) => {
-        showList();
-        open(changes, event.currentTarget);
-      }}
+      onClick={(event) => open(changes, event.currentTarget)}
     >
       Review changes
     </button>

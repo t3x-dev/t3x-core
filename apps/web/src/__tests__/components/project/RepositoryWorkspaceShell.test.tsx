@@ -1,175 +1,245 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { FileText } from 'lucide-react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Tool } from '@/components/workspace-shell/shell';
-import { WorkspaceShell } from '@/components/workspace-shell/WorkspaceShell';
+import { createRef, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openIn, resolveTool, type Tool } from '@/components/workspace-shell/shell';
+import { ToolCard } from '@/components/workspace-shell/ToolCard';
+import {
+  WorkspaceShell,
+  type WorkspaceShellHandle,
+} from '@/components/workspace-shell/WorkspaceShell';
+import { rememberPanel } from '@/hooks/workspaces/workspacePanel';
 
+beforeEach(() => sessionStorage.clear());
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
-const tool = (id: string, label: string): Tool => ({
-  id,
-  label,
-  icon: FileText,
-  tone: 'blue',
-  entries: [{ section: 'common' }],
-  render: () => <p>{label} content</p>,
-});
+function tool(id: string, label: string, next?: string, extra: Partial<Tool> = {}): Tool {
+  return {
+    id,
+    label,
+    icon: FileText,
+    tone: 'blue',
+    render: ({ openTool }) => (
+      <ToolCard title={label}>
+        <input aria-label={label + ' note'} />
+        {next && (
+          <button type="button" onClick={() => openTool(next)}>
+            Open {next}
+          </button>
+        )}
+      </ToolCard>
+    ),
+    ...extra,
+  };
+}
 
-function mount() {
-  return render(
+const plan = tool('plan', 'Plan', 'hotel');
+const hotel = tool('hotel', 'Hotel', 'price');
+const price = tool('price', 'Price', 'plan');
+const draft = tool('draft', 'Draft', undefined, { hold: true });
+
+function mount({ tools = [plan, hotel, price, draft], session = false } = {}) {
+  const shell = createRef<WorkspaceShellHandle>();
+  render(
     <WorkspaceShell
-      title="Workspace"
-      current="thread"
-      appearance="cards"
-      onMessage={() => {}}
-      threads={[{ id: 'thread', name: 'Chat', messages: [] }]}
-      tools={[tool('draft', 'Draft'), tool('local', 'Local')]}
+      ref={shell}
+      name="Trip"
+      tools={tools}
+      session={session ? { key: 'trip', restoreRead: () => undefined } : undefined}
+      draft={{
+        id: 'draft',
+        count: 3,
+        open: () => shell.current?.openEntry(draft),
+      }}
+      renderConversation={({ inputRef, open, visibleTool }) => (
+        <>
+          <textarea aria-label="Message" ref={inputRef} />
+          {[plan, hotel].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={visibleTool === item.id || undefined}
+              onClick={(event) => open(item, event.currentTarget)}
+            >
+              {item.label} card
+            </button>
+          ))}
+        </>
+      )}
     />
   );
+  return shell;
 }
 
 const button = (name: string) => screen.getByRole('button', { name });
 const click = (name: string) => fireEvent.click(button(name));
-const panel = () => within(screen.getByRole('tabpanel'));
-const field = (name: string) => screen.getByRole('textbox', { name });
-const enter = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
-const choose = (name: string) => fireEvent.click(panel().getByRole('button', { name }));
+const title = () => screen.getByRole('heading', { level: 2 });
+const panel = () => screen.queryByRole('region', { name: 'Panel' });
+
+function width(value: number) {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class extends ResizeObserver {
+      constructor(private notify: ResizeObserverCallback) {
+        super(notify);
+      }
+      observe(target: Element) {
+        if (target.getAttribute('aria-label') === 'Workspace')
+          this.notify([{ target, contentRect: { width: value } } as ResizeObserverEntry], this);
+      }
+    }
+  );
+}
 
 describe('Repository Workspace Shell', () => {
-  it('lists open versions in tab order and moves focus to the selected tab without replacing it', async () => {
+  it('starts closed and shows one thing, named and marked as its card is', () => {
     mount();
-    const draft = 'Draft';
-    const local = 'Local';
-    click('Open tools');
-    choose(draft);
-    click('Add tool');
-    choose(local);
-    click('Add tool');
-    const openMenu = async () => {
-      fireEvent.keyDown(button('All tabs'), { key: 'Enter' });
-      return within(await screen.findByRole('menu', { name: 'All tabs' }));
-    };
-    const menu = await openMenu();
-    expect(menu.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual([
-      draft,
-      local,
-      'Choose a tool',
-    ]);
-    expect(menu.getByRole('menuitemradio', { checked: true })).toHaveTextContent('Choose a tool');
-    expect(menu.getByRole('menuitemradio', { checked: true })).toHaveFocus();
-    fireEvent.click(menu.getByRole('menuitemradio', { name: draft }));
-    await waitFor(() => expect(screen.getByRole('tab', { name: draft })).toHaveFocus());
-    expect(screen.getByRole('tabpanel', { name: draft })).toBeVisible();
-    expect(screen.getAllByRole('tab')).toHaveLength(3);
-    click('Close ' + local);
-    const remaining = await openMenu();
-    expect(remaining.getByRole('menuitemradio', { checked: true })).toHaveTextContent(draft);
-    expect(remaining.queryByRole('menuitemradio', { name: local })).toBeNull();
-    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
-    await waitFor(() => expect(button('All tabs')).toHaveFocus());
-    expect(screen.getByRole('tab', { name: draft })).toHaveAttribute('aria-selected', 'true');
+    expect(panel()).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
+    click('Plan card');
+    expect(title()).toHaveTextContent('Plan');
+    expect(title()).toHaveFocus();
+    expect(button('Plan card')).toHaveAttribute('aria-current', 'true');
+    click('Hotel card');
+    expect(title()).toHaveTextContent('Hotel');
+    expect(button('Plan card')).not.toHaveAttribute('aria-current');
+    expect(screen.queryByRole('button', { name: /^Back/ })).toBeNull();
+    click('Close panel');
+    expect(panel()).toBeNull();
+    expect(button('Hotel card')).toHaveFocus();
   });
 
-  it('keeps a clipped close target out of the strip until its entire tab fits', () => {
+  it('offers Back only after going deeper in the panel, and keeps what was typed', () => {
     mount();
-    click('Open tools');
-    const list = screen.getByRole('tablist');
-    const tab = screen.getByRole('tab').parentElement!;
-    const frame = (left: number, width: number) =>
-      ({ left, width, right: left + width }) as DOMRect;
-    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(frame(100, 300));
-    const bounds = vi.spyOn(tab, 'getBoundingClientRect').mockReturnValue(frame(0, 128));
-    fireEvent.scroll(list);
-    expect(tab).toHaveAttribute('data-clipped');
-    expect(tab).toHaveAttribute('data-fragment');
-    bounds.mockReturnValue(frame(40, 208));
-    fireEvent.scroll(list);
-    expect(tab).not.toHaveAttribute('data-fragment');
-    expect(tab.style.getPropertyValue('--tab-inset')).toBe('66px');
-    bounds.mockReturnValue(frame(280, 128));
-    fireEvent.scroll(list);
-    expect(tab.style.getPropertyValue('--tab-inset')).toBe('');
-    expect(tab).toHaveAttribute('data-clipped');
-    expect(tab).not.toHaveAttribute('data-fragment');
-    bounds.mockReturnValue(frame(120, 128));
-    fireEvent.scroll(list);
-    expect(tab).not.toHaveAttribute('data-clipped');
-    expect(tab).not.toHaveAttribute('data-fragment');
+    click('Plan card');
+    fireEvent.change(screen.getByLabelText('Plan note'), { target: { value: 'Keep' } });
+    click('Open hotel');
+    expect(title()).toHaveTextContent('Hotel');
+    // The card that was pressed stays marked while the panel is inside it.
+    expect(button('Plan card')).toHaveAttribute('aria-current', 'true');
+    click('Open price');
+    click('Back to Hotel');
+    expect(title()).toHaveFocus();
+    click('Back to Plan');
+    expect(screen.getByLabelText('Plan note')).toHaveValue('Keep');
+    expect(screen.queryByRole('button', { name: /^Back/ })).toBeNull();
   });
 
-  it('converts vertical wheel input only when the tab strip can move in that direction', () => {
+  it('counts the changes on Draft and returns there when its panel closes', () => {
     mount();
-    click('Open tools');
-    const list = screen.getByRole('tablist');
-    const wheel = (input: WheelEventInit) => fireEvent.wheel(list, { cancelable: true, ...input });
-    expect(wheel({ deltaY: 60 })).toBe(true);
-    Object.defineProperties(list, { clientWidth: { value: 300 }, scrollWidth: { value: 800 } });
-    expect(wheel({ deltaY: -40 })).toBe(true);
-    expect(wheel({ deltaY: 40, ctrlKey: true })).toBe(true);
-    expect(wheel({ deltaX: 50, deltaY: 2 })).toBe(true);
-    expect(list.scrollLeft).toBe(0);
-    expect(wheel({ deltaY: 60 })).toBe(false);
-    expect(list.scrollLeft).toBe(60);
-    fireEvent.scroll(list);
-    expect(list).toHaveAttribute('data-overflow-left');
-    expect(list).toHaveAttribute('data-overflow-right');
-    expect(wheel({ deltaMode: WheelEvent.DOM_DELTA_PAGE, deltaY: 2 })).toBe(false);
-    expect(list.scrollLeft).toBe(500);
-    fireEvent.scroll(list);
-    expect(list).not.toHaveAttribute('data-overflow-right');
-    expect(wheel({ deltaY: 1 })).toBe(true);
-    expect(wheel({ deltaY: -60 })).toBe(false);
-    expect(list.scrollLeft).toBe(440);
+    click('Draft · 3 changes');
+    expect(title()).toHaveTextContent('Draft');
+    expect(button('Draft · 3 changes')).toHaveAttribute('aria-current', 'true');
+    click('Close panel');
+    expect(button('Draft · 3 changes')).toHaveFocus();
   });
 
-  it('confines a throwing tool to its own tab and retries without remounting its neighbors', () => {
+  it('shows an offered result only in an open panel that nobody is using', () => {
+    const shell = mount();
+    const offer = () => act(() => shell.current?.offerTool(hotel));
+    offer();
+    expect(panel()).toBeNull();
+    click('Draft · 3 changes');
+    screen.getByLabelText('Message').focus();
+    offer();
+    expect(title()).toHaveTextContent('Draft');
+    click('Plan card');
+    offer();
+    expect(title()).toHaveTextContent('Plan');
+    screen.getByLabelText('Message').focus();
+    offer();
+    expect(title()).toHaveTextContent('Hotel');
+    expect(screen.getByLabelText('Message')).toHaveFocus();
+  });
+
+  it('leaves the chat alone on a narrow screen until something is pressed', () => {
+    width(390);
+    const shell = mount();
+    const workspace = screen.getByRole('region', { name: 'Workspace' });
+    expect(workspace).toHaveAttribute('data-panel', 'closed');
+    click('Plan card');
+    expect(workspace).toHaveAttribute('data-side', 'panel');
+    expect(screen.queryByRole('separator')).toBeNull();
+    act(() => shell.current?.showConversation());
+    act(() => shell.current?.offerTool(hotel));
+    expect(title()).toHaveTextContent('Plan');
+    expect(workspace).toHaveAttribute('data-side', 'chat');
+  });
+
+  it('reopens where the person was, and says when that is gone', () => {
+    mount({ session: true });
+    click('Plan card');
+    click('Open hotel');
+    cleanup();
+    mount({ session: true });
+    expect(title()).toHaveTextContent('Hotel');
+    expect(title()).not.toHaveFocus();
+    click('Back to Plan');
+    cleanup();
+    rememberPanel('trip', ['gone']);
+    mount({ session: true });
+    expect(panel()).toHaveTextContent('The original object or version is unavailable.');
+  });
+
+  it('keeps a failure inside the panel and loads it again on request', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     let broken = true;
-    const notes: Tool = {
-      id: 'notes',
-      label: 'Notes',
-      icon: FileText,
-      tone: 'blue',
-      entries: [{ section: 'common' }],
-      render: () => <input aria-label="Local note" />,
-    };
-    const faulty: Tool = {
-      ...notes,
-      id: 'faulty',
-      label: 'Report',
+    const report = tool('report', 'Report', undefined, {
       render: () => {
         if (broken) throw new Error('Internal sample failure');
         return <p>Report available</p>;
       },
-    };
-    render(
-      <WorkspaceShell
-        title="Test"
-        current="thread"
-        appearance="inset"
-        onMessage={() => {}}
-        threads={[{ id: 'thread', name: 'Chat', messages: [] }]}
-        tools={[notes, faulty]}
-      />
-    );
-    enter('Message', 'Still here');
-    click('Open tools');
-    choose('Notes');
-    enter('Local note', 'Keep this');
-    click('Add tool');
-    choose('Report');
-    expect(panel().getByRole('alert')).toHaveTextContent('Report');
-    expect(panel().queryByText('Internal sample failure')).not.toBeInTheDocument();
-    expect(field('Message')).toHaveValue('Still here');
+    });
+    const shell = mount({ tools: [plan, report] });
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Still here' } });
+    act(() => shell.current?.openTool('report'));
+    expect(title()).toHaveTextContent('Report');
+    expect(screen.getByRole('alert')).toHaveTextContent('This couldn’t load.');
+    expect(screen.queryByText('Internal sample failure')).toBeNull();
+    expect(button('Close panel')).toBeVisible();
     broken = false;
-    choose('Try again');
-    expect(panel().getByText('Report available')).toBeVisible();
-    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Notes' }), { button: 0 });
-    expect(field('Local note')).toHaveValue('Keep this');
+    click('Try again');
+    expect(screen.getByText('Report available')).toBeVisible();
+    expect(screen.getByLabelText('Message')).toHaveValue('Still here');
+  });
+
+  it('keeps work in progress loaded while something else is showing', () => {
+    function Counter() {
+      const [count, setCount] = useState(0);
+      return (
+        <button type="button" onClick={() => setCount(count + 1)}>
+          Pressed {count}
+        </button>
+      );
+    }
+    const work = tool('work', 'Work', undefined, { keep: true, render: () => <Counter /> });
+    const shell = mount({ tools: [plan, work] });
+    act(() => shell.current?.openTool('work'));
+    click('Pressed 0');
+    click('Plan card');
+    expect(screen.queryByRole('button', { name: 'Pressed 1' })).toBeNull();
+    act(() => shell.current?.openTool('work'));
+    expect(button('Pressed 1')).toBeVisible();
+  });
+});
+
+describe('panel navigation', () => {
+  it('starts again from the chat, and never holds the same thing twice', () => {
+    const at = (...stack: string[]) => ({ stack, side: 'panel' as const });
+    expect(openIn(at('a', 'b'), 'c', false)).toEqual(at('c'));
+    expect(openIn(at('a', 'b'), 'c', true)).toEqual(at('a', 'b', 'c'));
+    expect(openIn(at('a', 'b', 'c'), 'b', true)).toEqual(at('a', 'b'));
+  });
+
+  it('resolves an older name only when it is clear which one it means', () => {
+    const named = { ...plan, aliases: ['old'] };
+    expect(resolveTool([named, hotel], 'old')).toBe(named);
+    expect(resolveTool([named, { ...hotel, aliases: ['old'] }], 'old')).toBeUndefined();
   });
 });

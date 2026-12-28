@@ -20,14 +20,7 @@ const accountB = {
 
 // Source upload and the authoring dialog still live in Classic workspace.
 async function openClassicWorkspace(page: Page, branch: string) {
-  const open = page.getByRole('button', { name: 'Open tools', exact: true });
-  const add = page.getByRole('button', { name: 'Add tool', exact: true });
-  const classic = page.getByRole('link', { name: 'Classic workspace', exact: true });
-  await open.or(add).first().waitFor();
-  if (await open.isVisible()) await open.click();
-  await add.waitFor();
-  if (!(await classic.isVisible())) await add.click();
-  await classic.click();
+  await page.getByRole('link', { name: 'Classic workspace', exact: true }).click();
   await expect(page).toHaveURL((url) =>
     url.pathname.endsWith(`/branches/${encodeURIComponent(branch)}/workspaces`)
   );

@@ -58,7 +58,9 @@ export function useReadingPosition(chat?: ChatPosition) {
       settleUntil = 0;
     }
     function scroll() {
-      if (settleUntil && performance.now() < settleUntil) restore();
+      // An event that arrives after new content for a position set here is not a movement.
+      const own = viewport?.scrollTop === lastTop;
+      if (own || (settleUntil && performance.now() < settleUntil)) restore();
       else remember();
     }
     if (jumpToLatest) {

@@ -7,6 +7,7 @@ import type { useWorkspaceAuthoringBootstrap } from '@/hooks/workspaces/useWorks
 import shell from '../Shell.module.css';
 import type { ConversationSurface } from '../WorkspaceShell';
 import { AttachmentTray, type Uploads } from './ChatAttachments';
+import { draftId } from './DraftCard';
 import { ProposalMode } from './ProposalMode';
 import styles from './RichMessage.module.css';
 import { ComposerFiles, IncludedSources } from './SourcePicker';
@@ -204,9 +205,9 @@ export function OpeningConversation({
   activity,
   branch,
   first,
-  visibleTool,
+  showing,
 }: Pick<ComposerProps, 'session' | 'uploads' | 'inputRef'> &
-  Pick<ConversationSurface, 'visibleTool'> & {
+  Pick<ConversationSurface, 'showing'> & {
     draft: ReturnType<typeof useWorkspaceAuthoringBootstrap>;
     activity: LiveContext['activity'];
     first: ReturnType<typeof useFirstMessage>;
@@ -215,12 +216,8 @@ export function OpeningConversation({
   const { chat, history } = session;
   const importing = draft.importSnapshot !== undefined;
   const feedbackInTool =
-    visibleTool === 'edit' ||
-    (activity.error &&
-      (visibleTool?.startsWith('opening:') ||
-        visibleTool === 'changes' ||
-        visibleTool === 'manage' ||
-        visibleTool === 'sync'));
+    showing === 'edit' ||
+    (activity.error && (showing?.startsWith('opening:') || showing === draftId));
   return (
     <div className={shell.conversation} data-blank>
       {chat.messages.length > 0 ? (

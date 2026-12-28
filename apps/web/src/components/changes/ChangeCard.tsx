@@ -18,6 +18,7 @@ export function ChangeCard({
   secondary,
   action,
   open,
+  onOpen,
 }: {
   /** The accessible name of this region. */
   label: string;
@@ -33,6 +34,8 @@ export function ChangeCard({
   action?: ReactNode;
   /** The full change is showing beside this card. */
   open?: boolean;
+  /** Pressing the card shows the full change beside the chat. */
+  onOpen?: (source: HTMLButtonElement) => void;
 }) {
   return (
     <section aria-label={label} className={styles.card} data-open={open || undefined}>
@@ -41,7 +44,20 @@ export function ChangeCard({
           <ChangeStatus stage={stage}>{stageLabel}</ChangeStatus>
           {meta && <span className={styles.meta}>{meta}</span>}
         </p>
-        <h3>{title}</h3>
+        <h3>
+          {onOpen ? (
+            <button
+              type="button"
+              className={styles.open}
+              aria-current={open || undefined}
+              onClick={(event) => onOpen(event.currentTarget)}
+            >
+              {title}
+            </button>
+          ) : (
+            title
+          )}
+        </h3>
       </header>
       {children}
       {notice && <div className={styles.notice}>{notice}</div>}

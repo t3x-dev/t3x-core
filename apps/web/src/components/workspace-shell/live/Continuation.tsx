@@ -6,6 +6,7 @@ import { ArrowUpRight, GitCompareArrows } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useContext, useEffect, useRef, useState } from 'react';
+import { StatusLabel } from '@/components/page/PageLayout';
 import { StateValueReader } from '@/components/project/StateValueReader';
 import { WorkspaceReconciliationResolver } from '@/components/workspaces/WorkspaceReconciliationResolver';
 import { shortHash } from '@/domain/format/formatters';
@@ -22,8 +23,6 @@ import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import type { Tool } from '../shell';
 import { ToolCard } from '../ToolCard';
-import { useReadingPosition } from '../useReadingPosition';
-import styles from './Editing.module.css';
 import { LiveEditing } from './FieldEditor';
 import { LiveDraft } from './LiveDraft';
 import { ChangeRows } from './ReadCards';
@@ -165,7 +164,7 @@ export function CommitNext({ reviewedRevision }: { reviewedRevision: number }) {
       setError('Commit recorded. Refresh the draft to continue.');
       return;
     }
-    open(next.synchronization?.required ? 'sync' : 'edit');
+    open(next.synchronization?.required ? 'sync' : 'brief');
   }
   return (
     <>
@@ -189,18 +188,13 @@ export function CommitNext({ reviewedRevision }: { reviewedRevision: number }) {
   );
 }
 
-export function syncTool(required = false): Tool {
+export function syncTool(): Tool {
   return {
     id: 'sync',
     label: 'Branch changes',
     icon: GitCompareArrows,
     tone: 'blue',
-    entries: [
-      {
-        section: required ? 'current' : 'more',
-        keywords: 'sync branch compare synchronize baseline',
-      },
-    ],
+    hold: true,
     render: () => <BranchChanges />,
   };
 }
@@ -236,7 +230,6 @@ function BranchChanges() {
   const repositoryPath = getCanonicalRepositoryPath(usePathname());
   const { candidate, view, canEdit, working, activity, reconciliation } = useContext(LiveDraft)!;
   const { dirty, saving, open } = useContext(LiveEditing)!;
-  const position = useReadingPosition();
   const [selected, setSelected] = useState<Preview>();
   const [done, setDone] = useState(false);
   const {
@@ -275,8 +268,17 @@ function BranchChanges() {
     hash ? shortHash(hash) : hash === null ? 'Empty' : 'Unknown';
   return (
     <ToolCard
+      title="Branch changes"
+      status={moved && <StatusLabel status="Needs decision" />}
+      note={
+        <>
+          Draft base {label(selected ? selected.baseHead : view.basis.refHead)} →{' '}
+          {candidate.targetBranch}{' '}
+          {label(selected ? selected.currentRefHead : sync?.currentRefHead)}
+        </>
+      }
       action={
-        <div className={styles.actions}>
+        <>
           {reconciliation.restoreError ? (
             <button type="button" className={ui.link} onClick={reconciliation.retryRestore}>
               Retry session check
@@ -286,31 +288,25 @@ function BranchChanges() {
               Review reset
             </button>
           ) : reconciliation.pending ? (
-            <>
-              <span>Sync unconfirmed. Retrying sends your original choice again.</span>
-              <button
-                type="button"
-                className={ui.primary}
-                disabled={!canEdit || reconciliation.busy || !!dirty || saving.frozen}
-                onClick={() =>
-                  void reconciliation.retry().then((ok) => {
-                    if (ok) {
-                      setDone(true);
-                      setSelected(undefined);
-                    }
-                  })
-                }
-              >
-                Retry original sync
-              </button>
-            </>
+            <button
+              type="button"
+              className={ui.primary}
+              disabled={!canEdit || reconciliation.busy || !!dirty || saving.frozen}
+              onClick={() =>
+                void reconciliation.retry().then((ok) => {
+                  if (ok) {
+                    setDone(true);
+                    setSelected(undefined);
+                  }
+                })
+              }
+            >
+              Retry original sync
+            </button>
           ) : dirty || saving.frozen ? (
-            <>
-              <span>Check local edits before syncing.</span>
-              <button type="button" className={ui.link} onClick={() => open('save')}>
-                {saving.frozen ? 'Check save status' : 'View changes'}
-              </button>
-            </>
+            <button type="button" className={ui.primary} onClick={() => open('save')}>
+              {saving.frozen ? 'Check save status' : 'View changes'}
+            </button>
           ) : newActivity ||
             activity.error ||
             activity.awaitingPublishRefresh ||
@@ -347,74 +343,66 @@ function BranchChanges() {
               {reconciliationDeciding ? 'Syncing…' : 'Keep my edits and sync'}
             </button>
           ) : null}
-        </div>
+        </>
       }
     >
-      <div className={ui.reader} ref={position}>
-        <div>
-          <h2>
-            <GitCompareArrows aria-hidden="true" size={20} />
-            Branch changes
-          </h2>
-          <p className={ui.identity}>
-            Draft base {label(selected ? selected.baseHead : view.basis.refHead)} →{' '}
-            {candidate.targetBranch}{' '}
-            {label(selected ? selected.currentRefHead : sync?.currentRefHead)}
-          </p>
-          {done && <output>{activity.notice}</output>}
-          {reconciliation.error && <p role="alert">{reconciliation.error}</p>}
-          {(activity.error || activity.reconciliationError) && (
-            <p role="alert">{activity.error || activity.reconciliationError}</p>
+      {reconciliation.pending && reconciliation.pending.action !== 'reset_content' ? (
+        <p role="alert">Sync unconfirmed. Retrying sends your original choice again.</p>
+      ) : (
+        (dirty || saving.frozen) && <p>Check local edits before syncing.</p>
+      )}
+      {done && <output>{activity.notice}</output>}
+      {reconciliation.error && <p role="alert">{reconciliation.error}</p>}
+      {(activity.error || activity.reconciliationError) && (
+        <p role="alert">{activity.error || activity.reconciliationError}</p>
+      )}
+      {stale || newActivity ? (
+        <p role="alert">The draft or branch changed. Load it again before syncing.</p>
+      ) : !moved ? (
+        <p>
+          {sync
+            ? 'The draft is based on the current branch head.'
+            : 'Refresh the draft to check the latest commit.'}
+        </p>
+      ) : (
+        <p>
+          Previewing keeps your draft and its original base. Syncing updates the base and keeps your
+          edits unless you choose a different value.
+        </p>
+      )}
+      {moved && !stale && !newActivity && view.basis.refHead && sync?.currentRefHead && (
+        <Link
+          prefetch={false}
+          className={ui.link}
+          href={comparisonHref(
+            candidate.projectId,
+            repositoryPath,
+            view.basis.refHead,
+            sync.currentRefHead,
+            workspaceShellLocation(
+              repositoryPath ?? getProjectIdRepoPath(candidate.projectId),
+              candidate.targetBranch
+            ),
+            candidate.targetBranch
           )}
-          {stale || newActivity ? (
-            <p role="alert">The draft or branch changed. Load it again before syncing.</p>
-          ) : !moved ? (
-            <p>
-              {sync
-                ? 'The draft is based on the current branch head.'
-                : 'Refresh the draft to check the latest commit.'}
-            </p>
-          ) : (
-            <p>
-              Previewing keeps your draft and its original base. Syncing updates the base and keeps
-              your edits unless you choose a different value.
-            </p>
+        >
+          Compare committed versions <ArrowUpRight aria-hidden="true" size={14} />
+        </Link>
+      )}
+      {sync?.currentRefHead && <StateLink candidate={candidate} hash={sync.currentRefHead} />}
+      {selected && !stale && (
+        <>
+          <BranchComparison preview={selected} />
+          {!stale && !!selected.conflicts.length && (
+            <WorkspaceReconciliationResolver
+              key={selected.preparationDigest}
+              preparation={selected}
+              disabled={!canEdit || blocked}
+              onResolve={(values) => void apply(values)}
+            />
           )}
-          {moved && !stale && !newActivity && view.basis.refHead && sync?.currentRefHead && (
-            <Link
-              prefetch={false}
-              className={ui.link}
-              href={comparisonHref(
-                candidate.projectId,
-                repositoryPath,
-                view.basis.refHead,
-                sync.currentRefHead,
-                workspaceShellLocation(
-                  repositoryPath ?? getProjectIdRepoPath(candidate.projectId),
-                  candidate.targetBranch
-                ),
-                candidate.targetBranch
-              )}
-            >
-              Compare committed versions <ArrowUpRight aria-hidden="true" size={14} />
-            </Link>
-          )}
-          {sync?.currentRefHead && <StateLink candidate={candidate} hash={sync.currentRefHead} />}
-          {selected && !stale && (
-            <>
-              <BranchComparison preview={selected} />
-              {!stale && !!selected.conflicts.length && (
-                <WorkspaceReconciliationResolver
-                  key={selected.preparationDigest}
-                  preparation={selected}
-                  disabled={!canEdit || blocked}
-                  onResolve={(values) => void apply(values)}
-                />
-              )}
-            </>
-          )}
-        </div>
-      </div>
+        </>
+      )}
     </ToolCard>
   );
 }

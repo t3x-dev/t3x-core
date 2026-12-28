@@ -244,7 +244,7 @@ test('reviews a real published upgrade and retains the exact target Workspace th
       url.pathname.endsWith('/branches/target/workspace-shell') &&
       !url.searchParams.has('workspace')
     );
-    await expect(page.getByRole('button', { name: 'Open tools', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Draft/ })).toBeVisible();
     const current = await workspace(targetWorkspaceId);
     // Review prepares the upgraded Draft but cannot advance committed history.
     expect(current.schemaBindings[0]).toMatchObject({ mode: 'pinned', canonicalName, version: '2.0.0' });

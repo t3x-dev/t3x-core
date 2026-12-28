@@ -1,6 +1,6 @@
 import { ArrowDown } from 'lucide-react';
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
-import { useShellCopy } from './copy';
+import { english as copy } from './copy';
 import styles from './Shell.module.css';
 import { useReadingPosition } from './useReadingPosition';
 
@@ -15,7 +15,6 @@ export function ChatHistory({
   jumpToLatest: RefObject<(() => void) | null>;
   children: ReactNode;
 }) {
-  const copy = useShellCopy();
   const [atEnd, setAtEnd] = useState(true);
   const [scrolling, setScrolling] = useState(false);
   const [nearEdge, setNearEdge] = useState(false);

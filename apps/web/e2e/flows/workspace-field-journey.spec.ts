@@ -37,8 +37,7 @@ test('a saved draft field survives a visit to History while State stays on the l
     await capture('working');
     expect((await readWorkspace(request, fixture)).authoringLedger.compositionRevision).toBe(0);
 
-    await page.getByRole('button', { name: 'Add tool' }).click();
-    await page.getByRole('link', { name: 'Version history' }).click();
+    await page.getByRole('link', { name: 'History', exact: true }).click();
     const guard = page.getByRole('dialog', { name: 'Unsaved Content changes' });
     await expect(guard).toBeVisible();
     await expect(guard).toContainText('1 of 1 selected for your private draft on main');
@@ -58,17 +57,16 @@ test('a saved draft field survives a visit to History while State stays on the l
     await capture('history');
     await resume.click();
     await expect(back).toBeVisible();
-    await expect(page.getByRole('tab', { name: `Edit ${field}`, selected: true })).toBeVisible();
+    const panel = page.getByRole('region', { name: 'Panel', exact: true });
+    await expect(panel.getByRole('heading', { name: field })).toBeVisible();
     await expect(editor).toHaveValue(next);
-    const expired = page.getByRole('tab', { name: `${field} · earlier draft` });
-    await expect(expired).toBeVisible();
     await capture('returned');
     await page.reload();
     await expect(editor).toHaveValue(next);
-    await expired.click();
-    await expect(page.getByRole('tabpanel')).not.toContainText(next);
+    // Back leads to the field as it was opened, which this save has replaced.
+    await panel.getByRole('button', { name: `Back to ${field}` }).click();
+    await expect(panel).not.toContainText(next);
     await expect(page.getByText('This earlier draft is no longer available.')).toBeVisible();
-    expect(await expired.evaluate((tab) => tab.scrollWidth <= tab.clientWidth)).toBe(true);
     await capture('expired');
     await page.getByRole('button', { name: 'Open the current field' }).click();
     await expect(selected).toContainText(next);

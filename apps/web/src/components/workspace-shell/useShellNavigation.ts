@@ -1,37 +1,28 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { type SidebarProps, useConversationSidebar } from './ConversationSidebar';
 import type { WorkspaceShellHandle } from './WorkspaceShell';
 
 export function useShellNavigation({
-  projects,
-  active,
-  select,
-  update,
+  current,
+  create,
   sidebarPreference,
   renderList,
   allowCreate,
 }: {
-  projects: SidebarProps['projects'];
-  renderList?: SidebarProps['renderList'];
+  /** The conversation that is showing. Changing it puts the keyboard back in the chat. */
+  current: string;
+  create: () => void;
+  renderList: SidebarProps['renderList'];
   allowCreate?: boolean;
-  active: SidebarProps['active'];
-  select: SidebarProps['onSelect'];
-  update?: SidebarProps['onChange'];
-  sidebarPreference?: { open: boolean; setOpen: (open: boolean) => void };
+  sidebarPreference: { open: boolean; setOpen: (open: boolean) => void };
 }) {
   const workspace = useRef<WorkspaceShellHandle>(null);
   const toggle = useRef<HTMLButtonElement>(null);
-  const [localOpen, setLocalOpen] = useState(false);
-  const open = sidebarPreference?.open ?? localOpen;
-  const setOpen = sidebarPreference?.setOpen ?? setLocalOpen;
-
-  const previous = useRef(active);
+  const { open, setOpen } = sidebarPreference;
+  const previous = useRef(current);
   const sidebar = useConversationSidebar({
     open,
-    projects,
-    active,
-    onSelect: select,
-    onChange: update,
+    onCreate: create,
     renderList,
     allowCreate,
     onClose: () => setOpen(false),
@@ -39,23 +30,13 @@ export function useShellNavigation({
   });
 
   useLayoutEffect(() => {
-    if (previous.current === active) return;
-    previous.current = active;
+    if (previous.current === current) return;
+    previous.current = current;
     workspace.current?.showConversation();
-  }, [active]);
+  }, [current]);
 
-  function forProject(id: string) {
-    const visible = active.project === id;
-    return {
-      ref: visible ? workspace : null,
-      current: visible ? active.thread : '',
-      navigation: {
-        open,
-        sidebar: visible ? sidebar : null,
-        trigger: visible ? toggle : null,
-        toggle: () => setOpen(true),
-      },
-    };
-  }
-  return { workspace, forProject };
+  return {
+    workspace,
+    navigation: { open, sidebar, trigger: toggle, toggle: () => setOpen(true) },
+  };
 }

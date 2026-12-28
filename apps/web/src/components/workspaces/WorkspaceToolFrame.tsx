@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useContext } from 'react';
+import { PanelChrome, ToolCard } from '@/components/workspace-shell/ToolCard';
 import styles from './WorkspaceToolFrame.module.css';
 
-/** The Draft tab strip owns expand and close. Tool content owns its object and actions. */
+/** Beside the chat this uses the panel's own header. Classic keeps its separate frame. */
 export function WorkspaceToolFrame({
   title,
   name = title,
@@ -26,6 +27,35 @@ export function WorkspaceToolFrame({
   primary?: ReactNode;
   hidden?: boolean;
 }) {
+  const panel = useContext(PanelChrome);
+  if (panel)
+    return (
+      <section aria-label={title} className={styles.panel} hidden={hidden}>
+        <ToolCard
+          title={name}
+          status={status}
+          action={primary}
+          note={
+            (identity || headerActions) && (
+              <div className={styles.note}>
+                <div>{identity}</div>
+                {headerActions && <div className={styles.tools}>{headerActions}</div>}
+              </div>
+            )
+          }
+          footer={
+            (feedback || secondary) && (
+              <>
+                {feedback && <div className={styles.feedback}>{feedback}</div>}
+                {secondary}
+              </>
+            )
+          }
+        >
+          {children}
+        </ToolCard>
+      </section>
+    );
   return (
     <section aria-label={title} className={styles.frame} hidden={hidden}>
       <header>

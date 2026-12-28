@@ -31,12 +31,6 @@ export function actionRange(action: Action) {
   return 'Content version ' + action.beforeRevision + ' → ' + action.afterRevision;
 }
 
-export function receiptLabel({ publishedAt }: { publishedAt?: string }) {
-  if (!publishedAt) return 'Receipt';
-  const time = new Date(publishedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return 'Receipt · ' + time;
-}
-
 const subscribeToLocale = () => () => {};
 export function ActionTime({ value }: { value: string }) {
   // Render the exact timestamp for SSR and hydration, then localize in the viewer.
@@ -77,14 +71,12 @@ export function ActivityCard({
   actions,
   cards,
   targets,
-  changes,
   projectId,
 }: {
   view: WorkspaceAuthoringView;
   actions: Action[];
   cards: Record<string, WorkspaceAuthoringCard[]>;
   targets: Map<string, Tool>;
-  changes: Tool;
   projectId: string;
 }) {
   const live = useContext(LiveActivity);
@@ -93,12 +85,6 @@ export function ActivityCard({
   const current = live?.view && sameDraft(view, live.view);
   return (
     <>
-      <div className={styles.title}>
-        <span>Saves · Newest first</span>
-        <button type="button" className={ui.link} onClick={() => editing?.open(changes)}>
-          View changes
-        </button>
-      </div>
       {!actions.length && !live?.loading && <p>No recorded actions.</p>}
       <ol className={styles.timeline}>
         {[...actions]

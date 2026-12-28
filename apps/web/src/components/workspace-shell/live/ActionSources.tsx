@@ -146,15 +146,19 @@ function Citation({
 export function ActionSources({
   projectId,
   action,
+  expanded = false,
 }: {
   projectId: string;
   action: WorkspaceAuthoringAction;
+  /** Starts open where the sources are what the person came for. */
+  expanded?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(expanded);
   if (!action.generation) return null;
   const { bindings, related } = actionSources(projectId, action);
   return (
     <details
+      open={open}
       className={styles.evidence}
       onToggle={(event) =>
         event.target === event.currentTarget && setOpen(event.currentTarget.open)

@@ -1,13 +1,14 @@
+import { Layers } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { ChatScope } from '@/domain/workspaces/richMessages';
 import type { LiveContext } from '@/hooks/workspaces/useLiveWorkspaceChat';
 import type { useWorkspaceAuthoringBootstrap } from '@/hooks/workspaces/useWorkspaceAuthoringBootstrap';
 import type { Layout, Tool } from '../shell';
-import { changesTool } from './ChangesCard';
 import { DraftFeedback } from './ChatComposer';
-import { syncTool } from './Continuation';
+import { draftTool } from './DraftCard';
+import editing from './Editing.module.css';
 import { editTool } from './FieldEditor';
-import { committedContentTool, commonReads, type LiveTools, readNav } from './liveTools';
-import { manageTool } from './ManageChanges';
+import { committedContentTool, type LiveTools } from './liveTools';
 import { ReadCard } from './ReadCards';
 import styles from './RichMessage.module.css';
 
@@ -18,29 +19,13 @@ export interface OpeningDraft {
   hasEdits: boolean;
 }
 
-function common(name: keyof typeof commonReads) {
-  const [label, icon, tone] = commonReads[name];
-  return {
-    id: 'opening:' + name,
-    label,
-    icon,
-    tone,
-    nav: readNav[name],
-    entries: [{ section: 'common' as const }],
-  };
-}
+const browseId = 'opening:browse';
 
 // Only empty, unversioned cards acquire a draft target. A committed read keeps its hash.
 export function resumeTools(layout: Layout, catalog: LiveTools): Layout {
-  const targets = new Map([
-    ['opening:browse', catalog.browse],
-    ['opening:history', catalog.history],
-  ]);
-  const resolve = (id: string) => targets.get(id)?.id ?? id;
   return {
     ...layout,
-    tabs: layout.tabs.map(resolve),
-    active: layout.active && resolve(layout.active),
+    stack: layout.stack.map((id) => (id === browseId ? (catalog.browse?.id ?? id) : id)),
   };
 }
 
@@ -74,45 +59,51 @@ export function openingTools(
 ): Tool[] {
   const { draft, activity, preparing, hasEdits } = opening;
   const edit = editTool();
+  const content = head
+    ? committedContentTool(scope, branch, head)
+    : card({ id: browseId, label: 'All content', icon: Layers, tone: 'blue' }, () => (
+        <p>{head === null ? 'This branch has no commits yet.' : 'Branch version unavailable.'}</p>
+      ));
 
-  function card(entry: Omit<Tool, 'render'>, message?: string): Tool {
-    const tool: Tool = {
+  function card(
+    entry: Omit<Tool, 'render'>,
+    body: (openTool: (id: string) => void) => ReactNode
+  ): Tool {
+    return {
       ...entry,
       render: ({ openTool }) => (
-        <ReadCard tool={tool} identity={branch}>
+        <ReadCard title={entry.label} identity={branch}>
           {activity.error ? (
             <DraftFeedback draft={draft} activity={activity} />
           ) : preparing ? (
             <output>Opening private draft…</output>
-          ) : entry.id === edit.id ? (
-            <StartEditing {...opening} />
           ) : (
-            <>
-              <p>{message}</p>
-              <button type="button" className={styles.link} onClick={() => openTool(edit.id)}>
-                {edit.label}
-              </button>
-            </>
+            body(openTool)
           )}
         </ReadCard>
       ),
     };
-    return tool;
   }
 
-  const empty = (message: string) =>
-    hasEdits ? 'Open Edit content to import existing edits into your private draft.' : message;
   return [
-    head
-      ? committedContentTool(scope, branch, head)
-      : card(
-          common('browse'),
-          head === null ? 'This branch has no commits yet.' : 'Branch version unavailable.'
-        ),
-    card(edit),
-    card(changesTool(0), empty('No changes yet. Edit a field or ask in chat.')),
-    card(common('history'), empty('No draft activity yet.')),
-    card(manageTool(), empty('There are no draft changes to discard or reset.')),
-    card(syncTool(), empty('There is no draft to compare with this branch yet.')),
+    content,
+    card(edit, () => <StartEditing {...opening} />),
+    card(draftTool(), (openTool) => (
+      <>
+        <p>
+          {hasEdits
+            ? 'This branch has edits to import into your private draft.'
+            : 'No changes yet. Edit a field or ask in chat.'}
+        </p>
+        <div className={editing.links}>
+          <button type="button" className={styles.link} onClick={() => openTool(content.id)}>
+            {content.label}
+          </button>
+          <button type="button" className={styles.link} onClick={() => openTool(edit.id)}>
+            {hasEdits ? 'Import edits' : 'Edit a field'}
+          </button>
+        </div>
+      </>
+    )),
   ];
 }

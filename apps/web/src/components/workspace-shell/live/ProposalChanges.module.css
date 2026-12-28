@@ -57,6 +57,10 @@ button.reveal {
   border-top: 1px solid var(--stroke-divider);
 }
 
+.list .group > h3 {
+  margin: 0;
+}
+
 .group > h3 > button {
   display: flex;
   align-items: center;
