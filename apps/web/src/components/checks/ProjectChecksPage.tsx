@@ -18,12 +18,14 @@ import { prChecksNumber, runLocations, runReturnLabel } from '@/domain/project/r
 import { RUN_RESULTS, recordLabel, reviewTarget, runTitle } from '@/domain/project/runRecords';
 import { useProjectChecks } from '@/hooks/projects/useProjectChecks';
 import { useRunPagination } from '@/hooks/projects/useRunPagination';
+import { useSchemaCheck } from '@/hooks/projects/useSchemaCheck';
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { EvaluationRecords, RunSections } from './EvaluationRecords';
 import styles from './ProjectChecksPage.module.css';
 import { RunDetails } from './RunDetails';
 import { RunRecords } from './RunRecords';
+import { SchemaCheckSummary } from './SchemaCheckSummary';
 
 interface ProjectChecksProps {
   projectId: string;
@@ -98,6 +100,10 @@ function CheckRecordsPage({
     repositoryBranch(pathname, params) ??
     (origin && repositoryBranch(origin.pathname, origin.searchParams));
   const workspaceHref = workspaceShellLocation(base, branch);
+  const checkedBranch = branch ?? 'main';
+  // The answer covers the newest version, so a filtered or older list does not repeat it.
+  const showSchemaCheck = !recordId && !scoped;
+  const schema = useSchemaCheck(projectId, checkedBranch, showSchemaCheck);
   // An empty list can still have reviews to search or filter: they are left out of it.
   const showTools = !recordId && Boolean(scoped || current);
   const record = recordId ? current?.records[0] : undefined;
@@ -109,6 +115,10 @@ function CheckRecordsPage({
     .filter(Boolean)
     .join(' · ');
   const sourceHref = recordId ? (returnTo ?? listHref) : returnTo;
+  function refreshPage() {
+    refresh();
+    if (showSchemaCheck) schema.refresh();
+  }
   function clearFilters() {
     kind.select('');
     result.select('');
@@ -170,11 +180,21 @@ function CheckRecordsPage({
               Open Workspace <ArrowRight size={14} />
             </Link>
           ) : null}
-          <Button variant="outline" size="sm" disabled={!current} onClick={() => refresh()}>
+          <Button variant="outline" size="sm" disabled={!current} onClick={refreshPage}>
             <RefreshCw size={14} /> Refresh
           </Button>
         </div>
       </header>
+      {showSchemaCheck ? (
+        <SchemaCheckSummary
+          projectId={projectId}
+          repositoryPath={repositoryPath}
+          branch={checkedBranch}
+          head={schema.head}
+          check={schema.check}
+          failed={schema.failed}
+        />
+      ) : null}
       {showTools ? (
         <div className={styles.toolbar}>
           <form
@@ -327,7 +347,7 @@ function CheckRecordsPage({
         <div className={styles.start}>
           <StartRow
             icon={ListChecks}
-            title="No checks or runs yet"
+            title={schema.check?.record ? 'No other runs yet' : 'No checks or runs yet'}
             detail="Drafts and pull requests that need a decision are in Reviews."
           >
             <Link href={workspaceHref} prefetch={false} data-primary>
