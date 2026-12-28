@@ -193,7 +193,12 @@
   font-weight: 500;
 }
 
+.source {
+  margin-top: 4px;
+}
+
 .quiet,
+.source,
 .note {
   color: var(--text-secondary);
   font-size: 12px;
@@ -201,6 +206,7 @@
 }
 
 .note,
+.source,
 .details {
   margin-inline-start: 24px;
 }

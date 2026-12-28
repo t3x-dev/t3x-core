@@ -93,7 +93,7 @@ function ArchivedActions({ archive, projectId }: { archive: CommitArchive; proje
                 action={action}
                 projectId={projectId}
                 source={action.reportedSource}
-                confirmedBy={confirmer && label(confirmer)}
+                verifiedBy={confirmer && label(confirmer)}
               />
               {reasons.map((reason) => (
                 <p key={reason}>Generated explanation · {reason}</p>

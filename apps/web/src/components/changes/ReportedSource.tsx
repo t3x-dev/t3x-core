@@ -1,78 +1,43 @@
 import type { ReactNode } from 'react';
 import {
+  describeReportedSource,
   lacksSource,
-  type ReportedFile,
-  reportedFileCheck,
-  reportedSourceHref,
-  sourceFileHref,
+  type ReportedSourceDetails,
 } from '@/domain/workspaces/reportedSource';
+import { SourceBox, SourceStatement } from './SourceBox';
 
-/** What an AI tool said led to an edit, and how far to trust it. */
+/** What an AI tool said led to an edit. */
 export function ReportedSource({
   action,
   projectId,
   source,
-  confirmedBy,
+  note,
+  verifiedBy,
   children,
 }: {
   action: { channel: string };
   projectId: string;
-  source?: { quote: string; url?: string; file?: ReportedFile };
-  confirmedBy?: string;
+  source?: ReportedSourceDetails;
+  /** The reason the AI gave for its edit. */
+  note?: string;
+  verifiedBy?: string;
   children?: ReactNode;
 }) {
-  if (lacksSource(action, source))
-    return (
-      <p className="text-[var(--status-warning)]">
-        No source given. The AI did not say what led to this change.
-      </p>
-    );
+  if (lacksSource(action, source)) return <p>No source given.</p>;
   if (!source) return null;
-  const href = reportedSourceHref(source.url);
+  const { kind, name, open, fact } = describeReportedSource(projectId, source);
   return (
-    <div className="space-y-1">
-      <blockquote className="border-l-2 border-[var(--stroke-default)] pl-3 whitespace-pre-wrap text-[var(--text-primary)] [overflow-wrap:anywhere]">
-        {source.quote}
-      </blockquote>
-      {source.file && (
-        <p className="[overflow-wrap:anywhere]">
-          <a
-            className="underline!"
-            href={sourceFileHref(projectId, source.file)}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {source.file.name}
-            {source.file.page ? `, page ${source.file.page}` : ''}
-          </a>
-          {' · '}
-          <span
-            className={source.file.check === 'found' ? undefined : 'text-[var(--status-warning)]'}
-          >
-            {reportedFileCheck(source.file)}
-          </span>
-        </p>
-      )}
-      <p>
-        {confirmedBy
-          ? `Source confirmed by ${confirmedBy}`
-          : 'Source reported by AI, not confirmed'}
-        {href && (
-          <>
-            {' · '}
-            <a
-              className="underline!"
-              href={href}
-              target="_blank"
-              rel="noopener noreferrer nofollow"
-              title={href}
-            >
-              Open original ({new URL(href).host})
-            </a>
-          </>
-        )}
+    <SourceBox
+      kind={kind}
+      name={name}
+      quote={source.quote}
+      before={source.file?.before}
+      after={source.file?.after}
+      note={note}
+    >
+      <SourceStatement open={open} fact={fact} verifiedBy={verifiedBy}>
         {children}
-      </p>
-    </div>
+      </SourceStatement>
+    </SourceBox>
   );
 }

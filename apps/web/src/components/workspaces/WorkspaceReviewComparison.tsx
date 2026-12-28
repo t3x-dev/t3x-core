@@ -18,6 +18,7 @@ import {
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useSettingsStore } from '@/store/settingsStore';
 import { ChangeMarker } from './changeMarkers';
+import type { ReviewSources } from './ReviewSources';
 import styles from './WorkspaceReviewWorkbench.module.css';
 
 export function WorkspaceReviewComparison({
@@ -31,6 +32,7 @@ export function WorkspaceReviewComparison({
   changedFields,
   showEvidence = true,
   committed = false,
+  reviewSources,
 }: {
   before: unknown;
   after: unknown;
@@ -42,6 +44,8 @@ export function WorkspaceReviewComparison({
   changedFields?: ReviewComparisonRow[];
   showEvidence?: boolean;
   committed?: boolean;
+  /** What led to each change, and which sources still need a person. */
+  reviewSources?: ReviewSources;
 }) {
   const design = useSettingsStore((state) => state.designVariant);
   const rows = useMemo(
@@ -64,7 +68,12 @@ export function WorkspaceReviewComparison({
     }
     return paths;
   }, [rows]);
-  const [selectedPath, setSelectedPath] = useState<string>();
+  // Undefined follows the review: it opens the next change whose source needs a person.
+  const [chosenPath, setSelectedPath] = useState<string | null>();
+  const selectedPath =
+    chosenPath === undefined
+      ? changedFields?.find((row) => reviewSources?.needsPerson(row.node.path))?.node.path
+      : chosenPath;
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [copyStatus, setCopyStatus] = useState('');
   const hidden = new Set<string>();
@@ -212,6 +221,11 @@ export function WorkspaceReviewComparison({
         {reviewRationale && !workspaceMessage.test(reviewRationale.trim()) && (
           <h3>{reviewRationale}</h3>
         )}
+        {reviewSources && reviewSources.total > 0 && (
+          <p className={styles.sourceCount}>
+            {reviewSources.verified} of {reviewSources.total} sources verified
+          </p>
+        )}
         <ChangeRows label={`${subject} changes`}>
           {changedFields.map((row) => {
             const expanded = selected?.node.path === row.node.path;
@@ -227,10 +241,12 @@ export function WorkspaceReviewComparison({
                 expanded={expanded}
                 toggleLabel={`Inspect ${row.node.path || '(root)'}`}
                 onToggle={() => {
-                  setSelectedPath(expanded ? undefined : row.node.path);
+                  setSelectedPath(expanded ? null : row.node.path);
                   setCopyStatus('');
                 }}
+                source={reviewSources?.line(row.node.path)}
               >
+                {reviewSources?.details(row.node.path, () => setSelectedPath(undefined))}
                 <div className={styles.fieldPath}>
                   <code>{path || '(root)'}</code>
                   {copyPath}
@@ -322,9 +338,7 @@ export function WorkspaceReviewComparison({
                           }
                           onClick={() => {
                             setSelectedPath(
-                              inlineDetails && selectedPath === row.node.path
-                                ? undefined
-                                : row.node.path
+                              inlineDetails && selectedPath === row.node.path ? null : row.node.path
                             );
                             setCopyStatus('');
                           }}

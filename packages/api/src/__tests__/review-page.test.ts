@@ -36,6 +36,7 @@ it('names the conversation turn behind a generated edit only within its project'
     channel: 'assistant',
     actor: { kind: 'human', id: 'user:dana' },
     publishedAt: '2026-12-28T00:00:00.000Z',
+    operations: [{ set: { path: 'a/b', value: 1 } }, { set: { path: 'a/b', value: 2 } }],
     ...(uri ? { generation: { preparation: { context: { sources: [{ uri }] } } } } : {}),
   });
   const ledger = {
@@ -51,5 +52,35 @@ it('names the conversation turn behind a generated edit only within its project'
     undefined,
     undefined,
     undefined,
+  ]);
+  expect(reviewedDraftActions('p 1', ledger)?.[0]?.paths).toEqual(['a/b']);
+});
+
+it('names only what an edit wrote, not the rest of the list or object around it', () => {
+  const ledger = {
+    actions: [
+      {
+        actionId: 'a',
+        channel: 'mcp',
+        actor: { kind: 'agent', id: 'agent:1' },
+        publishedAt: '2026-12-28T00:00:00.000Z',
+        operations: [
+          { append: { path: 'list', value: { key: 'undo', slots: {} } } },
+          { append: { path: 'tags', value: 'new' } },
+          { populate: { path: 'terms', values: { fee: 1, 'due date': 2 } } },
+          { clone: { from: 'old', to: 'copy' } },
+          { move: { from: 'here', to: 'there' } },
+        ],
+      },
+    ],
+  } as unknown as DraftActionLedger;
+  expect(reviewedDraftActions('p', ledger)?.[0]?.paths).toEqual([
+    'list/[key="undo"]',
+    'tags',
+    'terms/"fee"',
+    'terms/"due date"',
+    'copy',
+    'here',
+    'there',
   ]);
 });

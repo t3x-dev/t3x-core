@@ -7,7 +7,9 @@ import { ActionSources } from '@/components/workspace-shell/live/ActionSources';
 import { actionSources, excerptOffset } from '@/domain/workspaces/actionSources';
 
 const read = vi.hoisted(() => vi.fn());
+const locate = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/shared/useApi', () => ({ useTurn: read }));
+vi.mock('@/infrastructure/materials', () => ({ locateMaterialQuote: locate }));
 afterEach(() => {
   cleanup();
   read.mockReset();
@@ -58,7 +60,7 @@ it('separates evidence from reasoning and locates the recorded occurrence on dem
   fireEvent.click(screen.getByText('Original message'));
   await screen.findByText(/已打扫会议室/);
   expect(read).toHaveBeenCalledWith(hash);
-  expect(container.querySelector('mark')?.previousSibling?.textContent).toBe(
+  expect(container.querySelector('details details mark')?.previousSibling?.textContent).toBe(
     quote + '。已打扫会议室。请'
   );
   expect(excerptOffset('only once ' + quote, { name: 'chat', quote, occurrence: 1 })).toBe(-1);
@@ -96,4 +98,39 @@ it('never exposes another conversation or interprets a related turn as a citatio
     bindings: [null, {}],
   });
   expect(actionSources('p', bad)).toEqual({ bindings: [], related: [] });
+});
+
+it('shows a quote from a PDF in the same box, with its page and the text around it', async () => {
+  locate.mockResolvedValue({
+    material_id: 'mat_1',
+    name: 'terms.pdf',
+    has_file: true,
+    found: true,
+    pages: [12],
+    before: 'Clause 9.',
+  });
+  const cited = action({
+    bindings: [
+      {
+        paths: ['period'],
+        reason: 'The contract allows 45 days.',
+        evidence: [
+          {
+            resource: { uri: 't3x://projects/p/materials/mat_1' },
+            locator: { scheme: 't3x.text-quote/v1', value: { quote: 'within 45 days' } },
+          },
+        ],
+      },
+    ],
+  });
+  render(<ActionSources action={cited} projectId="p" />);
+  expect(locate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Sources and reasoning'));
+  expect(await screen.findByText('terms.pdf, page 12')).toBeVisible();
+  expect(locate).toHaveBeenCalledWith('p', 'mat_1', 'within 45 days');
+  expect(screen.getByRole('link', { name: 'Open page 12' })).toHaveAttribute(
+    'href',
+    '/api/v1/projects/p/materials/mat_1/file#page=12'
+  );
+  expect(screen.getByText('The contract allows 45 days.')).toBeVisible();
 });

@@ -168,12 +168,13 @@ export function ActionRecord({
   return (
     <>
       <Byline action={action} label={label} />
-      {reason && <p>{reason}</p>}
+      {reason && !action.reportedSource && <p>{reason}</p>}
       <ReportedSource
         action={action}
         projectId={projectId}
         source={action.reportedSource}
-        confirmedBy={confirmer && label(confirmer)}
+        note={reason || undefined}
+        verifiedBy={confirmer && label(confirmer)}
       />
       {action.deletionConfirmation?.status === 'required' && (
         <ProposalWarnings warnings={['Confirm the deletions in Workspace before review.']} />

@@ -43,6 +43,7 @@ export function ChangeRow({
   stage,
   select,
   link,
+  source,
   children,
 }: {
   crumbs: readonly string[];
@@ -62,6 +63,8 @@ export function ChangeRow({
   select?: ReactNode;
   /** One link to the place that owns this change, such as its editor. */
   link?: ReactNode;
+  /** One line that says what led to the change. The opened row shows it in full. */
+  source?: ReactNode;
   children?: ReactNode;
 }) {
   const valueId = useId();
@@ -101,6 +104,7 @@ export function ChangeRow({
         {link}
       </div>
       <ChangeValue id={valueId} kind={kind} before={before} after={after} expanded={expanded} />
+      {!expanded && source && <div className={styles.source}>{source}</div>}
       {expanded && children && <div className={styles.details}>{children}</div>}
     </li>
   );

@@ -1,3 +1,4 @@
+import type { Material } from '@t3x-dev/core';
 import {
   type AnyDB,
   findMaterialById,
@@ -89,4 +90,20 @@ function contextOnPage(pages: string[], page: number, quote: string): QuoteConte
     quoteContext(pages[page - 1]!, quote) ??
     quoteContext(pages.slice(page - 1, page + 1).join('\n'), quote)
   );
+}
+
+/** Where saved words are now, for a source that was recorded without a page. */
+export async function locateQuote(
+  db: AnyDB,
+  material: Material,
+  quote: string
+): Promise<{ found: boolean; pages: number[] } & QuoteContext> {
+  if (material.source_type === 'image') return { found: false, pages: [] };
+  const text = await readMaterialPages(db, material);
+  const pages = pagesWithQuote(text, quote);
+  const first = pages[0];
+  const context = first
+    ? contextOnPage(text, first, quote)
+    : quoteContext(material.content_text, quote);
+  return { found: !!context, pages, ...context };
 }

@@ -87,3 +87,30 @@ export async function uploadDocumentMaterial(projectId: string, file: File): Pro
   );
   return handleResponse<Material>(res);
 }
+
+/** Where exact words are in a material. T3X reads the original again to answer. */
+export interface QuoteLocation {
+  material_id: string;
+  name: string;
+  has_file: boolean;
+  found: boolean;
+  pages: number[];
+  before?: string;
+  after?: string;
+}
+
+export async function locateMaterialQuote(
+  projectId: string,
+  materialId: string,
+  quote: string
+): Promise<QuoteLocation> {
+  const res = await fetchWithTimeout(
+    `${API_V1}/projects/${encodeURIComponent(projectId)}/materials/${encodeURIComponent(materialId)}/quote-location`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ quote }),
+    }
+  );
+  return handleResponse<QuoteLocation>(res);
+}
