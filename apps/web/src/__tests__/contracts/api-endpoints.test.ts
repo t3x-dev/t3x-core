@@ -185,28 +185,6 @@ describe('Frontend API Endpoint References', () => {
   });
 });
 
-describe('Deploy Page API Usage', () => {
-  const deployPagePath = path.join(__dirname, '../../app/deploy/page.tsx');
-  const deployPageCode = fs.readFileSync(deployPagePath, 'utf8');
-
-  it('imports listEngineRuns, not listRuns', () => {
-    // Should import listEngineRuns
-    expect(deployPageCode).toMatch(/import[\s\S]*listEngineRuns[\s\S]*from/);
-    // Should NOT import the old listRuns (which calls Runner)
-    expect(deployPageCode).not.toMatch(/import[\s\S]*\blistRuns\b[\s\S]*from.*api/);
-  });
-
-  it('imports EngineRun type, not RunTrace', () => {
-    expect(deployPageCode).toMatch(/type EngineRun/);
-    // RunTrace should not be imported for the runs state
-    expect(deployPageCode).not.toMatch(/useState<RunTrace\[\]>/);
-  });
-
-  it('passes project scope when loading evaluation runs', () => {
-    expect(deployPageCode).toMatch(/listEngineRuns\(\{\s*project_id: projectId/);
-  });
-});
-
 describe('Eval Page API Usage', () => {
   const evalPagePath = path.join(__dirname, '../../app/deploy/eval/[runId]/page.tsx');
   const evalPageCode = fs.readFileSync(evalPagePath, 'utf8');

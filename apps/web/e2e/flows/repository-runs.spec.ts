@@ -36,7 +36,7 @@ test('find the exact workspace checks, separate a receipt and return to the same
     expect(commitFilter).toBeTruthy();
     await page
       .getByRole('region', { name: 'Run records' })
-      .getByRole('row')
+      .getByRole('listitem')
       .filter({ hasText: 'Accepted' })
       .first()
       .getByRole('link')
@@ -74,14 +74,14 @@ test('find the exact workspace checks, separate a receipt and return to the same
         url.searchParams.get('q') === fixture.workspaceId
     );
     const receipt = list
-      .getByRole('row')
+      .getByRole('listitem')
       .filter({ hasText: 'Accepted' })
       .first()
       .getByRole('link')
       .first();
     await expect(receipt).toBeVisible();
     // The snapshot prepared before the decision shows the decision made on it, too.
-    await expect(list.getByText('No decision recorded')).toHaveCount(0);
+    await expect(list.getByRole('listitem').filter({ hasNotText: 'Done' })).toHaveCount(0);
     await page.screenshot({
       path: testInfo.outputPath('records-filtered.png'),
       animations: 'disabled',
@@ -129,7 +129,8 @@ test('find the exact workspace checks, separate a receipt and return to the same
     await q.fill('Commit #2');
     await q.press('Enter');
     await expect(list.getByRole('link')).toHaveCount(1);
-    await expect(list.getByRole('row').filter({ hasText: 'Commit #2' })).toHaveCount(1);
+    await expect(list.getByRole('listitem')).toHaveCount(1);
+    await expect(list.getByRole('listitem')).toContainText('Done');
     await page.screenshot({
       path: testInfo.outputPath('records-commit.png'),
       animations: 'disabled',

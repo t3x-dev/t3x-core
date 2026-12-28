@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import styles from '@/components/checks/EvaluationRecords.module.css';
+import styles from '@/components/page/PageViews.module.css';
 
 /** Every review, or pull requests with their own filters. Needs a repository address. */
 export function ReviewSections({

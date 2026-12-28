@@ -476,7 +476,7 @@ function ProjectComparison({ projectId }: { projectId: string }) {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => router.push(evaluationDeployHref(projectId))}
+            onClick={() => router.push(projectId ? evaluationDeployHref(projectId) : '/')}
           >
             <ArrowLeft className="h-4 w-4" />
             Back

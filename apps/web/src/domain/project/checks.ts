@@ -233,6 +233,18 @@ export function checkItems(record: CheckRecord): CheckItem[] {
     },
   ];
 }
+/** Each PR check keeps only its latest result, so the worst of them is the result of the PR. */
+function prOutcome(items: readonly CheckItem[]) {
+  const has = (...statuses: string[]) => items.some((item) => statuses.includes(item.status));
+  if (!items.length) return 'not_observed';
+  if (has('failed')) return 'failed';
+  if (has('blocked')) return 'blocked';
+  if (has('pending', 'running')) return 'pending';
+  if (items.every((item) => item.status === 'passed')) return 'passed';
+  if (has('not_verified')) return 'not_verified';
+  return has('warning') ? 'warning' : 'no_conclusion';
+}
+
 export function checkRecordView(record: CheckRecord) {
   const p = record.payload;
   const snapshot = object(p.snapshot);
@@ -251,7 +263,7 @@ export function checkRecordView(record: CheckRecord) {
 
   const status =
     record.kind === 'pull-request'
-      ? 'current_summary'
+      ? prOutcome(items)
       : record.kind !== 'review'
         ? textValue(p.status)
         : items.some((i) => i.status === 'failed')

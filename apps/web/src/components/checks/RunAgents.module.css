@@ -1,0 +1,43 @@
+.runner,
+.form,
+.details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.runner,
+.form {
+  margin-bottom: 16px;
+  padding: 10px 16px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-surface);
+  background: var(--surface-card);
+}
+.runner > span:not(:first-of-type) {
+  color: var(--text-secondary);
+}
+.runner > :last-child {
+  margin-left: auto;
+}
+.form input {
+  flex: 1 1 180px;
+}
+.failure {
+  color: var(--diff-removed-text);
+}
+.details code {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.prepare {
+  margin-top: 24px;
+}
+.prepare > :not(summary) {
+  margin-top: 12px;
+}
+.prepare > a {
+  display: inline-block;
+  color: var(--accent-commit);
+}

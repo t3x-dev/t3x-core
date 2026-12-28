@@ -34,7 +34,7 @@ export default function DeployLayout({ children }: DeployLayoutProps) {
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-[var(--page-reading-inset)]">
         <div className="flex items-center gap-2">
           <Rocket size={16} className="text-[var(--text-secondary)]" />
-          <h1 className="text-sm font-semibold text-[var(--text-primary)]">Deploy &amp; Monitor</h1>
+          <h1 className="text-sm font-semibold text-[var(--text-primary)]">Evaluations</h1>
         </div>
         <div>
           {loading ? (

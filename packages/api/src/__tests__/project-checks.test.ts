@@ -198,8 +198,11 @@ describe('Project checks read surface', () => {
     ).toEqual({
       number: 1,
       title: 'Device update',
+      status: expect.any(String),
       source_branch: 'feature',
       target_branch: 'main',
+      readiness_current: expect.any(Boolean),
+      checks: expect.any(Array),
     });
   });
 

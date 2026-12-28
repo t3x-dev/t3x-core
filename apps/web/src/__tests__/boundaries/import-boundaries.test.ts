@@ -140,7 +140,6 @@ describe('L1-L4 import boundaries', () => {
       'app/deploy/eval/[runId]/page.tsx:import @/infrastructure',
       'app/deploy/eval/[runId]/page.tsx:import @/infrastructure/export/report',
       'app/deploy/layout.tsx:import @/infrastructure',
-      'app/deploy/page.tsx:import @/infrastructure',
       'app/dev/db/page.tsx:literal fetch',
       'app/invitations/page.tsx:import @/infrastructure/sharedApiClient',
       'app/invite/page.tsx:import @/infrastructure/core',

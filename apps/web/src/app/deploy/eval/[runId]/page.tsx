@@ -294,7 +294,11 @@ export default function RunDetailPage() {
             <Button variant="outline" className="mt-4" onClick={refetch}>
               Try again
             </Button>
-            <Button variant="outline" className="mt-6" onClick={() => router.push('/deploy')}>
+            <Button
+              variant="outline"
+              className="mt-6"
+              onClick={() => router.push(evaluationCompareHref())}
+            >
               <ArrowLeft className="h-4 w-4" />
               Back to Dashboard
             </Button>
@@ -334,7 +338,7 @@ export default function RunDetailPage() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => router.push(pair ?? back ?? '/deploy')}
+              onClick={() => router.push(pair ?? back ?? evaluationCompareHref())}
             >
               <ArrowLeft className="h-4 w-4" />
               {pair ? 'Back to comparison' : back ? 'Back to evaluations' : 'Back to dashboard'}

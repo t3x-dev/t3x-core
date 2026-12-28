@@ -204,7 +204,12 @@ describe('Run list identity and filtering', () => {
       payload: { status: 'passed', number: 7 },
     };
     expect(runSearch('result=passed').match(pr)).toBe(false);
-    expect(runSearch('q=PR+%237&result=current_summary').match(pr)).toBe(true);
+    const blocked = {
+      ...pr,
+      payload: { number: 7, checks: [{ checkId: 'c', status: 'blocked' }] },
+    };
+    expect(runSearch('q=PR+%237&result=failed').match(blocked)).toBe(true);
+    expect(runSearch('result=passed').match(blocked)).toBe(false);
     expect(runSearch('q=PR+%2377').match(pr)).toBe(false);
   });
 });

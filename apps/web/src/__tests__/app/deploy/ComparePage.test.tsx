@@ -73,7 +73,7 @@ describe('Compare project scope', () => {
     expect(mock.history).toHaveBeenLastCalledWith('beta');
     expect(screen.getByRole('link', { name: 'Prepare comparison data' })).toHaveAttribute(
       'href',
-      '/deploy?project=beta&prepare=1#comparison-preparation'
+      '/project/beta/checks?view=agents&prepare=1'
     );
   });
 
