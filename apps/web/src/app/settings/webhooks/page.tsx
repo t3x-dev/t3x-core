@@ -77,6 +77,10 @@ function truncateEndpoint(endpoint: string): string {
 
 export default function WebhooksPage() {
   const projectId = useSearchParams().get('project')?.trim() ?? '';
+  return <WebhookSettings key={projectId} projectId={projectId} />;
+}
+
+function WebhookSettings({ projectId }: { projectId: string }) {
   const { listWebhooks, createWebhook, updateWebhook, deleteWebhook, testWebhook } =
     useWebhookCommands();
   const [webhooks, setWebhooks] = useState<WebhookData[]>([]);
@@ -101,12 +105,7 @@ export default function WebhooksPage() {
     try {
       setLoading(true);
       setError(null);
-      const loadedWebhooks = await listWebhooks();
-      setWebhooks(
-        projectId
-          ? loadedWebhooks.filter((webhook) => webhook.project_id === projectId)
-          : loadedWebhooks
-      );
+      setWebhooks(await listWebhooks(projectId || undefined));
     } catch (err) {
       setError(formatUserFacingError(err, 'Failed to load webhooks.'));
     } finally {

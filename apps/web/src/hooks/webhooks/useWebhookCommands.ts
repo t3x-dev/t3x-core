@@ -9,8 +9,8 @@ import {
 import type { CreateWebhookInput, UpdateWebhookInput, WebhookData } from '@/types/api';
 
 export function useWebhookCommands() {
-  const listWebhooks = useCallback((): Promise<WebhookData[]> => {
-    return listWebhooksInfra();
+  const listWebhooks = useCallback((projectId?: string): Promise<WebhookData[]> => {
+    return listWebhooksInfra(projectId);
   }, []);
 
   const createWebhook = useCallback((input: CreateWebhookInput): Promise<WebhookData> => {
