@@ -1,10 +1,10 @@
-import { Check, FileDiff } from 'lucide-react';
+import { Check, ChevronRight, FileDiff, GitBranch, Link2, ListChecks } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { stageLabel } from '@/components/changes/ChangeStatus';
-import { ItemList, ItemRow } from '@/components/page/PageLayout';
+import { StatusLabel } from '@/components/page/PageLayout';
 import { StateValueReader } from '@/components/project/StateValueReader';
 import { DraftRootDialog } from '@/components/workspaces/DraftRootDialog';
 import {
@@ -13,7 +13,8 @@ import {
 } from '@/components/workspaces/useDraftReviewPreparation';
 import { WorkspaceSnapshotReview } from '@/components/workspaces/WorkspaceSnapshotReview';
 import { changeCrumbs } from '@/domain/changes/changePresentation';
-import { changeValues } from '@/domain/format/valueText';
+import type { ItemStatus } from '@/domain/format/itemStatus';
+import { changePlaces } from '@/domain/format/valueText';
 import { getCanonicalRepositoryPath } from '@/domain/project/repoPath';
 import { authoringSemanticPath, matchesReviewDraft } from '@/domain/workspaces/authoringReview';
 import { changeCheckRows } from '@/domain/workspaces/changeDecision';
@@ -27,7 +28,6 @@ import {
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { getWorkspaceYOpsRootKey } from '@/domain/workspaces/yopsPaths';
 import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
-import type { ShellEdits } from '@/hooks/workspaces/useShellEdits';
 import type { ShellSave } from '@/hooks/workspaces/useShellSave';
 import { useWorkspaceComposeReviewController } from '@/hooks/workspaces/useWorkspaceComposeReviewController';
 import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceReviewSnapshot';
@@ -35,11 +35,12 @@ import { english } from '../copy';
 import type { Tool } from '../shell';
 import { focusPanelTitle, PanelChrome, ToolCard } from '../ToolCard';
 import { CommitNext } from './Continuation';
+import brief from './DraftBrief.module.css';
 import { SourcesView, useDraftSources } from './DraftSources';
 import styles from './Editing.module.css';
 import { editorId, LiveEditing } from './FieldEditor';
 import { LiveDraft } from './LiveDraft';
-import { Counts, FieldRow, ProposalList } from './ProposalChanges';
+import { ChangeBrief, Counts, FieldRow, ProposalList } from './ProposalChanges';
 import ui from './RichMessage.module.css';
 import { SaveFailureDetails } from './SaveFailureDetails';
 
@@ -166,17 +167,74 @@ function SaveOutcome() {
   );
 }
 
+/** One fact about the draft. Its colour says which one, and its status whether to act. */
+function Fact({
+  name,
+  value,
+  icon,
+  tone,
+  status,
+  onOpen,
+  children,
+}: {
+  name: string;
+  value: string;
+  icon: ReactNode;
+  tone: 'checks' | 'sources' | 'branch';
+  status?: ItemStatus;
+  onOpen?: () => void;
+  children?: ReactNode;
+}) {
+  const content = (
+    <>
+      <span className={brief.icon}>{icon}</span>
+      <span className={brief.name}>{name}</span>{' '}
+      <span className={brief.value}>
+        {value}
+        {children}
+      </span>{' '}
+      {status && (
+        <span className={brief.status}>
+          <StatusLabel status={status} />
+        </span>
+      )}
+    </>
+  );
+  return (
+    <li data-fact={tone}>
+      {onOpen ? (
+        <button type="button" className={brief.fact} onClick={onOpen}>
+          {content}
+        </button>
+      ) : (
+        <div className={brief.fact}>{content}</div>
+      )}
+    </li>
+  );
+}
+
 /** What the draft changes, by its real values. Edits that are not saved come first. */
-function changesLine(
-  saved: ProposalChanges,
-  items: ShellEdits['items'],
-  inputs: ShellEdits['inputs']
-) {
-  const local = proposalChanges(items.map((item) => item.card));
+function ChangesSummary({ saved, onOpen }: { saved: ProposalChanges; onOpen: () => void }) {
+  const { inputs, items } = useContext(LiveEditing)!;
+  const rows = [...proposalChanges(items.map((item) => item.card)).rows, ...saved.rows];
   const waiting = items.length + inputs.size;
-  return [waiting ? waiting + ' not saved' : '', changeValues([...local.rows, ...saved.rows])]
-    .filter(Boolean)
-    .join(' · ');
+  const local = waiting > 0 && <span className={brief.local}>{waiting} not saved</span>;
+  return (
+    <section className={brief.changes} aria-label="Changes in this draft">
+      <button type="button" className={brief.headline} onClick={onOpen}>
+        <span className={brief.name}>Changes</span>{' '}
+        <strong>{rows.length ? changePlaces(rows) : 'No changes yet'}</strong>
+        <ChevronRight size={18} aria-hidden="true" />
+      </button>
+      {rows.length ? (
+        <ChangeBrief rows={rows} onMore={onOpen}>
+          {local}
+        </ChangeBrief>
+      ) : (
+        local && <p className={brief.waiting}>{local}</p>
+      )}
+    </section>
+  );
 }
 
 function ReviewedChecks({
@@ -192,33 +250,33 @@ function ReviewedChecks({
 }) {
   const { state } = useWorkspaceReviewSnapshot(projectId, workspaceId, snapshotId);
   const transition = state.data?.snapshot.transition;
+  const fact = { name: 'Checks', icon: <ListChecks />, tone: 'checks', onOpen } as const;
   if (transition?.mode !== 'transition')
-    return (
-      <ItemRow
-        name="Checks"
-        value={state.loading ? 'Loading checks…' : 'Checks unavailable'}
-        quiet
-        onOpen={onOpen}
-      />
-    );
+    return <Fact {...fact} value={state.loading ? 'Loading checks…' : 'Checks unavailable'} />;
   const checks = changeCheckRows(
     transition,
     state.data?.schema_review?.contentValidation ?? state.recordedValidation
   ).filter((check) => check.status !== 'not_applicable');
   const passed = checks.filter((check) => check.status === 'passed').length;
   return (
-    <ItemRow
-      name="Checks"
+    <Fact
+      {...fact}
       value={`${passed} of ${checks.length} passed`}
       status={
+        // A full green bar already says that everything passed.
         passed === checks.length
-          ? 'Done'
+          ? undefined
           : checks.some((check) => check.status === 'failed')
             ? 'Blocked'
             : 'Needs decision'
       }
-      onOpen={onOpen}
-    />
+    >
+      <span className={brief.bar} aria-hidden="true">
+        {checks.map((check) => (
+          <span key={check.id} data-check={check.status} />
+        ))}
+      </span>
+    </Fact>
   );
 }
 
@@ -490,6 +548,19 @@ function DraftCard() {
     : count || hasChanges !== false
       ? reason
       : undefined;
+  // A review prepared here counts before the draft is read again.
+  const fixedReview = target && !invalid ? target.snapshotId : view.fixedReview?.snapshotId;
+  const waiting = placement || hasSavedSchema || sources.status === 'Needs decision';
+  const status: ItemStatus | undefined =
+    !count && !hasSavedSchema
+      ? undefined
+      : failed || error
+        ? 'Blocked'
+        : branchChanged || unresolved || waiting || fixedReview
+          ? 'Needs decision'
+          : dirty || busy || reason
+            ? 'Draft'
+            : 'Ready';
   const { refHead } = view.basis;
   const back =
     path.length > 1
@@ -501,7 +572,6 @@ function DraftCard() {
           },
         }
       : panel?.back;
-  const { snapshotId: fixedReview } = view.fixedReview ?? {};
   const openReview =
     target && !invalid
       ? () => show('review')
@@ -638,37 +708,45 @@ function DraftCard() {
           </ToolCard>
         ) : (
           !reviewing && (
-            <ToolCard title="Draft" action={action} note={note}>
+            <ToolCard
+              title="Draft"
+              status={status && <StatusLabel status={status} />}
+              action={action}
+              note={note}
+            >
               {notices}
-              <ItemList label="Draft">
-                <ItemRow
-                  name="Changes"
-                  value={changesLine(saved, items, inputs) || 'No changes yet'}
-                  quiet={!count}
-                  onOpen={() => show('changes')}
-                />
+              <ChangesSummary saved={saved} onOpen={() => show('changes')} />
+              <ul className={brief.facts} aria-label="Draft">
                 {fixedReview ? (
                   <ReviewedChecks key={fixedReview} snapshotId={fixedReview} {...checks} />
                 ) : (
-                  <ItemRow name="Checks" value="Run when you review" quiet />
+                  <Fact
+                    name="Checks"
+                    value="Run when you review"
+                    icon={<ListChecks />}
+                    tone="checks"
+                  />
                 )}
-                <ItemRow
+                <Fact
                   name="Sources"
                   value={sources.line}
-                  quiet={!sources.edits.length}
+                  icon={<Link2 />}
+                  tone="sources"
                   status={sources.status}
                   onOpen={sources.edits.length ? () => show('sources') : undefined}
                 />
-                <ItemRow
+                <Fact
                   name="Branch"
                   value={
                     view.basis.refName +
                     (branchChanged ? ' has new commits' : sync ? ', up to date' : '')
                   }
+                  icon={<GitBranch />}
+                  tone="branch"
                   status={branchChanged ? 'Needs decision' : undefined}
                   onOpen={() => open('sync')}
                 />
-              </ItemList>
+              </ul>
               <div className={styles.links}>
                 {backToReview}
                 {browse && (

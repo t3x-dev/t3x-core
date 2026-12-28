@@ -42,7 +42,7 @@ export function StageIcon({ stage }: { stage: ChangeStage }) {
 
 export function ChangeStatus({ stage, children }: { stage: ChangeStage; children?: ReactNode }) {
   return (
-    <span className={styles.status}>
+    <span className={styles.status} data-stage={stage}>
       <StageIcon stage={stage} />
       {children ?? stages[stage].label}
     </span>

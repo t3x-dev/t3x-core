@@ -217,11 +217,17 @@ a.row:hover {
   display: flex;
 }
 .status {
+  --tone: var(--identity-slate);
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 14px;
-  font-weight: 500;
+  gap: 5px;
+  padding: 2px 8px 2px 6px;
+  border-radius: var(--corner-pill);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  color: color-mix(in srgb, var(--tone) 55%, var(--text-primary));
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
   white-space: nowrap;
 }
 .status svg {
@@ -230,16 +236,16 @@ a.row:hover {
   height: 14px;
 }
 .status[data-status="Needs decision"] {
-  color: color-mix(in srgb, var(--status-warning) 65%, var(--text-primary));
+  --tone: var(--diff-modified-accent);
 }
 .status[data-status="Blocked"] {
-  color: color-mix(in srgb, var(--status-error) 80%, var(--text-primary));
+  --tone: var(--diff-removed-accent);
 }
 .status[data-status="Ready"] {
-  color: var(--action);
+  --tone: var(--action);
 }
-.status:is([data-status="Draft"], [data-status="Done"]) {
-  color: var(--text-secondary);
+.status[data-status="Done"] {
+  --tone: var(--diff-added-accent);
 }
 
 @media (max-width: 760px) {

@@ -131,7 +131,7 @@
 
 .line[data-kind="edited"] > .sign,
 .update .sign {
-  color: var(--accent-commit);
+  color: var(--diff-modified-text);
 }
 
 .line[data-kind="removed"] > .sign {

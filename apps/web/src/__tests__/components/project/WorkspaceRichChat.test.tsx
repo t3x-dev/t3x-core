@@ -2165,6 +2165,24 @@ describe('live Workspace Shell replies', () => {
     expect(api.prepareReview).not.toHaveBeenCalled();
     expect(api.decide).not.toHaveBeenCalled();
   });
+  it('shows the draft by its status, its counts and its real values', async () => {
+    api.read.mockResolvedValue(inspected);
+    await open();
+    openDraft();
+    const panel = within(shown());
+    await waitFor(() => expect(panel.getByText('Ready')).toBeVisible());
+    const changes = within(panel.getByRole('region', { name: 'Changes in this draft' }));
+    expect(changes.getAllByText(/^\d+ (added|updated|removed)$/).length).toBeGreaterThan(0);
+    expect(changes.getAllByRole('listitem').length).toBeGreaterThan(0);
+    const facts = within(panel.getByRole('list', { name: 'Draft' })).getAllByRole('listitem');
+    expect(facts.map((fact) => fact.textContent?.split(' ')[0])).toEqual([
+      'Checks',
+      'Sources',
+      'Branch',
+    ]);
+    fireEvent.click(changes.getByRole('button', { name: /^Changes/ }));
+    expect(title()).toHaveTextContent('Changes');
+  });
   it('opens the linked current review scope without preparing or deciding a snapshot', async () => {
     api.read.mockResolvedValue(inspected);
     api.search = 'tool=review';

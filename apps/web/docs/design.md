@@ -201,6 +201,7 @@ same order:
   describe that something changed when the row can show what it is now.
 - **Use one status and five words.** Draft, Needs decision, Blocked, Ready and Done.
   Leave the column empty when nothing needs attention. Do not add other tags.
+  Each word has one tint: slate, amber, red, blue and green, in that order.
 - **Say an outcome in the value column.** Rejected, replaced and closed items did not
   finish as planned, so they do not use Done.
 - **Open details in place.** Pressing a row opens its details under it. Put
@@ -399,6 +400,9 @@ field in it. Between stages, only the stage and its next action change.
   writes the title for the proposal, its Review and its commit. A list names the same
   change by the places it touches, such as **Budget and Day 2**, with
   [`changePlaces`](../src/domain/format/valueText.ts).
+- **Show the size in color.** [`ChangeTally`](../src/components/changes/ChangeTally.tsx)
+  counts what was added, updated and removed, above the values. Its bar appears
+  when a change mixes them. Use it on a card or brief, not on every row.
 - **Draw every edit one way.** Put the old value on a red line with **−** and the
   new value under it on a green line with **+**. Mark only the words that differ,
   with a stronger tint. Do not strike text out, and do not join two values with an

@@ -227,9 +227,10 @@ thing at a time. It has no tabs and no menu of tools.
 - Press a card or a reference in chat to open that one thing. The panel uses the
   same name as the card, and the card keeps a blue border while it is open.
 - Press **Draft** at the top right of the chat for the draft as it is now. Its
-  button counts the changes since the last commit. The draft shows its
-  **Changes**, **Checks**, **Sources** and **Branch**, each with its real value.
-  Press a row to see more.
+  button counts the changes since the last commit. The draft shows
+  its status, how much was added, updated and removed, and the values before and
+  after. Under them are its **Checks**, **Sources** and **Branch**. Press any of
+  them to see more.
 - The header shows a name, one status and one main button. **Back** appears only
   when you went deeper. **Close panel** gives the chat its full width again.
 - On a phone, the panel takes the full width and starts closed.

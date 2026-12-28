@@ -187,22 +187,24 @@ describe('Shell proposal lists', () => {
   });
 
   it('keeps the chat summary short and shows an explicit empty state', () => {
-    const { rerender, container } = render(<ProposalSummary cards={examples} />);
-    expect(
-      within(container)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent)
-    ).toEqual([
-      '~No actions › Expected output New wording',
-      '+No actions › Assertions 4 items',
-      '−Network › Retries 0',
-    ]);
+    const { rerender } = render(<ProposalSummary cards={examples} />);
+    for (const count of ['1 added', '1 updated', '1 removed'])
+      expect(screen.getByText(count)).toBeVisible();
+    for (const place of ['No actions › Expected output', 'No actions › Assertions'])
+      expect(screen.getByText(place)).toBeVisible();
+    // An update shows both values, and a removal shows what is gone.
+    const update = screen.getByText('No actions › Expected output').closest('li')!;
+    expect(within(update).getByRole('img', { name: 'to' })).toBeVisible();
+    expect(update).toHaveTextContent('New wording');
+    expect(screen.getByText('Network › Retries').closest('li')).toHaveTextContent('−0');
     rerender(
       <ProposalSummary
         cards={[{ nodeId: 'l', path: 'tools/points', before: ['a'], after: ['a', 'b'] }]}
       />
     );
-    expect(container).toHaveTextContent('~Tools › Points 1 item added');
+    expect(screen.getByText('Tools › Points').closest('li')).toHaveTextContent(
+      '+b1 other item unchanged'
+    );
     rerender(<ProposalList changes={proposalChanges([])} />);
     expect(screen.getByText('No content changes.')).toBeVisible();
   });
