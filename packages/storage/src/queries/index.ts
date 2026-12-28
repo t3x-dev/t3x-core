@@ -59,7 +59,6 @@ export {
 export {
   assertSameChangeSource,
   type ChangeSource,
-  type QuoteContext,
   ChangeSourceConflictError,
   confirmChangeSource,
   insertChangeSource,
