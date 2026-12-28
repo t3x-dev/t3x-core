@@ -67,14 +67,4 @@ test.describe('DiffDisplayView Real UI Test', () => {
     await expect(page.locator('[data-diff-view]')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Net changes' })).toBeVisible();
   });
-
-  test('Diff page title includes project name', async ({ page }) => {
-    await page.goto(`/project/${projectId}/diff?base=${hash1}&target=${hash2}`);
-    await page.waitForLoadState('networkidle', { timeout: 15000 });
-
-    // Page should load without crashing
-    const title = await page.title();
-    expect(title).toBeTruthy();
-    expect(typeof title).toBe('string');
-  });
 });

@@ -1,9 +1,26 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { APIRequestContext } from '@playwright/test';
 import type { DemoTreeNode } from './open-source-demo-datasets';
+import postgres from 'postgres';
 
 export const API_ORIGIN = process.env.API_URL ?? 'http://localhost:8000';
 export const API_BASE = `${API_ORIGIN}/api/v1`;
+
+/**
+ * Forget the requests counted so far in this run's own test database, as if the
+ * one-minute window had passed. The API still counts and limits every request.
+ */
+async function startNewRequestWindow() {
+  const url = process.env.T3X_E2E_DATABASE_URL;
+  if (!url || !['127.0.0.1', 'localhost'].includes(new URL(url).hostname)) return false;
+  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  try {
+    await sql`DELETE FROM rate_limit_buckets`;
+  } finally {
+    await sql.end();
+  }
+  return true;
+}
 
 export async function waitForRequestBudget(
   request: APIRequestContext,
@@ -39,6 +56,14 @@ export async function waitForRequestBudget(
   // This probe itself uses one request in an otherwise fresh window.
   const requiredRemaining = minimumRemaining === 'fresh' ? budget.limit - 1 : minimumRemaining;
   if (budget.remaining >= requiredRemaining) return;
+  if (await startNewRequestWindow()) {
+    const next = await readBudget();
+    // An open page may already have sent a request in the new window.
+    if (next.remaining < (minimumRemaining === 'fresh' ? 1 : minimumRemaining)) {
+      throw new Error('The request budget did not recover in a new window');
+    }
+    return;
+  }
   const waitMs = budget.reset - Date.now();
   if (waitMs > 0) await delay(Math.min(61_000, waitMs + 150));
   if (minimumRemaining === 'fresh') {

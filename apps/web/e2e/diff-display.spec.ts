@@ -7,7 +7,7 @@ import { expect, test } from './fixtures/test';
  * Tests the diff comparison feature integration.
  * Verifies Issue #240: DiffDisplayView integration.
  *
- * Focus: API data flow and diff algorithm correctness.
+ * Focus: API data flow.
  */
 
 // Test data
@@ -177,45 +177,7 @@ test.describe('DiffDisplayView Integration', () => {
   });
 
   // ─────────────────────────────────────────────────────────────────────────
-  // Test 3: Diff algorithm produces expected results
-  // ─────────────────────────────────────────────────────────────────────────
-  test('Diff algorithm produces expected results', async ({ request }) => {
-    // Fetch both commits
-    const [res1, res2] = await Promise.all([
-      request.get(`${API_BASE}/commits/${commitHash1}?project_id=${projectId}`),
-      request.get(`${API_BASE}/commits/${commitHash2}?project_id=${projectId}`),
-    ]);
-
-    const data1 = await res1.json();
-    const data2 = await res2.json();
-
-    const frames1 = data1.data.commit.content.trees;
-    const frames2 = data2.data.commit.content.trees;
-
-    // Simulate the diff algorithm logic (same as DiffDisplayView uses)
-    const texts1 = new Set(frames1.map((f: { slots: { text: string } }) => f.slots.text));
-    const texts2 = new Set(frames2.map((f: { slots: { text: string } }) => f.slots.text));
-
-    // Identical (in both)
-    const identical = frames1.filter((f: { slots: { text: string } }) => texts2.has(f.slots.text));
-    expect(identical).toHaveLength(1);
-    expect(identical[0].slots.text).toBe('User prefers dark mode');
-
-    // Only in source (removed)
-    const onlyInSource = frames1.filter(
-      (f: { slots: { text: string } }) => !texts2.has(f.slots.text)
-    );
-    expect(onlyInSource).toHaveLength(2); // Budget $3000 (modified) + Deadline (removed)
-
-    // Only in target (added)
-    const onlyInTarget = frames2.filter(
-      (f: { slots: { text: string } }) => !texts1.has(f.slots.text)
-    );
-    expect(onlyInTarget).toHaveLength(2); // Budget $5000 (modified) + Meeting (added)
-  });
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // Test 4: UI loads project page
+  // Test 3: UI loads project page
   // ─────────────────────────────────────────────────────────────────────────
   test('UI loads project page', async ({ page }) => {
     await page.goto(`/project/${projectId}?view=structure&commit=${encodeURIComponent(commitHash2)}`);

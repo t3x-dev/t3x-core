@@ -53,8 +53,9 @@ test('every suite runs on its own and none can be skipped or ignored', () => {
     'pnpm test:ci:api 2/2',
     'pnpm test:ci:web 1/2',
     'pnpm test:ci:web 2/2',
-    'pnpm e2e:full -- e2e --shard=1/2',
-    'pnpm e2e:full -- e2e --shard=2/2',
+    'pnpm e2e:full -- e2e --shard=1/3',
+    'pnpm e2e:full -- e2e --shard=2/3',
+    'pnpm e2e:full -- e2e --shard=3/3',
     'pnpm e2e:auth',
   ]);
   const step = suites.steps.find(({ run }) => run === '${{ matrix.run }}');
@@ -67,7 +68,7 @@ test('browser suites build their own pages and never restore a cached build', ()
   const browser = jobs.suites.strategy.matrix.include.filter(({ run }) =>
     /e2e:|mcp-qualification/.test(run)
   );
-  assert.equal(browser.length, 6);
+  assert.equal(browser.length, 7);
   assert.ok(browser.every((suite) => suite.browser === true));
   const cache = jobs.suites.steps.find(({ uses }) => uses?.startsWith('actions/cache@'));
   assert.equal(cache.if, '${{ !matrix.browser }}');
