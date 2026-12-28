@@ -231,6 +231,10 @@ const WorkspaceTransitionReviewSnapshotResponseSchema = z.object({
       commit_digest: TransitionDigestSchema.optional(),
     })
     .optional(),
+  outdated: z.enum(['draft', 'branch']).optional().openapi({
+    description:
+      'What moved since an undecided Review was prepared. A Decision on it is refused; prepare a new Review.',
+  }),
   change_projection: z.any(),
   created_at: z.string(),
 });
@@ -767,7 +771,7 @@ workspaceRoutes.openapi(getLatestWorkspaceTransitionReviewSnapshotRoute, async (
       success: true as const,
       data: {
         ...(await transitionReviewSnapshotToWire(db, snapshot)),
-        recorded_outcome: await readWorkspaceReviewOutcome(db, snapshot),
+        ...(await currentReviewFacts(db, snapshot)),
       },
     },
     200
@@ -795,7 +799,7 @@ workspaceRoutes.openapi(getWorkspaceTransitionReviewSnapshotRoute, async (c) => 
       success: true as const,
       data: {
         ...(await transitionReviewSnapshotToWire(db, snapshot)),
-        recorded_outcome: await readWorkspaceReviewOutcome(db, snapshot),
+        ...(await currentReviewFacts(db, snapshot)),
         can_request_accept: canRequest('accepted'),
         can_request_reject: canRequest('rejected'),
         can_request_override: canRequest('overridden'),
@@ -1361,6 +1365,31 @@ function transitionPreconditionToWire(precondition: WorkspaceTransitionPrecondit
     statement_digests: [...precondition.statementDigests],
     policy_digest: precondition.policyDigest,
   };
+}
+
+/** Facts that may change after the immutable snapshot was written. */
+async function currentReviewFacts(db: AnyDB, record: StoredTransitionReviewSnapshot) {
+  const { review, objects } = record.snapshot as {
+    review: {
+      precondition: { refName: string; refHead: string | null; workspaceRevision: number };
+    };
+    objects: { commit?: unknown };
+  };
+  const { refName, refHead, workspaceRevision } = review.precondition;
+  const [recorded_outcome, draft, branch] = await Promise.all([
+    readWorkspaceReviewOutcome(db, record),
+    findWorkspaceDraft(db, record.projectId, record.workspaceId),
+    findBranchByName(db, record.projectId, refName),
+  ]);
+  const outdated =
+    recorded_outcome || objects.commit
+      ? undefined
+      : branch && branch.headCommitHash !== refHead
+        ? ('branch' as const)
+        : draft && draft.revision !== workspaceRevision
+          ? ('draft' as const)
+          : undefined;
+  return { recorded_outcome, ...(outdated ? { outdated } : {}) };
 }
 
 async function transitionReviewSnapshotToWire(db: AnyDB, record: StoredTransitionReviewSnapshot) {

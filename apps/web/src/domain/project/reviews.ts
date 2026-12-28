@@ -10,6 +10,7 @@ export type ProjectReviewStatus =
   | 'rejected'
   | 'replaced'
   | 'outdated'
+  | 'draft_changed'
   | 'pr_draft'
   | 'pr_open'
   | 'pr_checking'
@@ -46,6 +47,7 @@ export const REVIEW_STATUS: Record<ProjectReviewStatus, { label: string; tone: R
   rejected: { label: 'Rejected', tone: 'quiet' },
   replaced: { label: 'Replaced by a newer review', tone: 'quiet' },
   outdated: { label: 'Out of date', tone: 'quiet' },
+  draft_changed: { label: 'Draft changed, review again', tone: 'attention' },
   pr_draft: { label: 'Draft', tone: 'quiet' },
   pr_open: { label: 'Awaiting checks', tone: 'quiet' },
   pr_checking: { label: 'Checks running', tone: 'quiet' },

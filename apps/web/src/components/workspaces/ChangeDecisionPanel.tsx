@@ -55,11 +55,14 @@ export function ChangeDecisionPanel({
   diagnostics,
   working = false,
   readOnly = false,
+  outOfDate,
   renderLayout,
   onLocate,
 }: {
   working?: boolean;
   readOnly?: boolean;
+  /** Why this Review can no longer be decided. */
+  outOfDate?: string;
   renderLayout?: (facts: ReactNode, primary: ReactNode, more: ReactNode) => ReactNode;
   onLocate?: (path: string) => void;
   branch: string | null;
@@ -95,28 +98,35 @@ export function ChangeDecisionPanel({
   );
   const firstIssue = checks.flatMap((check) => check.findings).find((finding) => finding.path);
   const status =
-    readOnly && !decided && !historical
+    outOfDate && !decided && !historical
       ? {
-          tone: 'historical' as const,
-          icon: History,
-          title: 'Read-only review',
-          detail: 'Your session can read this snapshot. Decisions are unavailable.',
+          tone: 'override' as const,
+          icon: AlertTriangle,
+          title: 'Review out of date',
+          detail: outOfDate,
         }
-      : historical
+      : readOnly && !decided && !historical
         ? {
             tone: 'historical' as const,
             icon: History,
-            title: 'Recorded review',
-            detail: 'Checks recorded for this snapshot.',
+            title: 'Read-only review',
+            detail: 'Your session can read this snapshot. Decisions are unavailable.',
           }
-        : busy && !decided
+        : historical
           ? {
               tone: 'historical' as const,
               icon: History,
-              title: working ? 'Recording decision…' : 'Decision unavailable',
-              detail: 'These checks apply only to this saved version.',
+              title: 'Recorded review',
+              detail: 'Checks recorded for this snapshot.',
             }
-          : panelStatus(view, acceptAllowed, overrideAllowed, contentValidation, unresolved);
+          : busy && !decided
+            ? {
+                tone: 'historical' as const,
+                icon: History,
+                title: working ? 'Recording decision…' : 'Decision unavailable',
+                detail: 'These checks apply only to this saved version.',
+              }
+            : panelStatus(view, acceptAllowed, overrideAllowed, contentValidation, unresolved);
 
   const canDecide = !decided && !historical && !readOnly;
   const primary = canDecide ? (

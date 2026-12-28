@@ -704,6 +704,10 @@ it('commits an empty Schema Review over HTTP, then saves metadata without crossi
     ).status
   ).toBe(200);
   const changed = (await findWorkspaceDraft(db, projectId, id))!;
+  const fixedReview = await app.request(
+    `${path}/transition/review-snapshots/latest?transition_id=${nextReview.view.transitionId}`
+  );
+  expect((await fixedReview.json()).data.outdated).toBe('draft');
   const staleDecision = await post(`${path}/transition/decide`, {
     transition_id: nextReview.view.transitionId,
     outcome: 'accepted',

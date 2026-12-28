@@ -12,6 +12,7 @@ const STATUSES = [
   'rejected',
   'replaced',
   'outdated',
+  'draft_changed',
   'pr_draft',
   'pr_open',
   'pr_checking',

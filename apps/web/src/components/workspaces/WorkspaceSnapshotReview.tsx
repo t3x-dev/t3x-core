@@ -274,7 +274,13 @@ export function WorkspaceSnapshotReview({
       snapshot.review.precondition.refName !== tool.target.refName ||
       snapshot.review.precondition.refHead !== tool.target.refHead)
       ? 'This snapshot does not match the inspected draft.'
-      : tool?.staleReason;
+      : (tool?.staleReason ??
+        (state.data?.outdated === 'draft'
+          ? 'The draft has changed since this review was prepared.'
+          : state.data?.outdated === 'branch'
+            ? 'The branch has moved since this review was prepared.'
+            : undefined));
+  const outOfDate = Boolean(stale && !commit && !decision && !laterHref);
   const iconRefresh = Boolean(!state.recovery && view);
   const refresh = (
     <Button
@@ -459,7 +465,7 @@ export function WorkspaceSnapshotReview({
                   </details>
                 </section>
               ) : null}
-              {stale && !commit && !decision && (
+              {tool && stale && !commit && !decision && (
                 <p role="alert">
                   <Clock size={15} aria-hidden="true" className="inline" /> {stale} Review the saved
                   Draft again.
@@ -717,7 +723,19 @@ export function WorkspaceSnapshotReview({
             </>
           ) : null
         }
-        primary={commit ? null : state.recovery ? refresh : !readOnly ? primary : null}
+        primary={
+          commit ? null : state.recovery ? (
+            refresh
+          ) : readOnly ? null : outOfDate && !tool ? (
+            <Button asChild size="sm" className="text-[var(--on-accent)]!">
+              <Link prefetch={false} href={workspaceHref}>
+                Open current draft
+              </Link>
+            </Button>
+          ) : (
+            primary
+          )
+        }
       >
         {workbench}
       </WorkspaceToolFrame>
@@ -765,6 +783,11 @@ export function WorkspaceSnapshotReview({
       onOverrideReasonChange={setOverrideReason}
       overrideReason={overrideReason}
       view={decisionView}
+      outOfDate={
+        outOfDate && !tool
+          ? `${stale} It can no longer be approved. Prepare a new review from the current draft.`
+          : undefined
+      }
       commitBlocker={workspaceCommitBlocker(schemaReview, decisionView)}
       checksHref={checksHref(projectId, {
         repositoryPath,
