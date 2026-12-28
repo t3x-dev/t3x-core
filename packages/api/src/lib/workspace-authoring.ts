@@ -39,6 +39,7 @@ import {
   transactWorkspaceReconciliation,
 } from '@t3x-dev/storage';
 import { canonicalizeProtocolValue } from '@t3x-dev/transition';
+import { movedEditTarget } from './recorded-moves';
 import {
   DELETION_AUTHORIZATIONS,
   deletionAuthorizations,
@@ -498,6 +499,17 @@ export async function publishWorkspaceAuthoringAction(
           'Generated publication requires server-bound provenance'
         );
       await input.validate?.(tx, draft);
+      const moved = await movedEditTarget(tx, {
+        projectId: input.projectId,
+        refHead: current.basis.refHead,
+        document: currentComposition(current.ledger),
+        draftOperations: current.ledger.actions.flatMap((action) => action.operations),
+        operations: input.operations,
+      });
+      if (moved)
+        throw new DraftAuthoringConflictError(
+          `"${moved.from}" was moved to "${moved.to}". Make this edit at the new path.`
+        );
       const replayStarted = performance.now();
       // Revalidate the complete ordered Effect against protocol Base. Never use effective Draft as Effect.base.
       const composed = buildAuthoringEffect(result.ledger);

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { MergeSchemaResolutionSchema, type MergeWorkspaceDecision } from '@t3x-dev/api-client';
 import {
   compileSchemaContentMigration,
@@ -44,6 +45,15 @@ import {
   type VerifiedTransitionCommitGraph,
 } from '@t3x-dev/storage';
 import type { CanonicalTimestamp, EvidenceRef, ProtocolValue } from '@t3x-dev/transition';
+import {
+  followMoves,
+  movedApart,
+  movesSince,
+  type RecordedMove,
+  traceMoves,
+  valueAtKeys,
+  writtenMovePath,
+} from './recorded-moves';
 import {
   advanceMergedSchemaWorkspace,
   MERGE_SCHEMA_ACTOR,
@@ -358,6 +368,42 @@ interface RepositoryMergeContext {
   schema: RepositoryMergedSchema | null;
 }
 
+/**
+ * The pinned merge drivers compare fixed paths. If one branch moved an entry that the other branch
+ * edited, they would leave part of it at the old path, so stop and say how to line the branches up.
+ */
+function assertMergeKeepsMovedEntries(
+  states: { base: State; source: State; target: State },
+  sourceMoves: readonly RecordedMove[],
+  targetMoves: readonly RecordedMove[]
+) {
+  const apart = movedApart(sourceMoves, targetMoves);
+  if (apart)
+    throw new RepositoryMergeInvalidError(
+      `"${apart.from}" was moved to "${apart.left}" on the source branch and to "${apart.right}" on the target branch. Move it to the same path on both, then merge again.`
+    );
+  const check = (moves: readonly RecordedMove[], other: State, moved: string, edited: string) => {
+    for (const [index, move] of moves.entries()) {
+      const from = traceMoves(moves.slice(0, index), move.from);
+      const to = followMoves(moves, from);
+      const before = valueAtKeys(states.base.value, from);
+      const after = valueAtKeys(other.value, from);
+      if (
+        before === undefined ||
+        after === undefined ||
+        writtenMovePath(from) === writtenMovePath(to) ||
+        isDeepStrictEqual(before, after)
+      )
+        continue;
+      throw new RepositoryMergeInvalidError(
+        `"${writtenMovePath(from)}" was moved to "${writtenMovePath(to)}" on the ${moved} branch and edited at its old path on the ${edited} branch. Move it to the new path on the ${edited} branch too, then merge again.`
+      );
+    }
+  };
+  check(sourceMoves, states.target, 'source', 'target');
+  check(targetMoves, states.source, 'target', 'source');
+}
+
 async function loadRepositoryMergeContext(input: {
   db: AnyDB;
   projectId: string;
@@ -418,6 +464,17 @@ async function loadRepositoryMergeContext(input: {
   const mergeBase = candidates[0]?.graph ?? null;
   const mergeBaseState =
     mergeBase?.state ?? createRepositorySemanticState({ trees: [], relations: [] });
+  const mergeBaseDigest = candidates[0]?.digest ?? null;
+  const [sourceMoves, targetMoves] = await Promise.all(
+    [input.sourceDigest, input.targetDigest].map((digest) =>
+      movesSince(input.db, input.projectId, digest, mergeBaseDigest)
+    )
+  );
+  assertMergeKeepsMovedEntries(
+    { base: mergeBaseState, source: source.state, target: target.state },
+    sourceMoves!,
+    targetMoves!
+  );
   let content: RepositoryMergeContext['content'];
   try {
     content = mergeContentInputs(mergeBaseState, source.state, target.state);
@@ -450,7 +507,7 @@ async function loadRepositoryMergeContext(input: {
     source,
     target,
     mergeBaseState,
-    mergeBaseDigest: candidates[0]?.digest ?? null,
+    mergeBaseDigest,
     content,
     prepared,
     validatePaths,

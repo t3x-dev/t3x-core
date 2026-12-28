@@ -6,6 +6,7 @@ import {
   deleteDraftOp,
   draftStructureRows,
   editDraftOp,
+  moveDraftOps,
   parseDraftValue,
   previewDraftValue,
   walkDraftStructure,
@@ -170,5 +171,35 @@ describe('draftStructure', () => {
     expect(availableDraftOps(trees)).toEqual(['rename', 'sort', 'unique']);
     expect(parseDraftValue('30')).toBe(30);
     expect(parseDraftValue('true')).toBe(true);
+  });
+});
+
+describe('moveDraftOps', () => {
+  const document = {
+    cluster: { prod: { 'checkout.yaml': { replicas: 2 } }, 'search.yaml': { replicas: 1 } },
+    'flat/old.yaml': { replicas: 1 },
+  };
+  const nodes = walkDraftStructure(document);
+  const node = (key: string) => nodes.find((candidate) => candidate.key === key)!;
+
+  it('moves a file and removes the folder it leaves empty', () => {
+    expect(moveDraftOps(node('checkout.yaml'), 'apps/checkout.yaml', nodes)).toEqual([
+      { move: { from: 'cluster/prod/checkout.yaml', to: 'apps/checkout.yaml' } },
+      { unset: { path: 'cluster/prod' } },
+    ]);
+    expect(moveDraftOps(node('search.yaml'), 'cluster/prod/search.yaml', nodes)).toHaveLength(1);
+  });
+
+  it('keeps a path that is written as one name', () => {
+    expect(moveDraftOps(node('flat/old.yaml'), 'flat/new.yaml', nodes)).toEqual([
+      { rename: { path: '"flat/old.yaml"', to: 'flat/new.yaml' } },
+    ]);
+  });
+
+  it('refuses a path that cannot hold the entry', () => {
+    const move = (to: string) => () => moveDraftOps(node('checkout.yaml'), to, nodes);
+    expect(move('apps//checkout.yaml')).toThrow('Enter a path');
+    expect(move('cluster/prod/checkout.yaml')).toThrow('different path');
+    expect(move('cluster/prod/checkout.yaml/x')).toThrow('inside itself');
   });
 });

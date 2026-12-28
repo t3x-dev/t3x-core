@@ -710,7 +710,7 @@ it('lists only folders directly below the root and navigates using their full pa
   expect(within(index).getAllByRole('button')).toHaveLength(3);
 });
 
-it('keeps identically named folders in different trees independently addressable', () => {
+it('lists each top-level section by name when the content has several', () => {
   const inspect = vi.fn();
   const trees = ['first', 'second'].map((key) => ({
     key,
@@ -725,9 +725,43 @@ it('keeps identically named folders in different trees independently addressable
     />
   );
   const index = screen.getByRole('region', { name: 'Committed State' });
-  expect(index).not.toHaveTextContent(/first|second/);
-  for (const button of within(index).getAllByRole('button')) fireEvent.click(button);
-  expect(inspect.mock.calls).toEqual([['first/checks'], ['second/checks']]);
+  for (const name of ['first', 'second'])
+    fireEvent.click(within(index).getByRole('button', { name: `Open ${name} in Structure` }));
+  expect(inspect.mock.calls).toEqual([['first'], ['second']]);
+});
+
+it('opens folders, finds a file by path and shows long lists in steps', () => {
+  const inspect = vi.fn();
+  const files = (names: string[]) =>
+    names.map((key) => ({ key, slots: { kind: 'Service' }, children: [] }));
+  const names = Array.from({ length: 30 }, (_, i) => `s${i}.yaml`);
+  const trees = [
+    { key: 'cluster', slots: {}, children: [{ key: 'prod', slots: {}, children: files(names) }] },
+    ...files(Array.from({ length: 25 }, (_, i) => `root${i}.yaml`)),
+  ];
+  render(
+    <StateOverviewView
+      {...props}
+      commit={{ ...commit, content: { trees, relations: [] } }}
+      onViewStructure={inspect}
+    />
+  );
+  const index = within(screen.getByRole('region', { name: 'Committed State' }));
+  const folder = index.getByRole('button', { name: 'cluster/prod/, 30 files' });
+  expect(folder).toHaveAttribute('aria-expanded', 'false');
+  expect(index.queryByRole('button', { name: 'Open root24.yaml in Structure' })).toBeNull();
+  fireEvent.click(index.getByRole('button', { name: 'Show 6 more' }));
+  expect(index.getByRole('button', { name: 'Open root24.yaml in Structure' })).toBeVisible();
+  fireEvent.click(folder);
+  expect(index.getByRole('button', { name: 'Open s7.yaml in Structure' })).toBeVisible();
+
+  const search = index.getByRole('searchbox', { name: 'Find a file' });
+  fireEvent.change(search, { target: { value: 'prod/s29' } });
+  expect(index.getAllByRole('button')).toHaveLength(1);
+  fireEvent.click(index.getByRole('button', { name: 'Open cluster/prod/s29.yaml in Structure' }));
+  expect(inspect).toHaveBeenCalledExactlyOnceWith('cluster/prod/s29/yaml');
+  fireEvent.change(search, { target: { value: 'missing' } });
+  expect(index.getByText('No file path matches “missing”.')).toBeVisible();
 });
 
 it('leaves scalar-only content in Structure without showing a tree or first-commit actions', () => {

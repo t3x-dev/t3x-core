@@ -64,12 +64,18 @@ import {
   workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import {
+  buildStateDirectory,
+  flattenStateDirectory,
+  indexStateParents,
+  indexWrittenStatePaths,
+} from '@/domain/project/stateDirectory';
+import {
   buildStoredStateRows,
   filterCollapsedStateRows,
   filterStateStructureRows,
-  isOverviewFolder,
   isStateStructureRowExpanded,
 } from '@/domain/project/stateFieldTable';
+import { stateAddress } from '@/domain/project/stateNodeHistory';
 import {
   buildCanonicalStateYaml,
   indexStatePointValues,
@@ -590,7 +596,7 @@ export function ProjectStateTab({
   const overviewPaths = useMemo(
     () =>
       activeView === 'overview'
-        ? pointRows.filter(isOverviewFolder).map((row) => row.path)
+        ? flattenStateDirectory(buildStateDirectory(pointRows)).map((entry) => entry.row.path)
         : undefined,
     [activeView, pointRows]
   );
@@ -1594,6 +1600,8 @@ interface StateStructureRow extends StatePointRow {
   diff?: StateStructureDiffMeta;
   parentPath: string | null;
   virtualGroup?: boolean;
+  /** Path as written, with file names intact. `path` stays the normalized address. */
+  writtenPath?: string;
 }
 
 interface StateStructureDiffMeta {
@@ -1695,12 +1703,12 @@ function StateFieldTracePanel({
       ? versionReturn
       : buildReturnTo(pathname, searchParams);
   const path = row.path;
-  const commitTarget = (revision: ApiCommit) =>
+  const commitTarget = (revision: ApiCommit, at = path) =>
     historyCommitHref(
       getProjectIdHistoryPath(headCommit.project_id, {
         branch: revision.address_number && repositoryPath ? undefined : branch,
         repositoryPath,
-        field: path,
+        field: at,
         returnTo: versionReturn,
       }),
       revision
@@ -1714,6 +1722,7 @@ function StateFieldTracePanel({
         <StateNodeHistoryPanel
           key={path}
           path={path}
+          writtenPath={row.writtenPath}
           name={row.key}
           commit={headCommit}
           onBack={() => setHistory()}
@@ -1740,9 +1749,7 @@ function StateFieldTracePanel({
       ? history.data.actions
           .filter(({ cards, before: actionBefore, after: actionAfter }) =>
             composeDraftChangeCards(cards, actionBefore, actionAfter).some((card) => {
-              const path = normalizeStateStructurePath(
-                authoringSemanticPath(card.path) ?? card.path
-              );
+              const path = stateAddress(authoringSemanticPath(card.path) ?? card.path);
               return (
                 path === row.path ||
                 path.startsWith(`${row.path}/`) ||
@@ -1761,7 +1768,7 @@ function StateFieldTracePanel({
       <StateFieldDetails
         key={JSON.stringify([headCommit.project_id, headCommit.hash, row.id])}
         name={row.key}
-        path={row.path}
+        path={row.writtenPath ?? row.path}
         revision={shortHash(headCommit.hash)}
         current={currentField.value}
         previous={previousField?.value}
@@ -1984,10 +1991,17 @@ function buildStateStructureRows(
   diffChanges: StructuredDiffChange[] = []
 ): StateStructureRow[] {
   const rootPaths = new Set(rows.filter((row) => row.depth === 0).map((row) => row.path));
+  const parents = indexStateParents(rows);
+  const writtenPaths = indexWrittenStatePaths(rows);
+  const files = flattenStateDirectory(buildStateDirectory(rows)).filter(
+    (entry) => entry.kind === 'file'
+  );
+  // With several files, open Structure as a file list. An addressed field still opens its file.
+  const closedFiles = new Set(files.length > 1 ? files.map((entry) => entry.row.id) : []);
   const mustRowsByParent = new Map<string, StatePointRow[]>();
 
   for (const row of rows) {
-    const parentPath = parentStatePath(row.path);
+    const parentPath = parents.get(row.id) ?? null;
     if (
       parentPath &&
       rootPaths.has(parentPath) &&
@@ -2011,12 +2025,17 @@ function buildStateStructureRows(
   for (const row of rows) {
     const mustSiblings = groupByChildId.get(row.id);
     if (!mustSiblings) {
-      structuredRows.push({ ...row, parentPath: parentStatePath(row.path) });
+      structuredRows.push({
+        ...row,
+        parentPath: parents.get(row.id) ?? null,
+        writtenPath: writtenPaths.get(row.id),
+        ...(closedFiles.has(row.id) ? { collapseByDefault: true } : {}),
+      });
       continue;
     }
     if (mustSiblings[0]?.id !== row.id) continue;
 
-    const parentPath = parentStatePath(row.path);
+    const parentPath = parents.get(row.id) ?? null;
     if (!parentPath) continue;
     const groupId = `${parentPath}/$must_conditions`;
     const groupStatus = aggregateStatePointStatus(mustSiblings);
@@ -2057,7 +2076,7 @@ function annotateStateStructureRowsWithDiff(
   if (!diffChanges.length) return rows;
   const normalizedChanges = diffChanges.map((change) => ({
     ...change,
-    path: normalizeStateStructurePath(change.path),
+    path: stateAddress(change.path),
   }));
   const exactChangeByPath = new Map<string, StructuredDiffChange>();
   for (const change of normalizedChanges) {
@@ -2107,15 +2126,6 @@ function findArrayAppendDiffForRow(
     const parentPath = change.path.slice(0, -2);
     return row.parentPath === parentPath && row.value === change.afterValue;
   });
-}
-
-function normalizeStateStructurePath(path: string): string {
-  return path
-    .trim()
-    .replace(/^\/+/, '')
-    .replace(/\.+/g, '/')
-    .replace(/\/{2,}/g, '/')
-    .replace(/\/$/, '');
 }
 
 function collapseCollectionContainers(rows: StateStructureRow[]): StateStructureRow[] {
@@ -2179,11 +2189,6 @@ function summarizeBooleanGroup(
       : `${String(booleanChildren.length)} rules · ${String(enabledCount)} enabled`;
   }
   return `${String(children.length)} fields · ${String(enabledCount)}/${String(booleanChildren.length)} rules enabled`;
-}
-
-function parentStatePath(path: string): string | null {
-  const separatorIndex = path.lastIndexOf('/');
-  return separatorIndex < 0 ? null : path.slice(0, separatorIndex);
 }
 
 function isMustConditionKey(key: string): boolean {

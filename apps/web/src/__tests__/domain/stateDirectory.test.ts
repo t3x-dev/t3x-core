@@ -1,0 +1,65 @@
+import { expect, it } from 'vitest';
+import {
+  buildStateDirectory,
+  findStateFiles,
+  indexStateParents,
+  indexWrittenStatePaths,
+  type StateDirectoryEntry,
+} from '@/domain/project/stateDirectory';
+import { buildStoredStateRows } from '@/domain/project/stateFieldTable';
+
+const rows = (value: Record<string, unknown>) =>
+  buildStoredStateRows({
+    trees: Object.entries(value).map(([key, item]) =>
+      item !== null && typeof item === 'object' && !Array.isArray(item)
+        ? { key, slots: item as Record<string, unknown>, children: [] }
+        : { key, slots: { value: item }, children: [] }
+    ),
+    relations: [],
+  } as never);
+const outline = (entries: StateDirectoryEntry[]): unknown[] =>
+  entries.map((entry) =>
+    entry.kind === 'folder' ? [`${entry.name}/`, outline(entry.children)] : entry.name
+  );
+
+it('reads nested keys as folders and joins folders with a single child', () => {
+  const directory = buildStateDirectory(
+    rows({
+      cluster: {
+        prod: { 'checkout.yaml': { kind: 'Deployment' }, 'web.yml': { kind: 'Service' } },
+      },
+      services: { 'search.json': { image: 'a' }, old: { 'cart.yaml': { image: 'b' } } },
+      notes: { owner: 'Dana' },
+    })
+  );
+  expect(outline(directory)).toEqual([
+    ['cluster/prod/', ['checkout.yaml', 'web.yml']],
+    ['services/', ['search.json', ['old/', ['cart.yaml']]]],
+    'notes',
+  ]);
+  expect(directory[0]?.fileCount).toBe(2);
+  expect(findStateFiles(directory, 'OLD/c').map((file) => file.filePath)).toEqual([
+    'services/old/cart.yaml',
+  ]);
+});
+
+it('does not mistake file-like keys inside one document for files', () => {
+  const directory = buildStateDirectory(
+    rows({
+      metadata: { name: 'app', labels: { tier: 'web' } },
+      data: { 'app.yaml': 'text', mode: 'fast' },
+    })
+  );
+  expect(outline(directory)).toEqual(['metadata', 'data']);
+});
+
+it('keeps the parent of a field inside a file whose name has a dot', () => {
+  const stored = rows({ cluster: { 'checkout.yaml': { spec: { replicas: 2 } } } });
+  const parents = indexStateParents(stored);
+  const byKey = (key: string) => stored.find((row) => row.key === key)!;
+  expect(parents.get(byKey('checkout.yaml').id)).toBe('cluster');
+  expect(parents.get(byKey('spec').id)).toBe(byKey('checkout.yaml').path);
+  expect(indexWrittenStatePaths(stored).get(byKey('replicas').id)).toBe(
+    'cluster/checkout.yaml/spec/replicas'
+  );
+});

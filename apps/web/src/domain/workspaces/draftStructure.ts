@@ -203,10 +203,58 @@ export function availableDraftOps(node: DraftStructureNode): DraftYOpName[] {
   const segment = lastDraftPathSegment(node.path);
   const ops: DraftYOpName[] = [];
   if (node.path && !isMatchSegment(segment) && !isIndexSegment(segment)) ops.push('rename');
+  // List entries have no name to follow, so only named entries can move.
+  if (node.path && !node.path.includes('[') && node.kind !== 'sequence') ops.push('move');
   if (node.kind === 'sequence') ops.push('sort', 'unique');
   if ((node.kind === 'mapping' || node.kind === 'tree') && node.childKeys.length === 1)
     ops.push('fold');
   return ops;
+}
+
+/** The path as a person writes it, with a slash between names. */
+export function writtenDraftPath(node: DraftStructureNode, nodes: readonly DraftStructureNode[]) {
+  const keys = [node.key];
+  for (let parent = node.parentPath; parent; ) {
+    const found = nodes.find((candidate) => candidate.path === parent);
+    if (!found) break;
+    keys.unshift(found.key);
+    parent = found.parentPath;
+  }
+  return keys.join('/');
+}
+
+/** Move an entry to a typed path, and leave no empty folder behind. */
+export function moveDraftOps(
+  node: DraftStructureNode,
+  destination: string,
+  nodes: readonly DraftStructureNode[]
+): DraftYOp[] {
+  const names = destination.split('/').map((name) => name.trim());
+  if (!destination.trim() || names.some((name) => !name))
+    throw new TypeError('Enter a path such as apps/checkout.yaml.');
+  const from = writtenDraftPath(node, nodes);
+  const target = names.join('/');
+  if (target === from) throw new TypeError('Enter a different path.');
+  if (target.startsWith(`${from}/`)) throw new TypeError('An entry cannot move inside itself.');
+  // Some documents keep the whole path in one name. Keep that layout.
+  if (node.key.includes('/')) return [{ rename: { path: node.path, to: target } }];
+  const operations: DraftYOp[] = [
+    { move: { from: node.path, to: names.map(draftPathSegment).join('/') } },
+  ];
+  let emptied: string | null = null;
+  for (let parent = node.parentPath; parent; ) {
+    const found = nodes.find((candidate) => candidate.path === parent);
+    if (
+      !found ||
+      found.childKeys.length !== 1 ||
+      target.startsWith(`${writtenDraftPath(found, nodes)}/`)
+    )
+      break;
+    emptied = found.path;
+    parent = found.parentPath;
+  }
+  if (emptied) operations.push({ unset: { path: emptied } });
+  return operations;
 }
 
 export function deleteDraftOp(path: string): DraftYOp {

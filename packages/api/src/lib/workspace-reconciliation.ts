@@ -8,9 +8,11 @@ import {
   createDraftActionLedger,
   currentComposition,
   type DraftActionActor,
+  type DraftActionLedger,
   type DraftDocument,
   type DraftYOp,
-  importLegacyDocument,
+  publishDraftAction,
+  restoreDocumentOperations,
 } from '@t3x-dev/application';
 import {
   applyNativeYOps,
@@ -32,6 +34,14 @@ import {
 } from '@t3x-dev/storage';
 import { canonicalizeProtocolValue } from '@t3x-dev/transition';
 import { normalizeYSchemaObject, validateTree } from '@t3x-dev/yschema';
+import {
+  applyMoves,
+  encodeMovePath,
+  movedApart,
+  movesSince,
+  operationMoves,
+  type RecordedMove,
+} from './recorded-moves';
 import { schemaContentFromDocument } from './schema-evolution-impact';
 import {
   buildAuthoringEffect,
@@ -381,6 +391,8 @@ async function assertAncestor(
 
 function preparationFromDocuments(input: {
   localChanges?: LocalChanges;
+  localMoves: RecordedMove[];
+  branchMoves: RecordedMove[];
   workspaceRevision: number;
   refName: string;
   baseHead: string | null;
@@ -392,14 +404,15 @@ function preparationFromDocuments(input: {
   schemaOurs: WorkspaceSchemaDefinitionSnapshot;
   schemaTheirs: WorkspaceSchemaDefinitionSnapshot;
 }): WorkspaceReconciliationPreparation {
-  const result = reconcileDocuments(input.base, input.ours, input.theirs);
+  const followed = followReconciliationMoves(input);
+  const result = reconcileDocuments(followed.base, followed.ours, followed.theirs);
   const contentConflicts = result.conflicts.map((path) => {
     const values = {
       path,
       scope: 'content' as const,
-      base: pointerValue(input.base, path, 'base'),
-      ours: pointerValue(input.ours, path, 'workspace_draft'),
-      theirs: pointerValue(input.theirs, path, 'branch'),
+      base: pointerValue(followed.base, path, 'base'),
+      ours: pointerValue(followed.ours, path, 'workspace_draft'),
+      theirs: pointerValue(followed.theirs, path, 'branch'),
     };
     const kind = conflictKind(values.base, values.ours, values.theirs);
     return { id: digest({ ...values, kind }), kind, ...values };
@@ -432,6 +445,68 @@ function preparationFromDocuments(input: {
       input.localChanges ? { ...payload, localChanges: input.localChanges } : payload
     ),
   };
+}
+
+/** Compare the three versions at the paths where entries are now, so an edit follows its file. */
+function followReconciliationMoves(input: {
+  base: DraftDocument;
+  ours: DraftDocument;
+  theirs: DraftDocument;
+  localMoves: RecordedMove[];
+  branchMoves: RecordedMove[];
+}) {
+  if (!input.localMoves.length && !input.branchMoves.length)
+    return { base: input.base, ours: input.ours, theirs: input.theirs };
+  const elsewhere = movedApart(input.localMoves, input.branchMoves);
+  if (elsewhere)
+    throw new DraftAuthoringConflictError(
+      `"${elsewhere.from}" was moved to "${elsewhere.left}" in this Draft and to "${elsewhere.right}" on the branch. Undo one of the moves before syncing.`
+    );
+  const all = applyMoves(applyMoves(input.base, input.branchMoves).document, input.localMoves);
+  return {
+    base: all.document,
+    ours: applyMoves(input.ours, input.branchMoves).document,
+    theirs: applyMoves(input.theirs, input.localMoves).document,
+  };
+}
+
+/** Put the carried edits on the new Base. Moves are replayed as moves so they stay recorded. */
+function carryForwardEdits(input: {
+  base: DraftDocument;
+  current: DraftDocument;
+  previous: DraftActionLedger;
+  localOperations?: readonly DraftYOp[];
+  actionId: string;
+  actor: DraftActionActor;
+  publishedAt: string;
+  reason: string;
+}): DraftActionLedger {
+  const ledger = createDraftActionLedger(input.base);
+  const { previous, current, localOperations, ...action } = input;
+  const moves = operationMoves([
+    ...previous.actions.flatMap((entry) => entry.operations),
+    ...(localOperations ?? []),
+  ]);
+  const { document, applied } = applyMoves(input.base, moves);
+  const operations: DraftYOp[] = [
+    ...applied.map(({ from, to }) => ({
+      move: { from: encodeMovePath(from), to: encodeMovePath(to) },
+    })),
+    ...restoreDocumentOperations(document, current),
+  ];
+  if (!operations.length) return ledger;
+  const published = publishDraftAction(ledger, {
+    actionId: action.actionId,
+    actor: action.actor,
+    publishedAt: action.publishedAt,
+    reason: action.reason,
+    channel: 'import',
+    operations,
+    expectedRevision: 0,
+  });
+  if (published.kind !== 'published' && published.kind !== 'no_change')
+    throw new DraftAuthoringConflictError('Workspace edits could not be carried forward');
+  return published.ledger;
 }
 
 interface LocalChanges {
@@ -501,7 +576,16 @@ async function prepareFromDraft(
       throw new DraftAuthoringConflictError(applied.error?.message ?? 'Cannot replay local edits');
     ours = applied.doc as DraftDocument;
   }
+  const localMoves = operationMoves([
+    ...current.ledger.actions.flatMap((action) => action.operations),
+    ...(local?.operations ?? []),
+  ]);
+  const branchMoves = isDeepStrictEqual(ours, current.ledger.base)
+    ? []
+    : await movesSince(db, input.projectId, head.head, current.basis.refHead);
   return preparationFromDocuments({
+    localMoves,
+    branchMoves,
     ...(local ? { localChanges: local } : {}),
     workspaceRevision: draft.revision,
     refName: current.basis.refName,
@@ -653,18 +737,17 @@ export async function decideWorkspaceReconciliation(
     const nextSchema = input.action === 'discard' ? preparation.schemaTheirs : resolved.schema;
     let ledger = createDraftActionLedger(preparation.theirs);
     if (!isDeepStrictEqual(nextDocument, preparation.theirs)) {
-      const imported = importLegacyDocument({
+      ledger = carryForwardEdits({
         base: ledger.base,
         current: nextDocument,
+        previous: current.ledger,
+        localOperations: input.localChanges?.operations,
         actionId: `reconcile:${input.requestId}`,
         actor: input.actor,
         publishedAt: decidedAt,
         reason:
           'Carry forward Workspace edits after explicit branch synchronization; original actions remain in the reconciliation archive',
       });
-      if (imported.kind !== 'published' && imported.kind !== 'no_change')
-        throw new DraftAuthoringConflictError('Workspace edits could not be carried forward');
-      ledger = imported.ledger;
     }
     if (!isDeepStrictEqual(buildAuthoringEffect(ledger).result.value, nextDocument))
       throw new TypeError('Reconciled authoring replay mismatch');
@@ -829,18 +912,16 @@ export async function reconcileWorkspaceAuthoring(
     const reconciledAt = new Date().toISOString();
     let ledger = createDraftActionLedger(preparation.theirs);
     if (!isDeepStrictEqual(preparation.merged, preparation.theirs)) {
-      const imported = importLegacyDocument({
+      ledger = carryForwardEdits({
         base: ledger.base,
         current: preparation.merged,
+        previous: current.ledger,
         actionId: `reconcile:${input.requestId}`,
         actor: input.actor,
         publishedAt: reconciledAt,
         reason:
           'Carry forward Workspace edits after branch synchronization; original actions are retained in the reconciliation archive',
       });
-      if (imported.kind !== 'published' && imported.kind !== 'no_change')
-        throw new DraftAuthoringConflictError('Workspace edits could not be carried forward');
-      ledger = imported.ledger;
     }
     // Rebuild and verify the full Effect on the new Base before any write.
     if (!isDeepStrictEqual(buildAuthoringEffect(ledger).result.value, preparation.merged))

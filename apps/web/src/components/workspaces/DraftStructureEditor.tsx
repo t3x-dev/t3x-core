@@ -33,20 +33,23 @@ import {
   editDraftOp,
   formatDraftValue,
   isSemanticEnvelope,
+  moveDraftOps,
   parseDraftValue,
   walkDraftStructure,
+  writtenDraftPath,
 } from '@/domain/workspaces/draftStructure';
 
 type Intent =
   | { kind: 'add'; node: DraftStructureNode }
   | { kind: 'edit'; node: DraftStructureNode }
   | { kind: 'rename'; node: DraftStructureNode }
+  | { kind: 'move'; node: DraftStructureNode }
   | { kind: 'populate'; node: DraftStructureNode }
   | { kind: 'append'; node: DraftStructureNode }
   | { kind: 'assert'; node: DraftStructureNode }
   | { kind: 'sort'; node: DraftStructureNode }
   | { kind: 'unique'; node: DraftStructureNode }
-  | { kind: 'pick-destination'; op: 'move' | 'clone'; node: DraftStructureNode }
+  | { kind: 'pick-destination'; op: 'clone'; node: DraftStructureNode }
   | {
       kind: 'select-keys';
       op: 'nest' | 'merge' | 'pick' | 'omit' | 'split';
@@ -152,8 +155,8 @@ export function DraftStructureEditor({
     if (name === 'assert') return setIntent({ kind: 'assert', node });
     if (name === 'sort') return setIntent({ kind: 'sort', node });
     if (name === 'unique') return setIntent({ kind: 'unique', node });
-    if (name === 'move' || name === 'clone')
-      return setIntent({ kind: 'pick-destination', op: name, node });
+    if (name === 'move') return setIntent({ kind: 'move', node });
+    if (name === 'clone') return setIntent({ kind: 'pick-destination', op: name, node });
     if (
       name === 'nest' ||
       name === 'merge' ||
@@ -217,6 +220,7 @@ export function DraftStructureEditor({
       {intent ? (
         <IntentEditor
           intent={intent}
+          nodes={nodes}
           rootKey={rootKey}
           key={`${intent.kind}:${intent.node.path}:${'op' in intent ? intent.op : ''}`}
           pending={pending}
@@ -349,18 +353,26 @@ function structureType(node: DraftStructureNode) {
 
 function IntentEditor({
   intent,
+  nodes,
   rootKey,
   onCancel,
   onPublish,
   pending,
 }: {
   intent: Intent;
+  nodes: readonly DraftStructureNode[];
   rootKey?: string;
   onCancel: () => void;
   onPublish: (operations: DraftYOp[]) => void;
   pending: boolean;
 }) {
-  const [name, setName] = useState(intent.kind === 'rename' ? intent.node.key : '');
+  const [name, setName] = useState(
+    intent.kind === 'rename'
+      ? intent.node.key
+      : intent.kind === 'move'
+        ? writtenDraftPath(intent.node, nodes)
+        : ''
+  );
   const [kind, setKind] = useState<'field' | 'node' | 'item'>(
     intent.node.kind === 'sequence' ? 'item' : 'field'
   );
@@ -401,6 +413,10 @@ function IntentEditor({
     }
     if (intent.kind === 'edit') {
       onPublish([editDraftOp(intent.node.path, parse())]);
+      return;
+    }
+    if (intent.kind === 'move') {
+      onPublish(moveDraftOps(intent.node, name, nodes));
       return;
     }
     if (intent.kind === 'rename') {
@@ -489,7 +505,13 @@ function IntentEditor({
     >
       <header className={styles.editorHeading}>
         <strong>
-          {intent.kind === 'edit' ? 'Edit value' : intent.kind === 'add' ? 'Add inside' : 'Update'}{' '}
+          {intent.kind === 'edit'
+            ? 'Edit value'
+            : intent.kind === 'add'
+              ? 'Add inside'
+              : intent.kind === 'move'
+                ? 'Move'
+                : 'Update'}{' '}
           {initialRoot || intent.node.key}
         </strong>
         <code>{initialRoot || intent.node.path || 'root'}</code>
@@ -534,9 +556,15 @@ function IntentEditor({
           value={value}
         />
       ) : null}
-      {intent.kind === 'rename' || intent.kind === 'populate' ? (
+      {intent.kind === 'rename' || intent.kind === 'move' || intent.kind === 'populate' ? (
         <input
-          aria-label={intent.kind === 'rename' ? 'New key' : 'Field name'}
+          aria-label={
+            intent.kind === 'rename'
+              ? 'New key'
+              : intent.kind === 'move'
+                ? 'New path'
+                : 'Field name'
+          }
           onChange={(event) => setName(event.target.value)}
           value={name}
         />
