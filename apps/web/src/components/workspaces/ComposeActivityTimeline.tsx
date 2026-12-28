@@ -32,7 +32,7 @@ import { ComposeOperationStacks } from './ComposeOperationStacks';
 const changeMarkers = {
   added: { Icon: Plus, label: 'Added fields' },
   removed: { Icon: Minus, label: 'Removed fields' },
-  modified: { Icon: () => <span aria-hidden="true">~</span>, label: 'Modified fields' },
+  modified: { Icon: () => <span aria-hidden="true">~</span>, label: 'Updated fields' },
   mixed: { Icon: GitCompareArrows, label: 'Mixed changes' },
   recorded: { Icon: History, label: 'Recorded event' },
 };

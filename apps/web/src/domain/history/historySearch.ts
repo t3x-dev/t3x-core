@@ -79,7 +79,9 @@ function wholeLists(changes: readonly ValuedChange[]): ValuedChange[] {
   return [...lists.values()];
 }
 
-function placesFor(message: string, changes: readonly ValuedChange[]) {
+function placesFor(saved: string, changes: readonly ValuedChange[]) {
+  // Commits saved before an edit was called an update start with the older word.
+  const message = saved.replace(/^Edit /, 'Update ');
   const headline = changeHeadline(changes);
   const places = changePlaces(changes);
   if (message === headline) return places;

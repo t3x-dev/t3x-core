@@ -1,6 +1,6 @@
 export const changeMarkers = {
   added: { symbol: '+', label: 'Added' },
-  modified: { symbol: '~', label: 'Modified' },
+  modified: { symbol: '~', label: 'Updated' },
   removed: { symbol: '−', label: 'Removed' },
   unchanged: { symbol: '=', label: 'Unchanged' },
 } as const;

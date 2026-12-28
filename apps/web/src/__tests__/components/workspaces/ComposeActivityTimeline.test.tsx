@@ -287,7 +287,7 @@ describe('ComposeActivityTimeline', () => {
     expect(screen.queryByText(/idle/i)).not.toBeInTheDocument();
     expect(screen.queryByText('MCP')).not.toBeInTheDocument();
     expect(screen.getByText(/Sep 21/)).toHaveAttribute('data-compact', 'true');
-    expect(screen.getAllByRole('img', { name: 'Modified fields' })).toHaveLength(4);
+    expect(screen.getAllByRole('img', { name: 'Updated fields' })).toHaveLength(4);
     expect(document.querySelector('.lucide-circle')).toBeNull();
     expect(
       screen.queryByRole('button', { name: /Adjust pilot allocation/ })

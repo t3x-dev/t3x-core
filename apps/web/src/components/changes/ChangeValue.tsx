@@ -8,16 +8,26 @@ import styles from './ChangeRow.module.css';
 
 const signs = {
   added: ['+', 'Added'],
-  edited: ['~', 'Edited'],
+  edited: ['~', 'Updated'],
   removed: ['−', 'Removed'],
 } as const;
 const limit = 3;
 const context = 72;
+/** Two values up to this length read well beside each other. */
+const short = 40;
 
-function Line({ kind, children }: { kind: ChangeKind; children: ReactNode }) {
+function Line({
+  kind,
+  inline,
+  children,
+}: {
+  kind: ChangeKind;
+  inline?: boolean;
+  children: ReactNode;
+}) {
   const [sign, name] = signs[kind];
   return (
-    <div className={styles.line} data-kind={kind}>
+    <div className={styles.line} data-kind={kind} data-inline={inline || undefined}>
       <span className={styles.sign} role="img" aria-label={name}>
         {sign}
       </span>
@@ -64,28 +74,63 @@ function around(text: string, first: boolean, last: boolean) {
   return start + '…' + end;
 }
 
-/** One side of an edit. The words that differ from the other side are marked. */
-function Side({
-  kind,
+/** The words of one side. Those that differ from the other side are marked. */
+function Marked({
+  type: own,
   segments,
   expanded,
 }: {
-  kind: 'removed' | 'added';
+  type: 'removed' | 'added';
   segments: ReviewSegment[];
   expanded: boolean;
 }) {
-  const own = segments.filter(({ type }) => type === kind || type === 'unchanged');
+  const parts = segments.filter(({ type }) => type === own || type === 'unchanged');
   let offset = 0;
   return (
-    <Line kind={kind}>
-      <span className={styles.text} data-full>
-        {own.map(({ type, text }, index) => {
-          offset += text.length;
-          if (type !== 'unchanged') return <mark key={offset}>{text}</mark>;
-          return expanded ? text : around(text, index === 0, index === own.length - 1);
-        })}
+    <span className={styles.text} data-full>
+      {parts.map(({ type, text }, index) => {
+        offset += text.length;
+        if (type !== 'unchanged') return <mark key={offset}>{text}</mark>;
+        return expanded ? text : around(text, index === 0, index === parts.length - 1);
+      })}
+    </span>
+  );
+}
+
+const isShort = (value: unknown) =>
+  !isObject(value) && !/[\r\n]/.test(plain(value)) && plain(value).length <= short;
+
+/**
+ * An update is one change: the wave, the value before, an arrow, the value after.
+ * Short values share a line. Longer ones stack, with the arrow in front of the new value.
+ */
+function Update({
+  inline,
+  before,
+  after,
+}: {
+  inline: boolean;
+  before: ReactNode;
+  after: ReactNode;
+}) {
+  const [sign, name] = signs.edited;
+  return (
+    <div className={styles.update} data-kind="edited" data-inline={inline || undefined}>
+      <span className={styles.sign} role="img" aria-label={name}>
+        {sign}
       </span>
-    </Line>
+      <div className={styles.side} data-side="before">
+        {before}
+      </div>
+      <div className={styles.now}>
+        <span className={styles.sign} role="img" aria-label="to">
+          →
+        </span>
+        <div className={styles.side} data-side="after">
+          {after}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -98,15 +143,15 @@ function Edited({ before, after, expanded }: { before: string; after: string; ex
   // Marks help while most of the text is the same. A rewrite reads better without them.
   if (segments && shared && shared >= Math.min(before.length, after.length) * 0.6)
     return (
-      <>
-        <Side kind="removed" segments={segments} expanded={expanded} />
-        <Side kind="added" segments={segments} expanded={expanded} />
-      </>
+      <Update
+        inline={isShort(before) && isShort(after)}
+        before={<Marked type="removed" segments={segments} expanded={expanded} />}
+        after={<Marked type="added" segments={segments} expanded={expanded} />}
+      />
     );
   return <Replaced before={before} after={after} expanded={expanded} />;
 }
 
-/** Every edit is the old value above the new one, whatever its type or length. */
 function Replaced({
   before,
   after,
@@ -117,14 +162,11 @@ function Replaced({
   expanded: boolean;
 }) {
   return (
-    <>
-      <Line kind="removed">
-        <Value value={before} expanded={expanded} />
-      </Line>
-      <Line kind="added">
-        <Value value={after} expanded={expanded} />
-      </Line>
-    </>
+    <Update
+      inline={isShort(before) && isShort(after)}
+      before={<Value value={before} expanded={expanded} />}
+      after={<Value value={after} expanded={expanded} />}
+    />
   );
 }
 
@@ -156,6 +198,7 @@ function EditedList({
             // biome-ignore lint/suspicious/noArrayIndexKey: equal items have no other identity
             key={index}
             kind={change.kind}
+            inline={isShort(change.value)}
           >
             <Value value={change.value} expanded={expanded} />
           </Line>
@@ -188,7 +231,7 @@ export function ChangeValue({
   return (
     <div id={id} className={styles.value} data-expanded={expanded || undefined}>
       {kind !== 'edited' ? (
-        <Line kind={kind}>
+        <Line kind={kind} inline={isShort(kind === 'added' ? after : before)}>
           <Value value={kind === 'added' ? after : before} expanded={expanded} />
         </Line>
       ) : Array.isArray(before) && Array.isArray(after) ? (

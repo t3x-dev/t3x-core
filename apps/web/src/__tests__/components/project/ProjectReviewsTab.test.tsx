@@ -1842,8 +1842,8 @@ describe('ProjectReviewsTab', () => {
     const detail = screen.getByRole('complementary', { name: 'Change inspector' });
     // Both values read together in the shared change view.
     expect(
-      Array.from(detail.querySelectorAll('[data-kind]'), (line) => line.textContent).slice(0, 2)
-    ).toEqual(['−base', '+dev']);
+      Array.from(detail.querySelectorAll('[data-kind]'), (line) => line.textContent).slice(0, 1)
+    ).toEqual(['~base→dev']);
     expect(within(detail).queryByText('Dev problem')).not.toBeInTheDocument();
     const read = () =>
       screen.getByRole('checkbox', { name: 'Mark candidate.product.owner as read' });

@@ -76,11 +76,14 @@ describe('history timeline', () => {
     expect(historyTitle(merge, [{ kind: 'removed', path: 'candidate/list/title' }])).toBe('List');
     const change = [{ kind: 'modified' as const, path: 'trip/budget/total' }];
     const wrote = (message: string) => historyTitle({ ...merge, message }, change);
-    expect(wrote('Edit Total in Budget')).toBe('Budget');
+    // Older commits say Edit, newer ones Update. Both name the same place.
+    for (const verb of ['Edit', 'Update']) {
+      expect(wrote(`${verb} Total in Budget`)).toBe('Budget');
+      expect(wrote(`${verb} Total in Travel money`)).toBe('Travel money');
+      expect(wrote(`${verb} budget in May`)).toBe(`${verb} budget in May`);
+    }
     const item = [{ kind: 'added' as const, path: 'trip/day_3/points/2', item: 2 }];
     expect(historyTitle({ ...merge, message: 'Edit Points in Day 3' }, item)).toBe('Day 3');
-    expect(wrote('Edit Total in Travel money')).toBe('Travel money');
-    expect(wrote('Edit budget in May')).toBe('Edit budget in May');
     expect(historyRows([merge, tip])[0]).toMatchObject({
       title: 'Workspace submission',
       paths: [],

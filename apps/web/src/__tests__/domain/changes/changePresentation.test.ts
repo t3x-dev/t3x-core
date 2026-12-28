@@ -29,16 +29,16 @@ describe('change presentation', () => {
 
   it('says what changed and where in one line', () => {
     expect(changeHeadline([])).toBe('No content changes');
-    expect(changeHeadline([change('tools/body')])).toBe('Edit Body in Tools');
+    expect(changeHeadline([change('tools/body')])).toBe('Update Body in Tools');
     expect(changeHeadline([change('title', 'added')])).toBe('Add Title');
     expect(changeHeadline([change('tools/body'), change('tools/points')])).toBe(
-      'Edit 2 fields in Tools'
+      'Update 2 fields in Tools'
     );
     expect(changeHeadline([change('tools/body'), change('goals/owner', 'removed')])).toBe(
       'Change 2 fields in Tools and Goals'
     );
     expect(changeHeadline([change('a/x'), change('b/x'), change('c/x')])).toBe(
-      'Edit 3 fields in 3 places'
+      'Update 3 fields in 3 places'
     );
     // Two objects with the same name are still two places.
     expect(changeHeadline([change('a/rules/x'), change('b/rules/x'), change('c/x')])).toContain(

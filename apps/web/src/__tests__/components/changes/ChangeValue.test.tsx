@@ -7,20 +7,19 @@ import { ChangeValue } from '@/components/changes/ChangeValue';
 afterEach(cleanup);
 
 const lines = (container: HTMLElement) =>
-  Array.from(container.querySelectorAll('[data-kind]'), (line) => [
-    line.getAttribute('data-kind'),
-    line.lastElementChild?.textContent,
-  ]);
+  Array.from(container.querySelectorAll('[data-kind]'), (line) => {
+    const side = (name: string) => line.querySelector(`[data-side="${name}"]`)?.textContent;
+    return line.getAttribute('data-kind') === 'edited' && side('before') !== undefined
+      ? ['edited', side('before'), side('after')]
+      : [line.getAttribute('data-kind'), line.lastElementChild?.textContent];
+  });
 
 describe('ChangeValue', () => {
-  it('shows every edit as the old line above the new one and marks the words that differ', () => {
+  it('shows every edit as one update, from the old value to the new one, and marks the words that differ', () => {
     const { container, rerender } = render(
       <ChangeValue kind="edited" before="Read only." after="Read only, except tickets." />
     );
-    expect(lines(container)).toEqual([
-      ['removed', 'Read only.'],
-      ['added', 'Read only, except tickets.'],
-    ]);
+    expect(lines(container)).toEqual([['edited', 'Read only.', 'Read only, except tickets.']]);
     expect(container.querySelectorAll('mark')).toHaveLength(1);
     expect(container.querySelector('mark')).toHaveTextContent('except tickets');
     rerender(
@@ -31,8 +30,7 @@ describe('ChangeValue', () => {
       />
     );
     expect(lines(container)).toEqual([
-      ['removed', 'Answer every question politely.'],
-      ['added', 'Escalate billing problems to a person.'],
+      ['edited', 'Answer every question politely.', 'Escalate billing problems to a person.'],
     ]);
     expect(container.querySelector('mark')).toBeNull();
   });
@@ -44,10 +42,20 @@ describe('ChangeValue', () => {
     [0, false, '0', 'false'],
   ])('keeps %j and %j distinct', (before, after, removed, added) => {
     const { container } = render(<ChangeValue kind="edited" before={before} after={after} />);
-    expect(lines(container)).toEqual([
-      ['removed', removed],
-      ['added', added],
-    ]);
+    expect(lines(container)).toEqual([['edited', removed, added]]);
+  });
+
+  it('keeps short values on one line and stacks long, multi-line or structured ones', () => {
+    const { container, rerender } = render(<ChangeValue kind="edited" before={3} after={5} />);
+    const update = () => container.querySelector('[data-kind="edited"]');
+    expect(update()).toHaveAttribute('data-inline');
+    expect(update()).toHaveTextContent('~3→5');
+    expect(screen.getByRole('img', { name: 'Updated' })).toBeVisible();
+    expect(screen.getByRole('img', { name: 'to' })).toBeVisible();
+    for (const after of ['word '.repeat(9), 'two\nlines', { hours: 24 }]) {
+      rerender(<ChangeValue kind="edited" before="Short" after={after} />);
+      expect(update()).not.toHaveAttribute('data-inline');
+    }
   });
 
   it('counts what it does not show in a list', () => {

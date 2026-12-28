@@ -1910,7 +1910,7 @@ describe('live Workspace Shell replies', () => {
     );
     expect(screen.getAllByRole('checkbox')).toHaveLength(1);
     expect(screen.getByRole('checkbox', { name: 'Save network/retry' })).not.toBeChecked();
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('−3+5');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('~3→5');
     const link = document.createElement('a');
     link.href = '/another';
     document.body.appendChild(link);
@@ -1996,9 +1996,9 @@ describe('live Workspace Shell replies', () => {
     const rows = within(panel).getAllByRole('listitem');
     expect(rows).toHaveLength(3);
     for (const [index, status, values] of [
-      [0, 'Editing', '−120+125'],
-      [1, 'Not saved', '−60+120'],
-      [2, 'Saved', '−30+60'],
+      [0, 'Editing', '~120→125'],
+      [1, 'Not saved', '~60→120'],
+      [2, 'Saved', '~30→60'],
     ] as const) {
       expect(rows[index]).toHaveTextContent(status);
       expect(rows[index]).toHaveTextContent(values);
@@ -3599,7 +3599,7 @@ describe('live Workspace Shell replies', () => {
     api.fetch.mockImplementation(async () => receipt());
     api.previewCandidate.mockClear();
     await open();
-    const panel = within(await screen.findByRole('tabpanel', { name: /^Edit Timeout/ }));
+    const panel = within(await screen.findByRole('tabpanel', { name: /^Update Timeout/ }));
     const apply = await panel.findByRole('button', { name: 'Apply to draft' });
     expect(api.previewCandidate).toHaveBeenCalledWith(
       'project',
@@ -3634,7 +3634,7 @@ describe('live Workspace Shell replies', () => {
     api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
     send();
     await screen.findByRole('button', { name: 'View diff' });
-    const tab = await screen.findByRole('tab', { name: /^Edit Timeout/ });
+    const tab = await screen.findByRole('tab', { name: /^Update Timeout/ });
     expect(tab).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('region', { name: 'Tool panel' })).not.toContainElement(
       document.activeElement as HTMLElement

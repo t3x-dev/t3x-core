@@ -4,7 +4,7 @@ import { memo, type ReactNode, useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { type ChangeStage, stageLabel } from '@/components/changes/ChangeStatus';
 import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
-import { listChanges } from '@/domain/changes/changePresentation';
+import { changeWords, listChanges } from '@/domain/changes/changePresentation';
 import { previewDraftValue } from '@/domain/workspaces/draftStructure';
 import {
   type ChangeGroup,
@@ -21,7 +21,7 @@ const preview = 3;
 const signs = { added: '+', edited: '~', removed: '−' } as const;
 
 function countLabels(counts: ChangeGroup['counts']) {
-  return kinds.filter((kind) => counts[kind]).map((kind) => counts[kind] + ' ' + kind);
+  return kinds.filter((kind) => counts[kind]).map((kind) => counts[kind] + ' ' + changeWords[kind]);
 }
 
 export function Counts({ total, parts }: { total: number; parts: string[] }) {
@@ -81,7 +81,7 @@ export function FieldRow({
       select={select}
       link={link}
       expanded={expanded}
-      toggleLabel={row.crumbs.join(' › ') + ' · ' + row.kind + ' · Details'}
+      toggleLabel={row.crumbs.join(' › ') + ' · ' + changeWords[row.kind] + ' · Details'}
       onToggle={(event) => {
         setExpanded(!expanded);
         if (!expanded) revealDetails(event.currentTarget);
@@ -227,9 +227,9 @@ function briefValue(kind: ChangeKind, before: unknown, after: unknown) {
     const { changes, reordered } = listChanges(before, after);
     const parts = kinds.flatMap((item) => {
       const count = changes.filter((change) => change.kind === item).length;
-      return count ? [`${count} ${count === 1 ? 'item' : 'items'} ${item}`] : [];
+      return count ? [`${count} ${count === 1 ? 'item' : 'items'} ${changeWords[item]}`] : [];
     });
-    return [...parts, reordered && 'Order changed'].filter(Boolean).join(', ') || 'Edited';
+    return [...parts, reordered && 'Order changed'].filter(Boolean).join(', ') || 'Updated';
   }
   return previewDraftValue(kind === 'removed' ? before : after) || 'Empty value';
 }
@@ -273,7 +273,7 @@ export const ProposalSummary = memo(function ProposalSummary({
       <ul className={styles.brief}>
         {(all ? rows : rows.slice(0, preview)).map(({ key, kind, crumbs, before, after }) => (
           <li key={key} data-kind={kind}>
-            <span role="img" aria-label={kind}>
+            <span role="img" aria-label={changeWords[kind]}>
               {signs[kind]}
             </span>
             <p>
