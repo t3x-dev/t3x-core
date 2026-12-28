@@ -1,12 +1,5 @@
 'use client';
 
-import {
-  CaretDown as PhCaretDown,
-  CheckCircle as PhCheckCircle,
-  FileText as PhFileText,
-  GitBranch as PhGitBranch,
-  Tilde as PhTilde,
-} from '@phosphor-icons/react';
 import type { MergeDecision } from '@t3x-dev/core';
 import {
   ArrowLeft,
@@ -15,29 +8,24 @@ import {
   ChevronDown,
   CircleAlert,
   CircleDashed,
-  Clock3,
-  Copy,
   GitBranch,
-  GitMerge,
   GitPullRequest,
   GitPullRequestArrow,
-  PencilLine,
   RefreshCw,
   Search,
   SearchX,
-  XCircle,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ItemList, ItemRow, PageTitle } from '@/components/page/PageLayout';
+import { ItemList, ItemRow, PageTitle, StatusLabel } from '@/components/page/PageLayout';
 import { ReviewSections } from '@/components/reviews/ReviewSections';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { shortHash } from '@/domain/format/formatters';
+import type { ItemStatus } from '@/domain/format/itemStatus';
 import { describePullRequestCheck, isUnverifiedPullRequestCheck } from '@/domain/project/checks';
 import { communityLocation } from '@/domain/project/community';
 import type { PullRequestActivity } from '@/domain/project/pullRequestActivity';
-import { changedSlots, summarizeMergeReview } from '@/domain/project/pullRequestMergeReview';
 import {
   getProjectIdHistoryPath,
   getProjectIdRepoPath,
@@ -55,10 +43,7 @@ import type {
 } from '@/hooks/projects/useProjectPullRequestsApi';
 import { useProjectPullRequestsApi } from '@/hooks/projects/useProjectPullRequestsApi';
 import { usePullRequestChangePreview } from '@/hooks/projects/usePullRequestChangePreview';
-import {
-  type PullRequestReading,
-  usePullRequestReading,
-} from '@/hooks/projects/usePullRequestReading';
+import { usePullRequestReading } from '@/hooks/projects/usePullRequestReading';
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
 import { invalidateQueries, useQuery } from '@/hooks/shared/useQuery';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
@@ -70,12 +55,7 @@ import detailStyles from './ProjectReviewsDetail.module.css';
 import listStyles from './ProjectReviewsList.module.css';
 import { PullRequestActivityPanel } from './PullRequestActivityPanel';
 import { PullRequestChangePreview } from './PullRequestChangePreview';
-import {
-  CHECK_STATUS_LABELS,
-  CheckIcon,
-  type PullRequestCheck,
-  PullRequestChecksPanel,
-} from './PullRequestChecksPanel';
+import { type PullRequestCheck, PullRequestChecksPanel } from './PullRequestChecksPanel';
 import { PullRequestFinishActions } from './PullRequestFinishActions';
 import {
   type MergeDecisionSaveState,
@@ -84,25 +64,15 @@ import {
   PullRequestMergeReviewPanel,
   type PullRequestMergeReviewPanelProps,
 } from './PullRequestMergeReviewPanel';
+import { PullRequestOverview } from './PullRequestOverview';
 
 type PullRequestStatus = 'draft' | 'open' | 'checking' | 'ready' | 'blocked' | 'merged' | 'closed';
 type PullRequestListMode = 'open' | 'merged' | 'closed';
 type PullRequestView = 'list' | 'create' | 'detail';
 type PullRequestDetailTab = (typeof PR_DETAIL_TABS)[number];
 type PullRequestCompareStatus = ApiProjectPullRequestCompareCandidate['status'];
-type PullRequestConflictSide = 'main' | 'feature';
 const PR_LIST_MODES = ['open', 'merged', 'closed'] as const;
 const PR_DETAIL_TABS = ['overview', 'structured-diff', 'checks', 'activity'] as const;
-
-const LIST_STATUS_LABELS: Record<PullRequestStatus, string> = {
-  draft: 'Draft',
-  open: 'Open',
-  checking: 'Checks running',
-  ready: 'Ready to merge',
-  blocked: 'Needs decision',
-  merged: 'Merged',
-  closed: 'Closed',
-};
 
 interface ProjectPullRequest {
   id: string;
@@ -128,8 +98,6 @@ interface ProjectPullRequest {
   workspace?: string;
   releaseLane?: string;
   linkedWork?: string;
-  readinessLabel: string;
-  readinessTone: 'success' | 'pending' | 'warning' | 'muted';
   updatedAt: string;
   updatedAtIso?: string;
   checks?: PullRequestCheck[];
@@ -181,86 +149,6 @@ interface PullRequestCompareCandidate {
   openPullRequestNumber: number | null;
 }
 
-const INITIAL_PULL_REQUESTS: ProjectPullRequest[] = [
-  {
-    id: 'pr_release_cleanup',
-    number: 17,
-    title: 'Release note cleanup',
-    description:
-      'Prepare release-note state for merge into main while retaining provenance and output impact.',
-    sourceBranch: 'release-notes/cleanup',
-    targetBranch: 'main',
-    sourceCommitId: 'sha:12cc0d4',
-    targetBaseCommitId: 'sha:6de18a0',
-    status: 'ready',
-    author: 'Noah Park',
-    steward: 'Noah Park',
-    reviewOwner: 'Iris Zhang',
-    workspace: 'Product foundation',
-    releaseLane: '2026.07',
-    linkedWork: 'Release notes cleanup workspace',
-    readinessLabel: 'ready to merge',
-    readinessTone: 'success',
-    updatedAt: 'updated 2 days ago',
-  },
-  {
-    id: 'pr_prd_schema_v3',
-    number: 18,
-    title: 'PRD Schema v3 rollout',
-    description: 'Open the schema rollout PR so review can decide migration coverage before merge.',
-    sourceBranch: 'schema/prd-v3',
-    targetBranch: 'main',
-    sourceCommitId: 'sha:5c10b29',
-    targetBaseCommitId: 'sha:6de18a0',
-    status: 'blocked',
-    author: 'Iris Zhang',
-    steward: 'Iris Zhang',
-    reviewOwner: 'Maya Chen',
-    workspace: 'Product foundation',
-    releaseLane: 'Schema track',
-    linkedWork: 'PRD schema upgrade',
-    readinessLabel: 'needs decision',
-    readinessTone: 'warning',
-    updatedAt: 'updated 1 day ago',
-  },
-  {
-    id: 'pr_audience_handoff',
-    number: 19,
-    title: 'Audience handoff updates',
-    description: 'Move audience handoff state into a reviewable PR before main branch merge.',
-    sourceBranch: 'workspace/audience-handoff',
-    targetBranch: 'main',
-    sourceCommitId: 'sha:8ab61ef',
-    targetBaseCommitId: 'sha:6de18a0',
-    status: 'draft',
-    author: 'Maya Chen',
-    workspace: 'Product foundation',
-    linkedWork: 'Audience handoff workspace',
-    readinessLabel: 'draft',
-    readinessTone: 'muted',
-    updatedAt: 'updated 18 minutes ago',
-  },
-  {
-    id: 'pr_limitations_copy',
-    number: 14,
-    title: 'Limitations wording alignment',
-    description: 'Merged wording alignment for the limitations state.',
-    sourceBranch: 'docs/limitations-copy',
-    targetBranch: 'main',
-    sourceCommitId: 'sha:72af006',
-    targetBaseCommitId: 'sha:12cc0d4',
-    status: 'merged',
-    author: 'Iris Zhang',
-    steward: 'Iris Zhang',
-    reviewOwner: 'Noah Park',
-    workspace: 'Product foundation',
-    linkedWork: 'Limitations wording cleanup',
-    readinessLabel: 'merged',
-    readinessTone: 'success',
-    updatedAt: 'merged 6 days ago',
-  },
-];
-
 const DETAIL_TABS: Array<{ id: PullRequestDetailTab; label: string }> = [
   { id: 'overview', label: 'Overview' },
   { id: 'structured-diff', label: 'Changes' },
@@ -268,90 +156,7 @@ const DETAIL_TABS: Array<{ id: PullRequestDetailTab; label: string }> = [
   { id: 'activity', label: 'Activity' },
 ];
 
-const BASE_BRANCHES = ['main', 'release/2026-07'];
-const INITIAL_COMPARE_CANDIDATES: PullRequestCompareCandidate[] = [
-  {
-    id: 'compare_outputs_bundle_refresh',
-    branch: 'outputs/bundle-refresh',
-    baseBranch: 'main',
-    title: 'Output bundle refresh',
-    description:
-      'Refresh generated output bundle state after the latest release-note source changes.',
-    headCommitId: 'sha:31af8d2',
-    baseCommitId: 'sha:6de18a0',
-    updatedAt: 'updated 5 days ago',
-    aheadBy: 3,
-    behindBy: 0,
-    yopsChanges: 18,
-    changedNodes: 11,
-    outputImpacts: 4,
-    sourceRefs: 5,
-    schema: 'Output Bundle Schema v1',
-    status: 'ready',
-    statusLabel: 'Available',
-    openPullRequestNumber: null,
-  },
-  {
-    id: 'compare_yschema_contract_source',
-    branch: 'yschema-p0/1145-contract-source',
-    baseBranch: 'main',
-    title: 'YSchema contract source alignment',
-    description: 'Align contract source state before promoting the validation contract branch.',
-    headCommitId: 'sha:44d2c0b',
-    baseCommitId: 'sha:6de18a0',
-    updatedAt: 'updated last week',
-    aheadBy: 2,
-    behindBy: 1,
-    yopsChanges: 9,
-    changedNodes: 6,
-    outputImpacts: 1,
-    sourceRefs: 3,
-    schema: 'YSchema Contract v1',
-    status: 'ready',
-    statusLabel: 'Available',
-    openPullRequestNumber: null,
-  },
-  {
-    id: 'compare_dev',
-    branch: 'dev',
-    baseBranch: 'main',
-    title: 'Development branch sync',
-    description: 'Review development branch state before deciding whether it should merge.',
-    headCommitId: 'sha:92bd3aa',
-    baseCommitId: 'sha:6de18a0',
-    updatedAt: 'updated last week',
-    aheadBy: 5,
-    behindBy: 2,
-    yopsChanges: 24,
-    changedNodes: 16,
-    outputImpacts: 3,
-    sourceRefs: 8,
-    schema: 'Product Foundation Schema v2',
-    status: 'ready',
-    statusLabel: 'Available',
-    openPullRequestNumber: null,
-  },
-];
-
 function toProjectPullRequest(api: ApiProjectPullRequest): ProjectPullRequest {
-  const outdated =
-    (api.status === 'ready' || api.status === 'blocked') && api.readiness_current === false;
-  const readiness = outdated
-    ? ({ label: 'checks outdated', tone: 'warning' } as const)
-    : api.status === 'ready'
-      ? ({ label: 'ready to merge', tone: 'success' } as const)
-      : api.status === 'blocked'
-        ? ({ label: 'needs decision', tone: 'warning' } as const)
-        : api.status === 'checking'
-          ? ({ label: 'checking', tone: 'pending' } as const)
-          : api.status === 'draft'
-            ? ({ label: 'draft', tone: 'muted' } as const)
-            : api.status === 'merged'
-              ? ({ label: 'merged', tone: 'success' } as const)
-              : api.status === 'closed'
-                ? ({ label: 'closed', tone: 'muted' } as const)
-                : ({ label: 'open', tone: 'pending' } as const);
-
   return {
     author: api.author_id,
     authorKind: api.author_kind,
@@ -362,8 +167,6 @@ function toProjectPullRequest(api: ApiProjectPullRequest): ProjectPullRequest {
     mergeCommitId: api.merge_commit_id ?? undefined,
     mergeDraftId: api.merge_draft_id ?? undefined,
     number: api.number,
-    readinessLabel: readiness.label,
-    readinessTone: readiness.tone,
     releaseLane: api.release_lane_id ?? undefined,
     reviewOwner: api.review_owner_id ?? undefined,
     sourceBranch: api.source_branch,
@@ -439,79 +242,6 @@ function toProjectPullRequestDetail(api: ApiProjectPullRequestDetail): ProjectPu
   };
 }
 
-function withLocalPullRequestDetail(
-  pullRequest: ProjectPullRequest,
-  candidate?: PullRequestCompareCandidate
-): ProjectPullRequest {
-  const mergeStatus =
-    pullRequest.status === 'ready' || pullRequest.status === 'merged'
-      ? 'passed'
-      : pullRequest.status === 'blocked'
-        ? 'blocked'
-        : pullRequest.status === 'closed'
-          ? 'warning'
-          : 'pending';
-  const activity: PullRequestActivity[] = [
-    {
-      createdAt: pullRequest.updatedAt,
-      detail: `${pullRequest.author} opened this pull request.`,
-      id: `${pullRequest.id}:activity:created`,
-      label: 'Created',
-    },
-  ];
-  if (pullRequest.status === 'merged') {
-    activity.push({
-      createdAt: pullRequest.updatedAt,
-      detail: 'Pull request merged through deterministic merge.',
-      id: `${pullRequest.id}:activity:merged`,
-      label: 'Merged',
-    });
-  } else if (pullRequest.status === 'closed') {
-    activity.push({
-      createdAt: pullRequest.updatedAt,
-      detail: 'Pull request closed without merging.',
-      id: `${pullRequest.id}:activity:closed`,
-      label: 'Closed',
-    });
-  }
-
-  return {
-    ...pullRequest,
-    activity,
-    checks: [
-      {
-        detail: `${pullRequest.sourceCommitId} exists on ${pullRequest.sourceBranch}.`,
-        id: `${pullRequest.id}:check:source`,
-        label: 'Source commit',
-        status: 'passed',
-      },
-      {
-        detail: `${pullRequest.targetBaseCommitId} exists on ${pullRequest.targetBranch}.`,
-        id: `${pullRequest.id}:check:target`,
-        label: 'Target commit',
-        status: 'passed',
-      },
-      {
-        detail:
-          mergeStatus === 'blocked'
-            ? 'A merge-level decision is still required.'
-            : mergeStatus === 'warning'
-              ? 'Pull request closed before merge simulation completed.'
-              : 'Deterministic merge simulation reflects the current PR status.',
-        id: `${pullRequest.id}:check:merge`,
-        label: 'Merge simulation',
-        status: mergeStatus,
-      },
-    ],
-    diffSummary: {
-      changedNodes: candidate?.changedNodes ?? 0,
-      outputImpacts: candidate?.outputImpacts ?? 0,
-      sourceRefs: candidate?.sourceRefs ?? 0,
-      yopsOperations: candidate?.yopsChanges ?? 0,
-    },
-  };
-}
-
 function toCompareCandidate(
   api: ApiProjectPullRequestCompareCandidate
 ): PullRequestCompareCandidate {
@@ -562,8 +292,8 @@ function commandProblem(error: unknown, action: 'close' | 'merge'): CommandProbl
   return { message };
 }
 
-function resultCommitHref(pr: ProjectPullRequest, projectId?: string, repositoryPath?: string) {
-  if (!projectId || pr.status !== 'merged' || !pr.mergeCommitId) return undefined;
+function resultCommitHref(pr: ProjectPullRequest, projectId: string, repositoryPath?: string) {
+  if (pr.status !== 'merged' || !pr.mergeCommitId) return undefined;
   return getProjectIdHistoryPath(projectId, {
     repositoryPath,
     branch: pr.targetBranch,
@@ -589,7 +319,7 @@ export function ProjectReviewsTab({
   onDetailTabChange,
   onPullRequestNumberChange,
 }: {
-  projectId?: string;
+  projectId: string;
   canEdit?: boolean;
   repositoryPath?: string;
   initialPullRequestNumber?: number;
@@ -600,7 +330,7 @@ export function ProjectReviewsTab({
   initialCheckId?: string;
   onDetailTabChange?: (tab: PullRequestDetailTab) => void;
   onPullRequestNumberChange?: (number?: number) => void;
-} = {}) {
+}) {
   const {
     closePullRequest: closeProjectPullRequest,
     createPullRequest: createProjectPullRequest,
@@ -612,15 +342,13 @@ export function ProjectReviewsTab({
     rerunReadiness: rerunProjectPullRequestReadiness,
     saveMergeDecision,
   } = useProjectPullRequestsApi();
-  const [pullRequests, setPullRequests] = useState(() => (projectId ? [] : INITIAL_PULL_REQUESTS));
+  const [pullRequests, setPullRequests] = useState<ProjectPullRequest[]>([]);
   const [openRowId, setOpenRowId] = useState<string>();
   const listId = useId();
   const searchInput = useRef<HTMLInputElement>(null);
-  const [baseBranches, setBaseBranches] = useState(() => (projectId ? [] : BASE_BRANCHES));
-  const [compareCandidates, setCompareCandidates] = useState(() =>
-    projectId ? [] : INITIAL_COMPARE_CANDIDATES
-  );
-  const scope = { projectId: projectId ?? 'preview' };
+  const [baseBranches, setBaseBranches] = useState<string[]>([]);
+  const [compareCandidates, setCompareCandidates] = useState<PullRequestCompareCandidate[]>([]);
+  const scope = { projectId };
   const {
     value: mode,
     select: selectMode,
@@ -641,9 +369,7 @@ export function ProjectReviewsTab({
   const [view, setView] = useState<PullRequestView>(
     initialPullRequestNumber ? 'detail' : startNew && canEdit ? 'create' : 'list'
   );
-  const [selectedId, setSelectedId] = useState(
-    projectId ? '' : (INITIAL_PULL_REQUESTS[0]?.id ?? '')
-  );
+  const [selectedId, setSelectedId] = useState('');
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   // The former merge tab now lives in Changes.
   const requestedTab =
@@ -684,9 +410,9 @@ export function ProjectReviewsTab({
   const [listVersion, setListVersion] = useState(0);
   const everLoaded = useRef(false);
   const listRead = useQuery({
-    enabled: Boolean(projectId && view === 'list'),
+    enabled: view === 'list',
     queryKey: pullRequestListKey(
-      projectId ?? '',
+      projectId,
       mode,
       statusFilter,
       listQuery,
@@ -695,7 +421,7 @@ export function ProjectReviewsTab({
     ),
     staleTime: PR_LIST_FRESH_MS,
     queryFn: (signal) =>
-      fetchPullRequests(projectId!, {
+      fetchPullRequests(projectId, {
         limit: 20,
         before: cursors.at(-1),
         status: mode === 'open' ? 'active' : 'merged',
@@ -704,7 +430,7 @@ export function ProjectReviewsTab({
         signal,
       }),
   });
-  const listLoading = listRead.isLoading || (Boolean(projectId) && searchTerm !== listQuery);
+  const listLoading = listRead.isLoading || searchTerm !== listQuery;
   const listError = listRead.error?.message;
   const displayScope = JSON.stringify([
     userId,
@@ -733,7 +459,6 @@ export function ProjectReviewsTab({
   );
 
   function invalidateList() {
-    if (!projectId) return;
     invalidateQueries(listPrefix);
     setListVersion((version) => version + 1);
     setPath(undefined);
@@ -754,14 +479,12 @@ export function ProjectReviewsTab({
   const [compareRefreshKey, setCompareRefreshKey] = useState(0);
   const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
-  const [createForm, setCreateForm] = useState(() => ({
-    title: projectId ? '' : 'Output bundle refresh',
-    description: projectId
-      ? ''
-      : 'Refresh generated output bundle state after the latest release-note source changes.',
-    sourceBranch: projectId ? '' : 'outputs/bundle-refresh',
+  const [createForm, setCreateForm] = useState({
+    title: '',
+    description: '',
+    sourceBranch: '',
     targetBranch: 'main',
-  }));
+  });
   const [apiError, setApiError] = useState<string | null>(null);
   const [conflictDecision, setConflictDecision] = useState<MergeDecision | null>(null);
   const [conflictProgress, setConflictProgress] = useState<MergeResolutionProgress | null>(null);
@@ -776,7 +499,6 @@ export function ProjectReviewsTab({
   const openedDeepLink = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!projectId) return;
     const key = initialPullRequestNumber ? `${projectId}:${initialPullRequestNumber}` : null;
     if (openedDeepLink.current === key) return;
     openedDeepLink.current = key;
@@ -841,7 +563,7 @@ export function ProjectReviewsTab({
   }, [listRead.data, selectedId]);
 
   useEffect(() => {
-    if (!projectId || view !== 'create') return;
+    if (view !== 'create') return;
 
     let cancelled = false;
     setApiError(null);
@@ -885,8 +607,6 @@ export function ProjectReviewsTab({
   }, [compareRefreshKey, createForm.targetBranch, fetchCompareCandidates, projectId, view]);
 
   useEffect(() => {
-    if (!projectId) return;
-
     const refreshForProject = (payload: unknown) => {
       if (!payload || typeof payload !== 'object') return;
       if (!('projectId' in payload) || payload.projectId !== projectId) return;
@@ -978,7 +698,7 @@ export function ProjectReviewsTab({
   const hasAnyPullRequests = counts.open + counts.merged + counts.closed > 0;
   const hasListFilters = Boolean(query.trim()) || (mode === 'open' && statusFilter !== 'all');
   const listUnavailable = listLoading || Boolean(listError);
-  const filterUnavailable = Boolean(projectId && !everLoaded.current && listUnavailable);
+  const filterUnavailable = Boolean(!everLoaded.current && listUnavailable);
   const changeListMode = (nextMode: PullRequestListMode) => {
     setCompleted(null);
     selectMode(nextMode);
@@ -1055,23 +775,13 @@ export function ProjectReviewsTab({
     setResolutionError(null);
     if (!refresh) setDetailTab(preferredDetailTab);
 
-    if (!refresh && projectId && onPullRequestNumberChange) {
+    if (!refresh && onPullRequestNumberChange) {
       // The route loads the full record. A list row cannot authorize detail actions.
       onPullRequestNumberChange(pullRequest.number);
       return;
     }
     setSelectedId(pullRequest.id);
     setView('detail');
-
-    if (!projectId) {
-      const candidate = compareCandidates.find(
-        (item) =>
-          item.branch === pullRequest.sourceBranch && item.baseBranch === pullRequest.targetBranch
-      );
-      const detailed = withLocalPullRequestDetail(pullRequest, candidate);
-      setPullRequests((items) => items.map((item) => (item.id === detailed.id ? detailed : item)));
-      return;
-    }
 
     setDetailLoadingId(pullRequest.id);
     fetchProjectPullRequest(projectId, pullRequest.number)
@@ -1098,7 +808,6 @@ export function ProjectReviewsTab({
       onPullRequestNumberChange(number);
       return;
     }
-    if (!projectId) return;
 
     setSelectedId('');
     setHighlightedId(null);
@@ -1143,44 +852,8 @@ export function ProjectReviewsTab({
     );
   };
 
-  const createLocalPullRequest = () => {
-    const nextNumber = Math.max(0, ...pullRequests.map((item) => item.number)) + 1;
-    const nowLabel = 'created just now';
-    const next: ProjectPullRequest = {
-      id: `pr_${nextNumber}`,
-      number: nextNumber,
-      title: createForm.title.trim() || 'Untitled pull request',
-      description: createForm.description,
-      sourceBranch: createForm.sourceBranch,
-      targetBranch: createForm.targetBranch,
-      sourceCommitId: 'sha:pending',
-      targetBaseCommitId: 'sha:6de18a0',
-      status: 'open',
-      author: 'You',
-      readinessLabel: 'checks queued',
-      readinessTone: 'pending',
-      updatedAt: nowLabel,
-    };
-
-    editedCreateFields.current = { title: false, description: false };
-    setPullRequests((items) => [next, ...items]);
-    markCompareCandidateOpened(next.sourceBranch, next.targetBranch, next.number);
-    setSelectedId(next.id);
-    setHighlightedId(next.id);
-    showMode('open');
-    status.show('all');
-    setQuery('');
-    setView('list');
-    return next;
-  };
-
   const createPullRequest = () => {
     if (!canCreatePullRequest || creating || !selectedCompareCandidate?.baseCommitId) return;
-
-    if (!projectId) {
-      createLocalPullRequest();
-      return;
-    }
 
     setCreating(true);
     setApiError(null);
@@ -1253,23 +926,7 @@ export function ProjectReviewsTab({
     (pullRequest.status === 'ready' ||
       (pullRequest.status === 'blocked' &&
         conflictDecision !== null &&
-        (!projectId || decisionsCanUnblock(pullRequest))));
-
-  /** Local fixture PRs have no merge draft; one side settles their single sample conflict. */
-  const applyResolution = (side: PullRequestConflictSide | null) => {
-    setResolutionError(null);
-    setConflictDecision(
-      side === null
-        ? null
-        : {
-            conflictResolutions: { fixture: side === 'feature' ? 'source' : 'target' },
-            keepFromSource: [],
-            keepFromTarget: [],
-            keepRelationsFromSource: true,
-            keepRelationsFromTarget: true,
-          }
-    );
-  };
+        decisionsCanUnblock(pullRequest)));
 
   const mergePullRequest = (pullRequest: ProjectPullRequest, revision?: number) => {
     if (
@@ -1277,24 +934,13 @@ export function ProjectReviewsTab({
       !canMergePullRequest(pullRequest) ||
       mergingId ||
       closingId ||
-      (projectId && (!pullRequest.mergeDraftId || revision === undefined))
+      !pullRequest.mergeDraftId ||
+      revision === undefined
     )
       return;
 
     setMergingId(pullRequest.id);
     setMergeError(null);
-
-    if (!projectId) {
-      showFinishedPullRequest({
-        ...pullRequest,
-        readinessLabel: 'merged',
-        readinessTone: 'success',
-        status: 'merged',
-        updatedAt: 'merged just now',
-      });
-      setMergingId(null);
-      return;
-    }
 
     mergeProjectPullRequest(projectId, {
       expected_review: {
@@ -1325,18 +971,6 @@ export function ProjectReviewsTab({
     setClosingId(pullRequest.id);
     setCloseError(null);
 
-    if (!projectId) {
-      showFinishedPullRequest({
-        ...pullRequest,
-        readinessLabel: 'closed',
-        readinessTone: 'muted',
-        status: 'closed',
-        updatedAt: 'closed just now',
-      });
-      setClosingId(null);
-      return;
-    }
-
     closeProjectPullRequest(projectId, { number: pullRequest.number })
       .then((closed) => {
         showFinishedPullRequest(toProjectPullRequest(closed));
@@ -1361,35 +995,6 @@ export function ProjectReviewsTab({
 
     setRerunningId(pullRequest.id);
     setReadinessError(null);
-
-    if (!projectId) {
-      const nextStatus = ['open', 'draft'].includes(pullRequest.status)
-        ? 'ready'
-        : pullRequest.status;
-      const next: ProjectPullRequest = {
-        ...pullRequest,
-        readinessLabel: nextStatus === 'ready' ? 'ready to merge' : pullRequest.readinessLabel,
-        readinessTone: nextStatus === 'ready' ? 'success' : pullRequest.readinessTone,
-        status: nextStatus,
-        updatedAt: 'readiness checked just now',
-      };
-      const candidate = compareCandidates.find(
-        (item) => item.branch === next.sourceBranch && item.baseBranch === next.targetBranch
-      );
-      const detailed = withLocalPullRequestDetail(next, candidate);
-      detailed.activity = [
-        ...(pullRequest.activity ?? detailed.activity ?? []),
-        {
-          createdAt: 'just now',
-          detail: 'Merge readiness checks rerun.',
-          id: `${pullRequest.id}:activity:rerun`,
-          label: 'Readiness rerun',
-        },
-      ];
-      setPullRequests((items) => items.map((item) => (item.id === detailed.id ? detailed : item)));
-      setRerunningId(null);
-      return;
-    }
 
     rerunProjectPullRequestReadiness(projectId, { number: pullRequest.number })
       .then((updated) => {
@@ -1478,51 +1083,42 @@ export function ProjectReviewsTab({
           initialPullRequestNumber === selectedPullRequest.number ? initialCheckId : undefined
         }
         communityHref={
-          projectId &&
           reviewSource ===
-            communityLocation(
-              projectId,
-              repositoryPath ?? getProjectIdRepoPath(projectId),
-              'pr-' + selectedPullRequest.number
-            )
+          communityLocation(
+            projectId,
+            repositoryPath ?? getProjectIdRepoPath(projectId),
+            'pr-' + selectedPullRequest.number
+          )
             ? reviewSource
             : undefined
         }
-        reportHref={
-          projectId
-            ? prReportHref(
-                repositoryPath ?? getProjectIdRepoPath(projectId),
-                selectedPullRequest.number,
-                selectedPullRequest.id,
-                reviewSource
-              )
-            : undefined
-        }
+        reportHref={prReportHref(
+          repositoryPath ?? getProjectIdRepoPath(projectId),
+          selectedPullRequest.number,
+          selectedPullRequest.id,
+          reviewSource
+        )}
         key={selectedPullRequest.id + '-' + detailGeneration}
         canEdit={canEdit}
         onRefresh={() => openPullRequest(selectedPullRequest, true)}
-        verifyVersions={
-          projectId
-            ? async () => {
-                const fresh = await fetchProjectPullRequest(projectId, selectedPullRequest.number);
-                const ids = new Set(selectedPullRequest.checks?.map((check) => check.id));
-                if (
-                  fresh.id !== selectedPullRequest.id ||
-                  fresh.status !== selectedPullRequest.status ||
-                  fresh.source_commit_id !== selectedPullRequest.sourceCommitId ||
-                  fresh.target_base_commit_id !== selectedPullRequest.targetBaseCommitId ||
-                  fresh.merge_draft_id !== selectedPullRequest.mergeDraftId ||
-                  fresh.readiness_current === false ||
-                  fresh.checks.length !== ids.size ||
-                  fresh.checks.some((check) => !ids.has(check.id))
-                ) {
-                  throw new Error(
-                    'The PR, branch versions or checks changed. Review the latest version before merging.'
-                  );
-                }
-              }
-            : undefined
-        }
+        verifyVersions={async () => {
+          const fresh = await fetchProjectPullRequest(projectId, selectedPullRequest.number);
+          const ids = new Set(selectedPullRequest.checks?.map((check) => check.id));
+          if (
+            fresh.id !== selectedPullRequest.id ||
+            fresh.status !== selectedPullRequest.status ||
+            fresh.source_commit_id !== selectedPullRequest.sourceCommitId ||
+            fresh.target_base_commit_id !== selectedPullRequest.targetBaseCommitId ||
+            fresh.merge_draft_id !== selectedPullRequest.mergeDraftId ||
+            fresh.readiness_current === false ||
+            fresh.checks.length !== ids.size ||
+            fresh.checks.some((check) => !ids.has(check.id))
+          ) {
+            throw new Error(
+              'The PR, branch versions or checks changed. Review the latest version before merging.'
+            );
+          }
+        }}
         closeError={closeError}
         closing={closingId === selectedPullRequest.id}
         conflictProgress={conflictProgress}
@@ -1534,7 +1130,6 @@ export function ProjectReviewsTab({
         onVerifyError={(message) => setMergeError({ message })}
         fetchMergeReview={fetchMergeReview}
         merging={mergingId === selectedPullRequest.id}
-        onApplyResolution={applyResolution}
         onResolutionChange={handleResolutionChange}
         onBack={() => {
           onPullRequestNumberChange?.(undefined);
@@ -1563,7 +1158,7 @@ export function ProjectReviewsTab({
 
   function renderChecks(pullRequest: ProjectPullRequest) {
     const summary = describeCheckStates(pullRequest);
-    return projectId ? (
+    return (
       <Link
         className={listStyles.checkLink}
         aria-label={`Checks for PR #${pullRequest.number}`}
@@ -1579,8 +1174,6 @@ export function ProjectReviewsTab({
       >
         {summary}
       </Link>
-    ) : (
-      <span className={listStyles.checkSummary}>{summary}</span>
     );
   }
 
@@ -1635,7 +1228,6 @@ export function ProjectReviewsTab({
   // history. A blank tab, filtered page or failed read keeps its list controls.
   if (
     view === 'list' &&
-    projectId &&
     page?.state_counts &&
     !listUnavailable &&
     !hasListFilters &&
@@ -1950,62 +1542,6 @@ function authorName(
   return actorName(pullRequest.author) ?? pullRequest.author;
 }
 
-function ListReadinessBadge({
-  pullRequest,
-  checkingLabel,
-}: {
-  pullRequest: ProjectPullRequest;
-  checkingLabel?: string;
-}) {
-  const icons = {
-    ready: CheckCircle2,
-    blocked: CircleAlert,
-    checking: RefreshCw,
-    open: Clock3,
-    draft: CircleDashed,
-    merged: GitMerge,
-    closed: XCircle,
-  };
-  const outdated =
-    (pullRequest.status === 'ready' || pullRequest.status === 'blocked') &&
-    pullRequest.readinessCurrent === false;
-  const Icon = outdated ? Clock3 : icons[pullRequest.status];
-
-  return (
-    <span
-      className={cn(
-        listStyles.readiness,
-        outdated && listStyles.outdated,
-        pullRequest.status === 'merged'
-          ? listStyles.readinessMerged
-          : pullRequest.status === 'ready' && !outdated
-            ? listStyles.readinessSuccess
-            : pullRequest.status === 'blocked'
-              ? listStyles.readinessWarning
-              : listStyles.readinessMuted
-      )}
-    >
-      <Icon
-        aria-hidden="true"
-        className={pullRequest.status === 'checking' ? listStyles.checking : undefined}
-      />
-      {outdated ? (
-        <>
-          <span>Checks outdated</span>
-          <span aria-hidden="true">·</span>
-          <span>{pullRequest.status === 'ready' ? 'Previously ready' : 'Previously blocked'}</span>
-        </>
-      ) : pullRequest.status === 'open' && pullRequest.readinessLabel === 'checks queued' ? (
-        'Checks queued'
-      ) : pullRequest.status === 'checking' && checkingLabel ? (
-        checkingLabel
-      ) : (
-        LIST_STATUS_LABELS[pullRequest.status]
-      )}
-    </span>
-  );
-}
-
 function compareCommitLabel(hash: string | null | undefined, number?: string): string {
   if (!hash) return 'No commit';
   const normalized = hash.startsWith('sha:') ? `sha256:${hash.slice(4)}` : hash;
@@ -2120,7 +1656,7 @@ function PullRequestCreateView({
   onSelectCandidate,
   selectedCandidate,
 }: {
-  projectId?: string;
+  projectId: string;
   baseBranches: string[];
   comparisonStale: boolean;
   canCreate: boolean;
@@ -2212,16 +1748,14 @@ function PullRequestCreateView({
 
   return (
     <section className={createStyles.page}>
-      <header className={createStyles.header}>
-        <nav aria-label="Breadcrumb" className={createStyles.breadcrumb}>
-          <button disabled={creating} onClick={onBack} type="button">
-            Pull requests
-          </button>
-          <span aria-hidden="true">/</span>
-          <span aria-current="page">New</span>
-        </nav>
-        <h1>New pull request</h1>
-      </header>
+      <nav aria-label="Breadcrumb" className={createStyles.breadcrumb}>
+        <button disabled={creating} onClick={onBack} type="button">
+          Pull requests
+        </button>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">New</span>
+      </nav>
+      <PageTitle title="New pull request" />
 
       <section aria-label="Branch comparison" className={createStyles.comparison}>
         <div className={createStyles.branchBar}>
@@ -2355,17 +1889,16 @@ function PullRequestCreateView({
           >
             <div className={createStyles.sectionHeading}>
               <h2 id={`${createId}-preview-title`}>Change preview</h2>
-              <span>Read only</span>
             </div>
-            <p>
-              {comparable
-                ? `What differs between ${diverged ? 'the common ancestor' : comparable.baseBranch} and ${comparable.branch}.`
-                : compareError
+            {!comparable && (
+              <p>
+                {compareError
                   ? 'Preview unavailable until branch comparisons load.'
                   : selectedCandidate?.status === 'unavailable'
                     ? 'Field changes cannot be determined for this comparison.'
                     : 'Select branches with commits to preview their changes.'}
-            </p>
+              </p>
+            )}
             {fieldPreview.loading ? (
               <output className={cn('block', createStyles.inlineMessage)}>
                 Loading field changes…
@@ -2379,9 +1912,7 @@ function PullRequestCreateView({
             {fieldPreview.changes && !fieldPreview.error && comparable ? (
               <PullRequestChangePreview
                 key={JSON.stringify([baseline, comparable.headCommitId])}
-                baseBranch={diverged ? 'Common ancestor' : comparable.baseBranch}
                 changes={fieldPreview.changes}
-                sourceBranch={comparable.branch}
               />
             ) : (
               <div className={createStyles.previewList}>
@@ -2443,7 +1974,6 @@ function PullRequestCreateView({
                 value={form.description}
               />
             </label>
-            {!projectId ? <p className={createStyles.author}>Author · YOps (demo)</p> : null}
           </div>
 
           {canCreate && (
@@ -2568,7 +2098,6 @@ function PullRequestDetailView({
   mergeError,
   onVerifyError,
   merging,
-  onApplyResolution,
   onBack,
   onClose,
   onChangeTab,
@@ -2600,14 +2129,13 @@ function PullRequestDetailView({
   mergeError: CommandProblem | null;
   onVerifyError: (message: string) => void;
   merging: boolean;
-  onApplyResolution: (side: PullRequestConflictSide | null) => void;
   onBack: () => void;
   onClose: () => void;
   onChangeTab: (tab: PullRequestDetailTab) => void;
   onMerge: (revision?: number) => void;
   onRerun: () => void;
   onResolutionChange: PullRequestMergeReviewPanelProps['onResolutionChange'];
-  projectId?: string;
+  projectId: string;
   pullRequest: ProjectPullRequest;
   readinessError: string | null;
   repositoryPath?: string;
@@ -2615,7 +2143,6 @@ function PullRequestDetailView({
   rerunning: boolean;
   saveMergeDecision: PullRequestMergeReviewPanelProps['saveMergeDecision'];
 }) {
-  const [copied, setCopied] = useState(false);
   const tabsId = useId();
   // Keep one review session across tabs so pending decision saves are not discarded.
   const recordedUser = useRecordedUser(
@@ -2657,7 +2184,7 @@ function PullRequestDetailView({
       ? loadedReview
       : {
           review: null,
-          loading: Boolean(projectId && pullRequest.mergeDraftId),
+          loading: Boolean(pullRequest.mergeDraftId),
           error: null,
           requiredAction: null,
         };
@@ -2680,31 +2207,34 @@ function PullRequestDetailView({
   const migrationAction = checksOutdated
     ? null
     : (pullRequest.requiredAction ?? reviewState.requiredAction);
-  const comparisonBlocker =
-    projectId && !terminal
-      ? draft
-        ? 'Running checks moves this PR out of draft. It will be ready or blocked.'
-        : awaitingResults
-          ? 'Checks are running. Refresh this PR to see the latest results.'
-          : checksOutdated
-            ? 'Recorded checks apply to old branch versions. Rerun checks for the current heads.'
-            : migrationAction
-              ? `Schema migration required on ${migrationAction.branch}. Commit a validated Schema on that branch, then rerun checks.`
-              : reviewState.error
-                ? 'Merge is blocked until the comparison is available. Retry comparison in Changes or rerun readiness.'
-                : reviewState.loading
-                  ? 'Loading the reviewed comparison before merging…'
-                  : !reviewState.review
-                    ? (pullRequest.checks?.find(
-                        (check) => check.kind === 'merge_simulation' && check.status === 'failed'
-                      )?.detail ??
-                      (firstCheck
-                        ? 'Run checks to prepare the merge comparison.'
-                        : 'Prepare a merge comparison by rerunning readiness.'))
-                    : null
-      : null;
+  const comparisonBlocker = !terminal
+    ? draft
+      ? 'Running checks moves this PR out of draft. It will be ready or blocked.'
+      : awaitingResults
+        ? 'Checks are running. Refresh this PR to see the latest results.'
+        : checksOutdated
+          ? 'A branch moved after these checks ran. Run them again.'
+          : migrationAction
+            ? `Schema migration required on ${migrationAction.branch}. Commit a validated Schema on that branch, then rerun checks.`
+            : reviewState.error
+              ? 'Merge is blocked until the comparison is available. Retry comparison in Changes or rerun readiness.'
+              : reviewState.loading
+                ? 'Loading the reviewed comparison before merging…'
+                : !reviewState.review
+                  ? (pullRequest.checks?.find(
+                      (check) => check.kind === 'merge_simulation' && check.status === 'failed'
+                    )?.detail ??
+                    (firstCheck
+                      ? 'Run checks to prepare the merge comparison.'
+                      : 'Prepare a merge comparison by rerunning readiness.'))
+                  : null
+    : null;
+  const openChange = (path: string, field?: string) => {
+    reading.select({ path, field });
+    onChangeTab('structured-diff');
+  };
   const busy = closing || merging || rerunning || detailLoading || saveState === 'saving';
-  const unblocked = conflictResolved && (!projectId || decisionsCanUnblock(pullRequest));
+  const unblocked = conflictResolved && decisionsCanUnblock(pullRequest);
   const mustFinishChanges =
     conflictProgress?.incompleteObject ||
     conflictProgress?.requiresRecheck ||
@@ -2728,13 +2258,27 @@ function PullRequestDetailView({
             : ready
               ? 'ready'
               : pullRequest.status;
+  const status: ItemStatus | undefined =
+    !terminal && (checksOutdated || mergeError || closeError || detailError)
+      ? 'Blocked'
+      : REVIEW_STATES[`pr_${readinessStatus}` as const].status;
   const checks = pullRequest.checks ?? [];
   const pendingConflict = reviewState.review?.nodes.find((node) =>
     conflictProgress?.unresolvedPaths?.includes(node.path)
   );
+  const openConflict = () =>
+    pendingConflict &&
+    openChange(pendingConflict.path, conflictProgress?.pendingFields?.[pendingConflict.path]);
+  // The one main button is the next step. Until the PR can merge, that is not the merge.
+  const next =
+    checksOutdated || draft || firstCheck
+      ? 'check'
+      : pendingConflict && detailTab !== 'structured-diff'
+        ? 'conflict'
+        : 'merge';
   const passedChecks = checks.filter((check) => check.status === 'passed').length;
   const unverified = checks.filter((check) => check.status === 'not_verified');
-  const progress = projectId && !reviewState.review ? null : conflictProgress;
+  const progress = reviewState.review ? conflictProgress : null;
   const readinessMessage = terminal
     ? pullRequest.status === 'merged'
       ? `Merged into ${pullRequest.targetBranch}.`
@@ -2795,73 +2339,111 @@ function PullRequestDetailView({
   return (
     <section className={detailStyles.page}>
       <header className={detailStyles.header}>
-        {communityHref && !busy && (
-          <Link className={detailStyles.breadcrumb} href={communityHref}>
-            <ArrowLeft aria-hidden="true" />
-            Back to Community
-          </Link>
-        )}
-        <button className={detailStyles.breadcrumb} disabled={busy} onClick={onBack} type="button">
-          <ArrowLeft aria-hidden="true" /> Pull requests / <strong>#{pullRequest.number}</strong>
-        </button>
+        <div className={detailStyles.breadcrumbs}>
+          {communityHref && !busy && (
+            <Link className={detailStyles.breadcrumb} href={communityHref}>
+              <ArrowLeft aria-hidden="true" />
+              Back to Community
+            </Link>
+          )}
+          <button
+            className={detailStyles.breadcrumb}
+            disabled={busy}
+            onClick={onBack}
+            type="button"
+          >
+            <ArrowLeft aria-hidden="true" /> Pull requests / <strong>#{pullRequest.number}</strong>
+          </button>
+        </div>
         <div className={detailStyles.titleRow}>
           <h1>{pullRequest.title}</h1>
-          {!terminal && (mergeError || closeError || detailError) ? (
-            <span className={cn(listStyles.readiness, listStyles.readinessWarning)}>
-              <CircleAlert aria-hidden="true" />
-              {closeError?.denied
-                ? 'Project edit permission required'
-                : mergeError?.denied
-                  ? 'Merge permission required'
-                  : 'Refresh required'}
-            </span>
-          ) : (
-            <ListReadinessBadge
-              checkingLabel={
-                awaitingResults || rerunning
-                  ? undefined
-                  : reviewState.loading
-                    ? 'Loading comparison'
-                    : saveState === 'saving'
-                      ? 'Saving choices'
-                      : undefined
-              }
-              pullRequest={{
-                ...pullRequest,
-                status: checksOutdated ? pullRequest.status : readinessStatus,
-              }}
-            />
-          )}
+          {status && <StatusLabel status={status} />}
         </div>
-        <fieldset className={detailStyles.refs} aria-label="Merge direction">
-          <span>
-            <GitBranch aria-hidden="true" />
-            <b>{pullRequest.sourceBranch}</b>
-            <code>{shortHash(pullRequest.sourceCommitId)}</code>
-          </span>
-          <ArrowRight aria-label="into" />
-          <span>
-            <GitBranch aria-hidden="true" />
-            <b>{pullRequest.targetBranch}</b>
-            <code>{shortHash(pullRequest.targetBaseCommitId)}</code>
-          </span>
-        </fieldset>
-        <div className={detailStyles.metadata}>
-          <span title={pullRequest.author}>Opened by {authorLabel ?? pullRequest.author}</span>
-          <span>
-            Updated <time dateTime={pullRequest.updatedAtIso}>{pullRequest.updatedAt}</time>
-          </span>
-          {reviewState.review ? (
+        {terminal ? (
+          <p className={detailStyles.footerSummary}>{readinessMessage}</p>
+        ) : !canEdit ? (
+          <div className={detailStyles.footerSummary}>
+            Read-only access. Project edit permission is required to save choices, run checks, merge
+            or close.
+          </div>
+        ) : (
+          <PullRequestFinishActions
+            key={JSON.stringify([reviewKey, detailTab])}
+            number={pullRequest.number}
+            source={pullRequest.sourceBranch}
+            sourceId={pullRequest.sourceCommitId}
+            target={pullRequest.targetBranch}
+            targetId={pullRequest.targetBaseCommitId}
+            busy={busy}
+            closing={closing}
+            merging={merging}
+            error={closeError?.message ?? mergeError?.message ?? null}
+            onVerifyError={onVerifyError}
+            onRefresh={onRefresh}
+            mergeAllowed={
+              Boolean(ready) && !detailError && !mustFinishChanges && revision !== undefined
+            }
+            checkSummary={checkSummary}
+            localOnly={Boolean(
+              progress?.incompleteObject || progress?.schemaInvalid || saveState === 'error'
+            )}
+            verify={verifyVersions}
+            onMerge={() => onMerge(revision)}
+            onClose={onClose}
+            onConflict={next === 'conflict' ? openConflict : undefined}
+            quiet={next !== 'merge'}
+            recheck={
+              canRecheck ? (
+                <button
+                  aria-label={draft || firstCheck ? checkAction : 'Rerun readiness'}
+                  className={
+                    next === 'check' ? detailStyles.mergeButton : detailStyles.secondaryAction
+                  }
+                  disabled={busy || mustFinishChanges}
+                  onClick={onRerun}
+                  type="button"
+                >
+                  <RefreshCw
+                    aria-hidden="true"
+                    className={rerunning ? 'animate-spin' : undefined}
+                  />
+                  {rerunning ? 'Checking…' : checkAction}
+                </button>
+              ) : null
+            }
+          >
             <span>
-              Common ancestor{' '}
-              <code>
-                {reviewState.review.merge_base_commit_id
-                  ? shortHash(reviewState.review.merge_base_commit_id)
-                  : 'None'}
-              </code>
+              {detailLoading
+                ? 'Loading pull request details…'
+                : status === 'Ready' || migrationAction
+                  ? null
+                  : readinessMessage}
             </span>
-          ) : null}
-        </div>
+            {!terminal && saveState !== 'idle' ? (
+              <small data-state={saveState}>
+                {saveState === 'saving'
+                  ? 'Saving decisions…'
+                  : saveState === 'saved'
+                    ? progress?.incompleteObject
+                      ? 'Partial choices only on this page'
+                      : progress?.requiresRecheck
+                        ? 'Draft saved · recheck pending'
+                        : 'Decisions saved'
+                    : 'Save failed'}
+                {saveState === 'error' && detailTab !== 'structured-diff' ? (
+                  <button onClick={() => onChangeTab('structured-diff')} type="button">
+                    Review save error
+                  </button>
+                ) : null}
+              </small>
+            ) : null}
+            {!terminal && conflictProgress?.requiresRecheck && detailTab !== 'structured-diff' ? (
+              <button type="button" onClick={() => onChangeTab('structured-diff')}>
+                Review Schema and content
+              </button>
+            ) : null}
+          </PullRequestFinishActions>
+        )}
       </header>
 
       {error ? (
@@ -2869,7 +2451,7 @@ function PullRequestDetailView({
           {error}
         </div>
       ) : null}
-      {projectId && migrationAction ? (
+      {migrationAction ? (
         <output className={detailStyles.notice}>
           <span>
             Schema migration required on {migrationAction.branch}.{' '}
@@ -2933,22 +2515,14 @@ function PullRequestDetailView({
               ) : null
             ) : tab.id === 'overview' ? (
               detailTab === tab.id ? (
-                <OverviewPanel
+                <PullRequestOverview
                   authorLabel={authorLabel}
-                  reading={reading}
-                  progress={progress}
                   outdated={checksOutdated}
                   resultHref={resultCommitHref(pullRequest, projectId, repositoryPath)}
-                  onChangeTab={onChangeTab}
+                  onOpenChange={openChange}
+                  onOpenTab={onChangeTab}
                   pullRequest={pullRequest}
                   reviewState={reviewState}
-                  readinessMessage={
-                    closeError?.denied || mergeError?.denied
-                      ? 'Permission is required to complete this action.'
-                      : mergeError || closeError || detailError
-                        ? 'Refresh this PR before relying on the previous checks.'
-                        : readinessMessage
-                  }
                 />
               ) : null
             ) : tab.id === 'checks' ? (
@@ -2964,15 +2538,7 @@ function PullRequestDetailView({
                   rerunning={rerunning}
                   requiresRecheck={Boolean(conflictProgress?.requiresRecheck)}
                   onConflict={
-                    pendingConflict && !terminal && !checksOutdated
-                      ? () => {
-                          reading.select({
-                            path: pendingConflict.path,
-                            field: conflictProgress?.pendingFields?.[pendingConflict.path],
-                          });
-                          onChangeTab('structured-diff');
-                        }
-                      : undefined
+                    pendingConflict && !terminal && !checksOutdated ? openConflict : undefined
                   }
                 />
               ) : null
@@ -2985,7 +2551,7 @@ function PullRequestDetailView({
                   repositoryPath={repositoryPath}
                 />
               ) : null
-            ) : projectId ? (
+            ) : (
               <PullRequestMergeReviewPanel
                 reading={reading}
                 active={detailTab === 'structured-diff'}
@@ -3002,406 +2568,11 @@ function PullRequestDetailView({
                 rerunning={rerunning}
                 saveMergeDecision={saveMergeDecision}
               />
-            ) : detailTab === tab.id ? (
-              <StructuredDiffPanel
-                applyingResolution={false}
-                conflictResolved={conflictResolved}
-                copied={copied}
-                onApplyResolution={onApplyResolution}
-                onCopy={() => {
-                  void navigator.clipboard?.writeText('release_plan.rollout.branch');
-                  setCopied(true);
-                  window.setTimeout(() => setCopied(false), 1200);
-                }}
-                pullRequest={pullRequest}
-              />
-            ) : null}
+            )}
           </div>
         ))}
       </div>
-
-      <footer className={detailStyles.footer} hidden={terminal && detailTab !== 'structured-diff'}>
-        {terminal ? (
-          <div className={detailStyles.footerSummary}>{readinessMessage}</div>
-        ) : !canEdit ? (
-          <div className={detailStyles.footerSummary}>
-            Read-only access. Project edit permission is required to save choices, run checks, merge
-            or close.
-          </div>
-        ) : (
-          <PullRequestFinishActions
-            key={JSON.stringify([reviewKey, detailTab])}
-            number={pullRequest.number}
-            source={pullRequest.sourceBranch}
-            sourceId={pullRequest.sourceCommitId}
-            target={pullRequest.targetBranch}
-            targetId={pullRequest.targetBaseCommitId}
-            busy={busy}
-            closing={closing}
-            merging={merging}
-            error={closeError?.message ?? mergeError?.message ?? null}
-            onVerifyError={onVerifyError}
-            onRefresh={onRefresh}
-            mergeAllowed={
-              Boolean(ready) &&
-              !detailError &&
-              !mustFinishChanges &&
-              (!projectId || revision !== undefined)
-            }
-            checkSummary={checkSummary}
-            localOnly={Boolean(
-              progress?.incompleteObject || progress?.schemaInvalid || saveState === 'error'
-            )}
-            verify={verifyVersions}
-            onMerge={() => onMerge(revision)}
-            onClose={onClose}
-            recheck={
-              canRecheck ? (
-                <button
-                  aria-label={draft || firstCheck ? checkAction : 'Rerun readiness'}
-                  className={detailStyles.secondaryAction}
-                  disabled={busy || mustFinishChanges}
-                  onClick={onRerun}
-                  type="button"
-                >
-                  <RefreshCw
-                    aria-hidden="true"
-                    className={rerunning ? 'animate-spin' : undefined}
-                  />
-                  {rerunning ? 'Checking…' : checkAction}
-                </button>
-              ) : null
-            }
-          >
-            <span>
-              {detailLoading
-                ? 'Loading pull request details…'
-                : detailTab === 'overview' && !terminal && !busy && !error
-                  ? `${pullRequest.sourceBranch} → ${pullRequest.targetBranch}`
-                  : readinessMessage}
-            </span>
-            {!terminal && saveState !== 'idle' ? (
-              <small data-state={saveState}>
-                {saveState === 'saving'
-                  ? 'Saving decisions…'
-                  : saveState === 'saved'
-                    ? progress?.incompleteObject
-                      ? 'Partial choices only on this page'
-                      : progress?.requiresRecheck
-                        ? 'Draft saved · recheck pending'
-                        : 'Decisions saved'
-                    : 'Save failed'}
-                {saveState === 'error' && detailTab !== 'structured-diff' ? (
-                  <button onClick={() => onChangeTab('structured-diff')} type="button">
-                    Review save error
-                  </button>
-                ) : null}
-              </small>
-            ) : null}
-            {!terminal && conflictProgress?.requiresRecheck && detailTab !== 'structured-diff' ? (
-              <button type="button" onClick={() => onChangeTab('structured-diff')}>
-                Review Schema and content
-              </button>
-            ) : null}
-          </PullRequestFinishActions>
-        )}
-      </footer>
     </section>
-  );
-}
-
-function OverviewPanel({
-  authorLabel,
-  reading,
-  progress,
-  outdated,
-  resultHref,
-  onChangeTab,
-  pullRequest,
-  reviewState,
-  readinessMessage,
-}: {
-  onChangeTab: (tab: PullRequestDetailTab) => void;
-  pullRequest: ProjectPullRequest;
-  reviewState: MergeReviewLoadState;
-  reading: PullRequestReading;
-  authorLabel?: string;
-  progress: MergeResolutionProgress | null;
-  outdated: boolean;
-  resultHref?: string;
-  readinessMessage: string;
-}) {
-  const review = reviewState.review;
-  const summary = review ? summarizeMergeReview(review) : null;
-  const terminal = pullRequest.status === 'closed' || pullRequest.status === 'merged';
-  const participants = [
-    ['Author', authorLabel ?? pullRequest.author],
-    ['Review owner', pullRequest.reviewOwner],
-    ['Steward', pullRequest.steward],
-    ['Linked work', pullRequest.linkedWork],
-  ].filter(([, value]) => value);
-  const { position } = reading;
-  const firstConflict = review?.nodes.find((node) =>
-    progress?.unresolvedPaths?.includes(node.path)
-  );
-  const openChange = (path: string, field?: string) => {
-    reading.select({ path, field });
-    onChangeTab('structured-diff');
-  };
-  const checks = pullRequest.checks ?? [];
-  const passed = checks.filter((check) => check.status === 'passed').length;
-  const readiness = (
-    <section className={detailStyles.overviewSection}>
-      <h2>{['merged', 'closed'].includes(pullRequest.status) ? 'Outcome' : 'Merge readiness'}</h2>
-      <p>{readinessMessage}</p>
-      {pullRequest.status === 'closed' && (
-        <p className={detailStyles.muted}>This PR did not change {pullRequest.targetBranch}.</p>
-      )}
-      {!terminal && !outdated && progress && progress.unresolved > 0 ? (
-        <button
-          type="button"
-          className={detailStyles.textButton}
-          onClick={() =>
-            firstConflict
-              ? openChange(firstConflict.path, progress.pendingFields?.[firstConflict.path])
-              : onChangeTab('structured-diff')
-          }
-        >
-          {firstConflict ? 'Review conflicts' : 'Review changes'} <ArrowRight aria-hidden="true" />
-        </button>
-      ) : null}
-      {resultHref && pullRequest.mergeCommitId && (
-        <Link
-          href={resultHref}
-          title={pullRequest.mergeCommitId}
-          className={detailStyles.textButton}
-        >
-          Result commit <code>{shortHash(pullRequest.mergeCommitId)}</code>
-          <ArrowRight aria-hidden="true" />
-        </Link>
-      )}
-    </section>
-  );
-  return (
-    <div className={detailStyles.overviewGrid}>
-      <div className={detailStyles.overviewMain}>
-        {terminal && readiness}
-        <section className={detailStyles.overviewSection}>
-          <h2>Description</h2>
-          <p className={!pullRequest.description ? detailStyles.muted : undefined}>
-            {pullRequest.description || 'No description provided.'}
-          </p>
-        </section>
-        <section className={detailStyles.overviewSection}>
-          <div className={detailStyles.sectionHeading}>
-            <h2>{terminal ? 'Reviewed changes' : 'Change summary'}</h2>
-            {(!terminal || review) && (
-              <button
-                className={detailStyles.textButton}
-                onClick={() => onChangeTab('structured-diff')}
-                type="button"
-              >
-                {terminal ? 'View recorded changes' : position ? 'Continue review' : 'View changes'}{' '}
-                <ArrowRight aria-hidden="true" />
-              </button>
-            )}
-          </div>
-          {summary && review ? (
-            <>
-              <p>
-                {summary.nodes} changed node{summary.nodes === 1 ? '' : 's'} · {summary.fields}{' '}
-                changed field{summary.fields === 1 ? '' : 's'}
-              </p>
-              <dl className={detailStyles.summaryStats}>
-                <div>
-                  <dt>Added</dt>
-                  <dd>{summary.added}</dd>
-                </div>
-                <div>
-                  <dt>Automatic</dt>
-                  <dd>{summary.autoMerged}</dd>
-                </div>
-                <div>
-                  <dt>{terminal ? 'Original conflicts' : 'Conflicts'}</dt>
-                  <dd>{summary.conflicts}</dd>
-                </div>
-              </dl>
-              {review.schema_merge?.changes.length || review.relations?.length ? (
-                <div className={detailStyles.extraChanges}>
-                  {review.schema_merge?.changes.length ? (
-                    <span>Schema changes · {review.schema_merge.changes.length}</span>
-                  ) : null}
-                  {review.relations?.length ? (
-                    <span>Relations in result · {review.relations.length}</span>
-                  ) : null}
-                </div>
-              ) : null}
-              {reading.total ? (
-                <p className={detailStyles.resume}>
-                  {reading.count} of {reading.total} {reading.unit} read · Only in this tab for
-                  these versions
-                </p>
-              ) : null}
-              {position ? (
-                <p className={detailStyles.resume}>
-                  Last viewed{' '}
-                  <code>
-                    {position.path.replaceAll('/', '.')}
-                    {position.field !== undefined ? `.${position.field}` : ''}
-                  </code>
-                </p>
-              ) : null}
-              {review.nodes.length ? (
-                <ul className={detailStyles.scopeList}>
-                  {review.nodes.slice(0, 4).map((node) => {
-                    const fields = changedSlots(node);
-                    const path = node.path.replaceAll('/', '.');
-                    return (
-                      <li key={node.path}>
-                        <button
-                          type="button"
-                          aria-label={`View changes in ${path}`}
-                          onClick={() => openChange(node.path)}
-                        >
-                          <code>{path}</code>
-                        </button>
-                        <span>
-                          {fields.slice(0, 3).map((slot) => (
-                            <button
-                              type="button"
-                              key={slot.key}
-                              data-conflict={(!terminal && slot.conflict) || undefined}
-                              aria-label={`Review ${path}.${slot.key}`}
-                              aria-description={
-                                slot.conflict
-                                  ? terminal
-                                    ? 'Original conflict'
-                                    : 'Conflicting edits'
-                                  : undefined
-                              }
-                              onClick={() => openChange(node.path, slot.key)}
-                            >
-                              {slot.conflict && !terminal ? (
-                                <CircleAlert size={13} aria-hidden="true" />
-                              ) : null}
-                              {slot.key}
-                            </button>
-                          ))}
-                          {fields.length > 3 ? <span>+{fields.length - 3}</span> : null}
-                        </span>
-                        <span data-status={terminal ? undefined : node.status}>
-                          {node.status === 'conflict'
-                            ? terminal
-                              ? 'Original conflict'
-                              : 'Conflicting edits'
-                            : node.status === 'source_only'
-                              ? 'Source only'
-                              : node.status === 'target_only'
-                                ? 'Base only'
-                                : 'Automatic'}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : null}
-              {review.nodes.length > 4 ? (
-                <button
-                  type="button"
-                  className={detailStyles.textButton}
-                  onClick={() => onChangeTab('structured-diff')}
-                >
-                  View all {review.nodes.length} nodes <ArrowRight aria-hidden="true" />
-                </button>
-              ) : null}
-            </>
-          ) : (
-            <p className={detailStyles.muted}>
-              {reviewState.loading
-                ? 'Loading the merge comparison…'
-                : reviewState.error
-                  ? `Comparison unavailable: ${reviewState.error}`
-                  : terminal
-                    ? 'No historical comparison is available for this pull request.'
-                    : 'A prepared merge comparison is not available yet.'}
-            </p>
-          )}
-        </section>
-        {!terminal && readiness}
-      </div>
-      <aside className={detailStyles.overviewAside}>
-        <section className={detailStyles.overviewSection}>
-          <div className={detailStyles.sectionHeading}>
-            <h2>Participants</h2>
-            <button
-              type="button"
-              onClick={() => onChangeTab('activity')}
-              className={detailStyles.textButton}
-            >
-              View activity <ArrowRight aria-hidden="true" />
-            </button>
-          </div>
-          <dl className={detailStyles.participants}>
-            {participants.map(([name, value]) => (
-              <div key={name}>
-                <dt>{name}</dt>
-                <dd title={name === 'Author' ? pullRequest.author : undefined}>{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-        <section className={detailStyles.overviewSection}>
-          <div className={detailStyles.sectionHeading}>
-            <h2>
-              {terminal
-                ? pullRequest.status === 'merged'
-                  ? 'Checks before merge'
-                  : 'Checks before closure'
-                : outdated
-                  ? 'Previous checks'
-                  : 'Recorded checks'}
-            </h2>
-            {checks.length ? (
-              <span>
-                {passed} of {checks.length} passed
-              </span>
-            ) : null}
-          </div>
-          {terminal &&
-            checks.some(
-              (item) => item.kind === 'conflict_resolution' && item.status === 'blocked'
-            ) && (
-              <p className={detailStyles.muted}>
-                {pullRequest.status === 'merged'
-                  ? 'The recorded check predates the final merge decision.'
-                  : 'These results describe the comparison before this PR was closed.'}
-              </p>
-            )}
-          {checks.length ? (
-            <ul className={detailStyles.checkSummary}>
-              {checks.map((check) => (
-                <li key={check.id}>
-                  <CheckIcon status={check.status} />
-                  <span>{check.label}</span>
-                  <span className={detailStyles.checkStatus} data-status={check.status}>
-                    {CHECK_STATUS_LABELS[check.status]}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className={detailStyles.muted}>No readiness checks recorded.</p>
-          )}
-          <button
-            className={detailStyles.textButton}
-            onClick={() => onChangeTab('checks')}
-            type="button"
-          >
-            View all checks <ArrowRight aria-hidden="true" />
-          </button>
-        </section>
-      </aside>
-    </div>
   );
 }
 
@@ -3410,399 +2581,6 @@ function DetailLoadingState() {
     <div className="flex items-center gap-3 rounded-md border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-5 text-sm text-[var(--text-secondary)]">
       <RefreshCw aria-hidden="true" className="h-4 w-4 animate-spin" />
       Loading pull request details...
-    </div>
-  );
-}
-
-interface PullRequestTreeRow {
-  depth: number;
-  feature: string;
-  id: string;
-  key: string;
-  main: string;
-  merged: string;
-  path: string;
-  status: 'same' | 'merged' | 'conflict';
-  type: 'object' | 'string' | 'number' | 'boolean';
-}
-
-function StructuredDiffPanel({
-  applyingResolution,
-  conflictResolved,
-  copied,
-  onApplyResolution,
-  onCopy,
-  pullRequest,
-}: {
-  applyingResolution: boolean;
-  conflictResolved: boolean;
-  copied: boolean;
-  onApplyResolution: (side: PullRequestConflictSide | null) => void;
-  onCopy: () => void;
-  pullRequest: ProjectPullRequest;
-}) {
-  const conflict = pullRequest.status === 'blocked' && !conflictResolved;
-  const canEditMergedValue = pullRequest.status === 'blocked';
-  const [selectedId, setSelectedId] = useState(conflict ? 'branch' : 'commit');
-  const [choice, setChoice] = useState<PullRequestConflictSide | null>(null);
-  const [editingMergedValue, setEditingMergedValue] = useState(false);
-  const rows = useMemo<PullRequestTreeRow[]>(() => {
-    const summary = pullRequest.diffSummary;
-    return [
-      {
-        depth: 0,
-        feature: 'object',
-        id: 'root',
-        key: 'release_plan',
-        main: 'object',
-        merged: 'object',
-        path: 'release_plan',
-        status: 'same',
-        type: 'object',
-      },
-      {
-        depth: 1,
-        feature: 'object',
-        id: 'summary',
-        key: 'summary',
-        main: 'object',
-        merged: 'object',
-        path: 'release_plan.summary',
-        status: 'same',
-        type: 'object',
-      },
-      {
-        depth: 2,
-        feature: pullRequest.title,
-        id: 'title',
-        key: 'title',
-        main: pullRequest.title,
-        merged: pullRequest.title,
-        path: 'release_plan.summary.title',
-        status: 'same',
-        type: 'string',
-      },
-      {
-        depth: 2,
-        feature: pullRequest.description,
-        id: 'description',
-        key: 'description',
-        main: pullRequest.description,
-        merged: pullRequest.description,
-        path: 'release_plan.summary.description',
-        status: 'same',
-        type: 'string',
-      },
-      {
-        depth: 1,
-        feature: 'object',
-        id: 'rollout',
-        key: 'rollout',
-        main: 'object',
-        merged: 'object',
-        path: 'release_plan.rollout',
-        status: 'same',
-        type: 'object',
-      },
-      {
-        depth: 2,
-        feature: pullRequest.sourceBranch,
-        id: 'branch',
-        key: 'branch',
-        main: pullRequest.targetBranch,
-        merged:
-          choice === 'main'
-            ? pullRequest.targetBranch
-            : conflict
-              ? 'Choose value'
-              : pullRequest.sourceBranch,
-        path: 'release_plan.rollout.branch',
-        status: conflict ? 'conflict' : 'merged',
-        type: 'string',
-      },
-      {
-        depth: 2,
-        feature: shortHash(pullRequest.sourceCommitId),
-        id: 'commit',
-        key: 'revision',
-        main: shortHash(pullRequest.targetBaseCommitId),
-        merged: shortHash(pullRequest.sourceCommitId),
-        path: 'release_plan.rollout.revision',
-        status: 'merged',
-        type: 'string',
-      },
-      {
-        depth: 1,
-        feature: 'object',
-        id: 'requirements',
-        key: 'requirements',
-        main: 'object',
-        merged: 'object',
-        path: 'release_plan.requirements',
-        status: 'same',
-        type: 'object',
-      },
-      {
-        depth: 2,
-        feature: String(summary?.changedNodes ?? 0),
-        id: 'changedNodes',
-        key: 'changedNodes',
-        main: '0',
-        merged: String(summary?.changedNodes ?? 0),
-        path: 'release_plan.requirements.changedNodes',
-        status: 'merged',
-        type: 'number',
-      },
-      {
-        depth: 2,
-        feature: String((pullRequest.checks ?? []).every((check) => check.status === 'passed')),
-        id: 'checks',
-        key: 'checksPassed',
-        main: 'false',
-        merged: String((pullRequest.checks ?? []).every((check) => check.status === 'passed')),
-        path: 'release_plan.requirements.checksPassed',
-        status: 'merged',
-        type: 'boolean',
-      },
-    ];
-  }, [choice, conflict, pullRequest]);
-  const selected = rows.find((row) => row.id === selectedId) ?? rows[0];
-  const showingChoices = selected.id === 'branch' && (conflict || editingMergedValue);
-  const mergedCount = rows.filter((row) => row.status === 'merged').length;
-  const conflictCount = rows.filter((row) => row.status === 'conflict').length;
-  const passedChecks = (pullRequest.checks ?? []).filter(
-    (check) => check.status === 'passed'
-  ).length;
-
-  return (
-    <div className={detailStyles.changesLayout}>
-      <section className={detailStyles.diffPanel}>
-        <div className={detailStyles.diffToolbar}>
-          <div>
-            <span className={detailStyles.addedCount}>
-              ＋ {pullRequest.diffSummary?.sourceRefs ?? 0} added
-            </span>
-            <span className={detailStyles.modifiedCount}>∿ {mergedCount} auto-merged</span>
-            <span className={detailStyles.conflictCount}>! {conflictCount} conflict</span>
-          </div>
-          <div className={detailStyles.viewSwitch}>
-            <button className={detailStyles.viewActive} type="button">
-              Structure
-            </button>
-            <button type="button">YAML</button>
-          </div>
-        </div>
-        <div className={detailStyles.treeWrap}>
-          <table className={detailStyles.tree}>
-            <colgroup>
-              <col className={detailStyles.pathColumn} />
-              <col />
-              <col />
-              <col />
-            </colgroup>
-            <thead>
-              <tr>
-                <th>Path</th>
-                <th>
-                  {pullRequest.targetBranch}
-                  <code>@ {shortHash(pullRequest.targetBaseCommitId)}</code>
-                </th>
-                <th>
-                  {pullRequest.sourceBranch}
-                  <code>@ {shortHash(pullRequest.sourceCommitId)}</code>
-                </th>
-                <th>Merged result</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr
-                  className={cn(
-                    row.id === selected.id && detailStyles.treeSelected,
-                    row.status === 'conflict' && detailStyles.treeConflict
-                  )}
-                  key={row.id}
-                  onClick={() => setSelectedId(row.id)}
-                >
-                  <td>
-                    <span
-                      className={detailStyles.treeField}
-                      style={{ paddingLeft: row.depth * 22 }}
-                    >
-                      {row.type === 'object' ? (
-                        <PhCaretDown aria-hidden="true" />
-                      ) : (
-                        <span style={{ width: 14, flex: 'none' }} />
-                      )}
-                      <span className={detailStyles.typeIcon} data-type={row.type}>
-                        {row.type === 'object'
-                          ? '{ }'
-                          : row.type === 'number'
-                            ? '123'
-                            : row.type === 'boolean'
-                              ? 'T/F'
-                              : 'abc'}
-                      </span>
-                      <b>{row.key}</b>
-                      <em>{row.type}</em>
-                    </span>
-                  </td>
-                  <td title={row.main}>
-                    {row.type !== 'object' && (
-                      <span className={detailStyles.treeValue}>{row.main}</span>
-                    )}
-                  </td>
-                  <td title={row.feature}>
-                    {row.type !== 'object' && (
-                      <span className={detailStyles.treeValue}>{row.feature}</span>
-                    )}
-                  </td>
-                  <td title={row.merged}>
-                    {row.status === 'merged' ? (
-                      <PhCheckCircle
-                        aria-hidden="true"
-                        className={detailStyles.okIcon}
-                        weight="fill"
-                      />
-                    ) : null}
-                    {row.status === 'conflict' ? (
-                      <PhTilde aria-hidden="true" className={detailStyles.warnIcon} weight="bold" />
-                    ) : null}
-                    {row.type !== 'object' && (
-                      <span className={detailStyles.treeValue}>{row.merged}</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className={detailStyles.previewBar}>
-          <span>
-            <PhFileText aria-hidden="true" />
-            Merged result preview {conflict ? '(partial)' : ''}
-          </span>
-          <code>{selected.path}</code>
-          <button type="button">View as YAML</button>
-        </div>
-      </section>
-
-      <aside className={detailStyles.inspector}>
-        <section className={detailStyles.inspectorCard}>
-          <div className={detailStyles.inspectorHeader}>
-            <h2>{showingChoices ? 'Selected conflict' : 'Selected change'}</h2>
-            <button onClick={onCopy} type="button">
-              <Copy aria-hidden="true" />
-              {copied ? 'Copied' : 'Copy path'}
-            </button>
-          </div>
-          <div className={detailStyles.inspectorBody}>
-            <code className={detailStyles.selectedPath}>{selected.path}</code>
-            <span
-              className={showingChoices ? detailStyles.decisionBadge : detailStyles.changeBadge}
-            >
-              <PhTilde aria-hidden="true" />
-              {showingChoices ? (choice ? 'Edit merged value' : 'Needs decision') : 'Modified'}
-            </span>
-            {showingChoices ? (
-              <>
-                <span className={detailStyles.fieldLabel}>Ancestor (base)</span>
-                <div className={detailStyles.ancestorValue}>{pullRequest.targetBranch}</div>
-                <div className={detailStyles.choiceGrid}>
-                  <label className={choice === 'main' ? detailStyles.choiceActive : undefined}>
-                    <input
-                      aria-label="Keep main"
-                      checked={choice === 'main'}
-                      disabled={applyingResolution}
-                      onChange={() => {
-                        const next = choice === 'main' ? null : 'main';
-                        setChoice(next);
-                        setEditingMergedValue(false);
-                        onApplyResolution(next);
-                      }}
-                      type="checkbox"
-                    />
-                    Keep main <code>{shortHash(pullRequest.targetBaseCommitId)}</code>
-                    <strong>{selected.main}</strong>
-                    <small>Use the current target value.</small>
-                  </label>
-                  <label className={choice === 'feature' ? detailStyles.choiceActive : undefined}>
-                    <input
-                      aria-label="Use feature"
-                      checked={choice === 'feature'}
-                      disabled={applyingResolution}
-                      onChange={() => {
-                        const next = choice === 'feature' ? null : 'feature';
-                        setChoice(next);
-                        setEditingMergedValue(false);
-                        onApplyResolution(next);
-                      }}
-                      type="checkbox"
-                    />
-                    Use feature <code>{shortHash(pullRequest.sourceCommitId)}</code>
-                    <strong>{selected.feature}</strong>
-                    <small>Apply the proposed branch value.</small>
-                  </label>
-                </div>
-              </>
-            ) : (
-              <div className={detailStyles.beforeAfter}>
-                <div>
-                  Before<span>{selected.main}</span>
-                </div>
-                <div>
-                  After<span>{choice === 'main' ? selected.main : selected.feature}</span>
-                </div>
-              </div>
-            )}
-            <h3>Why / Source</h3>
-            <div className={detailStyles.sourceRow}>
-              <PhGitBranch aria-hidden="true" />
-              <b>{pullRequest.targetBranch}</b>
-              <code>{shortHash(pullRequest.targetBaseCommitId)}</code>
-              <span>Current reviewed base.</span>
-            </div>
-            <div className={detailStyles.sourceRow}>
-              <PhGitBranch aria-hidden="true" />
-              <b>{pullRequest.sourceBranch}</b>
-              <code>{shortHash(pullRequest.sourceCommitId)}</code>
-              <span>{pullRequest.description}</span>
-            </div>
-            {canEditMergedValue && !showingChoices ? (
-              <button
-                className={detailStyles.editButton}
-                onClick={() => {
-                  setSelectedId('branch');
-                  setEditingMergedValue(true);
-                }}
-                type="button"
-              >
-                <PencilLine aria-hidden="true" />
-                Edit merged value
-              </button>
-            ) : null}
-          </div>
-        </section>
-        <section className={detailStyles.checkCard}>
-          <div className={detailStyles.checkHeader}>
-            <PhCaretDown aria-hidden="true" />
-            <b>Branch checks</b>
-            <span>
-              <PhCheckCircle aria-hidden="true" weight="fill" />
-              {passedChecks} passed
-            </span>
-          </div>
-          {(pullRequest.checks ?? []).slice(0, 3).map((check) => (
-            <div className={detailStyles.compactCheck} key={check.id}>
-              <CheckIcon status={check.status} />
-              <span>
-                <b>{check.label}</b>
-                <small>{check.detail}</small>
-              </span>
-            </div>
-          ))}
-        </section>
-      </aside>
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { ArrowRight, CircleDashed, RefreshCw, ShieldCheck, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
+import { CheckBlocks } from '@/components/page/Facts';
 import { shortHash } from '@/domain/format/formatters';
 import { checksHref, orderedPrChecks, passedCheckCount } from '@/domain/project/checks';
 import { pullRequestsHref } from '@/domain/project/repoPath';
@@ -10,7 +11,6 @@ import type {
   ApiProjectPullRequestCheck,
   ApiProjectPullRequestDetail,
 } from '@/hooks/projects/useProjectPullRequestsApi';
-import { cn } from '@/utils/cn';
 import detailStyles from './ProjectReviewsDetail.module.css';
 import styles from './PullRequestChecksPanel.module.css';
 
@@ -35,35 +35,27 @@ export const CHECK_STATUS_LABELS: Record<PullRequestCheck['status'], string> = {
 
 export function CheckIcon({ status }: { status: PullRequestCheck['status'] }) {
   if (status === 'passed') {
-    return (
-      <ShieldCheck aria-hidden="true" className="mt-0.5 h-5 w-5 text-[var(--status-success)]" />
-    );
+    return <ShieldCheck aria-hidden="true" />;
   }
 
   if (status === 'blocked') {
-    return <XCircle aria-hidden="true" className="mt-0.5 h-5 w-5 text-[var(--status-warning)]" />;
+    return <XCircle aria-hidden="true" />;
   }
 
   if (status === 'failed') {
-    return <XCircle aria-hidden="true" className="mt-0.5 h-5 w-5 text-[var(--status-error)]" />;
+    return <XCircle aria-hidden="true" />;
   }
 
   if (status === 'not_verified') {
-    return <CircleDashed aria-hidden="true" className="h-4 w-4 text-[var(--text-secondary)]" />;
+    return <CircleDashed aria-hidden="true" />;
   }
 
   if (status === 'warning') {
-    return <RefreshCw aria-hidden="true" className="mt-0.5 h-5 w-5 text-[var(--status-warning)]" />;
+    return <RefreshCw aria-hidden="true" />;
   }
 
   return (
-    <RefreshCw
-      aria-hidden="true"
-      className={cn(
-        'mt-0.5 h-5 w-5 text-[var(--accent-commit)]',
-        status === 'running' && 'animate-spin'
-      )}
-    />
+    <RefreshCw aria-hidden="true" className={status === 'running' ? 'animate-spin' : undefined} />
   );
 }
 
@@ -194,7 +186,7 @@ export function PullRequestChecksPanel({
               : !checks.length
                 ? null
                 : pr.readinessCurrent === true
-                  ? 'Both branch heads matched this comparison when loaded.'
+                  ? null
                   : 'The current branch heads have not been confirmed.';
   return (
     <div className={detailStyles.overviewGrid}>
@@ -205,6 +197,7 @@ export function PullRequestChecksPanel({
           </h2>
           {checks.length > 0 && <span>{passedCheckCount(checks)}</span>}
           {outdated && <strong>Outdated</strong>}
+          {checks.length > 0 && <CheckBlocks checks={checks} />}
         </header>
         {initialCheckId && !current && (
           <output className={styles.empty}>
@@ -222,7 +215,6 @@ export function PullRequestChecksPanel({
               key={check.id}
               aria-current={current === check.id ? 'location' : undefined}
             >
-              <CheckIcon status={check.status} />
               <div className={detailStyles.checkContent}>
                 <h3>
                   {projectId && check.id ? (
@@ -247,7 +239,9 @@ export function PullRequestChecksPanel({
                     </details>
                   </>
                 ) : (
-                  <p>{check.detail || 'No additional evidence recorded.'}</p>
+                  // Only a problem needs words here. All evidence is in Run.
+                  !['passed', 'not_verified'].includes(check.status) &&
+                  check.detail && <p>{check.detail}</p>
                 )}
                 {onConflict && check === conflict && (
                   <button type="button" className={detailStyles.textButton} onClick={onConflict}>
@@ -259,6 +253,7 @@ export function PullRequestChecksPanel({
                 className={detailStyles.checkStatus}
                 data-status={outdated ? undefined : check.status}
               >
+                <CheckIcon status={check.status} />
                 {CHECK_STATUS_LABELS[check.status]}
               </span>
             </article>
@@ -304,12 +299,6 @@ export function PullRequestChecksPanel({
                 <time dateTime={new Date(checkedAt).toISOString()}>
                   {new Date(checkedAt).toLocaleString()}
                 </time>
-              </p>
-            )}
-            {checks.length > 0 && (
-              <p className={styles.guidance}>
-                Only the latest PR summary is kept. {terminal ? null : 'Rerunning replaces it. '}No
-                execution log is linked.
               </p>
             )}
             <Link className={styles.run} prefetch={false} href={summaryHref}>

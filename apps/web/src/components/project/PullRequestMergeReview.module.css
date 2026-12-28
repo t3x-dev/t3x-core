@@ -344,7 +344,7 @@
   display: block;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 13px / 1.6 var(--font-mono);
+  font: 14px / 20px var(--font-sans);
 }
 .expandValue {
   display: block;
@@ -352,6 +352,28 @@
   margin-top: 4px;
   color: var(--accent-commit);
   font: 12px / 1.5 var(--font-sans);
+}
+.conflictCount {
+  padding: 2px 8px;
+  border-radius: var(--corner-pill);
+  background: var(--diff-modified-bg);
+  color: var(--diff-modified-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.mergedCell[data-result] {
+  margin: -4px -8px;
+  padding: 4px 8px;
+  border-radius: var(--corner-mark);
+  background: var(--diff-added-bg);
+  color: var(--diff-added-text);
+}
+.mergedCell[data-result="removed"] {
+  background: var(--diff-removed-bg);
+}
+.mergedCell[data-result="removed"] .muted {
+  color: var(--diff-removed-text);
 }
 .mergedCell {
   display: flex;

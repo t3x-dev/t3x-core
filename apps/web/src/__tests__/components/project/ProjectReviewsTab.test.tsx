@@ -230,6 +230,10 @@ const prRows = () =>
   within(screen.getByRole('list', { name: 'Pull requests' }))
     .getAllByRole('button')
     .filter((button) => button.hasAttribute('aria-expanded'));
+/** The one status beside the title. */
+const prStatus = () =>
+  screen.getByRole('heading', { level: 1 }).parentElement?.querySelector('[data-status]')
+    ?.textContent ?? undefined;
 /** A row opens its details in place. The pull request opens from there. */
 function openPullRequest(index = 0) {
   const row = prRows()[index]!;
@@ -438,107 +442,148 @@ describe('ProjectReviewsTab', () => {
     expect(within(section).queryByRole('listitem')).toBeNull();
   });
 
-  it('renders the pull request list with the State page visual constitution', () => {
-    render(<ProjectReviewsTab />);
-
-    expect(screen.getByRole('heading', { name: 'Pull requests' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Create PR' })).toHaveTextContent('New pull request');
-    expect(
-      screen.getByPlaceholderText('Search #number, title, author, or branch')
-    ).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: '3 Open' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: '1 Merged' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: '0 Closed' })).toBeInTheDocument();
-    expect(screen.getByText('Release note cleanup')).toBeInTheDocument();
-    expect(screen.getByText('PRD Schema v3 rollout')).toBeInTheDocument();
-    expect(screen.getByText('Audience handoff updates')).toBeInTheDocument();
-    expect(prRows()[0]).toHaveTextContent('Ready');
-    expect(prRows()[1]).toHaveTextContent('Blocked');
-    expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Owners/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Release lane/ })).not.toBeInTheDocument();
-  });
-
-  it('remembers the PR group and its Open filter independently of the search and detail target', () => {
-    const page = render(<ProjectReviewsTab />);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Pull request status' }), {
-      target: { value: 'ready' },
+  describe('the list', () => {
+    const page = (rows: object[], open = 3) => ({
+      pull_requests: rows,
+      counts: { active: open, merged: 1 },
+      page: {
+        next_before: null,
+        total: rows.length,
+        state_counts: { open, merged: 1, closed: 0 },
+      },
     });
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '#14' } });
-    fireEvent.click(screen.getByRole('tab', { name: '1 Merged' }));
-    page.unmount();
-    const returned = render(<ProjectReviewsTab />);
-    expect(screen.getByRole('tab', { name: '1 Merged' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('searchbox')).toHaveValue('');
-    fireEvent.click(screen.getByRole('tab', { name: '3 Open' }));
-    expect(screen.getByRole('combobox', { name: 'Pull request status' })).toHaveValue('ready');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
-    returned.unmount();
-    render(<ProjectReviewsTab />);
-    expect(screen.getByRole('combobox', { name: 'Pull request status' })).toHaveValue('all');
-  });
-
-  it('keeps a number search across groups and restores the Open status filter until cleared', () => {
-    render(<ProjectReviewsTab />);
-    const search = screen.getByRole('searchbox', { name: 'Search pull requests' });
-    fireEvent.change(search, { target: { value: '#14' } });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Pull request status' }), {
-      target: { value: 'ready' },
+    const row = (number: number, title: string, status: string) => ({
+      ...blockedPullRequest,
+      id: `pr_${number}`,
+      number,
+      title,
+      status,
     });
-    expect(
-      screen.getByRole('heading', { name: 'No matching open pull requests' })
-    ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('tab', { name: '1 Merged' }));
-    expect(search).toHaveValue('#14');
-    expect(screen.queryByRole('combobox', { name: 'Pull request status' })).not.toBeInTheDocument();
-    expect(prRows()).toHaveLength(1);
-    expect(screen.getByText('1 of 1')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('tab', { name: '3 Open' }));
-    expect(screen.getByRole('combobox', { name: 'Pull request status' })).toHaveValue('ready');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
-    expect(search).toHaveValue('');
-    expect(search).toHaveFocus();
-    expect(prRows()).toHaveLength(3);
-    fireEvent.change(search, { target: { value: '17' } });
-    expect(prRows()).toHaveLength(1);
-    fireEvent.click(prRows()[0]!);
-    expect(screen.getByRole('button', { name: /View PR #17:/ })).toBeInTheDocument();
-  });
-
-  it('preserves the list context when returning from an existing PR', () => {
-    render(<ProjectReviewsTab />);
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search pull requests' }), {
-      target: { value: '#17' },
+    const open = [
+      row(17, 'Release note cleanup', 'ready'),
+      row(16, 'Schema rollout', 'blocked'),
+      row(15, 'Audience handoff', 'ready'),
+    ];
+    beforeEach(() => {
+      pullRequestApi.fetchPullRequests.mockImplementation(
+        (_project: string, { state, query = '' }) => {
+          const all =
+            state === 'merged'
+              ? [row(14, 'Old plan', 'merged')]
+              : state === 'closed'
+                ? []
+                : open.filter((item) => !state || item.status === state);
+          return Promise.resolve(
+            page(all.filter((item) => !query || String(item.number) === query.replace('#', '')))
+          );
+        }
+      );
     });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Pull request status' }), {
-      target: { value: 'ready' },
-    });
-    openPullRequest();
-    fireEvent.click(screen.getByRole('button', { name: /Pull requests \/ #17/ }));
-    expect(screen.getByRole('searchbox', { name: 'Search pull requests' })).toHaveValue('#17');
-    expect(screen.getByRole('combobox', { name: 'Pull request status' })).toHaveValue('ready');
-    expect(screen.getByRole('tab', { name: '3 Open' })).toHaveAttribute('aria-selected', 'true');
-  });
+    const status = () => screen.getByRole('combobox', { name: 'Pull request status' });
 
-  it('supports keyboard group navigation and distinguishes an empty group from a filtered list', () => {
-    render(<ProjectReviewsTab />);
-    fireEvent.keyDown(screen.getByRole('tab', { name: '3 Open' }), { key: 'End' });
-    expect(screen.getByRole('tab', { name: '0 Closed' })).toHaveFocus();
-    expect(screen.getByRole('heading', { name: 'No closed pull requests' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
-
-    fireEvent.keyDown(screen.getByRole('tab', { name: '0 Closed' }), { key: 'ArrowRight' });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Pull request status' }), {
-      target: { value: 'checking' },
+    it('gives each pull request one status and one way to start a new one', async () => {
+      render(<ProjectReviewsTab projectId="list" />);
+      await screen.findByText('Release note cleanup');
+      expect(screen.getByRole('button', { name: 'Create PR' })).toHaveTextContent(
+        'New pull request'
+      );
+      expect(screen.getByRole('tab', { name: '3 Open' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: '1 Merged' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: '0 Closed' })).toBeInTheDocument();
+      expect(prRows()[0]).toHaveTextContent('Ready');
+      expect(prRows()[1]).toHaveTextContent('Blocked');
     });
-    expect(
-      screen.getByRole('heading', { name: 'No matching open pull requests' })
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('heading', { name: 'No open pull requests' })
-    ).not.toBeInTheDocument();
+
+    it('remembers the group and its Open filter, but not the search', async () => {
+      const view = render(<ProjectReviewsTab projectId="list" />);
+      await screen.findByText('Release note cleanup');
+      fireEvent.change(status(), { target: { value: 'ready' } });
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: '#14' } });
+      fireEvent.click(screen.getByRole('tab', { name: /Merged/ }));
+      view.unmount();
+      const returned = render(<ProjectReviewsTab projectId="list" />);
+      expect(screen.getByRole('tab', { name: /Merged/ })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('searchbox')).toHaveValue('');
+      fireEvent.click(screen.getByRole('tab', { name: /Open/ }));
+      expect(status()).toHaveValue('ready');
+      fireEvent.click((await screen.findAllByRole('button', { name: 'Clear filters' }))[0]!);
+      returned.unmount();
+      render(<ProjectReviewsTab projectId="list" />);
+      expect(status()).toHaveValue('all');
+    });
+
+    it('keeps a number search across groups until it is cleared', async () => {
+      render(<ProjectReviewsTab projectId="list" />);
+      await screen.findByText('Release note cleanup');
+      const search = screen.getByRole('searchbox', { name: 'Search pull requests' });
+      fireEvent.change(search, { target: { value: '#14' } });
+      fireEvent.change(status(), { target: { value: 'ready' } });
+      expect(
+        await screen.findByRole('heading', { name: 'No matching open pull requests' })
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('tab', { name: /Merged/ }));
+      expect(search).toHaveValue('#14');
+      expect(await screen.findByText('Old plan')).toBeVisible();
+      expect(prRows()).toHaveLength(1);
+      fireEvent.click(screen.getByRole('tab', { name: /Open/ }));
+      expect(status()).toHaveValue('ready');
+      fireEvent.click((await screen.findAllByRole('button', { name: 'Clear filters' }))[0]!);
+      expect(search).toHaveValue('');
+      expect(search).toHaveFocus();
+      await waitFor(() => expect(prRows()).toHaveLength(3));
+    });
+
+    it('returns to the same list after reading a pull request', async () => {
+      pullRequestApi.fetchPullRequest.mockResolvedValue({
+        ...blockedPullRequestDetail,
+        ...open[0],
+      });
+      pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
+      render(<ProjectReviewsTab projectId="list" />);
+      await screen.findByText('Release note cleanup');
+      fireEvent.change(status(), { target: { value: 'ready' } });
+      await waitFor(() => expect(prRows()).toHaveLength(2));
+      openPullRequest();
+      fireEvent.click(await screen.findByRole('button', { name: /Pull requests \/ #17/ }));
+      expect(status()).toHaveValue('ready');
+      expect(screen.getByRole('tab', { name: /Open/ })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('moves between groups by keyboard and tells an empty group from a filtered one', async () => {
+      render(<ProjectReviewsTab projectId="list" />);
+      await screen.findByText('Release note cleanup');
+      fireEvent.keyDown(screen.getByRole('tab', { name: /Open/ }), { key: 'End' });
+      expect(screen.getByRole('tab', { name: /Closed/ })).toHaveFocus();
+      expect(
+        await screen.findByRole('heading', { name: 'No closed pull requests' })
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+      fireEvent.keyDown(screen.getByRole('tab', { name: /Closed/ }), { key: 'ArrowRight' });
+      fireEvent.change(status(), { target: { value: 'checking' } });
+      expect(
+        await screen.findByRole('heading', { name: 'No matching open pull requests' })
+      ).toBeInTheDocument();
+    });
+
+    it('closes a pull request only after confirmation and never merges it', async () => {
+      const ready = { ...blockedPullRequestDetail, ...open[0], readiness_current: true };
+      pullRequestApi.fetchPullRequest.mockResolvedValue(ready);
+      pullRequestApi.fetchMergeReview.mockResolvedValue({ ...conflictReview, nodes: [] });
+      pullRequestApi.closePullRequest.mockResolvedValue({ ...ready, status: 'closed' });
+      render(<ProjectReviewsTab projectId="list" />);
+      await screen.findByText('Release note cleanup');
+      openPullRequest();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Close PR' })).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: 'Close PR' }));
+      expect(screen.getByText(/Close without merging/)).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Merge PR' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(pullRequestApi.closePullRequest).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Close PR' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm close' }));
+      await waitFor(() => expect(pullRequestApi.closePullRequest).toHaveBeenCalledTimes(1));
+      expect(pullRequestApi.mergePullRequest).not.toHaveBeenCalled();
+    });
   });
 
   it('shows loading and failure separately from empty data and retries the list request', async () => {
@@ -612,30 +657,6 @@ describe('ProjectReviewsTab', () => {
       expect.objectContaining({ limit: 20, before: undefined, state: 'merged' })
     );
     expect(await screen.findByRole('heading', { name: 'No merged pull requests' })).toBeVisible();
-  });
-
-  it('opens a compare-first create flow with available PR branches', () => {
-    render(<ProjectReviewsTab />);
-
-    fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
-
-    expect(screen.getByRole('heading', { name: 'New pull request' })).toBeInTheDocument();
-    expect(screen.getByRole('complementary', { name: 'Creation summary' })).toHaveTextContent(
-      'Ready to create'
-    );
-    expect(screen.getByRole('combobox', { name: 'Source branch' })).toHaveTextContent(
-      'outputs/bundle-refresh'
-    );
-    expect(screen.getByRole('combobox', { name: 'Base branch' })).toHaveTextContent('main');
-    expect(screen.getByLabelText('Title')).toHaveValue('Output bundle refresh');
-    expect(screen.getByText('YOps changes')).toBeInTheDocument();
-    expect(screen.getByText('Source commit')).toBeInTheDocument();
-    expect(screen.getByText('Base commit')).toBeInTheDocument();
-    expect(screen.getByText(/differs between/i)).toBeInTheDocument();
-    expect(screen.queryByText(/\+112/)).not.toBeInTheDocument();
-    const create = screen.getByRole('button', { name: 'Create pull request' });
-    expect(create).toHaveAttribute('data-variant', 'default');
-    expect(create).toHaveClass('bg-[var(--action)]', 'text-[var(--on-accent)]');
   });
 
   it('preserves edited fields across source and base changes while updating untouched defaults', async () => {
@@ -855,7 +876,7 @@ describe('ProjectReviewsTab', () => {
     expect(changePreview).toHaveBeenLastCalledWith('unsupported-pr', undefined, undefined);
   });
 
-  it('shows both sides of a field instead of a truncated one-line diff', () => {
+  it('shows both sides of a field instead of a truncated one-line diff', async () => {
     changePreview.mockReturnValue({
       changes: [
         {
@@ -870,7 +891,7 @@ describe('ProjectReviewsTab', () => {
         },
         {
           afterValue: '个性化学习路径推荐',
-          beforeValue: 'No value recorded',
+          beforeValue: '',
           id: 'added:candidate/requirements/personalized_learning_path/title',
           kind: 'added',
           op: 'ADD',
@@ -882,16 +903,16 @@ describe('ProjectReviewsTab', () => {
       error: null,
       loading: false,
     });
-    render(<ProjectReviewsTab />);
+    render(<ProjectReviewsTab projectId="proj_real" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Create PR/i }));
 
-    expect(screen.getByText('candidate.product')).toBeInTheDocument();
-    expect(document.body.textContent).toContain('main problem text that stays fully visible');
-    expect(document.body.textContent).toContain('dev problem text that stays fully visible');
-    expect(screen.getByText('Added in outputs/bundle-refresh')).toBeInTheDocument();
-    expect(screen.getByText('个性化学习路径推荐')).toBeInTheDocument();
-    expect(screen.queryByText('No value recorded')).not.toBeInTheDocument();
+    const row = (await screen.findByTitle('candidate/product/problem')).closest('li')!;
+    expect(row).toHaveTextContent('main problem text that stays fully visible');
+    expect(row).toHaveTextContent('dev problem text that stays fully visible');
+    expect(screen.getByText('个性化学习路径推荐')).toBeVisible();
+    expect(screen.getByText('1 updated')).toBeVisible();
+    expect(screen.getByText('1 added')).toBeVisible();
   });
 
   it('previews a diverged branch from its merge base, not the moved target head', async () => {
@@ -1086,61 +1107,6 @@ describe('ProjectReviewsTab', () => {
     ).toBeInTheDocument();
   });
 
-  it('returns to the open PR list after creation and highlights the new PR', () => {
-    render(<ProjectReviewsTab />);
-
-    fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
-    expect(screen.getByRole('heading', { name: 'New pull request' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Title')).toHaveValue('Output bundle refresh');
-    fireEvent.click(screen.getByRole('button', { name: 'Create pull request' }));
-
-    expect(screen.getByRole('heading', { name: 'Pull requests' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: '4 Open' })).toBeInTheDocument();
-    expect(screen.getByText('Output bundle refresh')).toBeInTheDocument();
-    const created = prRows()[0]!;
-    expect(created).toHaveAttribute('aria-current', 'true');
-    fireEvent.click(created);
-    expect(screen.getByText('The checks have not run yet.')).toBeVisible();
-    expect(screen.queryByText('Merge simulation')).not.toBeInTheDocument();
-  });
-
-  it('opens existing PRs into a structured PR detail skeleton', () => {
-    render(<ProjectReviewsTab />);
-
-    openPullRequest();
-
-    expect(screen.getByText('Overview')).toBeInTheDocument();
-    expect(screen.getByText('Changes')).toBeInTheDocument();
-    expect(screen.getByText('release_plan')).toBeInTheDocument();
-    expect(screen.getByText('Merged result preview')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Overview'));
-    expect(screen.getByText('Merge readiness')).toBeInTheDocument();
-    expect(screen.getByText('Change summary')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /View all checks/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Changes'));
-    expect(screen.getByText('changedNodes')).toBeInTheDocument();
-    expect(screen.getByText('Why / Source')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText('Checks'));
-    expect(screen.getByText('Source commit')).toBeInTheDocument();
-    expect(screen.getByText('Merge simulation')).toBeInTheDocument();
-  });
-
-  it('moves a newly opened PR to ready after rerunning readiness', () => {
-    render(<ProjectReviewsTab />);
-
-    fireEvent.click(screen.getByRole('button', { name: /Create PR/i }));
-    expect(screen.getByRole('heading', { name: 'New pull request' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Create pull request' }));
-    openPullRequest();
-
-    expect(screen.getByText('Checks queued')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Rerun readiness' }));
-
-    expect(screen.getByText('Ready to merge')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Merge PR' })).toBeEnabled();
-  });
-
   it('checks access before offering operations and still lets a reader inspect changes', async () => {
     pullRequestApi.fetchPullRequest.mockResolvedValue(blockedPullRequestDetail);
     pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
@@ -1191,7 +1157,7 @@ describe('ProjectReviewsTab', () => {
     };
     await begin();
     expect(await screen.findByText(/The PR, branch versions or checks changed/)).toBeVisible();
-    expect(screen.getByText('Refresh required')).toBeVisible();
+    expect(prStatus()).toBe('Blocked');
     expect(screen.queryByRole('button', { name: 'Confirm merge' })).toBeNull();
     expect(pullRequestApi.mergePullRequest).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh PR' }));
@@ -1203,90 +1169,10 @@ describe('ProjectReviewsTab', () => {
     expect(
       await screen.findByText(/You cannot merge into main.*Ask someone with merge access/)
     ).toBeVisible();
-    expect(screen.getByText('Merge permission required')).toBeVisible();
-    expect(screen.queryByText('Ready to merge')).toBeNull();
+    expect(prStatus()).toBe('Blocked');
     expect(screen.queryByRole('link', { name: /Result commit/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
     expect(pullRequestApi.mergePullRequest).toHaveBeenCalledTimes(1);
-  });
-
-  it('moves a merged PR into the merged list only after confirmation', () => {
-    render(<ProjectReviewsTab />);
-
-    openPullRequest();
-    fireEvent.click(screen.getByRole('button', { name: 'Merge PR' }));
-    expect(screen.getByRole('button', { name: 'Confirm merge' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Close PR' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Merge PR' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm merge' }));
-    expect(screen.queryByRole('link', { name: /Result commit/ })).toBeNull();
-
-    expect(screen.getByRole('heading', { name: 'Pull requests' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: '2 Open' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: '2 Merged' })).toBeInTheDocument();
-    expect(screen.getByText('Release note cleanup')).toBeInTheDocument();
-    const merged = prRows().find((row) => row.textContent?.includes('Release note cleanup'))!;
-    expect(merged).toHaveAttribute('aria-current', 'true');
-    expect(merged).toHaveTextContent('Done');
-
-    openPullRequest(prRows().indexOf(merged));
-    expect(screen.getByText('Merged')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Merge PR' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Rerun readiness' })).not.toBeInTheDocument();
-  });
-
-  it('closes an open PR without merging and moves it into the closed list', () => {
-    render(<ProjectReviewsTab />);
-
-    openPullRequest();
-    fireEvent.click(screen.getByRole('button', { name: 'Close PR' }));
-
-    expect(screen.getByText(/Close without merging/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Merge PR' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('button', { name: 'Confirm close' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Close PR' }));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm close' }));
-
-    expect(screen.getByRole('heading', { name: 'Pull requests' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: '2 Open' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: '1 Closed' })).toBeInTheDocument();
-    expect(screen.getByText('Release note cleanup')).toBeInTheDocument();
-    expect(prRows()[0]).toHaveTextContent('Closed without merging');
-
-    openPullRequest();
-    expect(screen.getByText('Closed')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Merge PR' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Rerun readiness' })).not.toBeInTheDocument();
-  });
-
-  it('applies a selected conflict side and enables merge on a blocked PR', () => {
-    render(<ProjectReviewsTab />);
-
-    openPullRequest(1);
-    fireEvent.click(screen.getByText('Changes'));
-
-    expect(
-      screen.getByText('Review the blocked checks and unresolved changes.')
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Apply resolution' })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Use feature' }));
-
-    expect(screen.getByText('All conflicts decided. Merge is ready.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Merge PR' })).toBeEnabled();
-    expect(screen.queryByRole('checkbox', { name: 'Use feature' })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Edit merged value' }));
-    expect(screen.getByRole('checkbox', { name: 'Use feature' })).toBeChecked();
-
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Keep main' }));
-    expect(screen.getByRole('button', { name: 'Merge PR' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Edit merged value' })).toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: 'Keep main' })).not.toBeInTheDocument();
   });
 
   it('resolves each conflicting field on its own before merging a project PR', async () => {
@@ -1407,11 +1293,9 @@ describe('ProjectReviewsTab', () => {
     await screen.findByRole('heading', { name: blockedPullRequest.title });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     expect(screen.getByText('6 of 6 passed')).toBeVisible();
-    expect(screen.getByText('Checks outdated')).toBeVisible();
+    expect(prStatus()).toBe('Blocked');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled());
-    if (state !== 'loading')
-      await screen.findAllByText(/Recorded checks apply to old branch versions/);
-    expect(screen.queryByText('Ready to merge')).not.toBeInTheDocument();
+    if (state !== 'loading') await screen.findAllByText(/A branch moved after these checks ran/);
     fireEvent.click(screen.getByRole('button', { name: 'Merge PR' }));
     expect(pullRequestApi.mergePullRequest).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Rerun readiness' })).toBeEnabled();
@@ -1570,7 +1454,7 @@ describe('ProjectReviewsTab', () => {
     });
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
     await screen.findByRole('heading', { name: blockedPullRequest.title });
-    expect(screen.getByText('Checks outdated')).toBeVisible();
+    expect(prStatus()).toBe('Blocked');
     expect(screen.queryByRole('link', { name: /Open dev Workspace/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Rerun readiness' })).toBeEnabled();
   });
@@ -1602,32 +1486,26 @@ describe('ProjectReviewsTab', () => {
       render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
     });
     const mergeButton = () => screen.getByRole('button', { name: 'Merge PR' });
-    const header = within(
-      screen.getByRole('heading', { name: blockedPullRequest.title }).closest('header')!
-    );
-    expect(header.getByText('Loading comparison')).toBeVisible();
-    expect(header.queryByText('Checks running')).toBeNull();
+    expect(prStatus()).toBeUndefined();
     expect(mergeButton()).toBeDisabled();
 
     await act(async () => finishComparison());
     expect(mergeButton()).toBeEnabled();
-    expect(header.getByText('Ready to merge')).toBeVisible();
+    expect(prStatus()).toBe('Ready');
 
     vi.useFakeTimers();
     try {
       fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
       fireEvent.click(screen.getByRole('button', { name: 'Reset', exact: true }));
       expect(mergeButton()).toBeDisabled();
-      expect(header.queryByText('Ready to merge')).not.toBeInTheDocument();
-      expect(header.getByText('Needs decision')).toBeVisible();
+      expect(prStatus()).toBe('Blocked');
       fireEvent.click(screen.getByRole('button', { name: 'Keep main', exact: true }));
-      expect(header.getByText('Saving choices')).toBeVisible();
-      expect(header.queryByText('Checks running')).toBeNull();
+      expect(prStatus()).toBeUndefined();
       expect(mergeButton()).toBeDisabled();
 
       await act(async () => vi.runOnlyPendingTimersAsync());
       expect(mergeButton()).toBeEnabled();
-      expect(header.getByText('Ready to merge')).toBeVisible();
+      expect(prStatus()).toBe('Ready');
       expect(pullRequestApi.saveMergeDecision).toHaveBeenCalledTimes(1);
       expect(pullRequestApi.mergePullRequest).not.toHaveBeenCalled();
     } finally {
@@ -1677,14 +1555,12 @@ describe('ProjectReviewsTab', () => {
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
     await screen.findByRole('heading', { name: 'Resolve conflict' });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
-    expect(await screen.findByText('3 changed nodes · 5 changed fields')).toBeInTheDocument();
     const overview = screen.getByRole('tabpanel', { name: 'Overview' });
-    expect(within(overview).getByText('Conflicts').nextElementSibling).toHaveTextContent('2');
-    expect(screen.getByText('abcdef1')).toBeInTheDocument();
-    expect(screen.queryByText('rollout.stage')).not.toBeInTheDocument();
-    expect(screen.queryByText('release_plan.rollout.branch')).not.toBeInTheDocument();
-    expect(within(overview).getByText('Failed')).toBeInTheDocument();
-    expect(within(overview).getByText('Running')).toBeInTheDocument();
+    // The counts come from the comparison, not from the stored summary.
+    expect(within(overview).getByText('4 updated')).toBeVisible();
+    expect(within(overview).getByText('1 added')).toBeVisible();
+    expect(within(overview).getByText('3 conflicts')).toBeVisible();
+    expect(within(overview).getByText('0 of 4 passed, 1 not verified')).toBeVisible();
 
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Overview' }), { key: 'End' });
     expect(screen.getByRole('tab', { name: 'Activity' })).toHaveFocus();
@@ -1692,7 +1568,9 @@ describe('ProjectReviewsTab', () => {
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Activity' }), { key: 'ArrowLeft' });
     expect(screen.getByRole('tab', { name: 'Checks' })).toHaveFocus();
     expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('No CommitV2 Statement constraint provider configured.')).toBeVisible();
+    // Its status says enough. Only a problem gets a sentence.
+    expect(screen.getByText('Not verified')).toBeVisible();
+    expect(screen.queryByText(/No CommitV2 Statement constraint provider/)).toBeNull();
     expect(screen.getByText('Failed')).toBeVisible();
     const evidence = screen.getByText('View full evidence');
     fireEvent.click(evidence);
@@ -1820,9 +1698,6 @@ describe('ProjectReviewsTab', () => {
   it('continues at a field and keeps navigation out of conflict decisions', async () => {
     pullRequestApi.fetchPullRequest.mockResolvedValue({
       ...blockedPullRequestDetail,
-      steward_id: 'Lin',
-      review_owner_id: 'Kai',
-      linked_work: 'Delivery',
     });
     pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
     const Page = () => (
@@ -1833,8 +1708,6 @@ describe('ProjectReviewsTab', () => {
       />
     );
     const view = render(<Page />);
-    expect(await screen.findByText('Lin')).toBeVisible();
-    expect(screen.getByText('Kai')).toBeVisible();
     const target = await screen.findByRole('button', { name: 'Review candidate.product.owner' });
     fireEvent.click(target);
     const field = screen.getByRole('button', { name: 'Inspect candidate.product.owner' });
@@ -1852,15 +1725,12 @@ describe('ProjectReviewsTab', () => {
     fireEvent.click(read());
     expect(screen.getByText('1 of 5 fields read')).toBeVisible();
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
-    expect(screen.getByText(/1 of 5 fields read · Only in this tab/)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Continue review' })).toBeEnabled();
     view.unmount();
     render(<Page />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Continue review' }));
-    expect(screen.getByRole('button', { name: 'Inspect candidate.product.owner' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
+    fireEvent.click(await screen.findByRole('tab', { name: 'Changes' }));
+    expect(
+      await screen.findByRole('button', { name: 'Inspect candidate.product.owner' })
+    ).toHaveAttribute('aria-pressed', 'true');
     expect(read()).toBeChecked();
     fireEvent.click(read());
     expect(screen.getByText('0 of 5 fields read')).toBeVisible();
@@ -1869,7 +1739,7 @@ describe('ProjectReviewsTab', () => {
       screen.getByRole('button', { name: 'Inspect candidate.product.problem' })
     ).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Review conflicts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve conflicts' }));
     expect(
       screen.getByRole('button', { name: 'Inspect candidate.product.problem' })
     ).toHaveAttribute('aria-pressed', 'true');
@@ -1902,9 +1772,8 @@ describe('ProjectReviewsTab', () => {
         initialDetailTab="overview"
       />
     );
-    expect(await screen.findByText(/No verification was recorded for Validation/)).toBeVisible();
-    expect(screen.getByText('0 of 1 passed')).toBeVisible();
-    expect(screen.getByText('Not verified')).toBeVisible();
+    expect(await screen.findByText('0 of 1 passed, 1 not verified')).toBeVisible();
+    await waitFor(() => expect(prStatus()).toBe('Ready'));
     expect(screen.queryByText('Passed')).not.toBeInTheDocument();
   });
 
@@ -1917,17 +1786,13 @@ describe('ProjectReviewsTab', () => {
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
     await screen.findByRole('heading', { name: 'Resolve conflict' });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
-    await screen.findByText('3 changed nodes · 5 changed fields');
+    await screen.findByText('3 conflicts');
     fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Keep main' }));
     expect(screen.getByText('Saving decisions…')).toBeVisible();
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     expect(await screen.findByText('Save failed')).toBeVisible();
-    const header = within(
-      screen.getByRole('heading', { name: blockedPullRequest.title }).closest('header')!
-    );
-    expect(header.getByText('Needs decision')).toBeVisible();
-    expect(header.queryByText('Ready to merge')).not.toBeInTheDocument();
+    expect(prStatus()).toBe('Blocked');
     expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Review save error' }));
     expect(screen.getByRole('radio', { name: 'Keep main for problem' })).toBeChecked();
@@ -1935,7 +1800,7 @@ describe('ProjectReviewsTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry saving' }));
     expect(await screen.findByText('Decisions saved')).toBeVisible();
     expect(pullRequestApi.saveMergeDecision).toHaveBeenCalledTimes(2);
-    expect(header.getByText('Ready to merge')).toBeVisible();
+    expect(prStatus()).toBe('Ready');
     expect(pullRequestApi.fetchMergeReview).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Merge PR' })).toBeEnabled();
   });
@@ -1961,7 +1826,7 @@ describe('ProjectReviewsTab', () => {
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
     await screen.findByRole('heading', { name: 'Resolve conflict' });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
-    await screen.findByText('3 changed nodes · 5 changed fields');
+    await screen.findByText('3 conflicts');
     fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Keep main' }));
     await waitFor(() => expect(pullRequestApi.saveMergeDecision).toHaveBeenCalledTimes(1));
@@ -2158,12 +2023,9 @@ describe('ProjectReviewsTab', () => {
     });
     pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
-    await screen.findByText('3 changed nodes · 5 changed fields');
-    expect(screen.getByRole('heading', { name: 'Outcome' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Checks before merge' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'View recorded changes' })).toBeVisible();
-    expect(screen.queryByText('Conflicting edits')).toBeNull();
-    expect(screen.getByText(/predates the final merge decision/)).toBeVisible();
+    await screen.findByText('Merged into main.');
+    expect(prStatus()).toBe('Done');
+    expect(screen.queryByText('Needs decision')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
     expect(screen.getByText('Merged into main.')).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Recorded decision' })).toBeInTheDocument();
@@ -2182,14 +2044,13 @@ describe('ProjectReviewsTab', () => {
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
     await screen.findByRole('button', { name: 'Retry comparison' });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
-    expect(await screen.findByText('Comparison unavailable: Comparison unavailable')).toBeVisible();
-    expect(screen.queryByText('0 changed nodes')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'View changes' }));
+    expect(screen.queryByText('No content changes')).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /Not compared yet/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Retry comparison' }));
     expect(await screen.findByRole('heading', { name: 'Resolve conflict' })).toBeInTheDocument();
     expect(pullRequestApi.fetchMergeReview).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
-    expect(screen.getByText('3 changed nodes · 5 changed fields')).toBeVisible();
+    expect(screen.getByText('3 conflicts')).toBeVisible();
   });
 
   it('brings the selected change into reach on a narrow screen and expands long values', async () => {
@@ -2223,7 +2084,7 @@ describe('ProjectReviewsTab', () => {
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
     await screen.findByRole('heading', { name: 'Resolve conflict' });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
-    await screen.findByText('4 changed nodes · 6 changed fields');
+    within(await screen.findByRole('tabpanel', { name: 'Overview' })).getByText('5 updated');
     fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Inspect candidate.long' }));
     const inspector = screen.getByRole('complementary', { name: 'Change inspector' });
