@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 95;
+export const POSTGRES_SCHEMA_VERSION = 96;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -2974,6 +2974,21 @@ async function recordSchemaVersion(
       AND (page IS NULL OR page > 0)
       AND (quote_check IS NOT DISTINCT FROM 'found' OR (text_before IS NULL AND text_after IS NULL))
     );
+  `);
+  // v96. One row for each connected app and UTC day, so requests can be shown without a log.
+  // An AI call outside a project is counted too, so token_usage no longer needs a project.
+  await sql.unsafe(`
+    ALTER TABLE token_usage ALTER COLUMN project_id DROP NOT NULL;
+    CREATE TABLE IF NOT EXISTS connected_app_requests (
+      key_id TEXT NOT NULL,
+      day DATE NOT NULL,
+      user_id TEXT,
+      project_id TEXT REFERENCES projects(project_id) ON DELETE SET NULL,
+      requests INTEGER NOT NULL,
+      PRIMARY KEY (key_id, day)
+    );
+    CREATE INDEX IF NOT EXISTS idx_connected_app_requests_user
+      ON connected_app_requests(user_id, day);
   `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)

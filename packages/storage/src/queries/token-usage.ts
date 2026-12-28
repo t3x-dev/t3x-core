@@ -22,8 +22,9 @@ const ID_RANDOM_LENGTH = 12;
 // ============================================================
 
 export interface RecordUsageInput {
-  user_id?: string;
-  project_id: string;
+  user_id?: string | null;
+  /** Left out for an AI call made outside a project. */
+  project_id?: string;
   endpoint: string;
   model: string;
   input_tokens: number;
@@ -62,7 +63,7 @@ export interface UsageTotalOptions {
 export interface TokenUsageOutput {
   id: string;
   user_id: string | null;
-  project_id: string;
+  project_id: string | null;
   endpoint: string;
   model: string;
   input_tokens: number;
@@ -134,7 +135,7 @@ export async function recordUsage(db: AnyDB, input: RecordUsageInput): Promise<T
     .values({
       id,
       userId: input.user_id ?? null,
-      projectId: input.project_id,
+      projectId: input.project_id ?? null,
       endpoint: input.endpoint,
       model: input.model,
       inputTokens: input.input_tokens,
@@ -170,8 +171,8 @@ export async function getUsageSummary(
     .select({
       period: truncExpr,
       requests: sql<number>`count(*)::int`,
-      inputTokens: sql<number>`coalesce(sum(${tokenUsage.inputTokens}), 0)::int`,
-      outputTokens: sql<number>`coalesce(sum(${tokenUsage.outputTokens}), 0)::int`,
+      inputTokens: sql<number>`coalesce(sum(${tokenUsage.inputTokens}), 0)::bigint`,
+      outputTokens: sql<number>`coalesce(sum(${tokenUsage.outputTokens}), 0)::bigint`,
       estimatedCost: sql<string>`coalesce(sum(${tokenUsage.estimatedCost}), 0)`,
     })
     .from(tokenUsage)
@@ -203,8 +204,8 @@ export async function getUsageTotal(db: AnyDB, options: UsageTotalOptions): Prom
   const [result] = await db
     .select({
       requests: sql<number>`count(*)::int`,
-      inputTokens: sql<number>`coalesce(sum(${tokenUsage.inputTokens}), 0)::int`,
-      outputTokens: sql<number>`coalesce(sum(${tokenUsage.outputTokens}), 0)::int`,
+      inputTokens: sql<number>`coalesce(sum(${tokenUsage.inputTokens}), 0)::bigint`,
+      outputTokens: sql<number>`coalesce(sum(${tokenUsage.outputTokens}), 0)::bigint`,
       estimatedCost: sql<string>`coalesce(sum(${tokenUsage.estimatedCost}), 0)`,
     })
     .from(tokenUsage)
@@ -251,8 +252,8 @@ export async function getUsageByEndpoint(
   const results = await db
     .select({
       endpoint: tokenUsage.endpoint,
-      inputTokens: sql<number>`coalesce(sum(${tokenUsage.inputTokens}), 0)::int`,
-      outputTokens: sql<number>`coalesce(sum(${tokenUsage.outputTokens}), 0)::int`,
+      inputTokens: sql<number>`coalesce(sum(${tokenUsage.inputTokens}), 0)::bigint`,
+      outputTokens: sql<number>`coalesce(sum(${tokenUsage.outputTokens}), 0)::bigint`,
       estimatedCost: sql<string>`coalesce(sum(${tokenUsage.estimatedCost}), 0)`,
     })
     .from(tokenUsage)
@@ -284,8 +285,8 @@ export async function getUsageByModel(
     .select({
       model: tokenUsage.model,
       requests: sql<number>`count(*)::int`,
-      inputTokens: sql<number>`coalesce(sum(${tokenUsage.inputTokens}), 0)::int`,
-      outputTokens: sql<number>`coalesce(sum(${tokenUsage.outputTokens}), 0)::int`,
+      inputTokens: sql<number>`coalesce(sum(${tokenUsage.inputTokens}), 0)::bigint`,
+      outputTokens: sql<number>`coalesce(sum(${tokenUsage.outputTokens}), 0)::bigint`,
       estimatedCost: sql<string>`coalesce(sum(${tokenUsage.estimatedCost}), 0)`,
     })
     .from(tokenUsage)

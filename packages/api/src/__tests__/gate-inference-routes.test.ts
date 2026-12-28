@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({
   getDB: vi.fn(),
   getLLMProvider: vi.fn(),
   getProviderRegistry: vi.fn(),
-  recordUsageFireAndForget: vi.fn(),
 }));
 
 vi.mock('@t3x-dev/storage', () => ({
@@ -36,11 +35,6 @@ vi.mock('../lib/project-access', () => ({
 vi.mock('../lib/provider-registry', () => ({
   getLLMProvider: mocks.getLLMProvider,
   getProviderRegistry: mocks.getProviderRegistry,
-}));
-
-vi.mock('../lib/usage-tracking', () => ({
-  getUserId: vi.fn(() => 'user_1'),
-  recordUsageFireAndForget: mocks.recordUsageFireAndForget,
 }));
 
 const provider = {

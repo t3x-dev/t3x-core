@@ -114,6 +114,7 @@ export {
   type ListComparisonsOptions,
   listComparisons,
 } from './comparisons';
+export * from './connected-app-requests';
 export * from './content-snapshots';
 // Conversation Contexts (per-conversation context customization)
 export {
@@ -507,6 +508,7 @@ export {
   updateSourceTextRevision,
 } from './source-text-revisions';
 export * from './state-presentations';
+export * from './stored-bytes';
 // Templates (reusable prompt templates)
 export {
   type CreateTemplateInput,

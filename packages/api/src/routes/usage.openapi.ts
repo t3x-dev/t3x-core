@@ -4,11 +4,14 @@
  * Token consumption metering endpoints.
  *
  * - GET  /v1/usage       — Query usage summary and totals
+ * - GET  /v1/usage/account — Storage and connected apps of the signed-in account
  * - POST /v1/usage       — Record usage (for external services like runner)
  */
 
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import {
+  getConnectedAppUsage,
+  getOwnedRepositoryStorage,
   getUsageByEndpoint,
   getUsageByModel,
   getUsageSummary,
@@ -19,6 +22,7 @@ import { isAuthenticationDisabled } from '../lib/auth-config';
 import { getDB } from '../lib/db';
 import { createError, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
+import { getRequestPrincipal } from '../lib/request-principal';
 import { getUserId } from '../lib/usage-tracking';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
@@ -60,9 +64,11 @@ const UsageByModelRowSchema = z.object({
   estimated_cost: z.number(),
 });
 
+const DateSchema = z.string().refine((value) => !Number.isNaN(Date.parse(value)), 'Must be a date');
+
 const GetUsageQuerySchema = z.object({
-  from: z.string().openapi({ description: 'Start date (ISO 8601)' }),
-  to: z.string().openapi({ description: 'End date (ISO 8601)' }),
+  from: DateSchema.openapi({ description: 'Start date (ISO 8601)' }),
+  to: DateSchema.openapi({ description: 'End date (ISO 8601)' }),
   group_by: z
     .enum(['day', 'week', 'month'])
     .default('day')
@@ -136,6 +142,91 @@ usageRoutes.openapi(getUsageRoute, async (c) => {
   ]);
 
   return c.json({ success: true as const, data: { summary, total, by_endpoint, by_model } }, 200);
+});
+
+// ============================================================
+// GET /v1/usage/account
+// ============================================================
+
+const BytesSchema = z.number().int().openapi({ description: 'Size in bytes' });
+
+const getAccountUsageRoute = createRoute({
+  method: 'get',
+  path: '/v1/usage/account',
+  tags: ['Usage'],
+  summary: 'Get storage by repository and requests by connected app',
+  description:
+    'Storage is what is kept now. Connected app requests cover the UTC days from `from` to `to`, both included.',
+  request: { query: GetUsageQuerySchema.omit({ group_by: true }) },
+  responses: {
+    200: {
+      description: 'Account usage',
+      content: {
+        'application/json': {
+          schema: SuccessResponseSchema(
+            z.object({
+              storage: z.object({
+                total: BytesSchema,
+                repositories: z.array(
+                  z.object({
+                    project_id: z.string(),
+                    name: z.string(),
+                    deleted: z.boolean(),
+                    files: BytesSchema,
+                    chats: BytesSchema,
+                    history: BytesSchema,
+                    total: BytesSchema,
+                  })
+                ),
+              }),
+              connected_apps: z.array(
+                z.object({
+                  key_id: z.string(),
+                  name: z.string().nullable(),
+                  client_id: z.string().nullable(),
+                  project_id: z.string().nullable(),
+                  requests: z.number(),
+                  last_day: z.string(),
+                })
+              ),
+            })
+          ),
+        },
+      },
+    },
+    401: {
+      description: 'Unauthorized',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    403: {
+      description: 'The key is limited to one repository or space',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+usageRoutes.openapi(getAccountUsageRoute, async (c) => {
+  const userId = getUserId(c);
+  if (!userId && !isAuthenticationDisabled()) {
+    return c.json(createError('UNAUTHORIZED', 'Authentication required'), 401);
+  }
+  const credential = getRequestPrincipal(c)?.credential;
+  if (credential?.projectId || credential?.namespaceId) {
+    return c.json(createError('FORBIDDEN', 'This key cannot read account usage'), 403);
+  }
+
+  const { from, to } = c.req.valid('query');
+  const db = await getDB();
+  const [repositories, connected_apps] = await Promise.all([
+    getOwnedRepositoryStorage(db, userId),
+    getConnectedAppUsage(db, { user_id: userId, from: new Date(from), to: new Date(to) }),
+  ]);
+  const total = repositories.reduce((sum, repository) => sum + repository.total, 0);
+
+  return c.json(
+    { success: true as const, data: { storage: { total, repositories }, connected_apps } },
+    200
+  );
 });
 
 // ============================================================
