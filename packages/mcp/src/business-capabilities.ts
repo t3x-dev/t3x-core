@@ -173,6 +173,10 @@ export function getBusinessExposure(capabilities: readonly McpCapability[]) {
     }
   }
 
+  // One call that writes a Draft and freezes its Review needs both permissions.
+  if (enabled.has('workspace:write') && enabled.has('transitions:prepare'))
+    tools.add('t3x_propose_change');
+
   return {
     resources,
     definition(def: ToolDef): ToolDef | undefined {

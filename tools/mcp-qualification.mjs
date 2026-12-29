@@ -30,6 +30,7 @@ export const phases = [
   ['presentation', 'core-loop', ['state', 'workspace'], directCore],
   ['repositories', 'repository-creation', ['repositories', 'schemas']],
   ['workspace-candidate', 'candidate-publication', ['workspace', 'sources', 'transitions']],
+  ['propose-change', 'propose-change', ['workspace', 'transitions']],
   ['workspace-reconciliation', 'workspace-reconciliation', ['workspace', 'transitions']],
   ['transition-authority', 'transition-authority', ['transitions']],
   [

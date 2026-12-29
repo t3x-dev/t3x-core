@@ -12,6 +12,7 @@ import {
   type State,
 } from '@t3x-dev/transition';
 import { dump, JSON_SCHEMA } from 'js-yaml';
+import { renderStateMarkdown, renderStatePage } from './readableState';
 
 export class StateExportIntegrityError extends Error {}
 export class StateExportFormatError extends Error {}
@@ -35,6 +36,16 @@ export function verifyCommittedStateIdentity(input: CommittedStateInput) {
   }
   return { sourceCommit, sourceState };
 }
+
+/** Files for people to read. They always hold the document, never the storage layout. */
+const READABLE_FORMATS = {
+  markdown: {
+    extension: 'md',
+    mimeType: 'text/markdown',
+    serialization: 't3x.markdown-document/v1',
+  },
+  html: { extension: 'html', mimeType: 'text/html', serialization: 't3x.html-page/v1' },
+} as const;
 
 export type StateExportScope = 'full-state-value' | 'document';
 
@@ -72,14 +83,41 @@ function plainDocument(state: State): unknown {
   return documentFields(trees.length === 1 ? trees[0]! : { key: '', slots: {}, children: trees });
 }
 
+function fileIdentity(content: string) {
+  return {
+    content,
+    byteLength: Buffer.byteLength(content, 'utf8'),
+    byteDigest: `sha256:${createHash('sha256').update(content, 'utf8').digest('hex')}`,
+  };
+}
+
 /** Export a verified commit's value. Never resolve a mutable ref here. */
 export function exportCommittedState(
-  input: CommittedStateInput & { format: string; scope?: StateExportScope }
+  input: CommittedStateInput & { format: string; scope?: StateExportScope; title?: string }
 ) {
-  const scope = input.scope ?? 'full-state-value';
   const { sourceCommit, sourceState } = verifyCommittedStateIdentity(input);
+  if (input.format === 'markdown' || input.format === 'html') {
+    if (input.scope === 'full-state-value') {
+      throw new StateExportFormatError('Markdown and pages hold the document only');
+    }
+    const { extension, mimeType, serialization } = READABLE_FORMATS[input.format];
+    const render = input.format === 'markdown' ? renderStateMarkdown : renderStatePage;
+    const content = render(input.state, input.title?.trim() || 'Document', sourceCommit.digest);
+    return {
+      format: input.format,
+      scope: 'document' as const,
+      mimeType,
+      filename: `document-${sourceCommit.digest.slice(7, 19)}.${extension}`,
+      ...fileIdentity(content),
+      sourceCommit,
+      sourceState,
+      codec: input.state.codec,
+      serialization,
+    };
+  }
+  const scope = input.scope ?? 'full-state-value';
   if (input.format !== 'json' && input.format !== 'yaml') {
-    throw new StateExportFormatError('This export supports JSON and YAML only');
+    throw new StateExportFormatError('This export supports JSON, YAML, Markdown and HTML only');
   }
   // Canonicalization validates the protocol value and orders keys before serialization.
   // JSON.parse also removes prototypes without changing the committed value.
@@ -105,9 +143,7 @@ export function exportCommittedState(
     scope,
     mimeType: input.format === 'json' ? 'application/json' : 'application/yaml',
     filename: `${scope === 'document' ? 'document' : 'state'}-${sourceCommit.digest.slice(7, 19)}.${input.format}`,
-    content,
-    byteLength: Buffer.byteLength(content, 'utf8'),
-    byteDigest: `sha256:${createHash('sha256').update(content, 'utf8').digest('hex')}`,
+    ...fileIdentity(content),
     sourceCommit,
     sourceState,
     codec: input.state.codec,

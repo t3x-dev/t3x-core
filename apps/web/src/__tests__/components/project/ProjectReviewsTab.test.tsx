@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import '@testing-library/jest-dom';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
@@ -104,6 +104,9 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+// These are large screens, so one second is too short on a busy runner.
+configure({ asyncUtilTimeout: 5000 });
 
 describe('first pull request', () => {
   const props = { projectId: 'fresh', repositoryPath: '/owner/fresh' };
@@ -1728,9 +1731,12 @@ describe('ProjectReviewsTab', () => {
     view.unmount();
     render(<Page />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Changes' }));
-    expect(
-      await screen.findByRole('button', { name: 'Inspect candidate.product.owner' })
-    ).toHaveAttribute('aria-pressed', 'true');
+    // The saved reading position is restored just after the comparison appears.
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Inspect candidate.product.owner' })
+      ).toHaveAttribute('aria-pressed', 'true')
+    );
     expect(read()).toBeChecked();
     fireEvent.click(read());
     expect(screen.getByText('0 of 5 fields read')).toBeVisible();

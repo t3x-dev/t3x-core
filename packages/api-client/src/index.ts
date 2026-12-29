@@ -55,6 +55,7 @@ export {
   PortableArtifactSchema,
   type StateExportArtifact,
   StateExportArtifactSchema,
+  type StateExportFormat,
 } from './state-export.js';
 export * from './state-overview';
 export * from './state-presentation.js';

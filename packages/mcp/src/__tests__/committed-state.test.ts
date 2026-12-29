@@ -24,7 +24,12 @@ const input = { project_id: 'project-1', commit_digest: commitDigest, state_dige
 const value = { title: '草稿', values: [null, '', false] };
 const revision = { commitDigest, stateDigest };
 
-function artifactFor(format: 'json' | 'yaml') {
+const readable = {
+  markdown: { mimeType: 'text/markdown', serialization: 't3x.markdown-document/v1' },
+  html: { mimeType: 'text/html', serialization: 't3x.html-page/v1' },
+};
+
+function artifactFor(format: 'json' | 'yaml' | 'markdown' | 'html') {
   const content = format === 'json' ? '{"title":"草稿"}\n' : '"title": "草稿"\n';
   return {
     sourceCommit,
@@ -32,6 +37,7 @@ function artifactFor(format: 'json' | 'yaml') {
     format,
     mimeType: format === 'json' ? 'application/json' : 'application/yaml',
     serialization: `t3x.${format}-value/v1`,
+    ...(format === 'markdown' || format === 'html' ? readable[format] : {}),
     content,
     byteLength: Buffer.byteLength(content, 'utf8'),
     byteDigest: `sha256:${createHash('sha256').update(content, 'utf8').digest('hex')}`,
@@ -80,6 +86,8 @@ describe('t3x_committed_state', () => {
   it.each([
     'json',
     'yaml',
+    'markdown',
+    'html',
   ] as const)('returns unchanged %s bytes for the requested State', async (format) => {
     const artifact = artifactFor(format);
     exportCommitState.mockResolvedValue(artifact);
