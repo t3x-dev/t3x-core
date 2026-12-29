@@ -167,7 +167,7 @@ describe('Project commands (kubectl-style)', () => {
 
       expect(createClientMock).toHaveBeenCalledWith({
         baseUrl: 'http://localhost:8000/api',
-        headers: { Authorization: 'Bearer t3xk_test' },
+        headers: { Authorization: 'Bearer t3xk_test', 'X-T3X-Client': 'cli' },
       });
     });
 

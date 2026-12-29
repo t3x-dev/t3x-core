@@ -24,6 +24,7 @@ import {
   findPersonalNamespaceByOwner,
   findProjectById,
   findProjectListDetails,
+  findProjectOrigin,
   findProjects,
   findProjectWithStats,
   findUnownedProjects,
@@ -56,6 +57,7 @@ import {
   getUserId,
   listAuthorizedProjectActionsForPage,
 } from '../lib/project-access';
+import { copyIntoProject, type ProjectCopySource } from '../lib/project-copy';
 import {
   getProjectLifecyclePolicy,
   PROJECT_LIFECYCLE_POLICY_VERSION,
@@ -70,10 +72,12 @@ import {
   commitRepositoryYOpsState,
   createRepositoryYOpsStateFromSemanticContent,
 } from '../lib/repository-state-transition';
+import { StudioError } from '../lib/schema-studio-preview';
 import {
   resolveCompatibilityTransitionWriteAuthority,
   transitionApiKey,
 } from '../lib/transition-authority';
+import { workspaceOwnerFromContext } from '../middleware/workspace-access';
 import {
   CursorPageResponseSchema,
   ErrorResponseSchema,
@@ -741,6 +745,11 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
       400
     );
   body.name = naming.name;
+  if ([body.starter, body.template, body.copy].filter(Boolean).length > 1)
+    return errorResponse(c, 'INVALID_REQUEST', 'Choose one thing to start from.');
+  const source: ProjectCopySource | undefined = body.template
+    ? { kind: 'template', ...body.template }
+    : body.copy && { kind: 'project', projectId: body.copy.project_id };
 
   const readme = body.initialize_readme
     ? initialRepositoryReadme(body.name, body.metadata?.description)
@@ -833,6 +842,13 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
               intent: 'Start from the product requirements template',
             });
           }
+          if (source)
+            await copyIntoProject(c, transaction, {
+              projectId: created.projectId,
+              owner: workspaceOwnerFromContext(c),
+              source,
+              withContent: (body.template ?? body.copy)!.with_content,
+            });
           return created;
         })
     );
@@ -857,6 +873,7 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
         err.status
       );
     }
+    if (err instanceof StudioError) return errorResponse(c, err.code, err.message);
     const message = err instanceof Error ? err.message : 'Unknown error';
     return c.json({ success: false as const, error: { code: 'CREATE_FAILED', message } }, 500);
   }
@@ -936,9 +953,23 @@ projectRoutes.openapi(getProjectRoute, async (c) => {
     }
 
     const stats = detailed?.stats;
+    const [origin, address] = await Promise.all([
+      findProjectOrigin(db, id),
+      detailed?.address ??
+        timeRepositoryRead(c, 'project_details', () => getRepositoryAddress(db, project)),
+    ]);
     const apiProject = {
-      ...(detailed?.address ??
-        (await timeRepositoryRead(c, 'project_details', () => getRepositoryAddress(db, project)))),
+      ...(origin && {
+        started_from: {
+          kind: origin.sourceKind,
+          name: origin.sourceName,
+          version: origin.sourceVersion,
+          title: origin.sourceTitle,
+          with_content: origin.withContent,
+          checkpoint_commit: origin.checkpointCommit,
+        },
+      }),
+      ...address,
       project_id: project.projectId,
       name: project.name,
       visibility: project.visibility,

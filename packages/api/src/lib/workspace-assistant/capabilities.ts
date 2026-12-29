@@ -53,7 +53,7 @@ export function createAssistantCapabilities(
           workspaceId: prepared.input.workspaceId,
           actionId: operationId,
           actor: input.actor,
-          channel: 'manual',
+          channel: exact.channel,
           operations: exact.operations,
           reason: exact.reason,
           expectedRevision: prepared.compositionRevision,

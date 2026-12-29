@@ -23,6 +23,22 @@ export function exploreReleasePath(canonicalName: string, version: string): stri
   return `/explore/schemas/${segments.join('/')}`;
 }
 
+/** An official template is a public project like any other, at `/owner/name`. */
+export function templateProjectPath(identity: {
+  canonicalName: string;
+  ownerProjectId: string | null;
+  visibility: string;
+}): string | undefined {
+  const { canonicalName, ownerProjectId, visibility } = identity;
+  const segments = canonicalName.split('/');
+  return !ownerProjectId &&
+    visibility === 'official' &&
+    segments.length === 2 &&
+    segments.every(releaseSegment)
+    ? `/${canonicalName}`
+    : undefined;
+}
+
 export function exploreProjectHref(projectId: string): string {
   return exploreListHref(new URLSearchParams({ project: projectId }));
 }

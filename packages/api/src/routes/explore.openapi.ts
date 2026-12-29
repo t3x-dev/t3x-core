@@ -18,7 +18,6 @@ import {
   listYSchemaCatalogReleases,
   resolveRepositoryProjectWithAddress,
 } from '@t3x-dev/storage';
-import { sha256CompositionValue } from '@t3x-dev/yschema';
 import type { Context } from 'hono';
 import { isAuthenticationDisabled } from '../lib/auth-config';
 import { getDB } from '../lib/db';
@@ -32,10 +31,9 @@ import {
 } from '../lib/project-access';
 import { descriptionLimit, publicCard } from '../lib/public-project-card';
 import { countMainFields, readPublicRepository, sharesValues } from '../lib/public-repository';
-import { visitorManifest } from '../lib/public-schema-projection';
+import { readPublicTemplate, readVisitorRelease } from '../lib/public-template';
 import { projectMetadataFields } from '../lib/repository-profile';
 import { timeRepositoryRead } from '../lib/repository-read-timing';
-import { schemaEcosystemStarters } from '../lib/schema-ecosystem-starters';
 import { readReleaseNodeProvenance } from '../lib/schema-node-provenance';
 import { resolveStudioSource } from '../lib/schema-studio';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
@@ -354,15 +352,14 @@ exploreRoutes.openapi(visitorRepositoryRoute, async (c) => {
   const db = await getDB();
   const found = await resolveRepositoryProjectWithAddress(db, owner, name);
   // A private project answers exactly like one that does not exist.
-  if (found?.project.visibility !== 'public')
-    return errorResponse(c, 'NOT_FOUND', 'Public project unavailable');
-  return c.json(
-    {
-      success: true as const,
-      data: await readPublicRepository(db, found.project, found.address, introductionOnly),
-    },
-    200
-  );
+  const data =
+    found?.project.visibility === 'public'
+      ? await readPublicRepository(db, found.project, found.address, introductionOnly)
+      : found
+        ? null
+        : await readPublicTemplate(c, db, owner, name, introductionOnly);
+  if (!data) return errorResponse(c, 'NOT_FOUND', 'Public project unavailable');
+  return c.json({ success: true as const, data }, 200);
 });
 exploreRoutes.openapi(schemaTargetsRoute, async (c) => {
   const db = await getDB();
@@ -466,31 +463,17 @@ exploreRoutes.openapi(visitorSchemaReleaseRoute, async (c) => {
   });
   const item = page.items[0];
   if (!item) return errorResponse(c, 'NOT_FOUND', 'Release unavailable');
-  const view = await resolveStudioSource(c, db, {
-    sourceProjectId: null,
-    canonicalName,
-    version,
-    artifactHash: item.release.hash,
-  });
-  if (!view) return errorResponse(c, 'NOT_FOUND', 'Release unavailable');
-  const definition = visitorManifest.safeParse(view.manifest);
-  if (!definition.success) return errorResponse(c, 'NOT_FOUND', 'Release unavailable');
-  // These examples are shipped by T3X. Match the complete release before displaying a sample.
-  const starter = schemaEcosystemStarters.find(
-    (item) => item.canonicalName === canonicalName && item.version === version
-  );
-  const sample =
-    starter && (await sha256CompositionValue(starter)) === view.artifactHash
-      ? starter.starter
-      : undefined;
+  const read = await readVisitorRelease(c, db, { canonicalName, version, hash: item.release.hash });
+  if (!read) return errorResponse(c, 'NOT_FOUND', 'Release unavailable');
+  const { view, manifest, example } = read;
   return c.json(
     {
       success: true as const,
       data: ExploreSchemaReleaseSchema.parse({
         item,
         artifactHash: view.artifactHash,
-        readme: definition.data.readme ?? null,
-        manifest: { ...definition.data, ...(sample ? { starter: sample } : {}) },
+        readme: manifest.readme ?? null,
+        manifest: { ...manifest, ...(example ? { starter: example } : {}) },
         contentCases: await listPublicSchemaContentCases(db, {
           canonicalName,
           version,

@@ -67,6 +67,15 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // A shared link is a secret address: keep it out of searches and other sites' logs.
+        source: '/share/:path*',
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+        ],
+      },
+      {
         source: '/login',
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
       },

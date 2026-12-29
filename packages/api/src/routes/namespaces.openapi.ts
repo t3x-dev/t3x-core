@@ -23,6 +23,7 @@ const RESERVED_SLUGS = new Set([
   'project',
   'settings',
   'share',
+  't3x',
   't3x-dev',
   'templates',
 ]);

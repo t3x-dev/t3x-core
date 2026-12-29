@@ -99,7 +99,7 @@ test.describe('two-account browser collaboration', () => {
       await initialDraftDialog
         .getByRole('textbox', { name: 'New value', exact: true })
         .fill('Product collaborators');
-      await initialDraftDialog.getByLabel('Reason').fill('Establish the collaboration baseline');
+      await initialDraftDialog.getByLabel('Comment (optional)').fill('Establish the collaboration baseline');
       const saveInitialDraft = pageA.waitForResponse(
         (response) =>
           /\/workspaces\/[^/]+\/authoring\/actions$/.test(new URL(response.url()).pathname) &&
@@ -215,7 +215,7 @@ test.describe('two-account browser collaboration', () => {
         .getByRole('region', { name: 'Edit current Draft value' })
         .getByLabel('New value')
         .fill(changeText);
-      await draftDialog.getByLabel('Reason').fill('Verify two-account browser collaboration');
+      await draftDialog.getByLabel('Comment (optional)').fill('Verify two-account browser collaboration');
       const saveDraft = pageB.waitForResponse(
         (response) =>
           /\/workspaces\/[^/]+\/authoring\/actions$/.test(new URL(response.url()).pathname) &&

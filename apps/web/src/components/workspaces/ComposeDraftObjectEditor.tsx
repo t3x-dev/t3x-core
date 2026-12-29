@@ -23,7 +23,7 @@ export function ComposeDraftObjectEditor({
   onCancel: () => void;
   onSaved: (result: Pick<WorkspaceAuthoringOutcome, 'kind'>) => void | Promise<void>;
   onBusyChange: (busy: boolean) => void;
-  onSubmit?: (operations: DraftYOp[], reason: string) => Promise<boolean>;
+  onSubmit?: (operations: DraftYOp[], reason?: string) => Promise<boolean>;
   includesUngroupedChanges?: boolean;
 }) {
   const id = useId();
@@ -50,16 +50,13 @@ export function ComposeDraftObjectEditor({
   const save = async () => {
     if (pending.current || stale || invalid || !edit.operations.length) return;
     setError(null);
-    if (!reason.trim()) {
-      setError('Explain why these values are changing.');
-      return;
-    }
     pending.current = true;
     setSaving(true);
     onBusyChange(true);
     try {
       if (onSubmit) {
-        if (await onSubmit(edit.operations, reason.trim())) await onSaved({ kind: 'published' });
+        if (await onSubmit(edit.operations, reason.trim() || undefined))
+          await onSaved({ kind: 'published' });
         else setError('Could not stage these changes. Check the draft and try again.');
       } else {
         const facts = JSON.stringify({
@@ -73,7 +70,7 @@ export function ComposeDraftObjectEditor({
         const result = await activity.publish({
           request_id: request.id,
           operations: edit.operations,
-          reason: reason.trim(),
+          reason: reason.trim() || undefined,
         });
         identity.current = null;
         await onSaved(result);
@@ -153,7 +150,7 @@ export function ComposeDraftObjectEditor({
         <p className={styles.helper}>This object has no existing slots to edit.</p>
       ) : null}
       <div className={styles.editorField}>
-        <label htmlFor={`${id}-reason`}>Reason</label>
+        <label htmlFor={`${id}-reason`}>Comment (optional)</label>
         <textarea
           id={`${id}-reason`}
           value={reason}

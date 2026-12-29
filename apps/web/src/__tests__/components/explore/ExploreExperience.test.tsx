@@ -36,6 +36,7 @@ vi.mock('@/infrastructure/explore', () => ({
   fetchGuestRelease: mocks.guestRelease,
   fetchSchemaTargets: vi.fn(),
   fetchPublicCatalogTags: mocks.tags,
+  fetchOwnRecentProjects: vi.fn(),
 }));
 vi.mock('@/hooks/schemas/useSchemaCatalog', () => ({
   useSchemaCatalog: mocks.catalog,
@@ -62,6 +63,20 @@ const item = {
   presentationRef: null,
   license: 'MIT',
 };
+/** Only a version that is no longer the latest keeps a page of its own. */
+function publishNewer() {
+  mocks.catalog.mockReturnValue({
+    loading: false,
+    data: {
+      items: [
+        { ...item, release: { ...item.release, version: '1.1.0', hash: 'sha256:newer' } },
+        item,
+      ],
+      has_more: false,
+    },
+    retry: vi.fn(),
+  });
+}
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
@@ -116,7 +131,61 @@ beforeEach(() => {
     manifest: {},
   });
 });
+it('opens a template as the project it is, from its earlier address too', async () => {
+  render(
+    <ExploreExperience
+      viewer="member"
+      releaseAddress={{
+        canonicalName: 't3x/care-checklist',
+        version: '1.0.0',
+        pathname: '/explore/schemas/t3x/care-checklist/1.0.0',
+      }}
+    />
+  );
+  await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/t3x/care-checklist'));
+  expect(screen.queryByRole('heading', { name: 'Care checklist' })).toBeNull();
+});
+it('opens the public project that published a Schema, and a version leads back to it', async () => {
+  const published = {
+    ...item,
+    identity: { ...item.identity, canonicalName: 'dana/trip', visibility: 'community' },
+    projectPath: '/dana/kyoto',
+  };
+  mocks.query = 'type=schemas';
+  mocks.catalog.mockReturnValue({
+    loading: false,
+    data: { items: [published], has_more: false },
+    retry: vi.fn(),
+  });
+  const { unmount } = render(<ExploreExperience viewer="guest" />);
+  expect(await screen.findByRole('link', { name: /Care checklist/ })).toHaveAttribute(
+    'href',
+    '/dana/kyoto'
+  );
+  unmount();
+  mocks.query = '';
+  mocks.guestRelease.mockResolvedValue({
+    item: published,
+    artifactHash: item.release.hash,
+    readme: null,
+    manifest: {},
+  });
+  render(
+    <ExploreExperience
+      viewer="guest"
+      releaseAddress={{
+        canonicalName: 'dana/trip',
+        version: '1.0.0',
+        pathname: '/explore/schemas/dana/trip/1.0.0',
+      }}
+    />
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Back to project' }));
+  expect(mocks.push).toHaveBeenCalledWith('/dana/kyoto');
+  expect(mocks.replace).not.toHaveBeenCalled();
+});
 it('resolves a release directly even when it is not on a loaded catalog page', async () => {
+  publishNewer();
   mocks.query = 'catalogName=t3x%2Fcare-checklist&catalogVersion=1.0.0&catalogHash=sha256%3Aexact';
   render(<ExploreExperience viewer="member" />);
   expect(await screen.findByRole('heading', { name: 'Care checklist' })).toBeInTheDocument();
@@ -141,6 +210,7 @@ it('resolves a release directly even when it is not on a loaded catalog page', a
   expect(screen.getByRole('button', { name: 'Back to Discover' })).toBeInTheDocument();
 });
 it('uses the short path identity and retains the list on the way back', async () => {
+  publishNewer();
   mocks.query = 'view=browse&q=care';
   render(
     <ExploreExperience
@@ -168,6 +238,7 @@ it('never replaces a legacy URL whose requested hash does not match', async () =
   expect(mocks.replace).not.toHaveBeenCalled();
 });
 it('asks guests to sign in for the exact published release and keeps filters', async () => {
+  publishNewer();
   mocks.query = 'view=browse&collection=work-life&q=a%2Bb';
   mocks.guestRelease.mockResolvedValue({
     item: {
@@ -210,6 +281,7 @@ it.each([
   'guest',
   'member',
 ] as const)('routes disclosed Schema examples through the public introduction for a %s', async (viewer) => {
+  publishNewer();
   const load = viewer === 'guest' ? mocks.guestRelease : mocks.release;
   load.mockResolvedValueOnce({
     item,

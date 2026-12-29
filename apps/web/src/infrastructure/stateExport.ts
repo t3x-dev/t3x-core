@@ -2,6 +2,7 @@ import {
   type DownloadArtifact,
   type StateExportArtifact,
   StateExportArtifactSchema,
+  type StateExportFormat,
 } from '@t3x-dev/api-client';
 import { API_V1, fetchWithTimeout, handleResponse } from './core';
 
@@ -12,7 +13,7 @@ export function supportsExactStateExport(projectId: string, digest: string) {
 export async function fetchStateExport(
   projectId: string,
   digest: string,
-  format: 'json' | 'yaml',
+  format: StateExportFormat,
   scope: StateExportArtifact['scope'],
   signal?: AbortSignal
 ) {
@@ -31,7 +32,7 @@ export async function fetchStateExport(
 export async function verifyStateExport(
   artifact: StateExportArtifact,
   digest: string,
-  format: 'json' | 'yaml'
+  format: StateExportFormat
 ) {
   await verifyDownloadArtifact(artifact, digest, format);
   return artifact;

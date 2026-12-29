@@ -13,6 +13,7 @@ import { CommittedSchemaBindingSchema } from '@t3x-dev/api-client';
 import {
   exportCommittedState,
   StateExportDocumentError,
+  StateExportFormatError,
   StateExportIntegrityError,
 } from '@t3x-dev/application';
 import type { SemanticContent } from '@t3x-dev/core';
@@ -201,12 +202,12 @@ const exportStateRoute = createRoute({
   method: 'get',
   path: '/v1/commits/{hash}/export',
   tags: ['Commits'],
-  summary: 'Export an exact committed State as its complete value or as a plain document',
+  summary: 'Export an exact committed State as its value, a plain document, Markdown or a page',
   request: {
     params: z.object({ hash: z.string().regex(/^sha256:[0-9a-f]{64}$/) }),
     query: z.object({
       project_id: z.string().min(1),
-      format: z.enum(['json', 'yaml']),
+      format: z.enum(['json', 'yaml', 'markdown', 'html']),
       state_digest: z
         .string()
         .regex(/^sha256:[0-9a-f]{64}$/)
@@ -221,7 +222,7 @@ const exportStateRoute = createRoute({
         'application/json': {
           schema: SuccessResponseSchema(
             z.object({
-              format: z.enum(['json', 'yaml']),
+              format: z.enum(['json', 'yaml', 'markdown', 'html']),
               scope: z.enum(['full-state-value', 'document']),
               mimeType: z.string(),
               filename: z.string(),
@@ -288,6 +289,7 @@ commitRoutes.openapi(exportStateRoute, async (c) => {
           format,
           expectedStateDigest: state_digest,
           scope,
+          title: access.name,
         }),
       },
       200
@@ -296,7 +298,7 @@ commitRoutes.openapi(exportStateRoute, async (c) => {
     if (error instanceof StateExportIntegrityError) {
       return errorResponse(c, 'HASH_CONFLICT', error.message);
     }
-    if (error instanceof StateExportDocumentError) {
+    if (error instanceof StateExportDocumentError || error instanceof StateExportFormatError) {
       return errorResponse(c, 'INVALID_REQUEST', error.message);
     }
     return errorResponse(c, 'INTERNAL_ERROR', 'Unable to verify and export the requested State');

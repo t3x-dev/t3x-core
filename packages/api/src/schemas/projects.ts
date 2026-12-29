@@ -57,6 +57,17 @@ export const ProjectSchema = z.object({
   path_status: z.enum(['ready', 'pending_migration']).optional(),
   visibility: ProjectVisibilitySchema,
   public_reading: ProjectPublicReadingSchema.optional(),
+  started_from: z
+    .object({
+      kind: z.enum(['template', 'project']),
+      name: z.string().describe('The address of the source, as `owner/name`.'),
+      version: z.string().describe('A release version, or the commit of a project.'),
+      title: z.string(),
+      with_content: z.boolean(),
+      checkpoint_commit: z.string(),
+    })
+    .optional()
+    .describe('What this project was copied from. Only on a single project.'),
   created_at: z.string().datetime(),
   metadata: MetadataSchema,
   provider_config: ProviderConfigSchema.optional(),
@@ -89,6 +100,30 @@ export const CreateProjectSchema = z.object({
   namespace: z.string().min(2).max(39).optional(),
   // Omitted preserves the existing empty-project workflow.
   starter: z.literal('prd-v1').optional(),
+  template: z
+    .strictObject({
+      name: z.string().min(1).max(200),
+      version: z.string().min(1).max(100),
+      hash: z.string().optional(),
+      with_content: z
+        .boolean()
+        .describe('True starts with the finished example. False keeps only the structure.'),
+    })
+    .describe(
+      'Start from one published Schema. The project keeps its own history and remembers the exact version it was started from.'
+    )
+    .optional(),
+  copy: z
+    .strictObject({
+      project_id: z.string().min(1),
+      with_content: z
+        .boolean()
+        .describe('True copies the content on main. False keeps only the structure.'),
+    })
+    .describe(
+      'Start from a public project that shares its values. The new project is private, keeps its own history and remembers the exact commit it was copied from.'
+    )
+    .optional(),
 });
 
 // Update project request

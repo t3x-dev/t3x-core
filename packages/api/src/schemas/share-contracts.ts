@@ -43,6 +43,12 @@ export const ShareLinkResponse = z
 export const ShareResolveResponse = z
   .object({
     token_info: ShareLinkResponse,
-    entity: z.unknown().openapi({ description: 'The shared commit, run or comparison' }),
+    entity: z
+      .unknown()
+      .openapi({ description: 'The shared run or comparison, or the commit digest' }),
+    page: z
+      .string()
+      .optional()
+      .openapi({ description: 'For a commit: its values as one HTML page without scripts' }),
   })
   .openapi('ShareResolveResponse');

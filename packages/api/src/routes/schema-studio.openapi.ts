@@ -55,6 +55,7 @@ import { markRepositoryReadOutcome, timeRepositoryRead } from '../lib/repository
 import { saveStudioEditCandidate } from '../lib/schema-edit-candidate-save';
 import { readReleaseNodeProvenance } from '../lib/schema-node-provenance';
 import { projectStudioCandidate, resolveStudioSource } from '../lib/schema-studio';
+import { studioSchemaBinding } from '../lib/schema-studio-binding';
 import {
   compileStudioSelection,
   previewStudio,
@@ -761,49 +762,10 @@ schemaStudioRoutes.openapi(applyRoute, async (c) => {
       throw new StudioError('CONFLICT', 'The target Workspace changed.');
     // Restore dev's direct Apply only for a first, empty binding. Never clear proposals or edits.
     if (preview.workspace.canBind) {
-      const compositionHash = await sha256CompositionValue({
-        selectionHash: preview.selectionHash,
-        schemaHash: preview.schemaHash,
-      });
-      const compositionId = `studio:${compositionHash}`;
-      const binding = {
+      const { binding, saveSnapshot } = await studioSchemaBinding(projectId, preview, {
         rootKey: 'candidate',
-        canonicalName: compositionId,
-        schemaName:
-          preview.sources.length === 1 ? preview.sources[0]!.canonicalName : 'Studio selection',
-        version: preview.sources.length === 1 ? preview.sources[0]!.version : '1',
-        mode: resolveWorkspaceSchemaBindingMode({
-          source:
-            !preview.modules.length && !input.schemaEditCandidate
-              ? 'published_schema'
-              : 'workspace_schema',
-        }),
-        schemaHash: preview.schemaHash,
-        compositionId,
-        compositionRevision: 1,
-        compositionHash,
-        studioSources: preview.sources,
-      };
-      const saveSnapshot = (tx: AnyDB) =>
-        saveYSchemaCompositionSnapshot(tx, {
-          snapshot_id: `studio_${projectId}_${compositionHash.slice(7)}`,
-          project_id: projectId,
-          composition_id: compositionId,
-          composition_revision: 1,
-          composition_hash: compositionHash,
-          compiled_schema_hash: preview.schemaHash,
-          compiler_version: 'studio-selection@1',
-          manifest_json: {
-            apiVersion: 't3x.dev/studio-selection/v1',
-            sources: preview.sources,
-            selectionHash: preview.selectionHash,
-            studioComposition: preview.composition,
-            nodeProvenance: preview.nodeProvenance,
-          },
-          schema_json: preview.schema,
-          render_plan_json: preview.renderPlan,
-          origins_json: preview.origins,
-        });
+        published: !preview.modules.length && !input.schemaEditCandidate,
+      });
       const state = { ...draft.workspace_state, schemaBindings: [binding] };
       const saved = draft.workspace_state.authoringLedger
         ? (

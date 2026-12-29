@@ -112,7 +112,7 @@ import { useStateViewPreference } from '@/hooks/shared/useStateViewPreference';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useCommitTransitionView } from '@/hooks/workspaces/useCommitTransitionView';
 import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
-import type { ApiCommit } from '@/types/api';
+import type { ApiCommit, Project } from '@/types/api';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { cn } from '@/utils/cn';
 import { buildReturnTo, safeInternalReturnTo } from '@/utils/navigationReturn';
@@ -137,6 +137,7 @@ interface ProjectStateTabProps {
   repositoryProfile?: import('@t3x-dev/api-client').RepositoryProfile;
   canEditRepository?: boolean;
   canManageAgentAccess?: boolean;
+  startedFrom?: Project['started_from'];
   initialView?: ProjectStateView;
   onRunValidation?: (commitHash: string, schemaName: string) => Promise<void> | void;
   projectId: string;
@@ -199,6 +200,7 @@ export function ProjectStateTab({
   repositoryProfile,
   canEditRepository = false,
   canManageAgentAccess = false,
+  startedFrom,
   validation,
   validationError,
   validationLoading = false,
@@ -1046,6 +1048,7 @@ export function ProjectStateTab({
                 onSaveRepositoryProfile={saveRepositoryProfile}
                 onSaveDescription={saveRepositoryDescription}
                 introductionSource={focusedCommitHash ? 'version' : 'repository'}
+                startedFrom={startedFrom}
                 schemaName={schemaName}
                 schemaHref={schemaFromState}
                 changedBy={changedBy}
