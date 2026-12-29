@@ -1,0 +1,269 @@
+import {
+  type AnyDB,
+  createUser,
+  ensureMainBranch,
+  findApiKeyByValue,
+  insertConversation,
+  insertProject,
+  listApiKeys,
+  permanentDeleteProject,
+} from '@t3x-dev/storage';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../app';
+import { requestPrincipalFromApiKey, setRequestPrincipal } from '../lib/request-principal';
+
+const runtime = vi.hoisted(() => ({ db: null as unknown as AnyDB }));
+vi.mock('../lib/db', () => ({ getDB: async () => runtime.db, closeDB: async () => {} }));
+
+import {
+  disconnectApp,
+  issueAppConnection,
+  listConnectedApps,
+  replaceAppConnections,
+  showAllProjectConnections,
+} from '../lib/mcp-connections';
+import {
+  issueRepositoryAgentDelegation,
+  listRepositoryAgentDelegations,
+  revokeRepositoryAgentDelegation,
+  updateRepositoryAgentDelegation,
+} from '../lib/repository-agent-delegation';
+import { createTestRateLimitStore, setupTestDB } from './setup';
+
+describe('App connections to several projects', () => {
+  let setup: Awaited<ReturnType<typeof setupTestDB>>;
+  let userId: string;
+  let strangerId: string;
+  let one: string;
+  let two: string;
+  let three: string;
+  let foreign: string;
+  const project = async (name: string, ownerId: string) => {
+    const { projectId } = await insertProject(setup.db, { name, ownerId });
+    await ensureMainBranch(setup.db, projectId);
+    return projectId;
+  };
+  beforeAll(async () => {
+    vi.stubEnv('AUTH_DISABLED', 'false');
+    setup = await setupTestDB();
+    runtime.db = setup.db;
+    userId = (await createUser(setup.db, { name: 'Owner', email: 'owner@connect.test' })).id;
+    strangerId = (await createUser(setup.db, { name: 'Other', email: 'other@connect.test' })).id;
+    one = await project('One', userId);
+    two = await project('Two', userId);
+    three = await project('Three', userId);
+    foreign = await project('Foreign', strangerId);
+  });
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    await setup?.cleanup();
+  });
+  beforeEach(async () => {
+    for (const app of await listConnectedApps(setup.db, userId))
+      await disconnectApp(setup.db, userId, app.id);
+  });
+
+  const connect = (
+    projects: 'all' | string[],
+    mode: 'read' | 'prepare' | 'commit' = 'prepare',
+    clientId = 'claude'
+  ) =>
+    issueAppConnection(setup.db, {
+      userId,
+      clientId,
+      agentName: 'Claude',
+      projects,
+      mode,
+      days: 7,
+    });
+  /** Requests go through the real app. Only the sign-in step is replaced, as a host may do. */
+  async function using(credential: string) {
+    const key = await findApiKeyByValue(setup.db, credential);
+    if (!key) throw new Error('Missing test credential');
+    const { app } = createApp({
+      skipBuiltinAuth: true,
+      rateLimitStore: createTestRateLimitStore(),
+      middleware: [
+        async (c, next) => {
+          c.set('apiKey', key);
+          c.set('userId', userId);
+          setRequestPrincipal(c, requestPrincipalFromApiKey(key, 'http'));
+          await next();
+        },
+      ],
+    });
+    const get = async (path: string) => (await app.request('/api/v1/' + path)).status;
+    const open = async (projectId: string, ref = 'main') =>
+      (
+        await app.request(`/api/v1/projects/${projectId}/workspaces`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ request_id: crypto.randomUUID(), ref, expected_head: null }),
+        })
+      ).status;
+    const list = async (query = '') => {
+      const body = await (await app.request('/api/v1/projects?limit=50' + query)).json();
+      return (body.data.projects ?? body.data.items) as {
+        project_id: string;
+        can_edit: boolean;
+        can_delete: boolean;
+      }[];
+    };
+    return { get, open, list };
+  }
+  const ids = (projects: { project_id: string }[]) => projects.map((p) => p.project_id).sort();
+
+  it('reaches only the selected projects, in every way a request can name one', async () => {
+    const { credential } = await connect([one, two]);
+    const { get, open, list } = await using(credential);
+    for (const [projectId, status] of [
+      [one, 200],
+      [two, 200],
+      [three, 403],
+      [foreign, 403],
+      ['proj_missing', 403],
+    ] as const) {
+      expect(await get(`projects/${projectId}`)).toBe(status);
+      expect(await get(`branches?project_id=${projectId}`)).toBe(status);
+    }
+    const inside = await insertConversation(setup.db, { projectId: two, title: 'Inside' });
+    const outside = await insertConversation(setup.db, { projectId: three, title: 'Outside' });
+    expect(await get(`conversations/${inside.conversationId}`)).toBe(200);
+    expect(await get(`conversations/${outside.conversationId}`)).toBe(403);
+    expect(await get(`turns?conversation_id=${inside.conversationId}`)).toBe(200);
+    expect(await get(`turns?conversation_id=${outside.conversationId}`)).toBe(403);
+    expect(await get(`runs/unknown`)).toBe(403);
+    expect(await open(one)).toBeLessThan(300);
+    expect(await open(three)).toBe(403);
+    expect(ids(await list())).toEqual([one, two].sort());
+    expect(ids(await list('&cursor='))).toEqual([one, two].sort());
+    expect(await list('&cursor=&status=deleted')).toEqual([]);
+    expect((await list()).every((p) => p.can_edit && !p.can_delete)).toBe(true);
+    expect(await get('auth/me/credential')).toBe(200);
+    // Account pages and the credential's own settings stay out of reach.
+    for (const path of ['api-keys', 'mcp-delegations/connections', 'namespaces/me', 'usage'])
+      expect(await get(path)).toBe(403);
+    expect(await get(`projects/${one}/members`)).toBe(403);
+  });
+
+  it('includes later projects, and keeps a removed project removed', async () => {
+    const { credential, grant } = await connect('all', 'read');
+    const { get, open, list } = await using(credential);
+    expect(ids(await list())).toEqual([one, two, three].sort());
+    expect((await list()).some((p) => p.can_edit)).toBe(false);
+    const later = await project('Later', userId);
+    expect(await get(`projects/${later}`)).toBe(200);
+    expect(ids(await list())).toContain(later);
+    expect(await get(`projects/${foreign}`)).toBe(403);
+    expect(await open(one)).toBe(403);
+    // Project settings show the connection before the app has used that project.
+    await showAllProjectConnections(setup.db, userId, two);
+    const shown = (await listRepositoryAgentDelegations(setup.db, { projectId: two, userId })).find(
+      (item) => !item.revokedAt
+    )!;
+    await revokeRepositoryAgentDelegation(setup.db, { projectId: two, userId, id: shown.id });
+    expect(await get(`projects/${two}`)).toBe(403);
+    expect(ids(await list())).not.toContain(two);
+    await showAllProjectConnections(setup.db, userId, two);
+    expect(await get(`projects/${two}`)).toBe(403);
+    expect(await get(`projects/${one}`)).toBe(200);
+    // Parallel first use of one project creates one key.
+    const again = await project('Parallel', userId);
+    expect(await Promise.all([1, 2, 3].map(() => get(`projects/${again}`)))).toEqual([
+      200, 200, 200,
+    ]);
+    const [{ count }] = await setup.sql`SELECT count(*)::int AS count
+      FROM repository_agent_delegations d JOIN api_keys k ON k.id = d.key_id
+      WHERE d.connection_id = ${grant.id} AND k.project_id = ${again}`;
+    expect(count).toBe(1);
+    for (const id of [later, again]) await permanentDeleteProject(setup.db, id);
+  });
+
+  it("follows the person's own current access", async () => {
+    const chosen = await using((await connect([one, two])).credential);
+    const everything = await using((await connect('all', 'prepare', 'codex')).credential);
+    await setup.sql`UPDATE namespace_memberships SET status='revoked', revoked_at=NOW()
+      WHERE principal_id=${userId}`;
+    try {
+      for (const { get, list } of [chosen, everything]) {
+        expect(await get(`projects/${one}`)).toBe(403);
+        expect(await list()).toEqual([]);
+      }
+    } finally {
+      await setup.sql`UPDATE namespace_memberships SET status='active', revoked_at=NULL WHERE principal_id=${userId}`;
+    }
+    expect(await chosen.get(`projects/${one}`)).toBe(200);
+    await expect(connect([one, foreign])).rejects.toMatchObject({ status: 403 });
+    // The refused choice left the earlier connection alone.
+    expect(await chosen.get(`projects/${one}`)).toBe(200);
+  });
+
+  it('stops everywhere at once when disconnected or expired', async () => {
+    const first = await connect([one, two]);
+    const { get } = await using(first.credential);
+    await expect(disconnectApp(setup.db, strangerId, first.grant.id)).rejects.toMatchObject({
+      status: 404,
+    });
+    await disconnectApp(setup.db, userId, first.grant.id);
+    expect(await findApiKeyByValue(setup.db, first.credential)).toBeNull();
+    for (const path of [`projects/${one}`, `projects/${two}`, 'projects', 'auth/me/credential'])
+      expect(await get(path)).toBe(403);
+    const active = await setup.sql`SELECT 1 FROM project_grants g
+      JOIN repository_agent_delegations d ON d.key_id = g.principal_id
+      WHERE d.connection_id = ${first.grant.id} AND g.status = 'active'`;
+    expect(active).toHaveLength(0);
+
+    const short = await connect('all');
+    const expired = await using(short.credential);
+    expect(await expired.get(`projects/${one}`)).toBe(200);
+    await setup.sql`UPDATE api_keys SET created_at = NOW() - INTERVAL '2 days',
+      expires_at = NOW() - INTERVAL '1 day' WHERE id = ${short.grant.id}`;
+    expect(await expired.get(`projects/${one}`)).toBe(403);
+    expect(await expired.get('projects')).toBe(403);
+  });
+
+  it('can be narrowed for one project but not widened or extended', async () => {
+    const { credential } = await connect([one, two], 'prepare');
+    const { get, open } = await using(credential);
+    const [grant] = (
+      await listRepositoryAgentDelegations(setup.db, { projectId: one, userId })
+    ).filter((item) => !item.revokedAt);
+    const change = (mode: 'read' | 'commit') =>
+      updateRepositoryAgentDelegation(setup.db, {
+        projectId: one,
+        userId,
+        id: grant.id,
+        options: { branch: 'main', branchOnly: false, mode, days: 30 },
+      });
+    await expect(change('commit')).rejects.toMatchObject({ status: 409 });
+    expect((await change('read')).expiresAt).toBe(grant.expiresAt);
+    expect(await open(one)).toBe(403);
+    expect(await get(`projects/${one}`)).toBe(200);
+    expect(await open(two)).toBeLessThan(300);
+  });
+
+  it('replaces earlier access of the same app and leaves other apps alone', async () => {
+    const single = await issueRepositoryAgentDelegation(setup.db, {
+      projectId: three,
+      userId,
+      clientId: 'claude',
+      agentName: 'Claude',
+      options: { branch: 'main', branchOnly: false, mode: 'commit', days: 7 },
+    });
+    const other = await connect([one], 'read', 'codex');
+    const wide = await connect('all');
+    expect(await findApiKeyByValue(setup.db, single.credential)).toBeNull();
+    expect(await findApiKeyByValue(setup.db, other.credential)).not.toBeNull();
+    // These are managed as connected apps, so the API token list leaves them out.
+    expect(await listApiKeys(setup.db, { userId })).toEqual([]);
+    const apps = await listConnectedApps(setup.db, userId);
+    expect(apps.map((app) => [app.clientId, app.allProjects])).toEqual([
+      ['claude', true],
+      ['codex', false],
+    ]);
+    expect(apps[1].projects).toEqual([{ id: one, name: 'One' }]);
+    // Choosing one project afterwards also ends the wider connection.
+    await replaceAppConnections(setup.db, userId, 'claude', false);
+    expect(await findApiKeyByValue(setup.db, wide.credential)).toBeNull();
+  });
+});

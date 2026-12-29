@@ -863,7 +863,7 @@ export const apiKeys = pgTable(
     ),
     machineProjectScopeCheck: check(
       'api_keys_machine_project_scope_check',
-      sql`${table.principalKind} = 'human' OR ${table.projectId} IS NOT NULL OR ${table.revokedAt} IS NOT NULL`
+      sql`${table.principalKind} = 'human' OR ${table.projectId} IS NOT NULL OR ${table.revokedAt} IS NOT NULL OR (${table.principalKind} = 'agent' AND starts_with(${table.id}, 'ak_con_'))`
     ),
     transitionScopesArrayCheck: check(
       'api_keys_transition_scopes_array_check',
@@ -885,6 +885,10 @@ export const repositoryAgentDelegations = pgTable('repository_agent_delegations'
   branch: text('branch').notNull(),
   branchOnly: boolean('branch_only').notNull(),
   mode: text('mode').$type<'read' | 'prepare' | 'commit'>().notNull(),
+  /** The app connection this project access belongs to. Null for a connection or a single grant. */
+  connectionId: text('connection_id').references(() => apiKeys.id, { onDelete: 'cascade' }),
+  /** On a connection: every project its owner manages, including later ones. */
+  allProjects: boolean('all_projects').notNull().default(false),
 });
 
 export type ApiKeyRecord = typeof apiKeys.$inferSelect;

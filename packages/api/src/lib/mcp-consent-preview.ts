@@ -7,7 +7,6 @@ import {
   getRepositoryAddresses,
   readMcpPreselection,
   resolveRepositoryProject,
-  selectAgentDelegations,
 } from '@t3x-dev/storage';
 import type { Context } from 'hono';
 import { z } from 'zod';
@@ -19,6 +18,7 @@ import {
   scopeAllows,
   type WorkMode,
 } from './mcp-authorization';
+import { findAppAccess } from './mcp-connections';
 import { contentSchemaReadiness } from './open-workspace';
 import { evaluateProjectAccess, getProjectListAuthority } from './project-access';
 import { previewRepositoryAgentDelegation } from './repository-agent-delegation';
@@ -122,6 +122,47 @@ export async function selectionForRequest(
 }
 type Selection = Awaited<ReturnType<typeof selectionForRequest>>;
 
+export const MAX_SELECTED_PROJECTS = 40;
+export type ProjectAccess = { all: boolean; projects: { id: string; name: string }[] };
+
+/** An app that names its own project or branch gets exactly that one. */
+export const allowsSeveralProjects = (request: OAuthRequest) =>
+  !request.repository && !request.branch && !request.preselection;
+
+/** Read a choice of all or several projects. Null means the request is for a single project. */
+export async function projectAccessForRequest(
+  db: AnyDB,
+  userId: string,
+  request: OAuthRequest,
+  params: URLSearchParams
+): Promise<ProjectAccess | null> {
+  const value = params.get('projects');
+  if (value === null) return null;
+  if (!allowsSeveralProjects(request) || params.has('projectId') || params.has('useSelection'))
+    throw new AuthorizationError(400, 'This request is for one project.');
+  if (value === 'all') return { all: true, projects: [] };
+  const ids = [...new Set(value.split(','))].filter(Boolean).sort();
+  if (!ids.length || ids.length > MAX_SELECTED_PROJECTS)
+    throw new AuthorizationError(400, `Choose up to ${MAX_SELECTED_PROJECTS} projects.`);
+  const found = [];
+  for (const id of ids) found.push(await canDelegate(db, userId, id));
+  const addresses = await getRepositoryAddresses(db, ids);
+  return {
+    all: false,
+    projects: found.map((project) => ({
+      id: project.projectId,
+      name: addresses.get(project.projectId)?.canonical_path?.slice(1) ?? project.name,
+    })),
+  };
+}
+
+const severalProjectsDetail: Record<WorkMode, string> = {
+  read: 'The Agent can read content and history. It cannot change anything.',
+  prepare: 'The Agent can prepare changes for your review. A person must decide before commit.',
+  commit:
+    'The Agent can save changes where the rules of each project allow it. Where a person must approve, it prepares the change for review.',
+};
+
 async function describeTarget(
   db: AnyDB,
   userId: string,
@@ -195,7 +236,8 @@ export async function consentTerms(
   request: OAuthRequest,
   params: URLSearchParams,
   deployment: WorkMode,
-  selection: Selection
+  selection: Selection,
+  access: ProjectAccess | null
 ) {
   const scope = scopeAllows(deployment, request.mode) ? request.mode : deployment;
   // An app states the most it may need. A person must choose Write before it can commit alone.
@@ -209,12 +251,21 @@ export async function consentTerms(
   const selected = project
     ? await describeTarget(db, userId, project, branch, mode, deployment, { branchOnly, days })
     : null;
+  // One project replaces this app's access to it and any wider connection. A wider choice replaces all.
   const existing =
-    project &&
-    (await selectAgentDelegations(db, project.projectId, userId)).find(
-      (grant) => grant.clientId === request.client.client_id && !grant.revokedAt
-    );
-  const priorGrant = existing ? { id: existing.id, clientName: existing.agentName } : null;
+    project || access
+      ? (await findAppAccess(db, userId, request.client.client_id)).filter(
+          (app) => access || app.projectId === null || app.projectId === project?.projectId
+        )
+      : [];
+  const priorGrant = existing[0]
+    ? {
+        id: existing[0].id,
+        clientName: existing[0].agentName,
+        wider: Boolean(access) || existing.some((app) => app.projectId === null),
+      }
+    : null;
+  const several = access && { ...access, detail: severalProjectsDetail[mode] };
   const hash = digest(
     JSON.stringify([
       request.client.client_name,
@@ -225,8 +276,9 @@ export async function consentTerms(
       branchOnly,
       saved?.id ?? null,
       priorGrant,
-      existing?.revision ?? null,
+      existing.map((app) => [app.id, app.revision]),
+      several,
     ])
   );
-  return { selected, scope, mode, days, branchOnly, priorGrant, hash };
+  return { selected, several, scope, mode, days, branchOnly, priorGrant, hash };
 }

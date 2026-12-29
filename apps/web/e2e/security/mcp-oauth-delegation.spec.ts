@@ -123,6 +123,8 @@ async function authorize(
   options: {
     repository?: string;
     chooseId?: string;
+    /** Leave the choice of projects open and make it on the page. */
+    projects?: 'all' | string[];
     branch?: string;
     expectedDetail?: RegExp;
     signIn?: { username: string; password: string };
@@ -160,7 +162,7 @@ async function authorize(
       expect(url.searchParams.get('code_challenge_method')).toBe('S256');
       expect(url.searchParams.get('scope')).toBe('repository:commit');
       if (options.repository) url.searchParams.set('repository', options.repository);
-      url.searchParams.set('branch', options.branch || 'main');
+      if (!options.projects) url.searchParams.set('branch', options.branch || 'main');
       expect(url.searchParams.has('task')).toBe(false);
       authUrl = url;
     },
@@ -205,7 +207,19 @@ async function authorize(
       await page.getByLabel('Password').fill(options.signIn.password);
       await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     }
-    if (options.chooseId) {
+    if (options.projects) {
+      const name = options.projects === 'all' ? /^All my projects/ : /^Selected projects/;
+      await page.getByRole('radio', { name }).check();
+      if (options.projects !== 'all')
+        for (const project of options.projects)
+          await page.getByRole('checkbox', { name: project, exact: true }).check();
+      await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeEnabled();
+      await page.locator('article').screenshot({
+        path: test.info().outputPath(
+          options.projects === 'all' ? 'consent-all-projects.png' : 'consent-selected-projects.png'
+        ),
+      });
+    } else if (options.chooseId) {
       const picker = page.getByRole('combobox', { name: 'Which project?' });
       await expect(picker).toBeVisible();
       await page
@@ -720,6 +734,87 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
       ).toMatchObject({ value: { prd: content } });
       expect((await page.request.get(globalPolicy)).status()).toBe(404);
     });
+  } finally {
+    await Promise.allSettled(clients.map((client) => client.close()));
+    host.server.closeAllConnections();
+    await new Promise<void>((done) => host.server.close(() => done()));
+    host.tasks.dispose();
+  }
+});
+
+test('one app connection reaches the chosen projects until it is disconnected', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  await waitForRequestBudget(request, 'fresh');
+  const identity = account('several');
+  const owner = await registerBrowser(page, identity);
+  const create = async (name: string) =>
+    (
+      await owner.actor<{ project_id: string }>('POST', '/projects', {
+        name,
+        namespace: identity.namespace,
+      })
+    ).project_id;
+  const [plans, notes, budget] = [await create('plans'), await create('notes'), await create('budget')];
+  const host = fixtureChat(callback, issuer);
+  host.server.listen(Number(callback.port), '127.0.0.1');
+  await once(host.server, 'listening');
+  const clients: Mcp[] = [];
+  const run = async () => 'Connected';
+  const reach = async (agent: Mcp, project_id: string) =>
+    !(await agent.call('t3x_query', { target: 'branches', project_id })).isError;
+  const listed = async (agent: Mcp) =>
+    (await invoke<{ project_id: string }[]>(agent, 't3x_query', { target: 'projects' }))
+      .map((item) => item.project_id)
+      .sort();
+  try {
+    const some = await authorize(page, host, 'Compare my plans and notes.', {
+      projects: ['plans', 'notes'],
+      run,
+    });
+    const selected = await connectBearer(some.token);
+    clients.push(selected);
+    expect(await invoke(selected, 't3x_context', {})).toMatchObject({
+      actor_kind: 'agent',
+      project_id: null,
+    });
+    expect(await listed(selected)).toEqual([plans, notes].sort());
+    expect([
+      await reach(selected, plans),
+      await reach(selected, notes),
+      await reach(selected, budget),
+    ]).toEqual([true, true, false]);
+
+    const every = await authorize(page, host, 'Summarize all my projects.', {
+      projects: 'all',
+      run,
+    });
+    const all = await connectBearer(every.token);
+    clients.push(all);
+    // The new approval replaced the narrower one.
+    await expect(selected.call('t3x_context', {})).rejects.toMatchObject({ code: 401 });
+    // The page is back in the chat. Projects are created from the T3X site.
+    await page.goto(issuer + '/settings/agent-access');
+    const later = await create('later');
+    expect(await listed(all)).toEqual([plans, notes, budget, later].sort());
+    expect(await reach(all, later)).toBe(true);
+    const opened = await invoke<{ workspace_id: string }>(all, 't3x_open_workspace', {
+      project_id: later,
+      ref: 'main',
+      expected_head: null,
+      request_id: randomUUID(),
+    });
+    expect(opened.workspace_id).toBeTruthy();
+
+    await page.goto(issuer + '/settings/agent-access');
+    const apps = page.getByRole('region', { name: 'Connected apps' });
+    await expect(apps.getByText(/^All my projects · Write/)).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('connected-apps.png'), fullPage: true });
+    await apps.getByRole('button', { name: /^Disconnect/ }).click();
+    await expect(apps).toHaveCount(0);
+    await expect(all.call('t3x_context', {})).rejects.toMatchObject({ code: 401 });
   } finally {
     await Promise.allSettled(clients.map((client) => client.close()));
     host.server.closeAllConnections();

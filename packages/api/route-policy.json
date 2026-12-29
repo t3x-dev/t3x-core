@@ -916,6 +916,20 @@
     },
     {
       "source": "mcp-delegations.openapi.ts",
+      "method": "DELETE",
+      "path": "/v1/mcp-delegations/connections",
+      "policy": "authenticated",
+      "rationale": "A human web session manages only the apps that this person connected."
+    },
+    {
+      "source": "mcp-delegations.openapi.ts",
+      "method": "GET",
+      "path": "/v1/mcp-delegations/connections",
+      "policy": "authenticated",
+      "rationale": "A human web session manages only the apps that this person connected."
+    },
+    {
+      "source": "mcp-delegations.openapi.ts",
       "method": "GET",
       "path": "/v1/mcp-delegations/consent",
       "policy": "authenticated",

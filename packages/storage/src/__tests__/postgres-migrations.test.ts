@@ -185,6 +185,40 @@ describe('PostgreSQL schema migrations', () => {
     expect(await setup.sql`SELECT requests FROM connected_app_requests`).toEqual([{ requests: 3 }]);
   });
 
+  it('adds app connections to a v96 database and still refuses other unbound agent keys', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      INSERT INTO projects(project_id, name, namespace_id, created_at)
+      VALUES ('granted', 'Granted', 'ns_t3x_dev', NOW());
+      ALTER TABLE repository_agent_delegations DROP COLUMN connection_id, DROP COLUMN all_projects;
+      ALTER TABLE api_keys DROP CONSTRAINT api_keys_machine_project_scope_check;
+      ALTER TABLE api_keys ADD CONSTRAINT api_keys_machine_project_scope_check
+        CHECK (principal_kind = 'human' OR project_id IS NOT NULL OR revoked_at IS NOT NULL);
+      INSERT INTO api_keys(id, key_prefix, key_hash, name, project_id, principal_kind, credential_kind)
+      VALUES ('ak_dlg_before', 't3xk_', 'before', 'Before', 'granted', 'agent', 'mcp');
+      INSERT INTO repository_agent_delegations(key_id, client_id, branch, branch_only, mode)
+      VALUES ('ak_dlg_before', 'claude', 'main', FALSE, 'read');
+      UPDATE _schema_version SET version = 96;
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    await setup.sql`INSERT INTO api_keys(id, key_prefix, key_hash, name, principal_kind, credential_kind)
+      VALUES ('ak_con_new', 't3xk_', 'new', 'New', 'agent', 'mcp')`;
+    await migratePostgresStorage(config);
+    expect(
+      await setup.sql`SELECT key_id, connection_id, all_projects FROM repository_agent_delegations`
+    ).toEqual([{ key_id: 'ak_dlg_before', connection_id: null, all_projects: false }]);
+    for (const [id, kind] of [
+      ['ak_plain', 'agent'],
+      ['ak_con_service', 'service'],
+    ])
+      await expect(
+        setup.sql`INSERT INTO api_keys(id, key_prefix, key_hash, name, principal_kind, credential_kind)
+          VALUES (${id}, 't3xk_', ${id}, 'Unbound', ${kind}, ${kind})`
+      ).rejects.toThrow('api_keys_machine_project_scope_check');
+  });
+
   it('adds Source ingestion receipts to a v86 database and preserves them on repeat migration', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;

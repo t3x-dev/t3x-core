@@ -24,6 +24,11 @@ import {
   registeredClients,
   scopeFor,
 } from '../lib/mcp-authorization';
+import {
+  disconnectApp,
+  listConnectedApps,
+  showAllProjectConnections,
+} from '../lib/mcp-connections';
 import { decideMcpConsent, previewMcpConsent } from '../lib/mcp-consent';
 import { canDelegate, delegationDays, repositoryChoices } from '../lib/mcp-consent-preview';
 import { openMcpAccessToken, sealMcpAccessToken } from '../lib/mcp-oauth';
@@ -79,7 +84,11 @@ const consentResponse = z.object({
     'closed',
   ]),
   account: z.object({ id, name: z.string() }),
-  priorGrant: z.object({ id, clientName: z.string() }).nullable(),
+  priorGrant: z.object({ id, clientName: z.string(), wider: z.boolean() }).nullable(),
+  severalAllowed: z.boolean(),
+  several: z
+    .object({ all: z.boolean(), projects: z.array(repositorySchema), detail: z.string() })
+    .nullable(),
   mode: z.enum(delegationModes),
   days: delegationDays,
   branchOnly: z.boolean(),
@@ -184,6 +193,28 @@ const editGrant = createRoute({
   summary: 'Update or complete an existing repository delegation',
   responses: { ...success(z.object({ grant: grantSchema })), ...failures },
 });
+const connectedAppSchema = z.object({
+  id,
+  clientName: z.string(),
+  mode: z.enum(delegationModes),
+  allProjects: z.boolean(),
+  projects: z.array(repositorySchema),
+  expiresAt: z.string().nullable(),
+});
+const listApps = createRoute({
+  method: 'get',
+  path: '/v1/mcp-delegations/connections',
+  tags: ['MCP authorization'],
+  summary: 'List the apps this person has connected',
+  responses: { ...success(z.object({ apps: z.array(connectedAppSchema) })), ...failures },
+});
+const disconnect = createRoute({
+  method: 'delete',
+  path: '/v1/mcp-delegations/connections',
+  tags: ['MCP authorization'],
+  summary: 'Disconnect one app from every project it reaches',
+  responses: { ...success(z.object({ disconnected: z.boolean() })), ...failures },
+});
 const issuerMetadata = createRoute({
   method: 'get',
   path: '/mcp-oauth/metadata',
@@ -214,6 +245,7 @@ const invalid = (message: string) => new AuthorizationError(400, message);
 for (const path of [
   base,
   consent,
+  base + '/connections',
   base + '/preselections',
   base + '/preselections/*',
   publicBase + '/*',
@@ -317,6 +349,7 @@ routes.openapi(listGrants, async (c) => {
   const projectId = id.parse(c.req.query('projectId'));
   const branch = id.optional().parse(c.req.query('branch'));
   const db = await getDB();
+  await showAllProjectConnections(db, userId, projectId);
   const grants = await listRepositoryAgentDelegations(db, { userId, projectId, branch });
   return c.json({ grants: grants.map(presentGrant) });
 });
@@ -347,6 +380,26 @@ routes.openapi(editGrant, async (c) => {
     options: { branch: branch ?? existing.branch, branchOnly: branch !== null, mode, days },
   });
   return c.json({ grant: presentGrant(updated) });
+});
+
+routes.openapi(listApps, async (c) => {
+  const apps = await listConnectedApps(await getDB(), sessionUser(c));
+  return c.json({
+    apps: apps.map((app) => ({
+      id: app.id,
+      clientName: app.agentName,
+      mode: app.mode,
+      allProjects: app.allProjects,
+      projects: app.allProjects ? [] : app.projects,
+      expiresAt: app.expiresAt?.toISOString() ?? null,
+    })),
+  });
+});
+routes.openapi(disconnect, async (c) => {
+  const userId = sessionUser(c);
+  const input = z.object({ id }).parse(await c.req.json());
+  await disconnectApp(await getDB(), userId, input.id);
+  return c.json({ disconnected: true });
 });
 
 routes.openapi(issuerMetadata, (c) => {

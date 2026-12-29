@@ -50,6 +50,7 @@ import {
   assertProjectAccessIncludingDeleted,
   assertProjectCreationAccess,
   assertProjectReadWithEditPermission,
+  getAppConnectionListAuthority,
   getProjectListAuthority,
   getUserId,
   listAuthorizedProjectActionsForPage,
@@ -269,7 +270,8 @@ projectRoutes.openapi(listProjectsRoute, async (c) => {
   try {
     const db = await getDB();
     const userId = getUserId(c);
-    const authority = getProjectListAuthority(c);
+    const connected = getAppConnectionListAuthority(c);
+    const authority = connected ?? getProjectListAuthority(c);
     if (!authority && !isAuthenticationDisabled()) {
       return errorResponse(c, 'FORBIDDEN', 'Project access denied');
     }
@@ -298,7 +300,12 @@ projectRoutes.openapi(listProjectsRoute, async (c) => {
       tag_query,
       authority,
       namespace_id: namespace?.namespaceId,
-      ...(editable && status === 'active' ? { required_action: 'project:edit' as const } : {}),
+      // A connection to all projects reaches those its owner can connect an app to.
+      ...(connected?.connection.all_projects
+        ? { required_action: 'project:guests:manage' as const }
+        : editable && status === 'active'
+          ? { required_action: 'project:edit' as const }
+          : {}),
     };
 
     // Cursor-based pagination mode

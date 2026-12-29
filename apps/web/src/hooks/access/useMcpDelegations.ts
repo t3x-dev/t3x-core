@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import type { ConsentDecision, DelegationUpdate } from '@/domain/mcpDelegation';
 import {
   decideDelegationConsent,
+  disconnectApp,
+  readConnectedApps,
   readConnectionChoices,
   readConnectionSelectionStatus,
   readDelegationConsent,
@@ -134,6 +136,10 @@ export function useConnectionSelectionStatus(id: string, expiresAt: string) {
     };
   }, [id, reload, expiresAt]);
   return state;
+}
+
+export function useConnectedApps() {
+  return { ...useDelegationRead('', readConnectedApps), disconnect: disconnectApp };
 }
 
 export function useRepositoryDelegations(projectId: string, branch: string) {

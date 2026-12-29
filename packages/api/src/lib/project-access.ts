@@ -318,7 +318,10 @@ export async function listAuthorizedProjectActionsForPage(
   projectIds: string[],
   options: { includeDeleted?: boolean } = {}
 ): Promise<Map<string, ProjectAction[]>> {
-  const credential = getProjectAccessPrincipal(c);
+  const connection = (c as Context<AppEnv>).get('appConnection');
+  const credential = connection
+    ? { userId: connection.userId, projectId: null, principalKind: 'human' as const }
+    : getProjectAccessPrincipal(c);
   if (!credential) {
     return isAuthenticationDisabled()
       ? new Map(projectIds.map((id) => [id, [...PROJECT_ACTIONS]]))
@@ -338,7 +341,13 @@ export async function listAuthorizedProjectActionsForPage(
     if (facts) {
       actions.set(
         stored.project.projectId,
-        PROJECT_ACTIONS.filter((action) => evaluateProjectAction(facts, action).allowed)
+        PROJECT_ACTIONS.filter(
+          (action) =>
+            (!connection ||
+              action === 'project:read' ||
+              (action === 'project:edit' && connection.mode !== 'read')) &&
+            evaluateProjectAction(facts, action).allowed
+        )
       );
     }
   }
@@ -365,6 +374,18 @@ export function getProjectListAuthority(c: Context):
         ...(principal.namespaceId ? { namespace_id: principal.namespaceId } : {}),
       }
     : undefined;
+}
+
+/** An app connection lists its owner's projects, narrowed to those the connection may reach. */
+export function getAppConnectionListAuthority(c: Context) {
+  const connection = (c as Context<AppEnv>).get('appConnection');
+  return (
+    connection && {
+      principal_kind: 'human' as const,
+      principal_id: connection.userId,
+      connection: { id: connection.id, all_projects: connection.allProjects },
+    }
+  );
 }
 
 /** Resolve the exact project action from checked route metadata, never from request JSON. */
