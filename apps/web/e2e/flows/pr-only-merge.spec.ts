@@ -326,7 +326,7 @@ for (const side of ['source', 'target'] as const) {
           );
           await capture('sequence');
           await row.getByText(/recorded choice/).click();
-          await expect(row.getByText('From target', { exact: true })).toBeVisible();
+          await expect(row.getByText('Not approved', { exact: true })).toBeVisible();
           await capture('decisions');
           await row.getByTitle('View exact audit facts').click();
           await expect(row.locator('pre')).toContainText(hash);

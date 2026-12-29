@@ -107,6 +107,23 @@ describe('activity evidence', () => {
       '+1 more in Details',
     ]);
   });
+  it('names each single choice instead of the sections they were written to', () => {
+    const audit = {
+      decisions: { conflictResolutions: { trip: 'target' }, keepFromSource: ['trip/food'] },
+      choices: {
+        [JSON.stringify(['trip', '/price'])]: 'source',
+        [JSON.stringify(['trip', '/packing', '"suitcase"'])]: 'target',
+        [JSON.stringify(['trip', '/hotel'])]: { value: 'Gojo' },
+        unreadable: 'target',
+      },
+    };
+    expect(activityFacts({ ...base, audit }).choices).toEqual([
+      { path: 'trip/price', label: 'Approved' },
+      { path: 'trip/packing: "suitcase"', label: 'Not approved' },
+      { path: 'trip/hotel', label: 'Own value', values: ['"Gojo"'] },
+      { path: 'unreadable', label: 'Not approved' },
+    ]);
+  });
   it('preserves the message for older records, malformed facts and absent data', () => {
     const facts = activityFacts({
       ...base,
