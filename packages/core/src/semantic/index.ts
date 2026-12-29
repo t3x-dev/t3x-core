@@ -22,9 +22,16 @@ export {
 
 // ── Gate Runner (Orchestrator) ──
 export { GateRunner, type GateRunnerOptions } from './gateRunner';
-
-// ── Merge ──
 export { executeMerge, type MergeRules, mergeRelations, prepareMerge } from './merge';
+// ── Merge ──
+export {
+  chooseMerge,
+  decisionFromChoices,
+  type MergeChange,
+  type MergeChoice,
+  MergeChoiceError,
+  type MergeChoices,
+} from './merge-choices';
 // ── Zod Schemas (public) ──
 export {
   LegacyRelationSchema,

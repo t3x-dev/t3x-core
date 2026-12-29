@@ -381,11 +381,13 @@ export {
   buildSemanticGatePrompt,
   // Validation
   checkRelationSanity,
+  // Merge
+  chooseMerge,
+  decisionFromChoices,
   // Diff
   diffCommits,
   diffSlots,
   evaluateRule,
-  // Merge
   executeMerge,
   flattenTree,
   flattenTrees,
@@ -395,6 +397,10 @@ export {
   isBlob,
   LegacyRelationSchema,
   LegacySemanticContentSchema,
+  type MergeChange,
+  type MergeChoice,
+  MergeChoiceError,
+  type MergeChoices,
   type MergeRules,
   type MergeValue,
   mergeRelations,

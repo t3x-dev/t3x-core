@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  CHOICE_MERGE_DRIVER_REF,
   type CreateSemanticMergeEffectInput,
   createRepositorySemanticState,
   createSemanticMergeEffect,
@@ -85,7 +86,12 @@ const documentRef = Object.freeze({
     .digest('hex')}` as const,
 });
 // Versions 4 and 5 are 2 and 3 with the merge rule that workspace sync uses too.
-const pinned = (protocolVersion: string, changes: Record<string, ProtocolValue>) =>
+// Versions 6 and 7 are 4 and 5 with a decision that can also leave out a clean change.
+const pinned = (
+  protocolVersion: string,
+  merge: ProtocolValue,
+  changes: Record<string, ProtocolValue> = {}
+) =>
   Object.freeze({
     ...REVIEWED_MERGE_DRIVER_REF,
     protocolVersion,
@@ -94,26 +100,37 @@ const pinned = (protocolVersion: string, changes: Record<string, ProtocolValue>)
         canonicalizeProtocolValue({
           ...spec,
           protocolVersion,
-          merge: SHARED_MERGE_DRIVER_REF,
+          merge,
           migration: 'schema-content-migration@2',
           ...changes,
         })
       )
       .digest('hex')}` as const,
   });
+const documentScope = {
+  scope: 'ordinary-yops-mapping/v1',
+  projection: 'mapping-children-and-root-slots-at-$@1',
+};
 const refs = {
   '1': REVIEWED_MERGE_DRIVER_REF,
   '2': projectReviewedRef,
   '3': documentRef,
-  '4': pinned('4', {}),
-  '5': pinned('5', {
-    scope: 'ordinary-yops-mapping/v1',
-    projection: 'mapping-children-and-root-slots-at-$@1',
-  }),
+  '4': pinned('4', SHARED_MERGE_DRIVER_REF),
+  '5': pinned('5', SHARED_MERGE_DRIVER_REF, documentScope),
+  '6': pinned('6', CHOICE_MERGE_DRIVER_REF),
+  '7': pinned('7', CHOICE_MERGE_DRIVER_REF, documentScope),
 };
 type ReviewedVersion = keyof typeof refs;
-const isDocument = (version: ReviewedVersion) => version === '3' || version === '5';
-const semanticVersion = { '1': '1', '2': '2', '3': '2', '4': '3', '5': '3' } as const;
+const isDocument = (version: ReviewedVersion) => ['3', '5', '7'].includes(version);
+const semanticVersion = {
+  '1': '1',
+  '2': '2',
+  '3': '2',
+  '4': '3',
+  '5': '3',
+  '6': '4',
+  '7': '4',
+} as const;
 
 function merge(input: CreateSemanticMergeEffectInput, version: ReviewedVersion) {
   if (!isDocument(version)) return createSemanticMergeEffect(input, semanticVersion[version]);
@@ -225,7 +242,7 @@ function reviewedDriver(version: ReviewedVersion): MutationDriver {
 export const reviewedMergeMutationDriver = reviewedDriver('1');
 export const reviewedMergeMutationDrivers = new Map([
   [mutationDriverKey(REVIEWED_MERGE_DRIVER_REF), reviewedMergeMutationDriver],
-  ...(['2', '3', '4', '5'] as const).map(
+  ...(['2', '3', '4', '5', '6', '7'] as const).map(
     (version) => [mutationDriverKey(refs[version]), reviewedDriver(version)] as const
   ),
 ]);
@@ -236,7 +253,7 @@ export function createReviewedSemanticMergeEffect(
     commands: readonly SchemaContentMigrationCommand[];
   }
 ) {
-  return createReviewedMerge(input, '4');
+  return createReviewedMerge(input, '6');
 }
 
 export function createReviewedDocumentMergeEffect(
@@ -245,7 +262,7 @@ export function createReviewedDocumentMergeEffect(
     commands: readonly SchemaContentMigrationCommand[];
   }
 ) {
-  return createReviewedMerge(input, '5');
+  return createReviewedMerge(input, '7');
 }
 
 function createReviewedMerge(
@@ -253,7 +270,7 @@ function createReviewedMerge(
     rootKey: string | null;
     commands: readonly SchemaContentMigrationCommand[];
   },
-  version: '4' | '5'
+  version: '6' | '7'
 ) {
   const merged = merge(input, version);
   const definition: EffectDefinition = {

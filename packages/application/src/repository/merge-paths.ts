@@ -11,7 +11,9 @@ import {
 export class MergePathError extends Error {
   constructor(
     message: string,
-    readonly code = 'INVALID_MERGE_PATH'
+    readonly code = 'INVALID_MERGE_PATH',
+    /** The section to restore, so a page can show the problem next to it. */
+    readonly path?: string
   ) {
     super(message);
   }
@@ -98,6 +100,11 @@ export function validateMergePaths(
     }
   }
 
+  // An edit may also replace, or bring back, a section that has no conflict.
+  const conflicts = new Set(prepared.conflicts.map((conflict) => conflict.path));
+  for (const [path, choice] of Object.entries(decision?.conflictResolutions ?? {}))
+    if (!conflicts.has(path) && typeof choice === 'object') paths.add(path);
+
   // Every selected node is visited, so checking its immediate parent covers the full chain.
   for (const path of paths) {
     const split = path.lastIndexOf('/');
@@ -105,7 +112,9 @@ export function validateMergePaths(
     const parent = path.slice(0, split);
     if (!paths.has(parent) && !pending.has(parent)) {
       throw new MergePathError(
-        `Missing parent "${parent}" for "${path}". Restore the parent or remove the child before merging.`
+        `Missing parent "${parent}" for "${path}". Restore the parent or remove the child before merging.`,
+        undefined,
+        parent
       );
     }
   }
@@ -132,7 +141,8 @@ export function validateLocalRelations(
       if (!paths.has(path) && !pending?.has(path)) {
         throw new MergePathError(
           `Missing local ${side === 'from' ? 'source' : 'target'} "${path}" for ${relation.from} → ${relation.to} (${relation.type}). Restore the node or remove the relation before merging.`,
-          'INVALID_MERGE_RELATION'
+          'INVALID_MERGE_RELATION',
+          path
         );
       }
     }

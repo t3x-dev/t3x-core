@@ -1,4 +1,5 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
+import type { MergeWorkspaceDecision } from '@t3x-dev/api-client';
 import { MergePathError, uniqueMergePaths, validateMergePaths } from '@t3x-dev/application';
 import {
   collectResult,
@@ -39,7 +40,7 @@ import { getAuthorFromContext } from '../lib/auth';
 import { getDB } from '../lib/db';
 import { zodErrorHook } from '../lib/errors';
 import { computeMergeChecks } from '../lib/merge-checks';
-import { readMergeDraftDecision } from '../lib/merge-draft-decisions';
+import { readMergeDraftDecision, type StoredMergeDecision } from '../lib/merge-draft-decisions';
 import { assertProjectAccess, getUserId } from '../lib/project-access';
 import {
   buildCompareCandidates,
@@ -56,6 +57,7 @@ import {
   RepositorySchemaMigrationRequiredError,
 } from '../lib/repository-schema-merge';
 import {
+  decideRepositoryYOpsMerge,
   getRepositoryMergeCommit,
   getRepositorySemanticCommit,
   inspectRepositoryYOpsMergeSchema,
@@ -77,9 +79,13 @@ import {
 import { webhookDispatcher } from '../lib/webhook-dispatcher';
 import { synchronizeCleanBranchWorkspaces } from '../lib/workspace-reconciliation';
 import { buildPipelineContext } from '../ops/context';
-import { MergeError, mergeExecuteOp, mergePrepareOp } from '../ops/merge';
+import { MergeError, mapMergeServiceError, mergeExecuteOp, mergePrepareOp } from '../ops/merge';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
-import { FrameMergeDecisionSchema } from '../schemas/merge';
+import {
+  MergeChangeSchema,
+  type MergeDecisionRequest,
+  MergeDecisionRequestSchema,
+} from '../schemas/merge';
 
 export const pullRequestRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
@@ -321,6 +327,10 @@ function errorBody(code: string, message: string, details?: Record<string, unkno
     success: false as const,
     error: { code, message, ...(details === undefined ? {} : { details }) },
   };
+}
+
+function mergePathErrorBody(error: MergePathError) {
+  return errorBody(error.code, error.message, error.path ? { path: error.path } : undefined);
 }
 
 function actorAudit(
@@ -1004,19 +1014,21 @@ async function runPullRequestReadiness(
       if (!draft) throw new Error('Could not create or update the pull request merge draft.');
 
       const prepared = JSON.parse(draft.preparedJson) as MergeResult;
-      const storedDecisions = readMergeDraftDecision(draft);
-      const unresolvedConflicts = prepared.conflicts.filter(
-        (conflict) => !storedDecisions?.conflictResolutions[conflict.path]
-      );
-      const serverChecks = await computeMergeChecks(tx, draft);
-      const serverChecksPassed = serverChecks.every((check) => check.passed);
-      const schemaInspection = await inspectRepositoryYOpsMergeSchema({
+      const mergeInput = {
         db: tx as AnyDB,
         projectId,
         sourceDigest: pullRequest.sourceCommitHash,
         targetDigest: pullRequest.targetBaseCommitHash,
-        ...(storedDecisions ? { decisions: storedDecisions } : {}),
-      });
+      };
+      const decisions =
+        readMergeDraftDecision(draft) ??
+        (await decideRepositoryYOpsMerge({ ...mergeInput, choices: {} }));
+      const unresolvedConflicts = prepared.conflicts.filter(
+        (conflict) => !decisions.conflictResolutions[conflict.path]
+      );
+      const serverChecks = await computeMergeChecks(tx, draft);
+      const serverChecksPassed = serverChecks.every((check) => check.passed);
+      const schemaInspection = await inspectRepositoryYOpsMergeSchema({ ...mergeInput, decisions });
       const schemaValid =
         !schemaInspection.error &&
         !schemaInspection.schema?.unresolved.length &&
@@ -1348,6 +1360,10 @@ const MergeReviewSchema = z.object({
   draft_id: z.string(),
   decision_revision: z.number().int(),
   decisions: z.unknown().nullable(),
+  choices: z.record(z.string(), z.unknown()).nullable().openapi({
+    description: 'The saved choices, or null when the decision was made per section.',
+  }),
+  changes: z.array(MergeChangeSchema),
   source_commit_id: z.string(),
   target_commit_id: z.string(),
   merge_base_commit_id: z.string().nullable(),
@@ -1374,6 +1390,39 @@ const reviewParams = z.object({
   number: z.coerce.number().int().positive(),
 });
 
+/** A choice per change is written as the decision that a merge commit stores. */
+async function writtenDecision(
+  db: AnyDB,
+  input: {
+    projectId: string;
+    sourceDigest: string;
+    targetDigest: string;
+    decisions: MergeDecisionRequest;
+  }
+): Promise<StoredMergeDecision> {
+  const { decisions, ...merge } = input;
+  if (!('choices' in decisions)) {
+    // Sections that merge without a clash need no decision, so fill them in.
+    const clean = await decideRepositoryYOpsMerge({ ...merge, db, choices: {} });
+    return {
+      ...decisions,
+      conflictResolutions: { ...clean.conflictResolutions, ...decisions.conflictResolutions },
+    } as StoredMergeDecision;
+  }
+  const { choices, schemaResolution, keepRelationsFromSource, keepRelationsFromTarget } = decisions;
+  const written = await decideRepositoryYOpsMerge({
+    ...merge,
+    db,
+    choices,
+    relations: { keepRelationsFromSource, keepRelationsFromTarget },
+  }).catch(mapMergeServiceError);
+  return {
+    ...written,
+    choices,
+    ...(schemaResolution && { schemaResolution }),
+  };
+}
+
 const saveReviewRoute = createRoute({
   method: 'patch',
   path: '/v1/projects/{projectId}/pull-requests/{number}/merge-review',
@@ -1389,7 +1438,7 @@ const saveReviewRoute = createRoute({
             .object({
               draft_id: z.string().min(1),
               expected_decision_revision: z.number().int().nonnegative(),
-              decisions: FrameMergeDecisionSchema,
+              decisions: MergeDecisionRequestSchema,
             })
             .strict(),
         },
@@ -1442,25 +1491,34 @@ pullRequestRoutes.openapi(saveReviewRoute, async (c) => {
     const sourceCommit = await getRepositoryMergeCommit(tx, draft.sourceHash, projectId);
     const targetCommit = await getRepositoryMergeCommit(tx, draft.targetHash, projectId);
     if (!sourceCommit || !targetCommit) return 'stale';
+    let decision: StoredMergeDecision;
     try {
+      decision = await writtenDecision(tx, {
+        projectId,
+        sourceDigest: draft.sourceHash,
+        targetDigest: draft.targetHash,
+        decisions,
+      });
       validateMergePaths(
         JSON.parse(draft.preparedJson) as MergeResult,
         uniqueMergePaths(sourceCommit.semanticContent, 'source'),
         uniqueMergePaths(targetCommit.semanticContent, 'target'),
-        decisions,
+        decision,
         projectId
       );
     } catch (error) {
-      if (error instanceof MergePathError) return error;
+      if (error instanceof MergePathError || error instanceof MergeError) return error;
       throw error;
     }
     const saved = await updateMergeDraft(tx, draft_id, {
-      decision: decisions,
+      decision,
       expectedDecisionRevision: expected_decision_revision,
     });
     return saved?.decisionRevision ?? 'conflict';
   });
-  if (result instanceof MergePathError) return c.json(errorBody(result.code, result.message), 409);
+  if (result instanceof MergePathError) return c.json(mergePathErrorBody(result), 409);
+  if (result instanceof MergeError)
+    return c.json(errorBody(result.code, result.message, result.details), 409);
   if (result === 'missing')
     return c.json(errorBody('PULL_REQUEST_NOT_FOUND', 'Pull request not found.'), 404);
   if (result === 'stale')
@@ -1536,19 +1594,21 @@ pullRequestRoutes.openapi(mergeReviewRoute, async (c) => {
     );
   }
   try {
+    const { choices = null, ...decisions } = readMergeDraftDecision(draft) ?? {};
+    const saved = Object.keys(decisions).length ? (decisions as MergeWorkspaceDecision) : null;
     const review = await reviewRepositoryYOpsMerge({
       db,
       projectId,
       sourceDigest: pullRequest.sourceCommitHash,
       targetDigest: pullRequest.targetBaseCommitHash,
-      decisions: readMergeDraftDecision(draft) ?? undefined,
+      decisions: saved ?? undefined,
     });
     const inspection = await inspectRepositoryYOpsMergeSchema({
       db,
       projectId,
       sourceDigest: pullRequest.sourceCommitHash,
       targetDigest: pullRequest.targetBaseCommitHash,
-      decisions: readMergeDraftDecision(draft) ?? undefined,
+      decisions: saved ?? undefined,
     });
     return c.json(
       {
@@ -1556,18 +1616,14 @@ pullRequestRoutes.openapi(mergeReviewRoute, async (c) => {
         data: {
           draft_id: draft.draftId,
           decision_revision: draft.decisionRevision,
-          decisions: readMergeDraftDecision(draft),
+          decisions: saved,
+          choices,
+          changes: review.changes,
           source_commit_id: pullRequest.sourceCommitHash,
           target_commit_id: pullRequest.targetBaseCommitHash,
           merge_base_commit_id: review.mergeBaseDigest,
           nodes: review.nodes,
-          relations: await reviewRelations(
-            c,
-            db,
-            projectId,
-            review.prepared,
-            readMergeDraftDecision(draft) ?? undefined
-          ),
+          relations: await reviewRelations(c, db, projectId, review.prepared, saved ?? undefined),
           ...(review.schemaMerge
             ? {
                 schema_merge: {
@@ -1594,7 +1650,8 @@ pullRequestRoutes.openapi(mergeReviewRoute, async (c) => {
       200
     );
   } catch (error) {
-    if (error instanceof MergePathError || error instanceof RepositoryMergeInvalidError)
+    if (error instanceof MergePathError) return c.json(mergePathErrorBody(error), 409);
+    if (error instanceof RepositoryMergeInvalidError)
       return c.json(errorBody(error.code, error.message), 409);
     if (error instanceof RepositoryMergeCommitNotFoundError) {
       return c.json(errorBody('PULL_REQUEST_COMMIT_NOT_FOUND', error.message), 404);
@@ -1788,7 +1845,7 @@ const mergePullRequestRoute = createRoute({
               .optional(),
             strategy: z.literal('deterministic_merge').default('deterministic_merge'),
             message: z.string().trim().min(1).optional(),
-            decisions: FrameMergeDecisionSchema.optional(),
+            decisions: MergeDecisionRequestSchema.optional(),
           }),
         },
       },
@@ -1968,14 +2025,26 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
       }
 
       const prepared = JSON.parse(draft.preparedJson) as MergeResult;
-      const decisions: MergeDecision = (body.decisions as MergeDecision | undefined) ??
-        readMergeDraftDecision(draft) ?? {
-          conflictResolutions: {},
-          keepFromSource: prepared.onlyInSource,
-          keepFromTarget: prepared.onlyInTarget,
-          keepRelationsFromSource: true,
-          keepRelationsFromTarget: true,
-        };
+      const saved = readMergeDraftDecision(draft);
+      if (saved?.choices && body.decisions && !('choices' in body.decisions)) {
+        throw new MergeError(
+          'INVALID_MERGE_CHOICE',
+          'This review has a saved choice for each change. Merge without decisions to use them, or send choices.'
+        );
+      }
+      // The draft keeps the choices. The merge commit stores only the decision.
+      const { choices, ...decisions } =
+        (body.decisions === undefined ? saved : null) ??
+        (await writtenDecision(tx as AnyDB, {
+          projectId,
+          sourceDigest: pullRequest.sourceCommitHash,
+          targetDigest: pullRequest.targetBaseCommitHash,
+          decisions: body.decisions ?? {
+            choices: {},
+            keepRelationsFromSource: true,
+            keepRelationsFromTarget: true,
+          },
+        }));
       const unresolved = prepared.conflicts.filter(
         (conflict) => !decisions.conflictResolutions[conflict.path]
       );
@@ -1989,7 +2058,7 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
       }
       const context = { ...pipelineContext, db: tx as AnyDB };
       const persistedDecision = await updateMergeDraft(tx, draft.draftId, {
-        decision: decisions,
+        decision: { ...decisions, ...(choices && { choices }) },
       });
       if (!persistedDecision) {
         throw new MergeError(
@@ -2049,6 +2118,7 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
           merge_draft_id: draft.draftId,
           decision_revision: draft.decisionRevision,
           decisions,
+          ...(choices && { choices }),
           merge_commit_id: result.commit.hash,
           outcome: 'merged',
         },
@@ -2110,6 +2180,7 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
         return c.json(errorBody(error.code, error.message), 404);
       }
       if (
+        error.code === 'INVALID_MERGE_CHOICE' ||
         error.code === 'INVALID_MERGE_PATH' ||
         error.code === 'INVALID_MERGE_RELATION' ||
         error.code === 'PULL_REQUEST_NOT_READY' ||
