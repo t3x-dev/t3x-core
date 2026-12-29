@@ -88,7 +88,7 @@ const TemplateAuditRecordSchema = z.object({
   created_at: z.string(),
 });
 
-const CreateTemplateRequest = z.object({
+const CreateTemplateRequest = z.strictObject({
   title: z.string().min(1).max(200),
   description: z.string().min(1).max(1000),
   category: z.enum(['social', 'business', 'technical', 'creative']),

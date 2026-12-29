@@ -83,11 +83,13 @@ describe('semantic merge MutationDriver adapter', () => {
       decisions: { ...decisions, conflictResolutions: {}, keepFromSource: [], keepFromTarget: [] },
     };
     const legacy = createSemanticMergeEffect(input, '1');
+    const project = createSemanticMergeEffect(input, '2');
     const current = createSemanticMergeEffect(input);
     expect(legacy.content.relations).toEqual([edge('x')]);
     expect(current.content.relations).toEqual([edge('x'), edge('y')]);
-    expect(current.effect.driver.protocolVersion).toBe('2');
-    for (const merged of [legacy, current]) {
+    expect(project.content).toEqual(current.content);
+    expect(current.effect.driver.protocolVersion).toBe('3');
+    for (const merged of [legacy, project, current]) {
       expect(
         replay(
           input.target,
@@ -100,6 +102,30 @@ describe('semantic merge MutationDriver adapter', () => {
         )
       ).toEqual(merged.result);
     }
+  });
+
+  it('keeps an unrelated change when a conflict is settled, and replays saved merges as they were', () => {
+    const plan = (x: string, y: string) =>
+      createRepositorySemanticState({
+        trees: [{ key: 'plan', slots: { x, y }, children: [] }],
+        relations: [],
+      });
+    const input = {
+      mergeBase: plan('1', 'old'),
+      source: plan('2', 'old'),
+      target: plan('3', 'new'),
+      decisions: {
+        ...decisions,
+        conflictResolutions: { plan: 'source' as const },
+        keepFromSource: [],
+        keepFromTarget: [],
+      },
+    };
+    const slots = (version?: '1' | '2') =>
+      createSemanticMergeEffect(input, version).content.trees[0]?.slots;
+    expect(slots()).toEqual({ x: '2', y: 'new' });
+    expect(slots('1')).toEqual({ x: '2', y: 'old' });
+    expect(slots('2')).toEqual({ x: '2', y: 'old' });
   });
 
   it('normalizes decision sets into one deterministic Effect identity', () => {

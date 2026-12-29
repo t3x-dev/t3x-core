@@ -131,3 +131,11 @@ it('does not initialize an old workspace after the user switches during save', a
   expect(initialize).toHaveBeenCalledOnce();
   expect(initialize.mock.calls[0]?.[1]).toBe('second');
 });
+
+it('knows from the workspace list that changes are recorded, and never initializes them again', async () => {
+  const listed = { ...getProjectWorkspaceStarterCandidate('p'), revision: 2, hasAuthoring: true };
+  const { result } = renderHook(() => useWorkspaceAuthoringBootstrap(listed, undefined, true));
+  expect(result.current.active).toBe(true);
+  await act(() => result.current.start());
+  expect(initialize).not.toHaveBeenCalled();
+});

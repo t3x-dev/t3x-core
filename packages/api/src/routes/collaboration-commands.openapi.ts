@@ -26,7 +26,7 @@ import {
   type StoredCollaborationPrincipalDto,
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
-import { errorResponse } from '../lib/errors';
+import { errorResponse, zodErrorHook } from '../lib/errors';
 import { GuestPolicyDeniedError, getGuestPolicy, guestPolicyDenied } from '../lib/guest-policy';
 import { assertNamespaceAccess, getNamespacePrincipal } from '../lib/namespace-access';
 import { assertProjectAccess } from '../lib/project-access';
@@ -38,7 +38,7 @@ import {
 } from '../lib/project-lifecycle-policy';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
-export const collaborationCommandRoutes = new OpenAPIHono();
+export const collaborationCommandRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
 const IdParamSchema = z.object({ id: z.string().trim().min(1).max(200) });
 const MemberParamSchema = IdParamSchema.extend({

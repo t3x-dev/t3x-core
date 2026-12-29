@@ -8,7 +8,7 @@ import {
   composePathLabel,
   humanizeComposeIdentifier,
 } from '@/domain/composePresentation';
-import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import { isComposeObject } from '@/domain/workspaces/composeObjectChanges';
 import type { WorkspaceYOpsDraftOperation } from '@/types/workspaces';
 import styles from './ComposeDraftChanges.module.css';

@@ -1,6 +1,7 @@
 'use client';
 
 import { Check, Copy, Download, Link2, Share2 } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { shortHash } from '@/domain/format/formatters';
+import { usePageDesigns } from '@/hooks/commits/usePageDesigns';
 import { type StateShareFormat, useStateShare } from '@/hooks/commits/useStateShare';
 import { useClipboard } from '@/hooks/shared/useClipboard';
 import { useVersionLink } from '@/hooks/shares/useVersionLink';
@@ -22,6 +24,13 @@ const FORMATS: { value: StateShareFormat; label: string }[] = [
   { value: 'markdown', label: 'Markdown' },
   { value: 'yaml', label: 'YAML' },
 ];
+
+type Look = 'proposed' | 'approved' | 'simple';
+const LOOKS: Record<Look, string> = {
+  proposed: 'New design',
+  approved: 'Design',
+  simple: 'Simple',
+};
 
 export function StateShareButton({
   projectId,
@@ -34,8 +43,10 @@ export function StateShareButton({
   commitDigest: string;
   canCreateLink: boolean;
 }) {
+  // A proposed design arrives as a link that opens this dialog.
+  const opened = useSearchParams()?.get('share') === 'page';
   return (
-    <Dialog>
+    <Dialog defaultOpen={opened}>
       <DialogTrigger asChild>
         <button type="button">
           <Share2 aria-hidden="true" /> Share
@@ -73,6 +84,26 @@ function ShareFile({
   const [format, setFormat] = useState<StateShareFormat>('html');
   const [copied, setCopied] = useState<{ format: StateShareFormat; ok: boolean } | null>(null);
   const { artifact, error, retry, download } = useStateShare(projectId, commitDigest, format);
+  const {
+    designs,
+    error: designError,
+    busy,
+    approve,
+    remove,
+  } = usePageDesigns(projectId, commitDigest);
+  const [chosen, setChosen] = useState<Look | null>(null);
+  const looks: Look[] = [
+    ...(canCreateLink && designs?.proposed ? (['proposed'] as const) : []),
+    ...(designs?.approved ? (['approved'] as const) : []),
+    'simple',
+  ];
+  const look = chosen && looks.includes(chosen) ? chosen : looks[0]!;
+  const design = format === 'html' && look !== 'simple' ? (designs?.[look] ?? null) : null;
+  /** What someone with the public link sees. */
+  const published: Look = designs?.approved?.page ? 'approved' : 'simple';
+  const file =
+    design?.page && artifact ? { ...artifact, content: design.page } : design ? null : artifact;
+  const reading = format === 'html' && !designs;
   const { copy } = useClipboard();
   const copyState = copied?.format === format ? copied : null;
 
@@ -89,6 +120,16 @@ function ShareFile({
           setCopied(null);
         }}
       />
+      {format === 'html' && looks.length > 1 ? (
+        <SegmentedControl
+          ariaLabel="Page look"
+          className="h-9 shrink-0"
+          itemClassName="min-w-0"
+          items={looks.map((value) => ({ value, label: LOOKS[value] }))}
+          value={look}
+          onValueChange={setChosen}
+        />
+      ) : null}
       <div className="h-[min(26rem,55dvh)] shrink overflow-hidden rounded-[var(--radius-md)] border border-[var(--stroke-default)]">
         {error ? (
           <div className="flex flex-col items-start gap-3 p-4">
@@ -99,20 +140,24 @@ function ShareFile({
               Try again
             </Button>
           </div>
-        ) : !artifact ? (
+        ) : design && !design.page ? (
+          <p className="p-4 text-sm">
+            This version no longer fits the design. The simple page is shared instead.
+          </p>
+        ) : !file || reading ? (
           <output className="block p-4 text-sm text-[var(--text-secondary)]">Loading…</output>
         ) : format === 'html' ? (
           // An empty sandbox keeps the page away from this app's session, scripts and storage.
           <iframe
             sandbox=""
-            srcDoc={artifact.content}
+            srcDoc={file.content}
             title={`Page for ${projectName}`}
             className="size-full"
           />
         ) : (
           // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to scroll the file.
           <pre tabIndex={0} className="size-full overflow-auto p-4 text-xs whitespace-pre-wrap">
-            <code>{artifact.content}</code>
+            <code>{file.content}</code>
           </pre>
         )}
       </div>
@@ -121,7 +166,45 @@ function ShareFile({
           This version has relations or repeated names, so this is the full file.
         </p>
       ) : null}
-      {format === 'html' && canCreateLink ? (
+      {design ? <DesignFacts missing={design.missing} notShown={design.not_shown} /> : null}
+      {design && look !== 'simple' && canCreateLink ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {look === 'proposed' ? (
+            <Button
+              type="button"
+              disabled={busy || !design.page}
+              onClick={() => {
+                setChosen('approved');
+                void approve(design.digest);
+              }}
+            >
+              <Check aria-hidden="true" /> Use this design
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              setChosen(null);
+              void remove(look, design.digest);
+            }}
+          >
+            {look === 'proposed' ? 'Discard' : 'Stop using this design'}
+          </Button>
+          <p className="basis-full text-xs text-[var(--text-secondary)]">
+            {look === 'proposed'
+              ? 'T3X fills it with the values of each version, also behind public links.'
+              : 'In use for every version and public link.'}
+          </p>
+        </div>
+      ) : null}
+      {designError ? (
+        <p role="alert" className="text-sm">
+          {designError}
+        </p>
+      ) : null}
+      {format === 'html' && canCreateLink && designs && look === published ? (
         <VersionLink projectId={projectId} commitDigest={commitDigest} />
       ) : null}
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -144,11 +227,36 @@ function ShareFile({
             {copyState?.ok ? 'Copied' : 'Copy'}
           </Button>
         ) : null}
-        <Button type="button" disabled={!artifact} onClick={() => artifact && download(artifact)}>
+        <Button
+          type="button"
+          variant={design && look === 'proposed' && canCreateLink ? 'outline' : 'default'}
+          disabled={!file || reading}
+          onClick={() => file && download(file)}
+        >
           <Download aria-hidden="true" /> Download
         </Button>
       </div>
     </>
+  );
+}
+
+/** What the design does not say, so that nobody shares a page that leaves out something important. */
+function DesignFacts({ missing, notShown }: { missing: string[]; notShown: string[] }) {
+  const names = (paths: string[]) =>
+    paths
+      .map((path) =>
+        path
+          .split('/')
+          .filter((key) => key !== '*')
+          .join(' › ')
+      )
+      .join(', ');
+  if (!missing.length && !notShown.length) return null;
+  return (
+    <div className="max-h-24 shrink-0 overflow-auto text-xs break-words text-[var(--text-secondary)]">
+      {notShown.length ? <p>Not on this page: {names(notShown)}</p> : null}
+      {missing.length ? <p>Not in this version: {names(missing)}</p> : null}
+    </div>
   );
 }
 

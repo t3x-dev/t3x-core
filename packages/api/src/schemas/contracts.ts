@@ -224,7 +224,7 @@ export const ListCommitsResponse = SuccessResponse(z.array(CommitResponse));
 const PinTypeEnum = z.enum(['conversation', 'conversation_turn', 'leaf', 'import']);
 
 // POST /v1/projects/:id/pins
-export const CreatePinRequest = z.object({
+export const CreatePinRequest = z.strictObject({
   type: z.enum(['conversation', 'conversation_turn', 'import']),
   ref_id: z.string(),
   selected_assertion_ids: z.array(z.string()).optional(),
@@ -245,7 +245,7 @@ export const GetPinResponse = SuccessResponse(PinResponse);
 export const ListPinsResponse = SuccessResponse(z.array(PinResponse));
 
 // PATCH /v1/pins/:id/assertions
-export const UpdatePinAssertionsRequest = z.object({
+export const UpdatePinAssertionsRequest = z.strictObject({
   selected_assertion_ids: z.array(z.string()),
 });
 

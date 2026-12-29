@@ -113,10 +113,8 @@ import {
 import { isBranchDraft } from '@/domain/project/workspaceEntry';
 import { mergePublishedSchemaVersions } from '@/domain/schemas/publishedSchemaVersions';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
-import {
-  authoringSemanticPath,
-  buildAuthoringReviewProjection,
-} from '@/domain/workspaces/authoringReview';
+import { buildAuthoringReviewProjection } from '@/domain/workspaces/authoringReview';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import { changeCheckRows, EMPTY_WORKSPACE_REVIEW } from '@/domain/workspaces/changeDecision';
 import type { OpenChatTarget, ReplyTarget } from '@/domain/workspaces/chatReferences';
 import {
@@ -147,6 +145,7 @@ import {
   listWorkspaceSchemaChoices,
   workspaceSchemaChoiceId,
 } from '@/domain/workspaces/schemaBindings';
+import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { WorkspaceMaterialInventoryContext } from '@/hooks/materials/useProjectMaterials';
 import { useAssistantSchemaSettings } from '@/hooks/schemas/useAssistantSchemaSettings';
 import { useProjectYSchemaVersions } from '@/hooks/schemas/useProjectYSchemaVersions';
@@ -1269,7 +1268,7 @@ function ComposeSurface({
     navigation.selected?.kind === 'conversation' ? navigation.selected.id : undefined;
   // A local starter already has an ID, but its chat archive exists only after persistence.
   const hasSavedWorkspace =
-    candidate.revision !== undefined || Boolean(candidate.authoringLedger || activity.view);
+    candidate.revision !== undefined || Boolean(hasAuthoring(candidate) || activity.view);
   const conversationsQuery = useWorkspaceConversations(
     candidate.projectId,
     hasSavedWorkspace,

@@ -30,8 +30,7 @@ import {
   insertYOpsLogEntry,
   listChangeSources,
   listTransitionReviewSnapshots,
-  listWorkspaceDrafts,
-  listWorkspaceDraftsForOwner,
+  listWorkspaceSummaries,
   NotFoundError,
   type StoredTransitionReviewSnapshot,
   TransitionHeadConflictError,
@@ -74,10 +73,11 @@ import {
 } from '../lib/workspace-transition-authority';
 import { workspaceOwnerFromContext } from '../middleware/workspace-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
+import { unknownWorkspaceFields, WorkspaceInputSchema } from '../schemas/workspace-input';
 import { workspaceDeliveryRoutes } from './workspace-deliveries.openapi';
 
-const SaveWorkspaceRequestSchema = z.object({
-  workspace: z.record(z.string(), z.unknown()),
+const SaveWorkspaceRequestSchema = z.strictObject({
+  workspace: WorkspaceInputSchema,
   if_revision: z.number().int().min(1).optional(),
 });
 
@@ -87,7 +87,7 @@ const WorkspaceValidationOverrideSchema = z.object({
   blockers: z.array(z.string().trim().min(1)).min(1).max(100),
 });
 
-const CommitWorkspaceRequestSchema = z.object({
+const CommitWorkspaceRequestSchema = z.strictObject({
   content: z.object({
     trees: z.any(),
     relations: z.any().optional(),
@@ -316,6 +316,8 @@ const listWorkspacesRoute = createRoute({
   path: '/v1/projects/{projectId}/workspaces',
   tags: ['Workspaces'],
   summary: 'List persisted workspace staged states',
+  description:
+    'Lists each workspace without its change records. Read one workspace to get them. `hasAuthoring` says whether it has any.',
   request: {
     params: projectWorkspacesParams,
     query: z.object({ branch: z.string().min(1).optional() }),
@@ -666,8 +668,7 @@ workspaceRoutes.onError((error, c) => {
   if (isWorkspaceBranchConflict(error)) {
     return errorResponse(c, 'CONFLICT', 'Another open workspace already owns this branch.');
   }
-  console.error(error);
-  return c.text('Internal Server Error', 500);
+  throw error;
 });
 
 workspaceRoutes.openapi(reviewWorkspaceTransitionRoute, async (c) => {
@@ -856,23 +857,19 @@ workspaceRoutes.openapi(listWorkspacesRoute, async (c) => {
   const access = await assertProjectAccess(c, db, projectId);
   if (access instanceof Response) return access;
   const owner = workspaceOwnerFromContext(c);
-  const drafts =
-    isAuthenticationDisabled() || !owner
-      ? await listWorkspaceDrafts(db, projectId, branch)
-      : await listWorkspaceDraftsForOwner(db, projectId, owner, branch);
-  const workspaces = drafts.flatMap((draft) => {
-    const state = draft.workspace_state;
-    if (!state) return [];
-    return [
-      {
-        ...workspaceFromDraft(draft, draft.workspace_id ?? draft.id),
-        schemaActivity: {
-          hasEditCandidate: Boolean(state.schemaEditCandidate),
-          hasPendingTask: state.schemaPending !== undefined,
-        },
-      },
-    ];
+  const summaries = await listWorkspaceSummaries(db, projectId, {
+    owner: isAuthenticationDisabled() ? undefined : (owner ?? undefined),
+    branch,
   });
+  const workspaces = summaries.map((summary) => ({
+    ...summary.workspace_state,
+    revision: summary.revision,
+    hasAuthoring: summary.has_authoring,
+    schemaActivity: {
+      hasEditCandidate: summary.has_schema_edit,
+      hasPendingTask: summary.has_schema_task,
+    },
+  }));
 
   return c.json({
     success: true as const,
@@ -992,6 +989,13 @@ workspaceRoutes.openapi(saveWorkspaceRoute, async (c) => {
   const storedDraft = await findWorkspaceDraft(db, projectId, workspaceId);
   const owner = workspaceOwnerFromContext(c);
   const storedWorkspace = storedDraft?.workspace_state ?? {};
+  const unknownFields = unknownWorkspaceFields(workspace, storedWorkspace);
+  if (unknownFields.length)
+    return errorResponse(
+      c,
+      'INVALID_REQUEST',
+      `A workspace has no field named ${unknownFields.join(', ')}.`
+    );
   const {
     backendCandidateId: _storedBackendCandidateId,
     lastCommitHash: storedLastCommitHash,
@@ -1352,7 +1356,12 @@ function workspaceFromDraft(draft: Draft, workspaceId: string): Record<string, u
 }
 
 function workspaceStateForPersistence(workspace: Record<string, unknown>): Record<string, unknown> {
-  const { revision: _revision, schemaActivity: _schemaActivity, ...persistedWorkspace } = workspace;
+  const {
+    revision: _revision,
+    schemaActivity: _schemaActivity,
+    hasAuthoring: _hasAuthoring,
+    ...persistedWorkspace
+  } = workspace;
   return persistedWorkspace;
 }
 
@@ -1528,7 +1537,7 @@ function workspaceTransitionErrorResponse(c: Parameters<typeof errorResponse>[0]
 }
 
 function isWorkspaceBranchConflict(error: unknown): boolean {
-  return hasWorkspaceUniqueConstraint(error, 'idx_drafts_open_workspace_branch');
+  return hasWorkspaceUniqueConstraint(error, 'idx_drafts_open_workspace_branch_owner');
 }
 
 function isWorkspaceIdConflict(error: unknown): boolean {

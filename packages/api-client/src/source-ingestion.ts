@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const MAX_SOURCE_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 const identity = z.string().min(1).max(200);

@@ -43,7 +43,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { Context } from 'hono';
 import { isAuthenticationDisabled } from '../lib/auth-config';
 import { getDB } from '../lib/db';
-import { errorResponse } from '../lib/errors';
+import { errorResponse, zodErrorHook } from '../lib/errors';
 import { GuestPolicyDeniedError, getGuestPolicy, guestPolicyDenied } from '../lib/guest-policy';
 import { assertNamespaceAccess } from '../lib/namespace-access';
 import { hasOperatorAccess } from '../lib/operator-access';
@@ -96,7 +96,7 @@ import {
 } from '../schemas/projects';
 import type { AppEnv } from '../types';
 
-export const projectRoutes = new OpenAPIHono();
+export const projectRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
 function requireProjectOperator(c: Context): Response | null {
   if (!hasOperatorAccess(c)) {
@@ -457,7 +457,7 @@ const claimUnownedProjectsRoute = createRoute({
     body: {
       content: {
         'application/json': {
-          schema: z.object({ project_ids: z.array(z.string().min(1)).min(1).max(100) }),
+          schema: z.strictObject({ project_ids: z.array(z.string().min(1)).min(1).max(100) }),
         },
       },
     },
@@ -1485,7 +1485,7 @@ const putBusinessRulesRoute = createRoute({
     body: {
       content: {
         'application/json': {
-          schema: z.object({ rules: z.array(BusinessRuleSchema) }),
+          schema: z.strictObject({ rules: z.array(BusinessRuleSchema) }),
         },
       },
     },

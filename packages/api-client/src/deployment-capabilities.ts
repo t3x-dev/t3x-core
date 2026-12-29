@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const DEPLOYMENT_CAPABILITIES_VERSION = 1 as const;
 

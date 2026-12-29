@@ -24,8 +24,7 @@ export {
 export { GateRunner, type GateRunnerOptions } from './gateRunner';
 
 // ── Merge ──
-export { executeMerge, mergeRelations, prepareMerge } from './merge';
-
+export { executeMerge, type MergeRules, mergeRelations, prepareMerge } from './merge';
 // ── Zod Schemas (public) ──
 export {
   LegacyRelationSchema,
@@ -36,9 +35,9 @@ export {
   SlotValueSchema,
   TreeNodeSchema,
 } from './schema';
-
 // ── Serialization ──
 export { semanticToPlain, serializeForPrompt } from './serialize';
+export { type MergeValue, mergeValues } from './three-way';
 
 // ── Tree utilities ──
 export {

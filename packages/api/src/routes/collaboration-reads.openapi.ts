@@ -29,7 +29,7 @@ import {
   searchUserProfiles,
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
-import { errorResponse } from '../lib/errors';
+import { errorResponse, zodErrorHook } from '../lib/errors';
 import {
   assertNamespaceAccess,
   authorizedNamespaceActionsFromFacts,
@@ -40,7 +40,7 @@ import {
 import { assertProjectAccess, listAuthorizedProjectActions } from '../lib/project-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
-export const collaborationReadRoutes = new OpenAPIHono();
+export const collaborationReadRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
 const IdParamSchema = z.object({ id: z.string().trim().min(1).max(200) });
 const UserSearchQuerySchema = z.object({ q: z.string().trim().min(2).max(64) });

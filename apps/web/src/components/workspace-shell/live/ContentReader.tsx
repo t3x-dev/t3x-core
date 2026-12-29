@@ -5,10 +5,8 @@ import { useContext, useMemo, useRef, useState } from 'react';
 import { StateFieldTable } from '@/components/project/StateFieldTable';
 import { StateSemanticReader, StateValueReader } from '@/components/project/StateValueReader';
 import { shortHash } from '@/domain/format/formatters';
-import {
-  authoringSemanticContent,
-  authoringSemanticPath,
-} from '@/domain/workspaces/authoringReview';
+import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import { contentRows, visibleContentRows } from '@/domain/workspaces/contentReader';
 import type { ChatScope } from '@/domain/workspaces/richMessages';
 import { sameDraft } from '@/domain/workspaces/richMessages';

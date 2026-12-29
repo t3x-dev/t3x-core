@@ -135,7 +135,6 @@ test.describe('Source Context Fix Verification', () => {
           ],
           relations: [],
         },
-        author: { type: 'human', name: 'Test' },
       },
     });
 

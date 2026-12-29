@@ -1,6 +1,7 @@
 'use client';
 
 import { Braces, GitCommitHorizontal, LockKeyhole, MessageSquareText } from 'lucide-react';
+import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { useBranchSchema } from '@/hooks/schemas/useBranchSchema';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { StartChoice, StartRow } from './RepositoryStart';
@@ -22,7 +23,7 @@ export function StateFirstChange({
     true
   );
   const inUse = effective?.status === 'bound';
-  const prepared = !!workspace?.authoringLedger;
+  const prepared = hasAuthoring(workspace);
   const unavailable = error || effective?.status === 'unknown';
   const definition =
     loading || unavailable

@@ -44,7 +44,6 @@ test.describe('V4 WebUI Flow', () => {
           ],
           relations: [],
         },
-        author: { type: 'human', name: 'E2E Tester' },
       },
     });
     const commitData = await commitResponse.json();

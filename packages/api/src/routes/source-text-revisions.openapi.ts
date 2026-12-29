@@ -60,7 +60,7 @@ const SourceTextRevisionResponseSchema = z.object({
   updated_at: z.string(),
 });
 
-const CreateSourceTextRevisionRequestSchema = z.object({
+const CreateSourceTextRevisionRequestSchema = z.strictObject({
   project_id: z.string().min(1),
   conversation_id: z.string().min(1),
   turn_hash: z.string().min(1),
@@ -76,7 +76,7 @@ const CreateSourceTextRevisionRequestSchema = z.object({
   base_content_hash: z.string().optional(),
 });
 
-const UpdateSourceTextRevisionRequestSchema = z.object({
+const UpdateSourceTextRevisionRequestSchema = z.strictObject({
   status: SourceTextRevisionStatusSchema.optional(),
   patch_ops: z.array(z.unknown()).nullable().optional(),
   patch_error: z.string().nullable().optional(),

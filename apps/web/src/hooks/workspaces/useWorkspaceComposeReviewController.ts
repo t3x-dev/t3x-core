@@ -21,6 +21,7 @@ import {
   rebindWorkspaceCandidate,
   workspaceSchemaBindingsEqual,
 } from '@/domain/workspaces/schemaBindings';
+import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { useMaterialUpload } from '@/hooks/materials/useMaterialUpload';
 import { usePinsCrud } from '@/hooks/pins/usePinsCrud';
 import { validateWorkspaceCandidateYOps } from '@/hooks/workspaces/useWorkspaceYOps';
@@ -160,7 +161,7 @@ export function useWorkspaceComposeReviewController({
     candidate.id,
     candidate.revision,
     candidate.schemaBindings,
-    candidate.authoringLedger,
+    hasAuthoring(candidate),
   ]);
   const candidateVersionRef = useRef(candidateVersion);
   const candidateRevisionRef = useRef(candidate.revision);
@@ -204,10 +205,7 @@ export function useWorkspaceComposeReviewController({
         candidate.revision === review.precondition.workspace_revision;
       // The legacy preparation path performs its own save; that acknowledgement
       // is not a concurrent edit. Managed authoring Review itself is read-only.
-      if (
-        !matchesPreparedRevision &&
-        (candidate.authoringLedger || busyAction !== 'review.prepare')
-      )
+      if (!matchesPreparedRevision && (hasAuthoring(candidate) || busyAction !== 'review.prepare'))
         reviewGenerationRef.current += 1;
       if (!matchesPreparedRevision) {
         setReview(EMPTY_REVIEW);
@@ -280,7 +278,7 @@ export function useWorkspaceComposeReviewController({
   );
 
   const ensureSaved = useCallback(async () => {
-    if (workingCandidate.authoringLedger || workingCandidate.revision !== undefined)
+    if (hasAuthoring(workingCandidate) || workingCandidate.revision !== undefined)
       return workingCandidate;
     if (!onDraftCommand) throw new Error('Workspace saving is unavailable.');
     return persistCandidate(workingCandidate, 'authoring.initialize');
@@ -344,7 +342,7 @@ export function useWorkspaceComposeReviewController({
         sourceBundle: upsertSource(workingCandidate.sourceBundle, source.id, source),
       };
       await persistCandidate(
-        workingCandidate.authoringLedger ? withSource : invalidateWorkspaceProposal(withSource),
+        hasAuthoring(workingCandidate) ? withSource : invalidateWorkspaceProposal(withSource),
         'source.add'
       );
       assertActive();
@@ -383,7 +381,7 @@ export function useWorkspaceComposeReviewController({
             existing ? 'Material could not be excluded.' : 'Material could not be included.'
           );
         }
-        if (!workingCandidate.authoringLedger)
+        if (!hasAuthoring(workingCandidate))
           await persistCandidate(invalidateWorkspaceProposal(workingCandidate), 'source.include');
         if (!isCurrent()) return;
         setNotice(included ? 'Material included as source evidence.' : 'Material excluded.');
@@ -446,7 +444,7 @@ export function useWorkspaceComposeReviewController({
             workingCandidate.id
           );
         } catch (error) {
-          if (inspected || workingCandidate.authoringLedger) throw error;
+          if (inspected || hasAuthoring(workingCandidate)) throw error;
           authoringView = null;
         }
         if (!isCurrent()) return false;
@@ -473,7 +471,7 @@ export function useWorkspaceComposeReviewController({
         const documents = authoringReviewDocuments(
           authoringView ? { ...authoringView, selected: null } : null
         );
-        if ((inspected || workingCandidate.authoringLedger) && !documents) {
+        if ((inspected || hasAuthoring(workingCandidate)) && !documents) {
           throw new Error('The complete Authoring Draft is unavailable. Retry Workspace Review.');
         }
         if (authoringView && documents) {
@@ -637,7 +635,7 @@ export function useWorkspaceComposeReviewController({
         return null;
       }
       if (
-        workingCandidate.authoringLedger &&
+        hasAuthoring(workingCandidate) &&
         outcome !== 'rejected' &&
         (!review.schemaReview || review.schemaReview.base.status === 'unknown')
       ) {
@@ -696,7 +694,7 @@ export function useWorkspaceComposeReviewController({
       candidate.projectId,
       onYOpsCommitted,
       review,
-      workingCandidate.authoringLedger,
+      workingCandidate,
     ]
   );
 

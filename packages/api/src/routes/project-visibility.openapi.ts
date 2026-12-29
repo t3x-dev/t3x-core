@@ -23,7 +23,7 @@ import {
   ProjectVisibilitySchema,
 } from '../schemas/projects';
 
-const ChangeProjectVisibilitySchema = z.object({
+const ChangeProjectVisibilitySchema = z.strictObject({
   expected_visibility: ProjectVisibilitySchema,
   visibility: ProjectVisibilitySchema,
   confirm_publication: z.boolean().default(false),

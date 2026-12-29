@@ -23,6 +23,7 @@ import {
   createDeploymentCapabilitiesMiddleware,
   type DeploymentCapabilitiesSource,
 } from './lib/deployment-capabilities';
+import { unexpectedErrorResponse } from './lib/errors';
 import type { GuestPolicy } from './lib/guest-policy';
 import {
   createInferenceRuntime,
@@ -47,7 +48,7 @@ import {
 import { setupWebSocket } from './lib/ws';
 import { authMiddleware, type BearerTokenVerifier } from './middleware/auth';
 import { corsMiddleware } from './middleware/cors';
-import { loggerMiddleware, pinoLogger } from './middleware/logger';
+import { loggerMiddleware } from './middleware/logger';
 import { projectAccessMiddleware } from './middleware/project-access';
 import {
   createRateLimitL1,
@@ -98,6 +99,7 @@ import {
   localConfigRoutes,
   materialsRoutes,
   namespaceRoutes,
+  pageDesignRoutes,
   pinsRoutes,
   projectChecksRoutes,
   projectLogoRoutes,
@@ -330,6 +332,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', autopilotRoutes);
   api.route('/', projectChecksRoutes);
   api.route('/', projectLogoRoutes);
+  api.route('/', pageDesignRoutes);
   api.route('/', projectReviewsRoutes);
   api.route('/', stateSinceRoutes);
   api.route('/', contextRoutes);
@@ -477,19 +480,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   });
 
   // Error handler
-  app.onError((err, c) => {
-    pinoLogger.error({ err }, 'Unhandled error');
-    return c.json(
-      {
-        success: false,
-        error: {
-          code: 'INTERNAL_ERROR',
-          message: err.message || 'Internal server error',
-        },
-      },
-      500
-    );
-  });
+  app.onError(unexpectedErrorResponse);
 
   return { app, providerRuntime, inferenceRuntime, websocket };
 }

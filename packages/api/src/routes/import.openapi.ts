@@ -157,7 +157,7 @@ const importCfpackRoute = createRoute({
     body: {
       content: {
         'application/json': {
-          schema: z.object({
+          schema: z.strictObject({
             version: z.string(),
             project: z.object({
               project_id: z.string(),
@@ -309,7 +309,7 @@ const urlPreviewRoute = createRoute({
     body: {
       content: {
         'application/json': {
-          schema: z.object({
+          schema: z.strictObject({
             url: z.string().url(),
             project_id: z.string().optional(),
           }),
@@ -388,7 +388,7 @@ const urlImportRoute = createRoute({
     body: {
       content: {
         'application/json': {
-          schema: z.object({
+          schema: z.strictObject({
             url: z.string().url(),
             project_id: z.string(),
           }),
@@ -813,7 +813,7 @@ const platformImportRoute = createRoute({
     body: {
       content: {
         'application/json': {
-          schema: z.object({
+          schema: z.strictObject({
             project_id: z.string(),
             platform_data: z.string().max(50_000_000), // JSON string of platform export (50 MB max)
             conversation_ids: z.array(z.string()).optional(), // Select specific conversations

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import type { WorkspaceAuthoringAction, WorkspaceAuthoringCard } from './workspace-authoring';
 
 /** Text suggestions only. Answering creates a normal user turn, never a command. */

@@ -1,0 +1,31 @@
+import { z } from 'zod';
+
+const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/);
+
+/** One design, filled from the version asked for. */
+export const PageDesignViewSchema = z.object({
+  digest,
+  created_by: z.string(),
+  created_at: z.string(),
+  approved_at: z.string().nullable(),
+  /** One HTML file without scripts. Null when this version cannot be drawn with the design. */
+  page: z.string().nullable(),
+  /** Fields the design asks for that this version does not have. */
+  missing: z.array(z.string()),
+  /** Fields of this version that the design leaves out. */
+  not_shown: z.array(z.string()),
+});
+export type PageDesignView = z.infer<typeof PageDesignViewSchema>;
+
+export const PageDesignsSchema = z.object({
+  approved: PageDesignViewSchema.nullable(),
+  /** Only people who can edit the project see a design that still waits. */
+  proposed: PageDesignViewSchema.nullable(),
+});
+export type PageDesigns = z.infer<typeof PageDesignsSchema>;
+
+export const ProposedPageDesignSchema = PageDesignViewSchema.pick({
+  digest: true,
+  not_shown: true,
+});
+export type ProposedPageDesign = z.infer<typeof ProposedPageDesignSchema>;

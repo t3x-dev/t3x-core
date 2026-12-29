@@ -10,7 +10,7 @@ import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import { activityChannelLabel } from '@/domain/composeActivity';
 import { delegatedActorLabel } from '@/domain/composePresentation';
 import { formatDate } from '@/domain/format/formatters';
-import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import { writtenReason } from '@/domain/workspaces/manualStaging';
 import { proposalChanges } from '@/domain/workspaces/proposalChanges';
 import { sameDraft } from '@/domain/workspaces/richMessages';

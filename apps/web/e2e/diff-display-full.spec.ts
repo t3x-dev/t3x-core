@@ -85,7 +85,6 @@ test.describe('DiffDisplayView Full E2E', () => {
         project_id: projectId,
         branch: 'main',
         message: 'Initial requirements',
-        parents: [],
         expected_head: null,
         content: {
           trees: [
@@ -110,8 +109,7 @@ test.describe('DiffDisplayView Full E2E', () => {
           ],
           relations: [],
         },
-        author: { type: 'human', name: 'E2E Tester' },
-        sources: [{ type: 'conversation', id: conversation1Id }],
+        source_conversation_id: conversation1Id,
       },
     });
     const commit1Data = await commit1Res.json();
@@ -124,7 +122,6 @@ test.describe('DiffDisplayView Full E2E', () => {
         project_id: projectId,
         branch: 'main',
         message: 'Updated requirements',
-        parents: [commit1Hash],
         expected_head: commit1Hash,
         content: {
           trees: [
@@ -150,8 +147,7 @@ test.describe('DiffDisplayView Full E2E', () => {
           ],
           relations: [],
         },
-        author: { type: 'human', name: 'E2E Tester' },
-        sources: [{ type: 'conversation', id: conversation2Id }],
+        source_conversation_id: conversation2Id,
       },
     });
     const commit2Data = await commit2Res.json();

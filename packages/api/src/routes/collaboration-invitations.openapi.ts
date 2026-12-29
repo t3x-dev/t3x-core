@@ -34,13 +34,13 @@ import {
 } from '../lib/collaboration-invitation-token';
 import { getDB } from '../lib/db';
 import { hasDbErrorCode } from '../lib/db-errors';
-import { errorResponse } from '../lib/errors';
+import { errorResponse, zodErrorHook } from '../lib/errors';
 import { GuestPolicyDeniedError, getGuestPolicy, guestPolicyDenied } from '../lib/guest-policy';
 import { assertNamespaceAccess, getNamespacePrincipal } from '../lib/namespace-access';
 import { assertProjectAccess } from '../lib/project-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
-export const collaborationInvitationRoutes = new OpenAPIHono();
+export const collaborationInvitationRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
 const IdParamSchema = z.object({ id: z.string().trim().min(1).max(200) });
 

@@ -1,6 +1,7 @@
 import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
 import { createRepositorySemanticState, type SemanticContent } from '@t3x-dev/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { getSharedApiClient } from '@/infrastructure/sharedApiClient';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { validateWorkspaceCandidateYOps } from './useWorkspaceYOps';
@@ -9,7 +10,8 @@ export function useWorkspaceAuthoringBootstrap(
   ensureSaved?: () => Promise<WorkspaceCandidate>,
   autoStart = false
 ) {
-  const [active, setActive] = useState(Boolean(candidate.authoringLedger));
+  const prepared = hasAuthoring(candidate);
+  const [active, setActive] = useState(prepared);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null);
   const [importSnapshot, setImportSnapshot] =
@@ -23,12 +25,12 @@ export function useWorkspaceAuthoringBootstrap(
   const attempted = useRef<string | null>(null);
   const running = useRef<{ key: string; promise: Promise<boolean | undefined> } | null>(null);
   useEffect(() => {
-    setActive(Boolean(candidate.authoringLedger));
+    setActive(prepared);
     setImportSnapshot(undefined);
     setError(null);
     setBusy(false);
     requestId.current = undefined;
-  }, [workspaceKey, candidate.authoringLedger]);
+  }, [workspaceKey, prepared]);
   useEffect(() => {
     setInitialized(undefined);
   }, [workspaceKey]);
@@ -42,7 +44,7 @@ export function useWorkspaceAuthoringBootstrap(
         if (currentKey.current !== workspaceKey) return;
         if (workspace.revision === undefined)
           throw new Error('Unable to save this Workspace before enabling Draft activity');
-        if (active || workspace.authoringLedger) {
+        if (active || hasAuthoring(workspace)) {
           setActive(true);
           return true;
         }
@@ -109,7 +111,7 @@ export function useWorkspaceAuthoringBootstrap(
   }, [active, autoStart, start, workspaceKey]);
   return {
     initialized,
-    active: active || Boolean(candidate.authoringLedger),
+    active: active || prepared,
     busy,
     error,
     importSnapshot,

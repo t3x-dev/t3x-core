@@ -1,7 +1,8 @@
 'use client';
 
 import type { StudioSchemaEditCandidate, WorkspaceAuthoringView } from '@t3x-dev/api-client';
-import { canonicalJson, type YValue } from '@t3x-dev/yops';
+import type { YValue } from '@t3x-dev/yops';
+import { canonicalJson } from '@t3x-dev/yops/canonical';
 import { useEffect, useState } from 'react';
 import {
   loadProjectYSchemaVersions,

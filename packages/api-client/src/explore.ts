@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { PublicContentSummarySchema } from './content-snapshots';
 import { RepositoryIconSchema } from './repository-profile.js';
 import { SchemaCatalogItemSchema } from './schema-catalog.js';

@@ -431,10 +431,8 @@ export async function advanceMergedSchemaWorkspace(input: {
   result: State;
   contract: RepositoryMergedSchema;
 }) {
-  const drafts = await listWorkspaceDrafts(input.db, input.projectId);
-  for (const draft of drafts.filter(
-    (item) => item.status === 'editing' && item.target_branch === input.refName
-  )) {
+  const drafts = await listWorkspaceDrafts(input.db, input.projectId, input.refName);
+  for (const draft of drafts.filter((item) => item.status === 'editing')) {
     const workspace = draft.workspace_state ?? {};
     const ledger = workspace.authoringLedger as
       | { actions?: unknown[]; compositionRevision?: number }

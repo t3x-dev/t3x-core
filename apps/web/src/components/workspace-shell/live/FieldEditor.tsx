@@ -7,7 +7,7 @@ import { valueText } from '@/domain/format/valueText';
 import { getCanonicalRepositoryPath, getProjectIdRepoPath } from '@/domain/project/repoPath';
 import { stateValueType } from '@/domain/project/stateFieldTable';
 import { draftSchemaHref, fieldAtBinding } from '@/domain/schemas/schemaReading';
-import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import type { ShellEdits } from '@/hooks/workspaces/useShellEdits';
 import type { ShellSave } from '@/hooks/workspaces/useShellSave';
 import { english } from '../copy';

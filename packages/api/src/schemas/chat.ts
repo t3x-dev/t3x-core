@@ -1,6 +1,6 @@
 import { z } from '@hono/zod-openapi';
 
-export const GenerationRequestBodySchema = z.object({
+export const GenerationRequestBodySchema = z.strictObject({
   messages: z.array(z.unknown()).min(1).max(100),
   provider: z.string().optional(),
   model: z.string().optional(),

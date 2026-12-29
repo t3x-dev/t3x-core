@@ -83,7 +83,7 @@ test.describe('Branch Workflow', () => {
     featureCommitHash = await createTestCommit(request, projectId, featureNodes, {
       branch: featureBranchName,
       message: 'Feature branch commit',
-      parents: [mainCommitHash],
+      expectedHead: mainCommitHash,
     });
     expect(featureCommitHash).toBeTruthy();
     expect(featureCommitHash).not.toBe(mainCommitHash);

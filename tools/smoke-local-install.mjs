@@ -75,6 +75,9 @@ try {
     cwd: installDir,
     env: runtimeEnv,
   });
+  // Only the built server shows whether every route can describe itself.
+  const reference = await fetch(`http://127.0.0.1:${apiPort}/api/openapi.json`);
+  if (!reference.ok) throw new Error(`The API reference answered ${reference.status}`);
   run('npm', ['exec', '--', 't3x', 'health'], {
     cwd: installDir,
     env: runtimeEnv,

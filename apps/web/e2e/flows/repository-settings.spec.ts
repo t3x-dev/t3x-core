@@ -22,7 +22,6 @@ test('Settings keeps saves, branch rules and downloads with the selected section
     await createTestCommitFromTrees(request, projectId, PROMPT_DIFF_DEMO.base, {
       branch: 'main',
       message: 'Settings baseline',
-      parents: [],
     });
     await page.goto(`/project/${projectId}/settings`);
     const general = page.getByRole('region', { name: 'General', exact: true });

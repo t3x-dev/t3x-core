@@ -1,7 +1,7 @@
 import { decodeRepositorySemanticState, REPOSITORY_SEMANTIC_CONTENT_DOMAIN } from '@t3x-dev/core';
 import { canonicalizeProtocolValue, type State } from '@t3x-dev/transition';
 
-type Value = string | number | boolean | null | Value[] | { [key: string]: Value };
+export type Value = string | number | boolean | null | Value[] | { [key: string]: Value };
 interface Section {
   name: string;
   fields: [string, Exclude<Value, Record<string, Value>>][];
@@ -17,7 +17,7 @@ interface ReadableState {
   relations: Relation[];
 }
 
-function isRecord(value: Value): value is { [key: string]: Value } {
+export function isRecord(value: Value): value is { [key: string]: Value } {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
@@ -59,7 +59,7 @@ function readState(state: State): ReadableState {
 }
 
 /** Marks a value that has no text of its own, so it cannot be read as the text itself. */
-function placeholder(value: Value): string | null {
+export function placeholder(value: Value): string | null {
   if (value === null) return 'not set';
   if (value === '') return 'empty';
   if (Array.isArray(value) && value.length === 0) return 'empty list';
@@ -76,7 +76,7 @@ function isFlat(value: { [key: string]: Value }) {
   );
 }
 
-function versionLine(digest: string) {
+export function versionLine(digest: string) {
   return `Approved version ${digest.slice(7, 14)}`;
 }
 
@@ -200,7 +200,7 @@ footer{margin-top:3rem;font-size:.875rem}
 @media(max-width:30rem){dl>div{grid-template-columns:minmax(0,1fr)}}
 `.trim();
 
-function escapeHtml(text: string) {
+export function escapeHtml(text: string) {
   return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

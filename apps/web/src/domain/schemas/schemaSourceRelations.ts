@@ -1,5 +1,6 @@
 import type { StudioCandidate, StudioPreview } from '@t3x-dev/api-client';
-import { canonicalJson, type YValue } from '@t3x-dev/yops';
+import type { YValue } from '@t3x-dev/yops';
+import { canonicalJson } from '@t3x-dev/yops/canonical';
 import { type SchemaDefinition, type SchemaFieldRow, schemaFieldRows } from './schemaFieldEditing';
 import { type SchemaSourcePin, schemaNodeProvenance, schemaSourceKey } from './schemaProvenance';
 import { type SchemaSourceMappings, withinSchemaPath } from './schemaSourceMappings';

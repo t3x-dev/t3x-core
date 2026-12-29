@@ -11,7 +11,7 @@ export * from './collaboration.js';
 export type { CommitYSchemaRun, CreateCommitYSchemaRunInput } from './commit-yschema-run.js';
 export * from './content-snapshot-preview.js';
 export * from './content-snapshots.js';
-export * from './credential-context.js';
+export { type CredentialContext, CredentialContextSchema } from './credential-context.js';
 export {
   type AccountOperation,
   AccountOperationSchema,
@@ -26,6 +26,7 @@ export {
 export * from './explore.js';
 export * from './explore-editor-picks.js';
 export * from './merge-workspace';
+export * from './page-design';
 export * from './recipe-triggers.js';
 export * from './repository-profile.js';
 export type {

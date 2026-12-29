@@ -4,7 +4,7 @@ import type {
   WorkspaceAuthoringView,
   WorkspaceTransitionReviewSnapshotEnvelope,
 } from '@t3x-dev/api-client';
-import { canonicalJson } from '@t3x-dev/yops';
+import { canonicalJson } from '@t3x-dev/yops/canonical';
 
 /** Presentation only. Adoption still requires the server's exact Review precondition. */
 export function schemaWorkflowStatus({

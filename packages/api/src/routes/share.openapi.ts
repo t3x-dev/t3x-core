@@ -19,10 +19,12 @@ import {
   getComparison,
   getRun,
   getVerifiedTransitionCommitGraph,
+  listPageDesigns,
   revokeShareToken,
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
+import { fillSavedDesign } from '../lib/page-design';
 import {
   assertProjectAccess,
   assertRepositoryCommitAccess,
@@ -127,6 +129,9 @@ shareRoutes.openapi(createShareRoute, async (c) => {
       entity_id: body.entity_id,
       project_id: projectId,
       created_by: getUserId(c),
+      expires_at: body.expires_in_hours
+        ? new Date(Date.now() + body.expires_in_hours * 3_600_000)
+        : undefined,
     });
 
     return c.json(
@@ -206,13 +211,19 @@ shareRoutes.openapi(resolveShareRoute, async (c) => {
       if (graph) {
         // Readers get the values only: no author, message or earlier version.
         entity = { digest };
-        page = exportCommittedState({
-          commitDigest: digest,
-          commit: graph.commit,
-          state: graph.state,
-          format: 'html',
-          title: project.name,
-        }).content;
+        const design = (await listPageDesigns(db, project.projectId)).find(
+          ({ status }) => status === 'approved'
+        );
+        const filled = design && fillSavedDesign(design, digest, graph, project.name);
+        page =
+          filled?.html ??
+          exportCommittedState({
+            commitDigest: digest,
+            commit: graph.commit,
+            state: graph.state,
+            format: 'html',
+            title: project.name,
+          }).content;
       }
     } else {
       return errorResponse(c, 'SHARE_ENTITY_NOT_FOUND', 'Unsupported entity type');

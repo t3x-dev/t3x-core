@@ -1,6 +1,6 @@
 'use client';
 
-import { isSchemaKey } from '@t3x-dev/yschema';
+import { isSchemaKey } from '@t3x-dev/yschema/names';
 import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import {
   createContext,

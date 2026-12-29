@@ -69,7 +69,7 @@ const RelationSchema = z.object({
   type: z.string().regex(/^[a-z][a-z0-9_]*$/),
 });
 
-const GateCheckRequest = z.object({
+const GateCheckRequest = z.strictObject({
   content: z.object({
     trees: z.array(FrameSchema),
     relations: z.array(RelationSchema),

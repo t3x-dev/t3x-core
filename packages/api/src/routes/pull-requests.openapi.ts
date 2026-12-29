@@ -37,6 +37,7 @@ import {
 import type { ActorRef } from '@t3x-dev/transition';
 import { getAuthorFromContext } from '../lib/auth';
 import { getDB } from '../lib/db';
+import { zodErrorHook } from '../lib/errors';
 import { computeMergeChecks } from '../lib/merge-checks';
 import { readMergeDraftDecision } from '../lib/merge-draft-decisions';
 import { assertProjectAccess, getUserId } from '../lib/project-access';
@@ -80,7 +81,7 @@ import { MergeError, mergeExecuteOp, mergePrepareOp } from '../ops/merge';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 import { FrameMergeDecisionSchema } from '../schemas/merge';
 
-export const pullRequestRoutes = new OpenAPIHono();
+export const pullRequestRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
 const ACTIVE_STATUSES: PullRequestStatus[] = ['draft', 'open', 'checking', 'ready', 'blocked'];
 const FINISHED_STATUSES: PullRequestStatus[] = ['merged', 'closed'];
@@ -581,7 +582,7 @@ const createPullRequestRoute = createRoute({
     body: {
       content: {
         'application/json': {
-          schema: z.object({
+          schema: z.strictObject({
             title: z.string().min(1),
             description: z.string().default(''),
             source_branch: z.string().min(1),
@@ -1775,7 +1776,7 @@ const mergePullRequestRoute = createRoute({
     body: {
       content: {
         'application/json': {
-          schema: z.object({
+          schema: z.strictObject({
             expected_source_commit_id: z.string().min(1),
             expected_target_commit_id: z.string().min(1),
             expected_review: z

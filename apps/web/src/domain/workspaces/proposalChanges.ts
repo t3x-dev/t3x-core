@@ -3,7 +3,7 @@ import type {
   WorkspaceAuthoringCard,
   WorkspaceMove,
 } from '@t3x-dev/api-client';
-import { REPOSITORY_SEMANTIC_CONTENT_DOMAIN } from '@t3x-dev/core';
+import { REPOSITORY_SEMANTIC_CONTENT_DOMAIN } from '@t3x-dev/core/semantic-content-domain';
 import {
   type ChangeKind,
   changeCrumbs,
@@ -13,7 +13,7 @@ import {
 } from '@/domain/changes/changePresentation';
 import { isMoved, moveChange } from '@/domain/changes/moves';
 import { changePlaces } from '@/domain/format/valueText';
-import { authoringSemanticPath } from './authoringReview';
+import { authoringSemanticPath } from './authoringSemanticPath';
 import { replyFields } from './chatReferences';
 import { composeDraftChangeCards } from './composeDraftChanges';
 import { composePathSegment, composeValuesEqual } from './composeObjectChanges';

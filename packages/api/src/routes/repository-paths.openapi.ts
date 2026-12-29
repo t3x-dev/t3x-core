@@ -7,12 +7,12 @@ import {
   resolveRepositoryProjectWithAddress,
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
-import { errorResponse } from '../lib/errors';
+import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertNamespaceAccess } from '../lib/namespace-access';
 import { assertProjectAccess, assertProjectCreationAccess } from '../lib/project-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
-export const repositoryPathRoutes = new OpenAPIHono();
+export const repositoryPathRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 const failures = {
   400: {
     description: 'Invalid request',

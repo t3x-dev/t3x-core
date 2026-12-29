@@ -35,14 +35,7 @@ describe('branches infrastructure', () => {
   });
 
   it('sends the exact historical head when creating a branch from an old version', async () => {
-    await createBranch(
-      'proj_1',
-      'restore/v1',
-      'main',
-      'Continue from v1',
-      false,
-      'sha256:historical'
-    );
+    await createBranch('proj_1', 'restore/v1', 'main', 'Continue from v1', 'sha256:historical');
 
     expect(fetchWithTimeoutMock).toHaveBeenCalledWith('/v1/branches', {
       method: 'POST',
@@ -53,7 +46,6 @@ describe('branches infrastructure', () => {
         head_commit_hash: 'sha256:historical',
         parent_branch: 'main',
         description: 'Continue from v1',
-        checkout: false,
       }),
     });
   });

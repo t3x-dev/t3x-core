@@ -4,7 +4,7 @@ import type {
   WorkspaceGenerationPreview,
 } from '@t3x-dev/api-client';
 import { activityValue, expandComposeActivityCards } from '@/domain/composeActivity';
-import { authoringSemanticPath } from './authoringReview';
+import { authoringSemanticPath } from './authoringSemanticPath';
 import { composeObjectFieldChanges, isComposeObject } from './composeObjectChanges';
 
 export type ReplyTarget =

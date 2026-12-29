@@ -4,7 +4,8 @@ import type {
   WorkspaceAuthoringView,
   WorkspaceSchemaDefinitionSnapshot,
 } from '@t3x-dev/api-client';
-import { canonicalJson, type YValue } from '@t3x-dev/yops';
+import type { YValue } from '@t3x-dev/yops';
+import { canonicalJson } from '@t3x-dev/yops/canonical';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import type { PublishedSchemaVersionManifest } from '@/types/schemaModules';
 import type { WorkspaceCandidate } from '@/types/workspaces';

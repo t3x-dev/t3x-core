@@ -1,4 +1,5 @@
 import { registry as yopsRegistry } from '@t3x-dev/yops';
+import { toPlainLetters } from '../../common/plain-letters';
 import type { SemanticContent, TreeNode } from '../../semantic/types';
 import { SNAKE_CASE_KEY, type SourcedYOp, type YValue } from '../../t3x-yops/types';
 import { createExtractionFailure, type ExtractionFailure } from './failures';
@@ -197,12 +198,16 @@ export function normalizePath(
   return { kind: 'ok', path: segments.join('/') };
 }
 
-function slugifyCreatePathSegment(segment: string): string {
-  const slug = segment
-    .trim()
+/** Keeps accented letters readable: "Café menu" is `cafe_menu`, not `caf_menu`. */
+function slugify(text: string): string {
+  return toPlainLetters(text)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
+}
+
+function slugifyCreatePathSegment(segment: string): string {
+  const slug = slugify(segment);
   if (slug.length === 0) return '';
   return /^\d/.test(slug) ? `item_${slug}` : slug;
 }
@@ -472,11 +477,8 @@ function synthesizeAddPath(item: ExtractionDraftItem): string {
     ? pickString(item.candidate.values as Record<string, unknown>)
     : null;
   const raw = candidate ?? item.id;
-  const slug = raw
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 64);
+  // A value written only in another script has no slug. The item id keeps two of them apart.
+  const slug = (slugify(raw) || slugify(item.id)).slice(0, 64);
   return slug.length > 0 ? slug : 'item';
 }
 

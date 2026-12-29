@@ -86,6 +86,21 @@ describe('Share Routes', () => {
       expect(data.data.revoked_at).toBeNull();
     });
 
+    it('stops a link after the hours it was given, and refuses a time that is not a whole hour', async () => {
+      const create = (expires_in_hours: unknown) =>
+        app.request('/v1/share', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ entity_type: 'run', entity_id: testRunId, expires_in_hours }),
+        });
+      const created = await create(24);
+      expect(created.status).toBe(201);
+      const link = ((await created.json()) as ApiResponse).data;
+      expect(Date.parse(link.expires_at) - Date.now()).toBeGreaterThan(23.9 * 3_600_000);
+      expect(Date.parse(link.expires_at) - Date.now()).toBeLessThanOrEqual(24 * 3_600_000);
+      for (const hours of [0, 1.5, -1, null, '24']) expect((await create(hours)).status).toBe(400);
+    });
+
     it('returns 404 when entity not found', async () => {
       const res = await app.request('/v1/share', {
         method: 'POST',

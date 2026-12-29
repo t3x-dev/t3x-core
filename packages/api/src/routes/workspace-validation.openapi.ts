@@ -14,7 +14,7 @@ import {
 } from '@t3x-dev/storage';
 import type { Context } from 'hono';
 import { getDB } from '../lib/db';
-import { createError } from '../lib/errors';
+import { createError, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
 import { workspaceAuthoringState } from '../lib/workspace-authoring';
 import {
@@ -45,7 +45,7 @@ const LatestValidationRunQuerySchema = z.object({
   workflow_name: z.string().min(1).default(DEFAULT_WORKFLOW_NAME),
 });
 
-const CreateValidationRunRequestSchema = z.object({
+const CreateValidationRunRequestSchema = z.strictObject({
   workflow_name: z.string().min(1).default(DEFAULT_WORKFLOW_NAME),
   expected_workspace_revision: z.number().int().positive().optional(),
   expected_composition_revision: z.number().int().nonnegative().optional(),
@@ -142,7 +142,7 @@ const ValidationRunDetailsResponseSchema = z.object({
   findings: z.array(ValidationFindingResponseSchema),
 });
 
-export const workspaceValidationRoutes = new OpenAPIHono();
+export const workspaceValidationRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
 const createWorkspaceValidationRunRoute = createRoute({
   method: 'post',

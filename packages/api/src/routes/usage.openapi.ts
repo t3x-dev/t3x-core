@@ -85,7 +85,7 @@ const GetUsageQuerySchema = z.object({
     .openapi({ description: 'Grouping period' }),
 });
 
-const RecordUsageBodySchema = z.object({
+const RecordUsageBodySchema = z.strictObject({
   project_id: z.string(),
   endpoint: z.string(),
   model: z.string(),

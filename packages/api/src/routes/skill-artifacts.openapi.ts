@@ -7,7 +7,7 @@ import {
   validateSkillPolicy,
 } from '@t3x-dev/core';
 import { getDB } from '../lib/db';
-import { errorResponse } from '../lib/errors';
+import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
 import { getRepositorySemanticCommit } from '../lib/repository-state-transition';
 import { SuccessResponseSchema } from '../schemas/common';
@@ -81,7 +81,7 @@ const getSkillArtifactRoute = createRoute({
   },
 });
 
-export const skillArtifactRoutes = new OpenAPIHono();
+export const skillArtifactRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
 skillArtifactRoutes.openapi(getSkillArtifactRoute, async (c) => {
   const { projectId, commitHash } = c.req.valid('param');

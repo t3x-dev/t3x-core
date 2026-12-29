@@ -1,3 +1,4 @@
+import { type MergeValue, mergeValues } from './three-way';
 import { flattenTree, flattenTrees, unflattenToTrees } from './tree';
 import type {
   FlatNode,
@@ -12,6 +13,12 @@ import type {
 import { deepEqual, legacyRelKey, relKey as projectRelationKey } from './utils';
 
 /**
+ * How a merge decides. New merges use `shared`, the rule that workspace sync uses too. The other two
+ * stay exactly as they were, because saved commits are replayed with them.
+ */
+export type MergeRules = 'shared' | 'project' | 'legacy';
+
+/**
  * Prepare a three-way merge by analyzing base, source, and target.
  *
  * Internally flattens all three to frames for comparison, then returns
@@ -21,9 +28,9 @@ export function prepareMerge(
   base: SemanticContent,
   source: SemanticContent,
   target: SemanticContent,
-  identity: 'project' | 'legacy' = 'project'
+  rules: MergeRules = 'shared'
 ): MergeResult {
-  const relKey = identity === 'legacy' ? legacyRelKey : projectRelationKey;
+  const relKey = rules === 'legacy' ? legacyRelKey : projectRelationKey;
   const baseFrames = flattenTrees(base.trees);
   const sourceFrames = flattenTrees(source.trees);
   const targetFrames = flattenTrees(target.trees);
@@ -74,7 +81,7 @@ export function prepareMerge(
     }
 
     if (!baseFrame) {
-      const slotConflicts = findSlotConflicts(undefined, srcFrame, tgtFrame);
+      const slotConflicts = findSlotConflicts(undefined, srcFrame, tgtFrame, rules);
       conflicts.push({ path: id, slotConflicts });
       continue;
     }
@@ -89,7 +96,7 @@ export function prepareMerge(
     } else if (!srcChanged && tgtChanged) {
       autoKept.push(id);
     } else {
-      const slotConflicts = findSlotConflicts(baseFrame, srcFrame, tgtFrame);
+      const slotConflicts = findSlotConflicts(baseFrame, srcFrame, tgtFrame, rules);
       const typeConflict =
         srcFrame.type !== tgtFrame.type &&
         srcFrame.type !== baseFrame.type &&
@@ -145,7 +152,8 @@ export function executeMerge(
   source: SemanticContent,
   target: SemanticContent,
   prepared: MergeResult,
-  decisions: MergeDecision
+  decisions: MergeDecision,
+  rules: MergeRules = 'shared'
 ): SemanticContent {
   const baseFrames = flattenTrees(base.trees);
   const sourceFrames = flattenTrees(source.trees);
@@ -186,7 +194,7 @@ export function executeMerge(
           resultFrames.push(tgtFrame);
         } else {
           // Both changed but no slot conflicts — merge non-conflicting
-          resultFrames.push(mergeNonConflicting(baseFrame, srcFrame, tgtFrame));
+          resultFrames.push(mergeNonConflicting(baseFrame, srcFrame, tgtFrame, rules));
         }
       } else {
         resultFrames.push(srcFrame);
@@ -207,7 +215,23 @@ export function executeMerge(
     const srcFrame = srcMap.get(conflict.path);
     const tgtFrame = tgtMap.get(conflict.path);
 
-    if (!resolution || resolution === 'source') {
+    if (
+      rules === 'shared' &&
+      srcFrame &&
+      tgtFrame &&
+      resolution !== 'both' &&
+      !isEdit(resolution)
+    ) {
+      pushResolvedFrame(
+        resolveConflictingSlots(
+          baseMap.get(conflict.path),
+          srcFrame,
+          tgtFrame,
+          conflict.slotConflicts,
+          resolution === 'target' ? 'target' : 'source'
+        )
+      );
+    } else if (!resolution || resolution === 'source') {
       if (srcFrame) pushResolvedFrame(srcFrame);
     } else if (resolution === 'target') {
       if (tgtFrame) pushResolvedFrame(tgtFrame);
@@ -249,6 +273,40 @@ export function executeMerge(
 
 // ── Internal helpers ──
 
+const isEdit = (resolution: MergeResolution | undefined): resolution is { edit: TreeNode } =>
+  typeof resolution === 'object';
+
+/** The choice settles the fields in conflict. Every other field keeps its merged value. */
+function resolveConflictingSlots(
+  base: FlatNode | undefined,
+  src: FlatNode,
+  tgt: FlatNode,
+  conflicts: SlotConflict[],
+  side: 'source' | 'target'
+): FlatNode {
+  const chosen = side === 'source' ? src : tgt;
+  const merged = base
+    ? mergeNonConflicting(base, src, tgt, 'shared')
+    : { ...src, slots: { ...tgt.slots, ...src.slots } };
+  const slots = { ...merged.slots };
+  for (const { key } of conflicts) {
+    const value = chosen.slots[key];
+    if (value === undefined) delete slots[key];
+    else slots[key] = value;
+  }
+  const typeConflict =
+    src.type !== tgt.type && (!base || (src.type !== base.type && tgt.type !== base.type));
+  return { ...merged, type: typeConflict ? chosen.type : merged.type, slots };
+}
+
+function mergeSlot(base?: SlotValue, src?: SlotValue, tgt?: SlotValue) {
+  return mergeValues(
+    base as MergeValue | undefined,
+    src as MergeValue | undefined,
+    tgt as MergeValue | undefined
+  );
+}
+
 function framesEqual(a: FlatNode, b: FlatNode): boolean {
   if (a.type !== b.type) return false;
   const aKeys = Object.keys(a.slots);
@@ -286,7 +344,8 @@ function removeFramesAtPath(frames: FlatNode[], path: string): void {
 function findSlotConflicts(
   base: FlatNode | undefined,
   src: FlatNode | undefined,
-  tgt: FlatNode | undefined
+  tgt: FlatNode | undefined,
+  rules?: MergeRules
 ): SlotConflict[] {
   const conflicts: SlotConflict[] = [];
   const allKeys = new Set([
@@ -303,6 +362,8 @@ function findSlotConflicts(
     if (deepEqual(srcVal, tgtVal)) continue;
     if (base && deepEqual(srcVal, baseVal)) continue;
     if (base && deepEqual(tgtVal, baseVal)) continue;
+    if (rules === 'shared' && base && !mergeSlot(baseVal, srcVal, tgtVal).conflicts.length)
+      continue;
 
     conflicts.push({
       key,
@@ -314,7 +375,12 @@ function findSlotConflicts(
   return conflicts;
 }
 
-function mergeNonConflicting(base: FlatNode, src: FlatNode, tgt: FlatNode): FlatNode {
+function mergeNonConflicting(
+  base: FlatNode,
+  src: FlatNode,
+  tgt: FlatNode,
+  rules: MergeRules
+): FlatNode {
   const slots: Record<string, SlotValue> = { ...base.slots };
   const allKeys = new Set([
     ...Object.keys(src.slots),
@@ -330,7 +396,11 @@ function mergeNonConflicting(base: FlatNode, src: FlatNode, tgt: FlatNode): Flat
     const srcChanged = !deepEqual(srcVal, baseVal);
     const tgtChanged = !deepEqual(tgtVal, baseVal);
 
-    if (srcChanged) {
+    if (rules === 'shared' && srcChanged && tgtChanged) {
+      const merged = mergeSlot(baseVal, srcVal, tgtVal).value;
+      if (merged === undefined) delete slots[key];
+      else slots[key] = merged as SlotValue;
+    } else if (srcChanged) {
       if (srcVal === undefined) {
         delete slots[key];
       } else {

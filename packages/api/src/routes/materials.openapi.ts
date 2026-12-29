@@ -277,7 +277,9 @@ const locateQuoteRoute = createRoute({
     body: {
       required: true,
       content: {
-        'application/json': { schema: z.object({ quote: z.string().trim().min(1).max(20_000) }) },
+        'application/json': {
+          schema: z.strictObject({ quote: z.string().trim().min(1).max(20_000) }),
+        },
       },
     },
   },

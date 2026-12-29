@@ -4,7 +4,8 @@ import type {
   WorkspaceAuthoringView,
   WorkspaceMove,
 } from '@t3x-dev/api-client';
-import { resolvePath, type YValue } from '@t3x-dev/yops';
+import type { YValue } from '@t3x-dev/yops';
+import { resolvePath } from '@t3x-dev/yops/paths';
 import { placeMoves } from '@/domain/changes/moves';
 import { composeObjectChangeCards } from './composeObjectChanges';
 

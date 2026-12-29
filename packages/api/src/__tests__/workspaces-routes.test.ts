@@ -78,22 +78,18 @@ const storageMock = vi.hoisted(() => {
     getLatestTransitionReviewSnapshot: vi.fn(),
     getTransitionProposalPreparation: vi.fn().mockResolvedValue(null),
     getTransitionReviewSnapshot: vi.fn(),
-    listWorkspaceDrafts: vi.fn((_db, projectId: string) =>
+    listWorkspaceSummaries: vi.fn(() =>
       Promise.resolve(
         workspaceDraft
           ? [
               {
                 id: 'draft_workspace',
-                project_id: projectId,
                 workspace_id: 'workspace_prd_handoff',
-                workspace_state: workspaceDraft,
-                title: 'PRD audience handoff',
-                status: 'editing',
                 revision: 1,
-                nodes: [],
-                constraints: [],
-                created_at: '2026-07-03T00:00:00.000Z',
-                updated_at: '2026-07-03T00:00:00.000Z',
+                workspace_state: workspaceDraft,
+                has_authoring: false,
+                has_schema_edit: false,
+                has_schema_task: false,
               },
             ]
           : []
@@ -177,7 +173,7 @@ vi.mock('@t3x-dev/storage', async (importOriginal) => {
     insertYOpsLogEntry: storageMock.insertYOpsLogEntry,
     listTransitionCommandResults: storageMock.listTransitionCommandResults,
     listTransitionReviewSnapshots: storageMock.listTransitionReviewSnapshots,
-    listWorkspaceDrafts: storageMock.listWorkspaceDrafts,
+    listWorkspaceSummaries: storageMock.listWorkspaceSummaries,
     upsertWorkspaceDraft: storageMock.upsertWorkspaceDraft,
   };
 });
@@ -350,7 +346,7 @@ describe('Workspace routes', () => {
     storageMock.getTransitionReviewSnapshot.mockReset();
     storageMock.insertYOpsLogEntry.mockClear();
     storageMock.listTransitionReviewSnapshots.mockReset();
-    storageMock.listWorkspaceDrafts.mockClear();
+    storageMock.listWorkspaceSummaries.mockClear();
     storageMock.upsertWorkspaceDraft.mockClear();
     transitionMock.reviewWorkspaceTransition.mockReset();
     transitionMock.reviewWorkspaceTransition.mockResolvedValue({
@@ -794,6 +790,7 @@ describe('Workspace routes', () => {
       hasEditCandidate: false,
       hasPendingTask: false,
     });
+    expect(listBody.data.workspaces[0].hasAuthoring).toBe(false);
 
     const getRes = await app.request('/v1/projects/proj_sources/workspaces/workspace_prd_handoff');
     expect(getRes.status).toBe(200);
@@ -911,7 +908,7 @@ describe('Workspace routes', () => {
       {
         error: Object.assign(new Error('duplicate open workspace'), {
           code: '23505',
-          constraint: 'idx_drafts_open_workspace_branch',
+          constraint: 'idx_drafts_open_workspace_branch_owner',
         }),
         code: 'CONFLICT',
       },
@@ -1130,6 +1127,27 @@ describe('Workspace routes', () => {
     expect(res.status).toBe(200);
     const body: ApiResponse = await res.json();
     expect(body.data.workspace.status).toBe('draft');
+  });
+
+  it('refuses a workspace field with the wrong shape or an unknown name, and says which', async () => {
+    const save = (workspace: Record<string, unknown>) =>
+      app.request('/v1/projects/proj_sources/workspaces/workspace_strict_input', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ workspace }),
+      });
+    const wrong = await save({ title: 'Strict', schemaBindings: 'PRD Schema v2' });
+    expect(wrong.status).toBe(400);
+    expect(JSON.stringify(await wrong.json())).toContain('schemaBindings');
+
+    const unknown = await save({ title: 'Strict', titel: 'Typing mistake' });
+    expect(unknown.status).toBe(400);
+    const body: ApiResponse = await unknown.json();
+    expect(body.error).toMatchObject({
+      code: 'INVALID_REQUEST',
+      message: 'A workspace has no field named titel.',
+    });
+    expect((await save({ title: 'Strict' })).status).toBe(200);
   });
 
   it('creates a commit and marks the workspace staged state committed', async () => {

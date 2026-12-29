@@ -44,29 +44,6 @@ import { ConversationMemorySchema, GetConversationMemoryResponse } from '../sche
 
 export const conversationRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
-// Handle JSON parse errors (invalid JSON body)
-conversationRoutes.onError((err, c) => {
-  const message = err.message || '';
-  if (
-    err instanceof SyntaxError ||
-    message.includes('JSON') ||
-    message.includes('Unexpected token') ||
-    message.includes('not valid JSON')
-  ) {
-    return c.json(
-      { success: false as const, error: { code: 'INVALID_JSON', message: 'Invalid JSON body' } },
-      400
-    );
-  }
-  return c.json(
-    {
-      success: false as const,
-      error: { code: 'INTERNAL_ERROR', message: message || 'Internal server error' },
-    },
-    500
-  );
-});
-
 // ─── Shared schemas ──────────────────────────────────────────────────────────
 
 const ConversationSchema = z.object({
@@ -100,7 +77,7 @@ const ListConversationsQuerySchema = z.object({
   cursor: z.string().optional(),
 });
 
-const CreateConversationSchema = z.object({
+const CreateConversationSchema = z.strictObject({
   project_id: z.string().min(1),
   title: z.string().optional(),
   parent_commit_hash: z.string().optional(),
@@ -109,7 +86,7 @@ const CreateConversationSchema = z.object({
   metadata: z.record(z.string(), z.any()).optional(),
 });
 
-const UpdateConversationSchema = z.object({
+const UpdateConversationSchema = z.strictObject({
   title: z.string().optional(),
   parent_commit_hash: z.string().nullable().optional(),
   position_x: z.number().optional(),
@@ -119,7 +96,7 @@ const UpdateConversationSchema = z.object({
   model: z.string().nullable().optional(),
 });
 
-const UpdateContextSchema = z.object({
+const UpdateContextSchema = z.strictObject({
   selected_pin_ids: z.array(z.string()).nullable(),
 });
 
@@ -940,7 +917,7 @@ conversationRoutes.openapi(getMemoryRoute, async (c) => {
 // PATCH /v1/conversations/:conversation_id/rename
 // ============================================================
 
-const RenameRequestSchema = z.object({
+const RenameRequestSchema = z.strictObject({
   alias: z.string().min(1).max(64),
 });
 

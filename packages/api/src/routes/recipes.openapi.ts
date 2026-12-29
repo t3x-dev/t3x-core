@@ -70,7 +70,7 @@ export const RecipeResponseSchema = z
   .openapi('RecipeResponse');
 
 const CreateRecipeRequest = z
-  .object({
+  .strictObject({
     name: z.string().min(1).max(200).openapi({ description: 'Recipe name' }),
     description: z.string().max(1000).optional().openapi({ description: 'Recipe description' }),
     trigger: RecipeTriggerSchema.extend({ event: z.enum(RECIPE_TRIGGER_EVENTS) }).openapi({
@@ -89,7 +89,7 @@ const CreateRecipeRequest = z
   .openapi('CreateRecipeRequest');
 
 const UpdateRecipeRequest = z
-  .object({
+  .strictObject({
     name: z.string().min(1).max(200).optional(),
     description: z.string().max(1000).optional(),
     trigger: RecipeTriggerSchema.openapi({

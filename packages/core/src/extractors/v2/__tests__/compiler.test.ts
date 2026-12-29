@@ -869,6 +869,37 @@ describe('extractors/v2 compiler', () => {
     ).toBe(true);
   });
 
+  it('keeps accented letters and tells names in other scripts apart when it makes a path', () => {
+    const item = (id: string, title: string): ExtractionDraft['items'][number] => ({
+      id,
+      intent: 'add',
+      confidence: 0.8,
+      reasoning_type: 'direct',
+      candidate: { values: { title } },
+      evidence: [{ turn_tag: 'T1', quote: title, role: 'primary' }],
+    });
+    const result = compileExtractionDraft({
+      draft: {
+        schema: EXTRACTION_DRAFT_SCHEMA,
+        version: 1,
+        mode: 'bootstrap',
+        items: [item('a1', 'Café Straße menu'), item('trip_1', '旅行计划'), item('trip_2', '预算')],
+      },
+      sourceModel: 'test-model',
+      extractedAt: '2026-12-29T00:00:00.000Z',
+      turnHashByTag: { T1: 'sha256:turn-1' },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.ops.flatMap((op) => ('define' in op ? [op.define.path] : []))).toEqual([
+      'cafe_strasse_menu',
+      'trip_1',
+      'trip_2',
+    ]);
+    // The text itself is saved as written.
+    expect(JSON.stringify(result.ops)).toContain('旅行计划');
+  });
+
   it('synthesizes a path when add has no key but DOES carry values', () => {
     // The path-synthesis fallback still runs when the model omits both
     // `candidate.key` and `candidate.path_hint` but DOES attach concrete

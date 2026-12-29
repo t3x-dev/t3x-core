@@ -23,10 +23,8 @@ async function openDraftForBranch(
   owner: WorkspaceOwner,
   ref: string
 ) {
-  const drafts = await listWorkspaceDraftsForOwner(db, projectId, owner);
-  return drafts.find(
-    (draft) => draft.target_branch === ref && draft.workspace_state?.status !== 'committed'
-  );
+  const drafts = await listWorkspaceDraftsForOwner(db, projectId, owner, ref);
+  return drafts.find((draft) => draft.workspace_state?.status !== 'committed');
 }
 
 /** Inspect the same Workspace and pinned Schema that the Agent will open, without initializing a Draft. */
