@@ -272,7 +272,7 @@ function ReviewSnapshotSummary({
         <div className="flex shrink-0 items-center gap-2">
           {changeHref ? (
             <a
-              className="text-xs font-semibold text-[var(--accent-commit)] hover:underline"
+              className="text-xs font-semibold text-[var(--accent-commit)] underline decoration-1 underline-offset-[3px]"
               href={changeHref}
             >
               Open Review

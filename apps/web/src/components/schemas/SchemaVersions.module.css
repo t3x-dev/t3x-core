@@ -39,6 +39,8 @@
 .versions button,
 .versions a {
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   cursor: pointer;
   padding-block: 5px;
   font-weight: 500;

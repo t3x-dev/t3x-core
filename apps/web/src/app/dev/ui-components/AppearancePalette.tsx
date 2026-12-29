@@ -1,6 +1,6 @@
 import { CheckCircle2, GitCommitHorizontal, Moon, Sun } from 'lucide-react';
 import { useState } from 'react';
-import { ACCENTS, DESIGNS } from '@/components/settings/appearanceOptions';
+import { DESIGNS } from '@/components/settings/appearanceOptions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { DesignVariant } from '@/store/settingsStore';
@@ -36,59 +36,52 @@ export function AppearancePalette() {
       <p aria-live="polite" className="mt-2 mb-4 text-sm text-[var(--text-secondary)]">
         {message}
       </p>
-      {(['light', 'dark'] as const).map((mode) => (
-        <div className={styles.row} key={mode}>
-          {ACCENTS.map(({ value, label }) => {
-            const title = `${label} · ${mode === 'light' ? 'Light' : 'Dark'}`;
-            const ModeIcon = mode === 'light' ? Sun : Moon;
-            return (
-              <article
-                aria-label={title}
-                key={value}
-                className={styles.sample}
-                data-theme-preview={mode}
-                data-design={design}
-                data-accent-color={value}
-              >
-                <header>
-                  <h3>
-                    <ModeIcon size={15} aria-hidden="true" /> {title}
-                  </h3>
-                  <Badge variant="success">
-                    <CheckCircle2 aria-hidden="true" /> Passed
-                  </Badge>
-                </header>
-                <div className={styles.selection}>
-                  <label>
-                    <input type="checkbox" defaultChecked /> Selected
-                  </label>
-                  <a href="#feedback-heading">Show information</a>
-                </div>
-                <div className={styles.buttons}>
-                  <Button
-                    size="sm"
-                    type="button"
-                    onClick={() => setMessage(`${title} · Save uses the selected accent.`)}
-                  >
-                    Save
-                  </Button>
-                  <Button
-                    size="sm"
-                    type="button"
-                    variant="commit"
-                    onClick={() => setMessage(`${title} · Commit stays blue for every accent.`)}
-                  >
-                    <GitCommitHorizontal aria-hidden="true" /> Commit
-                  </Button>
-                  <Button size="sm" type="button" disabled>
-                    Disabled
-                  </Button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      ))}
+      <div className={styles.row}>
+        {(['light', 'dark'] as const).map((mode) => {
+          const title = mode === 'light' ? 'Light' : 'Dark';
+          const ModeIcon = mode === 'light' ? Sun : Moon;
+          return (
+            <article
+              aria-label={title}
+              key={mode}
+              className={styles.sample}
+              data-theme-preview={mode}
+              data-design={design}
+            >
+              <header>
+                <h3>
+                  <ModeIcon size={15} aria-hidden="true" /> {title}
+                </h3>
+                <Badge variant="success">
+                  <CheckCircle2 aria-hidden="true" /> Passed
+                </Badge>
+              </header>
+              <div className={styles.selection}>
+                <label>
+                  <input type="checkbox" defaultChecked /> Selected
+                </label>
+                <a href="#feedback-heading">Show information</a>
+              </div>
+              <div className={styles.buttons}>
+                <Button size="sm" type="button" onClick={() => setMessage(`${title} · Saved.`)}>
+                  Save
+                </Button>
+                <Button
+                  size="sm"
+                  type="button"
+                  variant="commit"
+                  onClick={() => setMessage(`${title} · Committed.`)}
+                >
+                  <GitCommitHorizontal aria-hidden="true" /> Commit
+                </Button>
+                <Button size="sm" type="button" disabled>
+                  Disabled
+                </Button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
     </section>
   );
 }

@@ -350,7 +350,10 @@ export function WorkspaceSnapshotReview({
   ) : commit ? (
     <>
       Committed · <code title={commit}>{shortHash(commit)}</code> ·{' '}
-      <Link className="text-[var(--action)]! hover:underline" href={historyHref}>
+      <Link
+        className="text-[var(--action)]! underline decoration-1 underline-offset-[3px]"
+        href={historyHref}
+      >
         View in History
       </Link>
     </>

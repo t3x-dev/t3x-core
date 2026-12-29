@@ -50,7 +50,6 @@ beforeEach(() => {
     developerMode: false,
     userExperience: 'general',
     density: 'comfortable',
-    accentColor: 'blue',
     reducedMotion: false,
     localWorkspaceName: 'Local user',
     localWorkspaceAvatarColor: 'blue',
@@ -158,13 +157,11 @@ describe('settingsStore', () => {
 
   it('persists appearance preferences', () => {
     useSettingsStore.getState().setDensity('compact');
-    useSettingsStore.getState().setAccentColor('purple');
     useSettingsStore.getState().setReducedMotion(true);
 
     const persisted = JSON.parse(localStorage.getItem('t3x-settings')!);
     expect(persisted.state).toMatchObject({
       density: 'compact',
-      accentColor: 'purple',
       reducedMotion: true,
     });
   });

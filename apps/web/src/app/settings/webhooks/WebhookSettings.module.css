@@ -343,6 +343,8 @@
 .emptyCell > button {
   margin-left: 8px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   font-weight: 600;
   cursor: pointer;
   background: transparent;

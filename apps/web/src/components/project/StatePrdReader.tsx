@@ -765,7 +765,10 @@ function StructuredSection({
       <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[var(--text-tertiary)]">
         {index} ·{' '}
         {schemaModule ? (
-          <Link className="text-[var(--accent-commit)] hover:underline" href={schemaModule.href}>
+          <Link
+            className="text-[var(--accent-commit)] underline decoration-1 underline-offset-[3px]"
+            href={schemaModule.href}
+          >
             {schemaModule.title}
           </Link>
         ) : (

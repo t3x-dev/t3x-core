@@ -352,6 +352,8 @@
   min-height: 34px;
   padding: 5px 10px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   font-size: 13px;
   overflow-wrap: anywhere;
 }

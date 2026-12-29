@@ -711,7 +711,7 @@ function WorkspaceHeader({
         </div>
         {isBranchDraft(candidate.id, selectedBranch, userId) && (
           <NextLink
-            className="text-xs text-[var(--accent-commit)] hover:underline"
+            className="text-xs text-[var(--accent-commit)] underline decoration-1 underline-offset-[3px]"
             href={workspaceShellLocation(repositoryPath, selectedBranch)}
             prefetch={false}
           >

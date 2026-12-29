@@ -116,6 +116,8 @@
 .details a,
 .details button {
   color: var(--action);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 .details a:hover,

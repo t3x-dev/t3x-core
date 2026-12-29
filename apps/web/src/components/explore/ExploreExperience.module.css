@@ -353,8 +353,12 @@
   display: grid;
   place-items: center;
   height: 100%;
-  background: repeating-linear-gradient(120deg, #76b9ce33 0 20px, #51739d22 20px 40px);
-  color: #41788b;
+  background: repeating-linear-gradient(
+    120deg,
+    var(--identity-slate-muted) 0 20px,
+    transparent 20px 40px
+  );
+  color: var(--identity-slate);
 }
 .featured .cardBody {
   height: auto;
@@ -505,20 +509,8 @@
   width: 33px;
   height: 33px;
   border-radius: var(--corner-surface);
-  color: #437c85;
-  background: #e8f2f2;
-}
-.topicIcon[data-tone="1"] {
-  color: #795bb1;
-  background: #f0ebf9;
-}
-.topicIcon[data-tone="2"] {
-  color: #98691c;
-  background: #fcf0d9;
-}
-.topicIcon[data-tone="3"] {
-  color: #4b70ba;
-  background: #eaf0fc;
+  color: var(--identity-slate);
+  background: var(--identity-slate-muted);
 }
 .projectGrid {
   display: grid;
@@ -629,6 +621,8 @@
   gap: 4px;
   min-height: 24px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 .filterActions button {
@@ -730,6 +724,8 @@
   display: block;
   margin-top: 12px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 .loadMore {

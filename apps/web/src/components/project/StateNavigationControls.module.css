@@ -133,8 +133,8 @@
   width: 27px;
   height: 27px;
   border-radius: var(--corner-surface);
-  background: var(--identity-amber-muted);
-  color: var(--identity-amber);
+  background: var(--identity-slate-muted);
+  color: var(--identity-slate);
 }
 .heading > button {
   margin-left: auto;
@@ -201,8 +201,8 @@
   gap: 3px;
 }
 .list mark {
-  background: var(--identity-amber-muted);
-  color: var(--identity-amber);
+  background: var(--identity-slate-muted);
+  color: var(--identity-slate);
 }
 .list .create {
   border: 1px dashed var(--stroke-default);

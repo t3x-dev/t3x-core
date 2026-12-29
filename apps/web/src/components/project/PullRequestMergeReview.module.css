@@ -95,6 +95,8 @@
   gap: 4px;
   min-height: 30px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }
 .progress button:hover:not(:disabled) {
   text-decoration: underline;
@@ -351,6 +353,8 @@
   min-height: 28px;
   margin-top: 4px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   font: 12px / 1.5 var(--font-sans);
 }
 .conflictCount {
@@ -608,6 +612,8 @@
   gap: 4px;
   min-height: 32px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   font-size: 12px;
 }
 .conflictNav svg {

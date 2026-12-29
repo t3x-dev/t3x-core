@@ -15,21 +15,11 @@
 }
 
 .facts li {
-  --tone: var(--identity-teal);
-  --tint: var(--identity-teal-muted);
+  --tone: var(--identity-slate);
+  --tint: var(--identity-slate-muted);
   /* All in one line, or below 560px each on its own. */
   flex: 1 1 calc((560px - 100%) * 999);
   min-width: 0;
-}
-
-.facts [data-fact="sources"] {
-  --tone: var(--identity-violet);
-  --tint: var(--identity-violet-muted);
-}
-
-.facts [data-fact="branch"] {
-  --tone: var(--identity-sky);
-  --tint: var(--identity-sky-muted);
 }
 
 .fact {

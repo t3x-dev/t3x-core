@@ -105,6 +105,8 @@
 }
 .footer a {
   color: var(--action);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }
 .card .footer button {
   height: 24px;

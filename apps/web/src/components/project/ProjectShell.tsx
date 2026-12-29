@@ -133,7 +133,6 @@ export function ProjectShell({
               className={headerStyles.repository}
             >
               <RepositoryMark
-                id={project.id ?? repoPath}
                 icon={project.repositoryProfile?.icon}
                 className={headerStyles.repositoryMark}
               />

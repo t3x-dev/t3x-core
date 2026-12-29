@@ -188,6 +188,8 @@
 }
 .footer a {
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   white-space: nowrap;
 }
 @media (max-width: 760px) {

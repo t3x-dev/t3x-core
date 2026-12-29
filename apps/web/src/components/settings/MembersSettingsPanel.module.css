@@ -469,6 +469,8 @@
   align-items: center;
   gap: 4px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   font: inherit;
   background: transparent;
   border: 0;

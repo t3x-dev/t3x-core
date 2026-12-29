@@ -57,6 +57,8 @@
   align-items: center;
   gap: 6px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }
 
 .row h3 a:hover,

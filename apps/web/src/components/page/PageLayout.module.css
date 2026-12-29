@@ -282,8 +282,10 @@ a.row:hover {
 .status[data-status="Blocked"] {
   --tone: var(--diff-removed-accent);
 }
+/* The one status that says a person can go on now, so it looks like the main button. */
 .status[data-status="Ready"] {
-  --tone: var(--action);
+  background: var(--action);
+  color: var(--on-accent);
 }
 .status[data-status="Done"] {
   --tone: var(--diff-added-accent);

@@ -201,7 +201,8 @@ the same order:
   describe that something changed when the row can show what it is now.
 - **Use one status and five words.** Draft, Needs decision, Blocked, Ready and Done.
   Leave the column empty when nothing needs attention. Do not add other tags.
-  Each word has one tint: slate, amber, red, blue and green, in that order.
+  Each word has one look: gray, amber, red, solid graphite and green, in that
+  order. Ready looks like the main button because a person can go on.
 - **Say an outcome in the value column.** Rejected, replaced and closed items did not
   finish as planned, so they do not use Done.
 - **Open details in place.** Pressing a row opens its details under it. Put
@@ -497,25 +498,24 @@ The default WebUI design, **Card desk**, and Workspace Shell share the
 repository header and cards neutral in both light and dark modes. Check
 that the default design preview in Settings matches the rendered page.
 Split browser and Workflow board keep their own surfaces and artwork.
-The saved **Accent color** controls interactions in every design. Light,
-Dark and the resolved System setting select the corresponding contrast
-pair. A named swatch always shows its own color, including while another
-accent is active.
+**Graphite is the one T3X color.** It is the logo, the main button, links,
+selection and focus, and people cannot change it. Light mode uses `#17191C`
+and dark mode uses `#F4F5F7`. Color is kept for meaning: red is removed or
+blocked, green is added or done, and amber is changed or waiting for a person.
+Everything else is graphite or gray. Repository icons are gray until an owner
+picks a color for one.
 
 Build workbench surfaces and typography on a grayscale hierarchy. Use white
 and near-white grays in light mode, with dark grays in dark mode. Establish
 the page and card boundaries through luminance, spacing, and fine dividers.
-Use small, distinctly colored icons where hue helps identify an object type
-or status. Keep routine navigation and control icons neutral. Pair colored
+Use a colored icon only for a status or a kind of change. Keep routine navigation and control icons neutral. Pair colored
 icons, statuses, and Diff marks with readable names, shapes, or structure so
 their meaning survives grayscale. Choose a soft fill or a solid accent when
 the action or state needs additional emphasis.
 
 | Meaning | Color |
 | --- | --- |
-| Links, local selection, focus, and emphasized primary actions | Selected accent (Blue by default, Purple or Teal) |
-| Commit action | Blue |
-| Push action | Green |
+| Links, local selection, focus, and every main action, Commit and Push included | Graphite |
 | Successful outcome or passed verification | Green with a result label |
 | Errors and destructive actions | Red |
 | Warnings | Amber |
@@ -529,17 +529,18 @@ Use the [shared palette](../src/styles/design-variants.css) for pages,
 dialogs and portalled controls. Use the default Button for ordinary actions,
 including preparation and navigation. Reserve its `commit` variant for
 committing a change. Keep result labels, Diff, syntax, branch identities,
-avatars and illustrations independent of the selected accent.
+avatars and illustrations independent of the action color.
 
 Use `--action` for links and solid fills, `--on-accent` for text on those
 fills, `--action-soft` for tinted surfaces and `--ring` for keyboard focus.
 Use `--action-hover` and `--action-pressed` on solid controls. Older
-`--accent-commit` names are interaction aliases. Use `--commit` and
-`--commit-soft` for the stable Commit color. Keep these roles shared
+`--accent-commit` and `--commit` names are aliases of the same graphite.
+Links have the color of the text, so mark a link inside or beside text with
+`text-decoration: var(--link-line)`. Keep these roles shared
 across page and overlay boundaries. Compare the real components at
 `/dev/ui-components` in development, then check the affected page.
 
-These light-theme references describe Card desk with Blue selected.
+These light-theme references describe Card desk.
 Give ordinary repository tags one neutral or softly tinted treatment.
 A difference in name alone carries no color meaning.
 
@@ -550,15 +551,14 @@ A difference in name alone carries no color meaning.
 | Secondary surface or table header | `#F6F8FA` |
 | Outer border | `#D4DBE4` |
 | Inner divider | `#E2E7EE` |
-| Primary text | `#161B23` |
+| Primary text | `#17191C` |
 | Secondary text | `#576172` |
-| Link, focus, or primary action | `#0759BA` |
-| Soft blue selection | `--action-soft` |
+| Link, focus, or primary action | `#17191C` |
+| Soft selection | `--action-soft` |
 | Neutral hover | `#EEF3F9` |
 | Green | `#06775C` |
 | Red | `#B62032` |
 | Amber | `#965305` |
-| Purple for distinct object types where useful | `#7351C7` |
 
 Adapt shades and fills to the actual background, content, and interaction
 state. For example, darken selected text on a tinted row if needed for

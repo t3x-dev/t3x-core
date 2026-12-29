@@ -265,6 +265,8 @@
   font-size: 12px;
   min-height: 22px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }
 .fieldLinks a:hover,
 .fieldLinks button:hover,

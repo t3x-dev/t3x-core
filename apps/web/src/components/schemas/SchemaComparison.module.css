@@ -177,6 +177,8 @@
   gap: 3px;
   margin-left: 7px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   font-size: 12px;
 }
 .impact a:hover {

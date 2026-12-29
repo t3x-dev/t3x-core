@@ -40,4 +40,6 @@
 .prepare > a {
   display: inline-block;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }

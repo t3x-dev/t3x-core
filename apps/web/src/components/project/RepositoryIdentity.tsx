@@ -2,7 +2,6 @@
 
 import {
   type RepositoryIcon,
-  RepositoryIconColorSchema,
   type RepositoryIconSelection,
   RepositoryIconSelectionSchema,
 } from '@t3x-dev/api-client';
@@ -66,21 +65,10 @@ export const repositoryGlyphs = {
   checklist: ListChecks,
 } satisfies Record<RepositoryIconSelection['key'], LucideIcon>;
 
-// Repository icons have stable colors independent of the interaction accent.
-function identityTone(identity: string) {
-  const tones = RepositoryIconColorSchema.options;
-  let hash = 2166136261;
-  for (const character of identity)
-    hash = Math.imul(hash ^ (character.codePointAt(0) ?? 0), 16777619);
-  return tones[(hash >>> 0) % tones.length];
-}
-
 export function RepositoryMark({
-  id,
   icon,
   className,
 }: {
-  id: string;
   icon?: RepositoryIcon | null;
   className?: string;
 }) {
@@ -89,7 +77,7 @@ export function RepositoryMark({
   return (
     <span
       aria-hidden="true"
-      data-tone={selection?.color ?? identityTone(id)}
+      data-tone={selection?.color ?? 'slate'}
       className={cn(styles.identity, styles.mark, className)}
     >
       <Icon size={19} strokeWidth={1.7} />

@@ -350,6 +350,8 @@
 .message button,
 .loadOlder {
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   font-size: 12px;
   padding: 4px 8px;
 }

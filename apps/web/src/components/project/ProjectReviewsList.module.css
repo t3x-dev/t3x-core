@@ -26,6 +26,8 @@
   align-items: center;
   gap: 6px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   font-weight: 500;
 }
 .receipt svg {
@@ -157,6 +159,8 @@
 .clearFilters {
   min-height: 36px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   font-size: 12px;
   cursor: pointer;
 }
@@ -195,6 +199,8 @@
 }
 .checkLink {
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }
 .checkLink:hover {
   text-decoration: underline;

@@ -28,6 +28,8 @@
   display: inline-flex;
   cursor: pointer;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   font-weight: 500;
 }
 .page a:hover,

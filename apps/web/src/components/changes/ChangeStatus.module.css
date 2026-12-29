@@ -19,12 +19,8 @@
   color: var(--tone);
 }
 
-:is(.status, .icon):is([data-stage="input"], [data-stage="local"]) {
+:is(.status, .icon):is([data-stage="input"], [data-stage="local"], [data-stage="proposed"]) {
   --tone: var(--diff-modified-accent);
-}
-
-:is(.status, .icon)[data-stage="proposed"] {
-  --tone: var(--identity-violet);
 }
 
 :is(.status, .icon):is([data-stage="draft"], [data-stage="review"], [data-stage="committed"]) {

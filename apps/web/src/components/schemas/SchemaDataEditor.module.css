@@ -16,6 +16,8 @@
 .relatedRules {
   display: block;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   margin-bottom: 10px;
   font-size: 12px;
   cursor: pointer;

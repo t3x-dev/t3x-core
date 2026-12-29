@@ -33,13 +33,13 @@ export function DiscoveryTopics({
       {groups.map((group) => (
         <section key={group.type}>
           <h2>{group.label}</h2>
-          {group.topics.map((topic, index) => (
+          {group.topics.map((topic) => (
             <button
               type="button"
               key={topic.id}
               onClick={() => onSelect({ view: 'browse', type: group.type, [group.key]: topic.id })}
             >
-              <span className={styles.topicIcon} data-tone={index % 4}>
+              <span className={styles.topicIcon}>
                 <Layers size={17} aria-hidden="true" />
               </span>
               <span>{topic.title}</span>

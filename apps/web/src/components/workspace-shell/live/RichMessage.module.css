@@ -373,6 +373,8 @@ button.primary:hover:not(:disabled) {
 }
 .origin a {
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }
 .origin a:is(:hover, :focus-visible) {
   text-decoration: underline;
