@@ -66,6 +66,19 @@ export const RepositoryIconKeySchema = z.enum([
   'bolt',
   'tools',
   'checklist',
+  // The ready-made logos. The keys above stay valid for repositories that already use them.
+  'logo-move',
+  'logo-layers',
+  'logo-steps',
+  'logo-orbit',
+  'logo-petals',
+  'logo-cube',
+  'logo-shift',
+  'logo-fold',
+  'logo-pair',
+  'logo-bands',
+  'logo-peak',
+  'logo-points',
 ]);
 export const RepositoryIconColorSchema = z.enum([
   'violet',
@@ -74,6 +87,7 @@ export const RepositoryIconColorSchema = z.enum([
   'amber',
   'rose',
   'slate',
+  'stone',
 ]);
 
 // Readers accept new catalog identifiers so older clients can still display the repository.

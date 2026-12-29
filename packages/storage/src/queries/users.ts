@@ -267,6 +267,14 @@ export async function findOrCreateUser(db: AnyDB, input: CreateUserInput): Promi
   });
 }
 
+/**
+ * A sign-in service refreshes only its own photo, which is a web address. A picture that the person
+ * chose, or '' for initials, stays.
+ */
+const keepChosenPicture = (photo: string) =>
+  sql<string>`CASE WHEN ${users.avatarUrl} IS NULL OR ${users.avatarUrl} LIKE 'http%'
+    THEN ${photo} ELSE ${users.avatarUrl} END`;
+
 async function findOrCreateUserLocked(db: AnyDB, input: CreateUserInput): Promise<User> {
   // Step 1: Look up by provider account
   const existingAccount = await findAccountByProvider(db, input.provider, input.provider_id);
@@ -285,10 +293,10 @@ async function findOrCreateUserLocked(db: AnyDB, input: CreateUserInput): Promis
     const updates: Partial<{
       name: string | null;
       email: string | null;
-      avatarUrl: string | null;
+      avatarUrl: string | null | ReturnType<typeof keepChosenPicture>;
       emailVerified: boolean;
     }> = {};
-    if (input.name !== undefined && input.name !== user.name) updates.name = input.name;
+    if (input.name && !user.name) updates.name = input.name;
     if (
       input.email_verified &&
       input.email !== undefined &&
@@ -297,8 +305,8 @@ async function findOrCreateUserLocked(db: AnyDB, input: CreateUserInput): Promis
     ) {
       updates.email = input.email;
     }
-    if (input.avatar_url !== undefined && input.avatar_url !== user.avatar_url)
-      updates.avatarUrl = input.avatar_url;
+    if (input.avatar_url && input.avatar_url !== user.avatar_url)
+      updates.avatarUrl = keepChosenPicture(input.avatar_url);
     // Upgrade email_verified to true if provider confirms (never downgrade)
     if (input.email_verified && !user.email_verified) updates.emailVerified = true;
 
@@ -329,11 +337,12 @@ async function findOrCreateUserLocked(db: AnyDB, input: CreateUserInput): Promis
       // Update profile if needed (avatar, name)
       const updates: Partial<{
         name: string | null;
-        avatarUrl: string | null;
+        avatarUrl: string | null | ReturnType<typeof keepChosenPicture>;
         emailVerified: boolean;
       }> = {};
       if (input.name && !existingUser.name) updates.name = input.name;
-      if (input.avatar_url && !existingUser.avatar_url) updates.avatarUrl = input.avatar_url;
+      if (input.avatar_url && !existingUser.avatar_url)
+        updates.avatarUrl = keepChosenPicture(input.avatar_url);
       if (!existingUser.email_verified) updates.emailVerified = true;
 
       if (Object.keys(updates).length > 0) {
@@ -495,7 +504,7 @@ function rowToUser(row: UserRecord): User {
     email: row.email ?? null,
     email_verified: row.emailVerified,
     name: row.name ?? null,
-    avatar_url: row.avatarUrl ?? null,
+    avatar_url: row.avatarUrl || null,
     username: row.username ?? null,
     created_at: row.createdAt.toISOString(),
     default_provider: row.defaultProvider ?? null,

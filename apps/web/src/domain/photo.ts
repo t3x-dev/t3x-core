@@ -40,3 +40,22 @@ export async function squareLogo(file: Blob): Promise<Blob> {
     )
   );
 }
+
+/** A drawn logo as a picture, for places that keep a picture rather than a name. */
+export async function drawnPicture(logo: SVGSVGElement): Promise<string> {
+  const picture = new Image(SIDE, SIDE);
+  picture.src = `data:image/svg+xml,${encodeURIComponent(logo.outerHTML)}`;
+  await picture.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = SIDE;
+  canvas.height = SIDE;
+  canvas.getContext('2d')?.drawImage(picture, 0, 0, SIDE, SIDE);
+  return canvas.toDataURL('image/webp', 0.9);
+}
+
+const SIGN_IN_PHOTOS = /^https:\/\/([a-z0-9-]+\.)*(googleusercontent|githubusercontent)\.com\//;
+
+/** Another person's photo, unless its address could be there to see who looks at it. */
+export function memberPhoto(photo: string | null): string | null {
+  return photo && (photo.startsWith('data:image/') || SIGN_IN_PHOTOS.test(photo)) ? photo : null;
+}

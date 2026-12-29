@@ -60,6 +60,9 @@ const profileState = {
   unlink,
 };
 
+const drawnPicture = vi.hoisted(() => vi.fn());
+vi.mock('@/domain/photo', () => ({ drawnPicture, squarePhoto: vi.fn() }));
+
 vi.mock('@/hooks/settings/useProfileSettings', () => ({
   useProfileSettings: (enabled: boolean) =>
     enabled ? profileState : { ...profileState, data: null },
@@ -105,6 +108,7 @@ describe('ProfileSettingsPanel', () => {
   });
 
   it('keeps the new name open after a failure, and changes nothing else when it saves', async () => {
+    profileState.data.avatar_url = 'data:image/gif;base64,OLD' as never;
     save.mockRejectedValueOnce(new Error('Profile service unavailable'));
     render(<ProfileSettingsPanel />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit name' }));
@@ -122,5 +126,25 @@ describe('ProfileSettingsPanel', () => {
       avatar_url: null,
       timezone: 'America/Los_Angeles',
     });
+    profileState.data.avatar_url = null;
+  });
+
+  it('replaces the photo with a ready-made logo, or with initials', async () => {
+    drawnPicture.mockResolvedValue('data:image/webp;base64,LOGO');
+    profileState.data.avatar_url = 'https://lh3.googleusercontent.com/a/photo' as never;
+    save.mockImplementation(async (input) => ({ ...profileState.data, ...input }));
+    render(<ProfileSettingsPanel />);
+    fireEvent.click(screen.getByRole('button', { name: 'Change photo' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Orbit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(save.mock.lastCall?.[0].avatar_url).toBe('data:image/webp;base64,LOGO');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change photo' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use initials' }));
+    expect(within(screen.getByRole('dialog')).getByText('JD')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(save.mock.lastCall?.[0].avatar_url).toBe(''));
+    profileState.data.avatar_url = null;
   });
 });

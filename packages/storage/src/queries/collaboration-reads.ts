@@ -56,7 +56,7 @@ function principalProfile(
     principalId,
     displayName: user?.name ?? null,
     email: canonicalKind === 'human' ? (user?.email ?? null) : null,
-    avatarUrl: canonicalKind === 'human' ? (user?.avatarUrl ?? null) : null,
+    avatarUrl: canonicalKind === 'human' ? user?.avatarUrl || null : null,
   };
 }
 

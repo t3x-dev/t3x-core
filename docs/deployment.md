@@ -222,13 +222,14 @@ not grant membership in the migration-owner role to the runtime login.
 
 For an existing runtime role without default grants on tables introduced later, apply
 these grants after migration and before starting the updated runtime. The first two
-tables hold repository numbers, and `project_origins` records what a project
-was copied from:
+tables hold repository numbers, `project_origins` records what a project was copied
+from, and `project_logos` holds uploaded logos:
 
 ```sql
 GRANT SELECT, INSERT ON public.repository_object_addresses TO t3x_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.repository_object_address_counters TO t3x_runtime;
 GRANT SELECT, INSERT, DELETE ON public.project_origins TO t3x_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.project_logos TO t3x_runtime;
 ```
 
 Local embedded PostgreSQL and storage test fixtures continue to use explicit

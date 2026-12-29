@@ -36,10 +36,12 @@ import {
   Zap,
 } from 'lucide-react';
 import { useState } from 'react';
+import { isReadyMade, ReadyMadeLogo } from '@/components/art/ReadyMadeLogo';
 import { cn } from '@/utils/cn';
 import styles from './RepositoryIdentity.module.css';
 
-export const repositoryGlyphs = {
+/** Icons that repositories chose before the ready-made logos. */
+const repositoryGlyphs = {
   flask: FlaskConical,
   repository: FolderGit2,
   database: Database,
@@ -64,7 +66,9 @@ export const repositoryGlyphs = {
   bolt: Zap,
   tools: Wrench,
   checklist: ListChecks,
-} satisfies Record<RepositoryIconSelection['key'], LucideIcon>;
+} satisfies Partial<Record<RepositoryIconSelection['key'], LucideIcon>>;
+
+export const firstLetter = (name: string) => [...name.trim()][0]?.toLocaleUpperCase() ?? '';
 
 /** The logo or icon its owner picked, or the first letter of its name until then. */
 export function RepositoryMark({
@@ -79,19 +83,23 @@ export function RepositoryMark({
   const [broken, setBroken] = useState<string>();
   const logo = icon?.image === broken ? undefined : icon?.image;
   const selection = icon ? RepositoryIconSelectionSchema.safeParse(icon).data : undefined;
-  const Icon = selection ? repositoryGlyphs[selection.key] : FolderGit2;
-  const letter = !logo && !selection && name ? [...name.trim()][0]?.toLocaleUpperCase() : undefined;
+  const ready = selection && isReadyMade(selection.key) ? selection.key : undefined;
+  const Icon =
+    selection && !isReadyMade(selection.key) ? repositoryGlyphs[selection.key] : FolderGit2;
+  const letter = !logo && !selection && name ? firstLetter(name) : undefined;
   return (
     <span
       aria-hidden="true"
       data-letter={letter}
       data-tone={selection?.color ?? 'slate'}
-      data-logo={logo ? '' : undefined}
+      data-logo={logo ? 'own' : ready ? 'ready' : undefined}
       className={cn(styles.identity, styles.mark, className)}
     >
       {logo ? (
         // biome-ignore lint/performance/noImgElement: already small, and only its readers may load it
         <img src={`/api/v1/${logo}`} alt="" onError={() => setBroken(logo)} />
+      ) : ready && selection ? (
+        <ReadyMadeLogo logo={ready} color={selection.color} />
       ) : (
         !letter && <Icon size={19} strokeWidth={1.7} />
       )}
