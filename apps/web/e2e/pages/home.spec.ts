@@ -46,7 +46,7 @@ test.describe('Home Page', () => {
       'href',
       '/settings?namespace=t3x-dev&returnTo=%2F'
     );
-    await expect(page.getByRole('link', { name: 'New repository', exact: true }).first()).toHaveAttribute(
+    await expect(page.getByRole('link', { name: 'New project', exact: true }).first()).toHaveAttribute(
       'href',
       '/t3x-dev/new'
     );
@@ -95,10 +95,9 @@ test.describe('Home Page', () => {
 
     await page.goto('/');
     await page.goto('/t3x-dev/new');
-    await expect(page.getByRole('heading', { name: 'Create a new repository' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'New project' })).toBeVisible();
 
-    await page.getByLabel('Repository name').fill(projectName);
-    await page.getByLabel('Description').fill('Full-stack E2E repository lifecycle.');
+    await page.getByLabel('Project name').fill(projectName);
 
     const createdResponse = page.waitForResponse(
       (response) =>
@@ -106,7 +105,7 @@ test.describe('Home Page', () => {
         response.url().endsWith('/api/v1/projects') &&
         response.ok()
     );
-    await page.getByRole('button', { name: 'Create repository' }).click();
+    await page.getByRole('button', { name: 'Create project' }).click();
     const createdBody = await (await createdResponse).json();
     const projectId = createdBody.data.project_id as string;
     projectIdsToCleanup.push(projectId);

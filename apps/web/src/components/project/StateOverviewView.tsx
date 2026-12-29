@@ -82,6 +82,7 @@ export function StateOverviewView({
   historyHref,
   workspaceHref,
   branchWorkspace,
+  reviewHref,
   introductionSource = 'repository',
   repositoryProfile = EMPTY_PROFILE,
   canEditRepository = false,
@@ -113,6 +114,8 @@ export function StateOverviewView({
   historyReturnTo?: string;
   workspaceHref?: string;
   branchWorkspace?: WorkspaceCandidate;
+  /** The review of this person's draft on the branch. */
+  reviewHref?: string;
   commits?: ApiCommit[];
   commit?: ApiCommit | null;
   projectId: string;
@@ -339,6 +342,8 @@ export function StateOverviewView({
                   workspace={branchWorkspace}
                   schemaHref={schemaHref}
                   workspaceHref={workspaceHref}
+                  reviewHref={reviewHref}
+                  onReadme={canEdit && !hasReadme ? (readme) => canEdit({ readme }) : undefined}
                 />
               ) : (
                 <StateStructureSummary

@@ -97,7 +97,7 @@ pnpm dev:api
 pnpm dev:webui
 ```
 
-**3. Open [localhost:3000](http://localhost:3000)**, choose **New repository**, and
+**3. Open [localhost:3000](http://localhost:3000)**, choose **New project**, and
 make your first change. No account or database setup is needed.
 
 **To chat with AI**, run `cp .env.example .env`, add your OpenAI or Anthropic key

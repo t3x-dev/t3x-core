@@ -20,6 +20,7 @@ import {
   decodeRepositorySemanticContentState,
   RepositoryStateDomainUnsupportedError,
 } from './repository-state-transition';
+import { FILES_ROOT_KEY, isFilesDocument } from './workspace-starter-schema';
 
 type VerifiedCommitGraph = NonNullable<
   Awaited<ReturnType<typeof getVerifiedTransitionCommitGraph>>
@@ -59,6 +60,7 @@ export function semanticContentFromTransitionState(
         trees: yvalueToTrees(document),
         relations: [],
         ...(roots.length ? { rootValues: Object.fromEntries(roots) } : {}),
+        ...(isFilesDocument(document) ? { schemaRoot: FILES_ROOT_KEY } : {}),
       };
     }
     throw error;

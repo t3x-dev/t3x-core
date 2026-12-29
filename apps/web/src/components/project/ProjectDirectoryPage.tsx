@@ -463,7 +463,7 @@ function ProjectDirectoryContent({
     <Button asChild size="sm" className="text-[var(--on-accent)]!">
       <Link href={newRepositoryPath}>
         <Plus aria-hidden="true" size={16} />
-        New repository
+        New project
       </Link>
     </Button>
   );

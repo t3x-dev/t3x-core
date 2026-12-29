@@ -1,4 +1,4 @@
-import type { CreateProjectInput } from '@t3x-dev/api-client';
+import type { PublicRepository } from '@t3x-dev/api-client';
 import { useRef, useState } from 'react';
 import { createConversation } from '@/commands/conversations';
 import { createProject } from '@/commands/projects';
@@ -10,16 +10,33 @@ import { apiProjectToSummary, useProjectStore } from '@/store/projectStore';
 import type { Project } from '@/types/api';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 
+/** Something public that a new project can start from. */
+export type ProjectSource = NonNullable<PublicRepository['use']>;
+
 export interface RepositorySetupInput {
   name: string;
-  description: string;
   owner: string;
-  visibility: 'private' | 'unlisted' | 'public';
-  initializeReadme?: boolean;
-  starter?: CreateProjectInput['starter'];
-  tags?: string[];
+  visibility: 'private' | 'public';
+  /** Without a source the project starts empty. */
+  source?: ProjectSource;
+  /** False keeps the structure of the source and leaves its content out. */
+  withContent?: boolean;
 }
 
+function startFrom(source: ProjectSource, withContent: boolean) {
+  return source.kind === 'template'
+    ? {
+        template: {
+          name: source.name,
+          version: source.version,
+          hash: source.hash,
+          with_content: withContent,
+        },
+      }
+    : { copy: { project_id: source.projectId, with_content: withContent } };
+}
+
+/** Creates one project. After a failure the same call continues where it stopped. */
 export function useRepositorySetup() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,6 +48,28 @@ export function useRepositorySetup() {
     conversation?: string;
   }>({});
   const busy = useRef(false);
+
+  /** The server fills a project that has a source. An empty one gets its Workspace and chat here. */
+  async function openWorkspace(id: string, name: string) {
+    const state = progress.current;
+    if (!state.workspace) {
+      const starter = getProjectWorkspaceStarterCandidate(
+        id,
+        [],
+        'main',
+        null,
+        getSessionUser()?.id
+      );
+      state.workspace = (await saveWorkspaceDraft(id, starter.id, starter)).workspace;
+    }
+    state.conversation ??= (
+      await createConversation(id, `${name} source chat`, undefined, undefined, {
+        target_branch: 'main',
+        workspace_id: state.workspace.id,
+      })
+    ).conversation_id;
+  }
+
   async function create(input: RepositorySetupInput) {
     if (busy.current) return;
     busy.current = true;
@@ -38,66 +77,35 @@ export function useRepositorySetup() {
     setError(null);
     const state = progress.current;
     state.input ??= input;
-    const config = state.input;
+    const { name, owner, visibility, source, withContent = true } = state.input;
     try {
       state.project ??= await createProject(
-        config.name.trim(),
-        { description: config.description.trim() },
-        config.owner,
-        config.starter,
-        { initialize_readme: config.initializeReadme ?? false, tags: config.tags ?? [] }
+        name.trim(),
+        undefined,
+        owner,
+        undefined,
+        source ? startFrom(source, withContent) : undefined
       );
       setStarted(true);
       const id = state.project.project_id;
       const store = useProjectStore.getState();
       if (!store.projects.some((project) => project.id === id))
         store.addToProjects(apiProjectToSummary(state.project));
-      if (!state.workspace) {
-        const starter = getProjectWorkspaceStarterCandidate(
-          id,
-          [],
-          'main',
-          null,
-          getSessionUser()?.id
-        );
-        if (config.starter === 'prd-v1') {
-          starter.schemaBindings = [
-            {
-              rootKey: 'prd',
-              canonicalName: 't3x/prd',
-              schemaName: 'PRD Schema',
-              version: 'v2',
-              mode: 'pinned',
-            },
-          ];
-        }
-        state.workspace = (await saveWorkspaceDraft(id, starter.id, starter)).workspace;
-      }
-      if (!state.conversation) {
-        const conversation = await createConversation(
-          id,
-          `${config.name} source chat`,
-          undefined,
-          undefined,
-          { target_branch: 'main', workspace_id: state.workspace.id }
-        );
-        state.conversation = conversation.conversation_id;
-      }
-      if (config.visibility !== 'private')
+      if (!source) await openWorkspace(id, name);
+      if (visibility === 'public')
         await changeProjectVisibility(id, {
           expected_visibility: 'private',
-          visibility: config.visibility,
+          visibility,
           confirm_publication: true,
-          public_reading: config.visibility === 'public' ? 'values' : undefined,
+          public_reading: 'values',
         });
-      return {
-        project: state.project,
-        workspaceId: state.workspace.id,
-        conversationId: state.conversation,
-      };
+      return { project: state.project, workspaceId: state.workspace?.id };
     } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : 'Try again.';
       setError(
-        `${state.project ? 'Repository created; retry to finish setup. ' : ''}${cause instanceof Error ? cause.message : 'Setup failed.'}`
+        state.project
+          ? `Your project is created, but its setup did not finish. ${reason}`
+          : `The project was not created. ${reason}`
       );
       if (!state.project) state.input = undefined;
     } finally {

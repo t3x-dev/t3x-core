@@ -335,8 +335,8 @@ describe('ProjectDirectoryPage', () => {
     expect(screen.queryByRole('link', { name: 'Docs' })).not.toBeInTheDocument();
     const header = within(screen.getByRole('link', { name: 'T3X home' }).closest('header')!);
     expect(header.getByRole('link', { name: 'Discover' })).toHaveAttribute('href', '/explore');
-    expect(header.queryByRole('link', { name: 'New repository' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'New repository' })).toHaveAttribute(
+    expect(header.queryByRole('link', { name: 'New project' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'New project' })).toHaveAttribute(
       'href',
       '/t3x-dev/new'
     );
@@ -368,7 +368,7 @@ describe('ProjectDirectoryPage', () => {
       'href',
       '/lqw905/prd-workflow'
     );
-    for (const link of screen.getAllByRole('link', { name: /new repository/i })) {
+    for (const link of screen.getAllByRole('link', { name: /new project/i })) {
       expect(link).toHaveAttribute('href', '/lqw905/new');
     }
   });
@@ -404,7 +404,7 @@ describe('ProjectDirectoryPage', () => {
       'href',
       '/test-a3/t3x-core'
     );
-    expect(screen.getByRole('link', { name: 'New repository' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'New project' })).toHaveAttribute(
       'href',
       '/test-b3/new'
     );
@@ -514,7 +514,7 @@ describe('ProjectDirectoryPage', () => {
   it('links repository creation to the organization-scoped creation page', () => {
     render(<ProjectDirectoryPage />);
 
-    const createLinks = screen.getAllByRole('link', { name: /new repository/i });
+    const createLinks = screen.getAllByRole('link', { name: /new project/i });
 
     expect(createLinks.length).toBeGreaterThan(0);
     for (const link of createLinks) {
@@ -705,10 +705,7 @@ describe('ProjectDirectoryPage', () => {
     expect(routerPush).toHaveBeenCalledWith('/alice');
     rerender(<ProjectDirectoryPage ownerSlug="alice" />);
     expect(selectNamespace).toHaveBeenCalledWith('alice-id');
-    expect(screen.getByRole('link', { name: 'New repository' })).toHaveAttribute(
-      'href',
-      '/alice/new'
-    );
+    expect(screen.getByRole('link', { name: 'New project' })).toHaveAttribute('href', '/alice/new');
   });
 
   it('renders a recoverable load failure without claiming the organization is empty', () => {
