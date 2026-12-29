@@ -1,0 +1,330 @@
+import { frameWithConflictsFrom, insertMissing, type MergeRules, mergeSections } from './merge';
+import { equalValues, hasOwn, isMapping, type MergeValue } from './three-way';
+import { flattenTrees } from './tree';
+import type { FlatNode, MergeDecision, MergeResult, SemanticContent, TreeNode } from './types';
+
+type Maybe = MergeValue | undefined;
+type Side = 'source' | 'target';
+
+/** One thing that a person can take or leave in a merge. */
+export interface MergeChange {
+  /** Names this change in a choice. It is only valid for the same three versions. */
+  id: string;
+  /** The section that holds the change, for example `trip/hotel`. */
+  node: string;
+  /** JSON pointer inside the section. Empty when the change is the whole section. */
+  path: string;
+  kind: 'added' | 'removed' | 'updated' | 'reordered';
+  /** Who made the change. */
+  from: Side | 'both';
+  /** Both sides changed it differently, so somebody has to choose. */
+  conflict: boolean;
+  base?: unknown;
+  source?: unknown;
+  target?: unknown;
+}
+
+export type MergeChoice = Side | { value: MergeValue };
+export type MergeChoices = Readonly<Record<string, MergeChoice>>;
+
+export class MergeChoiceError extends Error {}
+
+interface Versions {
+  base: Maybe;
+  source: Maybe;
+  target: Maybe;
+}
+interface Location {
+  node: string;
+  path: string;
+  /** Set for a list item, because its position differs between the versions. */
+  item?: string;
+}
+type Decide = (at: Location, versions: Versions, kind?: MergeChange['kind']) => Maybe;
+
+const pointer = (path: string, key: string | number) =>
+  `${path}/${String(key).replaceAll('~', '~0').replaceAll('/', '~1')}`;
+
+/** Names the items of a list, or nothing when an item has no name of its own or shares one. */
+function itemNames(list: MergeValue[]): string[] | undefined {
+  const names: string[] = [];
+  for (const item of list) {
+    if (typeof item === 'string') names.push(JSON.stringify(item));
+    else if (isMapping(item) && typeof item.key === 'string' && item.key.trim())
+      names.push(JSON.stringify({ key: item.key }));
+    else return undefined;
+  }
+  return new Set(names).size === names.length ? names : undefined;
+}
+
+function sameOrder(left: string[], right: string[]) {
+  const inLeft = new Set(left);
+  const inRight = new Set(right);
+  const shared = right.filter((name) => inLeft.has(name));
+  return left.filter((name) => inRight.has(name)).every((name, index) => name === shared[index]);
+}
+
+function decideList(
+  at: Location,
+  lists: { base: MergeValue[]; source: MergeValue[]; target: MergeValue[] },
+  decide: Decide
+): MergeValue[] | undefined {
+  const names = {
+    base: itemNames(lists.base),
+    source: itemNames(lists.source),
+    target: itemNames(lists.target),
+  };
+  if (!names.base || !names.source || !names.target) return undefined;
+  if (
+    !sameOrder(names.base, names.source) ||
+    !sameOrder(names.base, names.target) ||
+    !sameOrder(names.source, names.target)
+  )
+    return undefined;
+  const inBase = new Set(names.base);
+  const inSource = new Set(names.source);
+  const inTarget = new Set(names.target);
+  // Both sides replaced the same item with something else. Taking both would keep two answers.
+  if (
+    names.base.some((name) => !inSource.has(name) && !inTarget.has(name)) &&
+    names.source.some((name) => !inBase.has(name) && !inTarget.has(name)) &&
+    names.target.some((name) => !inBase.has(name) && !inSource.has(name))
+  )
+    return undefined;
+  const item = (side: keyof typeof lists, name: string) => {
+    const index = names[side]!.indexOf(name);
+    return index < 0 ? undefined : lists[side][index];
+  };
+  return insertMissing(names.target, names.source).flatMap((name) => {
+    const versions = {
+      base: item('base', name),
+      source: item('source', name),
+      target: item('target', name),
+    };
+    const next =
+      versions.source !== undefined && versions.target !== undefined
+        ? decideValue(
+            { node: at.node, path: pointer(at.path, names.target!.indexOf(name)) },
+            versions,
+            decide
+          )
+        : decide({ ...at, item: name }, versions);
+    return next === undefined ? [] : [next];
+  });
+}
+
+/** Goes down to the smallest values that differ, and asks about each of them. */
+function decideValue(at: Location, versions: Versions, decide: Decide): Maybe {
+  const { base, source, target } = versions;
+  if (equalValues(source, target)) return target;
+  if (isMapping(source) && isMapping(target) && (base === undefined || isMapping(base))) {
+    const before = base ?? {};
+    const read = (value: Record<string, MergeValue>, key: string) =>
+      hasOwn(value, key) ? value[key] : undefined;
+    return Object.fromEntries(
+      insertMissing(Object.keys(target), Object.keys(source)).flatMap((key) => {
+        const next = decideValue(
+          { node: at.node, path: pointer(at.path, key) },
+          { base: read(before, key), source: read(source, key), target: read(target, key) },
+          decide
+        );
+        return next === undefined ? [] : [[key, next] as const];
+      })
+    );
+  }
+  if (
+    Array.isArray(source) &&
+    Array.isArray(target) &&
+    (base === undefined || Array.isArray(base))
+  ) {
+    const merged = decideList(at, { base: base ?? [], source, target }, decide);
+    if (merged) return merged;
+    const sorted = (list: MergeValue[]) => itemNames(list)?.sort();
+    const names = sorted(target);
+    if (base && names && equalValues(sorted(source), names) && equalValues(sorted(base), names))
+      return decide(at, versions, 'reordered');
+  }
+  return decide(at, versions);
+}
+
+function decideNodes(
+  parent: string,
+  nodes: { base: TreeNode[]; source: TreeNode[]; target: TreeNode[] },
+  decide: Decide
+): TreeNode[] {
+  const maps = {
+    base: new Map(nodes.base.map((node) => [node.key, node])),
+    source: new Map(nodes.source.map((node) => [node.key, node])),
+    target: new Map(nodes.target.map((node) => [node.key, node])),
+  };
+  return insertMissing([...maps.target.keys()], [...maps.source.keys()]).flatMap((key) => {
+    const node = parent ? `${parent}/${key}` : key;
+    const base = maps.base.get(key);
+    const source = maps.source.get(key);
+    const target = maps.target.get(key);
+    if (!source || !target) {
+      // The whole section is one change, so its children are not asked about again.
+      const next = decide({ node, path: '' }, {
+        base,
+        source,
+        target,
+      } as unknown as Versions) as unknown as TreeNode | undefined;
+      return next ? [next] : [];
+    }
+    return [
+      {
+        key,
+        slots: decideValue(
+          { node, path: '' },
+          { base: base?.slots ?? {}, source: source.slots, target: target.slots },
+          decide
+        ) as TreeNode['slots'],
+        children: decideNodes(
+          node,
+          {
+            base: base?.children ?? [],
+            source: source.children ?? [],
+            target: target.children ?? [],
+          },
+          decide
+        ),
+      },
+    ];
+  });
+}
+
+function kindOf({ base, source, target }: Versions, from: MergeChange['from']) {
+  const next = from === 'target' ? target : source;
+  if (base === undefined) return 'added';
+  return next === undefined || (from === 'both' && target === undefined) ? 'removed' : 'updated';
+}
+
+/**
+ * Lists every change of a merge and builds the result of the given choices. A clean change without
+ * a choice is taken. A conflict without a choice is named in `unresolved`.
+ */
+export function chooseMerge(
+  base: SemanticContent,
+  source: SemanticContent,
+  target: SemanticContent,
+  choices: MergeChoices = {}
+): { changes: MergeChange[]; trees: TreeNode[]; unresolved: MergeChange[] } {
+  const changes: MergeChange[] = [];
+  const unresolved: MergeChange[] = [];
+  const trees = decideNodes(
+    '',
+    { base: base.trees, source: source.trees, target: target.trees },
+    (at, versions, kind) => {
+      const from = equalValues(versions.source, versions.base)
+        ? 'target'
+        : equalValues(versions.target, versions.base)
+          ? 'source'
+          : 'both';
+      const change: MergeChange = {
+        id: JSON.stringify([at.node, at.path, ...(at.item === undefined ? [] : [at.item])]),
+        node: at.node,
+        path: at.path,
+        kind: kind ?? kindOf(versions, from),
+        from,
+        conflict: from === 'both',
+        ...(versions.base !== undefined && { base: versions.base }),
+        ...(versions.source !== undefined && { source: versions.source }),
+        ...(versions.target !== undefined && { target: versions.target }),
+      };
+      changes.push(change);
+      const choice = hasOwn(choices, change.id) ? choices[change.id] : undefined;
+      if (choice === undefined) {
+        if (change.conflict) unresolved.push(change);
+        return versions[from === 'source' ? 'source' : 'target'];
+      }
+      if (choice === 'source' || choice === 'target') return versions[choice];
+      if (!at.path) throw new MergeChoiceError(`Choose one side for the section "${at.node}".`);
+      return choice.value;
+    }
+  );
+  const known = new Set(changes.map((change) => change.id));
+  const unknown = Object.keys(choices).find((id) => !known.has(id));
+  if (unknown !== undefined)
+    throw new MergeChoiceError(
+      `The choice ${unknown} matches no change. Reload the review, because a branch may have moved.`
+    );
+  return { changes, trees, unresolved };
+}
+
+const sameFrame = (left: FlatNode, right: FlatNode) =>
+  equalValues(left.slots as MergeValue, right.slots as MergeValue);
+
+/**
+ * Writes choices as the decision that merge commits already store, so their format stays the same.
+ * Sections that still need a choice stay out of `conflictResolutions`.
+ */
+export function decisionFromChoices(
+  base: SemanticContent,
+  source: SemanticContent,
+  target: SemanticContent,
+  prepared: MergeResult,
+  choices: MergeChoices,
+  relations: Pick<MergeDecision, 'keepRelationsFromSource' | 'keepRelationsFromTarget'> = {
+    keepRelationsFromSource: true,
+    keepRelationsFromTarget: true,
+  },
+  rules: MergeRules = 'choices'
+): MergeDecision {
+  const chosen = chooseMerge(base, source, target, choices);
+  const wanted = new Map(flattenTrees(chosen.trees).map((frame) => [frame.id, frame]));
+  // An open question about a whole section covers everything below it.
+  const isOpen = (path: string) =>
+    chosen.unresolved.some(
+      (change) => path === change.node || (!change.path && path.startsWith(`${change.node}/`))
+    );
+  const frames = (content: SemanticContent) =>
+    new Map(flattenTrees(content.trees).map((frame) => [frame.id, frame]));
+  const baseFrames = frames(base);
+  const sourceFrames = frames(source);
+  const targetFrames = frames(target);
+
+  const conflicts = new Set(prepared.conflicts.map((conflict) => conflict.path));
+  const conflictResolutions: MergeDecision['conflictResolutions'] = {};
+  const edit = (frame: FlatNode) => ({
+    edit: { key: frame.type, slots: frame.slots, children: [] },
+  });
+  for (const { path, slotConflicts } of prepared.conflicts) {
+    if (isOpen(path)) continue;
+    const frame = wanted.get(path);
+    const own = sourceFrames.get(path);
+    const other = targetFrames.get(path);
+    if (!own || !other) {
+      // One side removed this section, and the choice took a whole side.
+      conflictResolutions[path] = Boolean(own) === Boolean(frame) ? 'source' : 'target';
+      continue;
+    }
+    if (!frame) throw new MergeChoiceError(`The section "${path}" is missing from the result.`);
+    const side = (['source', 'target'] as const).find((candidate) =>
+      sameFrame(
+        frame,
+        frameWithConflictsFrom(baseFrames.get(path), own, other, slotConflicts, candidate)
+      )
+    );
+    conflictResolutions[path] = side ?? edit(frame);
+  }
+  const decision: MergeDecision = {
+    conflictResolutions,
+    keepFromSource: prepared.onlyInSource.filter((path) => wanted.has(path)),
+    keepFromTarget: prepared.onlyInTarget.filter((path) => wanted.has(path)),
+    ...relations,
+  };
+
+  // What the merge would do by itself, corrected wherever the choices say something else.
+  const usual = new Map(
+    mergeSections(base, source, target, prepared, decision, rules).map((frame) => [frame.id, frame])
+  );
+  for (const [path, frame] of wanted) {
+    const current = usual.get(path);
+    if (!(isOpen(path) && conflicts.has(path)) && !(current && sameFrame(current, frame)))
+      conflictResolutions[path] = edit(frame);
+  }
+  for (const path of usual.keys())
+    if (!wanted.has(path) && !isOpen(path))
+      throw new MergeChoiceError(`The section "${path}" cannot be left out.`);
+  return decision;
+}

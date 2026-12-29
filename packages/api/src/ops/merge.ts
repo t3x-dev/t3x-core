@@ -16,6 +16,7 @@ import type {
   PipelineEvent,
   SemanticContent,
 } from '@t3x-dev/core';
+import { MergeChoiceError } from '@t3x-dev/core';
 import type { TransitionPolicyBinding } from '@t3x-dev/storage';
 import {
   RepositorySchemaEvidenceError,
@@ -41,8 +42,11 @@ export interface MergePrepareOutput {
   source_project_id: string;
 }
 
-function mapMergeServiceError(error: unknown): never {
-  if (error instanceof MergePathError) throw new MergeError(error.code, error.message);
+export function mapMergeServiceError(error: unknown): never {
+  if (error instanceof MergePathError)
+    throw new MergeError(error.code, error.message, error.path ? { path: error.path } : undefined);
+  if (error instanceof MergeChoiceError)
+    throw new MergeError('INVALID_MERGE_CHOICE', error.message);
   if (error instanceof RepositorySchemaMigrationRequiredError)
     throw new MergeError('SCHEMA_MIGRATION_REQUIRED', error.message, {
       missing_side: error.missingSide,

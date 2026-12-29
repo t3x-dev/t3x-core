@@ -48,7 +48,7 @@ describe('reviewed semantic merge application adapter', () => {
     const source = stateWithRelation('x'),
       target = stateWithRelation('y');
     const merged = createReviewedSemanticMergeEffect({ ...input, source, target });
-    expect(merged.effect.driver.protocolVersion).toBe('4');
+    expect(merged.effect.driver.protocolVersion).toBe('6');
     expect(merged.content.relations.map((r) => r.to_project)).toEqual(['x', 'y']);
     expect(
       replay(
@@ -146,7 +146,7 @@ describe('reviewed ordinary document merge', () => {
   it('replays native inputs and preserves disjoint edits, arrays, null and falsey root fields', () => {
     const merged = createReviewedDocumentMergeEffect(ordinary);
     expect(merged.result).toEqual(doc('Archive', 'Bo'));
-    expect(merged.effect.driver.protocolVersion).toBe('5');
+    expect(merged.effect.driver.protocolVersion).toBe('7');
     expect(merged.effect.base).toEqual(describeTransitionObject(ordinary.target));
     const resolved = new Map([
       ['merge-base', ordinary.mergeBase],

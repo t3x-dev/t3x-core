@@ -17,17 +17,20 @@ import {
 } from '@t3x-dev/application';
 import {
   type CommitV2,
+  chooseMerge,
   createRepositorySemanticState,
   createYOpsState,
+  decisionFromChoices,
   decodeRepositorySemanticState,
   describeCommitV2,
   describeTransitionObject,
   executeMerge,
   flattenTrees,
+  type MergeChange,
+  type MergeChoices,
   type MergeDecision,
   type MergeResult,
   type MergeSummaryData,
-  mergeValues,
   type ProposalStatement,
   type SemanticContent,
   type SlotValue,
@@ -531,6 +534,34 @@ async function loadRepositoryMergeContext(input: {
   };
 }
 
+/** The field that a JSON pointer inside a section starts with. */
+function fieldOf(pointer: string): string {
+  return (pointer.split('/')[1] ?? '').replaceAll('~1', '/').replaceAll('~0', '~');
+}
+
+/** Writes one choice per change as the decision that a merge commit stores. */
+function decideMerge(
+  context: RepositoryMergeContext,
+  choices: MergeChoices,
+  relations?: Pick<MergeDecision, 'keepRelationsFromSource' | 'keepRelationsFromTarget'>
+): MergeDecision {
+  const { base, source, target } = context.content;
+  return decisionFromChoices(base, source, target, context.prepared, choices, relations);
+}
+
+/** The decision for these choices. Without choices, every change that does not clash is taken. */
+export async function decideRepositoryYOpsMerge(
+  input: Omit<PrepareRepositoryYOpsMergeInput, 'decisions'> & {
+    choices: MergeChoices;
+    relations?: Pick<MergeDecision, 'keepRelationsFromSource' | 'keepRelationsFromTarget'>;
+  }
+): Promise<MergeDecision> {
+  const context = await loadRepositoryMergeContext(input);
+  const decision = decideMerge(context, input.choices, input.relations);
+  context.validatePaths(decision);
+  return decision;
+}
+
 function mergedContentState(context: RepositoryMergeContext, decisions: MergeDecision) {
   const { format, base, source, target } = context.content;
   const merged = executeMerge(base, source, target, context.prepared, decisions);
@@ -556,13 +587,11 @@ export async function prepareRepositoryYOpsMerge(
   input: PrepareRepositoryYOpsMergeInput
 ): Promise<MergeResult> {
   const { prepared, nodes } = await reviewRepositoryYOpsMerge(input);
-  const conflicts = new Map(
-    nodes.filter((node) => node.status === 'conflict').map((node) => [node.path, node])
-  );
+  const reviewed = new Map(nodes.map((node) => [node.path, node]));
   return {
     ...prepared,
     conflicts: prepared.conflicts.map((conflict) => {
-      const node = conflicts.get(conflict.path);
+      const node = reviewed.get(conflict.path);
       if (!node) throw new RepositoryMergeInvalidError('Missing merge review for ' + conflict.path);
       return {
         ...conflict,
@@ -581,7 +610,8 @@ export async function inspectRepositoryYOpsMergeSchema(
   input: PrepareRepositoryYOpsMergeInput & { decisions?: MergeDecision }
 ) {
   const context = await loadRepositoryMergeContext(input);
-  context.validatePaths(input.decisions);
+  const decisions = input.decisions ?? decideMerge(context, {});
+  context.validatePaths(decisions);
   if (!context.schema)
     return { schema: null, validation: null, before: null, after: null, error: null };
   if (context.schema.unresolved.length || context.schema.definitionError)
@@ -592,15 +622,8 @@ export async function inspectRepositoryYOpsMergeSchema(
       after: null,
       error: context.schema.definitionError,
     };
-  if (context.prepared.conflicts.some((item) => !input.decisions?.conflictResolutions[item.path]))
+  if (context.prepared.conflicts.some((item) => !decisions.conflictResolutions[item.path]))
     return { schema: context.schema, validation: null, before: null, after: null, error: null };
-  const decisions = input.decisions ?? {
-    conflictResolutions: {},
-    keepFromSource: context.prepared.onlyInSource,
-    keepFromTarget: context.prepared.onlyInTarget,
-    keepRelationsFromSource: true,
-    keepRelationsFromTarget: true,
-  };
   const before = mergedContentState(context, decisions);
   let result = before;
   try {
@@ -683,20 +706,19 @@ export interface RepositoryMergeReview {
   prepared: MergeResult;
   mergeBaseDigest: string | null;
   nodes: RepositoryMergeReviewNode[];
+  changes: MergeChange[];
 }
 
 function sameSlot(left: SlotValue | undefined, right: SlotValue | undefined): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-/** The review shows what the merge itself will write. */
-const mergeSlotValues = (base?: SlotValue, source?: SlotValue, target?: SlotValue) =>
-  mergeValues(base, source, target).value as SlotValue | undefined;
-
+/** `result` is the section that the merge itself will write. */
 function reviewSlots(
   base: FlatNode | undefined,
   source: FlatNode | undefined,
   target: FlatNode | undefined,
+  result: FlatNode | undefined,
   conflictKeys: ReadonlySet<string>,
   includeUnchanged: boolean
 ): RepositoryMergeReviewSlot[] {
@@ -714,7 +736,7 @@ function reviewSlots(
     if (!includeUnchanged && sameSlot(baseValue, sourceValue) && sameSlot(baseValue, targetValue))
       return [];
     const conflict = conflictKeys.has(key);
-    const merged = conflict ? undefined : mergeSlotValues(baseValue, sourceValue, targetValue);
+    const merged = conflict ? undefined : result?.slots[key];
     return [
       {
         key,
@@ -734,37 +756,48 @@ export async function reviewRepositoryYOpsMerge(
 ): Promise<RepositoryMergeReview> {
   const context = await loadRepositoryMergeContext(input);
   const { prepared } = context;
-  context.validatePaths(input.decisions);
+  // Sections missing from the clean decision are the ones that need a person.
+  const clean = decideMerge(context, {});
+  context.validatePaths(input.decisions ?? clean);
+  const { base, source, target } = context.content;
   const frames = (content: SemanticContent) =>
     new Map(flattenTrees(content.trees).map((f) => [f.id, f]));
   const baseFrames = frames(context.content.base);
   const sourceFrames = frames(context.content.source);
   const targetFrames = frames(context.content.target);
-  const conflictKeys = new Map(
-    prepared.conflicts.map((conflict) => [
-      conflict.path,
-      new Set(conflict.slotConflicts.map((slot) => slot.key)),
-    ])
-  );
+  const { changes, trees } = chooseMerge(base, source, target);
+  const mergedFrames = new Map(flattenTrees(trees).map((frame) => [frame.id, frame]));
+  // A field needs a decision only when one of its changes clashes. Lists can merge item by item.
+  const conflictKeys = new Map<string, Set<string>>();
+  for (const change of changes) {
+    if (!change.conflict) continue;
+    const keys = conflictKeys.get(change.node) ?? new Set();
+    if (change.path) keys.add(fieldOf(change.path));
+    conflictKeys.set(change.node, keys);
+  }
   const statusByPath = new Map<string, RepositoryMergeReviewNode['status']>([
     ...prepared.autoKept.map((path) => [path, 'auto'] as const),
     ...prepared.onlyInSource.map((path) => [path, 'source_only'] as const),
     ...prepared.onlyInTarget.map((path) => [path, 'target_only'] as const),
-    ...prepared.conflicts.map((conflict) => [conflict.path, 'conflict'] as const),
+    ...prepared.conflicts.map(
+      ({ path }) => [path, clean.conflictResolutions[path] ? 'auto' : 'conflict'] as const
+    ),
   ]);
+  const replaced = new Set(prepared.conflicts.map((conflict) => conflict.path));
   const nodes = [...statusByPath.entries()]
     .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
     .flatMap(([path, status]): RepositoryMergeReviewNode[] => {
       const base = baseFrames.get(path);
       const source = sourceFrames.get(path);
       const target = targetFrames.get(path);
-      // A conflict resolves by replacing the whole node, so its untouched slots are needed too.
+      // These sections may be written as a whole, so their untouched slots are needed too.
       const slots = reviewSlots(
         base,
         source,
         target,
+        mergedFrames.get(path),
         conflictKeys.get(path) ?? new Set(),
-        status === 'conflict'
+        replaced.has(path)
       );
       const presenceChanged =
         Boolean(base) !== Boolean(source) || Boolean(base) !== Boolean(target);
@@ -782,6 +815,7 @@ export async function reviewRepositoryYOpsMerge(
     prepared,
     mergeBaseDigest: context.mergeBaseDigest,
     nodes,
+    changes,
     ...(context.schema
       ? {
           schemaMerge: {

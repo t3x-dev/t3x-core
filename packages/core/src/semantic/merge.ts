@@ -13,10 +13,13 @@ import type {
 import { deepEqual, legacyRelKey, relKey as projectRelationKey } from './utils';
 
 /**
- * How a merge decides. New merges use `shared`, the rule that workspace sync uses too. The other two
- * stay exactly as they were, because saved commits are replayed with them.
+ * How a merge decides. New merges use `choices`: the `shared` rule of workspace sync, where a decision
+ * can also replace a section without a conflict. The others stay exactly as they were, because saved
+ * commits are replayed with them.
  */
-export type MergeRules = 'shared' | 'project' | 'legacy';
+export type MergeRules = 'choices' | 'shared' | 'project' | 'legacy';
+
+const mergesValues = (rules?: MergeRules) => rules === 'shared' || rules === 'choices';
 
 /**
  * Prepare a three-way merge by analyzing base, source, and target.
@@ -28,7 +31,7 @@ export function prepareMerge(
   base: SemanticContent,
   source: SemanticContent,
   target: SemanticContent,
-  rules: MergeRules = 'shared'
+  rules: MergeRules = 'choices'
 ): MergeResult {
   const relKey = rules === 'legacy' ? legacyRelKey : projectRelationKey;
   const baseFrames = flattenTrees(base.trees);
@@ -153,8 +156,23 @@ export function executeMerge(
   target: SemanticContent,
   prepared: MergeResult,
   decisions: MergeDecision,
-  rules: MergeRules = 'shared'
+  rules: MergeRules = 'choices'
 ): SemanticContent {
+  return {
+    trees: unflattenToTrees(mergeSections(base, source, target, prepared, decisions, rules)),
+    relations: mergeRelations(prepared, decisions),
+  };
+}
+
+/** The merged sections as a flat list, before they are put back into trees. */
+export function mergeSections(
+  base: SemanticContent,
+  source: SemanticContent,
+  target: SemanticContent,
+  prepared: MergeResult,
+  decisions: MergeDecision,
+  rules: MergeRules
+): FlatNode[] {
   const baseFrames = flattenTrees(base.trees);
   const sourceFrames = flattenTrees(source.trees);
   const targetFrames = flattenTrees(target.trees);
@@ -216,14 +234,14 @@ export function executeMerge(
     const tgtFrame = tgtMap.get(conflict.path);
 
     if (
-      rules === 'shared' &&
+      mergesValues(rules) &&
       srcFrame &&
       tgtFrame &&
       resolution !== 'both' &&
       !isEdit(resolution)
     ) {
       pushResolvedFrame(
-        resolveConflictingSlots(
+        frameWithConflictsFrom(
           baseMap.get(conflict.path),
           srcFrame,
           tgtFrame,
@@ -262,22 +280,46 @@ export function executeMerge(
     }
   }
 
-  // 5. Merge relations
-  const relations = mergeRelations(prepared, decisions);
+  // 5. Sections that a person changed although the two sides did not clash
+  if (rules === 'choices') {
+    const conflicts = new Set(prepared.conflicts.map((conflict) => conflict.path));
+    for (const [path, resolution] of Object.entries(decisions.conflictResolutions))
+      if (!conflicts.has(path) && isEdit(resolution))
+        pushEditedFrames(flattenEditedTreeAtPath(resolution.edit, path));
+    const order = insertMissing(insertMissing([...tgtMap.keys()], [...srcMap.keys()]), [
+      ...baseMap.keys(),
+    ]);
+    const position = new Map(order.map((path, index) => [path, index]));
+    const at = (frame: FlatNode) => position.get(frame.id) ?? order.length;
+    resultFrames.sort((left, right) => at(left) - at(right));
+  }
 
-  // 6. Reconstruct trees from merged frames
-  const trees = unflattenToTrees(resultFrames);
-
-  return { trees, relations };
+  return resultFrames;
 }
 
 // ── Internal helpers ──
+
+/** Keeps `names` in order and puts each name that only `others` has after its neighbour there. */
+export function insertMissing(names: string[], others: string[]): string[] {
+  const known = new Set(names);
+  const after = new Map<string | undefined, string[]>();
+  let previous: string | undefined;
+  for (const name of others) {
+    if (known.has(name)) previous = name;
+    else after.set(previous, [...(after.get(previous) ?? []), name]);
+  }
+  return [
+    ...(after.get(undefined) ?? []),
+    ...names.flatMap((name) => [name, ...(after.get(name) ?? [])]),
+  ];
+}
 
 const isEdit = (resolution: MergeResolution | undefined): resolution is { edit: TreeNode } =>
   typeof resolution === 'object';
 
 /** The choice settles the fields in conflict. Every other field keeps its merged value. */
-function resolveConflictingSlots(
+/** Both sides' edits, with the fields in conflict taken from one side. */
+export function frameWithConflictsFrom(
   base: FlatNode | undefined,
   src: FlatNode,
   tgt: FlatNode,
@@ -362,7 +404,7 @@ function findSlotConflicts(
     if (deepEqual(srcVal, tgtVal)) continue;
     if (base && deepEqual(srcVal, baseVal)) continue;
     if (base && deepEqual(tgtVal, baseVal)) continue;
-    if (rules === 'shared' && base && !mergeSlot(baseVal, srcVal, tgtVal).conflicts.length)
+    if (mergesValues(rules) && base && !mergeSlot(baseVal, srcVal, tgtVal).conflicts.length)
       continue;
 
     conflicts.push({
@@ -396,7 +438,7 @@ function mergeNonConflicting(
     const srcChanged = !deepEqual(srcVal, baseVal);
     const tgtChanged = !deepEqual(tgtVal, baseVal);
 
-    if (rules === 'shared' && srcChanged && tgtChanged) {
+    if (mergesValues(rules) && srcChanged && tgtChanged) {
       const merged = mergeSlot(baseVal, srcVal, tgtVal).value;
       if (merged === undefined) delete slots[key];
       else slots[key] = merged as SlotValue;
