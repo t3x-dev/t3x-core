@@ -1,0 +1,238 @@
+import {
+  type ReportedChangeSourceInput,
+  T3xApiError,
+  type T3xClient,
+  type TransitionProtocolValue,
+  type WorkspaceAuthoringCard,
+  type WorkspaceAuthoringView,
+} from '@t3x-dev/api-client';
+import { prepareDraftReview } from './draft-review.js';
+import { findApiBranch } from './repository-location.js';
+import { withTransitionApi } from './transition/index.js';
+import type { ToolDef, ToolHandler } from './types.js';
+
+/** Marks Draft actions written by this tool, whoever's credential it used. */
+const ACTION_PREFIX = 'propose:';
+const MAX_REQUEST_ID = 150;
+const MAX_VALUE = 160;
+
+export const proposeChangeDef: ToolDef = {
+  name: 't3x_propose_change',
+  description: [
+    'Propose a change in one call: save it to the private Draft, run the checks and return the Review link. The branch does not change until a person approves.',
+    'Use it as soon as the person settles or changes something this repository records.',
+    'Read the current values first, so that paths match: t3x_resolve_repository, then t3x_committed_state.',
+    'The result lists every change in the Review as one line: "~ place: before → after", "+ place: new" or "- place: old". Show those lines and the link to the person. With includes_earlier_changes, some lines were already waiting in the Draft; say so.',
+  ].join('\n'),
+  inputSchema: {
+    type: 'object',
+    properties: {
+      repository: { type: 'string', description: 'Repository address, owner/name.' },
+      ref: { type: 'string', description: 'Branch to change. Default main.' },
+      request_id: {
+        type: 'string',
+        maxLength: MAX_REQUEST_ID,
+        description: 'A new ID for each change. Send the same ID and values again only to retry.',
+      },
+      operations: {
+        type: 'array',
+        minItems: 1,
+        items: { type: 'object' },
+        description:
+          'YOps in order, with slash-separated paths. Examples: {"set":{"path":"trip/budget","value":3900}}, {"append":{"path":"trip/days","value":"Osaka"}}, {"unset":{"path":"trip/rail_pass"}}. Change only what the person decided.',
+      },
+      quote: {
+        type: 'string',
+        maxLength: 4000,
+        description:
+          'The exact words in which the person decided this. Copy them; never paraphrase or invent them.',
+      },
+      why: {
+        type: 'string',
+        maxLength: 2000,
+        description: 'The reason, only if the person gave one. Do not ask for it.',
+      },
+      include_existing_edits: {
+        type: 'boolean',
+        description:
+          'Set true only after the person agrees that the edits already in their Draft go into the same Review.',
+      },
+    },
+    required: ['repository', 'request_id', 'operations', 'quote'],
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+};
+
+const text = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim().length > 0;
+
+function invalid(message: string): never {
+  throw new T3xApiError('INVALID_ARGUMENT', message, 400);
+}
+
+/** Stored JSON does not keep key order, so compare without it. */
+function stable(value: unknown): string {
+  return JSON.stringify(value, (_key, item) =>
+    item && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : item
+  );
+}
+
+function shown(value: TransitionProtocolValue) {
+  const plain = (typeof value === 'string' ? value : JSON.stringify(value)).replace(/\s+/g, ' ');
+  return plain.length > MAX_VALUE ? `${plain.slice(0, MAX_VALUE - 1)}…` : plain;
+}
+
+/** One change as plain text, with the same three signs as the web app. */
+export function changeLine({ path, before, after }: WorkspaceAuthoringCard) {
+  const place = path || 'Document';
+  if (before === undefined && after !== undefined) return `+ ${place}: ${shown(after)}`;
+  if (after === undefined && before !== undefined) return `- ${place}: ${shown(before)}`;
+  if (before === undefined || after === undefined) return `~ ${place}`;
+  return `~ ${place}: ${shown(before)} → ${shown(after)}`;
+}
+
+/** Every action in the Draft, newest page first. */
+async function draftActions(
+  workspaces: T3xClient['workspaces'],
+  projectId: string,
+  workspaceId: string,
+  view: WorkspaceAuthoringView
+) {
+  const actions = [...view.actions];
+  let next = view.nextBeforeSequence;
+  while (next !== null) {
+    const page = await workspaces.authoring.read(projectId, workspaceId, { before_sequence: next });
+    actions.push(...page.actions);
+    if (page.nextBeforeSequence !== null && page.nextBeforeSequence >= next) break;
+    next = page.nextBeforeSequence;
+  }
+  return actions;
+}
+
+export const proposeChangeHandler: ToolHandler = async (args, options) =>
+  withTransitionApi(async (client) => {
+    const { repository, request_id, operations, quote, why, include_existing_edits } = args;
+    const ref = args.ref ?? 'main';
+    const address =
+      typeof repository === 'string' ? repository.match(/^\/?([^/\s]+)\/([^/\s]+)$/) : null;
+    if (!address || address.slice(1).some((part) => part === '.' || part === '..'))
+      invalid('repository must be an owner/name address.');
+    if (!text(ref)) invalid('ref must be a branch name.');
+    if (!text(request_id) || request_id.trim().length > MAX_REQUEST_ID)
+      invalid(`request_id must be 1 to ${MAX_REQUEST_ID} characters.`);
+    if (!Array.isArray(operations) || operations.length === 0)
+      invalid('operations must be a non-empty array.');
+    if (!text(quote)) invalid('quote must hold the exact words in which the person decided this.');
+    if (why !== undefined && !text(why)) invalid('Leave out why when there is no reason.');
+
+    const { workspaces } = client;
+    const requestId = request_id.trim();
+    const actionId = ACTION_PREFIX + requestId;
+    const { project_id: projectId } = await client.resolveRepository(address[1], address[2]);
+    const branch = await findApiBranch(
+      client,
+      projectId,
+      ref,
+      options?.skipMainBranchInitialization
+    );
+    if (!branch) throw new T3xApiError('BRANCH_NOT_FOUND', 'Branch not found.', 404);
+    const { workspace_id: workspaceId } = await workspaces.open(projectId, {
+      ref,
+      expected_head: branch.head_commit_hash,
+      request_id: `${actionId}:open`,
+    });
+
+    const read = () => workspaces.authoring.read(projectId, workspaceId);
+    let draft = await read();
+    const actions = await draftActions(workspaces, projectId, workspaceId, draft);
+    // A retry after a lost answer finds its own action and goes on to the Review.
+    const saved = actions.find((action) => action.actionId === actionId);
+    if (saved && stable(saved.operations) !== stable(operations))
+      throw new T3xApiError(
+        'IDEMPOTENCY_CONFLICT',
+        'This request_id already saved a different change. Use a new request_id.',
+        409
+      );
+
+    const kept = saved ? 'This change is already in the Draft.' : 'Nothing was saved.';
+    const hasEdits = draft.hasChanges ?? draft.netDiff.length > 0;
+    const others = actions.filter(
+      ({ actionId: id, channel }) => channel !== 'mcp' && !id.startsWith(ACTION_PREFIX)
+    );
+    if (hasEdits && others.length > 0 && include_existing_edits !== true)
+      throw new T3xApiError(
+        'DRAFT_HAS_OTHER_EDITS',
+        `The person has edits in this Draft that are not approved yet, and a Review covers the whole Draft. ${kept} Ask whether to put them in the same Review. If yes, call again with include_existing_edits true. If no, they can finish or discard them in T3X first.`,
+        409
+      );
+
+    if (draft.synchronization?.required) {
+      if (hasEdits)
+        throw new T3xApiError(
+          'DRAFT_BEHIND_BRANCH',
+          `The branch moved on while this Draft held edits. ${kept} Use t3x_edit sync_preview, or ask the person to update the Draft in T3X.`,
+          409
+        );
+      // Nothing to lose: an unchanged Draft follows the branch.
+      await workspaces.authoring.reconcile(projectId, workspaceId, {
+        request_id: `${actionId}:sync:${draft.workspaceRevision}`,
+        expected_workspace_revision: draft.workspaceRevision,
+        expected_ref_head: branch.head_commit_hash,
+      });
+      draft = await read();
+    }
+
+    if (!saved) {
+      const outcome = await workspaces.authoring.publish(projectId, workspaceId, {
+        request_id: actionId,
+        expected_workspace_revision: draft.workspaceRevision,
+        expected_revision: draft.compositionRevision,
+        expected_ref_head: draft.basis.refHead,
+        operations: operations as TransitionProtocolValue[],
+        source: { quote } satisfies ReportedChangeSourceInput,
+        ...(text(why) ? { reason: why } : {}),
+      });
+      if (outcome.kind === 'no_change')
+        return {
+          status: 'no_change',
+          message: 'These values are already there. There is nothing to review.',
+        };
+      draft = await read();
+    }
+
+    const { prepared, review, page } = await prepareDraftReview(
+      workspaces,
+      projectId,
+      workspaceId,
+      {
+        request_id: `${actionId}:review:${draft.workspaceRevision}`,
+        expected_workspace_revision: draft.workspaceRevision,
+        expected_revision: draft.compositionRevision,
+        expected_ref_head: draft.basis.refHead,
+        ...(text(why) ? { reason: why } : {}),
+      }
+    ).catch((error: unknown) => {
+      if (!(error instanceof T3xApiError) || error.status >= 500) throw error;
+      throw new T3xApiError(
+        error.code,
+        `The change is saved in the private Draft, but there is no Review yet. ${error.message} After fixing this, send the same request_id and values again.`,
+        error.status,
+        error.details,
+        error.requestId
+      );
+    });
+    return {
+      status: 'needs_decision',
+      review_page: page,
+      changes: draft.netDiff.map(changeLine),
+      ...(hasEdits && !saved ? { includes_earlier_changes: true } : {}),
+      next_step: `Show the changes and this ${review.review_url ? 'link' : 'path on their T3X site'}. The person approves there. The branch has not changed.`,
+      project_id: projectId,
+      workspace_id: workspaceId,
+      transition_id: prepared.view.transition_id,
+      snapshot_id: review.snapshot_id,
+      checks: prepared.view.transition.checks,
+    };
+  });

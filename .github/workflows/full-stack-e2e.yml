@@ -119,7 +119,7 @@ jobs:
             browser: true
             run: >-
               node tools/mcp-qualification.mjs --run write-recovery api web restore presentation
-              repositories workspace-candidate workspace-reconciliation transition-authority
+              repositories workspace-candidate propose-change workspace-reconciliation transition-authority
               transition-statement schema-authoring
           - id: mcp-3
             name: AI app tests (3/3)
