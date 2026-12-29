@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { cleanupProject } from '../fixtures/api-helpers';
 import { expect, test } from '../fixtures/test';
 
-test('an empty project starts from a folder and commits its files', async ({
+test('an empty project starts from a folder, waits for a decision and commits its files', async ({
   page,
   request,
 }, testInfo) => {
@@ -31,6 +31,15 @@ test('an empty project starts from a folder and commits its files', async ({
     await page.getByLabel('Folder', { exact: true }).setInputFiles(folder);
     await button('Add to Draft').click();
     await button('Review').click();
+    await expect(button('Commit')).toBeVisible();
+
+    // What waits for a decision is the first thing on the list of repositories.
+    const owner = new URL(page.url()).pathname.split('/')[1];
+    await page.goto(`/${owner}`);
+    const waiting = page.getByRole('region', { name: 'Waiting for your decision' });
+    await expect(waiting.getByRole('link', { name: project.name })).toContainText('Needs decision');
+    await page.screenshot({ path: testInfo.outputPath('waiting.png'), animations: 'disabled' });
+    await waiting.getByRole('link', { name: project.name }).click();
     const decided = page.waitForResponse((response) =>
       response.url().endsWith('/transition/decide')
     );

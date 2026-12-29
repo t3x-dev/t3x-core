@@ -142,31 +142,9 @@ const reviewStates = (scope: SQL) => sql`workspaces AS (
       FROM entries
     )`;
 
-/**
- * Everything that waits for, or received, a decision: the newest saved Review of
- * each Draft change, and each pull request. Status is derived when reading.
- */
-export async function listProjectReviews(
-  db: AnyDB,
-  input: ProjectReviewQuery
-): Promise<{
-  reviews: ProjectReviewRecord[];
-  counts: ProjectReviewCounts;
-  /** When each finished review of the last eight days was last updated. */
-  finished: string[];
-}> {
-  const result = await db.execute<
-    ProjectReviewCounts & { reviews: ProjectReviewRecord[]; finished: string[] }
-  >(sql`
-    WITH ${reviewStates(sql`${input.projectId}`)}, page AS (
-      SELECT * FROM sorted
-      WHERE is_open = ${input.state === 'open'}
-        ${input.need ? sql`AND ${NEEDS[input.need]}` : sql``}
-        ${input.before ? sql`AND (updated_at, id) < (${input.before.updatedAt}::timestamptz, ${input.before.id})` : sql``}
-      ORDER BY updated_at DESC, id DESC
-      LIMIT ${Math.max(1, Math.min(input.limit, 101))}
-    ), rows AS (
-      SELECT page.id, page.kind, page.status, page.blocked, page.branch, page.source_branch, page.workspace_id,
+/** What a list shows of each entry in `page`. */
+const reviewRows = sql`rows AS (
+      SELECT page.project_id, page.id, page.kind, page.status, page.blocked, page.branch, page.source_branch, page.workspace_id,
         to_char(page.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at, page.updated_at AS sort_at,
         COALESCE(p.number, address.number)::text AS number, p.title,
         CASE WHEN s.snapshot_id IS NOT NULL THEN ${reviewOperation} END AS operation,
@@ -192,16 +170,41 @@ export async function listProjectReviews(
       FROM page
       LEFT JOIN transition_review_snapshots s ON page.kind = 'draft' AND s.snapshot_id = page.object_id
       LEFT JOIN repository_object_addresses address
-        ON address.project_id = ${input.projectId} AND address.kind = 'review'
+        ON address.project_id = page.project_id AND address.kind = 'review'
         AND page.kind = 'draft' AND address.object_id = page.object_id
       LEFT JOIN pull_requests p ON page.kind = 'pull-request' AND p.pull_request_id = page.object_id
       LEFT JOIN transition_proposal_preparations prep ON prep.transition_id = s.transition_id
       LEFT JOIN LATERAL (
         SELECT prep.canonical_json::jsonb #> '{ledger,actions,-1,actor}' AS actor
       ) last_action ON TRUE
-    )
+    )`;
+
+/**
+ * Everything that waits for, or received, a decision: the newest saved Review of
+ * each Draft change, and each pull request. Status is derived when reading.
+ */
+export async function listProjectReviews(
+  db: AnyDB,
+  input: ProjectReviewQuery
+): Promise<{
+  reviews: ProjectReviewRecord[];
+  counts: ProjectReviewCounts;
+  /** When each finished review of the last eight days was last updated. */
+  finished: string[];
+}> {
+  const result = await db.execute<
+    ProjectReviewCounts & { reviews: ProjectReviewRecord[]; finished: string[] }
+  >(sql`
+    WITH ${reviewStates(sql`${input.projectId}`)}, page AS (
+      SELECT * FROM sorted
+      WHERE is_open = ${input.state === 'open'}
+        ${input.need ? sql`AND ${NEEDS[input.need]}` : sql``}
+        ${input.before ? sql`AND (updated_at, id) < (${input.before.updatedAt}::timestamptz, ${input.before.id})` : sql``}
+      ORDER BY updated_at DESC, id DESC
+      LIMIT ${Math.max(1, Math.min(input.limit, 101))}
+    ), ${reviewRows}
     SELECT
-      (SELECT COALESCE(jsonb_agg(to_jsonb(rows) - 'sort_at' ORDER BY sort_at DESC, id DESC), '[]'::jsonb)
+      (SELECT COALESCE(jsonb_agg(to_jsonb(rows) - 'sort_at' - 'project_id' ORDER BY sort_at DESC, id DESC), '[]'::jsonb)
         FROM rows) AS reviews,
       (SELECT count(*)::int FROM sorted WHERE is_open) AS open,
       (SELECT count(*)::int FROM sorted WHERE NOT is_open) AS done,
@@ -254,4 +257,41 @@ export async function listProjectsWithOpenReviews(
     ? result
     : (result as { rows: (typeof result)[number][] }).rows;
   return { total: row.total, projects: row.projects };
+}
+
+export type WaitingReviewRecord = ProjectReviewRecord & {
+  project_id: string;
+  project_name: string;
+};
+
+/**
+ * The newest open Reviews and pull requests that a person can finish now, across every project
+ * this caller may change. `total` counts all of them.
+ */
+export async function listWaitingReviews(
+  db: AnyDB,
+  options: Pick<ListProjectsOptions, 'authority' | 'namespace_id'> & { limit: number }
+): Promise<{ total: number; reviews: WaitingReviewRecord[] }> {
+  const { limit, ...scope } = options;
+  const result = await db.execute<{
+    total: number;
+    reviews: WaitingReviewRecord[];
+  }>(sql`
+    WITH editable AS MATERIALIZED (
+      SELECT ${projects.projectId} AS project_id FROM ${projects}
+      WHERE ${and(...projectConditions({ ...scope, required_action: 'project:edit' }))}
+    ), ${reviewStates(sql`SELECT project_id FROM editable`)}, waiting AS (
+      SELECT * FROM sorted WHERE ${NEEDS.needs_decision} OR ${NEEDS.ready}
+    ), page AS (
+      SELECT * FROM waiting ORDER BY updated_at DESC, id DESC LIMIT ${limit}
+    ), ${reviewRows}
+    SELECT (SELECT count(*)::int FROM waiting) AS total,
+      (SELECT COALESCE(jsonb_agg(to_jsonb(rows) - 'sort_at' || jsonb_build_object('project_name', name)
+          ORDER BY sort_at DESC, id DESC), '[]'::jsonb)
+        FROM rows JOIN ${projects} USING (project_id)) AS reviews
+  `);
+  const [row] = Array.isArray(result)
+    ? result
+    : (result as { rows: (typeof result)[number][] }).rows;
+  return { total: row.total, reviews: row.reviews };
 }
