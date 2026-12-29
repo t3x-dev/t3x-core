@@ -137,6 +137,23 @@ export function getRequestPrincipal(c: Context): RequestPrincipal | undefined {
     : undefined;
 }
 
+/** Sent by T3X's own connector and command line, because they can act without a key. */
+const CLIENT_HEADER = 'X-T3X-Client';
+
+/**
+ * Whether a person made this edit in T3X itself. A personal key names the person too, but any AI
+ * tool can hold one, so an edit sent with a key never counts as typed by its owner. The header
+ * can only take that trust away.
+ */
+export function editChannel(c: Context): 'manual' | 'mcp' {
+  const principal = getRequestPrincipal(c);
+  const inT3X =
+    principal?.actor.kind === 'human' &&
+    ['session', 'local_dev'].includes(principal.credential.kind) &&
+    !c.req.header(CLIENT_HEADER);
+  return inT3X ? 'manual' : 'mcp';
+}
+
 export function setRequestPrincipal(c: Context<AppEnv>, principal: RequestPrincipal): void {
   c.set('requestPrincipal', principal);
 }

@@ -88,6 +88,8 @@ export function useReviewSources({
     const source = reportedBy(edit);
     if (!source) {
       if (edit.source) return <>Source: {conversation(edit, 'Conversation in T3X')}</>;
+      if (edit.channel === 'manual' && edit.actor.kind === 'human')
+        return `From ${label(edit.actor.id).replace(/^You$/, 'you')}`;
       return lacksSource(edit, source) ? 'No source given' : null;
     }
     const { name, open } = describeReportedSource(projectId, source);

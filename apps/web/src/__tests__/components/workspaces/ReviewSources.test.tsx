@@ -207,3 +207,25 @@ it('shows a moved value as one row, and its own edit as another', () => {
   expect(move).toHaveAttribute('aria-expanded', 'false');
   expect(value!.closest('li')).toHaveTextContent('The fee is $20');
 });
+
+it('names the person as the source of a value they typed, and never of one an AI tool sent', () => {
+  render(
+    <Review
+      after={{ fee: 'None', period: '14 days' }}
+      actions={[
+        edit(1, {
+          paths: ['fee'],
+          channel: 'manual',
+          actor: { kind: 'human', id: 'user:dana' },
+        }),
+        edit(2, {
+          paths: ['period'],
+          channel: 'mcp',
+          actor: { kind: 'human', id: 'user:dana' },
+        }),
+      ]}
+    />
+  );
+  expect(within(row('Fee')).getByText('From @dana')).toBeVisible();
+  expect(within(row('Period')).getByText('No source given')).toBeVisible();
+});

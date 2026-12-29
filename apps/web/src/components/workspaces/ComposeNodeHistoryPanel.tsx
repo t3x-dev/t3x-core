@@ -649,7 +649,7 @@ export function ComposeNodeHistoryPanel({
   onOpenAction: (actionId: string, nodeId: string, path?: string) => void;
   onDiscuss: () => void;
   onOpenStructure: (view: 'structure' | 'yaml') => void;
-  onSubmit?: (operations: DraftYOp[], reason: string) => Promise<boolean>;
+  onSubmit?: (operations: DraftYOp[], reason?: string) => Promise<boolean>;
   onEditingChange?: (editing: boolean) => void;
   /** Pending local operations participate in editing, but never replace published history. */
   workingCurrent?: TransitionProtocolValue;

@@ -240,7 +240,7 @@ export async function copyIntoProject(
       ...scope,
       actionId: 'copy:content',
       actor,
-      channel: 'manual',
+      channel: 'import',
       operations: Object.entries(content).map(
         ([path, part]) => ({ set: { path, value: part } }) as never
       ),

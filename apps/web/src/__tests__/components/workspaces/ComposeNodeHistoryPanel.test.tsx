@@ -124,7 +124,9 @@ describe('Compose field Details', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit', exact: true }));
     expect(screen.getByLabelText('New value')).toHaveValue(30);
     fireEvent.change(screen.getByLabelText('New value'), { target: { value: '35' } });
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Expand after checks' } });
+    fireEvent.change(screen.getByLabelText('Comment (optional)'), {
+      target: { value: 'Expand after checks' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Save change' }));
     await waitFor(() =>
       expect(activity.publish).toHaveBeenCalledWith(
@@ -358,7 +360,9 @@ describe('Compose field Details', () => {
     );
     expect(screen.getByLabelText('New value')).toHaveValue(30);
     fireEvent.change(screen.getByLabelText('New value'), { target: { value: '35' } });
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Expand after checks' } });
+    fireEvent.change(screen.getByLabelText('Comment (optional)'), {
+      target: { value: 'Expand after checks' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Save change' }));
     await waitFor(() =>
       expect(activity.publish).toHaveBeenCalledWith(
@@ -520,7 +524,9 @@ describe('Compose object Details', () => {
     expect(screen.getByLabelText('goal')).toHaveValue('准备飞行');
     expect(screen.getByLabelText('done')).toHaveValue('false');
     fireEvent.change(screen.getByLabelText('done'), { target: { value: 'true' } });
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Ready to fly' } });
+    fireEvent.change(screen.getByLabelText('Comment (optional)'), {
+      target: { value: 'Ready to fly' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Save change' }));
     await waitFor(() =>
       expect(onSubmit).toHaveBeenCalledExactlyOnceWith(

@@ -28,7 +28,7 @@ export function ComposeDraftValueEditor({
   onSaved: (result: Pick<WorkspaceAuthoringOutcome, 'kind'>) => void | Promise<void>;
   onBusyChange?: (busy: boolean) => void;
   /** Stages the edit as an ungrouped manual change instead of publishing an action. */
-  onSubmit?: (operations: DraftYOp[], reason: string) => Promise<boolean>;
+  onSubmit?: (operations: DraftYOp[], reason?: string) => Promise<boolean>;
 }) {
   const id = useId();
   const [value, setValue] = useState(current == null ? '' : String(current));
@@ -53,10 +53,6 @@ export function ComposeDraftValueEditor({
     } else if (!remove && typeof current === 'boolean') {
       parsed = value === 'true';
     }
-    if (!reason.trim()) {
-      setError('Explain why this value is changing.');
-      return;
-    }
     if (onSubmit) {
       const staged: DraftYOp[] = remove
         ? [{ unset: { path } }]
@@ -64,7 +60,8 @@ export function ComposeDraftValueEditor({
       setSaving(true);
       onBusyChange?.(true);
       try {
-        if (await onSubmit(staged, reason.trim())) await onSaved({ kind: 'published' });
+        if (await onSubmit(staged, reason.trim() || undefined))
+          await onSaved({ kind: 'published' });
       } finally {
         setSaving(false);
         onBusyChange?.(false);
@@ -85,7 +82,7 @@ export function ComposeDraftValueEditor({
       const result = await activity.publish({
         request_id: request.id,
         operations,
-        reason: reason.trim(),
+        reason: reason.trim() || undefined,
       });
       identity.current = null;
       await onSaved(result);
@@ -132,7 +129,7 @@ export function ComposeDraftValueEditor({
         )}
       </label>
       <label htmlFor={`${id}-reason`}>
-        Reason
+        Comment (optional)
         <input
           id={`${id}-reason`}
           value={reason}
