@@ -17,12 +17,20 @@ const mocks = vi.hoisted(() => ({
   guestProjects: vi.fn(),
   own: vi.fn(),
   reviews: vi.fn(),
+  showcase: vi.fn(),
+  likes: vi.fn(),
+  saveLike: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(mocks.query),
   useRouter: () => ({ push: mocks.push, replace: vi.fn() }),
 }));
 vi.mock('@/infrastructure/exploreEditorPicks', () => ({ fetchExploreEditorPicks: mocks.picks }));
+vi.mock('@/infrastructure/exploreShowcase', () => ({
+  fetchExploreShowcase: mocks.showcase,
+  fetchExploreLikes: mocks.likes,
+  saveExploreLike: mocks.saveLike,
+}));
 vi.mock('@/infrastructure/contentSnapshots', () => ({ fetchContentPage: mocks.content }));
 vi.mock('@/infrastructure/explore', () => ({
   fetchPublicProjects: mocks.projects,
@@ -61,6 +69,30 @@ const schema = {
   release: { kind: 'schema', artifactVersionId: 'v1', version: '1.0.0', hash: 'sha256:exact' },
   definition: { pathCount: 6 },
 };
+const noDays = [0, 0, 0, 0, 0, 0, 0];
+const shownItem = (title: string, more: object = {}) => ({
+  id: `t3x/${title.toLowerCase().replaceAll(' ', '-')}`,
+  kind: 'template',
+  title,
+  owner: 't3x',
+  path: `/t3x/${title.toLowerCase().replaceAll(' ', '-')}`,
+  icon: null,
+  description: `About the ${title}`,
+  topic: 'life',
+  choice: null,
+  strengths: [`The best of ${title}`],
+  rules: 10,
+  parts: 3,
+  values: 20,
+  versions: 1,
+  uses: { total: 0, week: noDays },
+  likes: { total: 0, week: noDays },
+  createdAt: '2026-12-01T00:00:00Z',
+  use: null,
+  example: null,
+  madeFrom: null,
+  ...more,
+});
 const listed = (...items: unknown[]) => ({ items, has_more: false, next_cursor: null });
 const catalog = (...items: unknown[]) => ({
   loading: false,
@@ -89,37 +121,138 @@ beforeEach(() => {
   mocks.guestProjects.mockResolvedValue(listed(project('Garden'), project('Kyoto', 21)));
   mocks.own.mockResolvedValue([]);
   mocks.reviews.mockReturnValue({});
+  mocks.showcase.mockResolvedValue({ items: [] });
+  mocks.likes.mockResolvedValue({ ids: [] });
 });
 
-it('lets a visitor open a real project at once', async () => {
+it('opens with the search even before anything has loaded, or when it cannot load', async () => {
+  mocks.showcase.mockRejectedValue(new Error('Not now'));
   render(<ExploreExperience viewer="guest" />);
-  const hero = await screen.findByRole('region', { name: 'Start here' });
-  // Nobody picked one, so the project that shares the most opens the page.
-  expect(within(hero).getByRole('link', { name: 'Open Kyoto' })).toHaveAttribute(
-    'href',
-    '/community/Kyoto'
-  );
+  const start = within(screen.getByRole('region', { name: 'Start here' }));
+  expect(start.getByRole('heading', { name: 'What are you starting?' })).toBeVisible();
+  expect(start.getByRole('searchbox')).toBeVisible();
+  expect(await card('Garden')).toBeVisible();
+  expect(screen.queryByRole('region', { name: 'What stands out' })).toBeNull();
   expect(mocks.own).not.toHaveBeenCalled();
   expect(mocks.projects).not.toHaveBeenCalled();
+  expect(mocks.likes).not.toHaveBeenCalled();
   expect(screen.queryByRole('region', { name: 'Yours' })).toBeNull();
-  expect(mocks.catalog.mock.calls.every((call) => call[3] === 'guest')).toBe(true);
 });
 
-it('puts a picked project first and says why', async () => {
+it('keeps what an editor picked and why, unless the page shows it already', async () => {
   mocks.picks.mockResolvedValue({
     items: [
-      { kind: 'schema', item: schema, reason: 'Make care repeatable.', editor: 'T3X' },
       { kind: 'project', item: project('Greenhouse'), reason: 'Read the log.', editor: 'T3X' },
+      { kind: 'project', item: project('Garden'), reason: 'Shown above.', editor: 'T3X' },
+    ],
+  });
+  mocks.showcase.mockResolvedValue({
+    items: [shownItem('Garden', { kind: 'project', path: '/community/Garden' })],
+  });
+  render(<ExploreExperience viewer="guest" />);
+  await screen.findByRole('region', { name: 'What stands out' });
+  const picks = within(await screen.findByRole('region', { name: 'Editor’s picks' }));
+  expect(picks.getByRole('link')).toHaveTextContent('Read the log.');
+});
+
+it('shows real parts of a finished template, never how they are stored', async () => {
+  mocks.showcase.mockResolvedValue({
+    items: [
+      shownItem('Docker Compose', {
+        id: 't3x/docker-compose',
+        path: '/t3x/docker-compose',
+        example: {
+          'compose.yaml': { services: { web: { image: 'wordpress:6' }, db: { image: 'mysql:8' } } },
+          'compose.prod.yaml': {
+            services: { web: { environment: { url: 'https://notes.example.com' } } },
+          },
+        },
+      }),
     ],
   });
   render(<ExploreExperience viewer="guest" />);
-  expect(await screen.findByText('Read the log. Picked by T3X.')).toBeVisible();
-  expect(screen.getAllByRole('link', { name: /Open Greenhouse/ })[0]).toHaveAttribute(
-    'href',
-    '/community/Greenhouse'
-  );
-  const others = within(screen.getByRole('region', { name: 'Editor’s picks' }));
-  expect(others.getByRole('link')).toHaveTextContent('Make care repeatable.');
+  const inside = await screen.findByRole('list', { name: 'Inside Docker Compose' });
+  const address = within(inside).getByText('notes.example.com');
+  // One long word takes the smallest letters, so the card holds it.
+  expect(address).toHaveAttribute('data-size', 'small');
+  expect(address.closest('a')).toHaveAttribute('href', '/t3x/docker-compose');
+  expect(inside).not.toHaveTextContent('.yaml');
+});
+
+it('ranks by what is new, and says what each one is best at and how strong it is', async () => {
+  const used = { total: 3, week: [0, 0, 0, 0, 0, 1, 2] };
+  mocks.showcase.mockResolvedValue({
+    items: [
+      shownItem('Trip plan', { rules: 40 }),
+      shownItem('Product plan', { topic: 'work', uses: used }),
+    ],
+  });
+  render(<ExploreExperience viewer="guest" />);
+  const board = within(await screen.findByRole('region', { name: 'What’s taking off' }));
+  const names = () => board.getAllByRole('button', { name: /plan$/ }).map((b) => b.textContent);
+  expect(names()).toEqual(['Product plan', 'Trip plan']);
+  expect(board.getByText(/^3 new this week · 10 rules/)).toBeVisible();
+  expect(board.queryByText(/0 new/)).toBeNull();
+  expect(board.getAllByText('The best of Product plan')).toHaveLength(2);
+  fireEvent.click(board.getByRole('button', { name: 'Strongest' }));
+  expect(names()).toEqual(['Trip plan', 'Product plan']);
+  expect(board.getByText('Most rules')).toBeVisible();
+  fireEvent.click(board.getByRole('button', { name: 'Trip plan' }));
+  expect(board.getByText('Rules checked').parentElement).toHaveTextContent('40the most here');
+  fireEvent.click(board.getByRole('button', { name: 'Work' }));
+  expect(names()).toEqual(['Product plan']);
+  expect(board.getByRole('link', { name: 'Sign in to like Product plan' })).toBeVisible();
+});
+
+it('saves a like, and takes it back when it was not saved', async () => {
+  mocks.showcase.mockResolvedValue({ items: [shownItem('Trip plan')] });
+  mocks.saveLike.mockResolvedValueOnce({ liked: true, likes: 5 });
+  render(<ExploreExperience viewer="member" />);
+  const heart = await screen.findByRole('button', { name: 'Like Trip plan' });
+  fireEvent.click(heart);
+  expect(heart).toHaveAttribute('aria-pressed', 'true');
+  expect(mocks.saveLike).toHaveBeenCalledWith('t3x/trip-plan', true);
+  await waitFor(() => expect(heart).toHaveTextContent('5'));
+  mocks.saveLike.mockRejectedValueOnce(new Error('Not now'));
+  fireEvent.click(heart);
+  expect(heart).toHaveAttribute('aria-pressed', 'false');
+  await waitFor(() => expect(heart).toHaveAttribute('aria-pressed', 'true'));
+});
+
+it('shows what people changed only when somebody did', async () => {
+  const madeFrom = {
+    title: 'Trip plan',
+    path: '/t3x/trip-plan',
+    changed: { path: ['trip.yaml', 'destination'], before: 'Kyoto', after: 'Porto' },
+    added: ['venues.yaml'],
+  };
+  mocks.showcase.mockResolvedValue({
+    items: [shownItem('Trip plan'), shownItem('Band on tour', { kind: 'project', madeFrom })],
+  });
+  render(<ExploreExperience viewer="guest" />);
+  const theirs = await screen.findByRole('region', { name: 'See how others made it theirs' });
+  expect(within(theirs).getAllByRole('link')).toHaveLength(1);
+  expect(theirs).toHaveTextContent('t3x started from Trip planDestinationKyotoPortoAddedVenues');
+});
+
+it('finds a match while someone types, also deep inside an example', async () => {
+  mocks.showcase.mockResolvedValue({
+    items: [
+      shownItem('Trip plan', { example: { 'trip.yaml': { goal: 'Late cherry blossom' } } }),
+      shownItem('Product plan'),
+    ],
+  });
+  render(<ExploreExperience viewer="guest" />);
+  await screen.findByRole('region', { name: 'What stands out' });
+  const input = screen.getByRole('searchbox');
+  input.focus();
+  fireEvent.change(input, { target: { value: 'cherry' } });
+  const matches = within(screen.getByRole('list', { name: 'Matches' }));
+  expect(matches.getAllByRole('link')).toHaveLength(1);
+  fireEvent.keyDown(input, { key: 'ArrowDown' });
+  expect(matches.getByRole('link', { name: /^Trip plan/ })).toHaveFocus();
+  fireEvent.click(matches.getByRole('button', { name: /Search everything for/ }));
+  expect(pushed()).toBe('/explore?q=cherry');
 });
 
 it('takes a member back to their own work, with the status only on their own cards', async () => {
@@ -137,8 +270,7 @@ it('takes a member back to their own work, with the status only on their own car
     data: { total: 1, projects: [{ project_id: 'p1', needs_decision: 1, blocked: 0, ready: 0 }] },
   });
   render(<ExploreExperience viewer="member" />);
-  expect(await screen.findByRole('heading', { name: 'Welcome back, Dana' })).toBeVisible();
-  expect(screen.getByText('Last change: Book the van')).toBeVisible();
+  expect(await screen.findByText('Welcome back, Dana. Last change: Book the van')).toBeVisible();
   const own = within(screen.getByRole('region', { name: 'Yours' }));
   expect(own.getByRole('link', { name: /^house-move/ })).toHaveTextContent(
     'house-moveNeeds decision dana · 12 fields'

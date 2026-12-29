@@ -12,66 +12,6 @@
   margin-inline: auto;
   padding-block: 28px 64px;
 }
-/* The art keeps one look in both themes, so the words on it are always light. */
-.hero,
-.waiting {
-  position: relative;
-  min-height: 420px;
-  background: #0c0e10;
-  color: #f4f5f7;
-}
-.words {
-  position: relative;
-  display: flex;
-  width: var(--page-reading-width);
-  min-height: inherit;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 18px;
-  margin-inline: auto;
-  padding-block: 40px;
-}
-.words h1 {
-  max-width: 12em;
-  font-size: clamp(34px, 4.4vw, 56px);
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.03em;
-  text-wrap: balance;
-}
-.words p {
-  max-width: 38ch;
-  color: #b9bec6;
-  font-size: 17px;
-  line-height: 1.55;
-}
-.main {
-  display: inline-flex;
-  min-width: 0;
-  min-height: 46px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 20px;
-  border-radius: var(--corner-art);
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-  background: #f4f5f7;
-  color: #17191c;
-  transition: transform 0.12s;
-  overflow-wrap: anywhere;
-}
-.main:hover {
-  transform: translateY(-1px);
-}
-.main:active {
-  transform: scale(0.97);
-}
-.main:focus-visible {
-  outline: 3px solid #f4f5f7;
-  outline-offset: 3px;
-}
 .section {
   margin-top: 12px;
 }
@@ -269,20 +209,12 @@
   cursor: pointer;
 }
 @media (max-width: 760px) {
-  /* The words stand under the blocks. */
-  .hero,
-  .waiting {
-    min-height: 500px;
-  }
-  .hero svg {
-    max-height: 280px;
-  }
-  .words {
-    justify-content: flex-end;
-    padding-block: 28px;
-  }
   .title {
     flex-basis: 100%;
+  }
+  /* Without the search, the title and the filters share one line. */
+  .title:has(+ .types) {
+    flex: 1;
   }
   .search {
     flex-basis: 180px;
@@ -295,10 +227,5 @@
     flex: 1 0 auto;
     justify-content: center;
     padding-inline: 12px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .main {
-    transition: none;
   }
 }
