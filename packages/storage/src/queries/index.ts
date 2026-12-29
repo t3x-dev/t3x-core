@@ -338,6 +338,7 @@ export {
   updatePinAssertions,
 } from './pins';
 export * from './project-check-records';
+export { withLocalIds } from './project-import-ids';
 export { findProjectLogo, type ProjectLogo, saveProjectLogo } from './project-logos';
 export * from './project-origins';
 export * from './project-reviews';
@@ -575,6 +576,7 @@ export {
   getTransitionRefHead,
   getTransitionViewForCommit,
   getVerifiedTransitionCommitGraph,
+  importedActorId,
   listCommitHistory,
   listRepositoryDecisionAudit,
   listTransitionCommitProjectIds,
@@ -730,10 +732,12 @@ export {
 } from './yschema-catalog';
 export {
   type FindYSchemaArtifactVersionInput,
+  findImportedLibrarySchema,
   findProjectFieldOrder,
   findPublicYSchemaIdentity,
   findYSchemaArtifactVersion,
   findYSchemaCompositionSnapshot,
+  IMPORTED_LIBRARY_SCHEMA,
   type ListProjectYSchemaVersionHistoryOptions,
   type ListYSchemaArtifactsOptions,
   listProjectYSchemaVersionHistory,

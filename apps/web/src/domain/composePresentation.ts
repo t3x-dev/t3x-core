@@ -54,9 +54,15 @@ export function machineActorLabel(name: string, username?: string) {
   return username ? `${name} for @${username}` : name;
 }
 
+const IMPORTED = 'imported:';
+
+/** Someone who acted in another T3X, before the project was imported. A name, not an account. */
+export const isImportedActor = (actor: string) => actor.startsWith(IMPORTED);
+
 export function composeActorLabel(actor: string) {
   // A credential ID is not a name. Its exact value stays in record details.
   if (isMachineCredential(actor)) return actor.startsWith('agent:') ? 'AI agent' : 'Service';
+  if (isImportedActor(actor)) return `${actor.slice(IMPORTED.length)} (imported)`;
   const identity = actor.split(':').at(-1) ?? actor;
   return humanizeComposeIdentifier(identity);
 }

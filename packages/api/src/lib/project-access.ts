@@ -547,7 +547,23 @@ export async function assertRepositoryCommitAccess(
   if (memberships.length === 0) {
     return c.json(createError('NOT_FOUND', `Commit ${digest} not found`), 404);
   }
-  if (memberships.length > 1) {
+  // Two people can import the same file. Only projects this person can open count here.
+  const open: string[] = [];
+  if (memberships.length > 1)
+    for (const id of memberships)
+      if (
+        (
+          await evaluateProjectAccess(
+            db,
+            id,
+            getProjectAccessPrincipal(c),
+            projectActionForRequest(c),
+            { allowLocalBypass: isAuthenticationDisabled() }
+          )
+        ).allowed
+      )
+        open.push(id);
+  if (open.length > 1) {
     return c.json(
       createError(
         'INVALID_REQUEST',
@@ -557,7 +573,7 @@ export async function assertRepositoryCommitAccess(
     );
   }
 
-  const resolvedProjectId = memberships[0];
+  const resolvedProjectId = open[0] ?? memberships[0]!;
   const access = await assertProjectAccess(c, db, resolvedProjectId);
   if (access instanceof Response) return access;
   return resolvedProjectId;

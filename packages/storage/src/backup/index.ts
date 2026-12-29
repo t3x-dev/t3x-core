@@ -28,6 +28,13 @@ export {
   validateProjectArchiveManifest,
   verifyProjectArchive,
 } from './project-archive';
+export {
+  type CollectedProjectRecords,
+  collectProjectRecords,
+  insertProjectRecords,
+  type ProjectRecords,
+  ProjectRecordsError,
+} from './project-records';
 export { type RestoreOptions, type RestoreResult, restoreFromCfpack } from './restore';
 export {
   type VerifyChainResult,

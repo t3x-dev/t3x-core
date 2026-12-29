@@ -339,7 +339,7 @@ CREATE INDEX IF NOT EXISTS idx_transition_decision_authorizations_decision
   ON transition_decision_authorizations(decision_digest);
 
 CREATE TABLE IF NOT EXISTS transition_decision_ledger (
-  decision_digest TEXT PRIMARY KEY REFERENCES transition_objects(digest),
+  decision_digest TEXT NOT NULL REFERENCES transition_objects(digest),
   project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
   ref_name TEXT NOT NULL,
   policy_uri TEXT NOT NULL,
@@ -349,7 +349,17 @@ CREATE TABLE IF NOT EXISTS transition_decision_ledger (
   outcome TEXT NOT NULL,
   observation_scope JSONB NOT NULL,
   statement_issuers JSONB NOT NULL,
-  recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  imported_as TEXT,
+  PRIMARY KEY (project_id, decision_digest)
+);
+
+CREATE TABLE IF NOT EXISTS project_import_ids (
+  project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  local_id TEXT NOT NULL,
+  PRIMARY KEY (project_id, kind, source_id)
 );
 CREATE INDEX IF NOT EXISTS idx_transition_decision_ledger_project_ref_recorded
   ON transition_decision_ledger(project_id, ref_name, recorded_at, decision_digest);

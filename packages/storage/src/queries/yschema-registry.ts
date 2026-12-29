@@ -566,6 +566,30 @@ export async function saveYSchemaCompositionSnapshot(
   return snapshot;
 }
 
+/** Marks a schema that was in the library of the T3X a project was imported from. */
+export const IMPORTED_LIBRARY_SCHEMA = 'library-schema@1';
+
+export async function findImportedLibrarySchema(
+  db: AnyDB,
+  projectId: string,
+  canonicalName: string,
+  schemaHash: string
+) {
+  const [row] = await db
+    .select()
+    .from(yschemaCompositionSnapshots)
+    .where(
+      and(
+        eq(yschemaCompositionSnapshots.projectId, projectId),
+        eq(yschemaCompositionSnapshots.compositionId, canonicalName),
+        eq(yschemaCompositionSnapshots.compiledSchemaHash, schemaHash),
+        eq(yschemaCompositionSnapshots.compilerVersion, IMPORTED_LIBRARY_SCHEMA)
+      )
+    )
+    .limit(1);
+  return row ?? null;
+}
+
 export async function findYSchemaCompositionSnapshot(
   db: AnyDB,
   input: {

@@ -630,6 +630,14 @@
       "rationale": "Authenticated user surface without a cross-project resource."
     },
     {
+      "source": "project-transfer.openapi.ts",
+      "method": "GET",
+      "path": "/v1/export/project",
+      "policy": "project",
+      "rationale": "Project ownership or project-scoped resource boundary.",
+      "action": "project:read"
+    },
+    {
       "source": "export.openapi.ts",
       "method": "GET",
       "path": "/v1/export/cfpack",
@@ -703,6 +711,14 @@
       "path": "/ready",
       "policy": "authenticated",
       "rationale": "Authenticated user surface without a cross-project resource."
+    },
+    {
+      "source": "project-transfer.openapi.ts",
+      "method": "POST",
+      "path": "/v1/import/project",
+      "policy": "project",
+      "rationale": "Project ownership or project-scoped resource boundary.",
+      "action": "project:edit"
     },
     {
       "source": "import.openapi.ts",

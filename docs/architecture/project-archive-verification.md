@@ -21,13 +21,8 @@ Records are buffered individually, not as a whole archive. A valid digest cannot
 make invalid JSON, an invalid record count, or an oversized record acceptable.
 JSON syntax diagnostics never echo the offending private payload text.
 
-This is **framing and integrity verification**, not complete project recovery.
-Per-record domain schemas, canonical protocol-object verification, reference
-closure, required attachments, a consistent authorized export, and atomic restore
-into a new private project remain tracked by #1418. `valid: true` from this layer
-does not establish those higher-level properties or authorize database writes.
-Future consumers must use the existing protocol verifiers rather than duplicate
-hashing/replay semantics. No account or commercial data is imported by this code.
+This is **framing and integrity verification**. `valid: true` from this layer says
+nothing about the meaning of the records. The project file below adds those checks.
 
 ## Repository payload domain checks
 
@@ -47,6 +42,38 @@ their combined bytes (64 MiB). Diagnostics do not disclose archived content.
 The result explicitly says `structural_only`. It neither re-evaluates historical
 policy nor executes deterministic replay, and historical actor IDs do not grant
 current access. This helper does not prove that an exporter included every source
-record, uncommitted workspace, attachment or governance resource. It must be
-composed with envelope verification and those remaining domain checks before any
-restore. No route or write is enabled by this slice; #1418 remains open.
+record, attachment or governance resource. The project file composes it with the
+envelope verification and the checks below before anything is written.
+
+## The project file
+
+`GET /v1/export/project` writes one project as `name.t3x`, a zip of the manifest and
+the six payloads. `POST /v1/import/project` makes a new private project of it, owned
+by the person who imports. `packages/api/src/lib/project-file.ts` packs and checks
+the file; `packages/storage/src/backup/project-records.ts` reads and writes the rows.
+
+What travels: every version with its number, time, approval and proposal, branches,
+schemas, moved items, readable views, sources with their files, and the
+conversations that the person who exports may read. The file says how many
+conversations of other people stayed behind. A version keeps the words it quotes,
+also when the conversation around them stays behind.
+
+What never travels: members, roles, keys, webhook secrets, share links, billing,
+runs, unsaved drafts, open proposals, pull requests and their reviews, pins and
+corrections of a source text. A page design arrives as a proposal.
+
+Rules for an import:
+
+- The file is untrusted. Everything is checked before the first row, and one
+  transaction holds all rows, so a refused file leaves nothing behind.
+- Every version, object, conversation and file that a record names must be in the
+  same file. Data that this T3X already holds is never used to fill a gap, and its
+  existence is never reported.
+- Conversations, files and proposals get new ids. Versions keep their digest, because
+  the digest is their content. Two people can import the same file, and neither
+  learns about the other. A lookup by version without a project only considers
+  projects the caller can open.
+- Saved versions name ids of the T3X they come from. `project_import_ids` keeps the
+  local id for each, and `withLocalIds` exchanges them when a source is shown.
+- Earlier approvals are history. Their actor is stored as `imported:<name>`, which is
+  never an account, a permission or a policy decision in this T3X.

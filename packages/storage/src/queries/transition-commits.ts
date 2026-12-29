@@ -434,6 +434,11 @@ export async function persistTransitionObjects(
   }
 }
 
+/** Someone who acted before the project was imported. Never an account of this T3X. */
+export function importedActorId(name: string): string {
+  return `imported:${name}`;
+}
+
 async function recordDecisionLedger(tx: AnyDB, record: RepositoryDecisionRecord): Promise<void> {
   const facts = decisionFacts(record);
   await persistTransitionObjects(tx, record.objects);
@@ -441,7 +446,12 @@ async function recordDecisionLedger(tx: AnyDB, record: RepositoryDecisionRecord)
   const [stored] = await tx
     .select()
     .from(transitionDecisionLedger)
-    .where(eq(transitionDecisionLedger.decisionDigest, facts.decisionDigest))
+    .where(
+      and(
+        eq(transitionDecisionLedger.projectId, facts.projectId),
+        eq(transitionDecisionLedger.decisionDigest, facts.decisionDigest)
+      )
+    )
     .limit(1);
   if (stored === undefined || !sameDecisionFacts(stored, facts)) {
     throw new DecisionRecordConflictError(facts.decisionDigest);
@@ -619,7 +629,8 @@ export async function resolveDecisionAuditRow(
     policyResource: { uri: row.policyUri, digest: row.policyDigest },
     actor: {
       kind: row.actorKind as RepositoryDecisionRecord['evaluation']['actor']['kind'],
-      id: row.actorId,
+      // A file can claim any account, so an imported Decision never names one of this T3X.
+      id: row.importedAs === null ? row.actorId : importedActorId(row.importedAs),
     },
     outcome: row.outcome,
     observationScope: {

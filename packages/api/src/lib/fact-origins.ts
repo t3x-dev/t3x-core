@@ -234,7 +234,16 @@ export async function factNotes(
               )
             ),
           ])
-        ).map((user) => [`user:${user.id}`, user.name ?? user.username])
+        )
+          .map((user): [string, string] => [`user:${user.id}`, user.name ?? user.username])
+          .concat(
+            // A name from the T3X this project was imported from, not an account here.
+            [...origins.values()].flatMap(({ approvedBy }): [string, string][] =>
+              approvedBy?.id.startsWith('imported:')
+                ? [[approvedBy.id, `${approvedBy.id.slice(9)} (imported)`]]
+                : []
+            )
+          )
       )
     : new Map<string, string>();
   const words = member ? await reportedWords(db, input.projectId, origins) : new Map();

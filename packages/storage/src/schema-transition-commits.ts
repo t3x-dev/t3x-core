@@ -414,7 +414,7 @@ export const transitionDecisionLedger = pgTable(
   'transition_decision_ledger',
   {
     decisionDigest: text('decision_digest')
-      .primaryKey()
+      .notNull()
       .references(() => transitionObjects.digest),
     projectId: text('project_id')
       .notNull()
@@ -437,8 +437,11 @@ export const transitionDecisionLedger = pgTable(
       >()
       .notNull(),
     recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Set when the Decision came in with a project file: the name written in that file. */
+    importedAs: text('imported_as'),
   },
   (table) => [
+    primaryKey({ columns: [table.projectId, table.decisionDigest] }),
     index('idx_transition_decision_ledger_project_ref_recorded').on(
       table.projectId,
       table.refName,
@@ -446,6 +449,22 @@ export const transitionDecisionLedger = pgTable(
       table.decisionDigest
     ),
   ]
+);
+
+/** Which id something from a project file has here. Its saved versions still name the old one. */
+export const projectImportIds = pgTable(
+  'project_import_ids',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    kind: text('kind', {
+      enum: ['project', 'conversation', 'turn', 'material', 'transition', 'workspace'],
+    }).notNull(),
+    sourceId: text('source_id').notNull(),
+    localId: text('local_id').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.projectId, table.kind, table.sourceId] })]
 );
 
 export type TransitionObjectRecord = typeof transitionObjects.$inferSelect;

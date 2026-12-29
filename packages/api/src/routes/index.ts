@@ -43,6 +43,7 @@ export { pinsRoutes } from './pins.openapi';
 export { projectChecksRoutes } from './project-checks.openapi';
 export { projectLogoRoutes } from './project-logo.openapi';
 export { projectReviewsRoutes } from './project-reviews.openapi';
+export { projectTransferRoutes } from './project-transfer.openapi';
 export {
   createProjectVisibilityRoutes,
   projectVisibilityRoutes,

@@ -107,6 +107,7 @@ import {
   projectLogoRoutes,
   projectReviewsRoutes,
   projectRoutes,
+  projectTransferRoutes,
   promptCompileRoutes,
   providersRoutes,
   pullRequestRoutes,
@@ -325,6 +326,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', webhooksRoutes);
   api.route('/', recipesRoutes);
   api.route('/', automationsRoutes);
+  api.route('/', projectTransferRoutes);
   api.route('/', importRoutes);
   api.route('/', materialsRoutes);
   api.route('/', ingestRoutes);
