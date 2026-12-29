@@ -50,7 +50,6 @@ import {
   workspaceReviewSubjectChanges,
 } from './WorkspaceReviewWorkbench';
 import styles from './WorkspaceReviewWorkbench.module.css';
-import { WorkspaceSchemaDiagnostics } from './WorkspaceSchemaDiagnostics';
 import { WorkspaceToolFrame } from './WorkspaceToolFrame';
 
 export function WorkspaceSnapshotReview({
@@ -394,7 +393,7 @@ export function WorkspaceSnapshotReview({
       <WorkspaceReviewWorkbench
         embedded
         hideNavigation={state.projectEvidenceOnly || !view}
-        initiallyExpanded={pane !== 'changes' || params.get('schemaDiagnostics') === '1'}
+        initiallyExpanded={pane !== 'changes'}
         overview={
           view && changes?.total ? (
             <div className="space-y-3">
@@ -710,17 +709,6 @@ export function WorkspaceSnapshotReview({
       working={state.deciding}
       readOnly={readOnly}
       onLocate={tool?.onLocate}
-      diagnostics={
-        !state.projectEvidenceOnly && (
-          <WorkspaceSchemaDiagnostics
-            key={snapshotId}
-            projectId={projectId}
-            workspaceId={workspaceId}
-            frozen
-            review={schemaReview}
-          />
-        )
-      }
       contentValidation={contentValidation}
       historical={Boolean(laterSnapshot || recorded || (decision && !commit))}
       branch={branch ?? null}

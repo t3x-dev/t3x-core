@@ -2,7 +2,6 @@ import { expect, it } from 'vitest';
 import {
   libraryReturnParams,
   schemaBrowseHref,
-  schemaReviewHref,
   schemaSourceHref,
   schemaStateReturn,
   schemaWorkspaceHref,
@@ -53,20 +52,6 @@ it('preserves the incoming candidate when normalizing an initial target', () => 
   const params = new URL(href, 'http://local').searchParams;
   expect(params.get('candidate')).toBe('exact');
   expect(params.get('tab')).toBe('schemas');
-});
-
-it('opens the complete review in Workspace and preserves exact identifiers', () => {
-  const url = new URL(
-    schemaReviewHref('p', 'draft/a', 'snapshot:a+b', 'feature/a'),
-    'http://local'
-  );
-  expect(Object.fromEntries(url.searchParams)).toEqual({
-    tab: 'workspaces',
-    workspaceMode: 'review',
-    workspace: 'draft/a',
-    reviewSnapshot: 'snapshot:a+b',
-    branch: 'feature/a',
-  });
 });
 
 it('permits only read-only State returns for a fixed version of the same repository', () => {

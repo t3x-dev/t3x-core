@@ -10,8 +10,7 @@ export type { WorkspaceSchemaEditing } from '@/infrastructure/workspaceSchemaEdi
 export function useWorkspaceSchemaEditingRequests(projectId: string, workspaceId: string) {
   return useMemo(
     () => ({
-      read: (selectedCandidateIds?: string[]) =>
-        readWorkspaceSchemaEditing(projectId, workspaceId, selectedCandidateIds),
+      read: () => readWorkspaceSchemaEditing(projectId, workspaceId),
       hasPendingEdit: async () => {
         const [saved, edit] = await Promise.all([
           getSharedApiClient().workspaces.get(projectId, workspaceId),

@@ -614,10 +614,6 @@ describe('Repository Checks', () => {
       'href',
       '/owner/repo/branches/main/workspaces?workspace=ws%3Amain'
     );
-    expect(screen.getByRole('link', { name: 'Schema checks & impact' })).toHaveAttribute(
-      'href',
-      '/owner/repo/branches/main/workspaces?workspace=ws%3Amain&workspaceMode=review&reviewSnapshot=r12&returnTo=%2Fowner%2Frepo%2Fchecks%2Freview%253Ar12&schemaDiagnostics=1'
-    );
     expect(mocks.detail).toHaveBeenCalledWith('p', 'review:r12', expect.any(AbortSignal));
     expect(mocks.list).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /Commit|Merge|Rerun/ })).not.toBeInTheDocument();

@@ -191,11 +191,6 @@ export function RunSummary({
         <summary>Version and evidence</summary>
         <div className={styles.links}>
           {view.workspace ? (
-            <Link href={`${reviewHref}${reviewHref.includes('?') ? '&' : '?'}schemaDiagnostics=1`}>
-              {view.snapshot ? 'Schema checks & impact' : 'Current Schema checks & impact'}
-            </Link>
-          ) : null}
-          {view.workspace ? (
             <Link
               href={
                 shell
