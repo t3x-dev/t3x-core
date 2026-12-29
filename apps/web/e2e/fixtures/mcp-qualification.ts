@@ -278,7 +278,7 @@ export async function mintDirect(
   projectId: string,
   scopes: string[] = selectedScopes
 ) {
-  if (scopes.includes('transition:decide:accept')) await letAppsApprove(actor, projectId);
+  if (/transition:decide:(accept|override)/.test(scopes.join())) await letAppsApprove(actor, projectId);
   return actor<Credential>('POST', '/api-keys', {
     name: 'V1 agent fixture',
     project_id: projectId,
