@@ -34,7 +34,7 @@ import {
   defaultGenerationProviderRuntime,
   getGenerationProviderRuntime,
 } from '../lib/provider-runtime';
-import { requestPrincipalFromApiKey } from '../lib/request-principal';
+import { editChannel, requestPrincipalFromApiKey } from '../lib/request-principal';
 import { StudioError } from '../lib/schema-studio-preview';
 import {
   requireTransitionAuthority,
@@ -258,7 +258,11 @@ workspaceAssistantRoutes.post(
             ),
             confirmedSettingsId: body.confirmed_settings_id,
             exactEdit: body.exact_edit
-              ? { ...body.exact_edit, operations: body.exact_edit.operations as DraftYOp[] }
+              ? {
+                  ...body.exact_edit,
+                  operations: body.exact_edit.operations as DraftYOp[],
+                  channel: editChannel(c),
+                }
               : undefined,
             proposal:
               body.allow_proposal &&

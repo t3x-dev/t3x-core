@@ -78,7 +78,7 @@ export function ComposeFieldDialog({
   workingCopyError?: string | null;
   saveStatus?: string;
   onContentInputChange?: (editing: boolean) => void;
-  onSubmit?: (operations: DraftYOp[], reason: string) => Promise<boolean>;
+  onSubmit?: (operations: DraftYOp[], reason?: string) => Promise<boolean>;
   error?: string | null;
   pending?: boolean;
   candidate?: WorkspaceCandidate;

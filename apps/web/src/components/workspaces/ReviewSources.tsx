@@ -9,7 +9,7 @@ import { activityChannelLabel } from '@/domain/composeActivity';
 import { delegatedActorLabel } from '@/domain/composePresentation';
 import { formatDate } from '@/domain/format/formatters';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
-import { type ChangedPlace, editsByChange } from '@/domain/workspaces/changeEdits';
+import { type ChangedPlace, editsByChange, typedByPerson } from '@/domain/workspaces/changeEdits';
 import { writtenReason } from '@/domain/workspaces/manualStaging';
 import {
   describeReportedSource,
@@ -83,11 +83,16 @@ export function useReviewSources({
       </Link>
     );
 
-  const line = (edit: ReviewedDraftAction | undefined): ReactNode => {
+  const line = (id: string): ReactNode => {
+    const edit = edits.get(id);
     if (!edit) return null;
     const source = reportedBy(edit);
     if (!source) {
       if (edit.source) return <>Source: {conversation(edit, 'Conversation in T3X')}</>;
+      const place = fields.find((field) => (typeof field === 'string' ? field : field.id) === id);
+      const path = typeof place === 'object' ? place.path : id;
+      if (edit.channel === 'manual' && edit.actor.kind === 'human' && typedByPerson(path, actions))
+        return `From ${label(edit.actor.id).replace(/^You$/, 'you')}`;
       return lacksSource(edit, source) ? 'No source given' : null;
     }
     const { name, open } = describeReportedSource(projectId, source);
@@ -146,7 +151,7 @@ export function useReviewSources({
       const edit = edits.get(path);
       return !!edit?.reported_source && !verifier(edit);
     },
-    line: (path) => line(edits.get(path)),
+    line,
     details: (path, onVerified) => details(edits.get(path), onVerified),
     others: others.length > 0 && (
       <details className="text-xs text-[var(--text-secondary)]">

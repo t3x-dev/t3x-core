@@ -516,6 +516,23 @@ it('pages exact public versions linked to a live public introduction and never g
   await db.update(projects).set({ visibility: 'public' }).where(eq(projects.projectId, id));
   const first = await query();
   expect(first.items.map((item) => item.release.version)).toEqual(['2']);
+  const listed = async (name: string) => {
+    const response = await app.request(
+      `/v1/public/explore/catalog?canonical_name=test-works%2F${name}`
+    );
+    return SchemaCatalogPageSchema.parse((await response.json()).data).items.map((item) => [
+      item.release.version,
+      item.projectPath,
+    ]);
+  };
+  const path = expect.stringMatching(/^\/[^/]+\/schema-work-origin$/);
+  // Only a version that names its public project, under the same publisher, opens it.
+  expect(await listed('linked')).toEqual([
+    ['3', null],
+    ['2', path],
+    ['1', path],
+  ]);
+  expect(await listed('other-publisher')).toEqual([['1.0.0', null]]);
   await updateProject(db, id, { name: 'renamed-schema-work-origin' });
   const second = await query(first.next_cursor!);
   expect(second.items.map((item) => item.release.version)).toEqual(['1']);

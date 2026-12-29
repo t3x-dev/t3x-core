@@ -207,3 +207,45 @@ it('shows a moved value as one row, and its own edit as another', () => {
   expect(move).toHaveAttribute('aria-expanded', 'false');
   expect(value!.closest('li')).toHaveTextContent('The fee is $20');
 });
+
+it('names the person as the source of a value they typed, and never of one an AI tool sent', () => {
+  render(
+    <Review
+      after={{ fee: 'None', period: '14 days' }}
+      actions={[
+        edit(1, {
+          paths: ['fee'],
+          channel: 'manual',
+          actor: { kind: 'human', id: 'user:dana' },
+        }),
+        edit(2, {
+          paths: ['period'],
+          channel: 'mcp',
+          actor: { kind: 'human', id: 'user:dana' },
+        }),
+      ]}
+    />
+  );
+  expect(within(row('Fee')).getByText('From @dana')).toBeVisible();
+  expect(within(row('Period')).getByText('No source given')).toBeVisible();
+});
+
+it('does not name the person for a group that still holds a value an AI tool sent', () => {
+  const person = { channel: 'manual', actor: { kind: 'human', id: 'user:dana' } } as const;
+  const sent = edit(1, { paths: ['plan'] });
+  const { unmount } = render(
+    <Review
+      after={{ plan: { title: 'Spring', owner: 'Someone' } }}
+      actions={[sent, edit(2, { ...person, paths: ['plan/title'] })]}
+    />
+  );
+  expect(screen.queryByText('From @dana')).toBeNull();
+  unmount();
+  render(
+    <Review
+      after={{ plan: { title: 'Spring', owner: 'Dana' } }}
+      actions={[sent, edit(2, { ...person, paths: ['plan'] })]}
+    />
+  );
+  expect(screen.getByText('From @dana')).toBeVisible();
+});

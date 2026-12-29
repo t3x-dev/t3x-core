@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 100;
+export const POSTGRES_SCHEMA_VERSION = 101;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -3047,6 +3047,20 @@ async function recordSchemaVersion(
         );
       END IF;
     END $$;
+  `);
+  // v101. What a project was copied from, and the commit that holds that exact version.
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS project_origins (
+      project_id TEXT PRIMARY KEY REFERENCES projects(project_id) ON DELETE CASCADE,
+      source_kind TEXT NOT NULL CHECK (source_kind IN ('template', 'project')),
+      source_name TEXT NOT NULL,
+      source_version TEXT NOT NULL,
+      source_title TEXT NOT NULL,
+      source_hash TEXT NOT NULL,
+      with_content BOOLEAN NOT NULL,
+      checkpoint_commit TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)

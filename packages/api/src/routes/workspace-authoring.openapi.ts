@@ -16,6 +16,7 @@ import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
 import { ReportedSourceError, resolveReportedSource } from '../lib/reported-source';
+import { editChannel } from '../lib/request-principal';
 import { StudioError } from '../lib/schema-studio-preview';
 import {
   requireTransitionAuthority,
@@ -503,7 +504,8 @@ workspaceAuthoringRoutes.openapi(restoreContent, async (c) => {
     projectId,
     workspaceId,
     actor: principal.actor,
-    channel: principal.actor.kind === 'human' ? 'manual' : 'mcp',
+    // The values come from the restored version. Nobody typed them.
+    channel: principal.actor.kind === 'human' ? 'import' : 'mcp',
     actionId: input.request_id,
     expectedWorkspaceRevision: input.expected_workspace_revision,
     expectedRevision: 0,
@@ -544,7 +546,7 @@ workspaceAuthoringRoutes.openapi(publish, async (c) => {
     projectId,
     workspaceId,
     actor: principal.actor,
-    channel: principal.actor.kind === 'human' ? 'manual' : 'mcp',
+    channel: editChannel(c),
     actionId: body.request_id,
     expectedWorkspaceRevision: body.expected_workspace_revision,
     expectedRevision: body.expected_revision,

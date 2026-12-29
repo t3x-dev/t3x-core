@@ -77,9 +77,37 @@ function generatedEvidence(action: DraftActionRecord, operation?: number): Prove
     : { origin: 'ai_paraphrase_approved', approved: true, turnHash };
 }
 
+/** The operations that write a value given with them. Others only move or remove what exists. */
+const WRITES = ['set', 'populate', 'append'];
+
+/** A value that a person typed in T3X is their own decision, so they are its source. */
+const FROM_PERSON: ProvenanceRef = { origin: 'user_evidence', approved: true };
+
 /** The last action to change a value decides its evidence, so later edits never inherit it. */
 function ledgerEvidence(ledger: DraftActionLedger, rootKey: string) {
   const owners = new Map<string, ProvenanceRef | null>();
+  /** Who gave each value that a path has held, so undoing an edit cannot change its source. */
+  const held = new Map<string, ProvenanceRef | null | undefined>();
+  const heldKey = (path: string, value: string) => JSON.stringify([path, value]);
+  const recordTyped = (before: Leaves, after: Leaves, wrote: boolean) => {
+    const evidence = new Map<string, ProvenanceRef | null | undefined>();
+    for (const [path, value] of after) {
+      if (before.get(path) === value) continue;
+      const earlier = heldKey(path, value);
+      if (held.has(earlier)) evidence.set(path, held.get(earlier));
+      else if (wrote) evidence.set(path, FROM_PERSON);
+      else {
+        // A moved value keeps its source only when every place it can come from has one.
+        const sources = [...before].filter((entry) => entry[1] === value);
+        const refs = sources.map(([source]) => owners.get(source));
+        evidence.set(path, refs.length && refs.every(Boolean) ? refs[0] : null);
+      }
+    }
+    for (const path of before.keys()) if (!after.has(path)) owners.delete(path);
+    for (const [path, ref] of evidence)
+      if (ref === undefined) owners.delete(path);
+      else owners.set(path, ref);
+  };
   const record = (before: Leaves, after: Leaves, ref: ProvenanceRef | null) => {
     for (const path of new Set([...before.keys(), ...after.keys()]))
       if (before.get(path) !== after.get(path)) owners.set(path, ref);
@@ -87,12 +115,15 @@ function ledgerEvidence(ledger: DraftActionLedger, rootKey: string) {
   const revisions = replayRevisionWindow(ledger, 0);
   let before = documentLeaves(revisions.get(0)!, rootKey);
   for (const action of ledger.actions) {
+    for (const [path, value] of before) held.set(heldKey(path, value), owners.get(path));
     const after = documentLeaves(revisions.get(action.afterRevision)!, rootKey);
     const origins = new Set(
       action.generation?.preparation.bindings.map((binding) => binding.origin)
     );
-    if (origins.size > 1) {
-      // One reply can mix requested values and extra recommendations.
+    const typed =
+      action.channel === 'manual' && action.actor.kind === 'human' && !action.generation;
+    if (typed || origins.size > 1) {
+      // One save can mix typed and moved values, and one reply requested and recommended ones.
       let document = revisions.get(action.beforeRevision) as NativeYValue;
       let current = before;
       for (const [index, operation] of action.operations.entries()) {
@@ -100,7 +131,13 @@ function ledgerEvidence(ledger: DraftActionLedger, rootKey: string) {
         if (!applied.ok) throw new TypeError('Draft action could not be replayed for evidence');
         document = applied.doc;
         const next = documentLeaves(document as DraftDocument, rootKey);
-        record(current, next, generatedEvidence(action, index));
+        if (typed)
+          recordTyped(
+            current,
+            next,
+            WRITES.some((kind) => Object.hasOwn(operation as object, kind))
+          );
+        else record(current, next, generatedEvidence(action, index));
         current = next;
       }
     } else record(before, after, generatedEvidence(action));

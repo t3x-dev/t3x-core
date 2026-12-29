@@ -320,7 +320,8 @@ export function publishSchemaPreparationContent(
   const published = publishDraftAction(current.ledger, {
     actionId,
     actor,
-    channel: actor.kind === 'human' ? 'manual' : 'mcp',
+    // A Schema change moves and fills values. Nobody typed them.
+    channel: actor.kind === 'human' ? 'import' : 'mcp',
     operations: migration.operations,
     expectedRevision: current.ledger.compositionRevision,
     publishedAt: new Date().toISOString(),

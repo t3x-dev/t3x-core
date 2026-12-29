@@ -94,7 +94,10 @@ export function getAuthHeaders(): Record<string, string> {
  * Create an API client with optional Bearer token auth
  */
 export function getClientWithAuth(): T3xClient {
-  return createClient({ baseUrl: getApiUrl(), headers: getAuthHeaders() });
+  return createClient({
+    baseUrl: getApiUrl(),
+    headers: { ...getAuthHeaders(), 'X-T3X-Client': 'cli' },
+  });
 }
 
 /**
