@@ -20,7 +20,10 @@ import {
 } from '@t3x-dev/storage';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getRepositorySemanticCommit } from '../lib/repository-state-transition';
+import {
+  getRepositorySemanticCommit,
+  reviewRepositoryYOpsMerge,
+} from '../lib/repository-state-transition';
 import {
   initializeWorkspaceAuthoring,
   publishWorkspaceAuthoringAction,
@@ -47,7 +50,13 @@ app.route('/', pullRequestRoutes);
 const BASE_DOCUMENT = {
   product: { title: 'Study', version: 1, status: 'draft' },
   item: { name: 'plan', priority: 'must', notes: 'keep' },
-  lists: { tags: ['alpha', 'beta', 'alpha'] },
+  lists: {
+    tags: ['alpha', 'beta', 'alpha'],
+    steps: [
+      { key: 'plan', owner: 'none' },
+      { key: 'build', owner: 'none' },
+    ],
+  },
   delivery: { owner: 'ada', deadline: 'friday', goal: 'learn', audience: 'students' },
   box: { inner: { value: 1 } },
   pair: { left: { a: 1 }, right: { b: 2 } },
@@ -66,7 +75,24 @@ interface Scenario {
   rejectUnresolved?: boolean;
 }
 
+const steps = (first: string, second: string) => [
+  { key: 'plan', owner: first },
+  { key: 'build', owner: second },
+];
+
 const scenarios: Scenario[] = [
+  {
+    name: 'edits to different items of a keyed list are both kept',
+    sourceOps: [{ set: { path: 'lists/steps', value: steps('ada', 'none') } }] as unknown as YOps,
+    targetOps: [{ set: { path: 'lists/steps', value: steps('none', 'dee') } }] as unknown as YOps,
+    outcome: 'clean',
+  },
+  {
+    name: 'edits to the same item of a keyed list need a decision',
+    sourceOps: [{ set: { path: 'lists/steps', value: steps('eve', 'none') } }] as unknown as YOps,
+    targetOps: [{ set: { path: 'lists/steps', value: steps('fay', 'none') } }] as unknown as YOps,
+    outcome: 'conflict',
+  },
   {
     name: 'set writes a dev slot while main changes another slot',
     sourceOps: [{ set: { path: 'product/title', value: 'Dev study' } }] as unknown as YOps,
@@ -459,6 +485,12 @@ describe('Pull request merge across the 18 YOps', () => {
     expect(prepared.conflicts.length > 0).toBe(scenario.outcome === 'conflict');
     expect(readiness.data.status).toBe(scenario.outcome === 'conflict' ? 'blocked' : 'ready');
 
+    const review = await reviewRepositoryYOpsMerge({
+      db: mockDB,
+      projectId,
+      sourceDigest: source.commitDigest,
+      targetDigest: target.commitDigest,
+    });
     const decisions: MergeDecision = {
       conflictResolutions: Object.fromEntries(
         prepared.conflicts.map((conflict) => [conflict.path, scenario.resolve ?? 'source'])
@@ -537,5 +569,9 @@ describe('Pull request merge across the 18 YOps', () => {
     const predicted = executeMerge(forkContent, sourceContent, targetContent, prepared, decisions);
     expect(frameSlots(merged)).toEqual(frameSlots(predicted));
     expect(merged.relations).toEqual(predicted.relations);
+    // What the reviewer saw is what the merge wrote.
+    const written = frameSlots(merged);
+    for (const node of review.nodes.filter((item) => item.status === 'auto'))
+      for (const slot of node.slots) expect(written[node.path]?.[slot.key]).toEqual(slot.merged);
   });
 });

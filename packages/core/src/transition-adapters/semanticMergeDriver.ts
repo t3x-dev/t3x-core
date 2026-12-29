@@ -25,7 +25,7 @@ import {
   UnsupportedSemanticsError,
 } from '@t3x-dev/transition';
 import type { YValue } from '@t3x-dev/yops';
-import { executeMerge, prepareMerge } from '../semantic/merge';
+import { executeMerge, type MergeRules, prepareMerge } from '../semantic/merge';
 import type {
   MergeDecision,
   MergeResolution,
@@ -91,6 +91,28 @@ export const PROJECT_MERGE_DRIVER_REF: Readonly<MutationDriverRef> = Object.free
     relationIdentity: ['from_project', 'from', 'to_project', 'to', 'type'],
   }),
 });
+
+// Adds the shared rule of workspace sync: keyed lists merge item by item, and a choice settles only
+// the fields in conflict.
+export const SHARED_MERGE_DRIVER_REF: Readonly<MutationDriverRef> = Object.freeze({
+  protocol: SEMANTIC_MERGE_DRIVER_PROTOCOL,
+  protocolVersion: '3',
+  specDigest: computeSemanticMergeSpecDigest({
+    ...semanticMergeDriverSpec,
+    protocolVersion: '3',
+    algorithm: '@t3x-dev/core/semantic-three-way-merge/v3',
+    relationIdentity: ['from_project', 'from', 'to_project', 'to', 'type'],
+    valueMerge: 'mappings-and-aligned-keyed-lists@1',
+    conflictResolution: 'conflicting-fields-only@1',
+  }),
+});
+
+const mergeVersions = {
+  '1': { ref: SEMANTIC_MERGE_MUTATION_DRIVER_REF, rules: 'legacy' },
+  '2': { ref: PROJECT_MERGE_DRIVER_REF, rules: 'project' },
+  '3': { ref: SHARED_MERGE_DRIVER_REF, rules: 'shared' },
+} as const satisfies Record<string, { ref: Readonly<MutationDriverRef>; rules: MergeRules }>;
+export type SemanticMergeVersion = keyof typeof mergeVersions;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -311,7 +333,8 @@ function assertMergeInputs(definition: EffectDefinition, inputs: ResolvedInputs)
   }
 }
 
-function mergeDriver(ref: Readonly<MutationDriverRef>): MutationDriver {
+function mergeDriver(version: SemanticMergeVersion): MutationDriver {
+  const { ref, rules } = mergeVersions[version];
   return Object.freeze({
     ...ref,
     execute(base: State, definition: EffectDefinition, inputs: ResolvedInputs): State {
@@ -320,24 +343,20 @@ function mergeDriver(ref: Readonly<MutationDriverRef>): MutationDriver {
       const baseContent = decodeRepositorySemanticState(resolvedState(inputs, MERGE_BASE_ROLE));
       const sourceContent = decodeRepositorySemanticState(resolvedState(inputs, MERGE_SOURCE_ROLE));
       const targetContent = decodeRepositorySemanticState(base);
-      const prepared = prepareMerge(
-        baseContent,
-        sourceContent,
-        targetContent,
-        ref.protocolVersion === '1' ? 'legacy' : 'project'
-      );
+      const prepared = prepareMerge(baseContent, sourceContent, targetContent, rules);
       validateDecisionAgainstPrepared(prepared, decisions);
       return createRepositorySemanticState(
-        executeMerge(baseContent, sourceContent, targetContent, prepared, decisions)
+        executeMerge(baseContent, sourceContent, targetContent, prepared, decisions, rules)
       );
     },
   });
 }
-export const semanticMergeMutationDriver = mergeDriver(SEMANTIC_MERGE_MUTATION_DRIVER_REF);
+export const semanticMergeMutationDriver = mergeDriver('1');
 
 export const semanticMergeMutationDrivers: MutationDriverRegistry = new Map([
   [mutationDriverKey(SEMANTIC_MERGE_MUTATION_DRIVER_REF), semanticMergeMutationDriver],
-  [mutationDriverKey(PROJECT_MERGE_DRIVER_REF), mergeDriver(PROJECT_MERGE_DRIVER_REF)],
+  [mutationDriverKey(PROJECT_MERGE_DRIVER_REF), mergeDriver('2')],
+  [mutationDriverKey(SHARED_MERGE_DRIVER_REF), mergeDriver('3')],
 ]);
 
 export interface CreateSemanticMergeEffectInput {
@@ -361,7 +380,7 @@ export interface CreatedSemanticMergeEffect {
 /** Build and replay a deterministic, version-pinned, two-parent semantic merge Effect. */
 export function createSemanticMergeEffect(
   input: CreateSemanticMergeEffectInput,
-  pinnedVersion?: '1' | '2'
+  version: SemanticMergeVersion = '3'
 ): CreatedSemanticMergeEffect {
   const target = parseState(input.target);
   const mergeBase = parseState(input.mergeBase);
@@ -380,16 +399,9 @@ export function createSemanticMergeEffect(
   const baseContent = decodeRepositorySemanticState(mergeBase);
   const sourceContent = decodeRepositorySemanticState(source);
   const targetContent = decodeRepositorySemanticState(target);
-  const version =
-    pinnedVersion ??
-    ([baseContent, sourceContent, targetContent].some((content) => content.relations.length)
-      ? '2'
-      : '1');
   const decisions = normalizeMergeDecision(input.decisions);
   const definition: EffectDefinition = {
-    driver: {
-      ...(version === '1' ? SEMANTIC_MERGE_MUTATION_DRIVER_REF : PROJECT_MERGE_DRIVER_REF),
-    },
+    driver: { ...mergeVersions[version].ref },
     operations: [
       {
         schema: SEMANTIC_MERGE_OPERATION_SCHEMA,
@@ -420,7 +432,7 @@ export function createSemanticMergeEffect(
     baseContent,
     sourceContent,
     targetContent,
-    version === '1' ? 'legacy' : 'project'
+    mergeVersions[version].rules
   );
   return {
     effect,

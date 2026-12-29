@@ -18,6 +18,7 @@ import {
   applyNativeYOps,
   createYOpsState,
   describeTransitionObject,
+  mergeValues,
   type NativeYValue,
 } from '@t3x-dev/core';
 import {
@@ -792,74 +793,14 @@ export async function decideWorkspaceReconciliation(
   });
 }
 
-// Numeric conflict pointers must identify the same node in all three inputs and the result.
-// If keys are missing, duplicated or reordered, leave the collection for explicit resolution.
-function alignedKeys(base: DraftDocument[], ours: DraftDocument[], theirs: DraftDocument[]) {
-  if (base.length !== ours.length || base.length !== theirs.length) return false;
-  const seen = new Set<string>();
-  const keyOf = (item: DraftDocument) =>
-    item && typeof item === 'object' && !Array.isArray(item) && Object.hasOwn(item, 'key')
-      ? item.key
-      : undefined;
-  return base.every((item, index) => {
-    const key = keyOf(item);
-    if (
-      typeof key !== 'string' ||
-      !key.trim() ||
-      seen.has(key) ||
-      keyOf(ours[index]!) !== key ||
-      keyOf(theirs[index]!) !== key
-    )
-      return false;
-    seen.add(key);
-    return true;
-  });
-}
-
+/** Workspace sync and pull requests merge values with the same rule. */
 export function reconcileDocuments(
   base: DraftDocument,
   local: DraftDocument,
   remote: DraftDocument
 ) {
-  const conflicts: string[] = [];
-  type Value = DraftDocument | undefined;
-  const mapping = (value: Value): value is Record<string, DraftDocument> =>
-    value !== null && typeof value === 'object' && !Array.isArray(value);
-  function merge(before: Value, ours: Value, theirs: Value, path: string): Value {
-    if (isDeepStrictEqual(ours, before)) return theirs;
-    if (isDeepStrictEqual(theirs, before) || isDeepStrictEqual(ours, theirs)) return ours;
-    if (
-      Array.isArray(before) &&
-      Array.isArray(ours) &&
-      Array.isArray(theirs) &&
-      alignedKeys(before, ours, theirs)
-    ) {
-      return before.map(
-        (item, index) => merge(item, ours[index], theirs[index], path + '/' + index)!
-      );
-    }
-    if (mapping(before) && mapping(ours) && mapping(theirs)) {
-      const entries: Array<[string, DraftDocument]> = [];
-      for (const key of [
-        ...new Set([...Object.keys(before), ...Object.keys(ours), ...Object.keys(theirs)]),
-      ].sort()) {
-        const own = (value: Record<string, DraftDocument>) =>
-          Object.hasOwn(value, key) ? value[key] : undefined;
-        const next = merge(
-          own(before),
-          own(ours),
-          own(theirs),
-          `${path}/${key.replaceAll('~', '~0').replaceAll('/', '~1')}`
-        );
-        if (next !== undefined) entries.push([key, next]);
-      }
-      return Object.fromEntries(entries);
-    }
-    conflicts.push(path || '/');
-    return ours;
-  }
-  const current = merge(base, local, remote, '') as DraftDocument;
-  return { current, conflicts };
+  const { value, conflicts } = mergeValues(base, local, remote);
+  return { current: value as DraftDocument, conflicts };
 }
 
 export async function reconcileWorkspaceAuthoring(

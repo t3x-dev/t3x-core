@@ -27,6 +27,8 @@ export {
   SEMANTIC_MERGE_DRIVER_SPEC_DIGEST,
   SEMANTIC_MERGE_MUTATION_DRIVER_REF,
   SEMANTIC_MERGE_OPERATION_SCHEMA,
+  type SemanticMergeVersion,
+  SHARED_MERGE_DRIVER_REF,
   semanticMergeMutationDriver,
   semanticMergeMutationDrivers,
 } from './semanticMergeDriver';
