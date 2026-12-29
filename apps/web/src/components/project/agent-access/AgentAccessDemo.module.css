@@ -198,6 +198,10 @@
   margin-top: 18px;
 }
 
+.requestContext > .actions:first-child {
+  margin-top: 0;
+}
+
 .requestContext dl {
   display: grid;
   gap: 8px;
@@ -238,10 +242,16 @@
 
 .branch {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
   color: var(--text-primary);
+}
+
+.branch code,
+.appRow code {
+  overflow-wrap: anywhere;
   font-family: var(--font-mono);
 }
 
@@ -524,4 +534,108 @@
 .appRow > div {
   flex: 1 1 240px;
   min-width: 0;
+}
+
+.setup {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 20px;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.setupHeader,
+.switchSetup,
+.copyRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setupHeader,
+.copyRow {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.switchSetup {
+  min-height: 36px;
+  padding: 4px 0;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.switchSetup:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.copyRow {
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-control);
+  background: var(--surface-canvas);
+}
+
+.copyRow code {
+  flex: 1 1 190px;
+  min-width: 0;
+  font: 13px / 1.6 var(--font-mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.setup p {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.preselect {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--stroke-divider);
+}
+
+.preselect > summary {
+  padding: 9px 0;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.registration {
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.registration summary {
+  width: fit-content;
+  padding-block: 8px;
+  cursor: pointer;
+}
+
+.registration dl {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+}
+
+.registration dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.registration dt {
+  min-width: 88px;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.registration dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }

@@ -22,7 +22,32 @@ const registration = z.object({
   client_name: z.string().trim().min(1).max(100),
   redirect_uris: z.array(z.string().url()).min(1),
   connection_start_uri: z.string().url().optional(),
+  application_type: z.enum(['native', 'web']).optional(),
+  // The operator pins a reviewed public Client ID Metadata Document in this registry.
+  // Never fetch a URL supplied in an authorization request.
+  cimd: z.boolean().optional(),
+  token_endpoint_auth_method: z.string().optional(),
+  token_endpoint_auth_methods_supported: z.array(z.string()).optional(),
 });
+
+function validDocument(client: z.infer<typeof registration>) {
+  if (!client.cimd) return true;
+  const url = new URL(client.client_id);
+  // A client may prefer signed assertions but also support public PKCE.
+  const publicClient = client.token_endpoint_auth_methods_supported
+    ? client.token_endpoint_auth_methods_supported.includes('none')
+    : client.token_endpoint_auth_method === 'none';
+  return (
+    url.protocol === 'https:' &&
+    url.pathname !== '/' &&
+    !url.username &&
+    !url.password &&
+    !client.client_id.includes('#') &&
+    url.href === client.client_id &&
+    publicClient &&
+    client.redirect_uris.every(validRedirect)
+  );
+}
 
 export function issuerConfig() {
   const config = mcpOAuthConfig();
@@ -53,6 +78,7 @@ export function registeredClients() {
       .parse(JSON.parse(process.env.T3X_MCP_OAUTH_CLIENTS || '[]'));
     if (
       new Set(clients.map((client) => client.client_id)).size !== clients.length ||
+      clients.some((client) => !validDocument(client)) ||
       clients.some(
         ({ connection_start_uri: start }) =>
           start && (!validRedirect(start) || new URL(start).searchParams.has('preselection'))
@@ -65,14 +91,45 @@ export function registeredClients() {
   }
 }
 
+// RFC 8252 §7.3. Only an explicitly native registration with a portless HTTP
+// loopback URI opts in. Compare the rest verbatim, before any URL normalization.
+// The actual URI (including the port) stays bound to the attempt and its code.
+function matchesRedirect(client: z.infer<typeof registration>, redirect: string) {
+  if (client.redirect_uris.includes(redirect)) return validRedirect(redirect);
+  if (client.application_type !== 'native') return false;
+  const match = /^(http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])):([1-9]\d{0,4})(\/[^\s?#\\]*)$/.exec(
+    redirect
+  );
+  if (!match || Number(match[2]) > 65535) return false;
+  return client.redirect_uris.includes(match[1] + match[3]);
+}
+
 export function registeredClient(clientId: string | null, redirect: string | null) {
   const client = registeredClients().find((entry) => entry.client_id === clientId);
-  if (!client || !redirect || !client.redirect_uris.includes(redirect) || !validRedirect(redirect))
+  if (!client)
     throw new AuthorizationError(
       400,
-      'T3X does not recognize this app or its return address. An administrator needs to add it to this T3X server before it can connect.'
+      'This app is not registered on this T3X server. Check the MCP server URL or ask an administrator to add the app.'
+    );
+  if (!redirect || !matchesRedirect(client, redirect))
+    throw new AuthorizationError(
+      400,
+      'The return address does not match this app’s registration. Check the callback host, port and path in the client settings.'
     );
   return client;
+}
+
+// Work modes are nested. Some clients request every advertised scope in one
+// space-delimited parameter. This only sets a ceiling for the consent screen.
+function requestedMode(scope: string | null): WorkMode {
+  if (scope === null) return 'commit';
+  let ceiling: WorkMode = 'read';
+  for (const token of scope.split(' ')) {
+    const mode = delegationModes.find((value) => scopeFor(value) === token);
+    if (!mode) throw new AuthorizationError(400, 'Unsupported repository scope.');
+    if (scopeAllows(mode, ceiling)) ceiling = mode;
+  }
+  return ceiling;
 }
 
 export function checkParameters(params: URLSearchParams) {
@@ -99,14 +156,11 @@ export function authorizationRequest(params: URLSearchParams, config: McpOAuthCo
       400,
       'A code request for this MCP resource with S256 PKCE is required.'
     );
-  const scope = params.get('scope') ?? scopeFor('commit');
-  const mode = delegationModes.find((value) => scopeFor(value) === scope);
-  if (!mode) throw new AuthorizationError(400, 'Unsupported repository scope.');
   return {
     client,
     redirectUri,
     challenge,
-    mode,
+    mode: requestedMode(params.get('scope')),
     state: params.get('state'),
     repository: params.get('repository'),
     branch: params.get('branch'),

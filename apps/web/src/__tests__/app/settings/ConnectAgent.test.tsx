@@ -4,6 +4,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ConnectAgent } from '@/components/project/agent-access/ConnectAgent';
 
+const writeText = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/shared/useClipboard', () => ({ useClipboard: () => ({ copy: writeText }) }));
 const api = vi.hoisted(() => ({ choices: vi.fn(), save: vi.fn(), status: vi.fn() }));
 vi.mock('@/infrastructure/mcpDelegations', () => ({
   readConnectionChoices: api.choices,
@@ -39,7 +41,7 @@ it('saves an explicit selection and names the manual connection action for this 
   expect(screen.getByRole('button', { name: 'Continue in client' })).toBeDisabled();
   fireEvent.change(repository, { target: { value: 'project-one' } });
   fireEvent.click(screen.getByRole('button', { name: 'Continue in client' }));
-  expect(await screen.findByText(/Open Editorial Agent's connection settings/)).toBeVisible();
+  expect(await screen.findByText(/Selection saved for Editorial Agent/)).toBeVisible();
   expect(screen.getByText('https://editorial.example.test/mcp')).toBeVisible();
   expect(screen.getByText(/On the T3X authorization page/)).toHaveTextContent('reference saved');
   expect(api.save).toHaveBeenCalledWith({
@@ -47,6 +49,50 @@ it('saves an explicit selection and names the manual connection action for this 
     clientId: 'registered',
     branch: '',
   });
+});
+
+it('copies the configured Codex command without creating a repository preselection', async () => {
+  const url = 'https://editorial.example.test/mcp';
+  api.choices.mockResolvedValue({
+    resourceUrl: url,
+    clients: [
+      { id: 'https://chatgpt.com/oauth/codex/client.json', name: 'Codex', nativeLoopback: true },
+    ],
+    repositories: [{ id: 'project-one', name: 'Studio/Calendar' }],
+  });
+  writeText.mockResolvedValue(true);
+  render(<ConnectAgent />);
+  expect(await screen.findByText(url)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Use Codex CLI' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Copy Codex command' }));
+  expect(await screen.findByText('Copied')).toBeVisible();
+  expect(writeText).toHaveBeenCalledWith('codex mcp add t3x-remote --url ' + url);
+  fireEvent.click(screen.getByRole('button', { name: 'Show server URL' }));
+  expect(screen.getByText(url)).toBeVisible();
+  expect(screen.queryByText('Copied')).toBeNull();
+  expect(api.save).not.toHaveBeenCalled();
+});
+
+it('does not infer native Codex support from an app display name or legacy ID', async () => {
+  api.choices.mockResolvedValue({
+    resourceUrl: 'https://editorial.example.test/mcp',
+    clients: [
+      { id: 'codex', name: 'ChatGPT' },
+      { id: 'other', name: 'Codex' },
+    ],
+    repositories: [{ id: 'project-one', name: 'Studio/Calendar' }],
+  });
+  render(<ConnectAgent />);
+  expect(await screen.findByRole('button', { name: 'Copy server URL' })).toBeVisible();
+  expect(screen.queryByText('Use Codex CLI')).toBeNull();
+  fireEvent.click(screen.getByText('Advanced OAuth settings'));
+  expect(screen.getByText('codex')).toBeVisible();
+  expect(screen.getByText('codex').closest('div')).toHaveTextContent('ChatGPT');
+  expect(screen.getByText('repository:read')).toBeVisible();
+  expect(screen.getByText(/Leave the client secret empty/)).toBeVisible();
+  fireEvent.click(screen.getByText('Choose a repository and branch first'));
+  expect(screen.getByRole('combobox', { name: 'Agent' })).toBeVisible();
+  expect(api.save).not.toHaveBeenCalled();
 });
 
 it('preserves the repository entry target and offers the registered launch destination', async () => {

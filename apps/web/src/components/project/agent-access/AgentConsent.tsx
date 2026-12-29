@@ -126,9 +126,13 @@ function ConsentRequest({ request }: { request: string }) {
                 <p role="alert" className={s.description}>
                   {consent.error}
                 </p>
-                {consent.loginRequired && (
+                {consent.loginRequired ? (
                   <Link className={s.primary} href={loginHref}>
                     Sign in to continue
+                  </Link>
+                ) : (
+                  <Link className={s.primary} href={connectAgentPage}>
+                    Check connection settings
                   </Link>
                 )}
                 <button
@@ -323,7 +327,17 @@ function ConsentCard({
                     {selected && (
                       <span className={s.branch}>
                         <GitBranch size={16} aria-hidden="true" />
-                        <code>{selected.branch}</code>
+                        {mode === 'read' ? (
+                          'Read only'
+                        ) : branchOnly ? (
+                          <>
+                            Changes only on <code>{selected.branch}</code>
+                          </>
+                        ) : (
+                          <>
+                            All branches · Rules for <code>{selected.branch}</code>
+                          </>
+                        )}
                       </span>
                     )}
                     <span>

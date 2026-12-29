@@ -101,6 +101,14 @@ if (oauthDelegation) {
     T3X_MCP_OAUTH_SECRET: randomBytes(32).toString('base64url'),
     T3X_MCP_OAUTH_CLIENTS: JSON.stringify([
       {
+        cimd: true,
+        client_id: 'https://chatgpt.com/oauth/codex/client.json',
+        client_name: 'Codex',
+        application_type: 'native',
+        token_endpoint_auth_method: 'none',
+        redirect_uris: ['http://127.0.0.1/callback', 'http://localhost/callback'],
+      },
+      {
         client_id: 't3x-qualification-chat',
         client_name: 'Qualification Chat',
         redirect_uris: [callback],

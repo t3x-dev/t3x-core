@@ -1067,6 +1067,7 @@ test('a registered Web launcher carries its preselection through PKCE to the sel
     return route.fulfill({ body: 'Returned to launcher' });
   });
   await page.goto(issuer + '/settings/agent-access');
+  await page.getByText('Choose a repository and branch first').click();
   await page.getByRole('combobox', { name: 'Repository' }).selectOption(project_id);
   await page.getByRole('combobox', { name: 'Agent', exact: true }).selectOption(launcher);
   await page.getByRole('button', { name: 'Continue in client' }).click();
@@ -1144,4 +1145,105 @@ test('reopen a fixed Review after its owner approves and commits on the Web', as
   await expect(page.getByRole('button', { name: 'Approve and commit' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Reject change' })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('fixed-review-after-web-commit.png') });
+});
+
+test('native Codex registration keeps read-only access through exchange and disconnect', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  await waitForRequestBudget(request, 'fresh');
+  const identity = account('native');
+  const owner = await registerBrowser(page, identity);
+  const { project_id } = await owner.actor<{ project_id: string }>('POST', '/projects', {
+    name: 'native-project',
+    namespace: identity.namespace,
+  });
+  const settings = issuer + '/settings/agent-access';
+  await page.goto(settings);
+  await expect(page.getByText(resource.href, { exact: true })).toBeVisible();
+  await page.getByText('Advanced OAuth settings').click();
+  await expect(page.getByText('repository:read', { exact: true })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('mcp-url.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Use Codex CLI' }).click();
+  await expect(page.getByText('codex mcp add t3x-remote --url ' + resource.href)).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('codex-setup.png'), fullPage: true });
+
+  // Reproduce the public native client's request. Only the return page is a fixture.
+  const metadata = await (
+    await request.get(issuer + '/.well-known/oauth-authorization-server')
+  ).json();
+  expect(metadata).toMatchObject({
+    issuer,
+    client_id_metadata_document_supported: true,
+    authorization_response_iss_parameter_supported: true,
+    token_endpoint_auth_methods_supported: ['none'],
+  });
+  const native = 'https://chatgpt.com/oauth/codex/client.json';
+  const { query, verifier } = oauthQuery();
+  const redirect = callback.origin + '/callback';
+  query.set('client_id', native);
+  query.set('redirect_uri', redirect);
+  query.set('scope', 'repository:read repository:prepare repository:commit');
+  let code = '';
+  await page.route(redirect + '?*', async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get('iss') !== issuer || params.get('state') !== query.get('state'))
+      return route.abort();
+    code = params.get('code') ?? '';
+    return route.fulfill({ body: 'Returned to native client' });
+  });
+  await page.goto(metadata.authorization_endpoint + '?' + query);
+  await expect(page.getByRole('heading', { name: 'Connect Codex to T3X' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: /^Propose changes/ })).toBeChecked();
+  await expect(page.getByRole('radio', { name: /^Selected projects/ })).toBeChecked();
+  await page.getByRole('checkbox', { name: 'native-project' }).check();
+  await page.getByRole('radio', { name: /^Read/ }).check();
+  const connect = page.getByRole('button', { name: 'Connect', exact: true });
+  await expect(connect).toBeEnabled();
+  await page.screenshot({ path: test.info().outputPath('codex-consent.png'), fullPage: true });
+  await connect.click();
+  await expect(page.getByText('Returned to native client')).toBeVisible();
+  const exchange = await request.post(metadata.token_endpoint, {
+    form: {
+      grant_type: 'authorization_code',
+      client_id: native,
+      code,
+      code_verifier: verifier,
+      resource: resource.href,
+      redirect_uri: redirect,
+    },
+  });
+  expect(exchange.status()).toBe(200);
+  const token = await exchange.json();
+  expect(token.scope).toBe('repository:read');
+  const client = await connectBearer(token.access_token);
+  try {
+    expect(await invoke(client, 't3x_context', {})).toMatchObject({
+      actor_kind: 'agent',
+      project_id,
+      transition_scopes: ['transition:inspect'],
+    });
+    expect(await invoke(client, 't3x_query', { target: 'branches', project_id })).toMatchObject([
+      { name: 'main' },
+    ]);
+    const write = await client.call('t3x_open_workspace', {
+      project_id,
+      ref: 'main',
+      expected_head: null,
+      request_id: randomUUID(),
+    });
+    expect(write.isError).toBe(true);
+    expect(JSON.parse(write.content[0]?.text ?? '{}')).toMatchObject({
+      error: { status: 403 },
+    });
+    await page.goto(settings);
+    const apps = page.getByRole('region', { name: 'Connected apps' });
+    await expect(apps.getByText(/native-project · Read/)).toBeVisible();
+    await apps.getByRole('button', { name: 'Disconnect Codex' }).click();
+    await expect(apps).toHaveCount(0);
+    await expect(client.call('t3x_context', {})).rejects.toMatchObject({ code: 401 });
+  } finally {
+    await client.close();
+  }
 });

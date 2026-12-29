@@ -3,6 +3,7 @@ export const PUBLIC_REPOSITORY_HEADER = 'x-t3x-public-repository';
 
 /** First words of the app's own addresses. None of them is a person or an organization. */
 const APP_ROUTES = new Set([
+  '.well-known',
   'api',
   'chat',
   'deploy',

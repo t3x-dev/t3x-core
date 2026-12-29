@@ -53,15 +53,17 @@ function useDelegationRead<T>(key: string, load: (key: string, signal: AbortSign
     );
     return () => controller.abort();
   }, [key, identity, userId, load, refreshIndex]);
+  const refresh = useCallback(() => setRefreshIndex((index) => index + 1), []);
   const reload = useCallback(() => {
     setState(undefined);
-    setRefreshIndex((index) => index + 1);
-  }, []);
+    refresh();
+  }, [refresh]);
   return {
     ...(state?.key === identity ? state : undefined),
     // The last answer for the same person, kept on screen while a changed choice loads.
     previous: state?.userId === userId ? state.data : undefined,
     reload,
+    refresh,
   };
 }
 
@@ -139,7 +141,16 @@ export function useConnectionSelectionStatus(id: string, expiresAt: string) {
 }
 
 export function useConnectedApps() {
-  return { ...useDelegationRead('', readConnectedApps), disconnect: disconnectApp };
+  const state = useDelegationRead('', readConnectedApps);
+  const { refresh } = state;
+  useEffect(() => {
+    const refreshOnReturn = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    document.addEventListener('visibilitychange', refreshOnReturn);
+    return () => document.removeEventListener('visibilitychange', refreshOnReturn);
+  }, [refresh]);
+  return { ...state, disconnect: disconnectApp };
 }
 
 export function useRepositoryDelegations(projectId: string, branch: string) {

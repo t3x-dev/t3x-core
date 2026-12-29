@@ -17,6 +17,7 @@ import {
 } from '@/hooks/access/useMcpDelegations';
 import s from './AgentAccessDemo.module.css';
 import { ConnectedApps } from './ConnectedApps';
+import { ServerSetup } from './ServerSetup';
 
 export function ConnectAgent() {
   const params = useSearchParams();
@@ -77,7 +78,7 @@ export function ConnectAgent() {
             )}
           </div>
         </article>
-        {choices.data && <ConnectedApps />}
+        {!choices.loginRequired && <ConnectedApps />}
       </div>
     </section>
   );
@@ -100,6 +101,7 @@ function SelectionForm({
   const [clientId, setClient] = useState(choices.clients.length === 1 ? choices.clients[0].id : '');
   const [target, setTarget] = useState(branch);
   const [saved, setSaved] = useState<SavedSelection | null>(null);
+  const [preselect, setPreselect] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
@@ -156,13 +158,13 @@ function SelectionForm({
     return (
       <SavedConnection
         saved={saved}
-        client={client.name}
+        client={client}
         repository={repository.name}
         settingsHref={repositoryAgentAccessHref(getProjectIdRepoPath(project), target.trim())}
         onReset={() => setSaved(null)}
       />
     );
-  return (
+  const form = (
     <form className={s.fields} onSubmit={submit}>
       <p className={s.description}>
         Choose where the Agent will work. You’ll review the permissions when the client connects.
@@ -224,6 +226,20 @@ function SelectionForm({
       </button>
     </form>
   );
+  if (projectId || !choices.resourceUrl) return form;
+  return (
+    <>
+      <ServerSetup url={choices.resourceUrl} clients={choices.clients} />
+      <details
+        className={s.preselect}
+        open={preselect}
+        onToggle={(event) => setPreselect(event.currentTarget.open)}
+      >
+        <summary>Choose a repository and branch first</summary>
+        {form}
+      </details>
+    </>
+  );
 }
 
 function SavedConnection({
@@ -234,7 +250,7 @@ function SavedConnection({
   onReset,
 }: {
   saved: SavedSelection;
-  client: string;
+  client: ConnectionChoices['clients'][number];
   repository: string;
   settingsHref: string;
   onReset: () => void;
@@ -245,26 +261,23 @@ function SavedConnection({
       {data?.status === 'pending' && (
         <>
           <output className={s.description}>
-            Selection saved for {client} and {repository}. Confirm access when the client opens the
-            T3X authorization page.
+            Selection saved for {client.name} and {repository}. Confirm access when the client opens
+            the T3X authorization page.
           </output>
           {saved.launchUrl ? (
             <a className={s.primary} href={saved.launchUrl} referrerPolicy="no-referrer">
-              Open {client}
+              Open {client.name}
             </a>
           ) : (
             <>
-              <p className={s.statusText}>
-                Open {client}'s connection settings. Add or select the HTTP MCP server{' '}
-                {saved.resourceUrl ? (
-                  <>
-                    at <code>{saved.resourceUrl}</code>
-                  </>
-                ) : (
-                  <>using the OAuth server URL from your deployment administrator</>
-                )}{' '}
-                and start OAuth sign-in.
-              </p>
+              {saved.resourceUrl ? (
+                <ServerSetup url={saved.resourceUrl} clients={[client]} saved />
+              ) : (
+                <p className={s.statusText}>
+                  Open {client.name}'s connection settings and start OAuth using the server URL from
+                  your administrator.
+                </p>
+              )}
               <p className={s.statusText}>
                 On the T3X authorization page, choose the saved selection with reference{' '}
                 <code>{selectionLabel(saved.id)}</code> and confirm access.
@@ -279,7 +292,7 @@ function SavedConnection({
       {data?.status === 'used' && (
         <>
           <output className={s.description}>
-            This selection was used to authorize {client} for {repository}.
+            This selection was used to authorize {client.name} for {repository}.
           </output>
           <Link className={s.primary} href={settingsHref}>
             View repository Agent access
