@@ -30,6 +30,7 @@ export function useSchemaLibrary(
   const official = !!projectId && scope === 'official';
   const query = new URLSearchParams(filters);
   if (!projectId || official) query.set('group', 'artifact');
+  if (official) query.set('view', 'library');
   if (official && !query.has('publisher')) query.set('publisher', 't3x');
   if (mine) query.set('limit', '100');
   const project = official ? null : projectId;

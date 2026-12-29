@@ -43,6 +43,7 @@ import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertNamespaceAccess } from '../lib/namespace-access';
 import { assertProjectAccess } from '../lib/project-access';
 import { timeRepositoryRead } from '../lib/repository-read-timing';
+import { libraryOnlyNames } from '../lib/schema-ecosystem-starters';
 import { readSchemaEditorPicks } from '../lib/schema-editor-picks';
 import { assessWorkspaceSchemaImpact } from '../lib/schema-evolution-impact';
 import {
@@ -375,6 +376,8 @@ const visitorCatalogRoute = createRoute({
     query: CatalogQuerySchema.extend({
       publicSourceProjectId: z.string().trim().min(1).max(256).optional(),
       group: z.literal('artifact').optional(),
+      /** The Schema library also offers the building blocks that Discover leaves out. */
+      view: z.literal('library').optional(),
     }),
   },
   summary: 'Read registry-published definitions available to visitors',
@@ -834,6 +837,7 @@ async function readSchemaCatalog(
   query: z.infer<typeof CatalogQuerySchema> & {
     publicSourceProjectId?: string;
     group?: 'artifact';
+    view?: 'library';
   },
   scope?: 'visitor' | { projectId: string; permissionMs: number }
 ) {
@@ -860,6 +864,10 @@ async function readSchemaCatalog(
             registry_only: registryOnly,
             latest_per_artifact: registryOnly && query.group === 'artifact',
             public_source_project_id: query.publicSourceProjectId,
+            exclude_names:
+              registryOnly && !query.canonical_name && query.view !== 'library'
+                ? libraryOnlyNames
+                : undefined,
             project_id: project?.projectId,
             any_tags: catalogCollections.find((item) => item.id === query.collection)?.tags,
           })
