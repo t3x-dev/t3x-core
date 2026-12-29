@@ -1,35 +1,18 @@
 'use client';
 
 import {
-  ArrowLeft,
-  ArrowRight,
-  Braces,
   CheckCircle2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Clock3,
-  Ellipsis,
-  FileDiff,
-  GitBranch,
-  GitCommitHorizontal,
-  GitPullRequest,
-  Layers3,
-  ListTree,
-  PanelsTopLeft,
-  Pencil,
   Plus,
   RefreshCw,
-  ScanSearch,
   Search,
-  Settings,
   SlidersHorizontal,
-  Trash2,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type FormEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { NavigationFeedback } from '@/components/layout/NavigationFeedback';
+import { ItemList, PageNumbers, PageTitle } from '@/components/page/PageLayout';
 import { NamespaceHeader, RepositoriesHeader } from '@/components/project/NamespaceHeader';
 import { Button } from '@/components/ui/button';
 import {
@@ -40,43 +23,28 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { DEFAULT_PROJECT_NAME } from '@/domain/project/defaults';
-import {
-  DEFAULT_OWNER_SLUG,
-  getProjectIdHistoryPath,
-  getProjectRepoPath,
-  workspaceShellLocation,
-} from '@/domain/project/repoPath';
-import { repositoryLocation } from '@/domain/project/repositoryLocation';
+import { DEFAULT_OWNER_SLUG, getProjectRepoPath } from '@/domain/project/repoPath';
 import {
   repositoryTagKey,
   repositoryTagOptions,
-  repositoryTagsByKey,
   toggleRepositoryTag,
 } from '@/domain/project/repositoryTags';
-import { draftReviewHref } from '@/domain/project/workspaceEntry';
+import { type ProjectReviewNeed, REVIEW_NEEDS } from '@/domain/project/reviews';
 import { namespaceSettingsHref } from '@/domain/settingsLocation';
 import { useNamespaceAccounts } from '@/hooks/accounts/useNamespaceAccounts';
 import { subscribeProjectCommits } from '@/hooks/commits/commitEvents';
 import { useCommitsList } from '@/hooks/commits/useCommitsList';
 import { REPOSITORY_DIRECTORY_PAGE_SIZE } from '@/hooks/projects/repositoryDirectory';
 import { repositoryMutationError } from '@/hooks/projects/useDeletedProjects';
+import { useOpenReviews } from '@/hooks/projects/useOpenReviews';
 import { useProjects } from '@/hooks/projects/useProjects';
 import { prefetchDirectoryRepositoryAddress } from '@/hooks/projects/useRepositoryAddress';
 import { useRepositoryName } from '@/hooks/projects/useRepositoryName';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import { useFilterSelection, useViewPreference } from '@/hooks/shared/useViewPreference';
 import { apiProjectToSummary, type ProjectSummary, useProjectStore } from '@/store/projectStore';
-import { type DesignVariant, useSettingsStore } from '@/store/settingsStore';
 import palette from '@/styles/management-palette.module.css';
 import { cn } from '@/utils/cn';
 import { buildReturnTo } from '@/utils/navigationReturn';
@@ -86,25 +54,15 @@ import {
   readRecentProjectIds,
   recordRecentProjectOpen,
 } from '@/utils/recentProjects';
-import { rememberRepositorySettingsReturn } from '@/utils/repositorySettingsReturn';
 import { DeletedRepositoriesView } from './DeletedRepositoriesView';
 import styles from './ProjectDirectoryPage.module.css';
-import { RepositoryCardMetrics } from './RepositoryCardMetrics';
-import cards from './RepositoryCards.module.css';
-import {
-  RepositoryMark,
-  RepositoryTag,
-  RepositoryVisibility,
-  visibilityOptions,
-} from './RepositoryIdentity';
+import { RepositoryMark, RepositoryTag, visibilityOptions } from './RepositoryIdentity';
 import management from './RepositoryManagement.module.css';
 import { RepositoryNameFeedback } from './RepositoryNameFeedback';
+import { RepositoryRow } from './RepositoryRow';
 import { RepositorySelect } from './RepositorySelect';
-import { RepositoryStackArtwork } from './RepositoryStackArtwork';
 import { RepositoryTagPicker } from './RepositoryTagPicker';
 
-const focusRing =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/50';
 const REPOSITORIES_PER_PAGE = REPOSITORY_DIRECTORY_PAGE_SIZE;
 
 function useOpenDirectoryRepository() {
@@ -147,369 +105,6 @@ function useOpenDirectoryRepository() {
   };
 }
 
-function ProjectMetrics({ project }: { project: ProjectSummary }) {
-  const { commitsCount: commits, branchesCount: branches } = project;
-  return (
-    <div className={styles.metrics}>
-      <span className={styles.commitMetric}>
-        <GitCommitHorizontal aria-hidden="true" size={14} />
-        {commits} {commits === 1 ? 'commit' : 'commits'}
-      </span>
-      <span>
-        <GitBranch aria-hidden="true" size={14} />
-        {branches} {branches === 1 ? 'branch' : 'branches'}
-      </span>
-    </div>
-  );
-}
-
-function ProjectActions({
-  card,
-  onDelete,
-  onRename,
-  project,
-}: {
-  card: boolean;
-  onDelete: (project: ProjectSummary) => void;
-  onRename: (project: ProjectSummary) => void;
-  project: ProjectSummary;
-}) {
-  if (project.canEdit !== true && project.canDelete !== true) return null;
-  const path = getProjectRepoPath(project);
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          className={card ? cards.more : undefined}
-          aria-label={`Actions for ${project.name}`}
-          size="icon-sm"
-          variant="ghost"
-        >
-          <Ellipsis aria-hidden="true" size={16} />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        side={card ? 'top' : 'bottom'}
-        className={cn(palette.scope, styles.menu)}
-      >
-        {project.canEdit === true && (
-          <>
-            <DropdownMenuItem
-              aria-label={`Rename repository ${project.name}`}
-              onSelect={() => onRename(project)}
-            >
-              <Pencil aria-hidden="true" size={15} />
-              Rename
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link
-                href={`${path}/settings`}
-                onNavigate={() => rememberRepositorySettingsReturn(project.id, `${path}/settings`)}
-              >
-                <Settings aria-hidden="true" size={15} />
-                Repository settings
-              </Link>
-            </DropdownMenuItem>
-          </>
-        )}
-        {project.canDelete === true && (
-          <DropdownMenuItem
-            className={styles.dangerAction}
-            aria-label={`Delete repository ${project.name}`}
-            onSelect={() => onDelete(project)}
-          >
-            <Trash2 aria-hidden="true" size={15} />
-            Delete repository
-          </DropdownMenuItem>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-const directoryTasks = [
-  { id: 'inspect', label: 'Explore', icon: Layers3 },
-  { id: 'edit', label: 'Edit', icon: Pencil },
-  { id: 'review', label: 'Review', icon: ScanSearch },
-] as const;
-
-function repositoryTasks(project: ProjectSummary) {
-  const base = getProjectRepoPath(project);
-  const section = (tab: string) =>
-    project.canonical_path ? repositoryLocation(base, `/${tab}`, '') : `${base}?tab=${tab}`;
-  return {
-    inspect: [
-      { label: 'Structure', icon: ListTree, href: repositoryLocation(base, '', 'view=structure') },
-      {
-        label: 'History',
-        icon: Clock3,
-        href: getProjectIdHistoryPath(project.id, { repositoryPath: base }),
-      },
-    ],
-    edit: [
-      {
-        label: project.canEdit === true ? 'Compose' : 'Workspace',
-        icon: Pencil,
-        href: workspaceShellLocation(base),
-      },
-      { label: 'Schema', icon: Braces, href: section('schemas') },
-    ],
-    review: [
-      {
-        label: 'Review draft',
-        icon: FileDiff,
-        href: draftReviewHref(base, 'main'),
-      },
-      { label: 'Pull requests', icon: GitPullRequest, href: section('pull-requests') },
-      { label: 'Runs', icon: CheckCircle2, href: section('checks') },
-    ],
-  };
-}
-
-function RepositoryTaskLinks({
-  project,
-  menu = false,
-}: {
-  project: ProjectSummary;
-  menu?: boolean;
-}) {
-  const links = repositoryTasks(project);
-  return directoryTasks.map(({ id, label, icon: GroupIcon }, index) => {
-    const title = id === 'edit' && project.canEdit !== true ? 'Open' : label;
-    const items = links[id].map(({ label, icon: Icon, href }) => {
-      const link = (
-        <Link
-          key={label}
-          href={href}
-          prefetch={false}
-          onNavigate={() => recordRecentProjectOpen(project.id)}
-        >
-          <Icon size={15} aria-hidden="true" />
-          {label}
-          {!menu && <ArrowRight size={13} aria-hidden="true" />}
-        </Link>
-      );
-      return menu ? (
-        <DropdownMenuItem key={label} asChild>
-          {link}
-        </DropdownMenuItem>
-      ) : (
-        link
-      );
-    });
-    if (menu)
-      return (
-        <DropdownMenuGroup key={id} aria-label={title}>
-          {index > 0 && <DropdownMenuSeparator />}
-          {items}
-        </DropdownMenuGroup>
-      );
-    return (
-      <section key={id} aria-label={title} className={styles.taskGroup} data-task={id}>
-        <h4>
-          <GroupIcon size={18} aria-hidden="true" />
-          {title}
-        </h4>
-        <div className={styles.taskLinks}>{items}</div>
-      </section>
-    );
-  });
-}
-
-function ProjectRow({
-  design,
-  onDelete,
-  onOpen,
-  onRename,
-  project,
-  selectedTags,
-  onTag,
-  showAccess,
-  showCounts,
-}: {
-  design: DesignVariant;
-  onDelete: (project: ProjectSummary) => void;
-  onRename: (project: ProjectSummary) => void;
-  project: ProjectSummary;
-  onOpen: (project: ProjectSummary) => void;
-  selectedTags: string[];
-  onTag: (tag: string) => void;
-  showAccess: boolean;
-  showCounts: boolean;
-}) {
-  const card = design === 'design1';
-  const owner = showAccess && project.namespace && (
-    <span title={card ? project.namespace : undefined}>
-      <span className={card ? 'sr-only' : undefined}>Owner: </span>
-      {project.namespace}
-    </span>
-  );
-  const visibility = project.visibility && <RepositoryVisibility value={project.visibility} />;
-  const access = showAccess && (
-    <span>
-      {project.canDelete === true
-        ? 'Admin access'
-        : project.canEdit === true
-          ? 'Editor access'
-          : 'Read access'}
-    </span>
-  );
-  const readOnly = project.canEdit === false && (
-    <span className={card ? undefined : styles.readOnly}>Read only</span>
-  );
-  const path = getProjectRepoPath(project);
-  const name = (
-    <Link
-      href={repositoryLocation(path, '', '')}
-      title={path}
-      onNavigate={() => onOpen(project)}
-      className={cn(!card && styles.repositoryLink, focusRing)}
-    >
-      {card ? <span>{project.name}</span> : <h3>{project.name}</h3>}
-      <NavigationFeedback />
-    </Link>
-  );
-  const description = project.description && (
-    <p className={card ? undefined : styles.description} title={project.description}>
-      {project.description}
-    </p>
-  );
-  const tags = Boolean(project.repositoryProfile?.tags.length) && (
-    <div className={card ? cards.tags : styles.rowTags}>
-      {[...repositoryTagsByKey(project.repositoryProfile?.tags ?? [])].map(([key, tag]) => (
-        <RepositoryTag
-          key={key}
-          name={tag}
-          selected={selectedTags.some((item) => repositoryTagKey(item) === key)}
-          onClick={() => onTag(tag)}
-        />
-      ))}
-    </div>
-  );
-  const actions = (
-    <ProjectActions card={card} onDelete={onDelete} onRename={onRename} project={project} />
-  );
-
-  if (card) {
-    return (
-      <article className={cards.item} data-layout={design}>
-        <RepositoryMark
-          id={project.id}
-          icon={project.repositoryProfile?.icon}
-          className={cards.mark}
-        />
-        <div className={cards.name}>
-          <h2>{name}</h2>
-          {(owner || visibility || access || readOnly) && (
-            <div className={cards.access}>
-              {owner}
-              {visibility}
-              {access || readOnly}
-            </div>
-          )}
-        </div>
-        {description}
-        {tags}
-        <div className={cards.metadata}>
-          {showCounts && <RepositoryCardMetrics entry={project} />}
-          <span>Created {project.updatedAt}</span>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              className={cn(cards.shortcuts, focusRing)}
-              aria-label={`Shortcuts for ${project.name}`}
-            >
-              Shortcuts <ChevronDown size={14} aria-hidden="true" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className={cn(palette.scope, styles.menu)}>
-              <RepositoryTaskLinks project={project} menu />
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-        {actions}
-      </article>
-    );
-  }
-
-  return (
-    <article className={styles.repositoryRow} data-layout={design}>
-      <div className={styles.repositoryCover}>
-        <RepositoryMark id={project.id} icon={project.repositoryProfile?.icon} />
-      </div>
-      <div className={styles.rowContent}>
-        <div className={styles.rowHeading}>
-          {name}
-          {visibility}
-          {readOnly}
-        </div>
-        {description}
-        {tags}
-        <div className={styles.rowMeta}>
-          {owner}
-          {access}
-          {showCounts && <ProjectMetrics project={project} />}
-          <span>Created {project.updatedAt}</span>
-        </div>
-      </div>
-      <div className={styles.taskGroups}>
-        <RepositoryTaskLinks project={project} />
-      </div>
-      {actions}
-    </article>
-  );
-}
-
-function DirectoryLoadFailure({
-  error,
-  onRetry,
-  retrying,
-}: {
-  error: string;
-  onRetry: () => void;
-  retrying: boolean;
-}) {
-  return (
-    <div className={styles.emptyState} role="alert">
-      <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-        Couldn&apos;t load repositories
-      </h2>
-      <p className="mt-2 max-w-[520px] text-sm leading-normal text-[var(--text-secondary)]">
-        {error}
-      </p>
-      <Button
-        className="mt-5"
-        disabled={retrying}
-        onClick={onRetry}
-        type="button"
-        variant="outline"
-      >
-        <RefreshCw
-          className={cn('size-4', retrying && 'animate-spin motion-reduce:animate-none')}
-        />
-        {retrying ? 'Retrying...' : 'Retry'}
-      </Button>
-    </div>
-  );
-}
-
-function EmptyDirectory({ newRepositoryPath }: { newRepositoryPath: string }) {
-  return (
-    <div className={styles.emptyState}>
-      <RepositoryMark id="empty-repository" />
-      <h2>No repositories yet</h2>
-      <p>
-        Give your next project a place to grow. Create a repository, then bring your source material
-        into its Workspace.
-      </p>
-      <Button asChild className={cn('mt-5', management.createAction)}>
-        <Link href={newRepositoryPath} className={styles.primaryLink}>
-          <Plus className="size-4" /> New repository
-        </Link>
-      </Button>
-    </div>
-  );
-}
-
 export function ProjectDirectoryPage({
   ownerSlug = DEFAULT_OWNER_SLUG,
   scope = 'namespace',
@@ -540,9 +135,6 @@ function ProjectDirectoryContent({
   scope: 'namespace' | 'accessible';
   directoryUserId?: string;
 }) {
-  const design = useSettingsStore((state) => state.designVariant);
-  const cardLayout = design === 'design1';
-  const [selectedId, setSelectedId] = useState<string>();
   const accessible = scope === 'accessible';
   const openDirectoryRepository = useOpenDirectoryRepository();
   const pathname = usePathname();
@@ -567,6 +159,8 @@ function ProjectDirectoryContent({
   useEffect(() => {
     if (pageRef.current) pageRef.current.scrollTop = 0;
   }, [deletedView]);
+  const asked = searchParams.get('need') ?? '';
+  const need = Object.hasOwn(REVIEW_NEEDS, asked) ? (asked as ProjectReviewNeed) : undefined;
   const deletedParams = new URLSearchParams(searchParams.toString());
   deletedParams.set('view', 'deleted');
   const deletedHref = `${pathname}?${deletedParams.toString()}`;
@@ -577,25 +171,25 @@ function ProjectDirectoryContent({
   const projectStoreUpdate = useProjectStore((state) => state.updateProject);
   const [query, setQuery] = useState('');
   const directoryScope = accessible ? 'user' : { namespaceId: ownerSlug };
-  const { value: directoryView, select: setDirectoryView } = useViewPreference({
-    key: 't3x.directory.view',
-    scope: directoryScope,
-    options: ['all', 'recent'],
-    defaultValue: 'all',
-  });
   const { value: visibility, select: setVisibility } = useViewPreference({
     key: 't3x.directory.visibility',
     scope: directoryScope,
     options: ['all', ...visibilityOptions.map((option) => option.value)],
     defaultValue: 'all',
   });
+  const { value: sort, select: setSort } = useViewPreference({
+    key: 't3x.directory.sort',
+    scope: directoryScope,
+    options: ['updated', 'opened', 'name'],
+    defaultValue: 'updated',
+  });
   const { value: selectedTags, select: setSelectedTags } = useFilterSelection({
     key: 't3x.directory.tags',
     scope: directoryScope,
   });
-  const visibilityFilter = visibilityOptions.find((option) => option.value === visibility);
   const hasFilter = Boolean(query.trim() || selectedTags.length || visibility !== 'all');
-  const serverFiltersAvailable = Boolean(directoryUserId && directoryView === 'all');
+  const narrowed = hasFilter || need !== undefined;
+  const serverFiltersAvailable = Boolean(directoryUserId && sort !== 'opened');
   const serverFiltering = serverFiltersAvailable && hasFilter;
   const namespace = accessible ? undefined : ownerSlug;
   const filters = serverFiltering
@@ -618,37 +212,27 @@ function ProjectDirectoryContent({
     directoryUserId,
     deferCounts: true,
     enabled: !deletedView,
+    sort: 'updated',
     ...filters,
   });
-  // Keep the prefetched first page usable immediately. Later cursor pages already include counts.
-  const showFirstPageCounts = projects
+  // Keep the prefetched first page usable at once. Later pages already say what changed last.
+  const lean = projects
     .slice(0, REPOSITORIES_PER_PAGE)
-    .some((item) => item.commits_count === undefined || item.branches_count === undefined);
-  const counts = useProjects(REPOSITORIES_PER_PAGE, namespace, 'on-demand', {
+    .some((item) => item.last_change === undefined);
+  const details = useProjects(REPOSITORIES_PER_PAGE, namespace, 'on-demand', {
     directoryUserId,
-    enabled: !deletedView && showFirstPageCounts,
+    enabled: !deletedView && lean,
+    sort: 'updated',
     ...filters,
   });
-  const countedProjects = useMemo(() => {
-    const byId = new Map<string, Pick<ProjectSummary, 'commitsCount' | 'branchesCount'>>();
-    for (const item of [...projects, ...counts.projects]) {
-      if (item.commits_count !== undefined && item.branches_count !== undefined)
-        byId.set(item.project_id, {
-          commitsCount: item.commits_count,
-          branchesCount: item.branches_count,
-        });
-    }
-    return byId;
-  }, [projects, counts.projects]);
+  const reviews = useOpenReviews(namespace, !deletedView);
+  const openReviews = useMemo(
+    () => new Map(reviews.data?.projects.map((item) => [item.project_id, item])),
+    [reviews.data]
+  );
 
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
-  const { value: sort, select: setSort } = useViewPreference({
-    key: 't3x.directory.sort',
-    scope: directoryScope,
-    options: ['created', 'name'],
-    defaultValue: 'created',
-  });
   const [page, setPage] = useState(1);
   useEffect(() => {
     if (pageRef.current) pageRef.current.scrollTop = 0;
@@ -674,13 +258,24 @@ function ProjectDirectoryContent({
     ? `/${newRepositoryOwner}/new`
     : '/onboarding/namespace';
 
-  const projectSummaries = useMemo(() => projects.map(apiProjectToSummary), [projects]);
-  const refreshCounts = counts.refresh;
+  const projectSummaries = useMemo(() => {
+    const changed = new Map(details.projects.map((item) => [item.project_id, item.last_change]));
+    return projects.map((item) =>
+      apiProjectToSummary({
+        ...item,
+        last_change:
+          item.last_change === undefined ? changed.get(item.project_id) : item.last_change,
+      })
+    );
+  }, [projects, details.projects]);
+  const refreshDetails = details.refresh;
+  const refreshReviews = reviews.refetch;
 
   const handleRefreshProjects = useCallback(async () => {
     setPage(1);
-    await Promise.all([refreshProjects(), showFirstPageCounts ? refreshCounts() : undefined]);
-  }, [refreshProjects, refreshCounts, showFirstPageCounts]);
+    refreshReviews();
+    await Promise.all([refreshProjects(), lean ? refreshDetails() : undefined]);
+  }, [refreshProjects, refreshDetails, refreshReviews, lean]);
 
   const openRenameDialog = useCallback((project: ProjectSummary) => {
     setRenameTarget(project);
@@ -743,6 +338,7 @@ function ProjectDirectoryContent({
     try {
       await removeProject(deleteTarget.id);
       projectStoreRemove(deleteTarget.id);
+      refreshReviews();
       setNotice({
         message: `${deleteTarget.name} was deleted. Its data and names are kept.`,
         deleted: true,
@@ -753,39 +349,34 @@ function ProjectDirectoryContent({
     } finally {
       setDeleting(false);
     }
-  }, [deleteTarget, deleting, deleteError, projectStoreRemove, removeProject]);
+  }, [deleteTarget, deleting, deleteError, projectStoreRemove, refreshReviews, removeProject]);
 
   const openDeleteDialog = useCallback((project: ProjectSummary) => {
     setDeleteError(null);
     setDeleteTarget(project);
   }, []);
 
-  const recentProjects = useMemo(
-    () => orderProjectsByRecentOpen(projectSummaries, recentProjectIds),
-    [projectSummaries, recentProjectIds]
-  );
-  const [unfilteredSize, setUnfilteredSize] = useState<string>();
-  useEffect(() => {
-    if (!serverFiltering && !loading && !error)
-      setUnfilteredSize(`${projects.length}${hasMore ? '+' : ''}`);
-  }, [error, hasMore, loading, projects.length, serverFiltering]);
   const tags = useMemo(() => repositoryTagOptions(projects), [projects]);
+  const text = query.trim().toLowerCase();
   const filteredProjects = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
     const selectedKeys = new Set(selectedTags.map(repositoryTagKey));
-    const source = directoryView === 'recent' ? recentProjects : projectSummaries;
-    const filtered = source.filter(
+    const filtered = projectSummaries.filter(
       (project) =>
-        (!normalized ||
+        (!text ||
           `${project.namespace ?? ''} ${project.name} ${project.description} ${(project.repositoryProfile?.tags ?? []).join(' ')}`
             .toLowerCase()
-            .includes(normalized)) &&
+            .includes(text)) &&
         (visibility === 'all' || project.visibility === visibility) &&
+        (!need || Boolean(openReviews.get(project.id)?.[need])) &&
         (!selectedKeys.size ||
           project.repositoryProfile?.tags.some((tag) => selectedKeys.has(repositoryTagKey(tag))))
     );
-    return sort === 'name' ? [...filtered].sort((a, b) => a.name.localeCompare(b.name)) : filtered;
-  }, [projectSummaries, recentProjects, directoryView, query, visibility, selectedTags, sort]);
+    if (sort === 'name') return filtered.sort((a, b) => a.name.localeCompare(b.name));
+    if (sort === 'updated') return filtered;
+    const opened = orderProjectsByRecentOpen(filtered, recentProjectIds);
+    const ids = new Set(opened.map((project) => project.id));
+    return [...opened, ...filtered.filter((project) => !ids.has(project.id))];
+  }, [projectSummaries, recentProjectIds, text, visibility, need, openReviews, selectedTags, sort]);
   const totalPages = Math.max(1, Math.ceil(filteredProjects.length / REPOSITORIES_PER_PAGE));
   const currentPage = Math.min(page, totalPages);
   const displayed = filteredProjects.slice(
@@ -793,6 +384,11 @@ function ProjectDirectoryContent({
     currentPage * REPOSITORIES_PER_PAGE
   );
   const hasLoadedProjects = projectSummaries.length > 0;
+  const needsCompleteList = (!serverFiltering && hasFilter) || Boolean(need) || sort !== 'updated';
+  const pending =
+    (loading && !hasLoadedProjects) ||
+    (needsCompleteList && hasMore && !error) ||
+    Boolean(need && !reviews.data && !reviews.error);
   useEffect(() => {
     if (deletedView) return;
     markNavigationTiming('repositories', 'shell');
@@ -802,12 +398,6 @@ function ProjectDirectoryContent({
       return () => cancelAnimationFrame(frame);
     }
   }, [deletedView, displayed.length, error, loading]);
-  const allCount = serverFiltering
-    ? (unfilteredSize ?? '…')
-    : `${projectSummaries.length}${hasMore ? '+' : ''}`;
-  const needsCompleteList =
-    (!serverFiltering && hasFilter) || directoryView === 'recent' || sort === 'name';
-  const resultsPending = needsCompleteList && hasMore && !error;
   useEffect(() => {
     if (
       !deletedView &&
@@ -836,138 +426,51 @@ function ProjectDirectoryContent({
       setPage((requested) => (requested === targetPage ? currentPage : requested));
     }
   }
-
-  const selectedProject = displayed.find((item) => item.id === selectedId) ?? displayed[0];
-  const shownProjects = cardLayout ? displayed : selectedProject ? [selectedProject] : [];
-
+  function needHref(next?: ProjectReviewNeed) {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete('need');
+    if (next) params.set('need', next);
+    return `${pathname}${params.size ? `?${params}` : ''}`;
+  }
   function clearFilters() {
     setQuery('');
     setSelectedTags([]);
     setVisibility('all');
     setPage(1);
-  }
-  function changeTag(next: string) {
-    setSelectedTags(toggleRepositoryTag(selectedTags, next));
-    setPage(1);
+    if (need) router.push(needHref(), { scroll: false });
   }
 
-  function switchView(view: 'all' | 'recent') {
-    setDirectoryView(view);
-    setPage(1);
-  }
-
-  const boardPicker = design === 'design3' && selectedProject;
-  const pagination = (
-    <>
-      <span>
-        {error && !hasLoadedProjects
-          ? 'List unavailable'
-          : resultsPending || (loading && !hasLoadedProjects)
-            ? 'Loading…'
-            : `${filteredProjects.length ? (currentPage - 1) * REPOSITORIES_PER_PAGE + 1 : 0}–${Math.min(currentPage * REPOSITORIES_PER_PAGE, filteredProjects.length)} of ${filteredProjects.length}${hasMore ? '+' : ''} repositories`}
-      </span>
-      <nav aria-label="Repository pagination">
-        <Button
-          aria-label="Previous page"
-          disabled={loading || currentPage === 1}
-          variant="outline"
-          size="icon-sm"
-          onClick={() => setPage(currentPage - 1)}
-        >
-          <ChevronLeft aria-hidden="true" size={16} />
-        </Button>
-        <span>
-          Page {currentPage}
-          {!hasMore && ` of ${totalPages}`}
-        </span>
-        <Button
-          aria-label="Next page"
-          disabled={loading || resultsPending || (currentPage >= totalPages && !hasMore)}
-          variant="outline"
-          size="icon-sm"
-          onClick={() => void nextPage()}
-        >
-          <ChevronRight aria-hidden="true" size={16} />
-        </Button>
-      </nav>
-    </>
-  );
-  const namespacePicker = !accessible && namespaceOptions.length > 1 && (
-    <RepositorySelect
-      label="Namespace"
-      value={ownerSlug}
-      onValueChange={(value) => router.push(`/${encodeURIComponent(value)}`)}
-      options={namespaceOptions.map((slug) => ({ value: slug, label: slug }))}
-    />
-  );
-  const heading = (
-    <h1>
-      {accessible ? 'Your repositories' : 'Repositories'}{' '}
-      <span>{loading && !hasLoadedProjects && !unfilteredSize ? '…' : allCount}</span>
-    </h1>
-  );
-  const deletedLink = !accessible && (
-    <Link
-      href={deletedHref}
-      scroll={false}
-      className={cn(!cardLayout && styles.deletedLink, focusRing)}
+  const empty = !pending && !error && !hasLoadedProjects && !narrowed;
+  const total = narrowed ? undefined : reviews.data?.total;
+  const found = total ?? `${filteredProjects.length}${hasMore ? '+' : ''}`;
+  const refreshButton = (
+    <Button
+      aria-label="Refresh repositories"
+      title="Refresh repositories"
+      disabled={loading}
+      onClick={handleRefreshProjects}
+      size="sm"
+      variant="ghost"
     >
-      <Trash2 aria-hidden="true" size={15} />
-      Deleted repositories
-    </Link>
+      <RefreshCw
+        aria-hidden="true"
+        size={14}
+        className={loading ? 'animate-spin motion-reduce:animate-none' : undefined}
+      />
+    </Button>
   );
   const createLink = (
-    <Link href={newRepositoryPath} className={cardLayout ? cards.create : undefined}>
-      <Plus aria-hidden="true" size={16} />
-      New repository
-    </Link>
-  );
-
-  const recentCount = `${recentProjects.length}${hasMore && recentProjects.length < recentProjectIds.length ? '+' : ''}`;
-  // A recent ID may be on a later page. Keep the view reachable without scanning ahead.
-  const showRecentView =
-    directoryView === 'recent' ||
-    recentProjects.length > 0 ||
-    (recentProjectIds.length > 0 && (hasMore || serverFiltering));
-  const showShortcuts = directoryView === 'all' && !hasFilter && recentProjects.length > 0;
-  const shortcuts =
-    showShortcuts &&
-    recentProjects.slice(0, 4).map((project) => (
-      <Link
-        key={project.id}
-        href={repositoryLocation(getProjectRepoPath(project), '', '')}
-        title={`${project.namespace ?? ownerSlug}/${project.name}`}
-        onNavigate={() => openDirectoryRepository(project)}
-      >
-        <RepositoryMark id={project.id} icon={project.repositoryProfile?.icon} />
-        {cardLayout ? (
-          <span>
-            {accessible && project.namespace && `${project.namespace}/`}
-            {project.name}
-          </span>
-        ) : (
-          <>
-            <span>
-              <strong>{project.name}</strong>
-              <span>{project.namespace ?? ownerSlug}</span>
-            </span>
-            <ArrowRight aria-hidden="true" size={15} />
-          </>
-        )}
-        <NavigationFeedback />
+    <Button asChild size="sm" className="text-[var(--on-accent)]!">
+      <Link href={newRepositoryPath}>
+        <Plus aria-hidden="true" size={16} />
+        New repository
       </Link>
-    ));
-  const activeTags = selectedTags.length > 0 && (
-    <fieldset className={styles.activeTags} aria-label="Active tag filters">
-      <span>Any of</span>
-      {selectedTags.map((tag) => (
-        <RepositoryTag key={tag} name={tag} onRemove={() => changeTag(tag)} />
-      ))}
-    </fieldset>
+    </Button>
   );
+  const incomplete = !error && Boolean(details.error || reviews.error);
 
   return (
-    <div className={cn(palette.scope, management.shell, styles.desktop)} data-layout={design}>
+    <div className={cn(palette.scope, management.shell)}>
       {accessible ? (
         <RepositoriesHeader />
       ) : (
@@ -979,73 +482,30 @@ function ProjectDirectoryContent({
         />
       )}
 
-      <div
-        data-page-scroll
-        className={cn(
-          management.content,
-          deletedView ? styles.deletedSurface : styles.directoryScroll
-        )}
-        ref={pageRef}
-      >
-        <main
-          data-page-frame="directory"
-          className={cn(management.scope, styles.page, deletedView && styles.deletedPage)}
-        >
+      <div data-page-scroll className={management.content} ref={pageRef}>
+        <main data-page-frame="directory" className={cn(management.scope, styles.page)}>
           {deletedView ? (
             <DeletedRepositoriesView namespace={ownerSlug} backHref={activeHref} />
           ) : (
             <>
-              {cardLayout ? (
-                <header className={cn(cards.heading, cards.illustrated)}>
-                  <div className={cards.art}>
-                    <RepositoryStackArtwork />
-                  </div>
-                  <div className={styles.cardTitle} data-scope={scope}>
-                    {heading}
-                    {namespacePicker}
-                  </div>
-                  <div className={cards.actions}>
-                    {createLink}
-                    {deletedLink}
-                  </div>
-                </header>
-              ) : (
-                <header className={styles.directoryHeading} data-design-banner>
-                  <div>
-                    {!accessible && (
-                      <div className={styles.namespaceContext}>
-                        <span>Namespace</span>
-                        {namespacePicker || <span>{ownerSlug}</span>}
-                      </div>
-                    )}
-                    <div className={styles.titleRow}>{heading}</div>
-                  </div>
-                  {boardPicker && (
-                    <div className={styles.boardPicker}>
-                      <PanelsTopLeft size={17} aria-hidden="true" />
-                      <label htmlFor="directory-board-project">Repository</label>
-                      <select
-                        id="directory-board-project"
-                        value={boardPicker.id}
-                        onChange={(event) => setSelectedId(event.target.value)}
-                      >
-                        {displayed.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.name}
-                          </option>
-                        ))}
-                      </select>
-                      <div className={styles.boardPagination}>{pagination}</div>
-                    </div>
-                  )}
-                  <div className={styles.titleActions}>
-                    {deletedLink}
-                    <Button asChild className={management.createAction}>
-                      {createLink}
-                    </Button>
-                  </div>
-                </header>
-              )}
+              <PageTitle
+                title="Repositories"
+                action={
+                  <>
+                    {refreshButton}
+                    {!empty && createLink}
+                  </>
+                }
+              >
+                {!accessible && namespaceOptions.length > 1 && (
+                  <RepositorySelect
+                    label="Namespace"
+                    value={ownerSlug}
+                    onValueChange={(value) => router.push(`/${encodeURIComponent(value)}`)}
+                    options={namespaceOptions.map((slug) => ({ value: slug, label: slug }))}
+                  />
+                )}
+              </PageTitle>
               {notice && (
                 <div className={cn(management.notice, management.successNotice, styles.notice)}>
                   <CheckCircle2 aria-hidden="true" className="size-4" />
@@ -1059,156 +519,130 @@ function ProjectDirectoryContent({
                   </output>
                 </div>
               )}
-              {cardLayout ? (
-                showRecentView && (
-                  <section className={cards.recent} aria-label="Recently opened repositories">
-                    {directoryView === 'recent' ? (
+              {!empty && reviews.data && (
+                <PageNumbers
+                  items={[
+                    { label: 'Repositories', value: reviews.data.total, href: needHref() },
+                    ...(Object.keys(REVIEW_NEEDS) as ProjectReviewNeed[]).map((id) => ({
+                      label: REVIEW_NEEDS[id],
+                      value: reviews.data?.projects.filter((item) => item[id] > 0).length ?? 0,
+                      // Pressing the chosen number again shows every repository.
+                      href: needHref(need === id ? undefined : id),
+                      current: need === id,
+                    })),
+                  ]}
+                />
+              )}
+              {!empty && (
+                <div className={styles.toolbar}>
+                  <label className={styles.search} htmlFor="directory-search">
+                    <span className="sr-only">Find a repository</span>
+                    <Search aria-hidden="true" size={16} />
+                    <Input
+                      id="directory-search"
+                      type="search"
+                      maxLength={200}
+                      aria-controls="repository-list"
+                      onChange={(event) => {
+                        setQuery(event.target.value);
+                        setPage(1);
+                      }}
+                      placeholder="Find a repository"
+                      value={query}
+                    />
+                  </label>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className={styles.filterToggle}
+                    aria-expanded={filtersOpen}
+                    aria-controls="directory-filters"
+                    onClick={() => setFiltersOpen(!filtersOpen)}
+                  >
+                    <SlidersHorizontal size={15} aria-hidden="true" /> Filters
+                    {(visibility !== 'all' || selectedTags.length > 0 || sort !== 'updated') && (
                       <>
-                        <button type="button" onClick={() => switchView('all')}>
-                          <ArrowLeft size={15} aria-hidden="true" /> All repositories
-                        </button>
-                        <strong>Recently opened ({recentCount})</strong>
-                      </>
-                    ) : (
-                      <>
-                        <h2>
-                          <button type="button" onClick={() => switchView('recent')}>
-                            <Clock3 size={15} aria-hidden="true" /> Recently opened
-                            <ChevronRight size={14} aria-hidden="true" />
-                          </button>
-                        </h2>
-                        {shortcuts}
+                        <span aria-hidden="true">•</span>
+                        <span className="sr-only">Active filters</span>
                       </>
                     )}
-                  </section>
-                )
-              ) : (
-                <nav className={styles.viewTabs} aria-label="Repository views">
-                  <button
-                    type="button"
-                    aria-current={directoryView === 'all' ? 'page' : undefined}
-                    onClick={() => switchView('all')}
+                  </Button>
+                  <div
+                    id="directory-filters"
+                    className={styles.filters}
+                    data-open={filtersOpen || undefined}
                   >
-                    All repositories <span>{allCount}</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-current={directoryView === 'recent' ? 'page' : undefined}
-                    onClick={() => switchView('recent')}
-                  >
-                    Recently opened <span>{recentCount}</span>
-                  </button>
-                </nav>
-              )}
-              <div className={cardLayout ? cards.toolbar : styles.toolbar}>
-                <label
-                  className={cardLayout ? cards.search : styles.search}
-                  htmlFor="directory-search"
-                >
-                  <span className="sr-only">Find a repository</span>
-                  <Search aria-hidden="true" size={16} />
-                  <Input
-                    id="directory-search"
-                    type="search"
-                    maxLength={200}
-                    aria-controls="repository-list"
-                    onChange={(event) => {
-                      setQuery(event.target.value);
-                      setPage(1);
-                    }}
-                    placeholder="Search name, description, or tag…"
-                    value={query}
-                  />
-                </label>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className={cardLayout ? cards.filterToggle : styles.filterToggle}
-                  aria-expanded={filtersOpen}
-                  aria-controls="directory-filters"
-                  onClick={() => setFiltersOpen(!filtersOpen)}
-                >
-                  <SlidersHorizontal size={15} aria-hidden="true" /> Filters
-                  {(visibility !== 'all' || selectedTags.length > 0 || sort !== 'created') && (
-                    <>
-                      <span aria-hidden="true">•</span>
-                      <span className="sr-only">Active filters</span>
-                    </>
-                  )}
-                </Button>
-                <div
-                  id="directory-filters"
-                  className={cardLayout ? cards.filters : styles.filterTools}
-                  data-open={filtersOpen}
-                >
-                  <RepositorySelect
-                    className={styles.filterControl}
-                    label="Filter by visibility"
-                    value={visibility}
-                    onValueChange={(value) => {
-                      setVisibility(
-                        visibilityOptions.find((option) => option.value === value)?.value ?? 'all'
-                      );
-                      setPage(1);
-                    }}
-                    options={[{ value: 'all', label: 'All visibility' }, ...visibilityOptions]}
-                  />
-                  <RepositoryTagPicker
-                    className={styles.tagFilter}
-                    onOpenChange={setTagPickerOpen}
-                    loading={!serverFiltersAvailable && hasMore && !error}
-                    remoteSearch={serverFiltersAvailable}
-                    selected={selectedTags}
-                    onChange={(values) => {
-                      setSelectedTags(values);
-                      setPage(1);
-                    }}
-                    options={tags}
-                  />
-                  <RepositorySelect
-                    className={styles.filterControl}
-                    label="Sort repositories"
-                    value={sort}
-                    onValueChange={(value) => {
-                      setSort(value === 'name' ? 'name' : 'created');
-                      setPage(1);
-                    }}
-                    options={[
-                      {
-                        value: 'created',
-                        label: directoryView === 'recent' ? 'Recently opened' : 'Recently created',
-                      },
-                      { value: 'name', label: 'Name A–Z' },
-                    ]}
-                  />
+                    <RepositorySelect
+                      label="Filter by visibility"
+                      value={visibility}
+                      onValueChange={(value) => {
+                        setVisibility(
+                          visibilityOptions.find((option) => option.value === value)?.value ?? 'all'
+                        );
+                        setPage(1);
+                      }}
+                      options={[{ value: 'all', label: 'All visibility' }, ...visibilityOptions]}
+                    />
+                    <RepositoryTagPicker
+                      onOpenChange={setTagPickerOpen}
+                      loading={!serverFiltersAvailable && hasMore && !error}
+                      remoteSearch={serverFiltersAvailable}
+                      selected={selectedTags}
+                      onChange={(values) => {
+                        setSelectedTags(values);
+                        setPage(1);
+                      }}
+                      options={tags}
+                    />
+                    <RepositorySelect
+                      label="Sort repositories"
+                      value={sort}
+                      onValueChange={(value) => {
+                        setSort(value === 'name' || value === 'opened' ? value : 'updated');
+                        setPage(1);
+                      }}
+                      options={[
+                        { value: 'updated', label: 'Recently updated' },
+                        { value: 'opened', label: 'Recently opened' },
+                        { value: 'name', label: 'Name A–Z' },
+                      ]}
+                    />
+                  </div>
                 </div>
-                <Button
-                  aria-label="Refresh repositories"
-                  title="Refresh repositories"
-                  disabled={loading}
-                  onClick={handleRefreshProjects}
-                  size="icon"
-                  variant="outline"
-                >
-                  <RefreshCw
-                    className={cn('size-4', loading && 'animate-spin motion-reduce:animate-none')}
-                  />
-                </Button>
-              </div>
-              {!cardLayout && showShortcuts && (
-                <section className={styles.recent} aria-label="Recently opened repositories">
-                  <h2>
-                    <Clock3 aria-hidden="true" size={16} />
-                    Recently opened
-                  </h2>
-                  <div className={styles.recentLinks}>{shortcuts}</div>
-                </section>
               )}
-              {error && hasLoadedProjects && (
-                <div className={cn(management.notice, styles.refreshError)} role="alert">
-                  <span>Couldn&apos;t refresh repositories. Showing the last loaded data.</span>
+              {hasFilter && (
+                <div className={styles.matches}>
+                  {selectedTags.length > 0 && (
+                    <fieldset aria-label="Active tag filters">
+                      <span>Any of</span>
+                      {selectedTags.map((tag) => (
+                        <RepositoryTag
+                          key={tag}
+                          name={tag}
+                          onRemove={() => {
+                            setSelectedTags(toggleRepositoryTag(selectedTags, tag));
+                            setPage(1);
+                          }}
+                        />
+                      ))}
+                    </fieldset>
+                  )}
+                  {displayed.length > 0 && (
+                    <button type="button" onClick={clearFilters}>
+                      Clear filters
+                    </button>
+                  )}
+                </div>
+              )}
+              {((error && hasLoadedProjects) || incomplete) && (
+                <div className={cn(management.notice, styles.notice)} role="alert">
+                  <span>
+                    {error
+                      ? "Couldn't refresh repositories. Showing the last loaded data."
+                      : "Couldn't load the latest changes and open reviews."}
+                  </span>
                   <Button
-                    disabled={loading}
+                    disabled={loading || details.loading || reviews.isLoading}
                     onClick={handleRefreshProjects}
                     size="sm"
                     variant="outline"
@@ -1217,133 +651,104 @@ function ProjectDirectoryContent({
                   </Button>
                 </div>
               )}
-              {!cardLayout && activeTags}
-              <div className={styles.results}>
-                <div
-                  className={
-                    cardLayout ? (hasFilter ? cards.matches : 'sr-only') : styles.resultLine
-                  }
-                >
-                  <output
-                    aria-live="polite"
-                    className={boardPicker && !hasFilter ? 'sr-only' : undefined}
-                  >
-                    {resultsPending || (loading && !hasLoadedProjects)
-                      ? 'Loading repositories…'
-                      : error && !hasLoadedProjects
-                        ? 'List unavailable'
-                        : `${filteredProjects.length}${hasMore ? '+' : ''} ${hasFilter ? 'matching ' : ''}repositories`}
-                  </output>
-                  {cardLayout && activeTags}
-                  {hasFilter && (
-                    <button type="button" onClick={clearFilters}>
-                      Clear filters
-                    </button>
-                  )}
+              <output aria-live="polite" className="sr-only">
+                {pending
+                  ? 'Loading repositories…'
+                  : error && !hasLoadedProjects
+                    ? 'List unavailable'
+                    : `${found} ${narrowed ? 'matching ' : ''}repositories`}
+              </output>
+              {error && !hasLoadedProjects ? (
+                <div className={styles.empty} role="alert">
+                  <h2>Couldn&apos;t load repositories</h2>
+                  <p>{error}</p>
+                  <Button disabled={loading} onClick={handleRefreshProjects} variant="outline">
+                    {loading ? 'Retrying...' : 'Retry'}
+                  </Button>
                 </div>
-                {showFirstPageCounts && counts.error && !error && (
-                  <div role="alert" className={cards.matches}>
-                    <span>{counts.error}</span>
-                    <button
-                      type="button"
-                      disabled={counts.loading}
-                      onClick={() => void counts.refresh()}
-                    >
-                      Retry commit and branch counts
-                    </button>
-                  </div>
-                )}
-                {resultsPending || (loading && !hasLoadedProjects) ? (
-                  <output className={styles.loading}>Loading repositories...</output>
-                ) : error && !hasLoadedProjects ? (
-                  <DirectoryLoadFailure
-                    error={error}
-                    onRetry={handleRefreshProjects}
-                    retrying={loading}
-                  />
-                ) : !hasLoadedProjects && !hasFilter && directoryView === 'all' ? (
-                  <EmptyDirectory newRepositoryPath={newRepositoryPath} />
-                ) : (
-                  <div
-                    className={cardLayout ? cards.entries : styles.repositories}
-                    id="repository-list"
-                    aria-busy={loading}
-                    data-layout={design}
+              ) : pending ? (
+                <div className={styles.empty}>Loading repositories…</div>
+              ) : empty ? (
+                <div className={styles.empty}>
+                  <RepositoryMark id="empty-repository" />
+                  <h2>No repositories yet</h2>
+                  {createLink}
+                </div>
+              ) : displayed.length ? (
+                <div id="repository-list" aria-busy={loading}>
+                  <ItemList
+                    label="Repositories"
+                    columns={['Repository', 'Last change', 'Visibility', 'Status', 'Updated']}
                   >
-                    {displayed.length > 0 && design === 'design2' && (
-                      <nav className={styles.repositoryIndex} aria-label="Repository index">
-                        {displayed.map((item) => (
-                          <button
-                            key={item.id}
-                            type="button"
-                            aria-pressed={selectedProject?.id === item.id}
-                            onClick={() => setSelectedId(item.id)}
-                          >
-                            <RepositoryMark id={item.id} icon={item.repositoryProfile?.icon} />
-                            <span>{item.name}</span>
-                            <ChevronRight size={14} aria-hidden="true" />
-                          </button>
-                        ))}
-                      </nav>
-                    )}
-                    {shownProjects.length ? (
-                      shownProjects.map((project) => (
-                        <ProjectRow
-                          key={project.id}
-                          design={design}
-                          project={{ ...project, ...countedProjects.get(project.id) }}
-                          showCounts={countedProjects.has(project.id)}
-                          onDelete={openDeleteDialog}
-                          onOpen={openDirectoryRepository}
-                          onRename={openRenameDialog}
-                          selectedTags={selectedTags}
-                          onTag={changeTag}
-                          showAccess={accessible}
-                        />
-                      ))
-                    ) : hasMore && error ? null : (
-                      <div className={styles.noResults}>
-                        <Search aria-hidden="true" size={20} />
-                        <h3>
-                          {directoryView === 'recent' && !hasFilter
-                            ? 'No recently opened repositories'
-                            : 'No repositories match this filter.'}
-                        </h3>
-                        {directoryView === 'recent' && !hasFilter ? (
-                          <p>Repositories you open on this browser will appear here.</p>
-                        ) : visibilityFilter ? (
-                          <Button
-                            variant="outline"
-                            onClick={() => {
-                              setVisibility('all');
-                              setPage(1);
-                            }}
-                          >
-                            Remove {visibilityFilter.label} filter
-                          </Button>
-                        ) : selectedTags.length > 0 ? (
-                          <Button
-                            variant="outline"
-                            onClick={() => {
-                              setSelectedTags([]);
-                              setPage(1);
-                            }}
-                          >
-                            Clear tag filters
-                          </Button>
-                        ) : (
-                          <p>Try another name, description, or tag.</p>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                    {displayed.map((project) => (
+                      <RepositoryRow
+                        key={project.id}
+                        project={project}
+                        reviews={openReviews.get(project.id)}
+                        need={need}
+                        query={text}
+                        // A repository of someone else says whose it is.
+                        owner={
+                          accessible &&
+                          activeAccount &&
+                          project.namespace !== activeAccount.namespace.slug
+                            ? project.namespace
+                            : undefined
+                        }
+                        onDelete={openDeleteDialog}
+                        onOpen={openDirectoryRepository}
+                        onRename={openRenameDialog}
+                      />
+                    ))}
+                  </ItemList>
+                </div>
+              ) : hasMore && error ? null : (
+                <div className={styles.empty}>
+                  <h2>
+                    {need && !hasFilter
+                      ? `No repository has the status ${REVIEW_NEEDS[need]}`
+                      : 'No repositories match'}
+                  </h2>
+                  <Button variant="outline" onClick={clearFilters}>
+                    Show all repositories
+                  </Button>
+                </div>
+              )}
+              <footer className={styles.footer}>
+                {displayed.length > 0 &&
+                  !pending &&
+                  (currentPage > 1 || totalPages > 1 || hasMore) && (
+                    <nav aria-label="Repository pagination">
+                      <Button
+                        aria-label="Previous page"
+                        disabled={loading || currentPage === 1}
+                        variant="outline"
+                        size="icon-sm"
+                        onClick={() => setPage(currentPage - 1)}
+                      >
+                        <ChevronLeft aria-hidden="true" size={16} />
+                      </Button>
+                      <span>
+                        {(currentPage - 1) * REPOSITORIES_PER_PAGE + 1}–
+                        {(currentPage - 1) * REPOSITORIES_PER_PAGE + displayed.length} of {found}
+                      </span>
+                      <Button
+                        aria-label="Next page"
+                        disabled={loading || (currentPage >= totalPages && !hasMore)}
+                        variant="outline"
+                        size="icon-sm"
+                        onClick={() => void nextPage()}
+                      >
+                        <ChevronRight aria-hidden="true" size={16} />
+                      </Button>
+                    </nav>
+                  )}
+                {!accessible && (
+                  <Link href={deletedHref} scroll={false}>
+                    Deleted repositories
+                  </Link>
                 )}
-                {!boardPicker && (
-                  <footer className={cardLayout ? cards.footer : styles.pagination}>
-                    {pagination}
-                  </footer>
-                )}
-              </div>
+              </footer>
             </>
           )}
         </main>

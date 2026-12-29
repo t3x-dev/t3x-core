@@ -179,7 +179,7 @@ test.describe('Open-source workbench visual smoke', () => {
           name: 'repository-directory',
           path: () => '/repositories',
           ready: async (p) => {
-            await expect(p.getByRole('heading', { name: /^Your repositories/ })).toBeVisible();
+            await expect(p.getByRole('heading', { name: 'Repositories', exact: true })).toBeVisible();
           },
         },
         {

@@ -22,6 +22,7 @@ export type {
 export type ProjectVisibility = 'private' | 'unlisted' | 'public';
 
 export interface Project {
+  last_change?: { message: string | null; at: string } | null;
   repository_profile?: RepositoryProfile;
   can_edit?: boolean;
   can_manage_agent_access?: boolean;

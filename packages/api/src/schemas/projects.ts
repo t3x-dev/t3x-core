@@ -107,6 +107,11 @@ export const ProjectWithCountsSchema = ProjectSchema.extend({
   commits_count: z.number().int(),
   branches_count: z.number().int(),
   outputs_count: z.number().int(),
+  last_change: z
+    .object({ message: z.string().nullable(), at: z.string() })
+    .nullable()
+    .optional()
+    .describe('The newest commit on any branch. Null when nothing was committed yet.'),
 });
 
 // List projects response

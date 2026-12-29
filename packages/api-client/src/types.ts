@@ -55,6 +55,8 @@ export interface Project {
   visibility: ProjectVisibility;
   created_at: string;
   metadata: Record<string, unknown> | null;
+  /** The newest commit on any branch, on lists that include counts. */
+  last_change?: { message: string | null; at: string } | null;
 }
 
 export interface ProjectWithStats extends Project {

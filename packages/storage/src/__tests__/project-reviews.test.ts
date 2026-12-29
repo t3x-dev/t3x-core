@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { AnyDB } from '../adapters';
-import { listProjectReviews } from '../queries/project-reviews';
+import { listProjectReviews, listProjectsWithOpenReviews } from '../queries/project-reviews';
 import { createPullRequest } from '../queries/pull-requests';
 import { createTestDB } from './setup';
 
@@ -247,5 +247,25 @@ it('returns the items that kept their identity at another place', async () => {
     base: { now: { list: null } },
     draft: {},
     relocated: [{ from: 'now/list', to: 'later/list' }],
+  });
+});
+
+it('counts the open reviews of each listed project like its own review page does', async () => {
+  const { counts } = await listProjectReviews(db, { projectId: PROJECT, state: 'open', limit: 1 });
+  const { needs_decision, blocked, ready } = counts;
+  expect(needs_decision + blocked + ready).toBeGreaterThan(0);
+  // The project without reviews is only part of the total.
+  expect(await listProjectsWithOpenReviews(db, {})).toEqual({
+    total: 2,
+    projects: [{ project_id: PROJECT, needs_decision, blocked, ready }],
+  });
+  expect(await listProjectsWithOpenReviews(db, { namespace_id: 'ns_none' })).toEqual({
+    total: 0,
+    projects: [],
+  });
+  const stranger = { principal_kind: 'human' as const, principal_id: 'user:stranger' };
+  expect(await listProjectsWithOpenReviews(db, { authority: stranger })).toEqual({
+    total: 0,
+    projects: [],
   });
 });

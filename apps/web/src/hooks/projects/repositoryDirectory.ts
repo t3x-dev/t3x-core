@@ -8,7 +8,10 @@ export { REPOSITORY_DIRECTORY_PAGE_SIZE } from '@/infrastructure/projects';
 export function prefetchRepositoryDirectoryPage(namespace?: string) {
   const userId = getSessionUserId();
   if (userId && !document.hidden) {
-    prefetchDirectoryPage(userId, { namespace, filters: { include_counts: false } });
+    prefetchDirectoryPage(userId, {
+      namespace,
+      filters: { include_counts: false, sort: 'updated' },
+    });
   }
 }
 

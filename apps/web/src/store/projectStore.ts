@@ -28,6 +28,9 @@ export interface ProjectSummary {
   name: string;
   description: string;
   updatedAt: string;
+  createdAt?: string;
+  /** The newest commit. Null when there is none, and missing until it was read. */
+  lastChange?: { message: string | null; at: string } | null;
   owner: string;
   status: 'draft' | 'active' | 'paused';
   nodes: number;
@@ -109,6 +112,8 @@ export const apiProjectToSummary = (project: Project): ProjectSummary => ({
   name: project.name,
   description: (project.metadata?.description as string) || '',
   updatedAt: formatDate(project.created_at),
+  createdAt: project.created_at,
+  lastChange: project.last_change,
   owner: project.namespace ?? 'Unassigned',
   status: deriveStatus(project),
   nodes: project.turns_count || 0,

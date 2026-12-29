@@ -169,6 +169,8 @@ export interface ItemRowProps {
   id?: string;
   /** A checkbox before the row, on a list whose rows can be picked. */
   select?: ReactNode;
+  /** Actions on the row itself, behind one button at its end. */
+  menu?: ReactNode;
   /** A small picture of the value, such as one block for each check. */
   bar?: ReactNode;
   /** One quiet line under the row, such as a link to an earlier version of it. */
@@ -194,6 +196,7 @@ export function ItemRow({
   active,
   id,
   select,
+  menu,
   bar,
   note,
   children,
@@ -234,7 +237,7 @@ export function ItemRow({
     'aria-current': current || undefined,
   };
   return (
-    <li data-select={select ? true : undefined}>
+    <li data-select={select ? true : undefined} data-menu={menu ? true : undefined}>
       {select}
       {href ? (
         <Link {...shared} href={href} prefetch={false} draggable={false} onNavigate={onNavigate}>
@@ -247,6 +250,7 @@ export function ItemRow({
       ) : (
         <div {...shared}>{cells}</div>
       )}
+      {menu && <div className={styles.menu}>{menu}</div>}
       {note ? <div className={styles.note}>{note}</div> : null}
       {open && children ? <div className={styles.details}>{children}</div> : null}
     </li>

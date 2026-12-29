@@ -147,6 +147,10 @@ const listProjectsRoute = createRoute({
       tag_query: z.string().trim().max(64).optional(),
       editable: z.literal('true').optional(),
       status: z.enum(['active', 'deleted']).default('active'),
+      sort: z
+        .enum(['updated'])
+        .optional()
+        .describe('With a cursor: the newest commit first. The default is the newest repository.'),
     }),
   },
   responses: {
@@ -202,6 +206,7 @@ projectRoutes.openapi(listProjectsRoute, async (c) => {
     tags,
     tag_query,
     editable,
+    sort,
   } = c.req.valid('query');
 
   const enrichProjects = async (
@@ -229,7 +234,7 @@ projectRoutes.openapi(listProjectsRoute, async (c) => {
     ]);
     return page.map((p) => {
       const actions = actionsById.get(p.projectId) ?? [];
-      const { counts, address } = detailsById.get(p.projectId) ?? {};
+      const { counts, lastChange, address } = detailsById.get(p.projectId) ?? {};
       return {
         ...(address ?? {
           namespace: null,
@@ -255,6 +260,7 @@ projectRoutes.openapi(listProjectsRoute, async (c) => {
           commits_count: counts?.commitsCount ?? 0,
           branches_count: counts?.branchesCount ?? 0,
           outputs_count: counts?.outputsCount ?? 0,
+          last_change: lastChange ?? null,
         }),
       };
     });
@@ -301,6 +307,7 @@ projectRoutes.openapi(listProjectsRoute, async (c) => {
         findProjects(db, {
           ...filters,
           cursor,
+          sort,
           limit,
         })
       );
@@ -801,7 +808,7 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
               ...(authority.policyBinding === null
                 ? {}
                 : { policyBinding: authority.policyBinding }),
-              intent: 'Initialize PRD starter v1 (no AI generation)',
+              intent: 'Start from the product requirements template',
             });
           }
           return created;

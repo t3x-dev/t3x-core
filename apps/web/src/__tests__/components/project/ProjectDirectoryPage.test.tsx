@@ -5,10 +5,11 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectDirectoryPage } from '@/components/project/ProjectDirectoryPage';
+import type { OpenReviews } from '@/domain/project/reviews';
 import { dispatchCommitCreated } from '@/hooks/commits/commitEvents';
 import { checkRepositoryName, fetchDeletedProjects, resolveRepository } from '@/queries/projects';
+import { fetchOpenReviews } from '@/queries/reviews';
 import { useProjectStore } from '@/store/projectStore';
-import { useSettingsStore } from '@/store/settingsStore';
 import type { Project } from '@/types/api';
 
 vi.mock('@/queries/projects', () => ({
@@ -16,6 +17,24 @@ vi.mock('@/queries/projects', () => ({
   fetchDeletedProjects: vi.fn(),
   resolveRepository: vi.fn().mockResolvedValue({}),
 }));
+
+const nothingOpen: OpenReviews = { total: 0, projects: [] };
+let openReviews = nothingOpen;
+let session = 0;
+vi.mock('@/queries/reviews', () => ({ fetchOpenReviews: vi.fn() }));
+// A new account for each test, so that no answer is remembered from the test before.
+vi.mock('@/hooks/projects/useOpenReviews', async () => {
+  const { useQuery } = await import('@/hooks/shared/useQuery');
+  const { fetchOpenReviews } = await import('@/queries/reviews');
+  return {
+    useOpenReviews: (namespace: string | undefined, enabled: boolean) =>
+      useQuery({
+        queryKey: ['open-reviews', session, namespace],
+        enabled,
+        queryFn: () => fetchOpenReviews(namespace),
+      }),
+  };
+});
 
 const routerPush = vi.fn();
 const selectNamespace = vi.fn();
@@ -32,6 +51,8 @@ function selectOption(label: string, option: string) {
   fireEvent.keyDown(screen.getByRole('combobox', { name: label }), { key: 'Enter' });
   fireEvent.keyDown(screen.getByRole('option', { name: option, exact: true }), { key: 'Enter' });
 }
+
+const rows = () => within(screen.getByRole('list', { name: 'Repositories' })).getAllByRole('link');
 
 function openActions(name = 'prd-workflow') {
   fireEvent.keyDown(screen.getByRole('button', { name: `Actions for ${name}` }), { key: 'Enter' });
@@ -169,6 +190,11 @@ describe('ProjectDirectoryPage', () => {
     vi.mocked(fetchDeletedProjects)
       .mockReset()
       .mockResolvedValue({ projects: [], limit: 21, offset: 0 });
+    session += 1;
+    openReviews = nothingOpen;
+    vi.mocked(fetchOpenReviews)
+      .mockReset()
+      .mockImplementation(async () => openReviews);
     currentPath = '/';
     currentQuery = '';
     routerPush.mockReset();
@@ -198,101 +224,11 @@ describe('ProjectDirectoryPage', () => {
     });
   });
 
-  it.each([
-    ['design1', 'prd-workflow', '/t3x-dev/prd-workflow', '/project/proj_prd?branch=main'],
-    [
-      'design2',
-      'Compose',
-      '/t3x-dev/prd-workflow/workspace-shell',
-      '/project/proj_prd?tab=workspace-shell',
-    ],
-    [
-      'design2',
-      'Review draft',
-      '/t3x-dev/prd-workflow/workspace-shell?tool=review',
-      '/project/proj_prd?tool=review&tab=workspace-shell',
-    ],
-    [
-      'design3',
-      'Pull requests',
-      '/t3x-dev/prd-workflow/pull-requests',
-      '/project/proj_prd?tab=pull-requests',
-    ],
-  ] as const)('opens the intended task for canonical and ID-only repositories in %s', async (design, label, canonical, legacy) => {
-    useSettingsStore.setState({ designVariant: design });
-    currentPath = '/t3x-dev';
-    try {
-      const view = render(<ProjectDirectoryPage />);
-      const row = (await screen.findByRole('link', { name: 'prd-workflow', exact: true })).closest(
-        'article'
-      )!;
-      expect(within(row).getByRole('link', { name: label })).toHaveAttribute('href', canonical);
-      hookProjects = [{ ...projects[0], canonical_path: null }];
-      view.rerender(<ProjectDirectoryPage />);
-      expect(within(row).getByRole('link', { name: label })).toHaveAttribute('href', legacy);
-    } finally {
-      useSettingsStore.setState({ designVariant: 'design1' });
-    }
-  });
-
-  it.each([
-    true,
-    false,
-  ])('offers the same seven destinations in every layout (canonical=%s)', (canonical) => {
-    hookProjects = [
-      { ...projects[0], canonical_path: canonical ? projects[0].canonical_path : null },
-    ];
-    const base = canonical ? '/t3x-dev/prd-workflow' : '/project/proj_prd';
-    const destinations = (links: HTMLElement[]) =>
-      Object.fromEntries(
-        links.map((link) => [link.textContent?.trim(), link.getAttribute('href')])
-      );
-    const card = render(<ProjectDirectoryPage scope="accessible" />);
-    const trigger = screen.getByRole('button', { name: 'Shortcuts for prd-workflow' });
-    fireEvent.keyDown(trigger, { key: 'Enter' });
-    const menu = screen.getByRole('menu');
-    const links = within(menu).getAllByRole('menuitem');
-    const shortcuts = destinations(links);
-    expect(links).toHaveLength(7);
-    expect(shortcuts).toEqual({
-      Structure: base + (canonical ? '?view=structure' : '?view=structure&branch=main'),
-      History: expect.stringContaining(base + '/'),
-      Compose: base + (canonical ? '/workspace-shell' : '?tab=workspace-shell'),
-      Schema: base + (canonical ? '/branches/main/schemas' : '?tab=schemas'),
-      'Review draft':
-        base + (canonical ? '/workspace-shell?tool=review' : '?tool=review&tab=workspace-shell'),
-      'Pull requests': base + (canonical ? '/pull-requests' : '?tab=pull-requests'),
-      Runs: base + (canonical ? '/checks' : '?tab=checks'),
-    });
-    expect(shortcuts.History).toMatch(/\/history(?:\?|$)/);
-    expect(preloadHead).not.toHaveBeenCalled();
-    fireEvent.keyDown(menu, { key: 'Escape' });
-    expect(screen.queryByRole('menu')).toBeNull();
-    card.unmount();
-    try {
-      for (const designVariant of ['design2', 'design3'] as const) {
-        useSettingsStore.setState({ designVariant });
-        const board = render(<ProjectDirectoryPage scope="accessible" />);
-        const row = screen.getByRole('article');
-        const inline = within(row)
-          .getAllByRole('link')
-          .filter((link) => link.textContent !== 'prd-workflow');
-        expect(destinations(inline)).toEqual(shortcuts);
-        board.unmount();
-      }
-    } finally {
-      useSettingsStore.setState({ designVariant: 'design1' });
-    }
-  });
-
-  it('opens each card directly and reserves its menu for management actions', () => {
+  it('opens each repository directly and keeps management in its menu', () => {
     render(<ProjectDirectoryPage scope="accessible" />);
-    expect(screen.queryByRole('group', { name: 'Repository tasks' })).toBeNull();
-    const link = screen.getByRole('link', { name: 't3x-core', exact: true });
-    const card = within(link.closest('article')!);
-    expect(card.getAllByRole('link')).toEqual([link]);
-    expect(link).toHaveAttribute('href', '/t3x-dev/t3x-core');
-    expect(card.queryByText('Compose')).toBeNull();
+    const row = within(screen.getByRole('link', { name: /^t3x-core/ }).closest('li')!);
+    expect(row.getAllByRole('link')).toHaveLength(1);
+    expect(row.getByRole('link')).toHaveAttribute('href', '/t3x-dev/t3x-core');
     openActions('t3x-core');
     const menu = within(screen.getByRole('menu'));
     expect(menu.getAllByRole('menuitem')).toHaveLength(3);
@@ -305,45 +241,64 @@ describe('ProjectDirectoryPage', () => {
     expect(preloadHead).not.toHaveBeenCalled();
   });
 
-  it.each([
-    'design2',
-    'design3',
-  ] as const)('switches the selected repository in %s and preserves the filter context', async (design) => {
-    currentPath = '/t3x-dev';
-    useSettingsStore.setState({ designVariant: design });
-    try {
-      render(<ProjectDirectoryPage />);
-      if (design === 'design2')
-        fireEvent.click(
-          within(screen.getByRole('navigation', { name: 'Repository index' })).getByRole('button', {
-            name: 't3x-core',
-          })
-        );
-      else
-        fireEvent.change(screen.getByRole('combobox', { name: 'Repository', exact: true }), {
-          target: { value: 'proj_core' },
-        });
-      const row = (await screen.findByRole('link', { name: 't3x-core', exact: true })).closest(
-        'article'
-      )!;
-      expect(within(row).getByRole('link', { name: 'Pull requests' })).toHaveAttribute(
-        'href',
-        '/t3x-dev/t3x-core/pull-requests'
-      );
-      expect(preloadHead).not.toHaveBeenCalled();
-      fireEvent.change(screen.getByRole('searchbox', { name: 'Find a repository' }), {
-        target: { value: 'prd-workflow' },
-      });
-      await screen.findByRole('link', { name: 'prd-workflow', exact: true });
-    } finally {
-      useSettingsStore.setState({ designVariant: 'design1' });
-    }
+  it('opens a repository that has no address yet by its ID', () => {
+    hookProjects = [{ ...projects[0], canonical_path: null }];
+    render(<ProjectDirectoryPage />);
+    expect(rows()[0]).toHaveAttribute('href', '/project/proj_prd?branch=main');
+  });
+
+  it('says what changed last, what needs a person and when, in one row', async () => {
+    const at = new Date(Date.now() - 5 * 60_000).toISOString();
+    hookProjects = [
+      { ...projects[0], last_change: { message: 'Raise the budget\n\nWhy', at } },
+      { ...projects[1], last_change: null },
+    ];
+    openReviews = {
+      total: 9,
+      projects: [{ project_id: 'proj_prd', needs_decision: 2, blocked: 1, ready: 0 }],
+    };
+    const view = render(<ProjectDirectoryPage />);
+    // The numbers count every repository, not only the page on screen.
+    expect(await screen.findByRole('link', { name: 'Needs decision' })).toHaveAttribute(
+      'href',
+      '/?need=needs_decision'
+    );
+    const strip = screen.getByRole('link', { name: 'Ready' }).closest('dl')!;
+    expect(
+      within(strip)
+        .getAllByRole('definition')
+        .map((cell) => cell.textContent)
+    ).toEqual(['9', '1', '1', '0']);
+    expect(rows().map((row) => row.textContent)).toEqual([
+      'prd-workflow Raise the budget Private Needs decision 5m ago',
+      't3x-core No changes yet Private  5h ago',
+    ]);
+    openActions();
+    expect(screen.getByRole('menuitem', { name: 'Open reviews' })).toHaveAttribute(
+      'href',
+      '/t3x-dev/prd-workflow/reviews'
+    );
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+
+    currentQuery = 'need=blocked';
+    view.rerender(<ProjectDirectoryPage />);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toHaveTextContent('Blocked');
+    expect(screen.getByRole('link', { name: 'Blocked' })).toHaveAttribute('href', '/');
+
+    currentQuery = 'need=ready';
+    view.rerender(<ProjectDirectoryPage />);
+    expect(
+      screen.getByRole('heading', { name: 'No repository has the status Ready' })
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all repositories' }));
+    expect(routerPush).toHaveBeenCalledWith('/', { scroll: false });
   });
 
   it('passes the selected repository and its first State read to the destination on navigation', async () => {
     currentPath = '/t3x-dev';
     render(<ProjectDirectoryPage />);
-    const link = await screen.findByRole('link', { name: 'prd-workflow', exact: true });
+    const link = await screen.findByRole('link', { name: /^prd-workflow/ });
     expect(preloadHead).not.toHaveBeenCalled();
     expect(resolveRepository).not.toHaveBeenCalled();
     fireEvent.click(link);
@@ -368,19 +323,11 @@ describe('ProjectDirectoryPage', () => {
     render(<ProjectDirectoryPage />);
 
     expect(screen.getByText('t3x-dev').closest('a')).toHaveAttribute('href', '/t3x-dev');
-    const banner = screen.getByRole('heading', { name: 'Repositories 2' }).closest('header')!;
-    expect(banner.querySelector('svg[aria-hidden="true"] defs')).toBeInTheDocument();
-    expect(
-      within(banner)
-        .getAllByRole('link')
-        .map((link) => link.getAttribute('href'))
-    ).toEqual(['/t3x-dev/new', '/t3x-dev?view=deleted']);
-    expect(screen.queryByRole('heading', { name: 'Recently opened' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Pinned repositories' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /^Repositories/ })).toBeInTheDocument();
-    expect(
-      screen.queryByRole('link', { name: 'Projects', current: 'page' })
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Repositories' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Deleted repositories' })).toHaveAttribute(
+      'href',
+      '/t3x-dev?view=deleted'
+    );
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute(
       'href',
       '/settings?namespace=t3x-dev&returnTo=%2Ft3x-dev'
@@ -399,31 +346,8 @@ describe('ProjectDirectoryPage', () => {
       'href',
       '/t3x-dev/prd-workflow'
     );
-    expect(screen.getByTitle('/t3x-dev/prd-workflow')).toHaveAttribute(
-      'href',
-      '/t3x-dev/prd-workflow'
-    );
-    expect(screen.queryByRole('link', { name: 'Chats' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Canvas' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Open navigation' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Type / to search t3x-dev')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Overview' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: 'Status' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: 'Schema' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: 'Sort' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Project-first workbench')).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Reviews' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Community' })).not.toBeInTheDocument();
-    expect(screen.queryByText('People')).not.toBeInTheDocument();
-    expect(screen.queryByText('Topics')).not.toBeInTheDocument();
-    expect(screen.queryByText('Outputs 2')).not.toBeInTheDocument();
-    expect(screen.getByTitle('18 commits')).toHaveTextContent('18 commits');
-    expect(screen.getAllByText(/^Created /).length).toBe(projects.length);
-    expect(screen.queryByText(/^Updated /)).not.toBeInTheDocument();
-    expect(screen.queryByText('3 members')).not.toBeInTheDocument();
-    expect(screen.queryByText('Outputs 19')).not.toBeInTheDocument();
-    expect(screen.queryByText('YSchema pending')).not.toBeInTheDocument();
-    expect(screen.queryByText('YSchema 3')).not.toBeInTheDocument();
+    // The numbers of a card say little about a repository.
+    expect(screen.queryByText(/18 commits|^Created /)).not.toBeInTheDocument();
   });
 
   it('renders a personal namespace directory with owner-scoped links', () => {
@@ -442,10 +366,6 @@ describe('ProjectDirectoryPage', () => {
       '/settings?namespace=lqw905&returnTo=%2Flqw905'
     );
     expect(screen.getAllByRole('link', { name: /prd-workflow/i })[0]).toHaveAttribute(
-      'href',
-      '/lqw905/prd-workflow'
-    );
-    expect(screen.getByTitle('/lqw905/prd-workflow')).toHaveAttribute(
       'href',
       '/lqw905/prd-workflow'
     );
@@ -477,11 +397,11 @@ describe('ProjectDirectoryPage', () => {
       directoryUserId: undefined,
       deferCounts: true,
       enabled: true,
+      sort: 'updated',
     });
-    expect(screen.getByRole('heading', { name: /^Your repositories/ })).toBeInTheDocument();
-    expect(screen.getByText('test-a3', { exact: true })).toHaveTextContent('Owner: test-a3');
-    expect(screen.getByText('Editor access')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 't3x-core' })).toHaveAttribute(
+    // Only a repository of someone else says whose it is.
+    expect(rows()[0]).toHaveTextContent(/^prd-workflow/);
+    expect(screen.getByRole('link', { name: /^test-a3\/t3x-core/ })).toHaveAttribute(
       'href',
       '/test-a3/t3x-core'
     );
@@ -504,32 +424,7 @@ describe('ProjectDirectoryPage', () => {
     );
   });
 
-  it('shows recently opened repositories only from local recent-open state', () => {
-    window.localStorage.setItem('t3x:recent-projects', JSON.stringify(['proj_core', 'proj_prd']));
-
-    render(<ProjectDirectoryPage />);
-
-    const recentSection = screen
-      .getByRole('heading', { name: 'Recently opened' })
-      .closest('section');
-    expect(recentSection).not.toBeNull();
-
-    const recentLinks = within(recentSection as HTMLElement).getAllByRole('link');
-    expect(recentLinks[0]).toHaveAttribute('href', '/t3x-dev/t3x-core');
-    expect(recentLinks[1]).toHaveAttribute('href', '/t3x-dev/prd-workflow');
-    expect(recentSection?.compareDocumentPosition(screen.getByRole('searchbox'))).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Recently opened' }));
-    expect(screen.getAllByRole('article')[0]).toHaveTextContent('t3x-core');
-    expect(
-      screen.queryByRole('region', { name: 'Recently opened repositories' })?.querySelector('a')
-    ).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'All repositories' }));
-    expect(screen.getAllByRole('article')[0]).toHaveTextContent('prd-workflow');
-  });
-
-  it('keeps recent repositories beyond the loaded page reachable without an eager scan', async () => {
+  it('puts the repositories opened on this browser first, from every page', async () => {
     window.localStorage.setItem('t3x:recent-projects', JSON.stringify(['proj_core']));
     hookHasMore = true;
     hookProjects = [projects[0]];
@@ -541,76 +436,70 @@ describe('ProjectDirectoryPage', () => {
     });
     const view = render(<ProjectDirectoryPage />);
     expect(loadMore).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Recently opened' }));
-    expect(await screen.findByRole('article')).toHaveTextContent('t3x-core');
+    selectOption('Sort repositories', 'Recently opened');
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(rows()[0]).toHaveTextContent('t3x-core');
     expect(loadMore).toHaveBeenCalledOnce();
   });
 
-  it('fills in card metrics by ID after the lean page, without delaying links or showing false zeros', () => {
+  it('fills in the last change after the lean page, without claiming that there is none', () => {
     hookProjects = [];
     hookLoading = true;
     const view = render(<ProjectDirectoryPage />);
-    expect(useProjectsArgs).not.toHaveBeenCalledWith(20, 't3x-dev', 'on-demand', {
-      directoryUserId: undefined,
-      enabled: true,
-    });
+    const second = { directoryUserId: undefined, enabled: true, sort: 'updated' };
+    expect(useProjectsArgs).not.toHaveBeenCalledWith(20, 't3x-dev', 'on-demand', second);
 
     hookLoading = false;
-    hookProjects = projects.map((item) => ({
-      ...item,
-      commits_count: undefined,
-      branches_count: undefined,
-    }));
+    hookProjects = projects;
     countPage = [];
     view.rerender(<ProjectDirectoryPage />);
-    const card = screen.getByRole('link', { name: 't3x-core' }).closest('article')!;
-    expect(card).not.toHaveTextContent('0 commits');
-    expect(useProjectsArgs).toHaveBeenCalledWith(20, 't3x-dev', 'on-demand', {
-      directoryUserId: undefined,
-      enabled: true,
-    });
-    countPage = [{ ...projects[1], name: 'old-name', can_edit: false }, projects[0]];
+    const row = screen.getByRole('link', { name: /^t3x-core/ });
+    expect(row).not.toHaveTextContent('No changes yet');
+    expect(useProjectsArgs).toHaveBeenCalledWith(20, 't3x-dev', 'on-demand', second);
+    countPage = [
+      {
+        ...projects[1],
+        name: 'old-name',
+        can_edit: false,
+        last_change: { message: 'Raise the budget', at: new Date().toISOString() },
+      },
+    ];
     view.rerender(<ProjectDirectoryPage />);
-    expect(within(card).getByTitle('18 commits')).toHaveTextContent('18 commits');
-    expect(within(card).getByTitle('1 branch')).toHaveTextContent('1 branch');
-    expect(within(card).getByRole('button', { name: 'Actions for t3x-core' })).toBeVisible();
+    expect(row).toHaveTextContent('t3x-core Raise the budget');
+    expect(screen.getByRole('button', { name: 'Actions for t3x-core' })).toBeVisible();
     expect(loadMore).not.toHaveBeenCalled();
   });
 
-  it.each([
-    'design2',
-    'design3',
-  ] as const)('fills in first-page counts automatically for %s', (design) => {
-    useSettingsStore.setState({ designVariant: design });
-    try {
-      hookProjects = [{ ...projects[1], commits_count: undefined, branches_count: undefined }];
-      countPage = [projects[1]];
-      render(<ProjectDirectoryPage />);
-      expect(screen.queryByRole('button', { name: 'Show commit and branch counts' })).toBeNull();
-      expect(screen.getByText('18 commits')).toBeVisible();
-    } finally {
-      useSettingsStore.setState({ designVariant: 'design1' });
-    }
+  it('stays usable when the last changes or open reviews fail, and offers a retry', async () => {
+    countPage = [];
+    countError = 'Offline';
+    render(<ProjectDirectoryPage />);
+    expect(rows()).toHaveLength(2);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "Couldn't load the latest changes and open reviews."
+    );
+    const retry = screen.getByRole('button', { name: 'Retry' });
+    await waitFor(() => expect(retry).toBeEnabled());
+    fireEvent.click(retry);
+    expect(refreshProjects).toHaveBeenCalledTimes(2);
   });
 
-  it.each([
-    'design1',
-    'design2',
-    'design3',
-  ] as const)('keeps %s usable when counts fail and offers a retry', (designVariant) => {
-    useSettingsStore.setState({ designVariant });
-    try {
-      hookProjects = [{ ...projects[0], commits_count: undefined, branches_count: undefined }];
-      countPage = [];
-      countError = 'Could not load counts';
-      render(<ProjectDirectoryPage />);
-      expect(screen.getByRole('link', { name: 'prd-workflow' })).toBeVisible();
-      expect(screen.getByRole('alert')).toHaveTextContent(countError);
-      fireEvent.click(screen.getByRole('button', { name: 'Retry commit and branch counts' }));
-      expect(refreshProjects).toHaveBeenCalledOnce();
-    } finally {
-      useSettingsStore.setState({ designVariant: 'design1' });
-    }
+  it('does not say that nothing waits when open reviews could not be read', async () => {
+    vi.mocked(fetchOpenReviews).mockRejectedValue(new Error('Offline'));
+    hookProjects = projects.map((project) => ({ ...project, last_change: null }));
+    render(<ProjectDirectoryPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('open reviews');
+    expect(screen.queryByRole('link', { name: 'Needs decision' })).toBeNull();
+  });
+
+  it('says where a search matched when the row does not show it', () => {
+    hookProjects = [projects[0], { ...projects[1], repository_profile: { tags: ['yschema-kit'] } }];
+    render(<ProjectDirectoryPage />);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a repository' }), {
+      target: { value: 'YSchema' },
+    });
+    expect(screen.getByText(projects[0].metadata!.description as string)).toBeVisible();
+    expect(screen.getByText('Tag: yschema-kit')).toBeVisible();
   });
 
   it('filters project rows without leaving the directory', () => {
@@ -646,26 +535,26 @@ describe('ProjectDirectoryPage', () => {
       repository_profile: { tags: index === 21 ? ['schema-kit'] : ['config'] },
     }));
     const page = render(<ProjectDirectoryPage />);
-    expect(screen.getAllByRole('article')).toHaveLength(20);
+    expect(rows()).toHaveLength(20);
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
-    expect(screen.getAllByRole('article')).toHaveLength(2);
+    expect(rows()).toHaveLength(2);
     selectOption('Filter by visibility', 'Public');
     fireEvent.click(screen.getByRole('button', { name: 'Filter by tags' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'schema-kit' }));
     fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search tags' }), { key: 'Escape' });
-    expect(screen.getByRole('link', { name: 'repo-21' })).toBeInTheDocument();
-    expect(screen.getAllByRole('article')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+    expect(screen.getByRole('link', { name: /^repo-21/ })).toBeInTheDocument();
+    expect(rows()).toHaveLength(1);
+    expect(screen.queryByRole('navigation', { name: 'Repository pagination' })).toBeNull();
     page.unmount();
     render(<ProjectDirectoryPage />);
-    expect(screen.getAllByRole('article')).toHaveLength(1);
-    expect(screen.getByRole('link', { name: 'repo-21' })).toBeInTheDocument();
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByRole('link', { name: /^repo-21/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(screen.getAllByRole('article')).toHaveLength(20);
+    expect(rows()).toHaveLength(20);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find a repository' }), {
       target: { value: 'schema-kit' },
     });
-    expect(screen.getByRole('link', { name: 'repo-21' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^repo-21/ })).toBeInTheDocument();
   });
 
   it('recovers from no matches without dropping the repository search or other filters', () => {
@@ -690,18 +579,14 @@ describe('ProjectDirectoryPage', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'games' }));
     fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search tags' }), { key: 'Escape' });
     selectOption('Filter by visibility', 'Public');
-    expect(screen.queryAllByRole('article')).toHaveLength(0);
-    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Public filter' }));
+    expect(screen.queryByRole('list', { name: 'Repositories' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove tag games' }));
+    selectOption('Filter by visibility', 'All visibility');
     expect(input).toHaveValue('Volunteer');
-    expect(screen.queryAllByRole('article')).toHaveLength(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Clear tag filters' }));
-    expect(input).toHaveValue('Volunteer');
-    expect(screen.getByRole('link', { name: 'Volunteer-Check-in' })).toBeVisible();
-    expect(screen.queryByRole('link', { name: 'Game' })).toBeNull();
+    expect(rows()).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(input).toHaveValue('');
-    expect(screen.getAllByRole('article')).toHaveLength(2);
+    expect(rows()).toHaveLength(2);
   });
 
   it('counts a tag once per repository and toggles its filter across spellings', () => {
@@ -716,11 +601,8 @@ describe('ProjectDirectoryPage', () => {
     expect(available.getByTitle('2 repositories')).toHaveTextContent('2');
     fireEvent.click(available.getByRole('checkbox', { name: 'Dev' }));
     fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search tags' }), { key: 'Escape' });
-    expect(screen.getAllByRole('article')).toHaveLength(2);
-    expect(screen.queryByRole('button', { name: 'DEV' })).not.toBeInTheDocument();
-    const alternate = screen.getByRole('button', { name: 'dev' });
-    expect(alternate).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(alternate);
+    expect(rows()).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove tag Dev' }));
     expect(screen.queryByRole('group', { name: 'Active tag filters' })).not.toBeInTheDocument();
   });
 
@@ -736,48 +618,20 @@ describe('ProjectDirectoryPage', () => {
     expect(screen.getAllByRole('checkbox')).toHaveLength(2);
     expect(screen.getByRole('checkbox', { name: 'device', exact: true })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Dev', exact: true }));
-    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(rows()).toHaveLength(1);
     fireEvent.change(search, { target: { value: '中文' } });
     fireEvent.click(screen.getByRole('checkbox', { name: '#中文', exact: true }));
-    expect(screen.getAllByRole('article')).toHaveLength(2);
+    expect(rows()).toHaveLength(2);
     expect(screen.getByText('Matches any selected tag.')).toBeInTheDocument();
     fireEvent.change(search, { target: { value: 'missing' } });
     expect(screen.getByText('No matching tags.')).toBeInTheDocument();
     fireEvent.keyDown(search, { key: 'Escape' });
     const active = within(screen.getByRole('group', { name: 'Active tag filters' }));
     fireEvent.click(active.getByRole('button', { name: 'Remove tag Dev' }));
-    expect(screen.getAllByRole('article')).toHaveLength(1);
-    expect(screen.getByRole('link', { name: 't3x-core' })).toBeInTheDocument();
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByRole('link', { name: /^t3x-core/ })).toBeInTheDocument();
     fireEvent.click(active.getByRole('button', { name: 'Remove tag #中文' }));
-    expect(screen.getAllByRole('article')).toHaveLength(2);
-  });
-
-  it('pages the board selector and its task links together', () => {
-    useSettingsStore.setState({ designVariant: 'design3' });
-    try {
-      hookProjects = Array.from({ length: 21 }, (_, index) => ({
-        ...projects[0],
-        project_id: `repo-${index}`,
-        name: `repo-${index}`,
-        canonical_path: `/team/repo-${index}`,
-      }));
-      render(<ProjectDirectoryPage />);
-      const selector = screen.getByRole('combobox', { name: 'Repository', exact: true });
-      const picker = within(selector.parentElement!);
-      expect(picker.getByText('1–20 of 21 repositories')).toBeVisible();
-      fireEvent.click(picker.getByRole('button', { name: 'Next page' }));
-      expect(selector).toHaveValue('repo-20');
-      expect(picker.getByText('21–21 of 21 repositories')).toBeVisible();
-      expect(picker.getByRole('button', { name: 'Next page' })).toBeDisabled();
-      expect(screen.getByRole('link', { name: 'Compose' })).toHaveAttribute(
-        'href',
-        '/team/repo-20/workspace-shell'
-      );
-      fireEvent.click(picker.getByRole('button', { name: 'Previous page' }));
-      expect(selector).toHaveValue('repo-0');
-    } finally {
-      useSettingsStore.setState({ designVariant: 'design1' });
-    }
+    expect(rows()).toHaveLength(2);
   });
 
   it('paginates in fixed groups of 20 with the correct final page', () => {
@@ -790,15 +644,14 @@ describe('ProjectDirectoryPage', () => {
     expect(
       screen.queryByRole('combobox', { name: 'Repositories per page' })
     ).not.toBeInTheDocument();
-    expect(screen.getAllByRole('article')).toHaveLength(20);
-    expect(screen.getByText('1–20 of 42 repositories')).toBeInTheDocument();
+    expect(rows()).toHaveLength(20);
+    expect(screen.getByText('1–20 of 42')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
-    expect(screen.getByText('Page 2 of 3')).toBeInTheDocument();
-    expect(screen.getAllByRole('article')).toHaveLength(20);
-    expect(screen.getByText('21–40 of 42 repositories')).toBeInTheDocument();
+    expect(rows()).toHaveLength(20);
+    expect(screen.getByText('21–40 of 42')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
-    expect(screen.getAllByRole('article')).toHaveLength(2);
-    expect(screen.getByText('41–42 of 42 repositories')).toBeInTheDocument();
+    expect(rows()).toHaveLength(2);
+    expect(screen.getByText('41–42 of 42')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Previous page' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
   });
@@ -815,38 +668,24 @@ describe('ProjectDirectoryPage', () => {
       return true;
     });
     const { rerender } = render(<ProjectDirectoryPage />);
-    expect(screen.getByRole('link', { name: 'prd-workflow' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^prd-workflow/ })).toBeInTheDocument();
     expect(loadMore).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find a repository' }), {
       target: { value: 'older-repository' },
     });
-    expect(await screen.findByRole('link', { name: 'older-repository' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /^older-repository/ })).toBeInTheDocument();
     expect(loadMore).toHaveBeenCalledTimes(1);
   });
 
   it.each([
     false,
     undefined,
-  ])('keeps the card link and hides the empty menu without management permissions (%s)', (permission) => {
+  ])('keeps the link and has no empty menu without management permissions (%s)', (permission) => {
     hookProjects = [{ ...projects[0], can_edit: permission, can_delete: permission }];
     render(<ProjectDirectoryPage />);
-    expect(screen.getByRole('link', { name: 'prd-workflow', exact: true })).toHaveAttribute(
-      'href',
-      '/t3x-dev/prd-workflow'
-    );
+    expect(rows()[0]).toHaveAttribute('href', '/t3x-dev/prd-workflow');
     expect(screen.queryByRole('button', { name: 'Actions for prd-workflow' })).toBeNull();
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Shortcuts for prd-workflow' }), {
-      key: 'Enter',
-    });
-    expect(screen.getByRole('menuitem', { name: 'Workspace' })).toHaveAttribute(
-      'href',
-      '/t3x-dev/prd-workflow/workspace-shell'
-    );
-    expect(screen.queryByRole('menuitem', { name: 'Compose' })).toBeNull();
-    expect(
-      screen.queryByRole('menuitem', { name: /Rename|Delete|Repository settings/ })
-    ).toBeNull();
   });
 
   it('allows editors to rename without offering deletion', () => {
@@ -882,8 +721,6 @@ describe('ProjectDirectoryPage', () => {
     expect(screen.getByRole('heading', { name: "Couldn't load repositories" })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'No repositories yet' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Repositories' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Recently opened' })).not.toBeInTheDocument();
   });
 
   it('retries a failed initial repository load from the failure state', () => {
@@ -943,7 +780,10 @@ describe('ProjectDirectoryPage', () => {
     ).toHaveAttribute('href', '/?view=deleted');
   });
 
-  it.each(['empty', 'error'])('keeps a toolbar entry when the active list is %s', (state) => {
+  it.each([
+    'empty',
+    'error',
+  ])('keeps the way to deleted repositories when the active list is %s', (state) => {
     hookProjects = [];
     if (state === 'error') hookError = 'Offline';
     currentPath = '/alice';
@@ -960,9 +800,7 @@ describe('ProjectDirectoryPage', () => {
     });
     currentQuery = 'view=deleted';
     rerender(<ProjectDirectoryPage />);
-    expect(
-      await screen.findByText('No deleted repositories to manage in this namespace.')
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'No deleted repositories' })).toBeVisible();
     expect(fetchDeletedProjects).toHaveBeenCalledWith(21, 0, 't3x-dev');
     expect(screen.getByRole('link', { name: 'Back to repositories' })).toHaveAttribute('href', '/');
     currentQuery = '';

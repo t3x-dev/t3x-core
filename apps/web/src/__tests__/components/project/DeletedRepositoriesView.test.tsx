@@ -43,6 +43,12 @@ const project: Project = {
 };
 const rows = (projects: Project[], offset = 0) => ({ projects, offset, limit: 21 });
 
+/** The two actions are inside the row, so that a list does not repeat them. */
+async function press(action: 'Restore' | 'Permanently delete', name = 'test') {
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${name} `) }));
+  fireEvent.click(screen.getByRole('button', { name: action }));
+}
+
 beforeEach(() => {
   vi.mocked(fetchDeletedProjects)
     .mockReset()
@@ -57,8 +63,9 @@ it('shows deleted metadata without an inaccessible repository link and respects 
     rows([{ ...project, can_permanently_delete: false }])
   );
   render(<DeletedRepositoriesView namespace="alice" backHref="/alice" />);
-  expect(await screen.findByRole('heading', { name: 'test', exact: true })).toBeInTheDocument();
-  expect(screen.getByText('Public')).toBeInTheDocument();
+  const row = await screen.findByRole('button', { name: /^test .*Public/ });
+  expect(screen.queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument();
+  fireEvent.click(row);
   expect(screen.getByRole('button', { name: 'Restore' })).toBeEnabled();
   expect(screen.queryByRole('button', { name: 'Permanently delete' })).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'test' })).not.toBeInTheDocument();
@@ -75,7 +82,7 @@ it('restores the same repository only after confirmation, prevents repeats, then
   const event = vi.fn();
   window.addEventListener(PROJECT_RESTORED_EVENT, event);
   render(<DeletedRepositoriesView namespace="alice" backHref="/alice" />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
+  await press('Restore');
   expect(screen.getByRole('dialog')).toHaveTextContent('Anyone will be able to access');
   expect(restoreProject).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Restore repository' }));
@@ -107,7 +114,7 @@ it('requires the exact namespace/name and a final confirmation before permanent 
   const event = vi.fn();
   window.addEventListener(PROJECT_DELETED_EVENT, event);
   render(<DeletedRepositoriesView namespace="alice" backHref="/alice" />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Permanently delete' }));
+  await press('Permanently delete');
   expect(screen.getByRole('dialog')).toHaveTextContent(
     'Old addresses may later point to a different repository'
   );
@@ -148,7 +155,7 @@ it('requires the exact namespace/name and a final confirmation before permanent 
 
 it('returns to the name confirmation without deleting when final confirmation is cancelled', async () => {
   render(<DeletedRepositoriesView namespace="alice" backHref="/alice" />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Permanently delete' }));
+  await press('Permanently delete');
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'alice/test' } });
   fireEvent.click(screen.getByRole('button', { name: 'Permanently delete repository' }));
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -173,7 +180,7 @@ it('keeps an authoritative failure in the dialog for correction or retry', async
     )
   );
   render(<DeletedRepositoriesView namespace="alice" backHref="/alice" />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
+  await press('Restore');
   fireEvent.click(screen.getByRole('button', { name: 'Restore repository' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Restore permission was removed');
   expect(screen.getByRole('button', { name: 'Restore repository' })).toBeEnabled();
@@ -189,7 +196,7 @@ it.each([
     new ProjectPersistenceError('Failed', new ApiError(code, 'Failed'))
   );
   render(<DeletedRepositoriesView namespace="alice" backHref="/alice" />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Permanently delete' }));
+  await press('Permanently delete');
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'alice/test' } });
   fireEvent.click(screen.getByRole('button', { name: 'Permanently delete repository' }));
   expect(deleteProject).not.toHaveBeenCalled();
@@ -200,9 +207,7 @@ it.each([
   ).not.toBeInTheDocument();
   vi.mocked(fetchDeletedProjects).mockResolvedValue(rows([]));
   fireEvent.click(screen.getByRole('button', { name: 'Refresh list' }));
-  expect(
-    await screen.findByText('No deleted repositories to manage in this namespace.')
-  ).toBeInTheDocument();
+  expect(await screen.findByText('No deleted repositories')).toBeInTheDocument();
   expect(screen.queryByText(/was permanently deleted/)).not.toBeInTheDocument();
   expect(deleteProject).toHaveBeenCalledOnce();
 });
@@ -211,33 +216,38 @@ it('distinguishes loading failures from empty results and retries', async () => 
   vi.mocked(fetchDeletedProjects).mockRejectedValueOnce(new TypeError('Failed to fetch'));
   render(<DeletedRepositoriesView namespace="alice" backHref="/alice" />);
   expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load deleted repositories");
-  expect(
-    screen.queryByText('No deleted repositories to manage in this namespace.')
-  ).not.toBeInTheDocument();
+  expect(screen.queryByText('No deleted repositories')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  expect(await screen.findByRole('heading', { name: 'test', exact: true })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: /^test / })).toBeInTheDocument();
 });
 
-it('paginates cards and returns to the previous page after removing its last row', async () => {
-  const many = Array.from({ length: 5 }, (_, i) => ({
+it('paginates rows and returns to the previous page after removing its last row', async () => {
+  const many = Array.from({ length: 21 }, (_, i) => ({
     ...project,
     project_id: `id-${i}`,
     name: `test-${i}`,
   }));
-  vi.mocked(fetchDeletedProjects).mockResolvedValue(rows(many));
+  const serve = (all: Project[]) =>
+    vi
+      .mocked(fetchDeletedProjects)
+      .mockImplementation(async (limit = 21, offset = 0) =>
+        rows(all.slice(offset, offset + limit), offset)
+      );
+  serve(many);
   render(<DeletedRepositoriesView namespace="alice" backHref="/alice" />);
-  expect(await screen.findByRole('heading', { name: 'test-0' })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: /^test-0 / })).toBeInTheDocument();
   expect(
     within(screen.getByRole('list', { name: 'Deleted repositories' })).getAllByRole('listitem')
-  ).toHaveLength(4);
-  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-  expect(screen.getByRole('heading', { name: 'test-4' })).toBeInTheDocument();
-  vi.mocked(restoreProject).mockResolvedValue({ ...many[4], deleted_at: null });
-  vi.mocked(fetchDeletedProjects).mockResolvedValue(rows(many.slice(0, 4)));
-  fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+  ).toHaveLength(20);
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  expect(screen.getByRole('button', { name: /^test-20 / })).toBeInTheDocument();
+  vi.mocked(restoreProject).mockResolvedValue({ ...many[20], deleted_at: null });
+  serve(many.slice(0, 20));
+  await press('Restore', 'test-20');
   fireEvent.click(screen.getByRole('button', { name: 'Restore repository' }));
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'test-0' })).toBeInTheDocument());
-  expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await waitFor(() => expect(screen.getByRole('button', { name: /^test-0 / })).toBeInTheDocument());
+  // One page is left, so there is nothing to turn.
+  expect(screen.queryByRole('button', { name: 'Next page' })).toBeNull();
   expect(fetchDeletedProjects).toHaveBeenLastCalledWith(21, 0, 'alice');
 });
 
@@ -251,12 +261,12 @@ it('searches repositories beyond the first backend page', async () => {
     .mockResolvedValueOnce(rows(first))
     .mockResolvedValueOnce(rows([{ ...project, name: 'Older repository' }], 21));
   render(<DeletedRepositoriesView namespace="alice" backHref="/alice" />);
-  await screen.findByRole('heading', { name: 'test-0' });
+  await screen.findByRole('button', { name: /^test-0 / });
   expect(fetchDeletedProjects).toHaveBeenLastCalledWith(21, 21, 'alice');
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search deleted repositories' }), {
     target: { value: 'Older' },
   });
-  expect(screen.getByRole('heading', { name: 'Older repository' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^Older repository / })).toBeInTheDocument();
   expect(
     within(screen.getByRole('list', { name: 'Deleted repositories' })).getAllByRole('listitem')
   ).toHaveLength(1);
