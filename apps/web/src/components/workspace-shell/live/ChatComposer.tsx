@@ -1,5 +1,5 @@
 import { ArrowUp, GitBranch, ListChecks, NotebookPen, Square } from 'lucide-react';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { GenerationModelSelector } from '@/components/generation/GenerationModelSelector';
 import { providerSupports } from '@/domain/providerCapabilities';
 import type { ChatSession, LiveContext } from '@/hooks/workspaces/useLiveWorkspaceChat';
@@ -7,10 +7,12 @@ import type { useWorkspaceAuthoringBootstrap } from '@/hooks/workspaces/useWorks
 import shell from '../Shell.module.css';
 import type { ConversationSurface } from '../WorkspaceShell';
 import { AttachmentTray, type Uploads } from './ChatAttachments';
+import composer from './ChatComposer.module.css';
 import { draftId } from './DraftCard';
 import { ProposalMode } from './ProposalMode';
 import styles from './RichMessage.module.css';
 import { ComposerFiles, IncludedSources } from './SourcePicker';
+import { useComposerLayout } from './useComposerLayout';
 import type { useFirstMessage } from './useFirstMessage';
 
 const taskListExample =
@@ -59,6 +61,8 @@ export function ChatComposer({
   busy = false,
 }: ComposerProps) {
   const { chat, model, setInput } = session;
+  const [composing, setComposing] = useState(false);
+  const layout = useComposerLayout(inputRef, session.thread, chat.input, composing);
   const focused = useRef(false);
   useEffect(() => {
     if (!blank || focused.current || busy) return;
@@ -108,76 +112,115 @@ export function ChatComposer({
       )}
       <form
         aria-busy={busy}
-        className={shell.composer + ' ' + styles.liveComposer}
+        className={composer.form}
         {...uploads.dropZone}
         data-drag={uploads.drag || undefined}
         onSubmit={(event) => {
           event.preventDefault();
-          send();
+          if (sendable && !composing) send();
         }}
       >
-        {canEdit && <IncludedSources sources={session.sources} />}
-        <AttachmentTray uploads={uploads} />
-        <textarea
-          ref={inputRef}
-          rows={2}
-          aria-label="Message"
-          value={chat.input}
-          readOnly={!canEdit || busy}
-          placeholder={canEdit ? 'Message T3X…' : 'Edit access is required to send messages.'}
-          onChange={(event) => {
-            onType?.();
-            setInput(event.currentTarget.value);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              if (!event.repeat) send();
-            }
-          }}
-        />
-        <div>
-          {canEdit && (
-            <ComposerFiles
-              uploads={uploads}
-              sources={session.sources}
-              sourcesDisabled={
-                chat.isLoading ||
-                chat.isStreaming ||
-                !!chat.pendingMessage ||
-                session.blocked ||
-                session.history.busy ||
-                session.proposal.busy ||
-                busy
-              }
-            />
+        <div className={composer.extras} ref={layout.extras}>
+          {canEdit && <IncludedSources sources={session.sources} />}
+          <AttachmentTray uploads={uploads} />
+          {(!canEdit || syncRequired) && (
+            <div className={composer.status}>{canEdit ? 'Sync required' : 'Read only'}</div>
           )}
-          <span>{!canEdit ? 'Read only' : syncRequired ? 'Sync required' : null}</span>
-          {canEdit && (
-            <ProposalMode
-              value={session.posture}
-              change={session.setPosture}
-              disabled={busy || chat.isLoading || chat.isStreaming || !!chat.pendingMessage}
+        </div>
+        <div className={composer.dock} ref={layout.dock}>
+          <div className={composer.port}>
+            <textarea
+              ref={inputRef}
+              className={composer.input}
+              rows={1}
+              aria-label="Message"
+              value={chat.input}
+              readOnly={!canEdit || busy}
+              placeholder={canEdit ? 'Message T3X…' : 'Edit access is required to send messages.'}
+              onCompositionStart={() => setComposing(true)}
+              onCompositionEnd={() => setComposing(false)}
+              onChange={(event) => {
+                onType?.();
+                setInput(event.currentTarget.value);
+              }}
+              onKeyDown={(event) => {
+                if (
+                  event.key !== 'Enter' ||
+                  event.shiftKey ||
+                  composing ||
+                  event.nativeEvent.isComposing ||
+                  event.nativeEvent.keyCode === 229
+                )
+                  return;
+                event.preventDefault();
+                if (!event.repeat && sendable) send();
+              }}
             />
-          )}
-          <GenerationModelSelector
-            compact
-            availability={model}
-            selectedProvider={model.selectedProvider ?? ''}
-            selectedModel={model.selectedModel ?? ''}
-            onModelChange={model.handleModelChange}
-            onModelReset={model.handleModelReset}
-            supportsThinking={providerSupports(model.selectedProvider ?? '', 'thinking')}
+          </div>
+          <textarea
+            ref={layout.probe}
+            className={composer.probe}
+            rows={1}
+            inert
+            readOnly
+            aria-hidden="true"
+            tabIndex={-1}
           />
-          {chat.isStreaming ? (
-            <button type="button" aria-label="Stop reply" onClick={chat.stopGenerating}>
-              <Square size={14} />
-            </button>
-          ) : (
-            <button type="submit" disabled={!sendable} aria-label="Send message">
-              <ArrowUp size={18} />
-            </button>
-          )}
+          <div className={composer.files}>
+            {canEdit && (
+              <ComposerFiles
+                uploads={uploads}
+                sources={session.sources}
+                sourcesDisabled={
+                  chat.isLoading ||
+                  chat.isStreaming ||
+                  !!chat.pendingMessage ||
+                  session.blocked ||
+                  session.history.busy ||
+                  session.proposal.busy ||
+                  busy
+                }
+              />
+            )}
+          </div>
+          <div className={composer.slot} ref={layout.slot} aria-hidden="true" />
+          <div className={composer.tools}>
+            {canEdit && (
+              <ProposalMode
+                value={session.posture}
+                change={session.setPosture}
+                disabled={busy || chat.isLoading || chat.isStreaming || !!chat.pendingMessage}
+              />
+            )}
+            <GenerationModelSelector
+              compact
+              availability={model}
+              selectedProvider={model.selectedProvider ?? ''}
+              selectedModel={model.selectedModel ?? ''}
+              onModelChange={model.handleModelChange}
+              onModelReset={model.handleModelReset}
+              supportsThinking={providerSupports(model.selectedProvider ?? '', 'thinking')}
+            />
+            {chat.isStreaming ? (
+              <button
+                type="button"
+                className={composer.send}
+                aria-label="Stop reply"
+                onClick={chat.stopGenerating}
+              >
+                <Square size={14} />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                className={composer.send}
+                disabled={!sendable || composing}
+                aria-label="Send message"
+              >
+                <ArrowUp size={18} />
+              </button>
+            )}
+          </div>
         </div>
       </form>
       {blank && (

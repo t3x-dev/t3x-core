@@ -1,0 +1,223 @@
+.form {
+  flex: none;
+  min-width: 0;
+  margin: 0 20px 20px;
+  padding: 10px 11px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-surface);
+  background: var(--surface-card);
+  box-shadow: 0 2px 5px color-mix(in srgb, var(--text-primary) 4%, transparent);
+}
+
+[data-blank] > .form {
+  margin-block: 0;
+}
+
+.form:focus-within,
+.form[data-drag] {
+  border-color: var(--accent-commit);
+}
+
+.form[data-drag] {
+  outline: 2px dashed var(--accent-commit);
+  outline-offset: 3px;
+}
+
+.extras {
+  display: flow-root;
+  max-height: min(28dvh, 168px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.status {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  margin-bottom: 6px;
+}
+
+/* The tool row always sits at the bottom. Keep measuring its free space even
+   while the input is using the full width above it. */
+.dock {
+  --text: 14px;
+  --line: 21px;
+  --tool: 32px;
+  --spacing: 8px;
+  --inset: 5px;
+  --cut: calc((var(--tool) - var(--line)) / 2);
+  --origin: calc(-1 * (var(--tool) + var(--line)) / 2);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: end;
+  column-gap: var(--spacing);
+  height: var(--height, var(--tool));
+}
+
+.files,
+.tools {
+  display: flex;
+  min-width: 0;
+  gap: var(--spacing);
+  align-items: center;
+  position: relative;
+  z-index: 1;
+  color: var(--text-secondary);
+  background: var(--surface-card);
+}
+
+.slot {
+  height: 0;
+  min-width: 0;
+  /* Keep room for the character that triggers the switch. */
+  margin-inline-end: calc(var(--text) - var(--spacing));
+}
+
+.send {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--tool);
+  height: var(--tool);
+  background: var(--accent-commit);
+  color: var(--on-accent);
+  border-radius: 50%;
+}
+
+.send:disabled {
+  color: var(--text-tertiary);
+  background: var(--surface-hover);
+}
+
+.send:focus-visible {
+  outline-offset: 2px;
+}
+
+.port {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  clip-path: inset(0 0 var(--cut) 0);
+  pointer-events: none;
+}
+
+.input,
+.probe {
+  position: absolute;
+  left: 0;
+  display: block;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  min-height: 0;
+  margin: 0;
+  resize: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text);
+  line-height: var(--line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  field-sizing: fixed;
+  overflow: hidden;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+
+.probe {
+  top: 0;
+  height: 0;
+  visibility: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+
+/* Reflow the native editor once at its destination width. Only move its origin. */
+.input {
+  top: 100%;
+  pointer-events: auto;
+  height: var(--field, var(--line));
+  width: calc(100% - var(--start) - var(--end));
+  translate: var(--start) 0;
+  transform: translate3d(0, var(--origin), 0);
+}
+
+.input:focus-visible {
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.input[data-scroll] {
+  overflow-y: auto;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.input[data-scroll]:hover {
+  scrollbar-color: var(--scrollbar-thumb-hover) transparent;
+}
+
+.dock[data-composer-layout="multi-line"] {
+  --cut: calc(var(--tool) + 8px);
+}
+
+.dock[data-composer-layout="multi-line"] .input {
+  width: calc(100% - 2 * var(--inset));
+  translate: var(--inset) 0;
+}
+
+@container conversation (max-width: 570px) {
+  .form {
+    margin: 0 12px 12px;
+    padding: 9px 8px;
+  }
+  .dock {
+    --text: 16px;
+    --line: 24px;
+    --tool: 36px;
+    --spacing: 4px;
+  }
+  .files > button,
+  .tools > button {
+    height: var(--tool);
+    min-width: var(--tool);
+    justify-content: center;
+    padding-inline: 4px;
+  }
+  .tools > button > span {
+    display: none;
+  }
+}
+
+@container conversation (max-width: 335px) {
+  .form {
+    padding-inline: 5px;
+    margin-inline: 7px;
+  }
+  .dock {
+    --tool: 32px;
+    --spacing: 2px;
+  }
+  .input::placeholder {
+    font-size: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .form {
+    transition: border-color 120ms ease-out;
+  }
+  .dock[data-composer-layout] .port {
+    transition: clip-path var(--duration) cubic-bezier(0.333, 0.14, 0.667, 1);
+  }
+  .dock[data-composer-layout] .input {
+    transition: translate var(--duration) cubic-bezier(0.24, 0.21, 0.42, 1);
+  }
+  .dock[data-composer-layout="multi-line"] .input {
+    transition-timing-function: cubic-bezier(0.47, 0, 0.45, 1);
+  }
+}
