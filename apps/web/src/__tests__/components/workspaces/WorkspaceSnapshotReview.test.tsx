@@ -58,7 +58,7 @@ vi.mock('@/components/workspaces/ChangeDecisionPanel', () => ({
         onClick={() => onDecide('accepted')}
         type="button"
       >
-        Approve and commit
+        Commit
       </button>
     );
     return renderLayout ? (
@@ -200,7 +200,7 @@ describe('WorkspaceSnapshotReview', () => {
       data.snapshot_id,
       'workspace'
     );
-    expect(screen.queryByRole('button', { name: 'Approve and commit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Commit' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Back to chat' }));
     expect(onReturn).toHaveBeenCalledOnce();
     expect(decide).not.toHaveBeenCalled();
@@ -241,7 +241,7 @@ describe('WorkspaceSnapshotReview', () => {
     );
     expect(screen.getByRole('main')).toHaveTextContent('Needs decision');
     expect(screen.getAllByText('Unavailable for this revision.')).toHaveLength(2);
-    fireEvent.click(screen.getByRole('button', { name: 'Approve and commit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Commit' }));
     expect(decide).toHaveBeenCalledWith('accepted', undefined);
     expect(useWorkspaceReviewSnapshot).toHaveBeenCalledWith(
       'proj_1',
@@ -308,11 +308,11 @@ describe('WorkspaceSnapshotReview', () => {
     expect(inspect).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(inspect);
     expect(inspect).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: 'Approve and commit' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Commit' })).toBeEnabled();
     rendered.rerender(pane('The target branch has moved.'));
     expect(screen.getByRole('alert')).toHaveTextContent('The target branch has moved.');
     expect(field).toHaveTextContent('~10→30');
-    expect(screen.getByRole('button', { name: 'Approve and commit' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Commit' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Edit draft' }));
     expect(onEdit).toHaveBeenCalledOnce();
     expect(decide).not.toHaveBeenCalled();
@@ -406,7 +406,7 @@ it('keeps the original Review and links the committed result without offering St
     />
   );
   expect(screen.queryByRole('link', { name: /View State/i })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Approve and commit' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Commit' })).not.toBeInTheDocument();
   const delivery = new URL(
     screen.getByRole('link', { name: 'Open Delivery' }).getAttribute('href')!,
     'http://localhost'
@@ -459,8 +459,8 @@ it('keeps the complete frozen Schema and content visible without loading a newer
       snapshotId={data.snapshot_id}
     />
   );
-  expect(screen.getByRole('button', { name: 'Approve and commit' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Approve and commit' })).toHaveAttribute(
+  expect(screen.getByRole('button', { name: 'Commit' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Commit' })).toHaveAttribute(
     'title',
     expect.stringContaining('no conclusive validation result')
   );
@@ -522,7 +522,7 @@ it.each([
       name: /Back to source|Compose|Current draft|Workspace check history/,
     })
   ).toBeNull();
-  expect(screen.queryByRole('button', { name: /Approve and commit|Edit draft/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Commit$|Edit draft/ })).toBeNull();
   expect(screen.getByRole('link', { name: 'View run' })).toHaveAttribute(
     'href',
     expect.stringContaining('/owner/repo/checks/review-23')
@@ -572,7 +572,7 @@ it('keeps recovery explicit on a stale decision and disables actions during refr
   );
   expect(screen.getByRole('alert')).toHaveTextContent('Workspace revision changed');
   expect(screen.getByText('Checking for a decision update…')).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Approve and commit' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Commit' })).toBeDisabled();
   const recovery = new URL(
     screen
       .getByRole('link', { name: 'open the current draft and prepare a new review' })
@@ -610,7 +610,7 @@ it('keeps the fixed Review visible and offers refresh when its decision update f
   expect(
     screen.getByRole('alert', { name: 'Could not refresh decision status' })
   ).toHaveTextContent('You can still read this snapshot and its recorded checks.');
-  expect(screen.getByRole('button', { name: 'Approve and commit' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Commit' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
   expect(load).toHaveBeenCalledOnce();
 });
@@ -745,7 +745,7 @@ it('reviews Schema and content in one Workspace snapshot without changing its ad
   fireEvent.click(screen.getByRole('button', { name: 'Content', exact: true }));
   expect(screen.getByText(/Also in this decision/)).toBeVisible();
   expect(replace).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Approve and commit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Commit' }));
   expect(decide).toHaveBeenCalledWith('accepted', undefined);
 });
 
@@ -823,7 +823,7 @@ it.each([
     />
   );
   expect(screen.getByText(new RegExp(text))).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Approve and commit' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Commit' })).not.toBeInTheDocument();
   expect(screen.queryByText('Ready to commit')).not.toBeInTheDocument();
   const link = screen.getByRole('link', { name: 'Open current draft' });
   expect(link.getAttribute('href')).not.toContain('reviewSnapshot');

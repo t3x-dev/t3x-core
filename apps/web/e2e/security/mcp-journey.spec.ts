@@ -238,7 +238,7 @@ test('Web-authorized MCP Source to Commit and preview rollback', async ({ page }
         (response) =>
           response.request().method() === 'POST' && response.url().includes('/transition/decide')
       );
-      await page.getByRole('button', { name: 'Approve and commit', exact: true }).click();
+      await page.getByRole('button', { name: 'Commit', exact: true }).click();
       expect((await decided).ok()).toBe(true);
       await expect.poll(async () => (await head()).head_commit_hash).not.toBe(expectedHead);
       const commit_digest = (await head()).head_commit_hash;

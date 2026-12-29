@@ -165,7 +165,7 @@ export function ChangeDecisionPanel({
         ) : renderLayout ? null : (
           <CheckCircle2 aria-hidden="true" className="size-4" />
         )}
-        Approve and commit
+        Commit
       </Button>
     )
   ) : null;

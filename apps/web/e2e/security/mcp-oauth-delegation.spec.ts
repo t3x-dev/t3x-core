@@ -480,7 +480,7 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
         await reviewPage.goto(`${issuer}/${repository}/reviews/${agentReviewNumber}`);
         await reviewPage.getByRole('button', { name: 'Refresh', exact: true }).click();
         await expect(reviewPage.getByText('Done', { exact: true })).toBeVisible();
-        await expect(reviewPage.getByRole('button', { name: 'Approve and commit' })).toHaveCount(0);
+        await expect(reviewPage.getByRole('button', { name: 'Commit', exact: true })).toHaveCount(0);
         await expect(reviewPage.getByRole('button', { name: 'Reject change' })).toHaveCount(0);
         await expect(
           reviewPage.getByRole('link', { name: 'View in History' })
@@ -1185,7 +1185,7 @@ test('reopen a fixed Review after its owner approves and commits on the Web', as
   const response = page.waitForResponse(
     (r) => r.request().method() === 'POST' && r.url().endsWith('/transition/decide')
   );
-  await page.getByRole('button', { name: 'Approve and commit', exact: true }).click();
+  await page.getByRole('button', { name: 'Commit', exact: true }).click();
   const decision = await response;
   expect(decision.ok()).toBe(true);
   const commit = (await decision.json()).data.review_snapshot.objects.commit.digest as string;
@@ -1195,7 +1195,7 @@ test('reopen a fixed Review after its owner approves and commits on the Web', as
     'href',
     new RegExp(encodeURIComponent(commit))
   );
-  await expect(page.getByRole('button', { name: 'Approve and commit' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Commit', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Reject change' })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('fixed-review-after-web-commit.png') });
 });

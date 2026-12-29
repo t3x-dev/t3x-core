@@ -238,6 +238,10 @@ const prStatus = () =>
   screen.getByRole('heading', { level: 1 }).parentElement?.querySelector('[data-status]')
     ?.textContent ?? undefined;
 /** A row opens its details in place. The pull request opens from there. */
+async function openChanges() {
+  fireEvent.click(await screen.findByRole('tab', { name: 'Changes' }));
+}
+
 function openPullRequest(index = 0) {
   const row = prRows()[index]!;
   if (row.getAttribute('aria-expanded') === 'false') fireEvent.click(row);
@@ -1197,7 +1201,7 @@ describe('ProjectReviewsTab', () => {
     await screen.findByRole('list', { name: 'Pull requests' });
     openPullRequest();
     expect(await screen.findByRole('heading', { name: 'Resolve conflict' })).toBeInTheDocument();
-    expect(await screen.findByText('2 of 2 conflicts still need a decision.')).toBeInTheDocument();
+    expect(await screen.findByText('3 changes still need a decision.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('radio', { name: 'Keep main for problem' }));
@@ -1205,10 +1209,10 @@ describe('ProjectReviewsTab', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Custom value for title' }), {
       target: { value: 'My own title' },
     });
-    expect(screen.getByText('1 of 2 conflicts still need a decision.')).toBeInTheDocument();
+    expect(screen.getByText('1 change still needs a decision.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Next conflict/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Use review/pr-demo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Approve all' }));
     expect(screen.getByText('All conflicts decided. Saving decisions…')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
 
@@ -1556,6 +1560,7 @@ describe('ProjectReviewsTab', () => {
       merge_base_commit_id: 'sha256:abcdef123456',
     });
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+    await openChanges();
     await screen.findByRole('heading', { name: 'Resolve conflict' });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     const overview = screen.getByRole('tabpanel', { name: 'Overview' });
@@ -1661,6 +1666,7 @@ describe('ProjectReviewsTab', () => {
       ],
     });
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+    await openChanges();
     await screen.findByRole('heading', { name: 'Resolve conflict' });
     fireEvent.click(screen.getByRole('tab', { name: 'Checks' }));
     fireEvent.click(screen.getByRole('button', { name: 'Rerun readiness' }));
@@ -1746,9 +1752,7 @@ describe('ProjectReviewsTab', () => {
     ).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     fireEvent.click(screen.getByRole('button', { name: 'Resolve conflicts' }));
-    expect(
-      screen.getByRole('button', { name: 'Inspect candidate.product.problem' })
-    ).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByRole('button', { name: /^Approve candidate/ })[0]).toHaveFocus();
     expect(pullRequestApi.saveMergeDecision).not.toHaveBeenCalled();
     expect(pullRequestApi.mergePullRequest).not.toHaveBeenCalled();
   });
@@ -1783,6 +1787,66 @@ describe('ProjectReviewsTab', () => {
     expect(screen.queryByText('Passed')).not.toBeInTheDocument();
   });
 
+  it('decides every change one by one in the Overview', async () => {
+    pullRequestApi.fetchPullRequest.mockResolvedValue(blockedPullRequestDetail);
+    pullRequestApi.fetchMergeReview.mockResolvedValue({
+      ...conflictReview,
+      nodes: [
+        {
+          path: 'plan/hotel',
+          status: 'conflict',
+          presence: { base: true, source: true, target: true },
+          slots: [
+            { key: 'name', base: 'A', target: 'B', source: 'C', conflict: true },
+            { key: 'price', base: 1, target: 2, source: 3, conflict: true },
+            { key: 'rooms', base: 2, target: 2, source: 1, merged: 1, conflict: false },
+          ],
+        },
+        {
+          path: 'plan/taxi',
+          status: 'source_only',
+          presence: { base: false, source: true, target: false },
+          slots: [{ key: 'note', source: 'Book', merged: 'Book', conflict: false }],
+        },
+      ],
+    });
+    pullRequestApi.saveMergeDecision.mockResolvedValue(1);
+    render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve plan.hotel.name' }));
+    expect(screen.queryByRole('button', { name: 'Merge PR' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep main: plan.hotel.price' }));
+    // The merge takes this one either way, so the page does not offer a choice.
+    expect(screen.queryByRole('button', { name: 'Approve plan.hotel.rooms' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Approve plan.taxi' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Leave out: plan.taxi' }));
+
+    await screen.findByText('Decisions saved');
+    // A refused change stays where it was.
+    expect(screen.getByRole('button', { name: 'Keep main: plan.hotel.price' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(pullRequestApi.saveMergeDecision.mock.calls.at(-1)?.[3]).toMatchObject({
+      conflictResolutions: { 'plan/hotel': { edit: { slots: { name: 'C', price: 2, rooms: 1 } } } },
+      keepFromSource: [],
+    });
+    expect(screen.getByRole('button', { name: 'Merge PR' })).toBeEnabled();
+  });
+
+  it('shows the changes without buttons to a person who cannot decide', async () => {
+    pullRequestApi.fetchPullRequest.mockResolvedValue(blockedPullRequestDetail);
+    pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
+    render(
+      <ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} canEdit={false} />
+    );
+    expect((await screen.findAllByText('Needs decision')).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /^Approve/ })).toBeNull();
+  });
+
   it('preserves pending decisions across tabs and retries a failed save', async () => {
     pullRequestApi.fetchPullRequest.mockResolvedValue(blockedPullRequestDetail);
     pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
@@ -1790,6 +1854,7 @@ describe('ProjectReviewsTab', () => {
       .mockRejectedValueOnce(new Error('Connection unavailable'))
       .mockResolvedValue(1);
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+    await openChanges();
     await screen.findByRole('heading', { name: 'Resolve conflict' });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     await screen.findByText('3 conflicts');
@@ -1830,13 +1895,14 @@ describe('ProjectReviewsTab', () => {
           })
       );
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+    await openChanges();
     await screen.findByRole('heading', { name: 'Resolve conflict' });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     await screen.findByText('3 conflicts');
     fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Keep main' }));
     await waitFor(() => expect(pullRequestApi.saveMergeDecision).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole('radio', { name: 'Use review/pr-demo for problem' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Approve problem' }));
     await act(async () => finishFirst(1));
     expect(screen.getByText('Saving decisions…')).toBeVisible();
     expect(screen.queryByText('Decisions saved')).not.toBeInTheDocument();
@@ -1934,6 +2000,7 @@ describe('ProjectReviewsTab', () => {
     pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
     pullRequestApi.saveMergeDecision.mockResolvedValue(1);
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+    await openChanges();
     fireEvent.click(await screen.findByRole('radio', { name: 'Keep main for problem' }));
     expect(
       await screen.findByText('Finish all conflicting fields in this object to save its choices.')
@@ -1970,6 +2037,7 @@ describe('ProjectReviewsTab', () => {
       .mockRejectedValueOnce(new ApiError('DECISION_REVISION_CONFLICT', 'Changed elsewhere'))
       .mockResolvedValue(3);
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+    await openChanges();
     fireEvent.click(await screen.findByRole('button', { name: 'Keep main' }));
     const compare = await screen.findByRole('button', { name: 'Compare saved decisions' });
     expect(screen.queryByRole('button', { name: 'Retry saving' })).toBeNull();
@@ -1983,7 +2051,7 @@ describe('ProjectReviewsTab', () => {
     fireEvent.click(within(comparison).getByRole('button', { name: 'Load saved choices' }));
     fireEvent.click(screen.getByText('Previous local choices · reference only'));
     expect(screen.getByText('"Main problem"')).toBeVisible();
-    expect(screen.getByRole('radio', { name: 'Use review/pr-demo for problem' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Approve problem' })).toBeChecked();
     expect(pullRequestApi.saveMergeDecision).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('radio', { name: 'Keep main for problem' }));
     await screen.findByText('Decisions saved');
@@ -2015,6 +2083,7 @@ describe('ProjectReviewsTab', () => {
     pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
     pullRequestApi.saveMergeDecision.mockResolvedValue(1);
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+    await openChanges();
     fireEvent.click(await screen.findByRole('button', { name: 'Keep main' }));
     await screen.findByText('Decisions saved');
     expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
@@ -2048,6 +2117,7 @@ describe('ProjectReviewsTab', () => {
       .mockRejectedValueOnce(new Error('Comparison unavailable'))
       .mockResolvedValue(conflictReview);
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+    await openChanges();
     await screen.findByRole('button', { name: 'Retry comparison' });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     expect(screen.queryByText('No content changes')).not.toBeInTheDocument();
@@ -2088,6 +2158,7 @@ describe('ProjectReviewsTab', () => {
       ],
     });
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+    await openChanges();
     await screen.findByRole('heading', { name: 'Resolve conflict' });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     within(await screen.findByRole('tabpanel', { name: 'Overview' })).getByText('5 updated');
