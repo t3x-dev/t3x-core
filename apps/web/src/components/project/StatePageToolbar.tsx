@@ -156,6 +156,7 @@ export function StatePageToolbar({
                 projectId={projectId}
                 projectName={projectName}
                 commitDigest={headCommit.hash}
+                canCreateLink={canProposeChanges}
               />
             ) : null}
             {headCommit?.project_id === projectId && versionHref ? (

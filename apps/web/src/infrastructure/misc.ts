@@ -57,11 +57,14 @@ export interface ShareLink {
 export interface ShareResolveResult {
   token_info: ShareLink;
   entity: unknown;
+  /** A shared version, as one page without scripts. */
+  page?: string;
 }
 
 export async function createShareLink(
   entityType: 'run' | 'comparison' | 'commit',
-  entityId: string
+  entityId: string,
+  projectId?: string
 ): Promise<ShareLink> {
   const res = await fetchWithTimeout(`${API_V1}/share`, {
     method: 'POST',
@@ -69,6 +72,7 @@ export async function createShareLink(
     body: JSON.stringify({
       entity_type: entityType,
       entity_id: entityId,
+      project_id: projectId,
     }),
   });
   return handleResponse<ShareLink>(res);
@@ -87,7 +91,9 @@ export async function revokeShareLink(id: string): Promise<ShareLink> {
 }
 
 export async function listShareLinks(entityType: string, entityId: string): Promise<ShareLink[]> {
-  const res = await fetchWithTimeout(`${API_V1}/share/entity/${entityType}/${entityId}`);
+  const res = await fetchWithTimeout(
+    `${API_V1}/share/entity/${entityType}/${encodeURIComponent(entityId)}`
+  );
   return handleResponse<ShareLink[]>(res);
 }
 
