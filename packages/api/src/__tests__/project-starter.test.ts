@@ -134,6 +134,10 @@ describe('private no-AI PRD starter', () => {
     expect(await read('', 'user_other_starter')).toMatchObject({ data: { total: 0 } });
     expect((await read('?namespace=prd-starter-owner', 'user_other_starter')).status).toBe(403);
     expect((await read('?namespace=no-such-name')).status).toBe(404);
+    expect(await read('/waiting')).toEqual({ status: 200, data: { total: 0, reviews: [] } });
+    expect((await read('/waiting?namespace=prd-starter-owner', 'user_other_starter')).status).toBe(
+      403
+    );
   });
 
   it('rejects unknown starters before mutation', async () => {

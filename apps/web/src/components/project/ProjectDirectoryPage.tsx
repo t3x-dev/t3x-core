@@ -38,7 +38,7 @@ import { subscribeProjectCommits } from '@/hooks/commits/commitEvents';
 import { useCommitsList } from '@/hooks/commits/useCommitsList';
 import { REPOSITORY_DIRECTORY_PAGE_SIZE } from '@/hooks/projects/repositoryDirectory';
 import { repositoryMutationError } from '@/hooks/projects/useDeletedProjects';
-import { useOpenReviews } from '@/hooks/projects/useOpenReviews';
+import { useOpenReviews, useWaitingReviews } from '@/hooks/projects/useOpenReviews';
 import { useProjects } from '@/hooks/projects/useProjects';
 import { prefetchDirectoryRepositoryAddress } from '@/hooks/projects/useRepositoryAddress';
 import { useRepositoryName } from '@/hooks/projects/useRepositoryName';
@@ -62,6 +62,7 @@ import { RepositoryNameFeedback } from './RepositoryNameFeedback';
 import { RepositoryRow } from './RepositoryRow';
 import { RepositorySelect } from './RepositorySelect';
 import { RepositoryTagPicker } from './RepositoryTagPicker';
+import { WaitingReviews } from './WaitingReviews';
 
 const REPOSITORIES_PER_PAGE = REPOSITORY_DIRECTORY_PAGE_SIZE;
 
@@ -226,6 +227,7 @@ function ProjectDirectoryContent({
     ...filters,
   });
   const reviews = useOpenReviews(namespace, !deletedView);
+  const waiting = useWaitingReviews(namespace, !deletedView);
   const openReviews = useMemo(
     () => new Map(reviews.data?.projects.map((item) => [item.project_id, item])),
     [reviews.data]
@@ -269,7 +271,12 @@ function ProjectDirectoryContent({
     );
   }, [projects, details.projects]);
   const refreshDetails = details.refresh;
-  const refreshReviews = reviews.refetch;
+  const refetchReviews = reviews.refetch;
+  const refetchWaiting = waiting.refetch;
+  const refreshReviews = useCallback(() => {
+    refetchReviews();
+    refetchWaiting();
+  }, [refetchReviews, refetchWaiting]);
 
   const handleRefreshProjects = useCallback(async () => {
     setPage(1);
@@ -467,7 +474,7 @@ function ProjectDirectoryContent({
       </Link>
     </Button>
   );
-  const incomplete = !error && Boolean(details.error || reviews.error);
+  const incomplete = !error && Boolean(details.error || reviews.error || waiting.error);
 
   return (
     <div className={cn(palette.scope, management.shell)}>
@@ -519,6 +526,13 @@ function ProjectDirectoryContent({
                   </output>
                 </div>
               )}
+              {!narrowed && waiting.data?.reviews.length ? (
+                <WaitingReviews
+                  waiting={waiting.data}
+                  namespace={accessible ? activeAccount?.namespace.slug : ownerSlug}
+                  returnTo={pathname}
+                />
+              ) : null}
               {!empty && reviews.data && (
                 <PageNumbers
                   items={[
@@ -642,7 +656,7 @@ function ProjectDirectoryContent({
                       : "Couldn't load the latest changes and open reviews."}
                   </span>
                   <Button
-                    disabled={loading || details.loading || reviews.isLoading}
+                    disabled={loading || details.loading || reviews.isLoading || waiting.isLoading}
                     onClick={handleRefreshProjects}
                     size="sm"
                     variant="outline"
