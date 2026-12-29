@@ -5,6 +5,7 @@ import {
   ensureMainBranch,
   findApiKeyByValue,
   insertProject,
+  setAppsMayApprove,
 } from '@t3x-dev/storage';
 import { Hono } from 'hono';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -105,6 +106,7 @@ describe('repository OAuth consent and code exchange', () => {
         decision: 'approve',
         projectId,
         mode: 'read',
+        schemaWrite: false,
         days: 7,
         branch: 'main',
         branchOnly: true,
@@ -205,6 +207,7 @@ describe('repository OAuth consent and code exchange', () => {
       decision: 'approve',
       projectId,
       mode: 'commit',
+      schemaWrite: true,
       days: 7,
       branch: 'main',
       branchOnly: false,
@@ -279,6 +282,7 @@ describe('repository OAuth consent and code exchange', () => {
         decision: 'approve',
         previewVersion: terms.previewVersion,
         mode: 'read',
+        schemaWrite: false,
         days: 7,
       };
       // The approval must match what the person was shown.
@@ -415,19 +419,21 @@ describe('repository OAuth consent and code exchange', () => {
       'commit',
     ]);
     hosted.params.set('scope', 'repository:commit repository:prepare repository:read');
-    // The app may ask for Write, but a person has to choose it.
+    // Write is the default. A person still approves, until the owner lets apps approve.
     expect(await (await hosted.preview()).json()).toMatchObject({
       scope: 'commit',
-      mode: 'prepare',
+      mode: 'commit',
+      schemaWrite: true,
       selected: { outcome: 'protected' },
     });
-    hosted.params.set('requestedMode', 'commit');
+    await setAppsMayApprove(database.db, projectId, true);
     const commitDecision = (previewVersion: string) =>
       hosted.send({
         previewVersion,
         decision: 'approve',
         projectId,
         mode: 'commit',
+        schemaWrite: true,
         branch: 'main',
         branchOnly: true,
         days: 7,
@@ -455,6 +461,7 @@ describe('repository OAuth consent and code exchange', () => {
         projectId,
         id: previousTerms.priorGrant.id,
         mode: 'read',
+        schemaWrite: false,
         days: 1,
         branch: 'main',
       }),

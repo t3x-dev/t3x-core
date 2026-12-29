@@ -36,6 +36,7 @@ vi.mock('../middleware/rate-limit', () => ({
 }));
 
 import { authLocalRoutes } from '../routes/auth-local.openapi';
+import { authLogoutRoutes } from '../routes/auth-logout.openapi';
 import type { AppEnv } from '../types';
 
 function createTestApp(principal?: RequestPrincipal) {
@@ -47,6 +48,7 @@ function createTestApp(principal?: RequestPrincipal) {
     });
   }
   app.route('/', authLocalRoutes);
+  app.route('/', authLogoutRoutes);
   return app;
 }
 

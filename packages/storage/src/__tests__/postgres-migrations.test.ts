@@ -38,6 +38,35 @@ afterEach(async () => {
 });
 
 describe('PostgreSQL schema migrations', () => {
+  it('upgrades v99 so only projects where an app can approve today keep that', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      ALTER TABLE projects DROP COLUMN apps_may_approve;
+      ALTER TABLE repository_agent_delegations DROP COLUMN schema_write;
+      UPDATE _schema_version SET version = 99;
+      INSERT INTO projects (project_id, name, created_at)
+        VALUES ('approves', 'Approves', NOW()), ('stopped', 'Stopped', NOW()), ('plain', 'Plain', NOW());
+      INSERT INTO api_keys (id, name, key_prefix, key_hash, project_id, principal_kind, transition_scopes, created_at, revoked_at)
+        VALUES
+          ('ak_a', 'A', 'a', 'a', 'approves', 'agent', '["transition:decide:accept"]', NOW(), NULL),
+          ('ak_b', 'B', 'b', 'b', 'stopped', 'agent', '["transition:decide:accept"]', NOW(), NOW()),
+          ('ak_c', 'C', 'c', 'c', 'plain', 'agent', '["transition:propose"]', NOW(), NULL);
+    `);
+    const config = { connectionString: setup.connectionString };
+    const allowed = async () =>
+      (
+        await setup.sql`SELECT project_id FROM projects WHERE apps_may_approve ORDER BY project_id`
+      ).map((row) => row.project_id);
+    await migratePostgresStorage(config);
+    expect(await allowed()).toEqual(['approves']);
+    // Repeating the upgrade does not undo the owner's later choice.
+    await setup.sql`UPDATE projects SET apps_may_approve = FALSE`;
+    await setup.sql`UPDATE _schema_version SET version = 99`;
+    await migratePostgresStorage(config);
+    expect(await allowed()).toEqual([]);
+  });
+
   it('upgrades v92 with an empty public Content catalog and preserves published records on repeat', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;
@@ -262,6 +291,31 @@ describe('PostgreSQL schema migrations', () => {
     ]);
     await setup.sql`DELETE FROM projects WHERE project_id = 'copied'`;
     expect(await setup.sql`SELECT 1 FROM project_origins`).toEqual([]);
+  });
+
+  it('keeps password sessions and accepts every other way to sign in after v98', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      ALTER TABLE sessions DROP CONSTRAINT sessions_auth_method_check;
+      ALTER TABLE sessions ADD CONSTRAINT sessions_auth_method_check
+        CHECK (auth_method IN ('local_password'));
+      INSERT INTO users(id, name) VALUES ('user_before', 'Before');
+      INSERT INTO sessions(id, token_hash, user_id, auth_method, expires_at)
+      VALUES ('sess_before', 'before', 'user_before', 'local_password', NOW() + INTERVAL '1 day');
+      UPDATE _schema_version SET version = 98;
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    await migratePostgresStorage(config);
+    const start = (method: string) =>
+      setup.sql`INSERT INTO sessions(id, token_hash, user_id, auth_method, expires_at)
+        VALUES (${method}, ${method}, 'user_before', ${method}, NOW() + INTERVAL '1 day')`;
+    for (const method of ['email', 'google', 'github']) await start(method);
+    await expect(start('unknown')).rejects.toThrow('sessions_auth_method_check');
+    expect(await setup.sql`SELECT id FROM sessions ORDER BY id`).toEqual(
+      ['email', 'github', 'google', 'sess_before'].map((id) => ({ id }))
+    );
   });
 
   it('adds Source ingestion receipts to a v86 database and preserves them on repeat migration', async () => {

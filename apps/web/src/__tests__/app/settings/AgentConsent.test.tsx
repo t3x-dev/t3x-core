@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AgentConsent } from '@/components/project/agent-access/AgentConsent';
 import type { DelegationConsent } from '@/domain/mcpDelegation';
@@ -25,6 +25,7 @@ const preview: DelegationConsent = {
   previewVersion: 'preview-1',
   account: { id: 'user-one', name: 'Maya' },
   mode: 'commit',
+  schemaWrite: true,
   days: 7,
   branchOnly: false,
   priorGrant: null,
@@ -37,6 +38,8 @@ const preview: DelegationConsent = {
   selected,
   scope: 'commit',
 };
+
+const access = (module: string) => screen.getByRole('combobox', { name: module });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -58,7 +61,8 @@ it('displays the resolved client and locked repository with one confirmation', a
   expect(screen.getByText('Calendar')).toBeVisible();
   expect(screen.queryByText('Studio/Calendar')).toBeNull();
   expect(screen.queryByLabelText('Which project?')).toBeNull();
-  expect(screen.getByRole('radio', { name: /^Write/ })).toBeChecked();
+  for (const module of ['State', 'Schema', 'Review'])
+    expect(screen.getByRole('combobox', { name: module })).toHaveValue('write');
   expect(screen.getByText(/All branches · Rules for/)).toHaveTextContent(
     'All branches · Rules for main'
   );
@@ -71,6 +75,7 @@ it('displays the resolved client and locked repository with one confirmation', a
       projectId: 'project-one',
       branch: 'main',
       mode: 'commit',
+      schemaWrite: true,
       days: 7,
       branchOnly: false,
     })
@@ -105,6 +110,7 @@ it('loads a picked repository and displays its independent reviewer before autho
       repositoryLocked: false,
       scope: 'prepare',
       mode: 'read',
+      schemaWrite: false,
       previewVersion: 'narrower',
       selected: { ...selected, detail: 'The requested access covers reading content and history.' },
     });
@@ -116,17 +122,23 @@ it('loads a picked repository and displays its independent reviewer before autho
   expect(
     await screen.findByText('An independent reviewer must approve each change.')
   ).toBeVisible();
-  expect(screen.queryByRole('radio', { name: /^Write/ })).toBeNull();
-  expect(screen.getByRole('radio', { name: /^Propose changes/ })).toBeChecked();
-  fireEvent.click(screen.getByRole('radio', { name: /^Read/ }));
+  // The app asked for no more than proposals, so a person cannot give it more here.
+  expect(within(access('Review')).queryByRole('option', { name: 'Write' })).toBeNull();
+  expect(access('State')).toHaveValue('write');
+  fireEvent.change(access('State'), { target: { value: 'read' } });
   expect(
     await screen.findByText('The requested access covers reading content and history.')
   ).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
   await waitFor(() =>
     expect(api.decide).toHaveBeenCalledWith(
-      'client_id=one&state=pending&projectId=project-one&requestedMode=read',
-      expect.objectContaining({ mode: 'read', projectId: repo.id, previewVersion: 'narrower' })
+      'client_id=one&state=pending&projectId=project-one&requestedMode=read&schemaWrite=false',
+      expect.objectContaining({
+        mode: 'read',
+        schemaWrite: false,
+        projectId: repo.id,
+        previewVersion: 'narrower',
+      })
     )
   );
 });
@@ -180,6 +192,7 @@ it('connects all projects, several projects or one, and approves exactly what is
       previewVersion: 'preview:all',
       projects: 'all',
       mode: 'commit',
+      schemaWrite: true,
       days: 7,
     })
   );
@@ -265,7 +278,8 @@ it('keeps the Schema prerequisite visible when a user narrows eligible changes t
       },
     });
   render(<AgentConsent />);
-  fireEvent.click(await screen.findByRole('radio', { name: /^Propose changes/ }));
+  await screen.findByRole('button', { name: 'Connect' });
+  fireEvent.change(access('Review'), { target: { value: 'read' } });
   expect(await screen.findByText(/first Schema needs your approval/)).toHaveTextContent(
     'You decide which changes to commit.'
   );
@@ -344,12 +358,38 @@ it('keeps the chosen action when the project changes and names an owner only for
   render(<AgentConsent />);
   const names = (await screen.findAllByRole('option')).map((option) => option.textContent);
   expect(names).toEqual(expect.arrayContaining(['Notes', 'Studio/Calendar', 'Archive/Calendar']));
-  fireEvent.click(screen.getByRole('radio', { name: /^Read/ }));
+  fireEvent.change(access('State'), { target: { value: 'read' } });
   await waitFor(() => expect(api.read.mock.lastCall?.[0]).toContain('requestedMode=read'));
   fireEvent.change(screen.getByLabelText('Which project?'), { target: { value: other.id } });
   await waitFor(() =>
     expect(api.read.mock.lastCall?.[0]).toBe(
-      'client_id=one&state=pending&requestedMode=read&projectId=project-two'
+      'client_id=one&state=pending&requestedMode=read&schemaWrite=false&projectId=project-two'
     )
   );
+});
+
+it('sets one module without changing the others, and ends Schema and Review with State', async () => {
+  api.read.mockImplementation(async (query: string) => {
+    const choices = new URLSearchParams(query);
+    return {
+      ...preview,
+      mode: choices.get('requestedMode') ?? 'commit',
+      schemaWrite: choices.get('schemaWrite') !== 'false',
+    };
+  });
+  render(<AgentConsent />);
+  await screen.findByRole('button', { name: 'Connect' });
+  const set = async (module: string, value: string, expected: string[]) => {
+    fireEvent.change(access(module), { target: { value } });
+    const values = () =>
+      ['State', 'Schema', 'Review'].map((name) => (access(name) as HTMLSelectElement).value);
+    expect(values()).toEqual(expected);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled());
+    expect(values()).toEqual(expected);
+  };
+  await set('Schema', 'read', ['write', 'read', 'write']);
+  await set('Review', 'read', ['write', 'read', 'read']);
+  await set('Schema', 'write', ['write', 'write', 'read']);
+  await set('State', 'read', ['read', 'read', 'read']);
+  await set('Review', 'write', ['write', 'read', 'write']);
 });

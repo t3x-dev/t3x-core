@@ -206,6 +206,8 @@ export const projects = pgTable(
     publicReading: text('public_reading', { enum: ['introduction', 'values'] })
       .notNull()
       .default('introduction'),
+    /** When false, only a person can approve a change. A connected app can still propose and merge. */
+    appsMayApprove: boolean('apps_may_approve').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     metadataJson: text('metadata_json'),

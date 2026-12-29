@@ -81,6 +81,7 @@ async function addProject(db: AnyDB, connection: StoredDelegation, projectId: st
       branch: (await findCurrentBranch(db, projectId))?.name ?? 'main',
       branchOnly: false,
       mode: connection.mode,
+      schemaWrite: connection.schemaWrite,
       days: 0,
     },
     { connectionId: connection.id }
@@ -95,6 +96,7 @@ export async function issueAppConnection(
     agentName: string;
     projects: 'all' | string[];
     mode: DelegationMode;
+    schemaWrite: boolean;
     days: number;
   }
 ) {
@@ -117,7 +119,13 @@ export async function issueAppConnection(
       tx,
       key.id,
       input.clientId,
-      { branch: 'main', branchOnly: false, mode: input.mode, days: input.days },
+      {
+        branch: 'main',
+        branchOnly: false,
+        mode: input.mode,
+        schemaWrite: input.schemaWrite,
+        days: input.days,
+      },
       { allProjects: input.projects === 'all' }
     );
     const connection = await readAgentDelegation(tx, key.id);

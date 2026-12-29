@@ -44,6 +44,7 @@ import type { Context } from 'hono';
 import { isAuthenticationDisabled } from '../lib/auth-config';
 import { getDB } from '../lib/db';
 import { errorResponse } from '../lib/errors';
+import { GuestPolicyDeniedError, getGuestPolicy, guestPolicyDenied } from '../lib/guest-policy';
 import { assertNamespaceAccess } from '../lib/namespace-access';
 import { hasOperatorAccess } from '../lib/operator-access';
 import {
@@ -1320,7 +1321,11 @@ projectRoutes.openapi(restoreProjectRoute, async (c) => {
     // Access control: must check against the deleted row
     const accessResult = await assertProjectAccessIncludingDeleted(c, db, id);
     if (accessResult instanceof Response) return accessResult;
-    const mutate = () => restoreProject(db, id);
+    const { namespaceId } = accessResult;
+    const mutate = () =>
+      namespaceId
+        ? getGuestPolicy(c).execute(db, { namespaceId }, (guarded) => restoreProject(guarded, id))
+        : restoreProject(db, id);
     let restored: Awaited<ReturnType<typeof restoreProject>>;
     if (accessResult.namespaceId) {
       const actor = resolveProjectLifecycleActor(c);
@@ -1369,6 +1374,7 @@ projectRoutes.openapi(restoreProjectRoute, async (c) => {
   } catch (err) {
     const pathError = repositoryPathError(err);
     if (pathError) return errorResponse(c, pathError.code, pathError.message);
+    if (err instanceof GuestPolicyDeniedError) return guestPolicyDenied(c, err);
     if (err instanceof ProjectLifecyclePolicyDeniedError) {
       return c.json(
         { success: false as const, error: { code: err.code, message: err.message } },

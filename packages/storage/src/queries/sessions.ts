@@ -1,11 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt, ne } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { type SessionRecord, sessions } from '../schema-trees';
 
 const SESSION_ID_PREFIX = 'sess_';
 
-export type SessionAuthMethod = 'local_password';
+const LAST_SEEN_INTERVAL_MS = 5 * 60 * 1000;
+
+export type SessionAuthMethod = 'local_password' | 'email' | 'google' | 'github';
 
 export interface WebSession {
   id: string;
@@ -109,7 +111,8 @@ export async function listActiveSessions(
     .from(sessions)
     .where(
       and(eq(sessions.userId, userId), isNull(sessions.revokedAt), gt(sessions.expiresAt, now))
-    );
+    )
+    .orderBy(desc(sessions.lastSeenAt));
   return rows.map(rowToSession);
 }
 
@@ -127,6 +130,44 @@ export async function revokeSession(
   return row ? rowToSession(row) : null;
 }
 
+/** End every active session of a user, except the one to keep. Returns the ended session ids. */
+export async function revokeUserSessions(
+  db: AnyDB,
+  userId: string,
+  options: { keepSessionId?: string; now?: Date } = {}
+): Promise<string[]> {
+  const rows = await db
+    .update(sessions)
+    .set({ revokedAt: options.now ?? new Date() })
+    .where(
+      and(
+        eq(sessions.userId, userId),
+        isNull(sessions.revokedAt),
+        options.keepSessionId ? ne(sessions.id, options.keepSessionId) : undefined
+      )
+    )
+    .returning({ id: sessions.id });
+  return rows.map(({ id }) => id);
+}
+
+/** Record activity at most once every five minutes, so reading a page does not write each time. */
 export async function touchSessionLastSeen(db: AnyDB, id: string, now = new Date()): Promise<void> {
-  await db.update(sessions).set({ lastSeenAt: now }).where(eq(sessions.id, id));
+  await db
+    .update(sessions)
+    .set({ lastSeenAt: now })
+    .where(
+      and(
+        eq(sessions.id, id),
+        lt(sessions.lastSeenAt, new Date(now.getTime() - LAST_SEEN_INTERVAL_MS))
+      )
+    );
+}
+
+/** Remove Sessions whose time is over. Ended ones stay until then. */
+export async function deleteExpiredSessions(db: AnyDB, now = new Date()): Promise<number> {
+  const rows = await db
+    .delete(sessions)
+    .where(lt(sessions.expiresAt, now))
+    .returning({ id: sessions.id });
+  return rows.length;
 }

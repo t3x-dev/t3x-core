@@ -21,6 +21,7 @@ import {
   getGlobalSetting,
   listActiveSessions,
   revokeSession,
+  revokeUserSessions,
   setGlobalSetting,
   unlinkAccount,
   updateUser,
@@ -795,4 +796,41 @@ authMeRoutes.openapi(revokeProfileSessionRoute, async (c) => {
   if (!session) return c.json(createError('NOT_FOUND', 'Session not found'), 404);
   roomManager.disconnectSession(sessionId);
   return c.json({ success: true as const, data: { revoked: true as const } });
+});
+
+const revokeOtherProfileSessionsRoute = createRoute({
+  method: 'delete',
+  path: '/v1/auth/me/profile-settings/sessions',
+  tags: ['Auth'],
+  summary: 'Sign out everywhere except the current browser',
+  responses: {
+    200: {
+      description: 'Every other session revoked',
+      content: {
+        'application/json': {
+          schema: SuccessResponseSchema(z.object({ revoked: z.number().int().nonnegative() })),
+        },
+      },
+    },
+    400: {
+      description: 'The current credential is not a browser Session',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    401: {
+      description: 'Not authenticated',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+authMeRoutes.openapi(revokeOtherProfileSessionsRoute, async (c) => {
+  const userId = getUserId(c);
+  if (!userId) return c.json(createError('UNAUTHORIZED', 'Not authenticated'), 401);
+  const keepSessionId = getCurrentSessionId(c);
+  if (!keepSessionId) {
+    return c.json(createError('INVALID_REQUEST', 'A browser Session is required'), 400);
+  }
+  const revoked = await revokeUserSessions(await getDB(), userId, { keepSessionId });
+  for (const id of revoked) roomManager.disconnectSession(id);
+  return c.json({ success: true as const, data: { revoked: revoked.length } }, 200);
 });

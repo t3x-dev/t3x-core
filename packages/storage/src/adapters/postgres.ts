@@ -1065,7 +1065,7 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
       id TEXT PRIMARY KEY,
       token_hash TEXT NOT NULL UNIQUE,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      auth_method TEXT NOT NULL CHECK (auth_method IN ('local_password')),
+      auth_method TEXT NOT NULL CHECK (auth_method IN ('local_password', 'email', 'google', 'github')),
       user_agent TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -3019,6 +3019,34 @@ async function recordSchemaVersion(
         from_visibility <> to_visibility
         OR (to_visibility = 'public' AND public_reading IS NOT NULL)
       );
+  `);
+  // v99. Every way to sign in uses the same Session record.
+  await sql.unsafe(`
+    ALTER TABLE sessions DROP CONSTRAINT IF EXISTS sessions_auth_method_check;
+    ALTER TABLE sessions ADD CONSTRAINT sessions_auth_method_check CHECK (
+      auth_method IN ('local_password', 'email', 'google', 'github')
+    );
+  `);
+  // v100. An app writes by default, but a person approves unless the project lets apps approve.
+  // Projects where an app can approve today keep that. This part runs once, with the new column.
+  await sql.unsafe(`
+    ALTER TABLE repository_agent_delegations
+      ADD COLUMN IF NOT EXISTS schema_write BOOLEAN NOT NULL DEFAULT TRUE;
+    DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'projects'
+          AND column_name = 'apps_may_approve'
+      ) THEN
+        ALTER TABLE projects ADD COLUMN apps_may_approve BOOLEAN NOT NULL DEFAULT FALSE;
+        UPDATE projects SET apps_may_approve = TRUE WHERE project_id IN (
+          SELECT project_id FROM api_keys
+          WHERE principal_kind = 'agent' AND project_id IS NOT NULL AND revoked_at IS NULL
+            AND (expires_at IS NULL OR expires_at > NOW())
+            AND transition_scopes ?| ARRAY['transition:decide:accept', 'transition:decide:override']
+        );
+      END IF;
+    END $$;
   `);
   // v101. What a project was copied from, and the commit that holds that exact version.
   await sql.unsafe(`

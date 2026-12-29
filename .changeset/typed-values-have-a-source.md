@@ -1,7 +1,6 @@
 ---
 '@t3x-dev/api': minor
-'@t3x-dev/web': minor
-'@t3x-dev/mcp': patch
+'@t3x-dev/mcp-lib': patch
 '@t3x-dev/cli': patch
 ---
 

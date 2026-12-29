@@ -186,6 +186,8 @@ function UsageRows({
               .length.toLocaleString('en'),
             null
           )}
+      {plan?.people &&
+        row('People you share with', ofLimit(plan.people, String), null, share(plan.people))}
       {row(
         'Storage',
         plan ? ofLimit(plan.storage, formatBytes) : formatBytes(storage.total),

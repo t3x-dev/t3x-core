@@ -14,6 +14,7 @@ import {
   closeDB,
   createApp,
   defaultFetchEventById,
+  deleteExpiredSessions,
   getDB,
   getRuntimePostgresClient,
   pinoLogger,
@@ -129,12 +130,17 @@ async function start() {
       async () => {
         try {
           const db = await getDB();
-          const [eventsDeleted, rateLimitBucketsDeleted] = await Promise.all([
+          const [eventsDeleted, rateLimitBucketsDeleted, sessionsDeleted] = await Promise.all([
             cleanupOldEvents(db, { retentionDays: 7 }),
             cleanupExpiredRateLimitBuckets(db),
+            deleteExpiredSessions(db),
           ]);
           pinoLogger.info(
-            { events_deleted: eventsDeleted, rate_limit_buckets_deleted: rateLimitBucketsDeleted },
+            {
+              events_deleted: eventsDeleted,
+              rate_limit_buckets_deleted: rateLimitBucketsDeleted,
+              sessions_deleted: sessionsDeleted,
+            },
             'storage cleanup ran'
           );
         } catch (err) {

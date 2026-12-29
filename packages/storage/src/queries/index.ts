@@ -469,10 +469,12 @@ export {
 export {
   type CreateSessionInput,
   createSession,
+  deleteExpiredSessions,
   findActiveSessionByToken,
   findSessionById,
   listActiveSessions,
   revokeSession,
+  revokeUserSessions,
   type SessionAuthMethod,
   touchSessionLastSeen,
   type WebSession,

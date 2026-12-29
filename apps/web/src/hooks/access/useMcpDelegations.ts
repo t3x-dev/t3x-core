@@ -5,6 +5,7 @@ import type { ConsentDecision, DelegationUpdate } from '@/domain/mcpDelegation';
 import {
   decideDelegationConsent,
   disconnectApp,
+  letAppsApprove,
   readConnectedApps,
   readConnectionChoices,
   readConnectionSelectionStatus,
@@ -165,5 +166,6 @@ export function useRepositoryDelegations(projectId: string, branch: string) {
     update: (id: string, input: DelegationUpdate | { repair: true; branch: string }) =>
       updateRepositoryDelegation(projectId, id, input),
     revoke: (id: string) => revokeRepositoryDelegation(projectId, id),
+    letAppsApprove: (allowed: boolean) => letAppsApprove(projectId, allowed),
   };
 }

@@ -25,7 +25,11 @@ export {
 } from '@t3x-dev/api-client';
 export type { RequestPrincipal } from '@t3x-dev/application';
 // Standalone runtime database maintenance.
-export { cleanupExpiredRateLimitBuckets, cleanupOldEvents } from '@t3x-dev/storage';
+export {
+  cleanupExpiredRateLimitBuckets,
+  cleanupOldEvents,
+  deleteExpiredSessions,
+} from '@t3x-dev/storage';
 export type { CreateAppOptions } from './app';
 export { createApp } from './app';
 export {
@@ -50,6 +54,7 @@ export {
 } from './lib/deployment-capabilities';
 // Error utilities
 export { createError, errorResponse, zodErrorHook } from './lib/errors';
+export { type GuestPolicy, GuestPolicyDeniedError } from './lib/guest-policy';
 export {
   allowAllInferenceAdmissionPolicy,
   createInferenceRuntime,
@@ -171,6 +176,7 @@ export type {
   TransitionNativeProviderResult,
   TransitionNativeStatementProvider,
 } from './lib/transition-control-plane';
+export { issueWebSession, WEB_SESSION_TTL_SECONDS } from './lib/web-session';
 export type {
   WorkspaceSourceRunnerCapability,
   WorkspaceSourceSecretResolver,
