@@ -2,13 +2,9 @@
 
 import type { RepositoryIconSelection } from '@t3x-dev/api-client';
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
-import {
-  isReadyMade,
-  LOGO_COLORS,
-  READY_MADE_LOGOS,
-  ReadyMadeLogo,
-} from '@/components/art/ReadyMadeLogo';
+import { isReadyMade, READY_MADE_LOGOS, ReadyMadeLogo } from '@/components/art/ReadyMadeLogo';
 import { Button } from '@/components/ui/button';
+import { LOGO_COLORS } from '@/domain/logoColors';
 import styles from './PicturePicker.module.css';
 import { SettingsDialog } from './SettingsList';
 

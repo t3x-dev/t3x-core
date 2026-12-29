@@ -1,22 +1,8 @@
 import type { RepositoryIconSelection } from '@t3x-dev/api-client';
 import type { ReactNode } from 'react';
+import { LOGO_COLORS } from '@/domain/logoColors';
 
-type Tone = RepositoryIconSelection['color'];
 type LogoKey = Extract<RepositoryIconSelection['key'], `logo-${string}`>;
-
-/** The ground, the shape on it, and its one lit part. The same in the light and dark theme. */
-export const LOGO_COLORS: Record<
-  Tone,
-  { name: string; ground: string; shape: string; lit: string }
-> = {
-  slate: { name: 'Graphite', ground: '#17191c', shape: '#fff', lit: '#f5b83d' },
-  stone: { name: 'Stone', ground: '#e3e6ea', shape: '#17191c', lit: '#d97706' },
-  sky: { name: 'Blue', ground: '#1f4e8c', shape: '#fff', lit: '#8fd0ff' },
-  teal: { name: 'Teal', ground: '#0f5f5c', shape: '#fff', lit: '#8be8d2' },
-  violet: { name: 'Plum', ground: '#5a2d66', shape: '#fff', lit: '#f0a8d8' },
-  rose: { name: 'Clay', ground: '#a3452c', shape: '#fff', lit: '#ffd29b' },
-  amber: { name: 'Amber', ground: '#8a5a0a', shape: '#fff', lit: '#ffd584' },
-};
 
 /** Drawn on a square of 48. To change the set, change only this list and its keys. */
 export const READY_MADE_LOGOS: Record<LogoKey, { name: string; draw: (lit: string) => ReactNode }> =
@@ -149,7 +135,13 @@ export const READY_MADE_LOGOS: Record<LogoKey, { name: string; draw: (lit: strin
 
 export const isReadyMade = (key: string): key is LogoKey => Object.hasOwn(READY_MADE_LOGOS, key);
 
-export function ReadyMadeLogo({ logo, color }: { logo: LogoKey; color: Tone }) {
+export function ReadyMadeLogo({
+  logo,
+  color,
+}: {
+  logo: LogoKey;
+  color: RepositoryIconSelection['color'];
+}) {
   const { ground, shape, lit } = LOGO_COLORS[color];
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" aria-hidden="true">
