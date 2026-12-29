@@ -1,0 +1,43 @@
+.art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.art :is(path, rect) {
+  vector-effect: non-scaling-stroke;
+}
+.art text {
+  font-family: inherit;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  text-anchor: middle;
+}
+/* The distance the block has moved out, in the units of the drawing. */
+.block {
+  transform: translate(3px, -3px);
+  transition: transform 0.75s cubic-bezier(0.25, 1.25, 0.4, 1);
+}
+.trail {
+  transition: opacity 0.4s;
+}
+.art[data-complete="true"] .block {
+  transform: none;
+}
+.art[data-complete="true"] .trail {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .block,
+  .trail {
+    transition: none;
+  }
+}
+:global([data-reduced-motion="true"]) :is(.block, .trail) {
+  transition: none;
+}

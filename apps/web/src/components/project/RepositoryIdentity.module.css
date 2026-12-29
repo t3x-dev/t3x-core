@@ -27,6 +27,8 @@
   background: var(--identity-bg);
 }
 .mark {
+  font-size: 1rem;
+  font-weight: 600;
   display: grid;
   place-items: center;
   flex: none;
@@ -34,6 +36,11 @@
   height: 36px;
   border-radius: var(--radius-md);
   border: 1px solid color-mix(in srgb, var(--identity-fg) 12%, transparent);
+}
+
+/* Drawn, so it is not read or copied as part of the name. */
+.mark[data-letter]::before {
+  content: attr(data-letter);
 }
 .tag {
   display: inline-flex;

@@ -75,7 +75,7 @@ export function StatePageToolbar({
       <div className={frameStyles.bounds}>
         <div className={inspectionStyles.headingRow}>
           <h1 className={inspectionStyles.repositoryTitle}>
-            <RepositoryMark icon={repositoryIcon} />
+            <RepositoryMark icon={repositoryIcon} name={projectName} />
             <span>{projectName}</span>
           </h1>
           <div className={overviewStyles.actions}>

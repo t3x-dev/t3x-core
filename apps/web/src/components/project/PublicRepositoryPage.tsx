@@ -265,7 +265,11 @@ function PublicRepositoryContent({
               /
             </span>
             <Link href={base} draggable={false} className={headerStyles.repository}>
-              <RepositoryMark icon={data?.project.icon} className={headerStyles.repositoryMark} />
+              <RepositoryMark
+                icon={data?.project.icon}
+                name={data?.project.name ?? name}
+                className={headerStyles.repositoryMark}
+              />
               <h1>{data?.project.name ?? name}</h1>
             </Link>
             <span className={headerStyles.contextBadge}>Public</span>

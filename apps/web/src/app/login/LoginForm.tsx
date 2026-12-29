@@ -61,6 +61,7 @@ export function LoginForm({
   const [name, setName] = useState('');
   const [error, setError] = useState<{ mode: LocalAuthMode; message: string } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -73,6 +74,7 @@ export function LoginForm({
 
       // The session credential stays in the BFF's HttpOnly cookie.
       persistSession(session);
+      setSignedIn(true);
       const destination = await destinationAfterLogin(mode, callbackUrl);
       // A page that visitors can read chose what to show on the server. Load it with the new session.
       if (safeExploreReturn(destination) || publicRepositoryRoute(destination))
@@ -109,7 +111,7 @@ export function LoginForm({
       <AccountFormCard
         title={registering ? 'Create your account' : 'Welcome back'}
         description={returnsTo ? `Then straight back to ${returnsTo.name}.` : undefined}
-        coverSeed={returnsTo ? `/${returnsTo.owner}/${returnsTo.name}` : undefined}
+        complete={signedIn}
       >
         {agentEntry && (
           <div className="mb-4 space-y-1 text-sm">

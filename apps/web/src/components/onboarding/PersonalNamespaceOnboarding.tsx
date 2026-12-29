@@ -87,6 +87,7 @@ export function PersonalNamespaceOnboarding({
   const [suggestion, setSuggestion] = useState(normalizedSuggestion);
   const [namespace, setNamespace] = useState(normalizedSuggestion);
   const [saving, setSaving] = useState(false);
+  const [created, setCreated] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const router = useRouter();
   const { create: createPersonalNamespace } = usePersonalNamespace();
@@ -109,8 +110,9 @@ export function PersonalNamespaceOnboarding({
     setSaving(true);
     setSubmitError(null);
     try {
-      const created = await createPersonalNamespace(namespace);
-      router.push(`/${created.slug}`);
+      const { slug } = await createPersonalNamespace(namespace);
+      setCreated(true);
+      router.push(`/${slug}`);
     } catch (error) {
       setSubmitError(formatUserFacingError(error, 'Failed to create namespace.'));
     } finally {
@@ -125,6 +127,7 @@ export function PersonalNamespaceOnboarding({
       />
       <AccountFormCard
         title="Choose your namespace"
+        complete={created}
         description="This is the first part of your repository URLs."
       >
         <form className="space-y-3" onSubmit={handleSubmit}>

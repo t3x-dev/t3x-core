@@ -171,7 +171,7 @@ always shows the T3X brand. Supply the current location, navigation and actions
 from that surface. A namespace or repository can add a second navigation row
 for its views.
 
-On public Explore pages, visitors see Discover, Browse, Sign in and Create
+On public Explore pages, visitors see Discover, Sign in and Create
 account. Ordinary sign-in and registration keep those destinations, identify
 the current form and link the brand to Discover. Agent authorization keeps
 its focused account entry and original return destination. Signed-in Explore
@@ -184,6 +184,23 @@ desktop, 16px at 760px and below). The top row has a 64px minimum height and
 can wrap. The body chooses its width independently. When checking navigation
 between pages, compare the brand position and right inset at the same viewport
 width, including on pages with scrolling content.
+
+### T3X art
+
+[T3XArt](../src/components/art/T3XArt.tsx) is the one picture that T3X draws:
+the logo in glass. Three blocks stand together, and a bright one waits outside
+its place, like a change that waits for a decision. When the step succeeds, it
+moves home.
+
+- Use it where someone comes in or connects something: sign in, create account,
+  the first address, an invitation, the approval of an outside app, and the top
+  of Discover. Do not use it on working pages or as the picture of a project.
+- The blocks never change. A campaign in
+  [artTheme.ts](../src/domain/artTheme.ts) changes the light and the ground, or
+  puts one word of up to six characters in the bright block. Set `currentArt` to
+  use it on every page. `/dev/ui-components` shows all of them.
+- It is decoration, so the words beside it must be complete without it. It does
+  not move when the person asks for less motion.
 
 ### Lists of work
 

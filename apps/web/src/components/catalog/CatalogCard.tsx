@@ -1,16 +1,15 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { StatusLabel } from '@/components/page/PageLayout';
 import type { ItemStatus } from '@/domain/format/itemStatus';
 import styles from './CatalogCard.module.css';
-import { ProjectCover } from './ProjectCover';
 
 export const fieldsLabel = (count: number) => `${count} field${count === 1 ? '' : 's'}`;
 
 /** One card for everything that can be opened, wherever it is shown. The whole card is the link. */
 export function CatalogCard({
   href,
-  seed,
-  fields,
+  mark,
   title,
   facts,
   description,
@@ -19,9 +18,8 @@ export function CatalogCard({
   onOpen,
 }: {
   href: string;
-  /** Draws the cover. The same seed always gives the same picture. */
-  seed: string;
-  fields?: number | null;
+  /** The item's own icon. The T3X art never stands for somebody's work. */
+  mark: ReactNode;
   title: string;
   /** Short facts after the title, such as who owns it and how much it holds. */
   facts: (string | null | undefined | false)[];
@@ -41,9 +39,7 @@ export function CatalogCard({
         data-browse-focus={focusKey}
         onNavigate={onOpen}
       >
-        <span className={styles.cover}>
-          <ProjectCover seed={seed} fields={fields} />
-        </span>
+        {mark}
         <span className={styles.name}>
           <strong>{title}</strong>
           {status && <StatusLabel status={status} />}

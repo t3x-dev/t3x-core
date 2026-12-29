@@ -1,6 +1,6 @@
 'use client';
 import type { PublicContentSummary, PublicProject, SchemaCatalogItem } from '@t3x-dev/api-client';
-import { ArrowRight, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowRight, Braces, FileText, Search, SlidersHorizontal, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { CatalogCard, fieldsLabel } from '@/components/catalog/CatalogCard';
 import cards from '@/components/catalog/CatalogCard.module.css';
+import { CatalogMark, RepositoryMark } from '@/components/project/RepositoryIdentity';
 import type { ExploreViewer } from '@/domain/exploreViewer';
 import {
   exploreContentPath,
@@ -103,8 +104,7 @@ type Card = ComponentProps<typeof CatalogCard> & { focusKey: string };
 
 const projectCard = (item: PublicProject): Card => ({
   href: item.path ?? exploreListHref(new URLSearchParams({ project: item.projectId })),
-  seed: item.path ?? item.projectId,
-  fields: item.fields,
+  mark: <RepositoryMark icon={item.icon} name={item.name} className={cards.mark} />,
   title: item.name,
   facts: [item.namespace, item.fields !== null && fieldsLabel(item.fields)],
   description: item.description,
@@ -113,8 +113,7 @@ const projectCard = (item: PublicProject): Card => ({
 
 const schemaCard = (item: SchemaCatalogItem, params: URLSearchParams): Card => ({
   href: releaseHref(item, params),
-  seed: item.identity.canonicalName,
-  fields: item.definition.pathCount,
+  mark: <CatalogMark icon={Braces} className={cards.mark} />,
   title: item.identity.displayName || item.identity.canonicalName,
   facts: [
     item.identity.publisher,
@@ -127,7 +126,7 @@ const schemaCard = (item: SchemaCatalogItem, params: URLSearchParams): Card => (
 
 const contentCard = (item: PublicContentSummary, params: URLSearchParams): Card => ({
   href: exploreObjectHref(exploreContentPath(item.snapshotId), params),
-  seed: item.snapshotId,
+  mark: <CatalogMark icon={FileText} className={cards.mark} />,
   title: item.title,
   facts: [item.publisher.slug, 'Content'],
   description: item.summary,
@@ -153,8 +152,13 @@ function OwnProjects({ projects, onOpen }: { projects: Project[]; onOpen: () => 
         onOpen={onOpen}
         items={projects.map((project) => ({
           href: project.canonical_path!,
-          seed: project.canonical_path!,
-          fields: project.fields_count,
+          mark: (
+            <RepositoryMark
+              icon={project.repository_profile?.icon}
+              name={project.name}
+              className={cards.mark}
+            />
+          ),
           title: project.name,
           facts: [
             project.namespace,
@@ -349,15 +353,13 @@ export function DiscoverPage({
           },
         ]
   );
-  const heroProjects = [
-    ...pickedProjects.map((pick) => pick.item),
-    // Without a pick, a project that shares the most says the most.
-    ...[...(projects.data?.items ?? [])]
-      .filter((item) => !pickedProjects.some((pick) => pick.item.projectId === item.projectId))
-      .sort((a, b) => (b.fields ?? 0) - (a.fields ?? 0)),
-  ]
-    .filter((item) => item.path)
-    .slice(0, 6);
+  const pick = pickedProjects.find((item) => item.item.path);
+  // Without a pick, a project that shares the most says the most.
+  const heroProject =
+    pick?.item ??
+    [...(projects.data?.items ?? [])]
+      .filter((item) => item.path)
+      .sort((a, b) => (b.fields ?? 0) - (a.fields ?? 0))[0];
   const ownProjects = (own.data ?? []).filter((project) => project.canonical_path);
 
   const sections: [boolean, FeedbackData][] = [
@@ -384,14 +386,11 @@ export function DiscoverPage({
       {front &&
         (ownProjects[0] ? (
           <MemberHero project={ownProjects[0]} name={userName} />
-        ) : own.loading || (projects.loading && !heroProjects.length) ? (
+        ) : own.loading || (projects.loading && !heroProject) ? (
           <div className={styles.waiting} aria-hidden="true" />
-        ) : heroProjects.length ? (
-          <VisitorHero
-            projects={heroProjects}
-            picks={new Map(pickedProjects.map((pick) => [pick.item.projectId, pick]))}
-          />
-        ) : null)}
+        ) : (
+          <VisitorHero project={heroProject} pick={pick} />
+        ))}
       <div className={styles.page} data-page-frame>
         {front && ownProjects.length > 0 && (
           <OwnProjects projects={ownProjects} onOpen={browseReturn.remember} />

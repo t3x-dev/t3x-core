@@ -1,17 +1,18 @@
 import type { ReactNode } from 'react';
-import { ProjectCover } from '@/components/catalog/ProjectCover';
+import { T3XArt } from '@/components/art/T3XArt';
 import styles from './AccountFormCard.module.css';
 
-/** One form beside one picture. The picture is drawn from the project the person came from. */
+/** One form beside the T3X art, for every step on the way in. */
 export function AccountFormCard({
   title,
   description,
-  coverSeed = 't3x',
+  complete,
   children,
 }: {
   title: string;
-  description?: string;
-  coverSeed?: string;
+  description?: string | null;
+  /** The step succeeded, so the last block moves home. */
+  complete?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -24,7 +25,7 @@ export function AccountFormCard({
         {children}
       </div>
       <div className={styles.wall}>
-        <ProjectCover seed={coverSeed} fields={46} width={700} height={700} />
+        <T3XArt complete={complete} />
       </div>
     </section>
   );

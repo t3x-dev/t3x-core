@@ -4,6 +4,7 @@ import { ChevronDown, GitBranch, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
+import { T3XArt } from '@/components/art/T3XArt';
 import { T3XLogo } from '@/components/layout/T3XMark';
 import {
   type AttemptStatus,
@@ -55,6 +56,7 @@ function ConsentRequest({ request }: { request: string }) {
   const [choices, setChoices] = useState<Record<string, string>>({});
   const [advanced, setAdvanced] = useState(false);
   const [notice, setNotice] = useState('');
+  const [connected, setConnected] = useState(false);
   const params = new URLSearchParams(request);
   for (const [key, value] of Object.entries(choices)) if (value) params.set(key, value);
   const query = params.toString();
@@ -78,62 +80,70 @@ function ConsentRequest({ request }: { request: string }) {
     });
   }
   return (
-    <section aria-label="Agent authorization" className={s.page}>
+    <section aria-label="Agent authorization" className={s.entryPage}>
       <header className={s.topbar}>
         <span className={s.brand}>
           <T3XLogo />
         </span>
       </header>
-      <div className={s.body}>
-        {notice && <output className={s.scope}>{notice}</output>}
-        {shown ? (
-          shown.status === 'pending' ? (
-            <ConsentCard
-              consent={shown}
-              checking={!consent.data}
-              choices={choices}
-              decide={consent.decide}
-              choose={choose}
-              hasReference={params.has('preselection')}
-              advanced={advanced}
-              toggle={() => setAdvanced(!advanced)}
-              refresh={(message) => {
-                setNotice(message);
-                consent.reload();
-              }}
-            />
-          ) : (
+      <div className={s.entry}>
+        <div className={s.entryArt}>
+          <T3XArt
+            complete={connected || shown?.status === 'approved' || shown?.status === 'token_issued'}
+          />
+        </div>
+        <div className={s.body}>
+          {notice && <output className={s.scope}>{notice}</output>}
+          {shown ? (
+            shown.status === 'pending' ? (
+              <ConsentCard
+                consent={shown}
+                checking={!consent.data}
+                choices={choices}
+                decide={consent.decide}
+                onConnected={() => setConnected(true)}
+                choose={choose}
+                hasReference={params.has('preselection')}
+                advanced={advanced}
+                toggle={() => setAdvanced(!advanced)}
+                refresh={(message) => {
+                  setNotice(message);
+                  consent.reload();
+                }}
+              />
+            ) : (
+              <article className={s.card}>
+                <div className={s.content}>
+                  <h1 className={s.title}>Authorization status</h1>
+                  <output className={s.description}>{outcomes[shown.status]}</output>
+                </div>
+              </article>
+            )
+          ) : consent.error ? (
             <article className={s.card}>
               <div className={s.content}>
-                <h1 className={s.title}>Authorization status</h1>
-                <output className={s.description}>{outcomes[shown.status]}</output>
+                <h1 className={s.title}>Unable to open this request</h1>
+                <p role="alert" className={s.description}>
+                  {consent.error}
+                </p>
+                {consent.loginRequired && (
+                  <Link className={s.primary} href={loginHref}>
+                    Sign in to continue
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  className={s.secondary}
+                  onClick={Object.keys(choices).length ? () => setChoices({}) : consent.reload}
+                >
+                  {Object.keys(choices).length ? 'Reset selection' : 'Try again'}
+                </button>
               </div>
             </article>
-          )
-        ) : consent.error ? (
-          <article className={s.card}>
-            <div className={s.content}>
-              <h1 className={s.title}>Unable to open this request</h1>
-              <p role="alert" className={s.description}>
-                {consent.error}
-              </p>
-              {consent.loginRequired && (
-                <Link className={s.primary} href={loginHref}>
-                  Sign in to continue
-                </Link>
-              )}
-              <button
-                type="button"
-                className={s.secondary}
-                onClick={Object.keys(choices).length ? () => setChoices({}) : consent.reload}
-              >
-                {Object.keys(choices).length ? 'Reset selection' : 'Try again'}
-              </button>
-            </div>
-          </article>
-        ) : (
-          <output>Loading the authorization preview…</output>
-        )}
+          ) : (
+            <output>Loading the authorization preview…</output>
+          )}
+        </div>
       </div>
     </section>
   );
@@ -144,6 +154,7 @@ function ConsentCard({
   checking,
   choices,
   decide,
+  onConnected,
   choose,
   hasReference,
   advanced,
@@ -154,6 +165,7 @@ function ConsentCard({
   checking: boolean;
   choices: Record<string, string>;
   decide: ReturnType<typeof useDelegationConsent>['decide'];
+  onConnected: () => void;
   choose: (key: string, value: string) => void;
   hasReference: boolean;
   advanced: boolean;
@@ -197,6 +209,7 @@ function ConsentCard({
       const destination = new URL(result.redirectTo);
       if (!['https:', 'http:'].includes(destination.protocol))
         throw new Error('T3X returned an invalid client callback.');
+      if (decision === 'approve') onConnected();
       window.location.assign(destination.href);
     } catch (cause) {
       if (!active.current) return;

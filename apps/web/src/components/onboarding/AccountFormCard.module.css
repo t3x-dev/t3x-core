@@ -44,12 +44,6 @@
   position: relative;
   min-height: 160px;
   overflow: hidden;
-  background: #131518;
-}
-
-.wall > svg {
-  position: absolute;
-  inset: 0;
 }
 
 .modeLink {
@@ -62,7 +56,7 @@
 @media (max-width: 760px) {
   .content {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 160px auto;
+    grid-template-rows: 190px auto;
   }
   .wall {
     order: -1;

@@ -93,15 +93,16 @@ responses. Direct protected routes and writes remain server authorized.
 
 ## E-05: Discover entry, cards and editorial selections
 
-- A visitor first sees one real public project: a picked one, or else the one
-  that shares the most fields. A member first sees the project they changed
-  last, then their four latest projects.
-- Projects, Schemas and Content use one card: a cover, name, owner, number of
-  fields and a short description. The whole card opens the item. A review
-  status appears only on the reader's own projects.
-- A cover is drawn from the item itself, with one block for each field up to a
-  limit. The same item always has the same cover. Stock pictures are not used.
-  A project that shares only its introduction does not reveal its field count.
+- The page opens with the [T3X art](design.md#t3x-art). A visitor can open one
+  real public project from there: a picked one, or else the one that shares the
+  most fields. A member can open the project they changed last, and then finds
+  their four latest projects.
+- Projects, Schemas and Content use one card: the item's own icon, name, short
+  description, owner and number of fields. The whole card opens the item. A
+  review status appears only on the reader's own projects.
+- A project shows the icon its owner picked, or the first letter of its name.
+  The T3X art never stands for somebody's work. A project that shares only its
+  introduction does not reveal its field count.
 - A featured Schema pins an exact version and hash, Content pins a fixed
   snapshot, and Project pins its public identity. The public API resolves each
   selection under current publication and visibility rules, omitting any

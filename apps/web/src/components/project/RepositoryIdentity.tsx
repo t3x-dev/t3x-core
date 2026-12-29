@@ -65,19 +65,37 @@ export const repositoryGlyphs = {
   checklist: ListChecks,
 } satisfies Record<RepositoryIconSelection['key'], LucideIcon>;
 
+/** The icon its owner picked, or the first letter of its name until then. */
 export function RepositoryMark({
   icon,
+  name,
   className,
 }: {
   icon?: RepositoryIcon | null;
+  name?: string;
   className?: string;
 }) {
   const selection = icon ? RepositoryIconSelectionSchema.safeParse(icon).data : undefined;
   const Icon = selection ? repositoryGlyphs[selection.key] : FolderGit2;
+  const letter = !selection && name ? [...name.trim()][0]?.toLocaleUpperCase() : undefined;
   return (
     <span
       aria-hidden="true"
+      data-letter={letter}
       data-tone={selection?.color ?? 'slate'}
+      className={cn(styles.identity, styles.mark, className)}
+    >
+      {!letter && <Icon size={19} strokeWidth={1.7} />}
+    </span>
+  );
+}
+
+/** The same tile for things that have no icon of their own, such as a Schema. */
+export function CatalogMark({ icon: Icon, className }: { icon: LucideIcon; className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-tone="slate"
       className={cn(styles.identity, styles.mark, className)}
     >
       <Icon size={19} strokeWidth={1.7} />

@@ -222,7 +222,11 @@ export function DeletedRepositoriesView({
                 key={project.project_id}
                 name={project.name}
                 icon={
-                  <RepositoryMark icon={project.repository_profile?.icon} className={styles.mark} />
+                  <RepositoryMark
+                    icon={project.repository_profile?.icon}
+                    name={project.name}
+                    className={styles.mark}
+                  />
                 }
                 value={description(project) || 'No description'}
                 quiet={!description(project)}

@@ -16,7 +16,6 @@ const mocks = vi.hoisted(() => ({
   projects: vi.fn(),
   guestProjects: vi.fn(),
   own: vi.fn(),
-  repository: vi.fn(),
   reviews: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
@@ -29,7 +28,6 @@ vi.mock('@/infrastructure/explore', () => ({
   fetchPublicProjects: mocks.projects,
   fetchGuestProjects: mocks.guestProjects,
   fetchOwnRecentProjects: mocks.own,
-  fetchPublicRepository: mocks.repository,
   fetchPublicCatalogTags: mocks.tags,
 }));
 vi.mock('@/hooks/schemas/useSchemaCatalog', () => ({
@@ -89,34 +87,17 @@ beforeEach(() => {
   mocks.projects.mockResolvedValue(listed(project('Garden')));
   mocks.guestProjects.mockResolvedValue(listed(project('Garden'), project('Kyoto', 21)));
   mocks.own.mockResolvedValue([]);
-  mocks.repository.mockResolvedValue(null);
   mocks.reviews.mockReturnValue({});
 });
 
-it('shows a visitor a real project with its real values first', async () => {
-  mocks.repository.mockResolvedValue({
-    project: project('Kyoto', 21),
-    readme: null,
-    values: {
-      content: {
-        trees: [{ key: 'trip', slots: { budget: '$3,200', days: 'Three days' }, children: [] }],
-      },
-      schema: null,
-      commits: [],
-      moreCommits: false,
-    },
-  });
+it('lets a visitor open a real project at once', async () => {
   render(<ExploreExperience viewer="guest" />);
   const hero = await screen.findByRole('region', { name: 'Start here' });
   // Nobody picked one, so the project that shares the most opens the page.
-  expect(within(hero).getByRole('link', { name: 'Open Kyoto', exact: true })).toHaveAttribute(
+  expect(within(hero).getByRole('link', { name: 'Open Kyoto' })).toHaveAttribute(
     'href',
     '/community/Kyoto'
   );
-  expect(await within(hero).findByText('$3,200')).toBeVisible();
-  fireEvent.click(within(hero).getByRole('button', { name: 'Show another' }));
-  expect(within(hero).getAllByRole('link')[0]).toHaveAttribute('href', '/community/Garden');
-  expect(within(hero).getByText('About Garden')).toBeVisible();
   expect(mocks.own).not.toHaveBeenCalled();
   expect(mocks.projects).not.toHaveBeenCalled();
   expect(screen.queryByRole('region', { name: 'Yours' })).toBeNull();
@@ -156,7 +137,7 @@ it('takes a member back to their own work, with the status only on their own car
   });
   render(<ExploreExperience viewer="member" />);
   expect(await screen.findByRole('heading', { name: 'Welcome back, Dana' })).toBeVisible();
-  expect(screen.getByText('Book the van')).toBeVisible();
+  expect(screen.getByText('Last change: Book the van')).toBeVisible();
   const own = within(screen.getByRole('region', { name: 'Yours' }));
   expect(own.getByRole('link', { name: /^house-move/ })).toHaveTextContent(
     'house-moveNeeds decision dana · 12 fields'
