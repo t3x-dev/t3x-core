@@ -194,6 +194,14 @@ describe('t3x_propose_change', () => {
     expect(api.publish).not.toHaveBeenCalled();
   });
 
+  it('saves nothing when the repository has no Schema to check against', async () => {
+    api.read.mockReset();
+    api.read.mockResolvedValue({ ...clean, currentSchema: { status: 'unbound' } });
+    const result = await run();
+    expect(result.error.code).toBe('SCHEMA_REQUIRED');
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+
   it('makes no Review when nothing changes', async () => {
     api.publish.mockResolvedValue({ kind: 'no_change' });
     expect((await run()).status).toBe('no_change');
