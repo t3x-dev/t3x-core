@@ -514,7 +514,7 @@ export async function recordRepositoryDecisionAuthorization(
   });
 }
 
-async function resolveStoredObject(
+export async function resolveStoredObject(
   resolver: ObjectResolver,
   descriptor: ObjectDescriptor
 ): Promise<ProtocolObject> {
@@ -537,9 +537,10 @@ function isDecisionOutcome(
   return ['accepted', 'overridden', 'rejected'].includes(outcome);
 }
 
-async function resolveDecisionAuditRow(
+export async function resolveDecisionAuditRow(
   db: AnyDB,
-  row: typeof transitionDecisionLedger.$inferSelect
+  row: typeof transitionDecisionLedger.$inferSelect,
+  resolver: ObjectResolver = new DatabaseTransitionObjectResolver(db, row.projectId)
 ): Promise<RepositoryDecisionAuditEntry> {
   const decisionDigest = row.decisionDigest;
   if (
@@ -556,7 +557,6 @@ async function resolveDecisionAuditRow(
     throw new DecisionRecordIntegrityError(decisionDigest);
   }
 
-  const resolver = new DatabaseTransitionObjectResolver(db, row.projectId);
   const decisionObject = await resolveStoredObject(resolver, {
     kind: 'statement',
     schema: 't3x/statement/v1',
@@ -1061,7 +1061,7 @@ export async function getTransitionCommit(
   return decodeTransitionCommit(digest, row.mediaType, row.canonicalJson, row.createdAt);
 }
 
-function decodeTransitionCommit(
+export function decodeTransitionCommit(
   digest: string,
   mediaType: string,
   canonicalJson: string,

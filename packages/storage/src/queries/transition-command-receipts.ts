@@ -229,6 +229,27 @@ export async function findTransitionCommitReceipt(
   return row === undefined ? null : receipt(row);
 }
 
+/** Read the receipts for one page of commits together. */
+export async function findTransitionCommitReceipts(
+  db: AnyDB,
+  projectId: string,
+  commitDigests: string[]
+): Promise<Map<string, TransitionCommandReceipt>> {
+  if (commitDigests.length === 0) return new Map();
+  const rows = await db
+    .select()
+    .from(transitionCommandReceipts)
+    .where(
+      and(
+        eq(transitionCommandReceipts.projectId, projectId),
+        eq(transitionCommandReceipts.action, 'commit'),
+        eq(transitionCommandReceipts.resultKind, 'commit'),
+        inArray(transitionCommandReceipts.resultDigest, commitDigests)
+      )
+    );
+  return new Map(rows.map((row) => [row.resultDigest, receipt(row)]));
+}
+
 async function assertResultObject(
   db: AnyDB,
   input: RecordTransitionCommandReceiptInput

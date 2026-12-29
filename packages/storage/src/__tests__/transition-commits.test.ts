@@ -15,7 +15,7 @@ import {
   type State,
 } from '@t3x-dev/core';
 import { and, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AnyDB } from '../adapters';
 import { ensureMainBranch, findBranchByName, insertBranch } from '../queries/branches';
 import { insertConversation } from '../queries/conversations';
@@ -43,6 +43,7 @@ import {
   TransitionYOpsLogAlreadyConsumedError,
   TransitionYOpsLogMembershipError,
 } from '../queries/transition-commits';
+import { TransitionHistoryReader } from '../queries/transition-history';
 import {
   archiveYOpsLogEntryForUndo,
   deleteYOpsLogEntry,
@@ -826,6 +827,69 @@ describe('CommitV2 repository', () => {
     } else {
       expect(commitResult.reason).toBeInstanceOf(SupersededYOpsLogIdsError);
       expect(finalYOps?.supersededAt).toBeInstanceOf(Date);
+    }
+  });
+
+  it('reads a page of history with the same few queries at any length', async () => {
+    const project = await insertProject(db, testData.project({ name: 'CommitV2 History Pages' }));
+    await ensureMainBranch(db, project.projectId);
+    const digests: string[] = [];
+    let base = state({});
+    let head: Awaited<ReturnType<typeof prepare>> | undefined;
+    for (let version = 1; version <= 9; version++) {
+      const next = await prepare(
+        project.projectId,
+        'main',
+        base,
+        state({ version }),
+        `history-${version}`,
+        head ? [describeCommitV2(head.commit)] : []
+      );
+      await recordRepositoryDecisionAuthorization(db, next.issued.authorization);
+      const { digest } = await createTransitionCommit(db, {
+        projectId: project.projectId,
+        refName: 'main',
+        expectedHead: digests[0] ?? null,
+        commit: next.commit,
+        objects: next.objects,
+      });
+      digests.unshift(digest);
+      base = next.subject.result;
+      head = next;
+    }
+
+    const select = vi.spyOn(db, 'select');
+    const execute = vi.spyOn(db, 'execute');
+    try {
+      const read = async (count: number, summary: boolean) => {
+        select.mockClear();
+        execute.mockClear();
+        const reader = new TransitionHistoryReader(db, project.projectId);
+        const rows = await reader.rows(await reader.walk(digests[0]!, count), summary);
+        expect(rows.map((row) => row.digest)).toEqual(digests.slice(0, count));
+        return { rows, queries: select.mock.calls.length + execute.mock.calls.length };
+      };
+      const short = await read(2, true);
+      const long = await read(9, true);
+      expect(long.queries).toBe(short.queries);
+      expect(long.rows.every((row) => row.state === undefined && row.audit !== null)).toBe(true);
+      const full = await read(9, false);
+      expect(full.queries).toBe((await read(2, false)).queries);
+      expect(full.rows[0]!.state).toEqual(state({ version: 9 }));
+    } finally {
+      select.mockRestore();
+      execute.mockRestore();
+    }
+
+    // A damaged record is refused on the page that shows it, in both forms.
+    await db
+      .delete(transitionObjects)
+      .where(eq(transitionObjects.digest, describeTransitionObject(head!.subject.proposal).digest));
+    for (const summary of [true, false]) {
+      const reader = new TransitionHistoryReader(db, project.projectId);
+      await expect(reader.rows([digests[0]!], summary)).rejects.toMatchObject({
+        code: 'OBJECT_NOT_FOUND',
+      });
     }
   });
 
