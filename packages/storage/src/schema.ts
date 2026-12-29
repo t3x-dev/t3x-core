@@ -67,6 +67,24 @@ export const sourceIngestionReceipts = pgTable(
   (table) => [primaryKey({ columns: [table.projectId, table.actorId, table.requestId] })]
 );
 
+/** At most two page designs for each project: the one in use and the one waiting for a person. */
+export const pageDesigns = pgTable(
+  'page_designs',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    status: text('status').notNull().$type<'proposed' | 'approved'>(),
+    digest: text('digest').notNull(),
+    source: text('source').notNull(),
+    createdBy: text('created_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    approvedBy: text('approved_by'),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+  },
+  (table) => [primaryKey({ columns: [table.projectId, table.status] })]
+);
+
 /** The version of a branch each person last saw. */
 export const lastSeenVersions = pgTable(
   'last_seen_versions',

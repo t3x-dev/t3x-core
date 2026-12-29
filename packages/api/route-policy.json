@@ -1005,6 +1005,38 @@
       "rationale": "Authenticated user surface without a cross-project resource."
     },
     {
+      "source": "page-designs.openapi.ts",
+      "method": "GET",
+      "path": "/v1/projects/{projectId}/page-designs",
+      "policy": "project",
+      "rationale": "Project ownership or project-scoped resource boundary.",
+      "action": "project:read"
+    },
+    {
+      "source": "page-designs.openapi.ts",
+      "method": "PUT",
+      "path": "/v1/projects/{projectId}/page-designs/proposed",
+      "policy": "project",
+      "rationale": "Project ownership or project-scoped resource boundary.",
+      "action": "project:edit"
+    },
+    {
+      "source": "page-designs.openapi.ts",
+      "method": "POST",
+      "path": "/v1/projects/{projectId}/page-designs/approve",
+      "policy": "project",
+      "rationale": "Project ownership or project-scoped resource boundary.",
+      "action": "project:edit"
+    },
+    {
+      "source": "page-designs.openapi.ts",
+      "method": "DELETE",
+      "path": "/v1/projects/{projectId}/page-designs/{status}",
+      "policy": "project",
+      "rationale": "Project ownership or project-scoped resource boundary.",
+      "action": "project:edit"
+    },
+    {
       "source": "pins.openapi.ts",
       "method": "DELETE",
       "path": "/v1/pins/{id}",

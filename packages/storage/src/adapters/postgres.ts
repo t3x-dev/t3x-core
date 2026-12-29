@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 103;
+export const POSTGRES_SCHEMA_VERSION = 104;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -3081,6 +3081,21 @@ async function recordSchemaVersion(
       commit_digest TEXT NOT NULL,
       seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       PRIMARY KEY (project_id, person_id, ref_name)
+    );
+  `);
+  // v104. A project's page design: the one in use, and the one waiting for a person.
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS page_designs (
+      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+      status TEXT NOT NULL CHECK (status IN ('proposed', 'approved')),
+      digest TEXT NOT NULL,
+      source TEXT NOT NULL,
+      created_by TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      approved_by TEXT,
+      approved_at TIMESTAMPTZ,
+      PRIMARY KEY (project_id, status),
+      CHECK ((status = 'approved') = (approved_by IS NOT NULL AND approved_at IS NOT NULL))
     );
   `);
   await sql.unsafe(`

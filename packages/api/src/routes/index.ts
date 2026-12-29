@@ -37,6 +37,7 @@ export { llmRoutes } from './llm.openapi';
 export { localConfigRoutes } from './local-config.openapi';
 export { materialsRoutes } from './materials.openapi';
 export { namespaceRoutes } from './namespaces.openapi';
+export { pageDesignRoutes } from './page-designs.openapi';
 export { pinsRoutes } from './pins.openapi';
 export { projectChecksRoutes } from './project-checks.openapi';
 export { projectLogoRoutes } from './project-logo.openapi';
