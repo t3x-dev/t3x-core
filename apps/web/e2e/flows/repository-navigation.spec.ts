@@ -17,7 +17,6 @@ test('State opens History and Commit with its inline parent Diff and a complete 
     const baseHash = await createTestCommitFromTrees(request, projectId, PROMPT_DIFF_DEMO.base, {
       branch: 'main',
       message: 'Repository navigation baseline',
-      parents: [],
     });
     const targetHash = await createTestCommitFromTrees(
       request,
@@ -26,7 +25,7 @@ test('State opens History and Commit with its inline parent Diff and a complete 
       {
         branch: 'main',
         message: 'Repository navigation revision',
-        parents: [baseHash],
+        expectedHead: baseHash,
       }
     );
 

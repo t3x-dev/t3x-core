@@ -159,7 +159,7 @@ export async function createTestCommit(
   request: APIRequestContext,
   projectId: string,
   nodes: Array<{ id: string; text: string }>,
-  options?: { branch?: string; message?: string; parents?: string[]; expectedHead?: string | null }
+  options?: { branch?: string; message?: string; expectedHead?: string | null }
 ): Promise<string> {
   const branch = options?.branch || 'main';
   await ensureTestBranch(request, projectId, branch);
@@ -177,10 +177,8 @@ export async function createTestCommit(
     data: {
       project_id: projectId,
       content: { trees, relations: [] },
-      author: { type: 'human', name: 'E2E Tester' },
       branch,
       message: options?.message || 'E2E test commit',
-      parents: options?.parents,
       expected_head: expectedHead,
     },
   });
@@ -204,7 +202,7 @@ export async function createTestCommitFromTrees(
   request: APIRequestContext,
   projectId: string,
   trees: DemoTreeNode[],
-  options?: { branch?: string; message?: string; parents?: string[]; expectedHead?: string | null }
+  options?: { branch?: string; message?: string; expectedHead?: string | null }
 ): Promise<string> {
   const branch = options?.branch || 'main';
   await ensureTestBranch(request, projectId, branch);
@@ -216,10 +214,8 @@ export async function createTestCommitFromTrees(
     data: {
       project_id: projectId,
       content: { trees: trees.map(normalizeDemoTree), relations: [] },
-      author: { type: 'human', name: 'E2E Tester' },
       branch,
       message: options?.message || 'E2E tree commit',
-      parents: options?.parents,
       expected_head: expectedHead,
     },
   });

@@ -18,7 +18,7 @@ test('YAML review preserves multiline text and aligns split rows through the rea
   try {
     const base = await createTestCommitFromTrees(request, projectId, trees(before));
     const target = await createTestCommitFromTrees(request, projectId, trees(after), {
-      parents: [base],
+      expectedHead: base,
     });
     await page.goto(`/project/${projectId}/diff?base=${base}&target=${target}`);
     await page.getByRole('button', { name: 'YAML', exact: true }).click();

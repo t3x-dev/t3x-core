@@ -110,7 +110,7 @@ test.describe('Open-source workbench visual smoke', () => {
       {
         branch: 'main',
         message: 'Prompt revision',
-        parents: [promptBaseHash],
+        expectedHead: promptBaseHash,
       }
     );
 
@@ -127,7 +127,7 @@ test.describe('Open-source workbench visual smoke', () => {
       {
         branch: 'phase-two-source',
         message: 'Source semantic edits',
-        parents: [mergeBaseHash],
+        expectedHead: mergeBaseHash,
       }
     );
     const mergeTargetHash = await createTestCommitFromTrees(
@@ -137,7 +137,7 @@ test.describe('Open-source workbench visual smoke', () => {
       {
         branch: 'main',
         message: 'Target semantic edits',
-        parents: [mergeBaseHash],
+        expectedHead: mergeBaseHash,
       }
     );
     const pr = await request.post(`${API_BASE}/projects/${projectId}/pull-requests`, {
