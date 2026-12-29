@@ -33,6 +33,7 @@ import {
   parseUrl,
 } from '../lib/import';
 import { assertNamespaceAccess } from '../lib/namespace-access';
+import { isBlockedUrl } from '../lib/outgoing-request';
 import { assertProjectAccess, assertProjectCreationAccess, getUserId } from '../lib/project-access';
 import {
   getProjectLifecyclePolicy,
@@ -42,7 +43,6 @@ import {
 } from '../lib/project-lifecycle-policy';
 import { jsonError } from '../lib/response';
 import { createHeartbeatSseStream } from '../lib/sse-heartbeat';
-import { isInternalUrlResolved } from '../lib/ssrf';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
 // Platform display labels for title prefix (RFC §6.C)
@@ -954,8 +954,8 @@ importRoutes.post('/v1/import/url/stream', async (c) => {
   const db = await getDB();
   const access = await assertProjectAccess(c, db, project_id);
   if (access instanceof Response) return access;
-  if (await isInternalUrlResolved(url)) {
-    return jsonError(c, 'INVALID_REQUEST', 'URL targets a blocked internal address', 400);
+  if (await isBlockedUrl(url)) {
+    return jsonError(c, 'INVALID_REQUEST', 'URL is not a public web address', 400);
   }
 
   const stream = createHeartbeatSseStream({

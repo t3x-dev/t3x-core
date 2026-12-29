@@ -20,13 +20,9 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     const saved = await request.patch(endpoint, { data: { workspace } });
     expect(saved.ok(), await saved.text()).toBe(true);
     await page.setViewportSize({ width: 1480, height: 960 });
-    await page.goto(`/explore?type=schemas&studioTarget=${projectId}`, {
+    await page.goto(`/explore/schemas/t3x/care-checklist/1.0.0?studioTarget=${projectId}`, {
       waitUntil: 'networkidle',
     });
-    const search = page.getByRole('searchbox', { name: 'Search everything public' });
-    await search.fill('Care checklist');
-    await search.press('Enter');
-    await page.getByRole('link', { name: /^Care checklist / }).click();
     await expect(page).toHaveURL(url => url.pathname === '/explore/schemas/t3x/care-checklist/1.0.0');
     await page.getByRole('button', { name: 'Use Schema', exact: true }).click();
     await page.getByLabel('Destination project', { exact: true }).selectOption(projectId);

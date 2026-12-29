@@ -1,12 +1,11 @@
 import { type PublicRepository, PublicRepositorySchema } from '@t3x-dev/api-client';
 import { yvalueToTrees } from '@t3x-dev/core';
 import { type AnyDB, listYSchemaCatalogReleases } from '@t3x-dev/storage';
-import { sha256CompositionValue } from '@t3x-dev/yschema';
 import type { Context } from 'hono';
 import { templateRootKey } from './project-copy';
 import { countContent } from './public-repository';
 import { visitorManifest } from './public-schema-projection';
-import { schemaEcosystemStarters } from './schema-ecosystem-starters';
+import { shippedStarter } from './schema-ecosystem-starters';
 import { resolveStudioSource } from './schema-studio';
 
 const VERSIONS_SHOWN = 30;
@@ -28,13 +27,7 @@ export async function readVisitorRelease(
   const manifest = visitorManifest.safeParse(view.manifest);
   if (!manifest.success) return null;
   // These examples are shipped by T3X. Match the complete release before displaying a sample.
-  const shipped = schemaEcosystemStarters.find(
-    (item) => item.canonicalName === canonicalName && item.version === version
-  );
-  const example =
-    shipped && (await sha256CompositionValue(shipped)) === view.artifactHash
-      ? shipped.starter
-      : undefined;
+  const example = (await shippedStarter(canonicalName, version, view.artifactHash))?.starter;
   return { view, manifest: manifest.data, example };
 }
 

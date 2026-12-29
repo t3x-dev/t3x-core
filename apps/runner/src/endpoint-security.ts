@@ -61,6 +61,8 @@ interface ResolvedAgentEndpoint {
 export interface AgentEndpointPolicyOptions {
   allowlist?: string;
   lookup?: (hostname: string) => Promise<readonly LookupAddress[]>;
+  /** Read at most this much of the answer and drop the rest. */
+  maxResponseBytes?: number;
 }
 
 export class UnsafeAgentEndpointError extends Error {
@@ -317,6 +319,32 @@ function createPinnedAgent(addresses: ResolvedAgentEndpoint['addresses']): Agent
   return new Agent({ connect: { lookup } });
 }
 
+async function readBody(response: Response, maxBytes = Number.POSITIVE_INFINITY) {
+  if (!response.body) return null;
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (size < maxBytes) {
+    const { done, value } = await reader.read();
+    if (done) return Buffer.concat(chunks);
+    chunks.push(value.subarray(0, maxBytes - size));
+    size += value.byteLength;
+  }
+  await reader.cancel();
+  return Buffer.concat(chunks);
+}
+
+/** Buffer the answer, so that its connection can close. */
+async function bufferResponse(upstream: Response, maxBytes?: number): Promise<Response> {
+  if (!(upstream instanceof Response)) return upstream;
+  const hasBody = ![101, 204, 205, 304].includes(upstream.status);
+  return new Response(hasBody ? await readBody(upstream, maxBytes) : null, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: upstream.headers,
+  });
+}
+
 export async function fetchAgentEndpoint(
   endpoint: string,
   init: RequestInit = {},
@@ -327,7 +355,10 @@ export async function fetchAgentEndpoint(
 
   // IP literals cannot change between validation and connection.
   if (isIP(hostname)) {
-    return fetch(endpoint, { ...init, redirect: 'manual' });
+    return bufferResponse(
+      await fetch(endpoint, { ...init, redirect: 'manual' }),
+      policyOptions?.maxResponseBytes
+    );
   }
 
   const dispatcher = createPinnedAgent(resolved.addresses);
@@ -339,17 +370,9 @@ export async function fetchAgentEndpoint(
     };
     const upstream = await fetch(endpoint, pinnedInit);
 
-    // Buffer before closing the one-request dispatcher. Runner already parses
-    // agent responses as complete JSON values, so this does not remove a
-    // streaming behavior from the current execution path.
-    if (!(upstream instanceof Response)) return upstream;
-    const hasBody = ![101, 204, 205, 304].includes(upstream.status);
-    const body = hasBody ? await upstream.arrayBuffer() : null;
-    return new Response(body, {
-      status: upstream.status,
-      statusText: upstream.statusText,
-      headers: upstream.headers,
-    });
+    // Buffer before closing the one-request dispatcher. Callers parse complete
+    // answers, so nothing is streamed.
+    return await bufferResponse(upstream, policyOptions?.maxResponseBytes);
   } finally {
     await dispatcher.close();
   }

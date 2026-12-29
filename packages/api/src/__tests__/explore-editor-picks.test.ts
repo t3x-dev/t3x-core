@@ -59,7 +59,7 @@ afterAll(async () => {
   await cleanup?.();
 });
 
-it('serves the three reviewed pins through the guest GET only', async () => {
+it('serves the reviewed pins through the guest GET only', async () => {
   const app = publicRoutes();
   const response = await app.request(picks);
   expect(response.status).toBe(200);

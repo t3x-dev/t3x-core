@@ -8,12 +8,15 @@ import {
   insertProjectOrigin,
   type ProjectOrigin,
   saveYSchemaCompositionSnapshot,
+  updateProject,
   upsertWorkspaceDraft,
   type WorkspaceOwner,
 } from '@t3x-dev/storage';
 import { normalizeYSchemaObject, sha256CompositionValue } from '@t3x-dev/yschema';
 import type { Context } from 'hono';
 import { readSharedMain, sharesValues } from './public-repository';
+import { projectMetadataFields } from './repository-profile';
+import { shippedStarter } from './schema-ecosystem-starters';
 import { resolveStudioSource } from './schema-studio';
 import { studioSchemaBinding } from './schema-studio-binding';
 import { compileStudioSelection, StudioError } from './schema-studio-preview';
@@ -46,6 +49,8 @@ type Prepared = {
   /** The content as repository paths. Null when there is none to copy. */
   content: Record<string, unknown> | null;
   title: string;
+  /** What the new project says about itself until its owner changes it. */
+  about?: { description: string; readme: string; tags: string[] };
   origin: Pick<ProjectOrigin, 'sourceName' | 'sourceVersion' | 'sourceTitle' | 'sourceHash'>;
 };
 
@@ -87,15 +92,26 @@ async function prepareTemplate(
   });
   await saveSnapshot(db);
   const title = view.displayName ?? view.canonicalName;
+  const shipped = await shippedStarter(view.canonicalName, view.version, view.artifactHash);
+  const starter = shipped?.starter ?? view.manifest.starter;
   return {
     binding,
-    content: isRecord(view.manifest.starter)
+    content: isRecord(starter)
       ? semanticValue({
-          trees: yvalueToTrees({ [rootKey]: view.manifest.starter } as never),
+          trees: yvalueToTrees({ [rootKey]: starter } as never),
           relations: [],
         })
       : null,
     title,
+    ...(shipped
+      ? {
+          about: {
+            description: shipped.description,
+            readme: shipped.readme,
+            tags: shipped.tags.filter((tag) => !tag.startsWith('ecosystem:')),
+          },
+        }
+      : {}),
     origin: {
       sourceName: view.canonicalName,
       sourceVersion: view.version,
@@ -184,7 +200,7 @@ export async function copyIntoProject(
   }
 ): Promise<void> {
   const { projectId, owner, source, withContent } = input;
-  const { binding, content, title, origin } =
+  const { binding, content, title, about, origin } =
     source.kind === 'template'
       ? await prepareTemplate(c, db, projectId, source)
       : await prepareProject(db, projectId, source);
@@ -281,6 +297,25 @@ export async function copyIntoProject(
     ...origin,
     withContent,
     checkpointCommit: describeCommitV2(decided.commit).digest,
+  });
+  if (about) await introduce(db, projectId, about);
+}
+
+/** Fills in only what the person left out when they made the project. */
+async function introduce(
+  db: AnyDB,
+  projectId: string,
+  about: NonNullable<Prepared['about']>
+): Promise<void> {
+  const project = await findProjectById(db, projectId);
+  if (!project) return;
+  const { metadata, repository_profile: profile } = projectMetadataFields(project);
+  await updateProject(db, projectId, {
+    metadata: metadata?.description ? {} : { description: about.description },
+    repositoryProfile: {
+      readme: profile.readme || about.readme,
+      tags: profile.tags.length ? profile.tags : about.tags,
+    },
   });
 }
 

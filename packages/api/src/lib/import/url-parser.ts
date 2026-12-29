@@ -6,7 +6,7 @@
  */
 
 import { sha256 } from '@t3x-dev/core';
-import { isInternalUrlResolved } from '../ssrf';
+import { fetchOutgoingPage, isBlockedUrl } from '../outgoing-request';
 import { extractArticle } from './html-converter';
 import { splitIntoParagraphs } from './paragraph-splitter';
 import type { ImportMetadata, ParseResult } from './types';
@@ -15,60 +15,7 @@ import { trySpecialUrlParse } from './url-handlers';
 // Security guardrails
 const FETCH_TIMEOUT_MS = 30000;
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024; // 5 MB
-const MAX_REDIRECTS = 3;
 const MAX_CACHE_ENTRIES = 100;
-
-// Blocked URL schemes (SSRF prevention)
-const ALLOWED_SCHEMES = new Set(['http:', 'https:']);
-
-// Private/reserved IP ranges (SSRF prevention)
-const PRIVATE_IP_PATTERNS = [
-  /^127\./,
-  /^10\./,
-  /^172\.(1[6-9]|2\d|3[01])\./,
-  /^192\.168\./,
-  /^169\.254\./,
-  /^0\./,
-  /^::1$/,
-  /^fc00:/i,
-  /^fe80:/i,
-  /^fd/i,
-];
-
-/**
- * Validate URL is safe to fetch (SSRF prevention).
- * Async to support DNS resolution check against internal IP ranges.
- */
-async function validateUrl(url: string): Promise<void> {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    throw new Error('Invalid URL format');
-  }
-
-  if (!ALLOWED_SCHEMES.has(parsed.protocol)) {
-    throw new Error(`Unsupported URL scheme: ${parsed.protocol} (only http/https allowed)`);
-  }
-
-  const hostname = parsed.hostname.toLowerCase();
-  if (hostname === 'localhost' || hostname === '[::1]') {
-    throw new Error('Localhost URLs are not allowed');
-  }
-
-  // Check for private IP ranges
-  for (const pattern of PRIVATE_IP_PATTERNS) {
-    if (pattern.test(hostname)) {
-      throw new Error('Private/reserved IP addresses are not allowed');
-    }
-  }
-
-  // Additional check using shared SSRF utility with DNS resolution
-  // (covers ::ffff: mapped addresses, metadata.google.internal, DNS rebinding, etc.)
-  if (await isInternalUrlResolved(url)) {
-    throw new Error('URL targets a blocked internal address');
-  }
-}
 
 // Simple URL cache (5 min TTL, max entries capped)
 const urlCache = new Map<string, { result: ParseResult; expires: number }>();
@@ -105,8 +52,7 @@ export async function parseUrl(url: string): Promise<ParseResult> {
   const cached = getCached(url);
   if (cached) return cached;
 
-  // Validate URL (SSRF prevention)
-  await validateUrl(url);
+  if (await isBlockedUrl(url)) throw new Error('URL is not a public web address');
 
   // Try specialized URL handlers first (GitHub, Reddit, etc.)
   const specialResult = await trySpecialUrlParse(url);
@@ -115,47 +61,21 @@ export async function parseUrl(url: string): Promise<ParseResult> {
     return specialResult;
   }
 
-  // Fetch with timeout, size limit, and manual redirect following
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-
   let response: Response;
   try {
-    let currentUrl = url;
-    let redirectCount = 0;
-
-    while (true) {
-      response = await fetch(currentUrl, {
-        signal: controller.signal,
-        redirect: 'manual',
+    response = await fetchOutgoingPage(
+      url,
+      {
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         headers: {
           'User-Agent': 'T3X-Importer/1.0',
           Accept: 'text/html,application/xhtml+xml,text/plain,text/markdown',
         },
-      });
-
-      // Handle redirects manually to enforce limit and validate targets
-      if (response.status >= 300 && response.status < 400) {
-        const location = response.headers.get('location');
-        if (!location) break;
-
-        redirectCount++;
-        if (redirectCount > MAX_REDIRECTS) {
-          throw new Error(`Too many redirects (max: ${MAX_REDIRECTS})`);
-        }
-
-        // Resolve relative redirects
-        currentUrl = new URL(location, currentUrl).href;
-        // Validate redirect target (SSRF prevention)
-        await validateUrl(currentUrl);
-        continue;
-      }
-      break;
-    }
+      },
+      MAX_RESPONSE_BYTES + 1
+    );
   } catch (err) {
     throw new Error(`Failed to fetch URL: ${err instanceof Error ? err.message : 'Network error'}`);
-  } finally {
-    clearTimeout(timeout);
   }
 
   if (!response.ok) {

@@ -5,16 +5,7 @@
  * Fire-and-forget — errors are logged but don't propagate.
  */
 
-import { isInternalUrlResolved } from './ssrf';
-
-/** Reject path segments that contain traversal or delimiter characters. */
-const SAFE_PATH_SEGMENT = /^[A-Za-z0-9_-]+$/;
-
-function assertSafePathSegment(value: string, label: string): void {
-  if (!SAFE_PATH_SEGMENT.test(value)) {
-    throw new Error(`${label} contains invalid characters: ${value}`);
-  }
-}
+import { type AnyDB, getRun, updateRun } from '@t3x-dev/storage';
 
 interface RecipeStep {
   action: 'send_webhook' | 'run_eval' | 'export_report' | 'auto_commit_draft';
@@ -42,7 +33,7 @@ interface StepResult {
 
 interface RecipeDeps {
   webhookDispatch?: (url: string, payload: unknown) => Promise<void>;
-  apiBaseUrl?: string;
+  db?: AnyDB;
 }
 
 /**
@@ -65,14 +56,6 @@ export async function executeRecipe(
             results.push({ action: step.action, success: false, error: 'Missing webhook URL' });
             break;
           }
-          if (await isInternalUrlResolved(url)) {
-            results.push({
-              action: step.action,
-              success: false,
-              error: 'Webhook URL targets a blocked internal address',
-            });
-            break;
-          }
           if (deps.webhookDispatch) {
             await deps.webhookDispatch(url, {
               recipe_id: recipe.id,
@@ -86,98 +69,52 @@ export async function executeRecipe(
           break;
         }
         case 'run_eval': {
-          const leafId = (step.config.leaf_id as string) || (context.payload.leaf_id as string);
-          if (!leafId) {
-            results.push({
-              action: step.action,
-              success: false,
-              error: 'Missing leaf_id in step config or context payload',
-            });
-            break;
-          }
-          const baseUrl = deps.apiBaseUrl || 'http://localhost:8000';
-          const runEvalHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
-          const internalKey = process.env.INTERNAL_API_KEY || process.env.API_KEY;
-          if (internalKey) {
-            runEvalHeaders.Authorization = `Bearer ${internalKey}`;
-          }
-          const res = await fetch(`${baseUrl}/v1/runs`, {
-            method: 'POST',
-            headers: runEvalHeaders,
-            body: JSON.stringify({
-              leaf_id: leafId,
-              project_id: context.projectId,
-              source: 'recipe',
-              tags: [`recipe:${recipe.id}`],
-            }),
+          results.push({
+            action: step.action,
+            success: false,
+            error: 'run_eval is retired; start a Run from the project instead',
           });
-          if (!res.ok) {
-            results.push({
-              action: step.action,
-              success: false,
-              error: `POST /v1/runs failed: ${res.status}`,
-            });
-            break;
-          }
-          // biome-ignore lint/suspicious/noExplicitAny: generic error handler
-          const json = (await res.json()) as any;
-          const runId = json.data?.run_id;
-          results.push({ action: step.action, success: true, data: { run_id: runId } });
           break;
         }
         case 'export_report': {
-          const runId =
-            (step.config.run_id as string) ||
-            (results.find((r) => r.action === 'run_eval' && r.data?.run_id)?.data?.run_id as
-              | string
-              | undefined);
-          if (!runId) {
+          const runId = step.config.run_id;
+          if (typeof runId !== 'string' || !runId) {
             results.push({
               action: step.action,
               success: false,
-              error: 'Missing run_id in step config or prior run_eval result',
+              error: 'Missing run_id in step config',
             });
             break;
           }
-          assertSafePathSegment(runId, 'run_id');
-          const baseUrl = deps.apiBaseUrl || 'http://localhost:8000';
-          const exportHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
-          const internalKeyExport = process.env.INTERNAL_API_KEY || process.env.API_KEY;
-          if (internalKeyExport) {
-            exportHeaders.Authorization = `Bearer ${internalKeyExport}`;
-          }
-          const res = await fetch(`${baseUrl}/v1/runs/${runId}`, { headers: exportHeaders });
-          if (!res.ok) {
+          const run = deps.db && (await getRun(deps.db, runId));
+          // A recipe acts for its own project only, whatever Run id it names.
+          if (!deps.db || !run || run.projectId !== context.projectId) {
             results.push({
               action: step.action,
               success: false,
-              error: `GET /v1/runs/${runId} failed: ${res.status}`,
+              error: `Run not found in this project: ${runId}`,
             });
             break;
           }
-          // biome-ignore lint/suspicious/noExplicitAny: generic error handler
-          const json = (await res.json()) as any;
-          const runData = json.data;
-          const report = {
-            run_id: runId,
-            project_id: context.projectId,
-            status: runData?.status,
-            result: runData?.result,
-            created_at: runData?.created_at,
-            exported_at: new Date().toISOString(),
-            recipe_id: recipe.id,
-            recipe_name: recipe.name,
-          };
-          // Mark run as exported via PATCH (title/description/tags)
-          await fetch(`${baseUrl}/v1/runs/${runId}`, {
-            method: 'PATCH',
-            headers: exportHeaders,
-            body: JSON.stringify({
-              description: `Exported by recipe "${recipe.name}" at ${report.exported_at}`,
-              tags: [`recipe:${recipe.id}`, 'exported'],
-            }),
+          const exportedAt = new Date().toISOString();
+          await updateRun(deps.db, runId, {
+            description: run.description || `Exported by recipe "${recipe.name}" at ${exportedAt}`,
+            tags: [...new Set([...(run.tags ?? []), `recipe:${recipe.id}`, 'exported'])],
           });
-          results.push({ action: step.action, success: true, data: { report } });
+          results.push({
+            action: step.action,
+            success: true,
+            data: {
+              report: {
+                run_id: runId,
+                project_id: context.projectId,
+                status: run.status,
+                exported_at: exportedAt,
+                recipe_id: recipe.id,
+                recipe_name: recipe.name,
+              },
+            },
+          });
           break;
         }
         case 'auto_commit_draft': {

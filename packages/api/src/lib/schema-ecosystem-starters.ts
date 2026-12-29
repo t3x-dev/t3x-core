@@ -1,5 +1,11 @@
-import type { NodeSchema, YSchemaModuleArtifactV2 } from '@t3x-dev/yschema';
+import {
+  builtInYSchemaModules,
+  type NodeSchema,
+  sha256CompositionValue,
+  type YSchemaModuleArtifactV2,
+} from '@t3x-dev/yschema';
 import { extraSchemaEcosystemStarters } from './schema-ecosystem-extra-starters';
+import { featuredSchemaStarters } from './schema-featured-starters';
 
 /** Repository-authored starters. Tags are discovery hints, never execution capabilities. */
 type Starter = YSchemaModuleArtifactV2 & {
@@ -178,4 +184,23 @@ export const schemaEcosystemStarters: Starter[] = [
     '# Decision record\n\nName the decision, write the context, and record the choice. Attach named consequences so later reviews can see what was accepted. T3X checks the declared fields; it does not prove the decision was implemented or remains current. T3X-authored; Apache-2.0.'
   ),
   ...extraSchemaEcosystemStarters,
+  ...featuredSchemaStarters,
 ];
+
+/** Earlier starters and building blocks. Discover does not list them; projects and the Schema library still use them. */
+export const libraryOnlyNames = [
+  ...schemaEcosystemStarters.filter((item) => !featuredSchemaStarters.includes(item)),
+  ...builtInYSchemaModules,
+].map((item) => item.canonicalName);
+
+/** The shipped original of a release, with its sections in the written order. The database keeps no order. */
+export async function shippedStarter(
+  canonicalName: string,
+  version: string,
+  hash: string
+): Promise<Starter | undefined> {
+  const shipped = schemaEcosystemStarters.find(
+    (item) => item.canonicalName === canonicalName && item.version === version
+  );
+  return shipped && (await sha256CompositionValue(shipped)) === hash ? shipped : undefined;
+}

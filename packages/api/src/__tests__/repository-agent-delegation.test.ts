@@ -120,6 +120,13 @@ describe('Repository delegation', () => {
         method: 'POST',
         body: JSON.stringify({ ref }),
       });
+    const design = (method: string, path: string) =>
+      gate
+        .request(`/v1/projects/${projectId}/page-designs/${path}`, { method })
+        .then(({ status }) => status);
+    expect(await design('PUT', 'proposed')).toBe(200);
+    expect(await design('POST', 'approve')).toBe(403);
+    expect(await design('DELETE', 'approved')).toBe(403);
     expect((await open('release')).status).toBe(200);
     await setup.sql`UPDATE namespace_memberships SET role='viewer' WHERE principal_id=${userId}`;
     expect((await open('main')).status).toBe(403);
@@ -134,6 +141,7 @@ describe('Repository delegation', () => {
       options: { ...options, mode: 'read', schemaWrite: false },
     });
     expect((await open('main')).status).toBe(403);
+    expect(await design('PUT', 'proposed')).toBe(403);
     await expect(
       updateRepositoryAgentDelegation(setup.db, { ...input, id: fresh.grant.id, options })
     ).rejects.toMatchObject({ status: 409 });

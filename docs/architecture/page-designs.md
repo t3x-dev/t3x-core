@@ -27,5 +27,7 @@ page always shows approved values.
 - **A person decides.** `page_designs` keeps at most one design in use and one that waits for each
   project. An app can propose, but only a person can approve or remove one. Approval names the exact
   design, so a newer proposal is never approved by accident.
+- **From a chat.** Claude or ChatGPT sends a design with `t3x_propose_page_design` and gives the
+  person a link that opens Share.
 - **Every version.** The approved design is used for each version and behind public links. If a
   version does not fit it, the link shows the simple page.
