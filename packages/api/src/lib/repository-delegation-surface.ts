@@ -82,6 +82,8 @@ export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, i
   if (grant.mode === 'read') return false;
   if (method === 'POST' && /^schema-studio\/(?:preview|preparation\/[^/]+\/preview)$/.test(target))
     return true;
+  // A design only waits for a person, who sees it filled before anyone else does.
+  if (method === 'PUT' && target === 'page-designs/proposed') return true;
   const json = async () => {
     try {
       return (await c.req.raw.clone().json()) as Record<string, unknown>;
