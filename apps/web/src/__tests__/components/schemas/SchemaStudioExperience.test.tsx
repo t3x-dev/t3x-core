@@ -59,6 +59,7 @@ const mocks = vi.hoisted(() => ({
   draftRefresh: vi.fn(),
   schemaEditLoading: false,
   schemaEditError: undefined as string | undefined,
+  previewError: undefined as string | undefined,
   readReviewStatus: vi.fn(),
   reviewStatus: { latest: null, loading: false, error: undefined } as {
     latest: unknown;
@@ -215,6 +216,7 @@ vi.mock('@/hooks/schemas/useStudioPreview', () => ({
     const data = mocks.previewResult ? mocks.previewResult(input) : mocks.data;
     return {
       data,
+      error: mocks.previewError,
       loading:
         !data &&
         !!(
@@ -256,6 +258,7 @@ beforeEach(() => {
   mocks.draftRefresh.mockReset();
   mocks.schemaEditLoading = false;
   mocks.schemaEditError = undefined;
+  mocks.previewError = undefined;
   mocks.pathname = '/team/project/schemas';
   mocks.query = 'candidate=provider';
   mocks.draftView = {
@@ -3338,4 +3341,28 @@ it('rechecks pending changes when Retry follows a rate-limited pending Schema re
   expect(studioReviewAction()).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Retry loading Schema' }));
   expect(mocks.refreshPendingSchema).toHaveBeenCalledOnce();
+});
+
+it('names the field when an edit makes the schema contradict itself', async () => {
+  mocks.query = 'workspace=workspace_branch%3Amain';
+  mocks.workspaces = [boundWorkspace()];
+  mocks.data = {
+    ...mocks.data,
+    schema: { nodes: { task: { slots: { title: { type: 'string' } } } } },
+    report: { valid: true, issues: [] },
+    workspace: { id: 'workspace_branch:main', revision: 2, changes: [] },
+  };
+  render(<SchemaStudioExperience projectId="p" />);
+  fireEvent.focus(await screen.findByLabelText('Name task/title'));
+  mocks.previewError =
+    'INVALID_SCHEMA: nodes.task.slots.title.minLength cannot be greater than nodes.task.slots.title.maxLength';
+  fireEvent.change(screen.getByLabelText('Description for slot task/title'), {
+    target: { value: 'A title' },
+  });
+  fireEvent.blur(screen.getByLabelText('Description for slot task/title'));
+  const problem = await screen.findByRole('region', { name: '1 thing to fix before the review' });
+  expect(problem).toHaveTextContent('Task › TitleThe shortest length is above the longest length.');
+  expect(screen.getByText('Not saved · fix the schema')).toBeVisible();
+  expect(screen.getByText('Blocked')).toBeVisible();
+  expect(screen.queryByText('Could not refresh Schema')).not.toBeInTheDocument();
 });

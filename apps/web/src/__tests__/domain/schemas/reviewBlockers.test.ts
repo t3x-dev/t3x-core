@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { reviewBlockers } from '@/domain/schemas/reviewBlockers';
+import { reviewBlockers, unreadableSchema } from '@/domain/schemas/reviewBlockers';
 
 const passed = {
   report: { valid: true, issues: [], layers: [] },
@@ -60,4 +60,26 @@ it('says why the saved values could not be checked', () => {
 
 it('always gives a reason', () => {
   expect(reviewBlockers({ ...passed, report: { ...passed.report, valid: false } })).toHaveLength(1);
+});
+
+it.each([
+  [
+    'nodes.trip.slots.budget.minimum cannot be greater than nodes.trip.slots.budget.maximum',
+    'trip/budget',
+    'The lowest number is above the highest number.',
+  ],
+  [
+    'nodes.plan.children.week.slots.goal.pattern must be a valid regex: Unterminated group',
+    'plan/week/goal',
+    'The pattern is not a valid expression.',
+  ],
+  ['nodes.trip.slots.status.enum must not be empty', 'trip/status', 'enum must not be empty'],
+  ['rules must be an array', undefined, 'rules must be an array'],
+])('names the field of a schema that cannot be read: %s', (error, path, message) => {
+  expect(unreadableSchema(`INVALID_SCHEMA: ${error}`)).toEqual({ path, message });
+});
+
+it('leaves a connection problem alone', () => {
+  expect(unreadableSchema('Failed to fetch')).toBeUndefined();
+  expect(unreadableSchema(undefined)).toBeUndefined();
 });

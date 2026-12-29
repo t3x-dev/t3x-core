@@ -23,3 +23,17 @@ it('opens the field a problem is about and only shows the others', () => {
   fireEvent.click(buttons[0]);
   expect(open).toHaveBeenCalledWith('trip/budget');
 });
+
+it('leaves the focus with the person who is still typing', () => {
+  const page = (items: { message: string }[]) => (
+    <>
+      <input aria-label="Lowest" />
+      <SchemaBlockers items={items} fields={new Set()} onOpen={vi.fn()} live />
+    </>
+  );
+  const { rerender } = render(page([]));
+  screen.getByLabelText('Lowest').focus();
+  rerender(page([{ message: 'The lowest number is above the highest number.' }]));
+  expect(screen.getByRole('heading', { name: '1 thing to fix before the review' })).toBeVisible();
+  expect(screen.getByLabelText('Lowest')).toHaveFocus();
+});

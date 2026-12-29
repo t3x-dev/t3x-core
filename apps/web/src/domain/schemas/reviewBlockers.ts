@@ -26,3 +26,32 @@ export function reviewBlockers({
     for (const item of impact.items) if (item.kind === 'blocked') add(item.message, item.path);
   return found.length ? found : [{ message: 'The schema did not pass its checks.' }];
 }
+
+/** Rules that cannot both hold, in the words of the page. */
+const contradictions: readonly [RegExp, string][] = [
+  [/\.minimum cannot be greater than/, 'The lowest number is above the highest number.'],
+  [/\.minLength cannot be greater than/, 'The shortest length is above the longest length.'],
+  [/\.pattern must be a valid regex/, 'The pattern is not a valid expression.'],
+];
+
+/** The server refuses to read a schema that contradicts itself, and names the place in its message. */
+export function unreadableSchema(error: string | undefined): ReviewBlocker | undefined {
+  const found = /^INVALID_SCHEMA: ([\s\S]+)$/.exec(error ?? '')?.[1];
+  if (!found) return undefined;
+  const place = /^nodes((?:\.[\w-]+)+)/.exec(found)?.[1]?.slice(1).split('.');
+  const path: string[] = [];
+  // nodes.trip.children.day.slots.budget.minimum is the field trip/day/budget.
+  for (let i = 0; place && i < place.length; i += 2) {
+    path.push(place[i]!);
+    if (place[i + 1] !== 'children' && place[i + 1] !== 'slots') break;
+    if (place[i + 1] === 'slots') {
+      if (place[i + 2]) path.push(place[i + 2]!);
+      break;
+    }
+  }
+  const words = contradictions.find(([pattern]) => pattern.test(found))?.[1];
+  return {
+    path: path.length ? path.join('/') : undefined,
+    message: words ?? found.replace(/\bnodes(?:\.[\w-]+)*\.([\w-]+)/g, '$1'),
+  };
+}

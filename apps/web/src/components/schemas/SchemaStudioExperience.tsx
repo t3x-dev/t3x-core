@@ -33,7 +33,11 @@ import {
 } from '@/domain/project/repoPath';
 import { isBranchDraft } from '@/domain/project/workspaceEntry';
 import { schemaRowChanges } from '@/domain/schemas/fieldWords';
-import { type ReviewBlocker, reviewBlockers } from '@/domain/schemas/reviewBlockers';
+import {
+  type ReviewBlocker,
+  reviewBlockers,
+  unreadableSchema,
+} from '@/domain/schemas/reviewBlockers';
 import { schemaDocumentScope } from '@/domain/schemas/schemaDocumentRoute';
 import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 import {
@@ -993,7 +997,12 @@ export function SchemaStudioExperience({
   const activeReviewScope = useRef(reviewScope);
   activeReviewScope.current = reviewScope;
   const [blocked, setBlocked] = useState<{ scope: string; items: ReviewBlocker[] }>();
-  const blockers = blocked?.scope === reviewScope ? blocked.items : undefined;
+  const unreadable = dataDirty ? unreadableSchema(preview.error) : undefined;
+  const blockers = unreadable
+    ? [unreadable]
+    : blocked?.scope === reviewScope
+      ? blocked.items
+      : undefined;
 
   async function openReview(savedEdit?: NonNullable<typeof lastSavedEdit.current>) {
     if (applying || (!savedEdit && (editorInvalid || !canReview))) return;
@@ -1778,6 +1787,7 @@ export function SchemaStudioExperience({
               items={blockers}
               fields={new Set(rows.map((row) => row.semanticPath))}
               onOpen={openField}
+              live={Boolean(unreadable)}
             />
           )
         }
@@ -1921,6 +1931,7 @@ export function SchemaStudioExperience({
                 (definitionNeedsCandidates && candidates.error) ||
                 preview.error
               }
+              previewErrorExplained={Boolean(unreadable)}
               previewErrorAction={
                 recoveryError && !dataDirty ? (
                   <Button
@@ -2040,7 +2051,9 @@ export function SchemaStudioExperience({
                       ? 'Not saved · ' + invalidArea
                       : 'Not saved' + (activeField ? ' · ' + activeField : '')
                     : dataDirty && preview.error
-                      ? 'Not saved · check unavailable'
+                      ? unreadable
+                        ? 'Not saved · fix the schema'
+                        : 'Not saved · check unavailable'
                       : dataDirty
                         ? !preview.loading && data && !data.report.valid
                           ? 'Not saved · fix the schema'

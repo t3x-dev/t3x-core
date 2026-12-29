@@ -9,18 +9,25 @@ export function SchemaBlockers({
   items,
   fields,
   onOpen,
+  live = false,
 }: {
   items: readonly ReviewBlocker[];
   /** The paths that have a row on this page. */
   fields: ReadonlySet<string>;
   onOpen: (path: string) => void;
+  /** Found while a person is still typing, so the focus stays where it is. */
+  live?: boolean;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (items.length) heading.current?.focus();
-  }, [items]);
+    if (items.length && !live) heading.current?.focus();
+  }, [items, live]);
   return (
-    <section className={s.box} aria-labelledby="schema-blockers">
+    <section
+      className={s.box}
+      aria-labelledby="schema-blockers"
+      aria-live={live ? 'polite' : undefined}
+    >
       <h2 id="schema-blockers" ref={heading} tabIndex={-1}>
         {items.length === 1
           ? '1 thing to fix before the review'

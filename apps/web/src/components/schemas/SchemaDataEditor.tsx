@@ -141,6 +141,7 @@ export function SchemaDataEditor({
   loading = true,
   previewError,
   previewErrorAction,
+  previewErrorExplained = false,
   onRetry,
   onPreview,
   onSave,
@@ -191,6 +192,8 @@ export function SchemaDataEditor({
   loading?: boolean;
   previewError?: string;
   previewErrorAction?: ReactNode;
+  /** The page already says what is wrong and where. */
+  previewErrorExplained?: boolean;
   onRetry?: () => void;
   disabledReason?: string;
   projectId?: string;
@@ -1248,7 +1251,7 @@ export function SchemaDataEditor({
           <p>{error}</p>
         </Alert>
       ) : null}
-      {definition && previewError ? (
+      {definition && previewError && !previewErrorExplained ? (
         <Alert
           title="Could not refresh Schema"
           tone="error"
