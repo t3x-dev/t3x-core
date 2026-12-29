@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { cleanupProject } from '../fixtures/api-helpers';
 import { expect, test } from '../fixtures/test';
 
@@ -43,6 +43,13 @@ test('an empty project starts from a folder and commits its files', async ({
     await expect(state.getByRole('button', { name: /^app\// })).toBeVisible();
     await expect(state.getByText('files/')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Corner shop' })).toBeVisible();
+
+    await state.getByRole('button', { name: /^workflow\.yaml/ }).click();
+    const download = page.waitForEvent('download');
+    await state.getByRole('button', { name: 'Download workflow.yaml' }).click();
+    const saved = await download;
+    expect(saved.suggestedFilename()).toBe('workflow.yaml');
+    expect(await readFile(await saved.path(), 'utf8')).toBe('checks:\n  - tests\n');
   } finally {
     await cleanupProject(request, project.project_id);
   }
