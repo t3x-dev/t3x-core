@@ -206,3 +206,20 @@ it('shows readers the design in use, and says when a version does not fit it', a
   fireEvent.click(screen.getByRole('tab', { name: 'Simple' }));
   expect(await shownPage()).toHaveAttribute('srcdoc', 'html file');
 });
+
+it('shows names and links only in the window, never in the file', async () => {
+  mocks.designs.mockResolvedValue({
+    approved: design('open', { checked_page: 'page with names' }),
+    proposed: null,
+  });
+  open();
+  await screen.findByText(/Point at a value/);
+  expect(await shownPage()).toHaveAttribute('srcdoc', 'page with names');
+  // A link may open the change, but the page still cannot run scripts or reach this app.
+  expect(await shownPage()).toHaveAttribute(
+    'sandbox',
+    'allow-popups allow-popups-to-escape-sandbox'
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+  expect(mocks.download).toHaveBeenCalledWith(expect.objectContaining({ content: 'open page' }));
+});

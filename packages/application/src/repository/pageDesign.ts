@@ -2,6 +2,7 @@ import { decodeRepositorySemanticState, REPOSITORY_SEMANTIC_CONTENT_DOMAIN } fro
 import { canonicalizeProtocolValue, type State } from '@t3x-dev/transition';
 import { type DefaultTreeAdapterMap, parse } from 'parse5';
 import { documentFields, verifyCommittedStateIdentity } from './exportState';
+import { FACT_STYLES, type FactNote, type FactPlace, factKey, writeFact } from './factNotes';
 import { escapeHtml, isRecord, placeholder, type Value, versionLine } from './readableState';
 
 /**
@@ -10,9 +11,12 @@ import { escapeHtml, isRecord, placeholder, type Value, versionLine } from './re
  * nothing reaches the reader as the author typed it.
  *
  * - `{{trip/people}}` is one value. `~1` stands for `/` and `~0` for `~` inside a name.
- * - `data-each="trip/stays"` repeats its element for each item. Inside, `{{.}}` is the item,
+ * - `{{trip/cost | number}}` writes 195000 as 195,000.
+ * - `data-each="trip/stays"` repeats its element for each item, also when the items have names.
+ *   `data-sort="date"` orders them by one of their fields. Inside, `{{.}}` is the item,
  *   `{{./name}}` one of its fields and `{{#}}` its number.
  * - `data-if="trip/notes"` keeps its element only while that field has a value.
+ * - `data-bar="budget/build of budget/total"` makes its element that part of the full width.
  * - `{{@project}}` is the name of the project.
  */
 
@@ -25,7 +29,7 @@ const MAX_PROBLEMS = 20;
 const COPIED_VALUE_LENGTH = 12;
 
 const HTML_TAGS = new Set(
-  `a abbr address article aside b blockquote br caption cite code col colgroup dd del details div dl dt
+  `abbr address article aside b blockquote br caption cite code col colgroup dd del details div dl dt
   em figcaption figure footer h1 h2 h3 h4 h5 h6 header hr i ins li main mark nav ol p pre q s section
   small span strong sub summary sup table tbody td tfoot th thead time tr u ul wbr`.split(/\s+/)
 );
@@ -55,9 +59,10 @@ const SVG_ATTRIBUTES = new Set(
   gradientTransform spreadMethod preserveAspectRatio clip-path clip-rule vector-effect`.split(/\s+/)
 );
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+const ENTITIES: Record<string, string> = { lt: '<', gt: '>', quot: '"', '#39': "'", amp: '&' };
 const PLACE = /\{\{([^{}]*)\}\}/g;
 
-type Path = { from: 'document' | 'item'; keys: string[] };
+type Path = { from: 'document' | 'item'; keys: string[]; number?: true };
 type Place = Path | { from: 'number' } | { from: 'project' };
 type DesignNode =
   | { text: (string | Place)[] }
@@ -65,7 +70,9 @@ type DesignNode =
       tag: string;
       attributes: [string, string][];
       each?: Path;
+      sort?: string[];
       when?: Path;
+      bar?: [part: Path, whole: Path];
       children: DesignNode[];
     };
 
@@ -103,6 +110,7 @@ function cssProblem(source: string): string | null {
     return 'Styles cannot hold "\\", "<" or an open comment.';
   if (/@(import|font-face|namespace|charset|counter-style)/i.test(css))
     return 'Styles cannot load other files or fonts.';
+  if (/t3x/i.test(css)) return 'Names with "t3x" are kept for the notes T3X adds.';
   if (
     /(url|src|image|image-set|cross-fade|element)\s*\(/i.test(
       css.replace(/url\(\s*#[\w-]+\s*\)/gi, '')
@@ -155,13 +163,16 @@ export function readPageDesign(source: string): PageDesign {
     for (const match of value.matchAll(PLACE)) {
       words(value.slice(end, match.index));
       end = match.index + match[0].length;
-      const name = match[1]!.trim();
+      const [name = '', format] = match[1]!.split(/\s*\|\s*/, 2).map((part) => part.trim());
       const place: Place | null =
         name === '#'
           ? { from: 'number' }
           : name === '@project'
             ? { from: 'project' }
             : readPath(name);
+      if (format === 'number' && place && 'keys' in place) place.number = true;
+      else if (format !== undefined)
+        problems.add(`"${match[0].slice(0, 60)}" has an unknown format. Only "| number" works.`);
       if (!place) problems.add(`"${match[0].slice(0, 60)}" does not name a field.`);
       else if (!inList && (place.from === 'item' || place.from === 'number'))
         problems.add(`"${match[0]}" only works inside an element with data-each.`);
@@ -205,13 +216,27 @@ export function readPageDesign(source: string): PageDesign {
         continue;
       }
       const attributes: [string, string][] = [];
-      const loop: { each?: Path; when?: Path } = {};
+      const loop: { each?: Path; sort?: string[]; when?: Path; bar?: [Path, Path] } = {};
       for (const { name, value } of node.attrs) {
         if (name === 'data-each' || name === 'data-if') {
           const path = readPath(value.trim());
           if (!path || (path.from === 'item' && !inList && name === 'data-each'))
             problems.add(`${name}="${value.slice(0, 60)}" does not name a field.`);
           else loop[name === 'data-each' ? 'each' : 'when'] = path;
+        } else if (name === 'data-sort') {
+          const path = readPath(value.trim().replace(/^(?!\.\/)/, './'));
+          if (!path || !node.attrs.some((other) => other.name === 'data-each'))
+            problems.add('data-sort names a field of the items, next to data-each.');
+          else loop.sort = path.keys;
+        } else if (name === 'data-bar') {
+          const [part, whole, ...rest] = value
+            .split(/\s+of\s+/)
+            .map((path) => readPath(path.trim()));
+          const items = [part, whole].some((path) => path?.from === 'item');
+          const listed = inList || node.attrs.some((other) => other.name === 'data-each');
+          if (!part || !whole || rest.length || svg || (items && !listed))
+            problems.add('data-bar needs two fields, such as "budget/build of budget/total".');
+          else loop.bar = [part, whole];
         } else if (name === 'xmlns' || name.startsWith('xmlns:')) {
         } else if (value.includes('{{')) {
           problems.add(`A field cannot fill the "${name}" attribute, only text.`);
@@ -221,7 +246,8 @@ export function readPageDesign(source: string): PageDesign {
         } else if (!(svg ? SVG_ATTRIBUTES : HTML_ATTRIBUTES).has(name)) {
           problems.add(`The "${name}" attribute is not allowed on <${node.tagName}>.`);
         } else {
-          const problem = name === 'style' || svg ? cssProblem(value) : null;
+          const problem =
+            name === 'style' || name === 'class' || name === 'id' || svg ? cssProblem(value) : null;
           if (problem) problems.add(problem);
           attributes.push([name, value]);
         }
@@ -258,7 +284,7 @@ export function readPageDesign(source: string): PageDesign {
 }
 
 /** Fields under their full path, as a change names them, so a new group never moves the others. */
-function documentValue(state: State): Value {
+export function documentValue(state: State): Value {
   const canonical = (value: unknown) =>
     JSON.parse(canonicalizeProtocolValue(value as State['value'])) as Value;
   const value = canonical(state.value);
@@ -274,6 +300,32 @@ function valuePlaces(value: Value, keys: string[] = []): { keys: string[]; value
   if (isRecord(value) && Object.keys(value).length)
     return Object.entries(value).flatMap(([key, item]) => valuePlaces(item, [...keys, key]));
   return [{ keys, value }];
+}
+
+/** The items of a list, or of a group whose fields are all groups themselves. */
+function listItems(value: Value): [string, Value][] | null {
+  if (Array.isArray(value)) return value.map((item, index) => [String(index), item]);
+  if (!isRecord(value)) return null;
+  const items = Object.entries(value);
+  return items.length && items.every(([, item]) => isRecord(item)) ? items : null;
+}
+
+function fieldOf(value: Value, keys: readonly string[]): Value | undefined {
+  let current: Value | undefined = value;
+  for (const key of keys)
+    current =
+      current !== undefined && isRecord(current) && Object.hasOwn(current, key)
+        ? current[key]
+        : undefined;
+  return current;
+}
+
+/** Numbers by size, words by their characters, and items without the field last. */
+function compareValues(a: Value | undefined, b: Value | undefined): number {
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  if (a === undefined || b === undefined) return Number(a === undefined) - Number(b === undefined);
+  const [left, right] = [String(a), String(b)];
+  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function designWords(nodes: DesignNode[]): string[] {
@@ -292,28 +344,40 @@ export interface FilledPage {
   notShown: string[];
   /** Values the author typed as words. They would stay behind when the field changes. */
   copied: string[];
+  /** The words of the page, one part after the other. */
+  text: string;
+  /** Every value on the page. Look these up to say where each one came from. */
+  facts: FactPlace[];
 }
 
 /** Fills a design from one committed version. The same design and version give the same bytes. */
 export function fillPageDesign(
-  input: Parameters<typeof verifyCommittedStateIdentity>[0] & { design: PageDesign; title: string }
+  input: Parameters<typeof verifyCommittedStateIdentity>[0] & {
+    design: PageDesign;
+    title: string;
+    /** What to show when a reader points at a value, by `factKey`. */
+    notes?: ReadonlyMap<string, FactNote>;
+  }
 ): FilledPage {
   verifyCommittedStateIdentity(input);
   const document = documentValue(input.state);
   const title = input.title.trim() || 'Document';
   const missing = new Set<string>();
   const shown = new Set<string>();
+  const facts = new Map<string, FactPlace>();
   let written = 0;
+  let noted = 0;
 
-  type Scope = { value: Value; keys: string[]; number: number } | null;
+  type Scope = { value: Value; keys: string[]; place: string[]; number: number } | null;
   const find = (path: Path, scope: Scope) => {
-    let value: Value | undefined = path.from === 'item' ? scope!.value : document;
-    for (const key of path.keys)
-      value =
-        value !== undefined && isRecord(value) && Object.hasOwn(value, key)
-          ? value[key]
-          : undefined;
-    return { value, keys: path.from === 'item' ? [...scope!.keys, ...path.keys] : path.keys };
+    const value = fieldOf(path.from === 'item' ? scope!.value : document, path.keys);
+    return path.from === 'item'
+      ? {
+          value,
+          keys: [...scope!.keys, ...path.keys],
+          place: [...scope!.place, ...path.keys],
+        }
+      : { value, keys: path.keys, place: path.keys };
   };
   const emit = (text: string) => {
     written += text.length;
@@ -322,8 +386,8 @@ export function fillPageDesign(
     return text;
   };
   const none = (words: string) => `<span>${words}</span>`;
-  const writeValue = (path: Path, scope: Scope): string => {
-    const { value, keys } = find(path, scope);
+  const writeValue = (path: Path, scope: Scope, svg: boolean): string => {
+    const { value, keys, place } = find(path, scope);
     if (value === undefined) {
       missing.add(writePath(keys));
       return none('not set');
@@ -332,16 +396,25 @@ export function fillPageDesign(
     const empty = placeholder(value);
     if (empty) return none(empty);
     const line = (item: Value): string =>
-      Array.isArray(item)
-        ? item.map(line).join(', ')
-        : isRecord(item)
-          ? Object.entries(item)
-              .map(([key, field]) => `${key}: ${line(field)}`)
-              .join(', ')
-          : (placeholder(item) ?? String(item));
-    return escapeHtml(line(value)).replace(/\r\n?|\n/g, '<br>');
+      path.number && typeof item === 'number'
+        ? item.toLocaleString('en-US', { maximumFractionDigits: 20 })
+        : Array.isArray(item)
+          ? item.map(line).join(', ')
+          : isRecord(item)
+            ? Object.entries(item)
+                .map(([key, field]) => `${key}: ${line(field)}`)
+                .join(', ')
+            : (placeholder(item) ?? String(item));
+    const words = escapeHtml(line(value)).replace(/\r\n?|\n/g, '<br>');
+    // A drawing cannot hold a note: the browser would end the drawing there.
+    if (svg) return words;
+    facts.set(factKey(place), place);
+    const note = input.notes?.get(factKey(place));
+    if (!note) return words;
+    noted += 1;
+    return writeFact(words, note, noted);
   };
-  const write = (node: DesignNode, scope: Scope): string => {
+  const write = (node: DesignNode, scope: Scope, svg: boolean): string => {
     if ('text' in node)
       return emit(
         node.text
@@ -352,7 +425,7 @@ export function fillPageDesign(
                 ? String(scope!.number)
                 : part.from === 'project'
                   ? escapeHtml(title)
-                  : writeValue(part, scope)
+                  : writeValue(part, scope, svg)
           )
           .join('')
       );
@@ -361,26 +434,53 @@ export function fillPageDesign(
         const { value } = find(node.when, inner);
         if (value === undefined || value === false || placeholder(value)) return '';
       }
-      const open = `<${node.tag}${node.attributes
+      const attributes = [...node.attributes];
+      if (node.bar) {
+        const [part, whole] = node.bar.map((path) => {
+          const { value, keys } = find(path, inner);
+          if (value === undefined) missing.add(writePath(keys));
+          return typeof value === 'number' ? value : Number.NaN;
+        }) as [number, number];
+        const share = whole > 0 ? Math.min(Math.max(part / whole, 0), 1) : 0;
+        const own = attributes.findIndex(([name]) => name === 'style');
+        const width = `width:${Math.round((share || 0) * 10_000) / 100}%`;
+        if (own >= 0) attributes[own] = ['style', `${attributes[own]![1]};${width}`];
+        else attributes.push(['style', width]);
+      }
+      const open = `<${node.tag}${attributes
         .map(([name, value]) => ` ${name}="${escapeHtml(value)}"`)
         .join('')}>`;
       if (VOID_TAGS.has(node.tag)) return emit(open);
-      return `${emit(open)}${node.children.map((child) => write(child, inner)).join('')}${emit(`</${node.tag}>`)}`;
+      return `${emit(open)}${node.children.map((child) => write(child, inner, svg || node.tag === 'svg')).join('')}${emit(`</${node.tag}>`)}`;
     };
     if (!node.each) return element(scope);
-    const { value, keys } = find(node.each, scope);
+    const { value, keys, place } = find(node.each, scope);
     if (value === undefined || value === null) {
       missing.add(writePath(keys));
       return '';
     }
-    if (!Array.isArray(value)) return element({ value, keys, number: 1 });
-    if (!value.length) shown.add(writePath(keys));
-    return value
-      .map((item, index) => element({ value: item, keys: [...keys, '*'], number: index + 1 }))
+    const items = listItems(value);
+    if (!items) return element({ value, keys, place, number: 1 });
+    if (!items.length) shown.add(writePath(keys));
+    const { sort } = node;
+    if (sort) items.sort(([, a], [, b]) => compareValues(fieldOf(a, sort), fieldOf(b, sort)));
+    // The order shows this field, so do not report it as left out.
+    if (sort)
+      for (const [name] of items)
+        shown.add(writePath([...keys, Array.isArray(value) ? '*' : name, ...sort]));
+    return items
+      .map(([name, item], index) =>
+        element({
+          value: item,
+          keys: [...keys, Array.isArray(value) ? '*' : name],
+          place: [...place, name],
+          number: index + 1,
+        })
+      )
       .join('');
   };
 
-  const body = input.design.body.map((node) => write(node, null)).join('');
+  const body = input.design.body.map((node) => write(node, null, false)).join('');
   const places = valuePlaces(document);
   const covered = (keys: string[]) =>
     keys.some((_, index) => shown.has(writePath(keys.slice(0, index + 1))));
@@ -412,11 +512,11 @@ export function fillPageDesign(
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
-<style>${input.design.styles}</style>
+<style>${input.design.styles}</style>${noted ? `\n<style>${FACT_STYLES}</style>` : ''}
 </head>
 <body>
 ${body}
-<footer style="${mark}">${versionLine(input.commitDigest)}</footer>
+<footer style="${mark}">${versionLine(input.commitDigest)}${noted ? '. Point at a value or tap it to see where it came from.' : ''}</footer>
 </body>
 </html>
 `,
@@ -425,5 +525,11 @@ ${body}
       ...new Set(places.filter(({ keys }) => !covered(keys)).map(({ keys }) => writePath(keys))),
     ],
     copied: [...new Set(copied)],
+    text: body
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/&(lt|gt|quot|#39|amp);/g, (_, name: string) => ENTITIES[name]!)
+      .trim(),
+    facts: [...facts.values()],
   };
 }

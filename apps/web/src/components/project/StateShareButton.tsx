@@ -52,7 +52,7 @@ export function StateShareButton({
           <Share2 aria-hidden="true" /> Share
         </button>
       </DialogTrigger>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-4 rounded-[var(--radius-lg)] bg-[var(--surface-card)] sm:max-w-2xl">
+      <DialogContent className="flex h-[calc(100dvh-2rem)] flex-col gap-4 overflow-y-auto rounded-[var(--radius-lg)] bg-[var(--surface-card)] sm:max-w-6xl lg:overflow-hidden">
         <DialogHeader>
           <DialogTitle>Share</DialogTitle>
           <DialogDescription className="break-words">
@@ -101,140 +101,155 @@ function ShareFile({
   const design = format === 'html' && look !== 'simple' ? (designs?.[look] ?? null) : null;
   /** What someone with the public link sees. */
   const published: Look = designs?.approved?.page ? 'approved' : 'simple';
+  // The file and the public link carry the page that anyone may read, without names or words.
   const file =
     design?.page && artifact ? { ...artifact, content: design.page } : design ? null : artifact;
+  const preview = design?.checked_page ?? file?.content;
   const reading = format === 'html' && !designs;
   const { copy } = useClipboard();
   const copyState = copied?.format === format ? copied : null;
 
   return (
     <>
-      <SegmentedControl
-        ariaLabel="Share as"
-        className="h-9 shrink-0"
-        itemClassName="min-w-0"
-        items={FORMATS}
-        value={format}
-        onValueChange={(next) => {
-          setFormat(next);
-          setCopied(null);
-        }}
-      />
-      {format === 'html' && looks.length > 1 ? (
+      <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
         <SegmentedControl
-          ariaLabel="Page look"
-          className="h-9 shrink-0"
+          ariaLabel="Share as"
+          className="h-9 flex-1"
           itemClassName="min-w-0"
-          items={looks.map((value) => ({ value, label: LOOKS[value] }))}
-          value={look}
-          onValueChange={setChosen}
+          items={FORMATS}
+          value={format}
+          onValueChange={(next) => {
+            setFormat(next);
+            setCopied(null);
+          }}
         />
-      ) : null}
-      <div className="h-[min(26rem,55dvh)] shrink overflow-hidden rounded-[var(--radius-md)] border border-[var(--stroke-default)]">
-        {error ? (
-          <div className="flex flex-col items-start gap-3 p-4">
-            <p role="alert" className="text-sm">
-              {error}
-            </p>
-            <Button type="button" size="sm" variant="outline" onClick={retry}>
-              Try again
-            </Button>
-          </div>
-        ) : design && !design.page ? (
-          <p className="p-4 text-sm">
-            This version no longer fits the design. The simple page is shared instead.
-          </p>
-        ) : !file || reading ? (
-          <output className="block p-4 text-sm text-[var(--text-secondary)]">Loading…</output>
-        ) : format === 'html' ? (
-          // An empty sandbox keeps the page away from this app's session, scripts and storage.
-          <iframe
-            sandbox=""
-            srcDoc={file.content}
-            title={`Page for ${projectName}`}
-            className="size-full"
+        {format === 'html' && looks.length > 1 ? (
+          <SegmentedControl
+            ariaLabel="Page look"
+            className="h-9 flex-1"
+            itemClassName="min-w-0"
+            items={looks.map((value) => ({ value, label: LOOKS[value] }))}
+            value={look}
+            onValueChange={setChosen}
           />
-        ) : (
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to scroll the file.
-          <pre tabIndex={0} className="size-full overflow-auto p-4 text-xs whitespace-pre-wrap">
-            <code>{file.content}</code>
-          </pre>
-        )}
+        ) : null}
       </div>
-      {artifact?.scope === 'full-state-value' ? (
-        <p className="text-xs text-[var(--text-secondary)]">
-          This version has relations or repeated names, so this is the full file.
-        </p>
-      ) : null}
-      {design ? <DesignFacts missing={design.missing} notShown={design.not_shown} /> : null}
-      {design && look !== 'simple' && canCreateLink ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {look === 'proposed' ? (
+      <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:flex-row">
+        <div className="h-[65dvh] shrink-0 overflow-hidden lg:h-auto lg:min-w-0 lg:flex-1 rounded-[var(--radius-md)] border border-[var(--stroke-default)]">
+          {error ? (
+            <div className="flex flex-col items-start gap-3 p-4">
+              <p role="alert" className="text-sm">
+                {error}
+              </p>
+              <Button type="button" size="sm" variant="outline" onClick={retry}>
+                Try again
+              </Button>
+            </div>
+          ) : design && !design.page ? (
+            <p className="p-4 text-sm">
+              This version no longer fits the design. The simple page is shared instead.
+            </p>
+          ) : !file || reading ? (
+            <output className="block p-4 text-sm text-[var(--text-secondary)]">Loading…</output>
+          ) : format === 'html' ? (
+            // The sandbox keeps the page away from this app's session, scripts and storage. Only the
+            // links T3X writes itself, from a value to its change, may open in a new tab.
+            <iframe
+              sandbox={design?.checked_page ? 'allow-popups allow-popups-to-escape-sandbox' : ''}
+              srcDoc={preview}
+              title={`Page for ${projectName}`}
+              className="size-full"
+            />
+          ) : (
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to scroll the file.
+            <pre tabIndex={0} className="size-full overflow-auto p-4 text-xs whitespace-pre-wrap">
+              <code>{file.content}</code>
+            </pre>
+          )}
+        </div>
+        <div className="flex shrink-0 flex-col gap-4 lg:w-72 lg:overflow-y-auto lg:p-1">
+          {artifact?.scope === 'full-state-value' ? (
+            <p className="text-xs text-[var(--text-secondary)]">
+              This version has relations or repeated names, so this is the full file.
+            </p>
+          ) : null}
+          {design?.checked_page ? (
+            <p className="text-sm">
+              Point at a value to see who approved it and why.
+              {canCreateLink ? ' Readers outside the project only see the date.' : null}
+            </p>
+          ) : null}
+          {design ? <DesignFacts missing={design.missing} notShown={design.not_shown} /> : null}
+          {design && look !== 'simple' && canCreateLink ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {look === 'proposed' ? (
+                <Button
+                  type="button"
+                  disabled={busy || !design.page}
+                  onClick={() => {
+                    setChosen('approved');
+                    void approve(design.digest);
+                  }}
+                >
+                  <Check aria-hidden="true" /> Use this design
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  setChosen(null);
+                  void remove(look, design.digest);
+                }}
+              >
+                {look === 'proposed' ? 'Discard' : 'Stop using this design'}
+              </Button>
+              <p className="basis-full text-xs text-[var(--text-secondary)]">
+                {look === 'proposed'
+                  ? 'T3X fills it with the values of each version, also behind public links.'
+                  : 'In use for every version and public link.'}
+              </p>
+            </div>
+          ) : null}
+          {designError ? (
+            <p role="alert" className="text-sm">
+              {designError}
+            </p>
+          ) : null}
+          {format === 'html' && canCreateLink && designs && look === published ? (
+            <VersionLink projectId={projectId} commitDigest={commitDigest} />
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            {copyState && !copyState.ok ? (
+              <p role="alert" className="mr-auto text-sm">
+                Could not copy. Download the file instead.
+              </p>
+            ) : null}
+            {copyState?.ok ? <output className="sr-only">Copied.</output> : null}
+            {format !== 'html' ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!artifact}
+                onClick={async () => {
+                  if (artifact) setCopied({ format, ok: await copy(artifact.content) });
+                }}
+              >
+                {copyState?.ok ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                {copyState?.ok ? 'Copied' : 'Copy'}
+              </Button>
+            ) : null}
             <Button
               type="button"
-              disabled={busy || !design.page}
-              onClick={() => {
-                setChosen('approved');
-                void approve(design.digest);
-              }}
+              variant={design && look === 'proposed' && canCreateLink ? 'outline' : 'default'}
+              disabled={!file || reading}
+              onClick={() => file && download(file)}
             >
-              <Check aria-hidden="true" /> Use this design
+              <Download aria-hidden="true" /> Download
             </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy}
-            onClick={() => {
-              setChosen(null);
-              void remove(look, design.digest);
-            }}
-          >
-            {look === 'proposed' ? 'Discard' : 'Stop using this design'}
-          </Button>
-          <p className="basis-full text-xs text-[var(--text-secondary)]">
-            {look === 'proposed'
-              ? 'T3X fills it with the values of each version, also behind public links.'
-              : 'In use for every version and public link.'}
-          </p>
+          </div>
         </div>
-      ) : null}
-      {designError ? (
-        <p role="alert" className="text-sm">
-          {designError}
-        </p>
-      ) : null}
-      {format === 'html' && canCreateLink && designs && look === published ? (
-        <VersionLink projectId={projectId} commitDigest={commitDigest} />
-      ) : null}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {copyState && !copyState.ok ? (
-          <p role="alert" className="mr-auto text-sm">
-            Could not copy. Download the file instead.
-          </p>
-        ) : null}
-        {copyState?.ok ? <output className="sr-only">Copied.</output> : null}
-        {format !== 'html' ? (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!artifact}
-            onClick={async () => {
-              if (artifact) setCopied({ format, ok: await copy(artifact.content) });
-            }}
-          >
-            {copyState?.ok ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-            {copyState?.ok ? 'Copied' : 'Copy'}
-          </Button>
-        ) : null}
-        <Button
-          type="button"
-          variant={design && look === 'proposed' && canCreateLink ? 'outline' : 'default'}
-          disabled={!file || reading}
-          onClick={() => file && download(file)}
-        >
-          <Download aria-hidden="true" /> Download
-        </Button>
       </div>
     </>
   );
