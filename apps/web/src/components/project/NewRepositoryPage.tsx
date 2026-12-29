@@ -298,11 +298,7 @@ export function NewRepositoryPage() {
                       ? 'After creation, return to your Schema source.'
                       : 'Your new repository opens in State Overview.'}
               </output>
-              <Button
-                type="submit"
-                className={management.createAction}
-                disabled={!ready || setup.pending}
-              >
+              <Button type="submit" disabled={!ready || setup.pending}>
                 {setup.pending && (
                   <Loader2
                     aria-hidden="true"

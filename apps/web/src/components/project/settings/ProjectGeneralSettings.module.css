@@ -238,7 +238,9 @@
   ) {
   border-radius: var(--radius-workbench-control);
 }
-:global([data-design="design1"]) .layout :is([data-slot="button"], [data-slot="select-trigger"]) {
+:global([data-design="design1"])
+  .layout
+  :is([data-slot="button"]:not([data-variant="default"]), [data-slot="select-trigger"]) {
   box-shadow: none;
 }
 :global([data-design="design1"])
