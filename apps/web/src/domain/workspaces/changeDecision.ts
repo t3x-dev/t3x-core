@@ -233,6 +233,17 @@ export function changeCheckRows(
   return rows;
 }
 
+/** Whether a schema asks for evidence that a value in this review does not have yet. */
+export function missingEvidence(view: TransitionGraphViewV1): boolean {
+  return view.checks.validation.runs.some(
+    (run) =>
+      run.predicate.outcome === 'failed' &&
+      [...run.predicate.errors, ...run.predicate.gaps].some(
+        (finding) => finding.code === 'REQUIRED_EVIDENCE_MISSING'
+      )
+  );
+}
+
 /** Explain why the change cannot be approved, merging accept and override reasons. */
 export function changeDecisionBlockers(view: TransitionGraphViewV1): ChangeDecisionBlocker[] {
   if (view.capabilities.accept.disposition === 'allowed') return [];
@@ -291,20 +302,12 @@ function explainReason(
       };
     case 'VALIDATION_FAILED':
     case 'VALIDATION_CONFLICT':
-      if (
-        view.checks.validation.runs.some(
-          (run) =>
-            run.predicate.outcome === 'failed' &&
-            [...run.predicate.errors, ...run.predicate.gaps].some(
-              (finding) => finding.code === 'REQUIRED_EVIDENCE_MISSING'
-            )
-        )
-      )
+      if (missingEvidence(view))
         return {
           code: reason.code,
-          title: 'Required source evidence is missing',
+          title: 'A value needs a source that a person checked',
           detail:
-            'See Schema validation in Run for the fields that need accepted source evidence. Add material under Workspace sources in Compose, or request the value in Workspace chat, then prepare a new Review and check its Schema validation result.' +
+            'Open the change, check its source and mark it as verified. If it has none, type the value yourself or add the file it comes from. Then review the changes again.' +
             (overrideAllowed
               ? ' The branch also permits a commit with a recorded override reason.'
               : ''),

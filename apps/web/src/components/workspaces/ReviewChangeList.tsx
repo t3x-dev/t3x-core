@@ -66,7 +66,7 @@ export function ReviewChangeList({
     <div className={styles.changedFields}>
       {sources && sources.total > 0 && (
         <p className={styles.sourceCount}>
-          {sources.verified} of {sources.total} sources verified
+          {sources.checked} of {sources.total} sources checked
         </p>
       )}
       <ChangeRows label={label}>

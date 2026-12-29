@@ -1183,6 +1183,7 @@ yschemaCompositionRoutes.openapi(saveWorkspaceCompositionRoute, async (c) => {
   const impact = await assessWorkspaceSchemaImpact(
     db,
     projectId,
+    workspaceId,
     draft.workspace_state,
     preview.schema,
     preview.report.valid
@@ -1318,6 +1319,7 @@ yschemaCompositionRoutes.openapi(publishWorkspaceCompositionRoute, async (c) => 
     const impact = await assessWorkspaceSchemaImpact(
       db,
       projectId,
+      workspaceId,
       draft.workspace_state,
       preview.schema
     );
@@ -1472,6 +1474,7 @@ yschemaCompositionRoutes.openapi(publishWorkspaceCompositionRoute, async (c) => 
   const impact = await assessWorkspaceSchemaImpact(
     db,
     projectId,
+    workspaceId,
     draft.workspace_state,
     preview.schema
   );
@@ -1661,6 +1664,7 @@ yschemaCompositionRoutes.openapi(applyWorkspaceCompositionRoute, async (c) => {
   const impact = await assessWorkspaceSchemaImpact(
     db,
     projectId,
+    workspaceId,
     draft.workspace_state,
     preview.schema
   );

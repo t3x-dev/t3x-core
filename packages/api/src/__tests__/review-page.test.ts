@@ -56,6 +56,36 @@ it('names the conversation turn behind a generated edit only within its project'
   expect(reviewedDraftActions('p 1', ledger)?.[0]?.paths).toEqual(['a/b']);
 });
 
+it('gives the words of the requesting turn that an edit rests on, and no others', () => {
+  const uri = 't3x://projects/p/conversations/c/turns/sha256%3Aabc';
+  const cite = (from: string, quote: unknown) => ({
+    resource: { uri: from },
+    locator: { scheme: 't3x.text-quote/v1', value: { quote, occurrence: 0 } },
+  });
+  const ledger = {
+    actions: [
+      {
+        actionId: 'a',
+        channel: 'assistant',
+        actor: { kind: 'human', id: 'user:dana' },
+        publishedAt: '2026-12-28T00:00:00.000Z',
+        operations: [{ set: { path: 'a', value: 1 } }],
+        generation: {
+          preparation: {
+            context: { sources: [{ uri }] },
+            bindings: [
+              { evidence: [cite(uri, 'on 12 March'), cite('t3x://projects/p/materials/m', 'Fee')] },
+              { evidence: [cite(uri, 'on 12 March'), cite(uri, 7)] },
+              {},
+            ],
+          },
+        },
+      },
+    ],
+  } as unknown as DraftActionLedger;
+  expect(reviewedDraftActions('p', ledger)?.[0]?.source?.quotes).toEqual(['on 12 March']);
+});
+
 it('names only what an edit wrote, not the rest of the list or object around it', () => {
   const ledger = {
     actions: [

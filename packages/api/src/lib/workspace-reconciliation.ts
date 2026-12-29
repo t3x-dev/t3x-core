@@ -309,6 +309,7 @@ function resolvePreparation(
 export async function validateResolvedDocument(
   db: AnyDB,
   projectId: string,
+  workspaceId: string,
   workspace: Record<string, unknown>,
   document: DraftDocument,
   snapshot: WorkspaceSchemaDefinitionSnapshot
@@ -352,7 +353,8 @@ export async function validateResolvedDocument(
       db,
       projectId,
       workspace,
-      content.tree as DraftDocument
+      content.tree as DraftDocument,
+      { workspaceId }
     ),
   });
   if (!report.valid || !report.ready)
@@ -689,6 +691,7 @@ export async function decideWorkspaceReconciliation(
       await validateResolvedDocument(
         tx,
         input.projectId,
+        input.workspaceId,
         workspace,
         resolved.document,
         resolved.schema
@@ -911,6 +914,7 @@ export async function reconcileWorkspaceAuthoring(
     await validateResolvedDocument(
       tx,
       input.projectId,
+      input.workspaceId,
       workspace,
       preparation.merged,
       preparation.schemaMerged

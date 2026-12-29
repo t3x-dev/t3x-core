@@ -50,6 +50,10 @@ request ID. It opens the caller's private Workspace and reports its basis
 separately from the current branch head. Use `t3x_query` with
 `target=workspace_activity` and an optional JSON Pointer `path` to inspect
 the saved Draft before using `t3x_edit mode=draft` or its reconciliation modes.
+Every `t3x_edit mode=draft` call needs `source.quote`: the exact words that led to
+the edit, copied from the person's message, a web page or a file. Without it the
+tool asks the AI again and saves nothing. Only a person can mark a source as
+verified, in T3X. A verified source then satisfies a schema that requires one.
 Opening an empty Workspace previously saved by Web starts Draft activity in
 place. An existing Draft keeps its edits and pinned basis. If legacy edits
 require import, let the owner review them in T3X before retrying.

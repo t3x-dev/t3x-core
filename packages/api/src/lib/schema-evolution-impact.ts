@@ -172,6 +172,7 @@ function finish(
 export async function assessWorkspaceSchemaImpact(
   db: AnyDB,
   projectId: string,
+  workspaceId: string | undefined,
   workspace: Record<string, unknown>,
   target: YSchema,
   definitionValid = true,
@@ -249,7 +250,8 @@ export async function assessWorkspaceSchemaImpact(
       db,
       projectId,
       workspace,
-      content.tree as never
+      content.tree as never,
+      { workspaceId }
     );
     const previous = validateTree({
       schema: base,

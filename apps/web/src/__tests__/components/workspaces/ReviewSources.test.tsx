@@ -88,7 +88,7 @@ it('goes through the sources one by one and records who verified them', async ()
       ]}
     />
   );
-  expect(screen.getByText('0 of 2 sources verified')).toBeVisible();
+  expect(screen.getByText('0 of 2 sources checked')).toBeVisible();
   // The first change is open. The other one says where it came from in one line.
   const fee = within(row('Fee'));
   expect(fee.getByText('Paid in 14 days').tagName).toBe('MARK');
@@ -110,7 +110,7 @@ it('goes through the sources one by one and records who verified them', async ()
   fireEvent.click(fee.getByRole('button', { name: 'Mark as verified' }));
   expect(await period.findByText('Add the period')).toBeVisible();
   expect(confirmSource).toHaveBeenCalledWith('p', 'ws', 'a1');
-  expect(screen.getByText('1 of 2 sources verified')).toBeVisible();
+  expect(screen.getByText('1 of 2 sources checked')).toBeVisible();
   expect(fee.getByText('Verified by @dana')).toBeVisible();
   expect(screen.queryByRole('alert')).toBeNull();
 });
@@ -164,6 +164,51 @@ it('links a generated edit to the exact turn that asked for it', () => {
     'href',
     '/project/p/sources/conversations/conv_1?turn=sha256%3Aabc&returnTo=%2Fteam%2Frepo%2Freviews%2F7'
   );
+});
+
+it('shows a T3X conversation in the same box, without asking a person to verify it', () => {
+  render(
+    <Review
+      after={{ date: '12 March' }}
+      actions={[
+        edit(1, {
+          paths: ['date'],
+          channel: 'assistant',
+          source: { conversation_id: 'c', turn_hash: 'sha256:abc', quotes: ['on 12 March'] },
+        }),
+      ]}
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: /date/i }));
+  const box = screen.getByRole('figure');
+  expect(within(box).getByText('on 12 March')).toBeVisible();
+  expect(within(box).getByText('Reason 1')).toBeVisible();
+  expect(within(box).getByRole('link', { name: 'Open message' })).toHaveAttribute(
+    'href',
+    expect.stringContaining('/conversations/c?turn=sha256%3Aabc')
+  );
+  expect(screen.queryByRole('button', { name: 'Mark as verified' })).toBeNull();
+});
+
+it('counts a T3X conversation beside the other sources of one change', () => {
+  render(
+    <Review
+      after={{ plan: { date: '12 March', price: '3900' } }}
+      actions={[
+        edit(1, {
+          paths: ['plan/date'],
+          channel: 'assistant',
+          source: { conversation_id: 'c', turn_hash: 'sha256:abc', quotes: ['on 12 March'] },
+        }),
+        edit(2, { paths: ['plan/price'], reported_source: { quote: 'The hall costs 3900' } }),
+      ]}
+    />
+  );
+  expect(screen.getAllByRole('figure')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: /plan/i }));
+  expect(screen.getByText('2 sources')).toBeVisible();
+  expect(screen.getByText('1 of 2 sources checked')).toBeVisible();
+  expect(screen.getByText('A person needs to check 1')).toBeVisible();
 });
 
 it('keeps replaced edits in one closed list and leaves out generated manual descriptions', () => {
@@ -248,4 +293,27 @@ it('does not name the person for a group that still holds a value an AI tool sen
     />
   );
   expect(screen.getByText('From @dana')).toBeVisible();
+});
+
+it('shows every source that one new section holds, and counts each of them', async () => {
+  confirmSource.mockResolvedValue({ confirmation: { actorId: 'user:dana', confirmedAt: '' } });
+  render(
+    <Review
+      after={{ plan: { date: '12 March', price: '3900' } }}
+      actions={[
+        edit(1, { paths: ['plan/date'], reported_source: { quote: 'An older date' } }),
+        edit(2, { paths: ['plan/date'], reported_source: { quote: 'Launch on 12 March' } }),
+        edit(3, { paths: ['plan/price'], reported_source: { quote: 'The hall costs 3900' } }),
+      ]}
+    />
+  );
+  expect(screen.getByText('0 of 2 sources checked')).toBeVisible();
+  expect(screen.getByText('Launch on 12 March')).toBeVisible();
+  expect(screen.getByText('The hall costs 3900')).toBeVisible();
+  // A value that a later edit replaced stays under the other edits.
+  expect(screen.getByText('Other edits · 1')).toBeVisible();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Mark as verified' })[0]!);
+  expect(await screen.findByText('1 of 2 sources checked')).toBeVisible();
+  expect(confirmSource).toHaveBeenCalledWith('p', 'ws', 'a3');
+  expect(screen.getByText('Launch on 12 March')).toBeVisible();
 });

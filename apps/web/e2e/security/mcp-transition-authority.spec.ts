@@ -158,6 +158,7 @@ test('enforce review policy, predicate restrictions and human-only override thro
       invoke<WorkspaceAuthoringOutcome>(human, 't3x_edit', {
         ...scope,
         mode: 'draft',
+        source: { quote: 'Make this change' },
         request_id: randomUUID(),
         expected_workspace_revision: workspaceRevision,
         expected_revision: compositionRevision,

@@ -773,7 +773,12 @@ export interface ReviewedDraftAction {
   /** The places this edit changed. An older server does not send them. */
   paths?: string[];
   /** The conversation turn that asked for this edit, when T3X recorded one. */
-  source?: { conversation_id: string; turn_hash: string };
+  source?: {
+    conversation_id: string;
+    turn_hash: string;
+    /** The exact words of that turn that the edit rests on. T3X found each of them there. */
+    quotes?: string[];
+  };
   /** What the author says led to this edit. Not evidence until a person confirms it. */
   reported_source?: {
     quote: string;

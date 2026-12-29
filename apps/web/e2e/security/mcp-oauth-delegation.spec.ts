@@ -584,6 +584,7 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
     await invoke(second, 't3x_edit', {
       ...protectedScope,
       mode: 'draft',
+      source: { quote: 'Make this change' },
       request_id: randomUUID(),
       ...(await revisions(second, protectedScope.project_id, protectedScope.workspace_id)),
       operations: [{ set: { path: 'prd', value: prd } }],
@@ -708,6 +709,7 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
       await invoke(legacy, 't3x_edit', {
         ...scope,
         mode: 'draft',
+        source: { quote: 'Make this change' },
         request_id: randomUUID(),
         ...(await revisions(legacy, id, workspace_id)),
         operations: [{ set: { path: 'prd', value: content } }],

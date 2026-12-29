@@ -60,18 +60,28 @@ export function editsByChange<Edit extends { paths?: readonly string[] }>(
   );
 }
 
-/** Whether a person typed everything that a changed place now holds. `edits` are oldest first. */
-export function typedByPerson(
+/**
+ * Every edit that a changed place still holds something from, newest first. One new section can
+ * hold values from several edits. `edits` are oldest first.
+ */
+export function editsInPlace<Edit extends { paths?: readonly string[] }>(
   path: string,
-  edits: readonly { paths?: readonly string[]; channel: string; actor: { kind: string } }[]
-): boolean {
+  edits: readonly Edit[]
+): Edit[] {
   const place = steps(path);
-  for (const { paths = [], channel, actor } of [...edits].reverse()) {
-    const written = paths.map(steps).filter((step) => overlap(step, place));
-    if (!written.length) continue;
-    if (channel !== 'manual' || actor.kind !== 'human') return false;
-    // This edit wrote the whole place, so nothing older is left in it.
-    if (written.some((step) => step.length <= place.length)) return true;
+  const written: (readonly string[])[] = [];
+  const replaced = (step: readonly string[]) =>
+    written.some((newer) => newer.length <= step.length && overlap(newer, step));
+  const held: Edit[] = [];
+  for (const edit of [...edits].reverse()) {
+    const inside = (edit.paths ?? [])
+      .map(steps)
+      .filter((step) => overlap(step, place))
+      .map((step) => (step.length < place.length ? place : step))
+      .filter((step) => !replaced(step));
+    if (!inside.length) continue;
+    held.push(edit);
+    written.push(...inside);
   }
-  return true;
+  return held;
 }
