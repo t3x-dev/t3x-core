@@ -116,6 +116,7 @@ import {
   sourceEvidenceRoutes,
   sourceIngestionRoutes,
   sourceTextRevisionRoutes,
+  stateSinceRoutes,
   statusRoutes,
   templatesRoutes,
   transitionPolicyBindingRoutes,
@@ -328,6 +329,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', autopilotRoutes);
   api.route('/', projectChecksRoutes);
   api.route('/', projectReviewsRoutes);
+  api.route('/', stateSinceRoutes);
   api.route('/', contextRoutes);
   api.route('/', relationsRoutes);
   api.route('/', workspaceValidationRoutes);

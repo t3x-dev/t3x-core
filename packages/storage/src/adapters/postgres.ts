@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 100;
+export const POSTGRES_SCHEMA_VERSION = 103;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -3047,6 +3047,17 @@ async function recordSchemaVersion(
         );
       END IF;
     END $$;
+  `);
+  // v103. The version of a branch each person last saw, so State can list what changed since.
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS last_seen_versions (
+      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+      person_id TEXT NOT NULL,
+      ref_name TEXT NOT NULL,
+      commit_digest TEXT NOT NULL,
+      seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (project_id, person_id, ref_name)
+    );
   `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)

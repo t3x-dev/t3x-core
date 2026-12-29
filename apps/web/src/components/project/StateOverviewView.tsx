@@ -90,9 +90,12 @@ export function StateOverviewView({
   stateError,
   onRetryState,
   visitor,
+  lead,
 }: {
   /** For people without access, who read main from what the owner shares. */
   visitor?: { times: string[]; moreTimes: boolean; empty: string; works: ReactNode };
+  /** What concerns the person reading, above everything else. */
+  lead?: ReactNode;
   introductionSource?: 'repository' | 'version';
   repositoryProfile?: RepositoryProfile;
   canEditRepository?: boolean;
@@ -248,6 +251,7 @@ export function StateOverviewView({
             </div>
           </div>
         )}
+        {lead}
         {currentCommit && semantic && !stateLoading && !failed ? (
           <div className={styles.numbers}>
             <PageNumbers

@@ -67,6 +67,21 @@ export const sourceIngestionReceipts = pgTable(
   (table) => [primaryKey({ columns: [table.projectId, table.actorId, table.requestId] })]
 );
 
+/** The version of a branch each person last saw. */
+export const lastSeenVersions = pgTable(
+  'last_seen_versions',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    personId: text('person_id').notNull(),
+    refName: text('ref_name').notNull(),
+    commitDigest: text('commit_digest').notNull(),
+    seenAt: timestamp('seen_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.projectId, table.personId, table.refName] })]
+);
+
 /**
  * What a person said, or read, that led to one saved Draft edit, as reported with that edit.
  * It is kept beside the immutable authoring ledger and never counts as verified evidence.
