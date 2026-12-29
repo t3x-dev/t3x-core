@@ -1,6 +1,6 @@
 import type { MergeWorkspaceDecision } from '@t3x-dev/api-client';
-import type { MergeResult } from '@t3x-dev/core';
-import { FrameMergeDecisionSchema } from '../schemas/merge';
+import type { MergeChoices, MergeResult } from '@t3x-dev/core';
+import { StoredMergeDecisionSchema } from '../schemas/merge';
 
 interface StoredMergeDraftDecision {
   preparedJson: string;
@@ -14,13 +14,16 @@ export class MergeDraftDecisionIntegrityError extends Error {
   }
 }
 
+/** A decision as a merge draft keeps it, with the choices it was written from. */
+export type StoredMergeDecision = MergeWorkspaceDecision & { choices?: MergeChoices };
+
 /**
  * Read the canonical decision column, with a read-only compatibility path for
  * drafts written before decisions were separated from merge preparation.
  */
 export function readMergeDraftDecision(
   draft: StoredMergeDraftDecision
-): MergeWorkspaceDecision | null {
+): StoredMergeDecision | null {
   let raw: unknown;
   try {
     if (draft.decisionJson !== null) {
@@ -38,9 +41,9 @@ export function readMergeDraftDecision(
   }
 
   if (raw === undefined) return null;
-  const parsed = FrameMergeDecisionSchema.safeParse(raw);
+  const parsed = StoredMergeDecisionSchema.safeParse(raw);
   if (!parsed.success) {
     throw new MergeDraftDecisionIntegrityError('Stored merge decision does not match the contract');
   }
-  return parsed.data as MergeWorkspaceDecision;
+  return parsed.data as StoredMergeDecision;
 }

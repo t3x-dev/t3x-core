@@ -14,6 +14,7 @@ export {
   type UnsupportedEspHomeSourceInputs,
 } from './esphomeSourceInputs';
 export {
+  CHOICE_MERGE_DRIVER_REF,
   type CreatedSemanticMergeEffect,
   type CreateSemanticMergeEffectInput,
   createRepositorySemanticState,

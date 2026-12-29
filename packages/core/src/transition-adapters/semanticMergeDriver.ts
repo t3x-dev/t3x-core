@@ -26,6 +26,7 @@ import {
 } from '@t3x-dev/transition';
 import type { YValue } from '@t3x-dev/yops';
 import { executeMerge, type MergeRules, prepareMerge } from '../semantic/merge';
+import { flattenTrees } from '../semantic/tree';
 import type {
   MergeDecision,
   MergeResolution,
@@ -107,10 +108,27 @@ export const SHARED_MERGE_DRIVER_REF: Readonly<MutationDriverRef> = Object.freez
   }),
 });
 
+// A decision may also replace a section that has no conflict, which is how a clean change is left out.
+export const CHOICE_MERGE_DRIVER_REF: Readonly<MutationDriverRef> = Object.freeze({
+  protocol: SEMANTIC_MERGE_DRIVER_PROTOCOL,
+  protocolVersion: '4',
+  specDigest: computeSemanticMergeSpecDigest({
+    ...semanticMergeDriverSpec,
+    protocolVersion: '4',
+    algorithm: '@t3x-dev/core/semantic-three-way-merge/v4',
+    relationIdentity: ['from_project', 'from', 'to_project', 'to', 'type'],
+    valueMerge: 'mappings-and-aligned-keyed-lists@1',
+    conflictResolution: 'conflicting-fields-only@1',
+    editedSections: 'any-section@1',
+    sectionOrder: 'target-then-source@1',
+  }),
+});
+
 const mergeVersions = {
   '1': { ref: SEMANTIC_MERGE_MUTATION_DRIVER_REF, rules: 'legacy' },
   '2': { ref: PROJECT_MERGE_DRIVER_REF, rules: 'project' },
   '3': { ref: SHARED_MERGE_DRIVER_REF, rules: 'shared' },
+  '4': { ref: CHOICE_MERGE_DRIVER_REF, rules: 'choices' },
 } as const satisfies Record<string, { ref: Readonly<MutationDriverRef>; rules: MergeRules }>;
 export type SemanticMergeVersion = keyof typeof mergeVersions;
 
@@ -283,11 +301,20 @@ function parseOperation(operations: ProtocolValue[]): MergeDecision {
   return parseMergeDecision(operation.decisions);
 }
 
-function validateDecisionAgainstPrepared(prepared: MergeResult, decisions: MergeDecision): void {
+function validateDecisionAgainstPrepared(
+  prepared: MergeResult,
+  decisions: MergeDecision,
+  /** Set when an edit may also replace a section without a conflict. */
+  sections?: ReadonlySet<string>
+): void {
   const conflicts = new Set(prepared.conflicts.map((conflict) => conflict.path));
   const resolutions = Object.keys(decisions.conflictResolutions);
   const missing = [...conflicts].filter((path) => !resolutions.includes(path));
-  const unknown = resolutions.filter((path) => !conflicts.has(path));
+  const unknown = resolutions.filter(
+    (path) =>
+      !conflicts.has(path) &&
+      !(sections?.has(path) && typeof decisions.conflictResolutions[path] === 'object')
+  );
   if (missing.length > 0 || unknown.length > 0) {
     throw new UnsupportedSemanticsError(
       `Merge resolutions do not match conflicts (missing: ${missing.join(', ') || 'none'}; unknown: ${unknown.join(', ') || 'none'})`
@@ -344,7 +371,17 @@ function mergeDriver(version: SemanticMergeVersion): MutationDriver {
       const sourceContent = decodeRepositorySemanticState(resolvedState(inputs, MERGE_SOURCE_ROLE));
       const targetContent = decodeRepositorySemanticState(base);
       const prepared = prepareMerge(baseContent, sourceContent, targetContent, rules);
-      validateDecisionAgainstPrepared(prepared, decisions);
+      validateDecisionAgainstPrepared(
+        prepared,
+        decisions,
+        rules === 'choices'
+          ? new Set(
+              [baseContent, sourceContent, targetContent].flatMap((content) =>
+                flattenTrees(content.trees).map((frame) => frame.id)
+              )
+            )
+          : undefined
+      );
       return createRepositorySemanticState(
         executeMerge(baseContent, sourceContent, targetContent, prepared, decisions, rules)
       );
@@ -357,6 +394,7 @@ export const semanticMergeMutationDrivers: MutationDriverRegistry = new Map([
   [mutationDriverKey(SEMANTIC_MERGE_MUTATION_DRIVER_REF), semanticMergeMutationDriver],
   [mutationDriverKey(PROJECT_MERGE_DRIVER_REF), mergeDriver('2')],
   [mutationDriverKey(SHARED_MERGE_DRIVER_REF), mergeDriver('3')],
+  [mutationDriverKey(CHOICE_MERGE_DRIVER_REF), mergeDriver('4')],
 ]);
 
 export interface CreateSemanticMergeEffectInput {
@@ -380,7 +418,7 @@ export interface CreatedSemanticMergeEffect {
 /** Build and replay a deterministic, version-pinned, two-parent semantic merge Effect. */
 export function createSemanticMergeEffect(
   input: CreateSemanticMergeEffectInput,
-  version: SemanticMergeVersion = '3'
+  version: SemanticMergeVersion = '4'
 ): CreatedSemanticMergeEffect {
   const target = parseState(input.target);
   const mergeBase = parseState(input.mergeBase);

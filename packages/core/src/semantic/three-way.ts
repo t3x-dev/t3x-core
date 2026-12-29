@@ -8,24 +8,28 @@ export type MergeValue =
   | { [key: string]: MergeValue };
 type Maybe = MergeValue | undefined;
 
-// biome-ignore lint/suspicious/noPrototypeBuiltins: core targets ES2021 without Object.hasOwn.
-const hasOwn = (value: object, key: string) => Object.prototype.hasOwnProperty.call(value, key);
-const mapping = (value: Maybe): value is Record<string, MergeValue> =>
+export function hasOwn(value: object, key: string): boolean {
+  // biome-ignore lint/suspicious/noPrototypeBuiltins: core targets ES2021 without Object.hasOwn.
+  return Object.prototype.hasOwnProperty.call(value, key);
+}
+export const isMapping = (value: Maybe): value is Record<string, MergeValue> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
-function equal(left: Maybe, right: Maybe): boolean {
+export function equalValues(left: Maybe, right: Maybe): boolean {
   if (Object.is(left, right) || left === right) return true;
   if (Array.isArray(left) && Array.isArray(right))
-    return left.length === right.length && left.every((item, index) => equal(item, right[index]));
-  if (!mapping(left) || !mapping(right)) return false;
+    return (
+      left.length === right.length && left.every((item, index) => equalValues(item, right[index]))
+    );
+  if (!isMapping(left) || !isMapping(right)) return false;
   const keys = Object.keys(left);
   return (
     keys.length === Object.keys(right).length &&
-    keys.every((key) => hasOwn(right, key) && equal(left[key], right[key]))
+    keys.every((key) => hasOwn(right, key) && equalValues(left[key], right[key]))
   );
 }
 
-const keyOf = (item: Maybe) => (mapping(item) && hasOwn(item, 'key') ? item.key : undefined);
+const keyOf = (item: Maybe) => (isMapping(item) && hasOwn(item, 'key') ? item.key : undefined);
 
 // A position in a list names one item only when all three versions hold the same keys in the same
 // order. With a missing, repeated or moved key, a person decides about the whole list.
@@ -59,8 +63,8 @@ export function mergeValues(
 ): { value: Maybe; conflicts: string[] } {
   const conflicts: string[] = [];
   function merge(before: Maybe, own: Maybe, other: Maybe, path: string): Maybe {
-    if (equal(own, before)) return other;
-    if (equal(other, before) || equal(own, other)) return own;
+    if (equalValues(own, before)) return other;
+    if (equalValues(other, before) || equalValues(own, other)) return own;
     if (
       Array.isArray(before) &&
       Array.isArray(own) &&
@@ -70,7 +74,7 @@ export function mergeValues(
       return before.map(
         (item, index) => merge(item, own[index], other[index], `${path}/${index}`)!
       );
-    if (mapping(before) && mapping(own) && mapping(other)) {
+    if (isMapping(before) && isMapping(own) && isMapping(other)) {
       const entries: Array<[string, MergeValue]> = [];
       const read = (value: Record<string, MergeValue>, key: string) =>
         hasOwn(value, key) ? value[key] : undefined;
