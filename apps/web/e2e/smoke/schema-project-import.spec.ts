@@ -164,7 +164,7 @@ test('import a release into this Workspace, then combine another release with ex
     await expect(page).toHaveURL((url) => url.pathname === '/t3x/weekly-goals');
     await page.getByRole('button', { name: 'Use this', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'Use Weekly goals' });
-    await picker.getByRole('button', { name: 'Add to a project you have' }).click();
+    await picker.getByRole('tab', { name: 'A project you have', exact: true }).click();
     await picker.getByRole('textbox', { name: 'Find destination project' }).fill(name);
     await picker.getByRole('button', { name: 'Find', exact: true }).click();
     await picker.getByLabel('Destination project', { exact: true }).selectOption(project.project_id);
