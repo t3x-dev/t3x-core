@@ -239,6 +239,7 @@ export function ProjectDetailPageContent({
         repositoryNamespace={project.namespace ?? ownerSlugOverride}
         projectVisibility={project.visibility}
         repositoryProfile={project.repositoryProfile}
+        startedFrom={fetchedProject?.startedFrom}
         repositoryPath={project.canonical_path ?? undefined}
         canManageAgentAccess={fetchedProject?.canManageAgentAccess === true}
         canEditRepository={projectIdOverride ? fetchedProject?.canEdit === true : project.canEdit}

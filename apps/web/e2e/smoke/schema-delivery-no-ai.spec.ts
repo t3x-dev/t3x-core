@@ -28,7 +28,7 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     await search.press('Enter');
     await page.getByRole('link', { name: /^Care checklist / }).click();
     await expect(page).toHaveURL(url => url.pathname === '/explore/schemas/t3x/care-checklist/1.0.0');
-    await page.getByRole('button', { name: 'Use Schema', exact: true }).click();
+    await page.getByRole('button', { name: 'Add to an existing project', exact: true }).click();
     await page.getByLabel('Destination project', { exact: true }).selectOption(projectId);
     await page.getByRole('button', { name: 'Add to schema', exact: true }).click();
     await expect(page.getByRole('main', { name: 'Schema editor' })).toBeVisible();

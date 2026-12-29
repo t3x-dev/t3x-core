@@ -30,13 +30,14 @@ import {
 } from '@/domain/format/formatters';
 import { countFields } from '@/domain/format/valueText';
 import { commitActorIds } from '@/domain/history/historySearch';
+import { exploreReleasePath } from '@/domain/project/exploreLocation';
 import { historyCommitHref } from '@/domain/project/objectLocation';
 import { buildStoredStateRows } from '@/domain/project/stateFieldTable';
 import { semanticContentToPlain } from '@/domain/project/stateViewModel';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { COMMITS_READ, useStateActivity } from '@/hooks/commits/useStateActivity';
 import { useStateOverview } from '@/hooks/commits/useStateOverview';
-import type { ApiCommit } from '@/types/api';
+import type { ApiCommit, Project } from '@/types/api';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { RepositoryDescriptionEditor } from './RepositoryDescriptionEditor';
 import { RepositoryTag } from './RepositoryIdentity';
@@ -66,6 +67,7 @@ export function StateOverviewView({
   projectVisibility = 'private',
   schemaName,
   schemaHref,
+  startedFrom,
   changedBy,
   branchCount,
   onViewStructure,
@@ -121,6 +123,8 @@ export function StateOverviewView({
   projectVisibility?: string;
   schemaName?: string;
   schemaHref?: string;
+  /** The template this project was copied from. */
+  startedFrom?: Project['started_from'];
   /** The commit that last changed each path. */
   changedBy?: ReadonlyMap<string, ApiCommit>;
   branchCount?: number;
@@ -221,7 +225,7 @@ export function StateOverviewView({
     !empty &&
     !stateLoading &&
     !failed &&
-    (schemaName || validationLabel || (runsHref && currentCommit));
+    (schemaName || startedFrom || validationLabel || (runsHref && currentCommit));
   const firstChange = !visitor && empty && !stateLoading && !failed && !version;
   const compactReadme =
     !hasReadme && !(editing && canEdit) && !(version && (introductionLoading || introductionError));
@@ -539,6 +543,21 @@ export function StateOverviewView({
                       <dt>Schema</dt>
                       <dd>
                         {schemaHref ? <Link href={schemaHref}>{schemaName}</Link> : schemaName}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {startedFrom && !version ? (
+                    <div>
+                      <dt>Started from</dt>
+                      <dd>
+                        <Link
+                          prefetch={false}
+                          href={
+                            exploreReleasePath(startedFrom.name, startedFrom.version) ?? '/explore'
+                          }
+                        >
+                          {startedFrom.title} {startedFrom.version}
+                        </Link>
                       </dd>
                     </div>
                   ) : null}

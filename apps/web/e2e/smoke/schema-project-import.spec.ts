@@ -161,7 +161,7 @@ test('import a release into this Workspace, then combine another release with ex
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('sources-mobile.png') });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.goto('/explore/schemas/t3x/weekly-goals/1.0.0');
-    await page.getByRole('button', { name: 'Use Schema', exact: true }).click();
+    await page.getByRole('button', { name: 'Add to an existing project', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'Use Schema' });
     await picker.getByRole('textbox', { name: 'Find destination project' }).fill(name);
     await picker.getByRole('button', { name: 'Find', exact: true }).click();

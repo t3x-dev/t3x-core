@@ -16,7 +16,7 @@ export async function createProject(
   metadata?: Record<string, unknown>,
   namespace?: string,
   starter?: CreateProjectInput['starter'],
-  profile?: Pick<CreateProjectInput, 'initialize_readme' | 'tags'>
+  profile?: Pick<CreateProjectInput, 'initialize_readme' | 'tags' | 'template'>
 ): Promise<Project> {
   try {
     return await createProjectInfra(name, metadata, namespace, starter, profile);

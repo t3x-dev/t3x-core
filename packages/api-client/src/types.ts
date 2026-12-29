@@ -56,6 +56,14 @@ export interface Project {
   visibility: ProjectVisibility;
   /** What a public project shows without access. */
   public_reading?: ProjectPublicReading;
+  /** The template this project was started from. Only on a single project. */
+  started_from?: {
+    name: string;
+    version: string;
+    title: string;
+    with_content: boolean;
+    checkpoint_commit: string;
+  };
   created_at: string;
   metadata: Record<string, unknown> | null;
   /** The newest commit on any branch, on lists that include counts. */
@@ -78,6 +86,8 @@ export interface CreateProjectInput {
   namespace?: string;
   /** Initialize a private repository with a deterministic, editable PRD; no AI call. */
   starter?: 'prd-v1';
+  /** Start from one published Schema, with its finished example or only its structure. */
+  template?: { name: string; version: string; hash?: string; with_content: boolean };
   name: string;
   metadata?: Record<string, unknown>;
 }

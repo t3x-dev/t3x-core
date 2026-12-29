@@ -6,6 +6,7 @@ import { StateAuthorReadme } from '@/components/project/StateAuthorReadme';
 import { AddToStudio } from '@/components/schemas/AddToStudio';
 import { CatalogLogo } from '@/components/schemas/CatalogLogo';
 import { SchemaDefinitionReader } from '@/components/schemas/SchemaDefinitionReader';
+import { UseTemplate } from '@/components/schemas/UseTemplate';
 import { Button } from '@/components/ui/button';
 import { accountAccessHref } from '@/domain/authCallback';
 import type { ExploreViewer } from '@/domain/exploreViewer';
@@ -302,6 +303,22 @@ function ReleaseReading({
       </article>
 
       <aside className={styles.aside}>
+        {!importTarget && viewer === 'member' && !item.identity.ownerProjectId ? (
+          <section className={styles.panel} aria-label="Start a project">
+            <h2>Start a project</h2>
+            <p>Your own copy with its own history. The original stays as it is.</p>
+            <UseTemplate
+              key={item.release.hash}
+              title={name}
+              template={{
+                name: item.identity.canonicalName,
+                version: item.release.version,
+                hash: item.release.hash,
+              }}
+              hasExample={asRecord(manifest.starter) !== undefined}
+            />
+          </section>
+        ) : null}
         <section className={styles.panel}>
           <h2>{importTarget ? 'Import to Workspace' : 'Use this schema'}</h2>
           <p>
@@ -331,6 +348,7 @@ function ReleaseReading({
                 item.release.version,
               ])}
               importTarget={importTarget}
+              secondary={!importTarget && !item.identity.ownerProjectId}
               layout="sheet"
               returnTo={returnTo}
               defaultWorkspaceId={workspaceId}

@@ -135,7 +135,7 @@ it('resolves a release directly even when it is not on a loaded catalog page', a
     true,
     'guest'
   );
-  expect(screen.getByRole('button', { name: 'Use Schema' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Add to an existing project' })).toBeEnabled();
   const navigation = within(screen.getByRole('navigation', { name: 'Global' }));
   expect(navigation.getByRole('link', { name: 'Discover' })).toHaveAttribute('href', '/explore');
   expect(screen.getByRole('button', { name: 'Back to Discover' })).toBeInTheDocument();

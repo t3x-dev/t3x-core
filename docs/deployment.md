@@ -220,12 +220,15 @@ The migration owner must also arrange matching default privileges for tables or
 sequences introduced later. Granting DML does not transfer table ownership; do
 not grant membership in the migration-owner role to the runtime login.
 
-For an existing runtime role without default grants on the repository numbering tables,
-apply these grants after migration and before starting the updated runtime:
+For an existing runtime role without default grants on tables introduced later, apply
+these grants after migration and before starting the updated runtime. The first two
+tables hold repository numbers, and `project_origins` records the template that a
+project was started from:
 
 ```sql
 GRANT SELECT, INSERT ON public.repository_object_addresses TO t3x_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.repository_object_address_counters TO t3x_runtime;
+GRANT SELECT, INSERT, DELETE ON public.project_origins TO t3x_runtime;
 ```
 
 Local embedded PostgreSQL and storage test fixtures continue to use explicit
