@@ -1,108 +1,115 @@
-import { ChevronRight, GitBranch } from 'lucide-react';
-import { useState } from 'react';
-import { ValueStory } from '@/components/changes/ValueStory';
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import {
+  hasSource,
+  StoryAuthor,
+  StoryCard,
+  StoryRow,
+  StoryRule,
+  StorySource,
+  useValueStory,
+} from '@/components/changes/ValueStory';
 import { Skeleton } from '@/components/ui/skeleton';
 import { valueText } from '@/domain/format/valueText';
-import type { ChangeOrigin } from '@/domain/project/changeOrigin';
 import type { PullRequestChange } from '@/domain/project/pullRequestChanges';
 import type { ApiPullRequestMergeReview } from '@/domain/project/pullRequestMergeReview';
 import { useChangeOrigins } from '@/hooks/projects/useChangeOrigins';
 import styles from './ChangeStory.module.css';
 
-interface StoryProps {
+/** Where both sides of a change come from: who wrote each value, when, and what led to it. */
+export function ChangeStory({
+  projectId,
+  repositoryPath,
+  review,
+  change,
+  branches,
+  flush,
+  children,
+}: {
   projectId: string;
   repositoryPath?: string;
   review: Pick<ApiPullRequestMergeReview, 'source_commit_id' | 'target_commit_id'>;
   change: PullRequestChange;
   branches: { sourceBranch: string; targetBranch: string };
-}
-
-/** Where both sides of a change come from: who wrote each value, when, and what led to it. */
-export function ChangeStory(props: StoryProps) {
-  const [open, setOpen] = useState(false);
-  return (
-    <details className={styles.story} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary aria-label={`Where ${props.change.name} comes from`}>
-        <ChevronRight aria-hidden="true" size={14} />
-        Where this comes from
-      </summary>
-      {open && <Sides {...props} />}
-    </details>
-  );
-}
-
-function Sides({ projectId, repositoryPath, review, change, branches }: StoryProps) {
-  const { data, error, isLoading, refetch } = useChangeOrigins(projectId, review, change);
-  if (error)
-    return (
-      <p className={styles.quiet} role="alert">
-        Could not read where this comes from.{' '}
-        <button type="button" onClick={refetch}>
-          Try again
-        </button>
-      </p>
-    );
+  flush?: boolean;
+  /** Actions of the view that shows the card. */
+  children?: ReactNode;
+}) {
+  const { data, error, refetch } = useChangeOrigins(projectId, review, change);
+  const place = { projectId, repositoryPath };
+  const target = useValueStory(place, data?.target);
+  const source = useValueStory(place, data?.source);
   if (!data)
     return (
-      <div className={styles.sides} aria-busy={isLoading}>
-        <Skeleton className="h-24" />
-        <Skeleton className="h-24" />
-      </div>
+      <StoryCard flush={flush} actions={children}>
+        {error ? (
+          <p className={styles.message} role="alert">
+            Could not read where this comes from.{' '}
+            <button type="button" onClick={refetch}>
+              Try again
+            </button>
+          </p>
+        ) : (
+          <Skeleton className="my-3 h-24 bg-[var(--surface-panel)]" aria-busy="true" />
+        )}
+      </StoryCard>
     );
-  const shared = { projectId, repositoryPath };
+  const sides = [
+    { branch: branches.targetBranch, value: change.before, origin: data.target, story: target },
+    { branch: branches.sourceBranch, value: change.proposed, origin: data.source, story: source },
+  ];
+  // The words behind the proposal lead. In a conflict both sides have a say.
+  const quoted = sides
+    .toReversed()
+    .filter(
+      ({ story, branch }) =>
+        hasSource(story) && (change.conflict || branch === branches.sourceBranch)
+    );
+  const stateHref = source?.stateHref ?? target?.stateHref;
   return (
-    <>
+    <StoryCard
+      flush={flush}
+      source={
+        quoted.length > 0 &&
+        quoted.map(({ branch, story }) => (
+          <div key={branch}>
+            {quoted.length > 1 && <p className={styles.branch}>{branch}</p>}
+            <StorySource projectId={projectId} story={story} />
+          </div>
+        ))
+      }
+      actions={
+        (stateHref || children) && (
+          <>
+            {stateHref && (
+              <Link prefetch={false} href={stateHref}>
+                Open in State
+              </Link>
+            )}
+            {children}
+          </>
+        )
+      }
+    >
+      {sides.map(({ branch, value, origin, story }) => (
+        <StoryRow key={branch} name={branch} label={`On ${branch}`}>
+          {story ? (
+            <StoryAuthor story={story} />
+          ) : (
+            <p className={styles.quiet}>
+              {origin
+                ? 'Unchanged for more than 50 commits'
+                : value === undefined
+                  ? 'Not there yet'
+                  : 'No earlier commit'}
+            </p>
+          )}
+        </StoryRow>
+      ))}
       {change.conflict && change.base !== undefined && (
-        <p className={styles.base}>
-          Both started from <strong>{valueText(change.base)}</strong>
-        </p>
+        <StoryRow name="Before">{valueText(change.base)}</StoryRow>
       )}
-      <div className={styles.sides}>
-        <Side
-          {...shared}
-          side="target"
-          branch={branches.targetBranch}
-          value={change.before}
-          origin={data.target}
-        />
-        <Side
-          {...shared}
-          side="source"
-          branch={branches.sourceBranch}
-          value={change.proposed}
-          origin={data.source}
-        />
-      </div>
-    </>
-  );
-}
-
-function Side({
-  side,
-  branch,
-  value,
-  origin,
-  ...rest
-}: {
-  side: 'source' | 'target';
-  branch: string;
-  value: unknown;
-  origin?: ChangeOrigin;
-  projectId: string;
-  repositoryPath?: string;
-}) {
-  return (
-    <section className={styles.side} data-side={origin && side} aria-label={`On ${branch}`}>
-      <header>
-        <GitBranch aria-hidden="true" size={14} />
-        <span>{branch}</span>
-      </header>
-      <div className={styles.body}>
-        <p className={styles.value} data-absent={value === undefined || undefined}>
-          {value !== undefined ? valueText(value) : origin ? 'Removed' : 'Not there yet'}
-        </p>
-        {origin && <ValueStory {...rest} origin={origin} />}
-      </div>
-    </section>
+      <StoryRule rule={source?.rule ?? target?.rule} />
+    </StoryCard>
   );
 }

@@ -1,4 +1,3 @@
-import { Braces, GitCommit, GitPullRequest, Layers } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -12,6 +11,7 @@ import { getProjectIdHistoryPath, pullRequestsHref } from '@/domain/project/repo
 import { ruleWords, typeWords } from '@/domain/schemas/fieldWords';
 import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import { commitSchemaHref, fieldAtBinding, schemaLink } from '@/domain/schemas/schemaReading';
+import { lacksSource } from '@/domain/workspaces/reportedSource';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { useApproval } from '@/hooks/projects/useChangeOrigins';
 import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
@@ -24,71 +24,102 @@ const channels: Partial<Record<string, string>> = {
   import: 'by import',
 };
 
-interface ValueStoryProps {
+export interface StoryPlace {
   projectId: string;
   repositoryPath?: string;
-  origin: ChangeOrigin;
   /** The rule and its page, when the view already read them. */
   rule?: { field?: SchemaFieldRow; href?: string };
   /** Where the linked commit and rule lead back to. */
   returnTo?: string;
-  /** Actions of the view that shows the card, such as the history of the field. */
-  children?: ReactNode;
 }
 
-/**
- * The story of one value: who gave it, the words that led to it, the rule it follows and the way to
- * each of them. Every view that explains a value shows this card.
- */
-export function ValueStory({ origin, ...props }: ValueStoryProps) {
-  if (origin.kind === 'commit') return <Story {...props} origin={origin} />;
+const isName = (step: string | { key: string }) => typeof step === 'string';
+
+/** Everything recorded about one value: its author, words, commit, approval and rule. */
+export function useValueStory(
+  { projectId, repositoryPath, rule, returnTo }: StoryPlace,
+  origin: ChangeOrigin | undefined
+) {
+  const pathname = usePathname();
+  const found = origin?.kind === 'commit' ? origin : undefined;
+  const commit = found?.commit;
+  const changes = useWorkspaceCommitChanges(projectId, commit?.hash ?? null);
+  const approval = useApproval(projectId, found?.merges ?? []);
+  const action = found && originAction(changes.data, found.place);
+  const confirmer = action?.reportedSource?.confirmation?.actorId;
+  const actorName = useActorName([...(commit ? commitActorIds(commit) : []), confirmer], projectId);
+  if (!found || !commit) return undefined;
+  const path = placePath(found.place);
+  const field = rule ? rule.field : fieldAtBinding(changes.data?.schemaReview?.draft, path);
+  const shown = repositoryPath && commit.address_number && found.place.steps.every(isName);
+  const statePage = shown ? stateVersionHref(repositoryPath, commit, 'structure', path) : undefined;
+  return {
+    commit,
+    changes,
+    action,
+    who: commitActor(commit, actorName) ?? 'Author not recorded',
+    how: action && channels[action.channel],
+    verifiedBy: confirmer && (actorName(confirmer) ?? confirmer.replace(/^\w+:/, '')),
+    commitHref: historyCommitHref(
+      getProjectIdHistoryPath(projectId, { repositoryPath, returnTo, field: returnTo && path }),
+      commit
+    ),
+    approval: approval && {
+      number: approval.number,
+      href: pullRequestsHref(projectId, pathname, approval.number, 'overview'),
+    },
+    stateHref: found.value === undefined ? undefined : statePage,
+    rule: field && {
+      words: [typeWords(field), field.required ? 'required' : 'optional', ...ruleWords(field)]
+        .map((word, i) => (i ? word[0].toLowerCase() + word.slice(1) : word))
+        .join(', '),
+      href:
+        rule?.href ??
+        (statePage && repositoryPath && commit.branch
+          ? commitSchemaHref(
+              schemaLink(repositoryPath, commit.branch, new URLSearchParams()),
+              commit.address_number || commit.hash,
+              statePage,
+              path
+            )
+          : undefined),
+    },
+  };
+}
+
+export type ValueStoryFacts = NonNullable<ReturnType<typeof useValueStory>>;
+
+/** The words that led to a value. Nothing when a person typed it in T3X. */
+export function StorySource({ projectId, story }: { projectId: string; story?: ValueStoryFacts }) {
+  const { action, verifiedBy } = story ?? {};
+  if (!action || !hasSource(story)) return null;
   return (
-    <div className={styles.story}>
-      <p className={styles.quiet}>Unchanged for more than 50 commits</p>
-      {props.children && <div className={styles.facts}>{props.children}</div>}
-    </div>
+    <>
+      {action.reportedSource && (
+        <ReportedSource
+          panel
+          action={action}
+          projectId={projectId}
+          source={action.reportedSource}
+          note={action.reason}
+          verifiedBy={verifiedBy}
+        />
+      )}
+      <ActionSources projectId={projectId} action={action} expanded />
+    </>
   );
 }
 
-function Story({
-  projectId,
-  repositoryPath,
-  origin: { commit, place, merges, value },
-  rule,
-  returnTo,
-  children,
-}: ValueStoryProps & { origin: Extract<ChangeOrigin, { kind: 'commit' }> }) {
-  const pathname = usePathname();
-  const changes = useWorkspaceCommitChanges(projectId, commit.hash);
-  const approval = useApproval(projectId, merges);
-  const action = originAction(changes.data, place);
-  const confirmer = action?.reportedSource?.confirmation?.actorId;
-  const actorName = useActorName([...commitActorIds(commit), confirmer], projectId);
-  const who = commitActor(commit, actorName) ?? 'Author not recorded';
-  const how = action && channels[action.channel];
-  const path = placePath(place);
-  const field = rule ? rule.field : fieldAtBinding(changes.data?.schemaReview?.draft, path);
-  const shown = repositoryPath && commit.address_number && place.steps.every(isName);
-  const statePage = shown ? stateVersionHref(repositoryPath, commit, 'structure', path) : undefined;
-  const rulePage =
-    rule?.href ??
-    (statePage && repositoryPath && commit.branch
-      ? commitSchemaHref(
-          schemaLink(repositoryPath, commit.branch, new URLSearchParams()),
-          commit.address_number || commit.hash,
-          statePage,
-          path
-        )
-      : undefined);
-  const words = field && [
-    typeWords(field),
-    field.required ? 'required' : 'optional',
-    ...ruleWords(field),
-  ];
+export const hasSource = (story?: ValueStoryFacts) =>
+  !!story?.action && !!(story.action.reportedSource || story.action.generation);
+
+/** Who gave the value, when, in which commit, and the pull request that approved it. */
+export function StoryAuthor({ story }: { story: ValueStoryFacts }) {
+  const { who, how, commit, commitHref, approval, action, changes } = story;
   return (
-    <div className={styles.story}>
+    <>
       <div className={styles.author}>
-        <AccountAvatar name={who.replace(/^@/, '')} size={28} />
+        <AccountAvatar name={who.replace(/^@/, '')} size={20} />
         <p>
           <strong>{who}</strong>
           {how && ` ${how}`}
@@ -97,17 +128,18 @@ function Story({
           </time>
         </p>
       </div>
-      {action && (
-        <>
-          <ReportedSource
-            action={action}
-            projectId={projectId}
-            source={action.reportedSource}
-            note={action.reportedSource ? action.reason : undefined}
-            verifiedBy={confirmer && (actorName(confirmer) ?? confirmer.replace(/^\w+:/, ''))}
-          />
-          <ActionSources projectId={projectId} action={action} expanded />
-        </>
+      <p className={styles.trail}>
+        <Link prefetch={false} title={commit.hash} href={commitHref}>
+          {commitTitle(commit.message, commit.operation_count)}
+        </Link>
+        {approval && (
+          <Link prefetch={false} href={approval.href}>
+            Approved in pull request {approval.number}
+          </Link>
+        )}
+      </p>
+      {action && lacksSource(action, action.reportedSource) && !action.generation && (
+        <p className={styles.quiet}>No source given.</p>
       )}
       {!action && !changes.loading && changes.data?.nextBeforeSequence && (
         <button type="button" onClick={changes.loadMore}>
@@ -122,65 +154,107 @@ function Story({
           </button>
         </p>
       )}
-      <div className={styles.facts}>
-        {words && (
-          <p>
-            <Braces aria-hidden="true" size={14} />
-            <span>
-              {rulePage ? (
-                <Link prefetch={false} href={rulePage}>
-                  Rule
-                </Link>
-              ) : (
-                'Rule'
-              )}
-              :{' '}
-              {words
-                .map((word, i) => (i ? word[0].toLowerCase() + word.slice(1) : word))
-                .join(', ')}
-            </span>
-          </p>
-        )}
-        <p>
-          <GitCommit aria-hidden="true" size={14} />
-          <Link
-            prefetch={false}
-            title={commit.hash}
-            href={historyCommitHref(
-              getProjectIdHistoryPath(projectId, {
-                repositoryPath,
-                returnTo,
-                field: returnTo && path,
-              }),
-              commit
-            )}
-          >
-            {commitTitle(commit.message, commit.operation_count)}
-          </Link>
-        </p>
-        {approval && (
-          <p>
-            <GitPullRequest aria-hidden="true" size={14} />
-            <Link
-              prefetch={false}
-              href={pullRequestsHref(projectId, pathname, approval.number, 'overview')}
-            >
-              Approved in pull request {approval.number}
-            </Link>
-          </p>
-        )}
-        {children ??
-          (statePage && value !== undefined && (
-            <p>
-              <Layers aria-hidden="true" size={14} />
-              <Link prefetch={false} href={statePage}>
-                Open in State
-              </Link>
-            </p>
-          ))}
+    </>
+  );
+}
+
+/** One line of the card: a quiet name, then what it holds. */
+export function StoryRow({
+  name,
+  label,
+  children,
+}: {
+  name: ReactNode;
+  /** Names the row as a region, when it speaks for one side of a comparison. */
+  label?: string;
+  children: ReactNode;
+}) {
+  const content = (
+    <>
+      <span className={styles.name}>{name}</span>
+      <div className={styles.value}>{children}</div>
+    </>
+  );
+  return label ? (
+    <section className={styles.row} aria-label={label}>
+      {content}
+    </section>
+  ) : (
+    <div className={styles.row}>{content}</div>
+  );
+}
+
+export function StoryRule({ rule }: Pick<ValueStoryFacts, 'rule'>) {
+  if (!rule) return null;
+  return (
+    <StoryRow name="Schema">
+      {rule.href ? (
+        <Link prefetch={false} href={rule.href}>
+          {rule.words}
+        </Link>
+      ) : (
+        rule.words
+      )}
+    </StoryRow>
+  );
+}
+
+/**
+ * The card that explains a value everywhere: the words that led to it on the left, and what T3X
+ * recorded about it on the right. A narrow view puts the words on top.
+ */
+export function StoryCard({
+  source,
+  actions,
+  flush,
+  children,
+}: {
+  source?: ReactNode;
+  /** Links and actions of the view that shows the card. */
+  actions?: ReactNode;
+  /** Fills an opened row, which already has a frame. */
+  flush?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.card} data-flush={flush || undefined}>
+      <div className={styles.columns}>
+        {source && <div className={styles.source}>{source}</div>}
+        <div className={styles.rows}>
+          {children}
+          {actions && <div className={styles.actions}>{actions}</div>}
+        </div>
       </div>
     </div>
   );
 }
 
-const isName = (step: string | { key: string }) => typeof step === 'string';
+/** The story of one value on its own, such as the value selected in State. */
+export function ValueStory({
+  origin,
+  children,
+  ...place
+}: StoryPlace & {
+  origin: ChangeOrigin;
+  /** Actions of the view that shows the card, such as the history of the field. */
+  children?: ReactNode;
+}) {
+  const story = useValueStory(place, origin);
+  return (
+    <StoryCard
+      actions={children}
+      source={hasSource(story) && <StorySource projectId={place.projectId} story={story} />}
+    >
+      <div className={styles.row} data-whole>
+        <div className={styles.value}>
+          {story ? (
+            <StoryAuthor story={story} />
+          ) : (
+            <p className={styles.quiet}>Unchanged for more than 50 commits</p>
+          )}
+        </div>
+      </div>
+      <StoryRule rule={story?.rule} />
+    </StoryCard>
+  );
+}

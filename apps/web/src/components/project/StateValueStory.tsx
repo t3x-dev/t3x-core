@@ -1,4 +1,3 @@
-import { History } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { ValueStory } from '@/components/changes/ValueStory';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -20,12 +19,9 @@ export function StateValueStory({
 }) {
   const { data, error, refetch } = useStateOrigin(head, path, readParent);
   const history = (
-    <p>
-      <History aria-hidden="true" size={14} />
-      <button type="button" onClick={onHistory}>
-        Field history
-      </button>
-    </p>
+    <button type="button" onClick={onHistory}>
+      Field history
+    </button>
   );
   if (data)
     return (

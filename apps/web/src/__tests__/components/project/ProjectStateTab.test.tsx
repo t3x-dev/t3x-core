@@ -1919,7 +1919,7 @@ describe('ProjectStateTab', () => {
     expect(tree.getByTitle('prd/title')).toBeVisible();
     const trace = within(tree.getByRole('complementary', { name: 'Field trace' }));
     await trace.findByText(/One item, required/);
-    const links = [PRD_COMMIT.message!, 'Rule'].map(
+    const links = [PRD_COMMIT.message!, /^One item, required/].map(
       (name) => new URL(trace.getByRole('link', { name }).getAttribute('href')!, 'http://localhost')
     );
     expect(links[0].pathname).toBe('/t3x-dev/test-project/history/45');
@@ -1984,9 +1984,9 @@ describe('ProjectStateTab', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Find a field or value' }), {
       target: { value: 'outcome' },
     });
-    expect((await screen.findByRole('link', { name: 'Rule' })).getAttribute('href')).not.toContain(
-      'query='
-    );
+    expect(
+      (await screen.findByRole('link', { name: /, (required|optional)/ })).getAttribute('href')
+    ).not.toContain('query=');
     view.unmount();
     const reopened = renderStateTab();
     expect(await screen.findByRole('complementary', { name: 'Field trace' })).toHaveTextContent(

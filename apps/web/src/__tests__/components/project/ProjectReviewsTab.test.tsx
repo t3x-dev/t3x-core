@@ -1721,7 +1721,10 @@ describe('ProjectReviewsTab', () => {
       />
     );
     const view = render(<Page />);
-    const target = await screen.findByRole('button', { name: 'Review candidate.product.owner' });
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Where candidate.product.owner comes from' })
+    );
+    const target = screen.getByRole('button', { name: 'Review candidate.product.owner' });
     fireEvent.click(target);
     const field = screen.getByRole('button', { name: 'Inspect candidate.product.owner' });
     expect(field).toHaveAttribute('aria-pressed', 'true');

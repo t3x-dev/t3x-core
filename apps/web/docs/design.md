@@ -427,12 +427,15 @@ field in it. Between stages, only the stage and its next action change.
   of [`DecisionTally`](../src/components/project/DecisionTally.tsx) and the pressed
   button use the same colors, always with a word and a sign.
 - **Tell the story on demand.** [`ChangeStory`](../src/components/project/ChangeStory.tsx)
-  opens under a change and shows, for each branch, the value, who gave it, when, in
-  which commit, and the words that led to it.
-- **Draw every edit one way.** Put the old value on a red line with **−** and the
-  new value under it on a green line with **+**. Mark only the words that differ,
-  with a stronger tint. Do not strike text out, and do not join two values with an
-  arrow. The signs carry the meaning without color.
+  opens under a change. The words that led to it are on a quiet panel at the left,
+  and beside them one line for each branch, the earlier value and the Schema rule.
+  The first change that waits opens by itself. Do not add a frame or a color to a
+  side: the card is the same white and light gray as the rest of the page.
+- **Draw every edit one way.** An update starts with **~**: the old value in red, an
+  arrow, and the new value in green. Short values share a line and long ones stack.
+  An addition is a green line with **+** and a removal a red line with **−**. Mark
+  only the words that differ, with a stronger tint, and do not strike text out. The
+  signs carry the meaning without color.
 - **Keep one left edge.** Text starts 16px inside the card. Values sit 24px further
   in, beside their sign. Use 4, 8, 12, 16 or 24px between elements.
 - **Keep one main action.** Place it lower right and name the next step.
