@@ -54,6 +54,7 @@ import { draftReviewDef, draftReviewHandler } from './tools/draft-review.js';
 import { openWorkspaceDef, openWorkspaceHandler } from './tools/open-workspace.js';
 import { proposalGenerationDef, proposalGenerationHandler } from './tools/proposal-generation.js';
 import { proposeChangeDef, proposeChangeHandler } from './tools/propose-change.js';
+import { proposePageDesignDef, proposePageDesignHandler } from './tools/propose-page-design.js';
 import { repositoryLocationDef, repositoryLocationHandler } from './tools/repository-location.js';
 import {
   repositoryRunsDef,
@@ -124,6 +125,7 @@ const BUSINESS_TOOLS: ToolEntry[] = [
   { def: commitValidationDef, handler: commitValidationHandler },
   { def: contextDef, handler: contextHandler },
   { def: proposeChangeDef, handler: proposeChangeHandler },
+  { def: proposePageDesignDef, handler: proposePageDesignHandler },
   { def: proposalGenerationDef, handler: proposalGenerationHandler },
   { def: triggerRepositoryRunDef, handler: triggerRepositoryRunHandler },
   { def: repositoryRunsDef, handler: repositoryRunsHandler },
