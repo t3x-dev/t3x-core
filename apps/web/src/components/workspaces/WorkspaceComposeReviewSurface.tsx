@@ -1062,7 +1062,7 @@ function ComposeSurface({
   const workingCopy = queue.workingCopy;
   const workingCurrent = workingCopy.document;
   const stageManualOps = useCallback(
-    async (operations: DraftYOp[], reason: string) => {
+    async (operations: DraftYOp[], reason?: string) => {
       if (workingCurrent === undefined) {
         setStructureError(workingCopy.error ?? 'Draft activity is not ready');
         return false;

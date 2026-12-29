@@ -27,6 +27,7 @@ export interface Project {
   repository_profile?: RepositoryProfile;
   can_edit?: boolean;
   can_manage_agent_access?: boolean;
+  started_from?: import('@t3x-dev/api-client').Project['started_from'];
   can_delete?: boolean;
   deleted_at?: string | null;
   can_restore?: boolean;

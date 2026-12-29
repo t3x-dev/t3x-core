@@ -20,7 +20,7 @@ export interface AssistantCapabilityInput {
   actor: DraftActionActor;
   inference: AssistantInference;
   authorize: (capability: 'read' | 'propose') => Promise<void>;
-  exactEdit?: { operations: DraftYOp[]; reason?: string };
+  exactEdit?: { operations: DraftYOp[]; reason?: string; channel: 'manual' | 'mcp' };
   schemaSettings?: ReturnType<typeof createAssistantSchemaSettingsService>;
   confirmedSettingsId?: string;
   /** Whose GitHub connection this turn may use. Absent for agents. */

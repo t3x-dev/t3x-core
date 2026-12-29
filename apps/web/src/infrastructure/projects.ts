@@ -242,7 +242,7 @@ export async function createProject(
   metadata?: Record<string, unknown>,
   namespace?: string,
   starter?: CreateProjectInput['starter'],
-  profile?: Pick<CreateProjectInput, 'initialize_readme' | 'tags'>
+  profile?: Pick<CreateProjectInput, 'initialize_readme' | 'tags' | 'template'>
 ): Promise<Project> {
   const res = await fetchWithTimeout(`${API_V1}/projects`, {
     method: 'POST',

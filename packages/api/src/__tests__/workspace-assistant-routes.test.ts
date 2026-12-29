@@ -601,7 +601,7 @@ describe('Workspace Assistant streaming boundary', () => {
         runId: 'exact',
         scope: { projectId: f.projectId, actor: { kind: 'user', id: 'local-user' } },
       },
-      exactEdit: { operations: [{ set: { path: 'allocation', value: 25 } }] },
+      exactEdit: { operations: [{ set: { path: 'allocation', value: 25 } }], channel: 'manual' },
     });
     await expect(
       capabilities.applyUserEdit.execute(

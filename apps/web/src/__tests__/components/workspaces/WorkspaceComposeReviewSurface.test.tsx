@@ -3077,7 +3077,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     fireEvent.change(screen.getByLabelText('New value'), {
       target: { value: '30' },
     });
-    fireEvent.change(screen.getByLabelText('Reason'), {
+    fireEvent.change(screen.getByLabelText('Comment (optional)'), {
       target: { value: 'Adjust pilot allocation' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save change' }));
@@ -3252,7 +3252,9 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit', exact: true }));
     fireEvent.change(screen.getByLabelText('goal'), { target: { value: '学习飞行' } });
     fireEvent.change(screen.getByLabelText('done'), { target: { value: 'false' } });
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Start with training' } });
+    fireEvent.change(screen.getByLabelText('Comment (optional)'), {
+      target: { value: 'Start with training' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Save change' }));
     const ungrouped = await screen.findByLabelText('Event: Ungrouped manual changes');
     expect(

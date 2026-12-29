@@ -289,6 +289,28 @@ describe('PostgreSQL schema migrations', () => {
     ).rejects.toThrow('projects_public_reading_check');
   });
 
+  it('adds project origins to a v98 database and keeps them on repeat migration', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      INSERT INTO projects(project_id, name, namespace_id, created_at)
+      VALUES ('copied', 'Copied', 'ns_t3x_dev', NOW());
+      DROP TABLE project_origins;
+      UPDATE _schema_version SET version = 98;
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    await setup.sql`INSERT INTO project_origins(project_id, source_kind, source_name, source_version,
+      source_title, source_hash, with_content, checkpoint_commit)
+      VALUES ('copied', 'template', 't3x/trip', '1.0.0', 'Trip', 'sha256:a', TRUE, 'sha256:b')`;
+    await migratePostgresStorage(config);
+    expect(await setup.sql`SELECT checkpoint_commit FROM project_origins`).toEqual([
+      { checkpoint_commit: 'sha256:b' },
+    ]);
+    await setup.sql`DELETE FROM projects WHERE project_id = 'copied'`;
+    expect(await setup.sql`SELECT 1 FROM project_origins`).toEqual([]);
+  });
+
   it('keeps password sessions and accepts every other way to sign in after v98', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;
