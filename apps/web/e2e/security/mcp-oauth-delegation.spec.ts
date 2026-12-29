@@ -412,14 +412,18 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
               request_id: randomUUID(),
             }
           );
-          await invoke(agent, 't3x_edit', {
-            mode: 'draft',
-            project_id,
-            workspace_id,
+          const proposed = await invoke<{
+            status: string;
+            review_page: string;
+            workspace_id: string;
+          }>(agent, 't3x_propose_change', {
+            repository,
             request_id: randomUUID(),
-            ...(await revisions(agent, project_id, workspace_id)),
             operations: [{ set: { path: 'prd', value: prd } }],
+            quote: message,
           });
+          expect(proposed).toMatchObject({ status: 'needs_decision', workspace_id });
+          expect(proposed.review_page).toContain(`${issuer}/${repository}/reviews/`);
           const review = await prepare(agent, project_id, workspace_id);
           expect(
             await invoke(agent, 't3x_draft_review', {

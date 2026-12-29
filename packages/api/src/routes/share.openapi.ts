@@ -9,19 +9,25 @@
  */
 
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
+import { exportCommittedState } from '@t3x-dev/application';
 import {
   createShareToken,
+  findProjectById,
   findShareTokenById,
   findShareTokenByToken,
   findShareTokensByEntity,
   getComparison,
   getRun,
+  getVerifiedTransitionCommitGraph,
   revokeShareToken,
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
-import { assertProjectAccess, assertRepositoryCommitAccess } from '../lib/project-access';
-import { getRepositorySemanticCommit } from '../lib/repository-state-transition';
+import {
+  assertProjectAccess,
+  assertRepositoryCommitAccess,
+  getUserId,
+} from '../lib/project-access';
 import { pinoLogger } from '../middleware/logger';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 import {
@@ -102,11 +108,6 @@ shareRoutes.openapi(createShareRoute, async (c) => {
         body.project_id
       );
       if (commitProjectId instanceof Response) return commitProjectId;
-
-      const commit = await getRepositorySemanticCommit(db, body.entity_id, commitProjectId);
-      if (!commit) {
-        return errorResponse(c, 'SHARE_ENTITY_NOT_FOUND', `Commit not found: ${body.entity_id}`);
-      }
       projectId = commitProjectId;
     }
 
@@ -125,6 +126,7 @@ shareRoutes.openapi(createShareRoute, async (c) => {
       entity_type: body.entity_type as any,
       entity_id: body.entity_id,
       project_id: projectId,
+      created_by: getUserId(c),
     });
 
     return c.json(
@@ -183,8 +185,15 @@ shareRoutes.openapi(resolveShareRoute, async (c) => {
       return errorResponse(c, 'SHARE_TOKEN_NOT_FOUND', 'Share link not found or expired');
     }
 
+    // A deleted project stops every link it gave out.
+    const project = await findProjectById(db, shareToken.project_id);
+    if (!project) {
+      return errorResponse(c, 'SHARE_TOKEN_NOT_FOUND', 'Share link not found or expired');
+    }
+
     // Fetch the entity based on type
     let entity: unknown;
+    let page: string | undefined;
 
     const entityType = shareToken.entity_type as string;
     if (entityType === 'run') {
@@ -192,7 +201,19 @@ shareRoutes.openapi(resolveShareRoute, async (c) => {
     } else if (entityType === 'comparison') {
       entity = await getComparison(db, shareToken.entity_id);
     } else if (entityType === 'commit') {
-      entity = await getRepositorySemanticCommit(db, shareToken.entity_id, shareToken.project_id);
+      const digest = shareToken.entity_id;
+      const graph = await getVerifiedTransitionCommitGraph(db, project.projectId, digest);
+      if (graph) {
+        // Readers get the values only: no author, message or earlier version.
+        entity = { digest };
+        page = exportCommittedState({
+          commitDigest: digest,
+          commit: graph.commit,
+          state: graph.state,
+          format: 'html',
+          title: project.name,
+        }).content;
+      }
     } else {
       return errorResponse(c, 'SHARE_ENTITY_NOT_FOUND', 'Unsupported entity type');
     }
@@ -204,8 +225,9 @@ shareRoutes.openapi(resolveShareRoute, async (c) => {
     return c.json({
       success: true as const,
       data: {
-        token_info: shareToken,
+        token_info: { ...shareToken, created_by: null },
         entity,
+        page,
       },
     });
   } catch (err) {
@@ -284,7 +306,7 @@ const listShareRoute = createRoute({
   path: '/v1/share/entity/{entityType}/{entityId}',
   tags: ['Share'],
   summary: 'List share links for an entity',
-  description: 'Returns all active (non-revoked) share links for a specific entity.',
+  description: 'Returns the active share links for an entity, in projects the caller can read.',
   request: {
     params: z.object({
       entityType: z
@@ -311,10 +333,15 @@ shareRoutes.openapi(listShareRoute, async (c) => {
   try {
     const db = await getDB();
     const tokens = await findShareTokensByEntity(db, entityType, entityId);
+    const readable = new Map<string, boolean>();
+    for (const { project_id: projectId } of tokens) {
+      if (readable.has(projectId)) continue;
+      readable.set(projectId, !((await assertProjectAccess(c, db, projectId)) instanceof Response));
+    }
 
     return c.json({
       success: true as const,
-      data: tokens,
+      data: tokens.filter((token) => readable.get(token.project_id)),
     });
   } catch (err) {
     pinoLogger.error({ err }, 'error listing share links');

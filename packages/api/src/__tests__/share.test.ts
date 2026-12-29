@@ -4,10 +4,18 @@
  * Integration tests for Share Link API endpoints.
  */
 
+import { createYOpsState } from '@t3x-dev/core';
 import type { AnyDB } from '@t3x-dev/storage';
-import { createShareToken, insertProject, insertRun } from '@t3x-dev/storage';
+import {
+  createShareToken,
+  deleteProject,
+  ensureMainBranch,
+  insertProject,
+  insertRun,
+} from '@t3x-dev/storage';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { commitRepositoryYOpsState } from '../lib/repository-state-transition';
 import { setupTestDB, testData } from './setup';
 
 // biome-ignore lint/suspicious/noExplicitAny: test helper
@@ -212,6 +220,66 @@ describe('Share Routes', () => {
       const data: ApiResponse = await res.json();
       expect(data.success).toBe(false);
       expect(data.error.code).toBe('SHARE_TOKEN_NOT_FOUND');
+    });
+  });
+
+  describe('a shared version', () => {
+    async function sharedVersion(name: string) {
+      const project = await insertProject(mockDB, testData.project({ name }));
+      await ensureMainBranch(mockDB, project.projectId);
+      const { commitDigest } = await commitRepositoryYOpsState({
+        db: mockDB,
+        projectId: project.projectId,
+        refName: 'main',
+        expectedHead: null,
+        target: createYOpsState({ price: '$24 <b>' }),
+        actor: { kind: 'human', id: 'secret-person' },
+        intent: 'Private reason',
+      });
+      const response = await app.request('/v1/share', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          entity_type: 'commit',
+          entity_id: commitDigest,
+          project_id: project.projectId,
+        }),
+      });
+      expect(response.status).toBe(201);
+      const { data }: ApiResponse = await response.json();
+      return { projectId: project.projectId, commitDigest, link: data };
+    }
+
+    it('gives readers the page only, without people, reasons or history', async () => {
+      const { link, commitDigest } = await sharedVersion('Shared trip');
+      const response = await app.request(`/v1/share/${link.token}`);
+      const body = await response.text();
+      const { data } = JSON.parse(body);
+      expect(data.entity).toEqual({ digest: commitDigest });
+      expect(data.page).toContain('$24 &lt;b&gt;');
+      expect(body).not.toMatch(/secret-person|Private reason/);
+      expect(data.token_info.created_by).toBeNull();
+    });
+
+    it('stops working when the project is deleted', async () => {
+      const { link, projectId } = await sharedVersion('Deleted trip');
+      await deleteProject(mockDB, projectId);
+      expect((await app.request(`/v1/share/${link.token}`)).status).toBe(404);
+    });
+
+    it('lists a link only for people who can read the project', async () => {
+      const { link, commitDigest } = await sharedVersion('Listed trip');
+      const path = `/v1/share/entity/commit/${encodeURIComponent(commitDigest)}`;
+      const list = async () => ((await (await app.request(path)).json()) as ApiResponse).data;
+      expect(await list()).toEqual([expect.objectContaining({ id: link.id })]);
+      const previous = process.env.AUTH_DISABLED;
+      process.env.AUTH_DISABLED = 'false';
+      try {
+        expect(await list()).toEqual([]);
+      } finally {
+        if (previous === undefined) delete process.env.AUTH_DISABLED;
+        else process.env.AUTH_DISABLED = previous;
+      }
     });
   });
 

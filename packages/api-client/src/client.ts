@@ -1326,7 +1326,7 @@ export class T3xClient {
   async exportCommitState(
     projectId: string,
     digest: string,
-    format: 'json' | 'yaml',
+    format: StateExportArtifact['format'],
     expectedStateDigest?: string,
     options?: T3xRequestOptions,
     scope?: StateExportArtifact['scope']

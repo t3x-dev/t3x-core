@@ -4,11 +4,17 @@ import { getApiClient, isApiBackend } from '../backend.js';
 import { apiToolError, fail, ok, type ToolDef, type ToolHandler } from './types.js';
 
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
+const EXPORT_FORMATS = {
+  json: { mimeType: 'application/json', serialization: 't3x.json-value/v1' },
+  yaml: { mimeType: 'application/yaml', serialization: 't3x.yaml-value/v1' },
+  markdown: { mimeType: 'text/markdown', serialization: 't3x.markdown-document/v1' },
+  html: { mimeType: 'text/html', serialization: 't3x.html-page/v1' },
+} as const;
 
 export const committedStateDef: ToolDef = {
   name: 't3x_committed_state',
   description:
-    'Read the complete committed State value, inspect its historical Schema binding, or export its exact YAML or JSON bytes for a selected Commit. Requires the API backend. Use t3x_query for history and t3x_diff to compare commits.',
+    'Read the complete committed State value, inspect its historical Schema binding, or export a selected Commit as YAML, JSON, Markdown or a simple HTML page to share. Requires the API backend. Use t3x_query for history and t3x_diff to compare commits.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -24,7 +30,12 @@ export const committedStateDef: ToolDef = {
         pattern: DIGEST.source,
         description: 'Optional expected State digest for the selected Commit.',
       },
-      format: { type: 'string', enum: ['json', 'yaml'], description: 'Required for export.' },
+      format: {
+        type: 'string',
+        enum: ['json', 'yaml', 'markdown', 'html'],
+        description:
+          'Required for export. YAML and JSON hold the exact value; Markdown and HTML are for people to read.',
+      },
     },
     required: ['action', 'project_id', 'commit_digest'],
   },
@@ -94,21 +105,26 @@ export const committedStateHandler: ToolHandler = async ({
       return ok({ project_id: projectId, sourceCommit, sourceState, value });
     }
 
-    if (format !== 'json' && format !== 'yaml') {
-      return errorResult('INVALID_ARGUMENT', 'Export requires format json or yaml.', 400);
+    const expected = EXPORT_FORMATS[format as keyof typeof EXPORT_FORMATS];
+    if (typeof format !== 'string' || !Object.hasOwn(EXPORT_FORMATS, format)) {
+      return errorResult(
+        'INVALID_ARGUMENT',
+        'Export requires format json, yaml, markdown or html.',
+        400
+      );
     }
     const artifact = await getApiClient().exportCommitState(
       projectId,
       commitDigest,
-      format,
+      format as keyof typeof EXPORT_FORMATS,
       stateDigest
     );
     if (
       artifact.sourceCommit.digest !== commitDigest ||
       (stateDigest !== undefined && artifact.sourceState.digest !== stateDigest) ||
       artifact.format !== format ||
-      artifact.mimeType !== (format === 'json' ? 'application/json' : 'application/yaml') ||
-      artifact.serialization !== `t3x.${format}-value/v1` ||
+      artifact.mimeType !== expected.mimeType ||
+      artifact.serialization !== expected.serialization ||
       artifact.byteLength !== Buffer.byteLength(artifact.content, 'utf8') ||
       artifact.byteDigest !==
         `sha256:${createHash('sha256').update(artifact.content, 'utf8').digest('hex')}`
