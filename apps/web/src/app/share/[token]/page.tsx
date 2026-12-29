@@ -3,7 +3,7 @@
 /**
  * Share Page — Read-only viewer for shared entities.
  *
- * Resolves a share token and displays the shared Run, Comparison, or Commit
+ * Resolves a share token and displays the shared Run, Comparison, or version page
  * in a minimal read-only layout without the App Shell (no sidebar).
  */
 
@@ -14,8 +14,6 @@ import {
   Clock,
   Coins,
   FileText,
-  GitBranch,
-  GitCommit,
   Loader2,
   Trophy,
   XCircle,
@@ -57,28 +55,6 @@ interface ComparisonData {
   createdAt: string;
 }
 
-interface CommitData {
-  hash: string;
-  schema: string;
-  parents: string[];
-  author: { type?: string; name?: string; id?: string };
-  committed_at: string;
-  content: {
-    nodes?: Array<{ id: string; text: string }>;
-    trees?: Array<{
-      id: string;
-      type: string;
-      slots: Record<string, unknown>;
-      key?: string;
-      children?: unknown[];
-    }>;
-    relations?: Array<{ from: string; to: string; type: string }>;
-  };
-  project_id?: string;
-  message?: string;
-  branch?: string;
-}
-
 export default function SharePage() {
   const params = useParams();
   const token = params.token as string;
@@ -87,6 +63,7 @@ export default function SharePage() {
   const [error, setError] = useState<string | null>(null);
   const [entityType, setEntityType] = useState<string | null>(null);
   const [entity, setEntity] = useState<unknown>(null);
+  const [page, setPage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -96,6 +73,7 @@ export default function SharePage() {
       .then((result) => {
         setEntityType(result.token_info.entity_type);
         setEntity(result.entity);
+        setPage(result.page ?? null);
         setLoading(false);
       })
       .catch((err) => {
@@ -135,8 +113,8 @@ export default function SharePage() {
     return <SharedComparisonView comparison={entity as ComparisonData} />;
   }
 
-  if (entityType === 'commit') {
-    return <SharedCommitView commit={entity as CommitData} />;
+  if (entityType === 'commit' && page) {
+    return <SharedVersionPage page={page} />;
   }
 
   // Fallback for unsupported entity types
@@ -433,130 +411,17 @@ function SharedComparisonView({ comparison }: { comparison: ComparisonData }) {
   );
 }
 
-function SharedCommitView({ commit }: { commit: CommitData }) {
-  const shortHash = commit.hash.replace('sha256:', '').slice(0, 12);
-  const nodes = commit.content.nodes ?? [];
-  const trees = commit.content.trees ?? [];
-  const relations = commit.content.relations ?? [];
-
+/** The page a person shared. The empty sandbox keeps it away from this site's session. */
+function SharedVersionPage({ page }: { page: string }) {
   return (
-    <div className={sharedPage}>
-      {/* Header */}
-      <header className={sharedHeader}>
-        <GitCommit className="h-5 w-5 text-[var(--text-secondary)]" />
-        <h1 className="text-lg font-semibold text-[var(--text-primary)]">
-          {commit.message || 'Shared Commit'}
-        </h1>
-        {commit.branch && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-branch)]/30 bg-[var(--accent-branch)]/8 px-2 py-0.5 text-xs font-medium text-[var(--accent-branch)]">
-            <GitBranch size={11} />
-            {commit.branch}
-          </span>
-        )}
-        <div className="flex-1" />
-        <span className="text-xs text-[var(--text-tertiary)]">Shared via T3X</span>
-      </header>
-
-      {/* Content */}
-      <main data-page-frame className={sharedContent}>
-        {/* Metadata */}
-        <div className="flex flex-wrap items-center gap-3 text-sm text-[var(--text-secondary)]">
-          <span className="font-mono text-xs bg-[var(--hover-bg)] px-2 py-0.5 rounded">
-            {shortHash}
-          </span>
-          <span>&middot;</span>
-          <span>{commit.author?.name || commit.author?.type || 'unknown'}</span>
-          <span>&middot;</span>
-          <span>{new Date(commit.committed_at).toLocaleString()}</span>
-          {commit.parents.length > 0 && (
-            <>
-              <span>&middot;</span>
-              <span className="text-[var(--text-tertiary)]">
-                {commit.parents.length} parent{commit.parents.length !== 1 ? 's' : ''}
-              </span>
-            </>
-          )}
-        </div>
-
-        {/* Trees */}
-        {trees.length > 0 && (
-          <section>
-            <h2 className="text-sm font-medium text-[var(--text-secondary)] mb-2">
-              Trees ({trees.length})
-            </h2>
-            <div className="space-y-2">
-              {trees.map((node, idx: number) => (
-                <div
-                  key={node.key || node.type || idx}
-                  className={cn('rounded-lg px-4 py-3', glass.cardBase)}
-                >
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="font-mono text-xs text-[var(--accent-commit)]">
-                      {node.key || node.type}
-                    </span>
-                  </div>
-                  <div className="text-sm text-[var(--text-primary)]">
-                    {Object.entries(node.slots).map(([key, val]) => (
-                      <div key={key} className="flex gap-2 py-0.5">
-                        <span className="shrink-0 text-[var(--text-tertiary)] text-xs font-mono">
-                          {key}:
-                        </span>
-                        <span className="text-[var(--text-secondary)]">
-                          {typeof val === 'string' ? val : JSON.stringify(val)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Relations */}
-        {relations.length > 0 && (
-          <section>
-            <h2 className="text-sm font-medium text-[var(--text-secondary)] mb-2">
-              Relations ({relations.length})
-            </h2>
-            <div
-              className={cn('rounded-lg divide-y divide-[var(--stroke-divider)]', glass.cardBase)}
-            >
-              {relations.map((rel, i) => (
-                <div
-                  key={`${rel.from}-${rel.to}-${i}`}
-                  className="flex items-center gap-2 px-4 py-2 text-xs"
-                >
-                  <span className="font-mono text-[var(--accent-commit)]">{rel.from}</span>
-                  <span className="text-[var(--text-tertiary)]">{rel.type}</span>
-                  <span className="font-mono text-[var(--accent-commit)]">{rel.to}</span>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* ContentNodes (V4 fallback) */}
-        {nodes.length > 0 && trees.length === 0 && (
-          <section>
-            <h2 className="text-sm font-medium text-[var(--text-secondary)] mb-2">
-              Trees ({nodes.length})
-            </h2>
-            <div className="space-y-2">
-              {nodes.map((s) => (
-                <div key={s.id} className={cn('rounded-lg px-4 py-3', glass.cardBase)}>
-                  <div className="flex items-start gap-2">
-                    <span className="shrink-0 font-mono text-[10px] text-[var(--text-tertiary)] mt-0.5">
-                      {s.id}
-                    </span>
-                    <p className="text-sm text-[var(--text-primary)] leading-relaxed">{s.text}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-      </main>
-    </div>
+    <main className="flex h-dvh flex-col bg-[var(--surface-card)]">
+      <iframe sandbox="" srcDoc={page} title="Shared page" className="min-h-0 w-full flex-1" />
+      <footer className="border-t border-[var(--stroke-divider)] px-4 py-2 text-center text-xs text-[var(--text-secondary)]">
+        Shared with{' '}
+        <a href="/" className="font-medium text-[var(--text-primary)] hover:underline">
+          T3X
+        </a>
+      </footer>
+    </main>
   );
 }

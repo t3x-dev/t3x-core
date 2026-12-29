@@ -5,16 +5,36 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { StateShareButton } from '@/components/project/StateShareButton';
 import { ApiError } from '@/infrastructure/core';
 
-const mocks = vi.hoisted(() => ({ fetch: vi.fn(), download: vi.fn(), copy: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  fetch: vi.fn(),
+  download: vi.fn(),
+  copy: vi.fn(),
+  list: vi.fn(),
+  create: vi.fn(),
+  revoke: vi.fn(),
+}));
 vi.mock('@/infrastructure/stateExport', () => ({
   fetchStateExport: mocks.fetch,
   downloadStateExport: mocks.download,
 }));
 vi.mock('@/hooks/shared/useClipboard', () => ({ useClipboard: () => ({ copy: mocks.copy }) }));
 
+vi.mock('@/infrastructure/misc', () => ({
+  listShareLinks: mocks.list,
+  createShareLink: mocks.create,
+  revokeShareLink: mocks.revoke,
+}));
+
 const digest = `sha256:${'a'.repeat(64)}`;
-function open() {
-  render(<StateShareButton projectId="p" projectName="Kyoto trip" commitDigest={digest} />);
+function open(canCreateLink = false) {
+  render(
+    <StateShareButton
+      projectId="p"
+      projectName="Kyoto trip"
+      commitDigest={digest}
+      canCreateLink={canCreateLink}
+    />
+  );
   expect(mocks.fetch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Share' }));
 }
@@ -82,4 +102,42 @@ it('says when a version cannot load or be copied, and tries again', async () => 
   await screen.findByText('markdown file');
   fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Could not copy'));
+});
+
+const link = (id: string, project = 'p') => ({ id, token: `token-${id}`, project_id: project });
+
+it('makes a public link only when asked, copies it and turns it off', async () => {
+  mocks.list.mockResolvedValue([link('other', 'another-project')]);
+  mocks.create.mockResolvedValue(link('1'));
+  open(true);
+  const create = await screen.findByRole('button', { name: 'Create public link' });
+  expect(mocks.create).not.toHaveBeenCalled();
+  fireEvent.click(create);
+  expect(await screen.findByRole('textbox', { name: 'Public link' })).toHaveValue(
+    `${window.location.origin}/share/token-1`
+  );
+  expect(mocks.create).toHaveBeenCalledExactlyOnceWith('commit', digest, 'p');
+  fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+  expect(await screen.findByRole('button', { name: 'Link copied' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+  expect(await screen.findByRole('button', { name: 'Create public link' })).toBeVisible();
+  expect(mocks.revoke).toHaveBeenCalledExactlyOnceWith('1');
+});
+
+it('keeps showing a link that could not be turned off', async () => {
+  mocks.list.mockResolvedValue([link('1'), link('2')]);
+  mocks.revoke.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('offline'));
+  open(true);
+  fireEvent.click(await screen.findByRole('button', { name: 'Turn off' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('It may still work');
+  expect(screen.getByRole('textbox', { name: 'Public link' })).toHaveValue(
+    `${window.location.origin}/share/token-2`
+  );
+});
+
+it('offers no link to people who can only read', async () => {
+  open();
+  await screen.findByTitle('Page for Kyoto trip');
+  expect(mocks.list).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: 'Create public link' })).toBeNull();
 });

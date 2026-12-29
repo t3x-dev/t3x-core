@@ -17,6 +17,16 @@ test('State and historical Commit expose the selected exact export value', async
     await page.getByRole('button', { name: 'Share', exact: true }).click();
     const share = page.getByRole('dialog', { name: 'Share' });
     await expect(share.frameLocator('iframe').getByText('app:v2', { exact: true })).toBeVisible();
+    await share.getByRole('button', { name: 'Create public link' }).click();
+    const address = await share.getByRole('textbox', { name: 'Public link' }).inputValue();
+    const reader = await page.context().newPage();
+    await reader.goto(address);
+    await expect(reader.frameLocator('iframe').getByText('app:v2', { exact: true })).toBeVisible();
+    await share.getByRole('button', { name: 'Turn off' }).click();
+    await expect(share.getByRole('button', { name: 'Create public link' })).toBeVisible();
+    await reader.reload();
+    await expect(reader.getByRole('heading', { name: 'Link Not Found' })).toBeVisible();
+    await reader.close();
     await share.getByRole('tab', { name: 'Markdown' }).click();
     await expect(share.getByText('- **image:** app:v2')).toBeVisible();
     const [download] = await Promise.all([page.waitForEvent('download'), share.getByRole('button', { name: 'Download' }).click()]);
