@@ -17,7 +17,6 @@
   padding: 0 16px 12px;
 }
 
-.conflicts,
 .schema {
   padding: 2px 8px;
   border-radius: var(--corner-pill);
@@ -26,11 +25,6 @@
   font-size: 12px;
   font-weight: 600;
   line-height: 16px;
-}
-
-.conflicts {
-  background: color-mix(in srgb, var(--diff-modified-accent) 14%, transparent);
-  color: color-mix(in srgb, var(--diff-modified-accent) 55%, var(--text-primary));
 }
 
 .rows {
@@ -86,24 +80,7 @@
 .decide {
   position: relative;
   z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  justify-self: start;
   margin-top: 4px;
-}
-
-.own {
-  min-height: 32px;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-.own:hover {
-  color: var(--text-primary);
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .more {

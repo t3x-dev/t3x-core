@@ -190,5 +190,6 @@ describe('merge choices', () => {
       );
     }
     expect(clashes).toBeGreaterThan(1000);
-  });
+    // The build machine needs about 20 seconds for all rounds.
+  }, 60_000);
 });

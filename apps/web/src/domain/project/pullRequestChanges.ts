@@ -1,32 +1,43 @@
+import type { TreeNode } from '@t3x-dev/core';
 import {
   type ChangeKind,
   changeCrumbs,
   displayName,
   type NamedChange,
 } from '@/domain/changes/changePresentation';
+import { valueText } from '@/domain/format/valueText';
 import {
   type ApiPullRequestMergeReview,
   type ApiPullRequestMergeReviewNode,
-  changedSlots,
-  chosenSlotValue,
-  isLeftOut,
-  isPresenceConflict,
+  type MergeChoice,
   type MergeChoices,
-  newItemPath,
+  pointerSteps,
 } from './pullRequestMergeReview';
 
-export interface PullRequestChange extends NamedChange {
-  key: string;
-  path: string;
-  /** Left out when the whole item was removed on one branch and edited on the other. */
-  field?: string;
-  before?: unknown;
-  after?: unknown;
-  /** Both branches changed this and nobody chose a value. `after` is what the PR proposes. */
-  undecided: boolean;
-}
+/** `open` waits for a person. `own` is a value that a reviewer wrote. */
+export type ChangeDecision = 'open' | 'approved' | 'kept' | 'own';
 
-const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+/** One change of a pull request, to approve or not. */
+export interface PullRequestChange extends NamedChange {
+  id: string;
+  /** Names the change in words for a screen reader. No other change has the same name. */
+  name: string;
+  /** The section that holds the change. */
+  path: string;
+  /** Left out when the change is the whole section. */
+  field?: string;
+  /** What the target branch has now. */
+  before?: unknown;
+  /** What approving gives, or the value that a reviewer wrote. */
+  after?: unknown;
+  /** What the pull request proposes. */
+  proposed?: unknown;
+  /** The value that both branches started from. */
+  base?: unknown;
+  /** Both branches changed this, so the merge waits for a decision. */
+  conflict: boolean;
+  decision: ChangeDecision;
+}
 
 /** The names a person gave, in place of the stored path. */
 export function nodeCrumbs(node: ApiPullRequestMergeReviewNode) {
@@ -37,162 +48,91 @@ export function nodeCrumbs(node: ApiPullRequestMergeReviewNode) {
   return crumbs;
 }
 
-const fields = (node: ApiPullRequestMergeReviewNode, side: 'source' | 'target') =>
-  node.presence[side]
-    ? Object.fromEntries(
-        node.slots.flatMap((slot) => (slot[side] === undefined ? [] : [[slot.key, slot[side]]]))
-      )
-    : undefined;
-
 const kindOf = (before: unknown, after: unknown): ChangeKind =>
   before === undefined ? 'added' : after === undefined ? 'removed' : 'edited';
 
-/** What merging does to the target branch. An edit made only on the target is not one of these. */
-export function pullRequestChanges(
-  review: Pick<ApiPullRequestMergeReview, 'nodes'>,
-  choices: MergeChoices = {}
-): PullRequestChange[] {
-  const rows = review.nodes.flatMap((node): PullRequestChange[] => {
-    if (node.status === 'target_only') return [];
-    if (node.status === 'source_only' && isLeftOut(node.path, choices)) return [];
-    const place = nodeCrumbs(node);
-    const choice = choices[node.path];
-    if (isPresenceConflict(node)) {
-      if (choice?.node === 'target') return [];
-      const before = fields(node, 'target');
-      const after = fields(node, 'source');
-      return [
-        {
-          key: node.path,
-          path: node.path,
-          crumbs: place,
-          kind: kindOf(before, after),
-          before,
-          after,
-          undecided: !choice?.node,
-        },
-      ];
-    }
-    return changedSlots(node).flatMap((slot) => {
-      const { resolved, value } = chosenSlotValue(slot, choice?.slots[slot.key]);
-      const after = resolved ? value : slot.source;
-      if (resolved && same(slot.target, after)) return [];
-      return [
-        {
-          key: JSON.stringify([node.path, slot.key]),
-          path: node.path,
-          field: slot.key,
-          crumbs: [...place, displayName(slot.key)],
-          kind: kindOf(slot.target, after),
-          before: slot.target,
-          after,
-          undecided: !resolved,
-        },
-      ];
-    });
+/** A whole section with everything inside it, without the stored envelope. */
+function sectionValue(section: unknown): unknown {
+  if (section === undefined) return undefined;
+  const { slots, children } = section as TreeNode;
+  return {
+    ...slots,
+    ...Object.fromEntries(children.map((child) => [child.key, sectionValue(child)])),
+  };
+}
+
+/** Names each step inside a field. A list item goes by its key, or else by its position. */
+function innerCrumbs(field: unknown, steps: string[]) {
+  let at = field;
+  return steps.map((step) => {
+    const list = Array.isArray(at);
+    at = at !== null && typeof at === 'object' ? (at as Record<string, unknown>)[step] : undefined;
+    if (!list) return displayName(step);
+    const key = (at as { key?: unknown } | undefined)?.key;
+    return typeof key === 'string' ? displayName(key) : displayName(`[${step}]`);
   });
-  // What still needs a person comes first.
-  return rows.sort((left, right) => Number(right.undecided) - Number(left.undecided));
 }
 
-/** `open` waits for a person. `own` is a value that a reviewer wrote. */
-export type ChangeDecision = 'open' | 'approved' | 'kept' | 'own';
-
-export interface DecidableChange extends Omit<PullRequestChange, 'undecided'> {
-  /** Both branches changed this, so the merge waits for a decision. */
-  conflict: boolean;
-  /** Left out when the merge engine cannot refuse this change on its own. */
-  decision?: ChangeDecision;
-}
-
-/** An item that only the PR branch has, with everything inside it. */
-function newItem(nodes: readonly ApiPullRequestMergeReviewNode[], path: string) {
-  const value: Record<string, unknown> = {};
-  for (const node of nodes) {
-    if (node.path !== path && !node.path.startsWith(`${path}/`)) continue;
-    let at = value;
-    for (const part of node.path.slice(path.length).split('/').filter(Boolean))
-      at = (at[part] ??= {}) as Record<string, unknown>;
-    for (const slot of node.slots) if (slot.source !== undefined) at[slot.key] = slot.source;
-  }
-  return value;
-}
+const decided = (choice: MergeChoice | undefined, conflict: boolean): ChangeDecision => {
+  if (choice === undefined) return conflict ? 'open' : 'approved';
+  return choice === 'source' ? 'approved' : choice === 'target' ? 'kept' : 'own';
+};
 
 /**
- * Every change of the PR as one thing to approve or not. A refused change stays in the list and in
- * its place, so a press never moves the next button.
+ * Every change that the pull request makes to the target branch, conflicts first. A refused change
+ * stays in the list and in its place, so a press never moves the next button.
  */
-export function decidableChanges(
-  review: Pick<ApiPullRequestMergeReview, 'nodes'>,
+export function pullRequestChanges(
+  review: Pick<ApiPullRequestMergeReview, 'nodes' | 'changes'>,
   choices: MergeChoices = {}
-): DecidableChange[] {
-  const items = review.nodes.flatMap((node): DecidableChange[] => {
-    const { path } = node;
-    const choice = choices[path];
-    if (node.status === 'target_only') return [];
-    if (node.status === 'source_only') {
-      if (newItemPath(review, path) !== path) return [];
-      return [
-        {
-          key: path,
-          path,
-          crumbs: nodeCrumbs(node),
-          kind: 'added',
-          after: newItem(review.nodes, path),
-          conflict: false,
-          decision: isLeftOut(path, choices) ? 'kept' : 'approved',
-        },
-      ];
-    }
-    if (isPresenceConflict(node)) {
-      const before = fields(node, 'target');
-      const after = fields(node, 'source');
-      return [
-        {
-          key: path,
-          path,
-          crumbs: nodeCrumbs(node),
-          kind: kindOf(before, after),
-          before,
-          after,
-          conflict: true,
-          decision: !choice?.node ? 'open' : choice.node === 'source' ? 'approved' : 'kept',
-        },
-      ];
-    }
-    return changedSlots(node).flatMap((slot): DecidableChange[] => {
-      const picked = choice?.slots[slot.key];
-      const after = slot.conflict
-        ? picked?.kind === 'custom'
-          ? chosenSlotValue(slot, picked).value
-          : slot.source
-        : slot.merged;
-      if (!slot.conflict && same(slot.target, after)) return [];
-      return [
-        {
-          key: JSON.stringify([path, slot.key]),
-          path,
-          field: slot.key,
-          crumbs: [...nodeCrumbs(node), displayName(slot.key)],
-          kind: kindOf(slot.target, after),
-          before: slot.target,
-          after,
-          conflict: slot.conflict,
-          ...(slot.conflict
-            ? {
-                decision: !picked
-                  ? 'open'
-                  : picked.kind === 'custom'
-                    ? 'own'
-                    : picked.kind === 'source'
-                      ? 'approved'
-                      : 'kept',
-              }
-            : {}),
-        },
-      ];
-    });
+): PullRequestChange[] {
+  const nodes = new Map(review.nodes.map((node) => [node.path, node]));
+  const proposed = review.changes.filter(({ from }) => from !== 'target');
+  const places = proposed.map(({ node, path }) => node + path);
+  const items = proposed.map((change): PullRequestChange => {
+    const node = nodes.get(change.node);
+    const [field, ...inner] = pointerSteps(change.path);
+    const value = change.path ? (side: unknown) => side : sectionValue;
+    const choice = choices[change.id];
+    const before = value(change.target);
+    const proposal = value(change.source);
+    const after = typeof choice === 'object' ? choice.value : proposal;
+    const place = change.node + change.path;
+    const slot = node?.slots.find(({ key }) => key === field);
+    const several = places.indexOf(place) !== places.lastIndexOf(place);
+    return {
+      id: change.id,
+      name:
+        place.replaceAll('/', '.') +
+        (several ? `: ${valueText(change.source ?? change.target)}` : ''),
+      path: change.node,
+      ...(field === undefined ? {} : { field }),
+      crumbs: [
+        ...(node ? nodeCrumbs(node) : changeCrumbs(change.node)),
+        ...(field === undefined
+          ? []
+          : [displayName(field), ...innerCrumbs(slot?.target ?? slot?.source, inner)]),
+      ],
+      kind: kindOf(before, after),
+      before,
+      after,
+      proposed: proposal,
+      base: value(change.base),
+      conflict: change.conflict,
+      decision: decided(choice, change.conflict),
+    };
   });
-  const order = ({ conflict, decision }: DecidableChange) => (conflict ? 0 : decision ? 1 : 2);
-  return items.sort((left, right) => order(left) - order(right));
+  return items.sort((left, right) => Number(right.conflict) - Number(left.conflict));
 }
+
+/** The changes that a place in the comparison belongs to. A whole section covers all inside it. */
+export const changesAt = (changes: PullRequestChange[], path: string, field?: string) =>
+  changes.filter((change) =>
+    change.field === undefined
+      ? `${path}/`.startsWith(`${change.path}/`)
+      : change.path === path && (field === undefined || change.field === field)
+  );
+
+/** What not approving means. */
+export const refusal = ({ before }: Pick<PullRequestChange, 'before'>, target: string) =>
+  before === undefined ? 'Leave out' : `Keep ${target}`;
