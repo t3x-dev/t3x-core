@@ -20,6 +20,7 @@ import {
   decodeRepositorySemanticContentState,
   RepositoryStateDomainUnsupportedError,
 } from './repository-state-transition';
+import { FILES_ROOT_KEY, isFilesDocument } from './workspace-starter-schema';
 
 type VerifiedCommitGraph = NonNullable<
   Awaited<ReturnType<typeof getVerifiedTransitionCommitGraph>>
@@ -36,9 +37,11 @@ function proposalMessage(graph: Pick<CommitRecord, 'proposal'>): string | null {
 
 export function semanticContentFromTransitionState(
   state: VerifiedCommitGraph['state']
-): SemanticContent & { rootValues?: Record<string, unknown> } {
+): SemanticContent & { rootValues?: Record<string, unknown>; schemaRoot?: string } {
   try {
-    return decodeRepositorySemanticContentState(state);
+    const content = decodeRepositorySemanticContentState(state);
+    // A schema keeps the whole document under one name. People did not write that name.
+    return content.trees.length === 1 ? { ...content, schemaRoot: content.trees[0]!.key } : content;
   } catch (error) {
     if (
       error instanceof RepositoryStateDomainUnsupportedError &&
@@ -57,6 +60,7 @@ export function semanticContentFromTransitionState(
         trees: yvalueToTrees(document),
         relations: [],
         ...(roots.length ? { rootValues: Object.fromEntries(roots) } : {}),
+        ...(isFilesDocument(document) ? { schemaRoot: FILES_ROOT_KEY } : {}),
       };
     }
     throw error;

@@ -26,10 +26,63 @@ async function openClassicWorkspace(page: Page, branch: string) {
   );
 }
 
+// The page creates empty projects and copies examples. This scenario needs product requirements.
+async function createProductProject(page: Page, name: string, namespace: string) {
+  const status = await page.evaluate(
+    async (input) => {
+      const send = (path: string, method: string, body: unknown) =>
+        fetch(`/api/v1${path}`, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+      const created = await send('/projects', 'POST', { ...input, starter: 'prd-v1' });
+      if (!created.ok) return `${created.status} ${await created.text()}`;
+      const { data } = await created.json();
+      const me = await (await fetch('/api/v1/auth/me')).json();
+      const userId = me.data.user?.id ?? me.data.id;
+      const id = `workspace_branch:main:human:${userId}`;
+      const saved = await send(
+        `/projects/${data.project_id}/workspaces/${encodeURIComponent(id)}`,
+        'PATCH',
+        {
+          workspace: {
+            id,
+            projectId: data.project_id,
+            title: 'Main workspace',
+            summary: 'Product requirements',
+            status: 'draft',
+            updatedAt: new Date().toISOString(),
+            baseCommitHash: null,
+            targetBranch: 'main',
+            sourceBundle: [],
+            schemaBindings: [
+              {
+                rootKey: 'prd',
+                canonicalName: 't3x/prd',
+                schemaName: 'PRD Schema',
+                version: 'v2',
+                mode: 'pinned',
+              },
+            ],
+            schemaCandidate: { summary: '', fields: [] },
+            schemaReview: { verdict: 'needs_review', summary: '', gaps: [] },
+            yopsDraft: { id: `draft:${id}`, operations: [] },
+            outputTargets: [],
+          },
+        }
+      );
+      return saved.ok ? 'ok' : `${saved.status} ${await saved.text()}`;
+    },
+    { name, namespace }
+  );
+  expect(status).toBe('ok');
+}
+
 test.describe('two-account browser collaboration', () => {
   test.skip(!authEnabled, 'Run through pnpm e2e:auth with authentication enabled.');
 
-  test('creates, invites, commits, opens a pull request, and merges using only the UI', async ({
+  test('creates, invites, commits, opens a pull request, and merges in the browser', async ({
     browser,
     request,
   }, testInfo) => {
@@ -56,19 +109,11 @@ test.describe('two-account browser collaboration', () => {
       await registerAndOnboard(pageA, accountA);
       await registerAndOnboard(pageB, accountB);
 
-      await pageA.getByRole('link', { name: 'New repository', exact: true }).first().click();
-      await pageA.getByLabel('Repository name', { exact: true }).fill(repositoryName);
-      await pageA
-        .getByLabel('Description', { exact: true })
-        .fill('Two-account browser qualification');
-      await pageA.getByRole('switch', { name: 'Initialize PRD starter' }).check();
-      const createRepository = pageA.waitForResponse(
-        (response) =>
-          response.url().endsWith('/api/v1/projects') && response.request().method() === 'POST'
-      );
-      await pageA.getByRole('button', { name: 'Create repository', exact: true }).click();
-      expect((await createRepository).status()).toBe(201);
-      await expect(pageA).toHaveURL(`/${accountA.namespace}/${repositoryName}?view=overview`);
+      await expect(
+        pageA.getByRole('link', { name: 'New project', exact: true }).first()
+      ).toBeVisible();
+      await createProductProject(pageA, repositoryName, accountA.namespace);
+      await pageA.goto(`/${accountA.namespace}/${repositoryName}?view=overview`);
       await pageA.getByRole('link', { name: 'Workspace', exact: true }).click();
       await expect(pageA).toHaveURL((url) => url.pathname.endsWith('/workspace-shell'));
       await openClassicWorkspace(pageA, 'main');

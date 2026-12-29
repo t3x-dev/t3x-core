@@ -69,12 +69,16 @@ function readFolder(nodes: RowNode[]): StateDirectoryEntry[] | null {
  * file, and the objects around it are folders. Content without files lists its
  * top-level sections, or everything inside its only root.
  */
-export function buildStateDirectory(rows: StatePointRow[]): StateDirectoryEntry[] {
-  const roots = toTree(rows);
+export function buildStateDirectory(
+  rows: StatePointRow[],
+  schemaRoot?: string
+): StateDirectoryEntry[] {
+  const all = toTree(rows);
+  const roots = all.length === 1 && all[0]!.row.key === schemaRoot ? all[0]!.children : all;
   const files = readFolder(roots);
   if (files) return files;
-  const only = roots.length === 1 ? roots[0]! : null;
-  const sections = only?.children.length ? only.children : roots;
+  const only = all.length === 1 ? all[0]! : null;
+  const sections = only?.children.length ? only.children : all;
   return sections.map((node) => entry(node, 'section'));
 }
 

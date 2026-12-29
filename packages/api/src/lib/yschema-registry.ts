@@ -4,13 +4,19 @@ import {
   t3xSkillP0Fixtures,
   type YSchema,
 } from '@t3x-dev/yschema';
-import { STARTER_SCHEMA_NAME, starterYSchema } from './workspace-starter-schema';
+import {
+  FILES_SCHEMA_NAME,
+  filesYSchema,
+  STARTER_SCHEMA_NAME,
+  starterYSchema,
+} from './workspace-starter-schema';
 
 const BUILT_IN_SCHEMAS = new Map<string, YSchema>([
   ['t3x/prd', t3xPrdP0Fixtures.normalizedYSchema],
   ['t3x/prompt', t3xPromptP0Fixtures.normalizedYSchema],
   ['t3x/skill', t3xSkillP0Fixtures.normalizedYSchema],
   [STARTER_SCHEMA_NAME, starterYSchema],
+  [FILES_SCHEMA_NAME, filesYSchema],
 ]);
 
 export function resolveBuiltInYSchema(name: string, version?: string): YSchema | null {

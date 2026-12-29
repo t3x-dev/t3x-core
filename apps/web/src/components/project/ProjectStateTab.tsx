@@ -89,7 +89,7 @@ import {
   selectSkillRenderModel,
   workspaceDraftOperationsToStateOperations,
 } from '@/domain/project/stateViewModel';
-import { stateWorkspaceHref } from '@/domain/project/workspaceEntry';
+import { draftReviewHref, stateWorkspaceHref } from '@/domain/project/workspaceEntry';
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
 import { commitSchemaHref, fieldAtBinding } from '@/domain/schemas/schemaReading';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
@@ -600,9 +600,11 @@ export function ProjectStateTab({
   const overviewPaths = useMemo(
     () =>
       activeView === 'overview'
-        ? flattenStateDirectory(buildStateDirectory(pointRows)).map((entry) => entry.row.path)
+        ? flattenStateDirectory(buildStateDirectory(pointRows, headCommit?.content.schemaRoot)).map(
+            (entry) => entry.row.path
+          )
         : undefined,
-    [activeView, pointRows]
+    [activeView, pointRows, headCommit?.content.schemaRoot]
   );
   const {
     times: modifiedTimes,
@@ -1019,6 +1021,7 @@ export function ProjectStateTab({
                 navigation={null}
                 historyHref={historyHref}
                 historyReturnTo={currentStateReturnTo}
+                reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
                 workspaceHref={workspaceHref}
                 branchWorkspace={
                   !headCommit && !projectWorkspaces.error && !projectWorkspaces.loading

@@ -27,9 +27,9 @@ test('import a release into this Workspace, then combine another release with ex
   try {
     await page.setViewportSize({ width: 1326, height: 900 });
     await page.goto(`/${owner}/new`);
-    await page.getByLabel('Repository name', { exact: true }).fill(name);
+    await page.getByLabel('Project name', { exact: true }).fill(name);
     const created = page.waitForResponse((r) => r.url().endsWith('/api/v1/projects') && r.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Create repository', exact: true }).click();
+    await page.getByRole('button', { name: 'Create project', exact: true }).click();
     const project = await data(await created);
     projectId = project.project_id;
     await expect(page).toHaveURL((url) => url.pathname === project.canonical_path);

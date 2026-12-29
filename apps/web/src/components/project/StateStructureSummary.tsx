@@ -70,7 +70,10 @@ export function StateStructureSummary({
   /** Sections with an open review, by key. */
   statuses?: ReadonlyMap<string, ItemStatus>;
 }) {
-  const entries = useMemo(() => (rows ? buildStateDirectory(rows) : []), [rows]);
+  const entries = useMemo(
+    () => (rows ? buildStateDirectory(rows, content?.schemaRoot) : []),
+    [rows, content?.schemaRoot]
+  );
   const values = useMemo(() => (content ? indexStatePointValues(content) : null), [content]);
   const fileCount = entries.reduce((sum, entry) => sum + entry.fileCount, 0);
   const actorName = useActorName(

@@ -62,7 +62,7 @@ import {
   committedWorkspaceSchemaAtHead,
   workspaceSchemaReviewHasChanges,
 } from './workspace-schema-review';
-import { withStarterSchema } from './workspace-starter-schema';
+import { withFilesSchema, withStarterSchema } from './workspace-starter-schema';
 import { schemaRootKeyFromBinding } from './yschema-registry';
 
 export interface WorkspaceAuthoringBasis {
@@ -542,7 +542,10 @@ export async function publishWorkspaceAuthoringAction(
         throw new TypeError('Authoring replay mismatch');
       if (timings) timings.replay_ms = performance.now() - replayStarted;
       // A generated change to a never-bound Draft was prepared against the starter Schema.
-      const bound = input.generation ? withStarterSchema(workspace) : workspace;
+      // A person who begins with files gets the Schema that accepts any file.
+      const bound = input.generation
+        ? withStarterSchema(workspace)
+        : withFilesSchema(workspace, currentComposition(result.ledger));
       if (source && result.kind === 'published')
         await insertChangeSource(
           tx,

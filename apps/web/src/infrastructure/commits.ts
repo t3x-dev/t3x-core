@@ -104,7 +104,7 @@ export interface ApiCommit extends CommitDisplayFields {
   parents: string[];
   author: { type: string; id?: string; name?: string };
   committed_at: string;
-  content: SemanticContent;
+  content: SemanticContent & { schemaRoot?: string };
   /** A legacy projection may omit the content. Its compatibility placeholder
    * must never be compared as though it were an actual empty State. */
   contentUnavailable?: boolean;

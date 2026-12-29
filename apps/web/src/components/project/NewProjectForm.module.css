@@ -1,0 +1,247 @@
+.page {
+  width: min(100%, 1040px);
+  padding-block: var(--page-top-space) 40px;
+}
+.sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-xl);
+  background: var(--surface-card);
+}
+.main {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  min-width: 0;
+  padding: 28px;
+}
+.main h1 {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.form {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  min-width: 0;
+}
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.field > label,
+.start legend {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.nameRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.nameRow > .owner {
+  flex: 0 1 auto;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nameRow > input {
+  flex: 1;
+  height: 40px;
+  color: var(--text-primary);
+}
+.hint,
+.note {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.hint {
+  min-height: 20px;
+}
+.hint [role="alert"],
+.error {
+  color: var(--status-error);
+}
+.error {
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.hint button {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.start {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+.start legend {
+  margin-bottom: 6px;
+}
+.start > :is(button, a) {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 10px;
+  min-width: 0;
+  min-height: 92px;
+  padding: 12px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.start > :is(button, a):hover:not(:disabled) {
+  border-color: var(--stroke-strong);
+}
+.start > button[aria-pressed="true"] {
+  border-color: var(--action);
+  box-shadow: inset 0 0 0 1px var(--action);
+}
+.start > :is(button, a):focus-visible,
+.hint button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.start:disabled > :is(button, a) {
+  opacity: 0.6;
+}
+.plain {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px dashed var(--stroke-strong);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+}
+.plain svg {
+  width: 18px;
+  height: 18px;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  font-size: 13px;
+}
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--stroke-divider);
+}
+
+.preview {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  padding: 28px;
+  background: var(--surface-app);
+}
+.preview > header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.preview > header > div {
+  display: grid;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.preview > header strong {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.preview > header div > span {
+  color: var(--text-secondary);
+}
+.blank,
+.contents {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  font-size: 13px;
+  line-height: 20px;
+}
+.blank {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 18px 16px;
+  color: var(--text-secondary);
+}
+.blank strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.contents > li {
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
+}
+.contents > li + li {
+  border-top: 1px solid var(--stroke-divider);
+}
+.contents code {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 12px / 20px var(--font-mono);
+}
+.contents svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.contents > li > span {
+  font-weight: 500;
+}
+.contents :is(p, i) {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-secondary);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+@media (max-width: 820px) {
+  .sheet {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .main,
+  .preview {
+    padding: 20px 16px;
+  }
+  .footer > * {
+    flex: 1 1 140px;
+  }
+}

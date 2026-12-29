@@ -48,7 +48,6 @@ beforeEach(() => {
 });
 const input = {
   name: 'Test',
-  description: 'Description',
   owner: 'team',
   visibility: 'private' as const,
 };
@@ -57,13 +56,7 @@ it('creates an empty Workspace and conversation without AI defaults, material or
   await act(async () => {
     await result.current.create(input);
   });
-  expect(mocks.create).toHaveBeenCalledWith(
-    'Test',
-    { description: 'Description' },
-    'team',
-    undefined,
-    { initialize_readme: false, tags: [] }
-  );
+  expect(mocks.create).toHaveBeenCalledWith('Test', undefined, 'team', undefined, undefined);
   expect(mocks.update).not.toHaveBeenCalled();
   expect(mocks.upload).not.toHaveBeenCalled();
   expect(mocks.schemaRequest).not.toHaveBeenCalled();
@@ -73,20 +66,27 @@ it('creates an empty Workspace and conversation without AI defaults, material or
     workspace_id: 'workspace_branch:main:human:user_test_a',
   });
 });
-it('binds the built-in PRD Schema when the repository uses the PRD starter', async () => {
+it('lets the server fill a project that starts from something, and keeps it when sharing fails', async () => {
+  mocks.visibility.mockRejectedValueOnce(new Error('Permission denied'));
   const { result } = renderHook(() => useRepositorySetup());
+  const copy = {
+    ...input,
+    visibility: 'public' as const,
+    source: { kind: 'project' as const, projectId: 'p9', content: true, structure: true },
+    withContent: false,
+  };
   await act(async () => {
-    await result.current.create({ ...input, starter: 'prd-v1' });
+    expect(await result.current.create(copy)).toBeUndefined();
   });
-  expect(mocks.save.mock.calls[0]![2].schemaBindings).toEqual([
-    {
-      rootKey: 'prd',
-      canonicalName: 't3x/prd',
-      schemaName: 'PRD Schema',
-      version: 'v2',
-      mode: 'pinned',
-    },
-  ]);
+  await act(async () => {
+    expect(await result.current.create(copy)).toMatchObject({ project: { project_id: 'p' } });
+  });
+  expect(mocks.create).toHaveBeenCalledExactlyOnceWith('Test', undefined, 'team', undefined, {
+    copy: { project_id: 'p9', with_content: false },
+  });
+  expect(mocks.visibility).toHaveBeenCalledTimes(2);
+  expect(mocks.save).not.toHaveBeenCalled();
+  expect(mocks.conversation).not.toHaveBeenCalled();
 });
 it('resumes after a conversation failure without creating another repository or uploading again', async () => {
   mocks.conversation.mockRejectedValueOnce(new Error('Unavailable'));
@@ -94,7 +94,7 @@ it('resumes after a conversation failure without creating another repository or 
   await act(async () => {
     await result.current.create(input);
   });
-  expect(result.current.error).toContain('Repository created; retry');
+  expect(result.current.error).toContain('Your project is created');
   await act(async () => {
     await result.current.create(input);
   });
@@ -124,7 +124,7 @@ it('resumes after visibility failure without duplicating the Workspace or conver
   await act(async () => {
     await result.current.create({ ...input, visibility: 'public' });
   });
-  expect(result.current.error).toContain('Repository created; retry');
+  expect(result.current.error).toContain('Your project is created');
   expect(result.current.error).toContain('Permission denied');
   await act(async () => {
     await result.current.create({ ...input, visibility: 'public' });
@@ -141,40 +141,10 @@ it('reports repository creation errors and permits a corrected retry', async () 
     await result.current.create(input);
   });
   expect(result.current.started).toBe(false);
-  expect(result.current.error).toBe('Namespace permission denied');
+  expect(result.current.error).toBe('The project was not created. Namespace permission denied');
   expect(mocks.save).not.toHaveBeenCalled();
   await act(async () => {
     await result.current.create({ ...input, owner: 'allowed' });
   });
-  expect(mocks.create).toHaveBeenLastCalledWith(
-    'Test',
-    { description: 'Description' },
-    'allowed',
-    undefined,
-    { initialize_readme: false, tags: [] }
-  );
-});
-
-it('sends the starter, README and normalized tags in the creation request, retaining them across setup retries', async () => {
-  mocks.conversation.mockRejectedValueOnce(new Error('Unavailable'));
-  const { result } = renderHook(() => useRepositorySetup());
-  await act(async () => {
-    await result.current.create({
-      ...input,
-      initializeReadme: true,
-      starter: 'prd-v1',
-      tags: ['中文', 'Dev'],
-    });
-  });
-  await act(async () => {
-    await result.current.create(input);
-  });
-  expect(mocks.create).toHaveBeenCalledExactlyOnceWith(
-    'Test',
-    { description: 'Description' },
-    'team',
-    'prd-v1',
-    { initialize_readme: true, tags: ['中文', 'Dev'] }
-  );
-  expect(mocks.update).not.toHaveBeenCalled();
+  expect(mocks.create).toHaveBeenLastCalledWith('Test', undefined, 'allowed', undefined, undefined);
 });
