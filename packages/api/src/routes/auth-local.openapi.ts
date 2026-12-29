@@ -7,22 +7,14 @@
  * Endpoints:
  * - POST /v1/auth/register — Create a new local user
  * - POST /v1/auth/login    — Login with username + password
- * - POST /v1/auth/logout   — Revoke the current browser Session
  */
 
-import { randomBytes } from 'node:crypto';
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
-import {
-  createLocalUser,
-  createSession,
-  findUserByUsername,
-  revokeSession,
-} from '@t3x-dev/storage';
+import { createLocalUser, findUserByUsername } from '@t3x-dev/storage';
 import bcrypt from 'bcryptjs';
 import { getDB } from '../lib/db';
 import { createError, errorResponse, zodErrorHook } from '../lib/errors';
-import { getRequestPrincipal, WEB_SESSION_TOKEN_PREFIX } from '../lib/request-principal';
-import { roomManager } from '../lib/room-manager';
+import { issueWebSession } from '../lib/web-session';
 import { pinoLogger } from '../middleware/logger';
 import {
   applyRateLimitHeaders,
@@ -39,7 +31,6 @@ export const authLocalRoutes = new OpenAPIHono<AppEnv>({
 });
 
 const BCRYPT_ROUNDS = 10;
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 // ============================================================
 // Schemas
@@ -138,13 +129,10 @@ authLocalRoutes.openapi(registerRoute, async (c) => {
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
     const user = await createLocalUser(db, { username, passwordHash, name });
 
-    const rawKey = `${WEB_SESSION_TOKEN_PREFIX}${randomBytes(24).toString('base64url')}`;
-    await createSession(db, {
-      rawToken: rawKey,
+    const { token: rawKey } = await issueWebSession(db, {
       userId: user.id,
       authMethod: 'local_password',
-      userAgent: c.req.header('user-agent') ?? null,
-      expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+      userAgent: c.req.header('user-agent'),
     });
 
     return c.json({
@@ -231,13 +219,10 @@ authLocalRoutes.openapi(loginRoute, async (c) => {
       return c.json(createError('UNAUTHORIZED', 'Invalid username or password'), 401);
     }
 
-    const rawKey = `${WEB_SESSION_TOKEN_PREFIX}${randomBytes(24).toString('base64url')}`;
-    await createSession(db, {
-      rawToken: rawKey,
+    const { token: rawKey } = await issueWebSession(db, {
       userId: userRecord.id,
       authMethod: 'local_password',
-      userAgent: c.req.header('user-agent') ?? null,
-      expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+      userAgent: c.req.header('user-agent'),
     });
 
     return c.json({
@@ -252,55 +237,5 @@ authLocalRoutes.openapi(loginRoute, async (c) => {
   } catch (err) {
     pinoLogger.error({ err }, 'error in login');
     return errorResponse(c, 'INTERNAL_ERROR', 'Login failed');
-  }
-});
-
-const logoutRoute = createRoute({
-  method: 'post',
-  path: '/v1/auth/logout',
-  tags: ['Auth'],
-  summary: 'Log out the current browser session',
-  responses: {
-    200: {
-      description: 'Session revoked',
-      content: {
-        'application/json': {
-          schema: SuccessResponseSchema(z.object({ logged_out: z.literal(true) })),
-        },
-      },
-    },
-    400: {
-      description: 'The current credential is not a browser Session',
-      content: { 'application/json': { schema: ErrorResponseSchema } },
-    },
-    401: {
-      description: 'The Session is missing, expired, or revoked',
-      content: { 'application/json': { schema: ErrorResponseSchema } },
-    },
-    500: {
-      description: 'Logout failed',
-      content: { 'application/json': { schema: ErrorResponseSchema } },
-    },
-  },
-});
-
-authLocalRoutes.openapi(logoutRoute, async (c) => {
-  const principal = getRequestPrincipal(c);
-  if (
-    principal?.credential.kind !== 'session' ||
-    principal.sessionId === null ||
-    principal.userId === null
-  ) {
-    return c.json(createError('INVALID_REQUEST', 'A browser Session is required'), 400);
-  }
-
-  try {
-    const db = await getDB();
-    await revokeSession(db, principal.sessionId, principal.userId);
-    roomManager.disconnectSession(principal.sessionId);
-    return c.json({ success: true as const, data: { logged_out: true as const } });
-  } catch (err) {
-    pinoLogger.error({ err }, 'error in logout');
-    return errorResponse(c, 'INTERNAL_ERROR', 'Logout failed');
   }
 });

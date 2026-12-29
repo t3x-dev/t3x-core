@@ -61,6 +61,7 @@ import { workspaceAccessMiddleware } from './middleware/workspace-access';
 import {
   apiKeysRoutes,
   authLocalRoutes,
+  authLogoutRoutes,
   authMeRoutes,
   automationsRoutes,
   autopilotRoutes,
@@ -333,6 +334,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
 
   // Auth /me route (always available — works with any auth provider)
   api.route('/', authMeRoutes);
+  api.route('/', authLogoutRoutes);
   api.route('/', githubRoutes);
 
   // Token usage metering

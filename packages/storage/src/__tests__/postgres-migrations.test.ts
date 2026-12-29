@@ -242,6 +242,31 @@ describe('PostgreSQL schema migrations', () => {
     ).rejects.toThrow('projects_public_reading_check');
   });
 
+  it('keeps password sessions and accepts every other way to sign in after v98', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      ALTER TABLE sessions DROP CONSTRAINT sessions_auth_method_check;
+      ALTER TABLE sessions ADD CONSTRAINT sessions_auth_method_check
+        CHECK (auth_method IN ('local_password'));
+      INSERT INTO users(id, name) VALUES ('user_before', 'Before');
+      INSERT INTO sessions(id, token_hash, user_id, auth_method, expires_at)
+      VALUES ('sess_before', 'before', 'user_before', 'local_password', NOW() + INTERVAL '1 day');
+      UPDATE _schema_version SET version = 98;
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    await migratePostgresStorage(config);
+    const start = (method: string) =>
+      setup.sql`INSERT INTO sessions(id, token_hash, user_id, auth_method, expires_at)
+        VALUES (${method}, ${method}, 'user_before', ${method}, NOW() + INTERVAL '1 day')`;
+    for (const method of ['email', 'google', 'github']) await start(method);
+    await expect(start('unknown')).rejects.toThrow('sessions_auth_method_check');
+    expect(await setup.sql`SELECT id FROM sessions ORDER BY id`).toEqual(
+      ['email', 'github', 'google', 'sess_before'].map((id) => ({ id }))
+    );
+  });
+
   it('adds Source ingestion receipts to a v86 database and preserves them on repeat migration', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;
