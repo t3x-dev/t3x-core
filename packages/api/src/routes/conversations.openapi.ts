@@ -77,7 +77,7 @@ const ListConversationsQuerySchema = z.object({
   cursor: z.string().optional(),
 });
 
-const CreateConversationSchema = z.object({
+const CreateConversationSchema = z.strictObject({
   project_id: z.string().min(1),
   title: z.string().optional(),
   parent_commit_hash: z.string().optional(),
@@ -86,7 +86,7 @@ const CreateConversationSchema = z.object({
   metadata: z.record(z.string(), z.any()).optional(),
 });
 
-const UpdateConversationSchema = z.object({
+const UpdateConversationSchema = z.strictObject({
   title: z.string().optional(),
   parent_commit_hash: z.string().nullable().optional(),
   position_x: z.number().optional(),
@@ -96,7 +96,7 @@ const UpdateConversationSchema = z.object({
   model: z.string().nullable().optional(),
 });
 
-const UpdateContextSchema = z.object({
+const UpdateContextSchema = z.strictObject({
   selected_pin_ids: z.array(z.string()).nullable(),
 });
 
@@ -917,7 +917,7 @@ conversationRoutes.openapi(getMemoryRoute, async (c) => {
 // PATCH /v1/conversations/:conversation_id/rename
 // ============================================================
 
-const RenameRequestSchema = z.object({
+const RenameRequestSchema = z.strictObject({
   alias: z.string().min(1).max(64),
 });
 

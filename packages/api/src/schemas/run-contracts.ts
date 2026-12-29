@@ -11,7 +11,7 @@ import { z } from '@hono/zod-openapi';
 // ============================================================
 
 export const CreateRunRequest = z
-  .object({
+  .strictObject({
     project_id: z.string().min(1).openapi({ description: 'Project ID that scopes the run' }),
     commit_ref: z.string().optional().openapi({ description: 'Commit hash reference' }),
     leaf: z
@@ -84,7 +84,7 @@ export const IngestRunRequest = z
   .openapi('IngestRunRequest');
 
 export const UpdateRunRequest = z
-  .object({
+  .strictObject({
     title: z.string().max(200).optional().openapi({ description: 'Run title (report asset)' }),
     description: z
       .string()
@@ -100,7 +100,7 @@ export const UpdateRunRequest = z
   .openapi('UpdateRunRequest');
 
 export const CompareRunsRequest = z
-  .object({
+  .strictObject({
     control: z.object({
       model: z.string(),
       prompt_version: z.string(),

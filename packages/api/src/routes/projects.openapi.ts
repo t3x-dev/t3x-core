@@ -457,7 +457,7 @@ const claimUnownedProjectsRoute = createRoute({
     body: {
       content: {
         'application/json': {
-          schema: z.object({ project_ids: z.array(z.string().min(1)).min(1).max(100) }),
+          schema: z.strictObject({ project_ids: z.array(z.string().min(1)).min(1).max(100) }),
         },
       },
     },
@@ -1485,7 +1485,7 @@ const putBusinessRulesRoute = createRoute({
     body: {
       content: {
         'application/json': {
-          schema: z.object({ rules: z.array(BusinessRuleSchema) }),
+          schema: z.strictObject({ rules: z.array(BusinessRuleSchema) }),
         },
       },
     },

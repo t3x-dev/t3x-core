@@ -19,15 +19,24 @@ export function normalizeYOpsPath(path: string, rootKey: string): string {
   const withoutArrayPush = path.replace(/\/-$/, '');
   // Unbound projects use exact document paths, without a synthetic schema root.
   if (!rootKey) return withoutArrayPush;
-  const segments = withoutArrayPush
-    .split('/')
-    .filter(Boolean)
-    .map((segment) => toSnakeKey(segment));
+  const segments = withoutArrayPush.split('/').filter(Boolean).map(toPathKey);
 
   if (segments[0] === rootKey) return segments.join('/');
   return [rootKey, ...segments].join('/');
 }
 
+/** A key inside a path keeps the letters of every language. */
+export function toPathKey(value: string): string {
+  return value
+    .trim()
+    .normalize('NFC')
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, '_')
+    .replace(/^_+|_+$/g, '')
+    .toLowerCase();
+}
+
+/** The root key has to match the one the server makes, which is plain ASCII. */
 export function toSnakeKey(value: string): string {
   return value
     .trim()

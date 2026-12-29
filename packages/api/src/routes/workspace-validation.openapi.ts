@@ -45,7 +45,7 @@ const LatestValidationRunQuerySchema = z.object({
   workflow_name: z.string().min(1).default(DEFAULT_WORKFLOW_NAME),
 });
 
-const CreateValidationRunRequestSchema = z.object({
+const CreateValidationRunRequestSchema = z.strictObject({
   workflow_name: z.string().min(1).default(DEFAULT_WORKFLOW_NAME),
   expected_workspace_revision: z.number().int().positive().optional(),
   expected_composition_revision: z.number().int().nonnegative().optional(),

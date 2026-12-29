@@ -77,7 +77,9 @@ describe('private no-AI PRD starter', () => {
   });
 
   it('creates a private project with a verified, human-authored canonical initial commit', async () => {
-    const response = await create(appFor(), { visibility: 'public', actor: { id: 'forged' } });
+    for (const forged of [{ visibility: 'public' }, { actor: { id: 'forged' } }])
+      expect((await create(appFor(), forged)).status).toBe(400);
+    const response = await create(appFor());
     expect(response.status).toBe(201);
     const { data } = await response.json();
     expect(data.visibility).toBe('private');

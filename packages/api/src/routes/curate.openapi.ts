@@ -567,7 +567,7 @@ function clamp01(value: number): number {
 // OpenAPI Schemas
 // ============================================================================
 
-const CuratePreviewRequestSchema = z.object({
+const CuratePreviewRequestSchema = z.strictObject({
   project_id: z.string(),
   source_conversation_id: z.string().optional(),
   bridge_id: z.enum(['prose', 'plan', 'story', 'summary', 'refine', 'explain', 'clarify']),

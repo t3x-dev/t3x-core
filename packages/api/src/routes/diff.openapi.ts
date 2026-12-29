@@ -33,7 +33,7 @@ const DiffSegmentSchema = z.object({
   text: z.string(),
 });
 
-const TwoWayBodySchema = z.object({
+const TwoWayBodySchema = z.strictObject({
   // Mode 1: commit hash
   base_commit_hash: z.string().optional(),
   target_commit_hash: z.string().optional(),
@@ -51,7 +51,7 @@ const TwoWayBodySchema = z.object({
   threshold: z.number().optional(),
 });
 
-const FrameBodySchema = z.object({
+const FrameBodySchema = z.strictObject({
   base_commit_hash: z.string().optional(),
   target_commit_hash: z.string().optional(),
   project_id: z.string().optional(),

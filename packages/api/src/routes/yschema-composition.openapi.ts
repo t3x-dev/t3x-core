@@ -76,7 +76,7 @@ const CompositionModuleReferenceSchema = ArtifactReferenceSchema.extend({
 const YSchemaFamilySchema = z.enum(['esphome-device', 'prd', 'prompt', 'skill']);
 
 const YSchemaCompositionV1Schema = z
-  .object({
+  .strictObject({
     apiVersion: z.literal('t3x.dev/yschema-composition/v1'),
     id: z.string().min(1),
     revision: z.number().int().nonnegative(),
@@ -114,7 +114,7 @@ const CompositionModuleReferenceV2Schema = ArtifactReferenceSchema.extend({
 });
 
 const YSchemaCompositionV2Schema = z
-  .object({
+  .strictObject({
     apiVersion: z.literal('t3x.dev/yschema-composition/v2'),
     id: z.string().min(1),
     revision: z.number().int().nonnegative(),

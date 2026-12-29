@@ -34,7 +34,6 @@ test.describe('DiffDisplayView Integration', () => {
         project_id: projectId,
         branch: 'main',
         message: 'Base commit',
-        parents: [],
         expected_head: null,
         content: {
           trees: [
@@ -59,7 +58,6 @@ test.describe('DiffDisplayView Integration', () => {
           ],
           relations: [],
         },
-        author: { type: 'human', name: 'E2E Tester' },
       },
     });
     const commit1Data = await commit1Res.json();
@@ -72,7 +70,6 @@ test.describe('DiffDisplayView Integration', () => {
         project_id: projectId,
         branch: 'main',
         message: 'Updated commit',
-        parents: [commitHash1],
         expected_head: commitHash1,
         content: {
           trees: [
@@ -98,7 +95,6 @@ test.describe('DiffDisplayView Integration', () => {
           ],
           relations: [],
         },
-        author: { type: 'human', name: 'E2E Tester' },
       },
     });
     const commit2Data = await commit2Res.json();
@@ -157,13 +153,11 @@ test.describe('DiffDisplayView Integration', () => {
         project_id: projectId,
         branch: 'main',
         message: 'Empty commit',
-        parents: [commitHash2],
         expected_head: commitHash2,
         content: {
           trees: [],
           relations: [],
         },
-        author: { type: 'human', name: 'E2E Tester' },
       },
     });
     const emptyCommitData = await emptyCommitRes.json();

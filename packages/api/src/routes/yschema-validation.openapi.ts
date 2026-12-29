@@ -19,7 +19,7 @@ const RunParamSchema = z.object({
   runId: z.string().min(1),
 });
 
-const CreateYSchemaValidationRunRequest = z.object({
+const CreateYSchemaValidationRunRequest = z.strictObject({
   commit_hash: z.string().min(1).optional(),
   schema_name: z.string().min(1).optional(),
   schema_version: z.string().min(1).optional(),

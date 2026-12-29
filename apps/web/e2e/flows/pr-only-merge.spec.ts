@@ -25,7 +25,7 @@ for (const side of ['source', 'target'] as const) {
           {
             branch,
             message: branch + ' edit ' + a,
-            ...(parent ? { parents: [parent] } : {}),
+            ...(parent ? { expectedHead: parent } : {}),
           }
         );
       const read = async (hash: string) => {

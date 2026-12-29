@@ -54,7 +54,7 @@ const AuthSchema = z
   .nullable()
   .optional();
 
-const CreateDeployAgentRequest = z.object({
+const CreateDeployAgentRequest = z.strictObject({
   id: z.string().min(1),
   name: z.string().min(1),
   endpoint: z.string().min(1),
@@ -63,7 +63,7 @@ const CreateDeployAgentRequest = z.object({
   auth: AuthSchema,
 });
 
-const UpdateDeployAgentRequest = z.object({
+const UpdateDeployAgentRequest = z.strictObject({
   name: z.string().optional(),
   endpoint: z.string().optional(),
   type: z.enum(['http', 'websocket', 'grpc']).optional(),

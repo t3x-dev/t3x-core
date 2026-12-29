@@ -18,7 +18,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     createTestCommitFromTrees(request, projectId, [{ key: 'r', slots: { value }, children: [] }], {
       branch,
       message: 'Update the checklist count',
-      ...(parent ? { parents: [parent] } : {}),
+      ...(parent ? { expectedHead: parent } : {}),
     });
   try {
     const main = await commit('main', 1);
@@ -299,7 +299,7 @@ test('create from the inspected revisions only and reopen the existing PR', asyn
       request,
       projectId,
       [{ key: 'checklist', slots: { title, note }, children: [] }],
-      { branch, message: 'Adjust checklist ' + branch, ...(parent ? { parents: [parent] } : {}) }
+      { branch, message: 'Adjust checklist ' + branch, ...(parent ? { expectedHead: parent } : {}) }
     );
   const projectPR = () =>
     page.waitForResponse(

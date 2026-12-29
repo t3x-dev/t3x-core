@@ -26,7 +26,7 @@ const TreeNodeSchema = z.object({
   source: z.record(z.string(), z.any()).optional(),
 });
 
-const ValidateRequestSchema = z.object({
+const ValidateRequestSchema = z.strictObject({
   trees: z.array(TreeNodeSchema).min(1).max(500),
   relations: z
     .array(

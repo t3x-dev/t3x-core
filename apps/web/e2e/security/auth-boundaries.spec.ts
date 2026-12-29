@@ -121,6 +121,12 @@ test.describe('authenticated browser boundaries', () => {
         (await browserApi(bobPage, 'POST', '/namespaces', { slug: `bob-${runId}` })).status
       ).toBe(201);
       const bobProjectName = `Bob-Visible-${runId}`;
+      const forged = await browserApi(bobPage, 'POST', '/projects', {
+        name: bobProjectName,
+        namespace: `bob-${runId}`,
+        owner_id: aliceSession.id,
+      });
+      expect(forged.status).toBe(400);
       const bobProject = await browserApi<{ project_id: string }>(
         bobPage,
         'POST',
@@ -128,7 +134,6 @@ test.describe('authenticated browser boundaries', () => {
         {
           name: bobProjectName,
           namespace: `bob-${runId}`,
-          owner_id: aliceSession.id,
         }
       );
       expect(bobProject.status).toBe(201);

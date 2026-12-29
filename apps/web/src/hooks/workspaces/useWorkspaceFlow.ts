@@ -36,7 +36,6 @@ export function useWorkspaceFlow() {
           targetBranch,
           createBranchFrom,
           undefined,
-          false,
           parentCommitHash
         );
         const workspaceId = `workspace_branch:${encodeURIComponent(targetBranch)}`;

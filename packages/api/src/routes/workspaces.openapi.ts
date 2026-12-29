@@ -74,10 +74,11 @@ import {
 } from '../lib/workspace-transition-authority';
 import { workspaceOwnerFromContext } from '../middleware/workspace-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
+import { unknownWorkspaceFields, WorkspaceInputSchema } from '../schemas/workspace-input';
 import { workspaceDeliveryRoutes } from './workspace-deliveries.openapi';
 
-const SaveWorkspaceRequestSchema = z.object({
-  workspace: z.record(z.string(), z.unknown()),
+const SaveWorkspaceRequestSchema = z.strictObject({
+  workspace: WorkspaceInputSchema,
   if_revision: z.number().int().min(1).optional(),
 });
 
@@ -87,7 +88,7 @@ const WorkspaceValidationOverrideSchema = z.object({
   blockers: z.array(z.string().trim().min(1)).min(1).max(100),
 });
 
-const CommitWorkspaceRequestSchema = z.object({
+const CommitWorkspaceRequestSchema = z.strictObject({
   content: z.object({
     trees: z.any(),
     relations: z.any().optional(),
@@ -991,6 +992,13 @@ workspaceRoutes.openapi(saveWorkspaceRoute, async (c) => {
   const storedDraft = await findWorkspaceDraft(db, projectId, workspaceId);
   const owner = workspaceOwnerFromContext(c);
   const storedWorkspace = storedDraft?.workspace_state ?? {};
+  const unknownFields = unknownWorkspaceFields(workspace, storedWorkspace);
+  if (unknownFields.length)
+    return errorResponse(
+      c,
+      'INVALID_REQUEST',
+      `A workspace has no field named ${unknownFields.join(', ')}.`
+    );
   const {
     backendCandidateId: _storedBackendCandidateId,
     lastCommitHash: storedLastCommitHash,

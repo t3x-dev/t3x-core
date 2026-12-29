@@ -176,7 +176,7 @@ const createBranchRoute = createRoute({
     body: {
       content: {
         'application/json': {
-          schema: z.object({
+          schema: z.strictObject({
             project_id: z.string().min(1),
             name: z.string().min(1),
             head_commit_hash: z.string().min(1).optional(),
@@ -271,7 +271,7 @@ const switchBranchRoute = createRoute({
     body: {
       content: {
         'application/json': {
-          schema: z.object({
+          schema: z.strictObject({
             project_id: z.string().min(1),
             branch_name: z.string().min(1),
             create_if_missing: z.boolean().optional(),

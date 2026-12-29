@@ -1132,6 +1132,27 @@ describe('Workspace routes', () => {
     expect(body.data.workspace.status).toBe('draft');
   });
 
+  it('refuses a workspace field with the wrong shape or an unknown name, and says which', async () => {
+    const save = (workspace: Record<string, unknown>) =>
+      app.request('/v1/projects/proj_sources/workspaces/workspace_strict_input', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ workspace }),
+      });
+    const wrong = await save({ title: 'Strict', schemaBindings: 'PRD Schema v2' });
+    expect(wrong.status).toBe(400);
+    expect(JSON.stringify(await wrong.json())).toContain('schemaBindings');
+
+    const unknown = await save({ title: 'Strict', titel: 'Typing mistake' });
+    expect(unknown.status).toBe(400);
+    const body: ApiResponse = await unknown.json();
+    expect(body.error).toMatchObject({
+      code: 'INVALID_REQUEST',
+      message: 'A workspace has no field named titel.',
+    });
+    expect((await save({ title: 'Strict' })).status).toBe(200);
+  });
+
   it('creates a commit and marks the workspace staged state committed', async () => {
     await app.request('/v1/projects/proj_sources/workspaces/workspace_prd_handoff', {
       method: 'PATCH',

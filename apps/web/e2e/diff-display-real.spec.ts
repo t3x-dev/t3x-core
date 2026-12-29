@@ -39,7 +39,7 @@ test.describe('DiffDisplayView Real UI Test', () => {
     hash2 = await createTestCommit(request, projectId, nodes2, {
       branch: 'main',
       message: 'Updated commit for diff',
-      parents: [hash1],
+      expectedHead: hash1,
     });
   });
 

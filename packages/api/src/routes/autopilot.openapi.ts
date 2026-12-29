@@ -83,7 +83,7 @@ autopilotRoutes.openapi(getConfigRoute, async (c) => {
 
 // ── PUT /v1/projects/:projectId/autopilot/config ────────────
 
-const UpdateConfigBodySchema = z.object({
+const UpdateConfigBodySchema = z.strictObject({
   enabled: z.boolean().optional(),
   min_nodes: z.number().int().min(1).optional(),
   auto_create_leaf: z.boolean().optional(),

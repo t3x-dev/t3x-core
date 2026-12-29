@@ -38,6 +38,7 @@ export type {
 // Common utilities
 // ═══════════════════════════════════════════════════════════════════════════
 export { canonText, hashText, sha256 } from './common';
+export { toPlainLetters } from './common/plain-letters';
 // Context Builder
 // @see docs/specification/memory-pin-system-design.md
 // ═══════════════════════════════════════════════════════════════════════════
@@ -251,7 +252,6 @@ export {
 // ═══════════════════════════════════════════════════════════════════════════
 export type { Operation, OpsPipelineContext, PipelineEvent } from './ops';
 export { collectResult, runOperation } from './ops';
-
 // ═══════════════════════════════════════════════════════════════════════════
 // Pipeline intelligence layer (8-step orchestrator)
 // ═══════════════════════════════════════════════════════════════════════════

@@ -235,15 +235,16 @@ describe('authenticated application boundary smoke', () => {
   });
 
   it('derives project ownership from the authenticated principal, not request data', async () => {
-    const response = await authorizedRequest('/api/v1/projects', ownerKeyValue, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: 'Credential-owned project',
-        owner_id: 'user_spoofed',
-      }),
-    });
+    const create = (body: Record<string, unknown>) =>
+      authorizedRequest('/api/v1/projects', ownerKeyValue, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const forged = await create({ name: 'Credential-owned project', owner_id: 'user_spoofed' });
+    expect(forged.status).toBe(400);
 
+    const response = await create({ name: 'Credential-owned project' });
     expect(response.status).toBe(201);
     const body = (await response.json()) as ProjectBody;
     const stored = await findProjectById(testDb, body.data.project_id);
