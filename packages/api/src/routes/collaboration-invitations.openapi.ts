@@ -27,6 +27,7 @@ import {
   type StoredCollaborationInvitationDto,
   type StoredCollaborationPrincipalDto,
 } from '@t3x-dev/storage';
+import type { Context } from 'hono';
 import {
   hashCollaborationInvitationToken,
   issueCollaborationInvitationToken,
@@ -34,6 +35,7 @@ import {
 import { getDB } from '../lib/db';
 import { hasDbErrorCode } from '../lib/db-errors';
 import { errorResponse } from '../lib/errors';
+import { GuestPolicyDeniedError, getGuestPolicy, guestPolicyDenied } from '../lib/guest-policy';
 import { assertNamespaceAccess, getNamespacePrincipal } from '../lib/namespace-access';
 import { assertProjectAccess } from '../lib/project-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
@@ -81,6 +83,7 @@ function mutation(
 }
 
 function invitationError(c: Parameters<typeof errorResponse>[0], error: unknown) {
+  if (error instanceof GuestPolicyDeniedError) return guestPolicyDenied(c, error);
   if (error instanceof InvitationRouteError) {
     return errorResponse(c, error.code, error.message);
   }
@@ -131,7 +134,32 @@ function safeInvitation(input: {
   } as StoredCollaborationInvitationDto;
 }
 
-async function acceptStoredInvitation(
+function storeInvitation(
+  c: Context,
+  db: AnyDB,
+  invitation: StoredCollaborationInvitationDto & { token_hash: string }
+) {
+  const namespaceId = invitation.target.namespace_id;
+  return getGuestPolicy(c).execute(db, { namespaceId }, (guarded) =>
+    createPostgresCollaborationLifecycleUnitOfWork(guarded).transaction(async (transaction) => {
+      await transaction.lockNamespace(namespaceId);
+      await transaction.createInvitation(invitation);
+    })
+  );
+}
+
+function acceptStoredInvitation(
+  c: Context,
+  db: AnyDB,
+  invitation: StoredCollaborationInvitationDto,
+  actor: HumanPrincipalDto
+) {
+  return getGuestPolicy(c).execute(db, { namespaceId: invitation.target.namespace_id }, (guarded) =>
+    acceptGuardedInvitation(guarded, invitation, actor)
+  );
+}
+
+async function acceptGuardedInvitation(
   db: AnyDB,
   firstRead: StoredCollaborationInvitationDto,
   actor: HumanPrincipalDto
@@ -263,10 +291,7 @@ collaborationInvitationRoutes.openapi(createNamespaceInvitationRoute, async (c) 
       evaluatedAt,
       expiresAt: input.expires_at,
     });
-    await createPostgresCollaborationLifecycleUnitOfWork(db).transaction(async (transaction) => {
-      await transaction.lockNamespace(id);
-      await transaction.createInvitation({ ...invitation, token_hash: issued.tokenHash });
-    });
+    await storeInvitation(c, db, { ...invitation, token_hash: issued.tokenHash });
     return c.json(
       {
         success: true as const,
@@ -350,10 +375,7 @@ collaborationInvitationRoutes.openapi(createProjectInvitationRoute, async (c) =>
       evaluatedAt,
       expiresAt: input.expires_at,
     });
-    await createPostgresCollaborationLifecycleUnitOfWork(db).transaction(async (transaction) => {
-      await transaction.lockNamespace(project.namespaceId as string);
-      await transaction.createInvitation({ ...invitation, token_hash: issued.tokenHash });
-    });
+    await storeInvitation(c, db, { ...invitation, token_hash: issued.tokenHash });
     return c.json(
       {
         success: true as const,
@@ -500,7 +522,7 @@ collaborationInvitationRoutes.openapi(acceptInvitationRoute, async (c) => {
   try {
     return c.json({
       success: true as const,
-      data: await acceptStoredInvitation(db, firstRead, humanActor),
+      data: await acceptStoredInvitation(c, db, firstRead, humanActor),
     });
   } catch (error) {
     return invitationError(c, error);
@@ -548,7 +570,7 @@ collaborationInvitationRoutes.openapi(acceptInvitationByIdRoute, async (c) => {
   try {
     return c.json({
       success: true as const,
-      data: await acceptStoredInvitation(db, invitation, {
+      data: await acceptStoredInvitation(c, db, invitation, {
         kind: 'human',
         principal_id: actor.principal_id,
       }),

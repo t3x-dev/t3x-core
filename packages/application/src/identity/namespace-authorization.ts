@@ -17,6 +17,8 @@ export const NAMESPACE_ACTIONS = [
   'namespace:members:manage',
   'namespace:invitations:manage',
   'namespace:ownership:transfer',
+  'billing:read',
+  'billing:manage',
   'content:manage',
   'project:create',
   'project:read',
@@ -42,7 +44,7 @@ export type ProjectAction = (typeof PROJECT_ACTIONS)[number];
 
 const OWNER_ACTIONS = [...NAMESPACE_ACTIONS] as const;
 const ADMIN_ACTIONS = NAMESPACE_ACTIONS.filter(
-  (action) => action !== 'namespace:ownership:transfer'
+  (action) => action !== 'namespace:ownership:transfer' && action !== 'billing:manage'
 );
 const EDITOR_ACTIONS = [
   'namespace:read',
@@ -286,6 +288,11 @@ export function evaluateNamespaceAction(
 
 export function namespaceRoleAllows(role: NamespaceRole, action: NamespaceAction): boolean {
   return NAMESPACE_ROLE_ACTIONS[role].includes(action);
+}
+
+/** For queries that must find the people who may do something. */
+export function namespaceRolesAllowing(action: NamespaceAction): NamespaceRole[] {
+  return NAMESPACE_ROLES.filter((role) => namespaceRoleAllows(role, action));
 }
 
 export function projectGrantRoleAllows(role: ProjectGrantRole, action: ProjectAction): boolean {

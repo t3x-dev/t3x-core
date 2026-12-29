@@ -54,6 +54,7 @@ export {
 } from './lib/deployment-capabilities';
 // Error utilities
 export { createError, errorResponse, zodErrorHook } from './lib/errors';
+export { type GuestPolicy, GuestPolicyDeniedError } from './lib/guest-policy';
 export {
   allowAllInferenceAdmissionPolicy,
   createInferenceRuntime,
