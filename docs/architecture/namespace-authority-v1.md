@@ -48,6 +48,10 @@ Every API key or machine credential is an additional restriction, never an autho
 expansion. Machine principals require an exact project binding and explicit project-action
 scope. A credential cannot inherit its human creator's broader namespace role.
 
+An app connection to several projects keeps this rule. Its own key has no project binding, no grant
+and no authority. Each project it reaches has a separate bound key, and a request uses only the key
+of the project it names.
+
 ## Legacy mapping
 
 Migration inventory must classify every current project before writing:

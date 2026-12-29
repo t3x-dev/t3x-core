@@ -9,10 +9,12 @@ import {
   type AttemptStatus,
   authorizationPage,
   type ConsentDecision,
+  connectAgentPage,
   type DelegationConsent,
   type DelegationMode,
   delegationModeDetails,
   delegationModes,
+  maxSelectedProjects,
   permittedModes,
   projectLabel,
   selectionLabel,
@@ -35,7 +37,15 @@ const outcomes: Record<Exclude<AttemptStatus, 'pending'>, string> = {
 export function AgentConsent() {
   const original = new URLSearchParams(useSearchParams().toString());
   // Only explicit choices made on this page can select a saved connection or change preview terms.
-  for (const key of ['task', 'projectId', 'useSelection', 'requestedMode', 'days', 'branchOnly'])
+  for (const key of [
+    'task',
+    'projectId',
+    'projects',
+    'useSelection',
+    'requestedMode',
+    'days',
+    'branchOnly',
+  ])
     original.delete(key);
   const request = original.toString();
   return <ConsentRequest key={request} request={request} />;
@@ -59,9 +69,11 @@ function ConsentRequest({ request }: { request: string }) {
     setChoices((previous) => {
       const next: Record<string, string> = { ...previous, [key]: value };
       // A new project or saved selection replaces the other one and any single-branch limit.
-      if (key === 'projectId') delete next.useSelection;
-      if (key === 'useSelection') delete next.projectId;
-      if (key === 'projectId' || key === 'useSelection') delete next.branchOnly;
+      const targets = ['projectId', 'projects', 'useSelection'];
+      if (targets.includes(key)) {
+        for (const other of targets) if (other !== key) delete next[other];
+        delete next.branchOnly;
+      }
       return next;
     });
   }
@@ -148,7 +160,8 @@ function ConsentCard({
   toggle: () => void;
   refresh: (message: string) => void;
 }) {
-  const { clientName, selected, mode, branchOnly, days, previewVersion } = consent;
+  const { clientName, selected, several, mode, branchOnly, days, previewVersion } = consent;
+  const target = selected ?? several;
   const selectedSuggestion = choices.useSelection || '';
   const shownMode = checking ? ((choices.requestedMode as DelegationMode) ?? mode) : mode;
   const shownProject = checking ? (choices.projectId ?? selected?.id) : selected?.id;
@@ -164,7 +177,7 @@ function ConsentCard({
     };
   }, []);
   async function finish(decision: ConsentDecision['decision']) {
-    if (checking || !previewVersion || sending.current || (decision === 'approve' && !selected))
+    if (checking || !previewVersion || sending.current || (decision === 'approve' && !target))
       return;
     sending.current = true;
     setBusy(true);
@@ -173,10 +186,12 @@ function ConsentCard({
       const result = await decide({
         decision,
         previewVersion,
-        ...(selected && { projectId: selected.id, branch: selected.branch }),
+        ...(selected && { projectId: selected.id, branch: selected.branch, branchOnly }),
+        ...(several && {
+          projects: several.all ? ('all' as const) : several.projects.map((item) => item.id),
+        }),
         days,
         mode,
-        branchOnly,
       });
       if (!active.current) return;
       const destination = new URL(result.redirectTo);
@@ -237,6 +252,14 @@ function ConsentCard({
                   <dd>{projectName}</dd>
                 </div>
               </dl>
+            ) : consent.severalAllowed ? (
+              <ProjectPicker
+                clientName={clientName}
+                repositories={consent.repositories}
+                choices={choices}
+                disabled={busy}
+                choose={change}
+              />
             ) : (
               <label className={s.question}>
                 Which project?
@@ -255,7 +278,7 @@ function ConsentCard({
                 </select>
               </label>
             )}
-            {!selected && consent.repositories.length === 0 && (
+            {!target && consent.repositories.length === 0 && (
               <p className={s.statusText}>You have no projects you can connect yet.</p>
             )}
           </div>
@@ -277,20 +300,22 @@ function ConsentCard({
               </label>
             ))}
           </fieldset>
-          {selected && (
+          {target && (
             <>
               <div className={s.scope}>
                 {checking ? (
                   <output>Checking this access…</output>
                 ) : (
                   <>
-                    <span className={s.branch}>
-                      <GitBranch size={16} aria-hidden="true" />
-                      <code>{selected.branch}</code>
-                    </span>
+                    {selected && (
+                      <span className={s.branch}>
+                        <GitBranch size={16} aria-hidden="true" />
+                        <code>{selected.branch}</code>
+                      </span>
+                    )}
                     <span>
-                      {selected.detail}
-                      {mode !== 'read' && selected.readinessDetail && (
+                      {target.detail}
+                      {mode !== 'read' && selected?.readinessDetail && (
                         <> {selected.readinessDetail}</>
                       )}
                     </span>
@@ -299,8 +324,9 @@ function ConsentCard({
               </div>
               {consent.priorGrant && !checking && (
                 <p role="note" className={s.description}>
-                  This replaces {consent.priorGrant.clientName}’s existing access to {projectName}.
-                  Other devices using that access will need to reconnect.
+                  This replaces {consent.priorGrant.clientName}’s existing access
+                  {consent.priorGrant.wider ? '' : ` to ${projectName}`}. Other devices using that
+                  access will need to reconnect.
                 </p>
               )}
               <details className={s.advanced} open={advanced}>
@@ -327,28 +353,30 @@ function ConsentCard({
                       ))}
                     </select>
                   </label>
-                  <label>
-                    Writable branches
-                    <select
-                      disabled={busy || shownMode === 'read'}
-                      value={
-                        shownMode === 'read'
-                          ? 'none'
-                          : (
-                                checking && choices.branchOnly
-                                  ? choices.branchOnly === 'true'
-                                  : branchOnly
-                              )
-                            ? 'current'
-                            : 'all'
-                      }
-                      onChange={(e) => change('branchOnly', String(e.target.value === 'current'))}
-                    >
-                      {shownMode === 'read' && <option value="none">No writable branches</option>}
-                      <option value="all">All branches, subject to their rules</option>
-                      <option value="current">Only {selected.branch}</option>
-                    </select>
-                  </label>
+                  {selected && (
+                    <label>
+                      Writable branches
+                      <select
+                        disabled={busy || shownMode === 'read'}
+                        value={
+                          shownMode === 'read'
+                            ? 'none'
+                            : (
+                                  checking && choices.branchOnly
+                                    ? choices.branchOnly === 'true'
+                                    : branchOnly
+                                )
+                              ? 'current'
+                              : 'all'
+                        }
+                        onChange={(e) => change('branchOnly', String(e.target.value === 'current'))}
+                      >
+                        {shownMode === 'read' && <option value="none">No writable branches</option>}
+                        <option value="all">All branches, subject to their rules</option>
+                        <option value="current">Only {selected.branch}</option>
+                      </select>
+                    </label>
+                  )}
                 </div>
               </details>
             </>
@@ -375,7 +403,7 @@ function ConsentCard({
             type="button"
             className={s.primary}
             disabled={
-              busy || checking || !previewVersion || !selected || selected.outcome === 'unknown'
+              busy || checking || !previewVersion || !target || selected?.outcome === 'unknown'
             }
             onClick={() => void finish('approve')}
           >
@@ -393,6 +421,110 @@ function ConsentCard({
           </Link>
         </p>
       )}
+      {several && (
+        <p className={s.note}>
+          <ShieldCheck size={15} aria-hidden="true" />
+          <Link href={connectAgentPage}>You can disconnect {clientName} in settings</Link>
+        </p>
+      )}
     </>
+  );
+}
+
+function ProjectPicker({
+  clientName,
+  repositories,
+  choices,
+  disabled,
+  choose,
+}: {
+  clientName: string;
+  choices: Record<string, string>;
+  repositories: DelegationConsent['repositories'];
+  disabled: boolean;
+  choose: (key: string, value: string) => void;
+}) {
+  const all = choices.projects === 'all';
+  const picked = all
+    ? []
+    : (choices.projectId || choices.projects || '').split(',').filter(Boolean);
+  const [filter, setFilter] = useState('');
+  const name = useId();
+  function pick(next: string[]) {
+    // One project keeps its own branch rules and settings. More are connected together.
+    if (next.length === 1) choose('projectId', next[0]);
+    else choose('projects', next.join(','));
+  }
+  const search = filter.trim().toLowerCase();
+  const shown = repositories.filter((item) => item.name.toLowerCase().includes(search));
+  return (
+    <fieldset className={s.actions} disabled={disabled}>
+      <legend>Which projects can {clientName} use?</legend>
+      <label className={s.action}>
+        <input
+          type="radio"
+          name={name}
+          checked={all}
+          aria-describedby={`${name}-all`}
+          onChange={() => choose('projects', 'all')}
+        />
+        <span>All my projects</span>
+        <small id={`${name}-all`}>Every project you manage, including ones you add later.</small>
+      </label>
+      <label className={s.action}>
+        <input
+          type="radio"
+          name={name}
+          checked={!all}
+          aria-describedby={`${name}-some`}
+          onChange={() => pick([])}
+        />
+        <span>Selected projects</span>
+        <small id={`${name}-some`}>
+          {picked.length ? `${picked.length} selected` : 'Only the projects you choose.'}
+        </small>
+      </label>
+      {!all && repositories.length > 0 && (
+        <div className={s.projects}>
+          {repositories.length > 8 && (
+            <input
+              type="search"
+              className={s.select}
+              aria-label="Find a project"
+              placeholder="Find a project"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+            />
+          )}
+          <ul aria-label="Projects">
+            {shown.map((item) => (
+              <li key={item.id}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={picked.includes(item.id)}
+                    disabled={!picked.includes(item.id) && picked.length >= maxSelectedProjects}
+                    onChange={(event) =>
+                      pick(
+                        event.target.checked
+                          ? [...picked, item.id]
+                          : picked.filter((id) => id !== item.id)
+                      )
+                    }
+                  />
+                  {projectLabel(item.name, repositories)}
+                </label>
+              </li>
+            ))}
+          </ul>
+          {!shown.length && <p className={s.statusText}>No project matches.</p>}
+          {picked.length >= maxSelectedProjects && (
+            <p className={s.statusText}>
+              You can choose up to {maxSelectedProjects} projects, or all of them.
+            </p>
+          )}
+        </div>
+      )}
+    </fieldset>
   );
 }

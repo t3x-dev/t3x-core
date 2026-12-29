@@ -16,6 +16,7 @@ import {
   useConnectionSelectionStatus,
 } from '@/hooks/access/useMcpDelegations';
 import s from './AgentAccessDemo.module.css';
+import { ConnectedApps } from './ConnectedApps';
 
 export function ConnectAgent() {
   const params = useSearchParams();
@@ -76,6 +77,7 @@ export function ConnectAgent() {
             )}
           </div>
         </article>
+        {choices.data && <ConnectedApps />}
       </div>
     </section>
   );

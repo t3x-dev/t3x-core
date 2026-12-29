@@ -15,6 +15,13 @@ export type AppEnv = {
   Variables: {
     apiKey?: ApiKey;
     managedRepositoryDelegation?: true;
+    /** Set when an app connection makes a request that names no project, such as listing them. */
+    appConnection?: {
+      id: string;
+      userId: string;
+      mode: 'read' | 'prepare' | 'commit';
+      allProjects: boolean;
+    };
     /** Active browser session set by auth middleware. */
     session?: WebSession;
     /** Server-derived identity shared by every authenticated ingress. */

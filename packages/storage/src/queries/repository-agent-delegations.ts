@@ -1,6 +1,7 @@
 import type { TransitionScope } from '@t3x-dev/core';
-import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
+import { projects } from '../schema';
 import { apiKeys, projectGrants, repositoryAgentDelegations } from '../schema-trees';
 import { findUserProfilesByIds } from './users';
 
@@ -25,7 +26,14 @@ const columns = {
   expiresAt: apiKeys.expiresAt,
   revokedAt: apiKeys.revokedAt,
   createdAt: apiKeys.createdAt,
+  connectionId: repositoryAgentDelegations.connectionId,
+  allProjects: repositoryAgentDelegations.allProjects,
 };
+const usable = () =>
+  and(
+    isNull(apiKeys.revokedAt),
+    or(isNull(apiKeys.expiresAt), gt(apiKeys.expiresAt, sql`clock_timestamp()`))
+  );
 
 export async function readAgentDelegation(db: AnyDB, id: string, lock = false) {
   const query = db
@@ -45,6 +53,67 @@ export async function selectAgentDelegations(db: AnyDB, projectId: string, userI
     .innerJoin(apiKeys, eq(apiKeys.id, repositoryAgentDelegations.keyId))
     .where(and(eq(apiKeys.projectId, projectId), eq(apiKeys.userId, userId)))
     .orderBy(desc(apiKeys.createdAt));
+}
+
+/** What a person's connected apps can reach now: whole connections and single-project grants. */
+export async function selectConnectedApps(db: AnyDB, userId: string) {
+  const apps = await db
+    .select(columns)
+    .from(repositoryAgentDelegations)
+    .innerJoin(apiKeys, eq(apiKeys.id, repositoryAgentDelegations.keyId))
+    .where(
+      and(eq(apiKeys.userId, userId), isNull(repositoryAgentDelegations.connectionId), usable())
+    )
+    .orderBy(desc(apiKeys.createdAt));
+  if (!apps.length) return [];
+  const ids = apps.map((app) => app.id);
+  const reached = await db
+    .select({
+      id: apiKeys.id,
+      connectionId: repositoryAgentDelegations.connectionId,
+      projectId: projects.projectId,
+      name: projects.name,
+    })
+    .from(repositoryAgentDelegations)
+    .innerJoin(apiKeys, eq(apiKeys.id, repositoryAgentDelegations.keyId))
+    .innerJoin(projects, and(eq(projects.projectId, apiKeys.projectId), isNull(projects.deletedAt)))
+    .where(
+      and(
+        or(
+          inArray(repositoryAgentDelegations.keyId, ids),
+          inArray(repositoryAgentDelegations.connectionId, ids)
+        ),
+        usable()
+      )
+    )
+    .orderBy(projects.name);
+  return apps.map((app) => ({
+    ...app,
+    projects: reached
+      .filter((item) => item.id === app.id || item.connectionId === app.id)
+      .map(({ projectId, name }) => ({ id: projectId, name })),
+  }));
+}
+
+/** The newest access a connection has or had to one project. A removed one stays removed. */
+export async function findConnectionProjectAccess(
+  db: AnyDB,
+  connectionId: string,
+  projectId: string
+) {
+  const [row] = await db
+    .select(columns)
+    .from(repositoryAgentDelegations)
+    .innerJoin(apiKeys, eq(apiKeys.id, repositoryAgentDelegations.keyId))
+    .where(
+      and(
+        eq(repositoryAgentDelegations.connectionId, connectionId),
+        eq(apiKeys.projectId, projectId)
+      )
+    )
+    .orderBy(desc(apiKeys.createdAt))
+    .limit(1);
+  return row ?? null;
 }
 
 /** Names for recorded agents and services. Revoked keys still name their past work. */
@@ -88,7 +157,8 @@ export async function recordAgentDelegation(
   db: AnyDB,
   keyId: string,
   clientId: string,
-  options: DelegationOptions
+  options: DelegationOptions,
+  connection: { connectionId?: string; allProjects?: boolean } = {}
 ) {
   await db.insert(repositoryAgentDelegations).values({
     keyId,
@@ -96,6 +166,7 @@ export async function recordAgentDelegation(
     branch: options.branch,
     branchOnly: options.branchOnly,
     mode: options.mode,
+    ...connection,
   });
 }
 export async function adjustAgentDelegation(

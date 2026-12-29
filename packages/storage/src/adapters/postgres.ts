@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 96;
+export const POSTGRES_SCHEMA_VERSION = 97;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -2989,6 +2989,20 @@ async function recordSchemaVersion(
     );
     CREATE INDEX IF NOT EXISTS idx_connected_app_requests_user
       ON connected_app_requests(user_id, day);
+  `);
+  // v97. One app connection can reach several projects. Its own key names no project and holds no
+  // project grant. Each project it reaches has a separate key that points back to it.
+  await sql.unsafe(`
+    ALTER TABLE repository_agent_delegations ADD COLUMN IF NOT EXISTS connection_id TEXT
+      REFERENCES api_keys(id) ON DELETE CASCADE;
+    ALTER TABLE repository_agent_delegations ADD COLUMN IF NOT EXISTS all_projects BOOLEAN NOT NULL DEFAULT FALSE;
+    CREATE INDEX IF NOT EXISTS idx_agent_delegations_connection
+      ON repository_agent_delegations(connection_id) WHERE connection_id IS NOT NULL;
+    ALTER TABLE api_keys DROP CONSTRAINT IF EXISTS api_keys_machine_project_scope_check;
+    ALTER TABLE api_keys ADD CONSTRAINT api_keys_machine_project_scope_check CHECK (
+      principal_kind = 'human' OR project_id IS NOT NULL OR revoked_at IS NOT NULL
+      OR (principal_kind = 'agent' AND starts_with(id, 'ak_con_'))
+    );
   `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)

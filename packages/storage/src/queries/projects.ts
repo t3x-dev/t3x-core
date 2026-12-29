@@ -88,6 +88,8 @@ export interface ListProjectsOptions {
     principal_id: string;
     project_id?: string;
     namespace_id?: string;
+    /** Narrow a person's list to what one of their app connections may reach. */
+    connection?: { id: string; all_projects: boolean };
   };
 }
 
@@ -243,6 +245,21 @@ export function projectConditions(options: ListProjectsOptions): SQL[] {
         )
       )`
     : undefined;
+  const connection = options.authority?.connection;
+  const connectionCondition = connection
+    ? deleted
+      ? sql`FALSE`
+      : sql<boolean>`${connection.all_projects ? sql`NOT EXISTS` : sql`EXISTS`} (
+          SELECT 1 FROM repository_agent_delegations AS reached
+          JOIN api_keys AS reached_key ON reached_key.id = reached.key_id
+          WHERE reached.connection_id = ${connection.id}
+            AND reached_key.project_id = ${projects.projectId}
+            AND ${connection.all_projects ? sql`NOT` : sql``} (
+              reached_key.revoked_at IS NULL
+              AND (reached_key.expires_at IS NULL OR reached_key.expires_at > NOW())
+            )
+        )`
+    : undefined;
 
   const escapedSearch = options.q?.replace(/[\\%_]/g, '\\$&');
   const escapedTagSearch = options.tag_query?.replace(/[\\%_]/g, '\\$&');
@@ -257,6 +274,7 @@ export function projectConditions(options: ListProjectsOptions): SQL[] {
     ownerCondition,
     namespaceCondition,
     authorityCondition,
+    connectionCondition,
     options.visibility ? eq(projects.visibility, options.visibility) : undefined,
     escapedSearch
       ? options.directory_search

@@ -22,10 +22,15 @@ import {
   isTransitionScope,
   type TransitionScope,
 } from '@t3x-dev/core';
-import { and, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { projects } from '../schema';
-import { type ApiKeyRecord, apiKeys, projectGrants } from '../schema-trees';
+import {
+  type ApiKeyRecord,
+  apiKeys,
+  projectGrants,
+  repositoryAgentDelegations,
+} from '../schema-trees';
 
 // ============================================================
 // Constants
@@ -61,15 +66,25 @@ export interface CreateApiKeyInput {
   keyValue: string;
   machineGrantRole?: 'viewer' | 'editor';
   repositoryDelegation?: true;
+  /** An app connection. It names no project; each project it reaches has its own key. */
+  appConnection?: true;
 }
 
 // ============================================================
 // Internal Helpers
 // ============================================================
 
+const CONNECTION_PREFIX = 'ak_con_';
+export const isAppConnectionKey = (id: string) => id.startsWith(CONNECTION_PREFIX);
+
 /** Generate an ak_ prefixed ID */
-function generateApiKeyId(repositoryDelegation?: boolean): string {
-  return `${repositoryDelegation ? 'ak_dlg_' : ID_PREFIX}${randomUUID().replace(/-/g, '').slice(0, ID_RANDOM_LENGTH)}`;
+function generateApiKeyId(input: CreateApiKeyInput): string {
+  const prefix = input.appConnection
+    ? CONNECTION_PREFIX
+    : input.repositoryDelegation
+      ? 'ak_dlg_'
+      : ID_PREFIX;
+  return `${prefix}${randomUUID().replace(/-/g, '').slice(0, ID_RANDOM_LENGTH)}`;
 }
 
 /** SHA-256 hash a raw key value */
@@ -103,7 +118,7 @@ function parseStoredTransitionScopes(value: unknown): TransitionScope[] {
  * @returns The created ApiKey record (does NOT include the raw key value)
  */
 export async function createApiKey(db: AnyDB, input: CreateApiKeyInput): Promise<ApiKey> {
-  const id = generateApiKeyId(input.repositoryDelegation);
+  const id = generateApiKeyId(input);
   const keyHash = hashKeyValue(input.keyValue);
   const keyPrefix = input.keyValue.slice(0, 8);
   const now = new Date();
@@ -123,7 +138,10 @@ export async function createApiKey(db: AnyDB, input: CreateApiKeyInput): Promise
   if (input.projectId !== undefined && input.namespaceId !== undefined) {
     throw new TypeError('Credential must have exactly one resource scope');
   }
-  if (principalKind !== 'human' && input.projectId === undefined) {
+  if (input.appConnection && (principalKind !== 'agent' || input.projectId !== undefined)) {
+    throw new TypeError('An app connection must be an agent credential without a project');
+  }
+  if (principalKind !== 'human' && input.projectId === undefined && !input.appConnection) {
     throw new TypeError('Agent and service credentials must be project-scoped');
   }
   if (input.expiresAt && input.expiresAt <= now) {
@@ -256,7 +274,22 @@ export async function listApiKeys(
   db: AnyDB,
   options: { projectId?: string; namespaceId?: string; userId?: string } = {}
 ): Promise<ApiKey[]> {
-  const conditions = [isNull(apiKeys.revokedAt)];
+  // App connections and their keys for each project are managed as connected apps.
+  const conditions = [
+    isNull(apiKeys.revokedAt),
+    sql<boolean>`NOT starts_with(${apiKeys.id}, ${CONNECTION_PREFIX})`,
+    notExists(
+      db
+        .select({ id: repositoryAgentDelegations.keyId })
+        .from(repositoryAgentDelegations)
+        .where(
+          and(
+            eq(repositoryAgentDelegations.keyId, apiKeys.id),
+            isNotNull(repositoryAgentDelegations.connectionId)
+          )
+        )
+    ),
+  ];
 
   if (options.projectId) {
     conditions.push(eq(apiKeys.projectId, options.projectId));
@@ -317,6 +350,38 @@ export async function revokeApiKey(
             eq(projectGrants.principalId, updated.id)
           )
         );
+    }
+
+    if (isAppConnectionKey(id)) {
+      const reached = await tx
+        .update(apiKeys)
+        .set({ revokedAt: now, revocationReason: revocationReason?.trim() || null })
+        .where(
+          and(
+            isNull(apiKeys.revokedAt),
+            inArray(
+              apiKeys.id,
+              tx
+                .select({ id: repositoryAgentDelegations.keyId })
+                .from(repositoryAgentDelegations)
+                .where(eq(repositoryAgentDelegations.connectionId, id))
+            )
+          )
+        )
+        .returning({ id: apiKeys.id });
+      if (reached.length)
+        await tx
+          .update(projectGrants)
+          .set({ status: 'revoked', revokedAt: now, updatedAt: now })
+          .where(
+            and(
+              eq(projectGrants.principalKind, 'agent'),
+              inArray(
+                projectGrants.principalId,
+                reached.map((key) => key.id)
+              )
+            )
+          );
     }
 
     return updated ? rowToApiKey(updated) : null;

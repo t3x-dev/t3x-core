@@ -47,6 +47,10 @@ export interface DelegationConsent {
   account: { id: string; name: string };
   clientName: string;
   repositoryLocked: boolean;
+  /** False when the app names its own project or branch. */
+  severalAllowed: boolean;
+  /** Set instead of `selected` for all projects or more than one. */
+  several: { all: boolean; projects: { id: string; name: string }[]; detail: string } | null;
   repositories: { id: string; name: string }[];
   selected: {
     id: string;
@@ -60,7 +64,7 @@ export interface DelegationConsent {
   mode: DelegationMode;
   days: DelegationDays;
   branchOnly: boolean;
-  priorGrant: { id: string; clientName: string } | null;
+  priorGrant: { id: string; clientName: string; wider: boolean } | null;
   preselections: { id: string; projectId: string; repository: string; branch: string }[];
 }
 
@@ -87,12 +91,25 @@ export interface RepositoryDelegation {
   legacy?: boolean;
 }
 
+export interface ConnectedApp {
+  id: string;
+  clientName: string;
+  mode: DelegationMode;
+  allProjects: boolean;
+  projects: { id: string; name: string }[];
+  expiresAt: string | null;
+}
+
+/** The most projects one app connection can name. All projects has no limit. */
+export const maxSelectedProjects = 40;
+
 export interface ConsentDecision {
   decision: 'approve' | 'cancel';
   previewVersion: string;
   projectId?: string;
   branch?: string;
-  branchOnly: boolean;
+  projects?: 'all' | string[];
+  branchOnly?: boolean;
   mode: DelegationMode;
   days: DelegationDays;
 }
