@@ -205,9 +205,9 @@ runsRoutes.openapi(ingestRunRoute, async (c) => {
     const data = c.req.valid('json');
     const db = await getDB();
 
+    const existingRun = await getRun(db, data.run_id);
     let mergedMetadataJson: string | null = null;
     if (data.metadata) {
-      const existingRun = await getRun(db, data.run_id);
       const existingMetadataJson = existingRun?.metadataJson as string | null;
       const existingMetadata = existingMetadataJson ? JSON.parse(existingMetadataJson) : {};
       const mergedMetadata = { ...existingMetadata, ...data.metadata };
@@ -230,11 +230,19 @@ runsRoutes.openapi(ingestRunRoute, async (c) => {
 
     // Fire webhook event (fire-and-forget)
     const eventType = data.status === 'completed' ? 'run.completed' : 'run.failed';
-    webhookDispatcher.dispatch(eventType, {
-      run_id: data.run_id,
-      runner_run_id: data.runner_run_id,
-      status: data.status,
-    });
+    if (existingRun) {
+      const projectId = existingRun.projectId;
+      webhookDispatcher.dispatch(
+        eventType,
+        {
+          run_id: data.run_id,
+          runner_run_id: data.runner_run_id,
+          status: data.status,
+          project_id: projectId,
+        },
+        projectId ?? undefined
+      );
+    }
 
     // Run evidence is retained above; retired Leaf snapshots remain immutable.
 

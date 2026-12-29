@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  Bot,
   Eye,
   GitBranch,
   Info,
@@ -35,10 +34,7 @@ export const PROJECT_SETTINGS_GROUPS: Array<{
   },
   {
     label: 'Automation',
-    items: [
-      { id: 'ai', label: 'AI defaults', icon: Sparkles },
-      { id: 'autopilot', label: 'Autopilot', icon: Bot },
-    ],
+    items: [{ id: 'ai', label: 'AI defaults', icon: Sparkles }],
   },
   {
     label: 'Trust & data',

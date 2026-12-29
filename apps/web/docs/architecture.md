@@ -134,7 +134,7 @@ new and changed WebUI links. This section records the current entry points.
   home. Old Settings links can supply `returnTo`. Opening the link consumes the
   parameter and accepts a supported view of the same repository or the main
   repository directory.
-  Settings section navigation uses a fragment such as `#autopilot` and restores
+  Settings section navigation uses a fragment such as `#integrity` and restores
   the addressed section when a direct link loads.
 - Run lists keep their older-record cursor in the browser history entry.
   Legacy list links consume `cursor` after restoring that entry. A newly opened

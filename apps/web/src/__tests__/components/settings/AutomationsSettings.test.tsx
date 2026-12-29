@@ -21,7 +21,7 @@ const recipe = {
   name: 'Weekly report',
   enabled: true,
   trigger: { event: 'merge.completed' },
-  steps: [{ action: 'export_report', config: {} }],
+  steps: [{ action: 'send_webhook', config: { url: 'https://hooks.example.com/a' } }],
 };
 const webhook = {
   webhook_id: 'w1',
@@ -45,6 +45,12 @@ vi.mock('@/hooks/settings/useAutomations', () => ({
       recipes: [
         recipe,
         { ...recipe, id: 'r2', name: 'Old trigger', trigger: { event: 'not.there' } },
+        {
+          ...recipe,
+          id: 'r4',
+          name: 'Old step',
+          steps: [{ action: 'run_eval', config: {} }],
+        },
         { ...recipe, id: 'r3', project_id: 'p3', name: 'Not mine', enabled: false },
       ],
       webhooks: [webhook],
@@ -74,9 +80,10 @@ beforeEach(() => {
 
 it('lists recipes and webhooks of every repository, each with a status', () => {
   render(<AutomationsSettings />);
-  expect(screen.getAllByRole('listitem')).toHaveLength(4);
+  expect(screen.getAllByRole('listitem')).toHaveLength(5);
   expect(row('Weekly report')).toHaveTextContent(/garden.*On/);
   expect(row('Old trigger')).toHaveTextContent('Cannot start');
+  expect(row('Old step')).toHaveTextContent('Cannot start');
   expect(row('build.example.com')).toHaveTextContent(/kitchen.*On/);
   expect(row('Not mine')).toHaveTextContent('Off');
   expect(screen.queryByRole('button', { name: 'Manage Not mine' })).toBeNull();
@@ -123,4 +130,34 @@ it('keeps the form open when saving fails', async () => {
   fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(mocks.refetch).toHaveBeenCalled();
+});
+
+it('offers only the events that T3X sends', async () => {
+  render(<AutomationsSettings />);
+  await choose('build.example.com', 'Edit');
+  const events = await screen.findByRole('group', { name: 'Events' });
+  expect(events).toHaveTextContent(
+    /^EventsMerge CompletedRun CompletedRun Failedcommit\.created \(not sent\)$/
+  );
+});
+
+it('lets a recipe with a retired step send a webhook instead', async () => {
+  render(<AutomationsSettings />);
+  await choose('Old step', 'Edit');
+  expect(await screen.findByText('Run evaluation is no longer available.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Save recipe' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Send a webhook instead' }));
+  fireEvent.change(screen.getByLabelText('Webhook URL'), {
+    target: { value: 'https://hooks.example.com/b' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Save recipe' }));
+  await waitFor(() =>
+    expect(mocks.updateRecipe).toHaveBeenCalledWith(
+      'p1',
+      'r4',
+      expect.objectContaining({
+        steps: [{ action: 'send_webhook', config: { url: 'https://hooks.example.com/b' } }],
+      })
+    )
+  );
 });

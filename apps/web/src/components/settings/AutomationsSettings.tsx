@@ -1,6 +1,6 @@
 'use client';
 
-import { isRecipeTriggerAvailable } from '@t3x-dev/api-client';
+import { isRecipeStepAvailable, isRecipeTriggerAvailable } from '@t3x-dev/api-client';
 import { Webhook, Zap } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -137,7 +137,9 @@ export function AutomationsSettings() {
       ) : (
         <SettingsList label="Automations">
           {recipes.map((recipe) => {
-            const starts = isRecipeTriggerAvailable(recipe.trigger.event);
+            const starts =
+              isRecipeTriggerAvailable(recipe.trigger.event) &&
+              recipe.steps.every(isRecipeStepAvailable);
             return (
               <SettingsRow
                 key={recipe.id}
