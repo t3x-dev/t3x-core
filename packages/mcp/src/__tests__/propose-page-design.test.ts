@@ -26,6 +26,7 @@ beforeEach(() => {
   api.proposePageDesign.mockResolvedValue({
     digest: head,
     not_shown: ['trip/insurance'],
+    text: 'Kyoto trip 7',
     share_path: '/dana/japan?share=page',
     share_url: 'https://t3x.example.test/dana/japan?share=page',
   });
@@ -36,6 +37,7 @@ it('sends the design against the latest version and says a person decides', asyn
     status: 'needs_approval',
     design_page: 'https://t3x.example.test/dana/japan?share=page',
     fields_not_shown: ['trip/insurance'],
+    page_text: 'Kyoto trip 7',
   });
   expect(api.proposePageDesign).toHaveBeenCalledWith('p-1', head, html);
 });

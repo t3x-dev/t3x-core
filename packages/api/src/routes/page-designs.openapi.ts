@@ -169,7 +169,7 @@ pageDesignRoutes.openapi(proposeRoute, async (c) => {
   const graph = await getVerifiedTransitionCommitGraph(db, projectId, commit);
   if (!graph) return errorResponse(c, 'COMMIT_NOT_FOUND', 'Commit not found in project');
   try {
-    const { missing, copied, notShown } = fillDesign(source, commit, graph, access.name);
+    const { missing, copied, notShown, text } = fillDesign(source, commit, graph, access.name);
     const problems = [
       ...missing.map((path) => `This version has no field "${path}".`),
       ...copied.map((value) => `"${value.slice(0, 80)}" is typed into the design. Use its field.`),
@@ -184,7 +184,12 @@ pageDesignRoutes.openapi(proposeRoute, async (c) => {
     return c.json(
       {
         success: true as const,
-        data: { digest: design, not_shown: notShown, ...sharePage(address?.canonical_path) },
+        data: {
+          digest: design,
+          not_shown: notShown,
+          text: text.slice(0, 8000),
+          ...sharePage(address?.canonical_path),
+        },
       },
       200
     );

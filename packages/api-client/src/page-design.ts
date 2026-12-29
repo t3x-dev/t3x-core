@@ -30,6 +30,8 @@ export const ProposedPageDesignSchema = PageDesignViewSchema.pick({
   digest: true,
   not_shown: true,
 }).extend({
+  /** The words of the filled page, so that its author can check them. */
+  text: z.string(),
   /** Where a person looks at the design. The URL needs a configured Web origin. */
   share_path: z.string().optional(),
   share_url: z.string().optional(),
