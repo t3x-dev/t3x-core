@@ -390,6 +390,26 @@ it('publishes original cross-domain starters with tags, license and reproducible
   );
 });
 
+it('leaves the earlier starters out of Discover, and keeps them in the Schema library', async () => {
+  const { libraryOnlyNames } = await import('../lib/schema-ecosystem-starters');
+  expect(libraryOnlyNames).toContain('t3x/care-checklist');
+  expect(libraryOnlyNames).toContain('t3x/esphome-power-management');
+  const names = async (query: string) =>
+    (
+      await (await app.request(`/v1/public/explore/catalog?limit=100${query}`)).json()
+    ).data.items.map(
+      (item: { identity: { canonicalName: string } }) => item.identity.canonicalName
+    );
+  const discover = await names('&group=artifact');
+  expect(discover).toEqual(
+    expect.arrayContaining(['t3x/trip-plan', 't3x/product-plan', 't3x/kubernetes-app'])
+  );
+  for (const listed of [discover, await names('&q=checklist'), await names('&publisher=t3x')])
+    expect(listed.filter((name: string) => libraryOnlyNames.includes(name))).toEqual([]);
+  expect(await names('&view=library')).toEqual(expect.arrayContaining(libraryOnlyNames));
+  expect(await names('&canonical_name=t3x%2Fcare-checklist')).toEqual(['t3x/care-checklist']);
+});
+
 it('keeps Browse readable when a published official starter hash no longer matches source', async () => {
   const [recorded] = await db
     .select()
@@ -423,9 +443,12 @@ it('serves reviewed exact public picks independently of recency and rejects mixe
   expect(response.status).toBe(200);
   const page = SchemaCatalogPageSchema.parse((await response.json()).data);
   expect(page.items.map((item) => item.identity.canonicalName)).toEqual([
-    't3x/compose-services',
-    't3x/care-checklist',
-    't3x/product-brief',
+    't3x/trip-plan',
+    't3x/product-plan',
+    't3x/weekly-meeting',
+    't3x/agent-skill',
+    't3x/docker-compose',
+    't3x/kubernetes-app',
   ]);
   expect(
     page.items.every((item) => item.editorial?.reason && item.release.version === '1.0.0')

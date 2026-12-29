@@ -7,9 +7,11 @@ import {
   gt,
   ilike,
   inArray,
+  isNotNull,
   isNull,
   lt,
   notExists,
+  notInArray,
   or,
   sql,
 } from 'drizzle-orm';
@@ -34,6 +36,8 @@ export interface ListYSchemaCatalogOptions {
   public_source_project_id?: string;
   /** Browse projection: one newest still-eligible release per artifact before pagination. */
   latest_per_artifact?: boolean;
+  /** Leaves these registry names out before pagination. */
+  exclude_names?: readonly string[];
   q?: string;
   canonical_name?: string;
   exact_version?: string;
@@ -128,6 +132,9 @@ export async function listYSchemaCatalogReleases(
     options.canonical_name ? eq(a.canonicalName, options.canonical_name) : undefined,
     options.exact_version ? eq(v.version, options.exact_version) : undefined,
     options.exact_hash ? eq(v.artifactHash, options.exact_hash) : undefined,
+    options.exclude_names?.length
+      ? or(notInArray(a.canonicalName, [...options.exclude_names]), isNotNull(a.ownerProjectId))
+      : undefined,
     eq(a.lifecycleStatus, 'active'),
     isNull(a.archivedAt),
     inArray(a.kind, ['core', 'module', 'schema']),

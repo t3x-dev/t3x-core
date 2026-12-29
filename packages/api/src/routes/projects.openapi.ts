@@ -849,7 +849,8 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
               source,
               withContent: (body.template ?? body.copy)!.with_content,
             });
-          return created;
+          // Starting from something also fills in the description, tags and README.
+          return (source && (await findProjectById(transaction, projectId))) || created;
         })
     );
 
