@@ -11,7 +11,7 @@ vi.mock('@/infrastructure/core', () => ({
   handleResponse: core.handleResponse,
 }));
 
-import { postLogout } from '@/infrastructure/auth';
+import { postLogout } from '@/infrastructure/logout';
 
 describe('postLogout', () => {
   beforeEach(() => vi.clearAllMocks());

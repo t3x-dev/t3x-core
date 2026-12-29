@@ -1,8 +1,3 @@
-.page {
-  min-width: 0;
-  padding: 0 24px 24px;
-  color: var(--text-primary);
-}
 .range {
   min-height: 36px;
   padding: 0 10px;
@@ -11,13 +6,6 @@
   background: var(--surface-card);
   color: var(--text-primary);
   font-size: 14px;
-}
-.error {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: var(--page-section-gap);
 }
 .details {
   display: grid;
@@ -83,9 +71,6 @@
 }
 
 @media (max-width: 760px) {
-  .page {
-    padding-inline: 16px;
-  }
   .days {
     gap: 1px;
   }

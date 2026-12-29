@@ -6,6 +6,7 @@ export { apiKeysRoutes } from './api-keys.openapi';
 export { authLocalRoutes } from './auth-local.openapi';
 export { authLogoutRoutes } from './auth-logout.openapi';
 export { authMeRoutes } from './auth-me.openapi';
+export { automationsRoutes } from './automations.openapi';
 export { autopilotRoutes } from './autopilot.openapi';
 export { branchRoutes } from './branches.openapi';
 export { chatRoutes, generationRoutes } from './chat.openapi';

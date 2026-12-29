@@ -1,382 +1,112 @@
-.accountLayout {
-  container-type: inline-size;
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-  overflow: hidden;
-  color: var(--text-primary);
-  background: var(--surface-card);
-}
-
-.shell {
+.page {
   display: flex;
   flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.sidebar {
-  display: flex;
-  flex: 0 0 216px;
   flex-direction: column;
-  gap: 32px;
-  min-width: 0;
-  padding: 40px 8px 32px 0;
-  overflow-y: auto;
+  min-height: 100vh;
+  background: var(--surface-app);
+  color: var(--text-primary);
 }
-
-.groupTitle {
-  margin: 0 0 8px;
-  padding: 0 12px;
+.body {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  flex: 1;
+  gap: 28px;
+  width: 100%;
+  max-width: 1220px;
+  margin-inline: auto;
+  padding: 24px 0 56px;
+}
+.menu {
+  align-self: start;
+  position: sticky;
+  top: 24px;
+}
+.menu p {
+  margin: 18px 12px 4px;
   color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
   line-height: 18px;
-  overflow-wrap: anywhere;
 }
-
-.navList,
-.automationNav {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.navLink,
-.navLinkActive,
-.signOut {
+.menu a {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 9px 12px;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: var(--corner-surface);
   color: var(--text-secondary);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-  text-decoration: none;
-  border: 0;
-  border-radius: var(--corner-control);
-  transition:
-    color 150ms ease,
-    background-color 150ms ease;
+  font-size: 15px;
 }
-
-.navLink svg,
-.navLinkActive svg,
-.signOut svg {
-  flex: 0 0 auto;
-}
-
-.navLink:hover,
-.signOut:hover {
+.menu a:hover {
   color: var(--text-primary);
-  background: var(--hover-bg);
+  text-decoration: none;
 }
-
-.navLinkActive {
-  position: relative;
+.menu a[aria-current] {
+  background: var(--action-soft);
   color: var(--text-primary);
   font-weight: 600;
-  background: var(--management-selected-bg);
 }
-
-.navLinkActive::before {
-  position: absolute;
-  inset-block: 10px;
-  left: -5px;
-  width: 3px;
-  background: var(--action);
-  border-radius: var(--radius-full);
-  content: "";
-}
-
-.automationNav {
-  padding-left: 12px;
-}
-
-.automationNav .navLink svg,
-.automationNav .navLinkActive svg {
-  width: 6px;
-  height: 6px;
-  fill: currentcolor;
-}
-
-.signOut {
-  width: 100%;
-  margin-top: auto;
-  background: transparent;
-  cursor: pointer;
-}
-
-.content {
-  width: 100%;
-  min-width: 0;
-  height: 100%;
-  overflow-y: auto;
-  background: var(--surface-card);
-}
-
-.contentFlow {
-  display: contents;
-}
-
-:global([data-design="design1"]) .shell {
-  --settings-gap: 16px;
-  --settings-pad: 18px;
-  --design-radius: var(--radius-workbench-group);
-  --design-lift: none;
-  --radius-control: var(--radius-workbench-control);
-}
-
-:global([data-design="design1"]) .content {
-  height: auto;
-  min-height: 0;
-  margin-block: var(--settings-gap);
-  background: var(--design-paper);
-  border: 1px solid var(--design-line);
-  border-radius: var(--design-radius);
-  box-shadow: var(--design-lift);
-}
-
-:global([data-design="design1"]) .content.profile {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-}
-
-/* Size each route to its content so the return link and page share one scroll area. */
-:global([data-design="design1"]) .contentFlow {
-  display: flow-root;
-}
-
-.accountLayout :is(a, button, input, select, textarea):focus-visible {
+.menu a:focus-visible {
   outline: 2px solid var(--ring);
-  outline-offset: 3px;
+  outline-offset: -2px;
 }
-
-.mobileNavigation {
+.pick {
   display: none;
 }
-
+.content {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+  min-width: 0;
+}
+@media (max-width: 1260px) {
+  .body {
+    padding-inline: 20px;
+  }
+}
 @media (max-width: 760px) {
-  :global([data-design="design1"]) .content {
-    margin-block: 12px;
+  .body {
+    display: block;
+    max-width: none;
+    margin-inline: 16px;
+    width: auto;
+    padding: 14px 0 40px;
   }
-
-  .sidebar {
-    display: none;
-  }
-
-  .mobileNavigation {
+  .pick {
     display: flex;
-    flex: 0 0 auto;
     align-items: center;
-    gap: 12px;
-    padding: 12px var(--page-inline-gutter);
-    border-bottom: 1px solid var(--stroke-divider);
-  }
-
-  .mobileSignOut {
-    display: inline-flex;
-    flex: 0 0 40px;
-    align-items: center;
-    justify-content: center;
-    min-height: 40px;
-    color: var(--text-secondary);
-    background: var(--management-control-bg);
+    justify-content: space-between;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 14px;
     border: 1px solid var(--stroke-default);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-  }
-
-  .mobileNavigation label {
-    font-size: 13px;
+    border-radius: var(--corner-surface);
+    background: var(--surface-card);
+    font-size: 15px;
     font-weight: 600;
   }
-
-  .mobileNavigation select {
-    width: 100%;
-    min-width: 0;
-    min-height: 40px;
-    padding: 8px 12px;
-    color: var(--text-primary);
-    font: inherit;
-    font-size: 14px;
-    background: var(--management-control-bg);
+  .pick svg {
+    width: 18px;
+    height: 18px;
+  }
+  .menu {
+    position: static;
+    display: none;
+    margin-top: 6px;
+    padding: 6px;
     border: 1px solid var(--stroke-default);
-    border-radius: var(--corner-control);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .navLink,
-  .navLinkActive,
-  .signOut {
-    transition: none;
-  }
-}
-
-.accountLayout {
-  background: var(--design-page-fill, var(--design-panel, var(--surface-card)));
-}
-.groupBar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.groupBar a {
-  padding: 7px 14px;
-  border-radius: var(--corner-pill);
-  font-size: 13px;
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-.groupBar a[aria-current] {
-  background: var(--design-paper);
-  color: var(--action);
-}
-@media (min-width: 761px) {
-  :global([data-design="design1"]) .shell {
-    gap: var(--settings-gap);
-  }
-  :global([data-design="design1"]) .sidebar {
-    flex-basis: clamp(206px, 16vw, 240px);
-    gap: 0;
-    align-self: flex-start;
-    max-height: calc(100% - 2 * var(--settings-gap));
-    margin-block: var(--settings-gap);
-    padding-inline: 8px;
-    padding-block: 0;
-    border: 1px solid var(--stroke-default);
-    border-radius: var(--design-radius);
+    border-radius: var(--corner-art);
     background: var(--surface-card);
   }
-  :global([data-design="design1"]) .sidebar > section {
-    padding-block: 8px;
+  .menu[data-open] {
+    display: block;
   }
-  :global([data-design="design1"]) .sidebar > section + section {
-    border-top: 1px solid var(--stroke-divider);
+  .menu a {
+    min-height: 44px;
   }
-  :global([data-design="design1"]) .groupTitle {
-    margin-bottom: 4px;
+  .menu p {
+    margin-top: 10px;
   }
-  :global([data-design="design1"]) .sidebar nav {
-    gap: 0;
-    padding: 0;
-  }
-  :global([data-design="design1"]) .sidebar :is(a, button) {
-    min-height: 32px;
-    padding: 6px 10px;
-    color: var(--text-primary);
-    font-size: 13px;
-    font-weight: 400;
-    border-radius: var(--radius-workbench-control);
-    overflow-wrap: anywhere;
-  }
-  :global([data-design="design1"]) .sidebar :is(a, button):focus-visible {
-    outline-offset: -2px;
-  }
-  :global([data-design="design1"]) .sidebar :is(a, button) svg {
-    width: 15px;
-    height: 15px;
-    color: var(--text-secondary);
-  }
-  :global([data-design="design1"]) .sidebar .automationNav svg {
-    height: 6px;
-  }
-  :global([data-design="design1"]) .sidebar .navLinkActive {
-    background: var(--action-soft);
-    color: var(--action);
-    font-weight: 600;
-  }
-  :global([data-design="design1"]) .sidebar .navLinkActive svg {
-    color: inherit;
-  }
-  :global([data-design="design1"]) .navLinkActive::before {
-    left: -8px;
-    inset-block: 5px;
-  }
-  :global([data-design="design1"]) .sidebar .signOut {
-    margin-bottom: 8px;
-  }
-  :global([data-design="design2"]) .sidebar {
-    flex-basis: clamp(190px, 17vw, 252px);
-    gap: 18px;
-    padding: 20px 12px;
-    background: var(--design-banner);
-    color: var(--design-banner-ink);
-  }
-  :global([data-design="design2"]) .sidebar :is(a, button) {
-    min-height: 33px;
-    padding-block: 5px;
-    color: inherit;
-  }
-  :global([data-design="design2"]) .sidebar :is(a, button):hover {
-    background: color-mix(in srgb, var(--design-banner-ink) 12%, transparent);
-  }
-  :global([data-design="design2"]) .sidebar a[aria-current] {
-    background: var(--action-soft);
-    color: var(--action);
-  }
-  :global([data-design="design2"]) .groupTitle {
-    color: color-mix(in srgb, var(--design-banner-ink) 75%, transparent);
-  }
-  :global([data-design="design3"]) .shell {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    gap: 14px;
-    padding-block: 16px;
-  }
-  :global([data-design="design3"]) .sidebar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 8px 16px;
-    padding: 10px 14px;
-    color: var(--design-banner-ink);
-    background: var(--design-banner);
-    border-radius: var(--design-radius);
-    box-shadow: var(--design-lift);
-  }
-  :global([data-design="design3"]) .sidebar > section {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    border-top: 1px solid #ffffff4d;
-    padding-top: 8px;
-  }
-  :global([data-design="design3"]) .sidebar h2 {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-  }
-  :global([data-design="design3"]) .sidebar section nav {
-    flex-flow: row wrap;
-    padding: 0;
-  }
-  :global([data-design="design3"]) .sidebar :is(.navLink, .navLinkActive, .signOut) {
-    min-height: 32px;
-    padding: 6px 10px;
-    color: var(--design-banner-ink);
-    font-size: 13px;
-  }
-  :global([data-design="design3"])
-    .sidebar
-    :is(.navLink:hover, .signOut:hover, .groupBar a:not([aria-current]):hover) {
-    background: #ffffff29;
-    color: var(--design-banner-ink);
-  }
-  :global([data-design="design3"]) .sidebar .navLinkActive {
-    background: var(--action-soft);
-    color: var(--action);
-  }
-  :global([data-design="design3"]) .sidebar .navLinkActive::before {
-    display: none;
-  }
-  :global([data-design="design3"]) .sidebar .signOut {
-    grid-area: 1 / 2;
-    margin: 0;
-    align-self: center;
+  .content {
+    margin-top: 16px;
   }
 }

@@ -29,13 +29,14 @@
     }
   ],
   "apiRouteAuthorization": {
-    "routeFiles": 79,
-    "filesUsingGetDB": 74,
+    "routeFiles": 80,
+    "filesUsingGetDB": 75,
     "filesUsingAssertProjectAccess": 57,
     "filesUsingRequireTransitionAuthority": 7,
     "getDBWithoutProjectAccess": [
       "packages/api/src/routes/auth-local.openapi.ts",
       "packages/api/src/routes/auth-me.openapi.ts",
+      "packages/api/src/routes/automations.openapi.ts",
       "packages/api/src/routes/comparisons.openapi.ts",
       "packages/api/src/routes/content-snapshot-preview.openapi.ts",
       "packages/api/src/routes/deploy-agents.openapi.ts",

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import '@testing-library/jest-dom';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProfileSettingsPanel } from '@/components/settings/ProfileSettingsPanel';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -20,7 +20,7 @@ const profileState = {
       {
         id: 'sess_current',
         auth_method: 'local_password',
-        user_agent: 'Chrome on macOS',
+        user_agent: 'Mozilla/5.0 (Macintosh) Chrome/140 Safari/537',
         current: true,
         created_at: new Date().toISOString(),
         last_seen_at: new Date().toISOString(),
@@ -61,73 +61,66 @@ const profileState = {
 };
 
 vi.mock('@/hooks/settings/useProfileSettings', () => ({
-  useProfileSettings: () => profileState,
+  useProfileSettings: (enabled: boolean) =>
+    enabled ? profileState : { ...profileState, data: null },
+}));
+
+vi.mock('@/hooks/settings/useSettingsNamespace', () => ({
+  useSettingsNamespace: () => ({ account: { namespace: { slug: 'jordan' } } }),
 }));
 
 describe('ProfileSettingsPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.unstubAllEnvs();
+    vi.stubEnv('NEXT_PUBLIC_AUTH_DISABLED', 'false');
     act(() => {
       useSettingsStore.setState({ localWorkspaceName: 'Local user' });
     });
   });
 
-  it('renders and updates the local profile when auth is disabled', () => {
+  it('renames the one person of a server without accounts', async () => {
     vi.stubEnv('NEXT_PUBLIC_AUTH_DISABLED', 'true');
     render(<ProfileSettingsPanel />);
-
-    const input = screen.getByLabelText('Display name');
-    expect(input).toHaveValue('Local user');
-    fireEvent.change(input, { target: { value: 'Meaning Studio' } });
-    expect(useSettingsStore.getState().localWorkspaceName).toBe('Meaning Studio');
-    expect(screen.getByText('Current browser')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Devices' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit name' }));
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Studio' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(useSettingsStore.getState().localWorkspaceName).toBe('Studio'));
+    expect(screen.getByText('Studio')).toBeVisible();
   });
 
-  it('restores the default local name when the field is left blank', () => {
-    vi.stubEnv('NEXT_PUBLIC_AUTH_DISABLED', 'true');
+  it('shows the account, how to sign in, and the devices', () => {
     render(<ProfileSettingsPanel />);
-    const input = screen.getByLabelText('Display name');
-    fireEvent.change(input, { target: { value: '   ' } });
-    fireEvent.blur(input);
-    expect(input).toHaveValue('Local user');
-    expect(useSettingsStore.getState().localWorkspaceName).toBe('Local user');
-  });
+    expect(screen.getByText('Jordan Diaz')).toBeVisible();
+    expect(screen.getByText('jordan@orbit-labs.com')).toBeVisible();
+    expect(screen.getByText('America/Los Angeles')).toBeVisible();
 
-  it('renders authenticated profile details and revokes another session', () => {
-    vi.stubEnv('NEXT_PUBLIC_AUTH_DISABLED', 'false');
-    render(<ProfileSettingsPanel />);
-
-    expect(screen.getByText('Jordan Diaz')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('jordan@orbit-labs.com')).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    const devices = within(screen.getByRole('list', { name: 'Devices' }));
+    expect(devices.getAllByRole('listitem')[0]).toHaveTextContent('Chrome on MacThis one');
+    fireEvent.click(devices.getByRole('button'));
     expect(revoke).toHaveBeenCalledWith('sess_other');
-  });
 
-  it('shows linked accounts and lets the user unlink one', () => {
-    vi.stubEnv('NEXT_PUBLIC_AUTH_DISABLED', 'false');
-    render(<ProfileSettingsPanel />);
-
-    expect(screen.getByText('Connected accounts')).toBeInTheDocument();
-    expect(screen.getByText('jordan')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Unlink github account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unlink GitHub' }));
     expect(unlink).toHaveBeenCalledWith('acct_github');
   });
 
-  it('keeps the edited profile and shows a save failure until the next attempt', async () => {
-    vi.stubEnv('NEXT_PUBLIC_AUTH_DISABLED', 'false');
+  it('keeps the new name open after a failure, and changes nothing else when it saves', async () => {
     save.mockRejectedValueOnce(new Error('Profile service unavailable'));
     render(<ProfileSettingsPanel />);
-
-    const input = screen.getByLabelText('Display name');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit name' }));
+    const input = await screen.findByLabelText('Name');
     fireEvent.change(input, { target: { value: 'Updated name' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Profile service unavailable');
     expect(input).toHaveValue('Updated name');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
-    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Updated name' }));
+    save.mockResolvedValueOnce({ ...profileState.data, name: 'Updated name' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(save).toHaveBeenLastCalledWith({
+      name: 'Updated name',
+      avatar_url: null,
+      timezone: 'America/Los_Angeles',
+    });
   });
 });

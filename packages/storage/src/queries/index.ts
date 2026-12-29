@@ -32,6 +32,7 @@ export {
   revokeApiKey,
   touchLastUsed,
 } from './api-keys';
+export * from './automations';
 // Autopilot
 export {
   type AutopilotConfigOutput,

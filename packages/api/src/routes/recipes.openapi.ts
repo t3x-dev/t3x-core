@@ -55,7 +55,7 @@ const RecipeTriggerSchema = z.object({
     .openapi({ description: 'Optional event field filters' }),
 });
 
-const RecipeResponseSchema = z
+export const RecipeResponseSchema = z
   .object({
     id: z.string(),
     project_id: z.string(),

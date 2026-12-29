@@ -99,7 +99,7 @@ export function InvitationAcceptancePage() {
           </Button>
         ) : (
           <Button asChild className="w-full">
-            <Link href={projectId ? `/project/${projectId}` : '/settings/access'}>
+            <Link href={projectId ? `/project/${projectId}` : '/settings/members'}>
               {projectId ? 'Open project' : 'View workspace access'}
             </Link>
           </Button>

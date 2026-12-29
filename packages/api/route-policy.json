@@ -1069,6 +1069,14 @@
       "action": "project:read"
     },
     {
+      "source": "automations.openapi.ts",
+      "method": "GET",
+      "path": "/v1/automations",
+      "policy": "project",
+      "rationale": "Read-only list for the projects that the caller may list, from the same list authority as GET /v1/projects.",
+      "action": "project:read"
+    },
+    {
       "source": "project-reviews.openapi.ts",
       "method": "GET",
       "path": "/v1/open-reviews",

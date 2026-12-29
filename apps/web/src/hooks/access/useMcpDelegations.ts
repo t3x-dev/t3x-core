@@ -140,8 +140,12 @@ export function useConnectionSelectionStatus(id: string, expiresAt: string) {
   return state;
 }
 
+const noApps = async (): ReturnType<typeof readConnectedApps> => ({ apps: [] });
+
 export function useConnectedApps() {
-  const state = useDelegationRead('', readConnectedApps);
+  // Apps connect to an account. Asking without one would also end every other read on the page.
+  const local = process.env.NEXT_PUBLIC_AUTH_DISABLED?.toLowerCase() === 'true';
+  const state = useDelegationRead('', local ? noApps : readConnectedApps);
   const { refresh } = state;
   useEffect(() => {
     const refreshOnReturn = () => {

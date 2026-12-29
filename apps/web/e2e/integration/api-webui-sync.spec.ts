@@ -39,7 +39,7 @@ test.describe('API-WebUI Sync', () => {
 
     // Refresh page to check if project appears
     await page.reload();
-    const projectEntry = page.locator('article').filter({ hasText: projectName }).first();
+    const projectEntry = page.getByRole('link', { name: projectName }).first();
     await expect(projectEntry).toBeVisible({ timeout: 15000 });
   });
 
@@ -50,7 +50,7 @@ test.describe('API-WebUI Sync', () => {
 
     // Load page and verify project is visible
     await page.goto('/');
-    const projectEntry = page.locator('article').filter({ hasText: projectName }).first();
+    const projectEntry = page.getByRole('link', { name: projectName }).first();
     await expect(projectEntry).toBeVisible({ timeout: 15000 });
 
     // Delete via API
@@ -78,7 +78,7 @@ test.describe('API-WebUI Sync', () => {
     await expect(navigation).toBeVisible({ timeout: 15000 });
 
     for (const name of names) {
-      const entry = page.locator('article').filter({ hasText: name }).first();
+      const entry = page.getByRole('link', { name: name }).first();
       await expect(entry).toBeVisible({ timeout: 15000 });
     }
   });

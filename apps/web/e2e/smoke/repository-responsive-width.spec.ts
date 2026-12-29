@@ -40,19 +40,8 @@ async function expectStateLayout(page: Page, expectedWidth: number) {
   expect(await scroll.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 }
 
-for (const designVariant of ['design1', 'design2', 'design3']) {
-  test(`${designVariant} aligns repository pages, the Schema editor included`, async ({
-    page,
-    request,
-  }) => {
+test('Repository pages align, the Schema editor included', async ({ page, request }) => {
     test.setTimeout(120_000);
-    await page.addInitScript((design) => {
-      localStorage.setItem(
-        't3x-settings',
-        JSON.stringify({ state: { designVariant: design }, version: 0 })
-      );
-    }, designVariant);
-
     const { projectId } = await createTestProject(request);
     try {
       await createTestCommitFromTrees(request, projectId, [
@@ -68,18 +57,13 @@ for (const designVariant of ['design1', 'design2', 'design3']) {
       const navigation = page.getByRole('navigation', { name: 'Project views' });
       await page.setViewportSize(desktop);
       await page.goto(path);
-      await expect(page.locator('html')).toHaveAttribute('data-design', designVariant);
       await expect(page.getByRole('region', { name: 'Current version' })).toBeVisible();
       await expectStateLayout(page, 1220);
       const initialReadme = await bounds(readme);
       await page.setViewportSize(wide);
       await expectStateLayout(page, 1220);
       expect((await bounds(readme)).width).toBeCloseTo(initialReadme.width, 0);
-      const navRight =
-        designVariant === 'design2'
-          ? await navigation.evaluate((el) => el.getBoundingClientRect().right)
-          : 0;
-      expect((await bounds(page.getByTestId('state-page-scroll'))).left).toBeCloseTo(navRight, 0);
+      expect((await bounds(page.getByTestId('state-page-scroll'))).left).toBe(0);
       const compact = { width: 960, height: 900 };
       await page.setViewportSize(compact);
       await expectStateLayout(page, compact.width - 2 * 24);
@@ -109,19 +93,17 @@ for (const designVariant of ['design1', 'design2', 'design3']) {
         ['settings', page.locator('[data-repository-settings]')],
       ] as const) {
         await page.goto(`${path}/${route}`);
-        await expect(page.locator('html')).toHaveAttribute('data-design', designVariant);
         await expectCentered(region, pane, 1220);
       }
 
       const editor = page.getByRole('region', { name: 'Schema data editor' });
       await page.goto(`${path}/branches/main/schemas`);
-      await expect(page.locator('html')).toHaveAttribute('data-design', designVariant);
       await expectCentered(header('Schema'), pane, 1220);
       await page.getByRole('link', { name: 'Edit schema', exact: true }).click();
       await expect(editor).toBeVisible();
       // The editor keeps the same page width as every other repository page.
       await page.setViewportSize(wide);
-      await expectCentered(header('Schema'), { left: navRight, width: wide.width - navRight }, 1220);
+      await expectCentered(header('Schema'), { left: 0, width: wide.width }, 1220);
       expect((await bounds(editor)).width).toBeCloseTo(1220, 0);
       await page.setViewportSize(mobile);
       await expect(editor).toBeVisible();
@@ -132,8 +114,7 @@ for (const designVariant of ['design1', 'design2', 'design3']) {
     } finally {
       await cleanupProject(request, projectId);
     }
-  });
-}
+});
 
 test('Workspace centers chat alone and gives an open panel the remaining width', async ({
   page,
@@ -215,6 +196,7 @@ test('Browsing, account and report pages share the same edges', async ({ page })
   for (const path of [
     '/repositories',
     '/explore',
+    '/settings',
     '/settings/profile',
     '/deploy',
   ]) {

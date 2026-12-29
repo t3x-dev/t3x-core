@@ -63,6 +63,7 @@ import {
   authLocalRoutes,
   authLogoutRoutes,
   authMeRoutes,
+  automationsRoutes,
   autopilotRoutes,
   branchRoutes,
   collaborationCommandRoutes,
@@ -310,6 +311,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', templatesRoutes);
   api.route('/', webhooksRoutes);
   api.route('/', recipesRoutes);
+  api.route('/', automationsRoutes);
   api.route('/', importRoutes);
   api.route('/', materialsRoutes);
   api.route('/', ingestRoutes);
@@ -414,6 +416,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
       { name: 'Templates', description: 'Reusable prompt templates for leaf generation' },
       { name: 'Pins', description: 'Pin management (source selection for commits and context)' },
       { name: 'Webhooks', description: 'Webhook event subscriptions' },
+      { name: 'Automations', description: 'Webhooks and recipes of every repository' },
       {
         name: 'Recipes',
         description: 'Workflow recipe automation (event-triggered action pipelines)',

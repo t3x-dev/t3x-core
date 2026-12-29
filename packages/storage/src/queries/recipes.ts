@@ -78,7 +78,7 @@ function generateRecipeId(): string {
   return `${ID_PREFIX}${randomUUID().replace(/-/g, '').slice(0, ID_RANDOM_LENGTH)}`;
 }
 
-function rowToRecipe(row: RecipeRecord): RecipeOutput {
+export function rowToRecipe(row: RecipeRecord): RecipeOutput {
   return {
     id: row.id,
     project_id: row.project_id,

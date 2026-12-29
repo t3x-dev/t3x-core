@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   clearSession: vi.fn(),
 }));
 
-vi.mock('@/infrastructure/auth', () => ({ postLogout: mocks.postLogout }));
+vi.mock('@/infrastructure/logout', () => ({ postLogout: mocks.postLogout }));
 vi.mock('@/infrastructure/session', () => ({
   clearSession: mocks.clearSession,
   getSessionUser: vi.fn(),

@@ -6,13 +6,14 @@
  * @/infrastructure directly.
  */
 
-import { useCallback, useSyncExternalStore } from 'react';
-import { postLogout } from '@/infrastructure/auth';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { postLogout } from '@/infrastructure/logout';
 import {
   clearSession as clearSessionInfra,
   getSessionReadEpoch,
   getSessionUserId,
   getSessionUser as getSessionUserInfra,
+  getSessionUserSnapshot,
   type SessionUser,
   setSessionUser as setSessionUserInfra,
   subscribeSessionReadInvalidation,
@@ -37,6 +38,12 @@ export function useSession() {
 
 export function useSessionUserId() {
   return useSyncExternalStore(subscribeSessionUser, getSessionUserId, () => null);
+}
+
+/** The signed-in person as this browser last knew them. */
+export function useSessionUser(): SessionUser | null {
+  const stored = useSyncExternalStore(subscribeSessionUser, getSessionUserSnapshot, () => null);
+  return useMemo(() => (stored ? getSessionUserInfra() : null), [stored]);
 }
 
 export function useSessionReadEpoch() {

@@ -60,7 +60,7 @@ function generateWebhookId(): string {
  * Fix 13: active is now stored as INTEGER (1/0) to match the project-wide
  * integer-boolean convention. rowToWebhook converts 1 → true, 0 → false.
  */
-function rowToWebhook(row: WebhookRecord): WebhookOutput {
+export function rowToWebhook(row: WebhookRecord): WebhookOutput {
   return {
     webhook_id: row.webhookId,
     project_id: row.projectId ?? null,

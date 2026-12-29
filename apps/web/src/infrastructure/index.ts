@@ -19,7 +19,6 @@ export * from './generation';
 export * from './health';
 export * from './leaves';
 export * from './llm';
-export * from './local-config';
 export * from './misc';
 export * from './pins';
 export * from './projects';

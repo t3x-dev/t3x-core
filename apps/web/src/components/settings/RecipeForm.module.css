@@ -219,3 +219,48 @@
     padding-inline: 16px;
   }
 }
+
+fieldset.field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.field legend {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.field label.option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.problem {
+  margin: 0;
+  color: var(--status-error);
+  font-size: 13px;
+}
+
+.drawer {
+  gap: 0;
+  width: min(380px, 100vw);
+  max-width: none;
+  padding: 0;
+  background: var(--surface-card);
+}
+
+.drawer h2 {
+  margin: 0;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--stroke-divider);
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 24px;
+}
