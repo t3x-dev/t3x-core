@@ -17,8 +17,9 @@ test('import a release into this Workspace, then combine another release with ex
     return (await response.json()).data;
   };
   const browse = async (title: string) => {
-    await page.getByRole('searchbox', { name: 'Search the public catalog' }).fill(title);
-    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    const search = page.getByRole('searchbox', { name: 'Find a Schema' });
+    await search.fill(title);
+    await search.press('Enter');
     await page.getByRole('button', { name: `Explore ${title}`, exact: true }).click();
     await page.getByRole('button', { name: 'Review import', exact: true }).click();
   };
@@ -43,7 +44,7 @@ test('import a release into this Workspace, then combine another release with ex
     await importLink.click();
     await expect(page.getByRole('heading',{name:'Schema library'})).toBeVisible();
     await page.getByRole('button',{name:'My schemas',exact:true}).click();
-    await expect(page.getByText('No schemas have been published from this repository yet.')).toBeVisible();
+    await expect(page.getByText('No Schemas published from this repository yet')).toBeVisible();
     await page.getByRole('button',{name:'Official',exact:true}).click();
     const weekly = page.getByRole('button',{name:'Explore Weekly goals',exact:true});
     await expect(weekly).toBeVisible();

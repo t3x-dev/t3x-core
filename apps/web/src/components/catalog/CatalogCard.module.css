@@ -1,0 +1,81 @@
+/* The icon stands left of every line. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 4px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.item {
+  display: grid;
+  min-width: 0;
+}
+.card {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-content: start;
+  column-gap: 14px;
+  padding: 14px 0;
+  border-radius: var(--corner-art);
+  color: var(--text-primary);
+}
+.card:hover .name {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.card:active {
+  opacity: 0.7;
+}
+.card:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.card > * {
+  grid-column: 2;
+}
+.card > .mark {
+  grid-row: 1 / span 3;
+  grid-column: 1;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--corner-art);
+  font-size: 19px;
+}
+.mark svg {
+  width: 24px;
+  height: 24px;
+}
+.name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.name strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.facts {
+  order: 2;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+.description {
+  display: -webkit-box;
+  order: 1;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 20px;
+}

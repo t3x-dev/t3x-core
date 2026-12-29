@@ -159,7 +159,7 @@ export function StateStructureSummary({
   return (
     <ItemList
       label="Committed values"
-      columns={['Name', 'Value', 'Last by', 'Status', 'Time']}
+      columns={changedBy ? ['Name', 'Value', 'Last by', 'Status', 'Time'] : undefined}
       before={
         searchable ? (
           <label className={styles.directorySearch}>

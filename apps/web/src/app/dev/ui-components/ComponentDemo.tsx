@@ -30,6 +30,7 @@ import {
 } from '@/components/ui/sheet';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { AppearancePalette } from './AppearancePalette';
+import { ArtGallery } from './ArtGallery';
 import { ChangeGallery } from './ChangeGallery';
 import { ListGallery } from './ListGallery';
 
@@ -69,6 +70,7 @@ export function ComponentDemo() {
             Try the shared T3X components with sample data. Actions here do not change a repository.
           </p>
         </header>
+        <ArtGallery />
 
         <AppearancePalette />
 

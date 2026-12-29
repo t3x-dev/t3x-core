@@ -10,22 +10,12 @@ import { NextResponse } from 'next/server';
 import { safeAuthCallbackUrl } from '@/domain/authCallback';
 import { isExplorePath } from '@/domain/exploreViewer';
 import { isAgentEntry } from '@/domain/mcpDelegation';
+import { PUBLIC_REPOSITORY_HEADER, publicRepositoryRoute } from '@/domain/project/publicRepository';
 import { schemaDocumentHeaders } from '@/domain/schemas/schemaDocumentRoute';
-import { verifyHumanSession } from '@/server/browserApiProxy';
+import { isPublicRepository, verifyHumanSession } from '@/server/browserApiProxy';
 
 /** Paths that are always public (even when auth is enabled) */
 const PUBLIC_PATHS = ['/login', '/api', '/share', '/invite'];
-const EXPLORE_IMAGES = new Set([
-  '/schema-covers/agent-editorial.jpg',
-  '/schema-covers/care.jpg',
-  '/schema-covers/circuit-editorial.jpg',
-  '/schema-covers/compose.jpg',
-  '/schema-covers/product.jpg',
-  '/schema-covers/release-editorial.jpg',
-  '/schema-logos/care-checklist.png',
-  '/schema-logos/compose-services.png',
-  '/schema-logos/product-brief.png',
-]);
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
@@ -53,7 +43,12 @@ export async function proxy(request: NextRequest) {
     process.env.AUTH_DISABLED?.toLowerCase() === 'true' ||
     process.env.NEXT_PUBLIC_AUTH_DISABLED?.toLowerCase() === 'true';
 
-  const next = () => NextResponse.next({ request: { headers: schemaDocumentHeaders(request) } });
+  const next = (publicRepository = false) => {
+    const headers = schemaDocumentHeaders(request);
+    if (publicRepository) headers.set(PUBLIC_REPOSITORY_HEADER, '1');
+    else headers.delete(PUBLIC_REPOSITORY_HEADER);
+    return NextResponse.next({ request: { headers } });
+  };
 
   // Auth is ENABLED by default (secure by default).
   // Only disabled when AUTH_DISABLED is explicitly set to 'true'.
@@ -67,11 +62,7 @@ export async function proxy(request: NextRequest) {
     response.headers.set('Cache-Control', 'private, no-store');
     return response;
   }
-  if (
-    pathname === '/.well-known/oauth-authorization-server' ||
-    isPublicPath(pathname) ||
-    EXPLORE_IMAGES.has(pathname)
-  ) {
+  if (pathname === '/.well-known/oauth-authorization-server' || isPublicPath(pathname)) {
     return next();
   }
 
@@ -87,6 +78,13 @@ export async function proxy(request: NextRequest) {
   // Check for local auth session cookie
   const session = await verifyHumanSession(request.cookies.get('t3x-session')?.value);
   if (session === 'guest') {
+    // A public project has one address for everyone. Any other project asks for a sign-in.
+    const shared = publicRepositoryRoute(pathname, request.nextUrl.search);
+    if (shared && (await isPublicRepository(shared.owner, shared.name))) {
+      const response = next(true);
+      response.headers.set('Cache-Control', 'private, no-store');
+      return response;
+    }
     const target = new URL(pathname === '/' ? '/explore' : '/login', request.url);
     if (pathname === '/') target.search = request.nextUrl.search;
     else target.searchParams.set('callbackUrl', `${pathname}${request.nextUrl.search}`);

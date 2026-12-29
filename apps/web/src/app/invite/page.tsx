@@ -1,10 +1,13 @@
 'use client';
 
 import type { AcceptCollaborationInvitationResponse } from '@t3x-dev/api-client';
-import { CheckCircle2, Loader2, ShieldAlert } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { AppHeader } from '@/components/layout/AppHeader';
+import { AccountFormCard } from '@/components/onboarding/AccountFormCard';
+import styles from '@/components/onboarding/AccountFormCard.module.css';
 import { Button } from '@/components/ui/button';
 import {
   invitationTokenFromHash,
@@ -13,6 +16,7 @@ import {
 import { formatUserFacingError } from '@/domain/format/errors';
 import { useInvitationAcceptance } from '@/hooks/accounts/useInvitationAcceptance';
 import { ApiError } from '@/infrastructure/core';
+import palette from '@/styles/management-palette.module.css';
 
 type AcceptanceState =
   | { kind: 'loading' }
@@ -62,55 +66,46 @@ export function InvitationAcceptancePage() {
       });
   }, [acceptInvitation, router]);
 
-  let content: React.ReactNode;
-  if (state.kind === 'loading') {
-    content = (
-      <div className="flex items-center justify-center gap-2 text-sm text-[var(--text-secondary)]">
-        <Loader2 className="h-4 w-4 animate-spin" /> Accepting invitation
-      </div>
-    );
-  } else if (state.kind === 'error') {
-    content = (
-      <>
-        <ShieldAlert className="mx-auto h-9 w-9 text-destructive" />
-        <h1 className="text-center text-xl font-semibold text-[var(--text-primary)]">
-          Invitation unavailable
-        </h1>
-        <p className="text-center text-sm text-[var(--text-secondary)]">{state.message}</p>
-        <Button asChild variant="outline" className="w-full">
-          <Link href="/">Return to projects</Link>
-        </Button>
-      </>
-    );
-  } else {
-    const authority = state.response.authority;
-    const projectId = authority.kind === 'project_grant' ? authority.grant.project_id : null;
-    content = (
-      <>
-        <CheckCircle2 className="mx-auto h-9 w-9 text-[var(--status-success)]" />
-        <h1 className="text-center text-xl font-semibold text-[var(--text-primary)]">
-          Invitation accepted
-        </h1>
-        <p className="text-center text-sm text-[var(--text-secondary)]">
-          {authority.kind === 'namespace_membership'
-            ? `You joined the workspace as ${authority.membership.role}.`
-            : `You now have ${authority.grant.role} access to the project.`}
-        </p>
-        <Button asChild className="w-full">
-          <Link href={projectId ? `/project/${projectId}` : '/settings/access'}>
-            {projectId ? 'Open project' : 'View workspace access'}
-          </Link>
-        </Button>
-      </>
-    );
-  }
-
+  const authority = state.kind === 'accepted' ? state.response.authority : null;
+  const projectId = authority?.kind === 'project_grant' ? authority.grant.project_id : null;
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <section className="w-full max-w-md space-y-4 rounded-2xl border border-[var(--stroke-divider)] bg-[var(--surface-primary)] p-6 shadow-sm">
-        {content}
-      </section>
-    </div>
+    <main className={`${palette.scope} ${styles.page}`}>
+      <AppHeader />
+      <AccountFormCard
+        title={
+          state.kind === 'accepted'
+            ? 'Invitation accepted'
+            : state.kind === 'error'
+              ? 'Invitation unavailable'
+              : 'Joining'
+        }
+        description={
+          state.kind === 'error'
+            ? state.message
+            : authority &&
+              (authority.kind === 'namespace_membership'
+                ? `You joined the workspace as ${authority.membership.role}.`
+                : `You now have ${authority.grant.role} access to the project.`)
+        }
+        complete={state.kind === 'accepted'}
+      >
+        {state.kind === 'loading' ? (
+          <output className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> Accepting invitation
+          </output>
+        ) : state.kind === 'error' ? (
+          <Button asChild variant="outline" className="w-full">
+            <Link href="/">Return to projects</Link>
+          </Button>
+        ) : (
+          <Button asChild className="w-full">
+            <Link href={projectId ? `/project/${projectId}` : '/settings/access'}>
+              {projectId ? 'Open project' : 'View workspace access'}
+            </Link>
+          </Button>
+        )}
+      </AccountFormCard>
+    </main>
   );
 }
 

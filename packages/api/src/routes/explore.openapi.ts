@@ -4,6 +4,7 @@ import {
   PublicCatalogTagSuggestionsSchema,
   PublicProjectDetailSchema,
   PublicProjectPageSchema,
+  PublicRepositorySchema,
   SchemaTargetPageSchema,
 } from '@t3x-dev/api-client';
 import {
@@ -15,6 +16,7 @@ import {
   listPublicCatalogTagSuggestions,
   listPublicSchemaContentCases,
   listYSchemaCatalogReleases,
+  resolveRepositoryProjectWithAddress,
 } from '@t3x-dev/storage';
 import { sha256CompositionValue } from '@t3x-dev/yschema';
 import type { Context } from 'hono';
@@ -29,6 +31,7 @@ import {
   listAuthorizedProjectActionsForPage,
 } from '../lib/project-access';
 import { descriptionLimit, publicCard } from '../lib/public-project-card';
+import { countMainFields, readPublicRepository, sharesValues } from '../lib/public-repository';
 import { visitorManifest } from '../lib/public-schema-projection';
 import { projectMetadataFields } from '../lib/repository-profile';
 import { timeRepositoryRead } from '../lib/repository-read-timing';
@@ -54,6 +57,27 @@ const pageQuery = z.object({
     }, 'Invalid cursor'),
   limit: z.coerce.number().int().min(1).max(100).default(24),
   q: z.string().trim().max(200).optional(),
+});
+// OpenAPI names a recursive child by reference. The client keeps the recursive validator.
+const publicTree = z
+  .object({
+    key: z.string(),
+    slots: z.record(z.string(), z.unknown()),
+    children: z
+      .array(z.unknown())
+      .openapi({ type: 'array', items: { $ref: '#/components/schemas/PublicRepositoryTree' } }),
+  })
+  .openapi('PublicRepositoryTree');
+const sharedValues = PublicRepositorySchema.shape.values.unwrap();
+const publicRepositoryDocument = PublicRepositorySchema.extend({
+  values: sharedValues
+    .extend({
+      content: sharedValues.shape.content
+        .unwrap()
+        .extend({ trees: z.array(publicTree) })
+        .nullable(),
+    })
+    .nullable(),
 });
 const errors = {
   400: {
@@ -104,6 +128,31 @@ const visitorProjectsRoute = createRoute({
 const visitorProjectRoute = createRoute({
   ...publicProjectRoute,
   path: '/v1/public/explore/projects/{projectId}',
+});
+const visitorRepositoryRoute = createRoute({
+  method: 'get',
+  path: '/v1/public/explore/repositories/{owner}/{name}',
+  tags: ['Explore'],
+  summary: 'Read what a public repository shares at its own address',
+  request: {
+    params: z.object({ owner: z.string().min(1), name: z.string().min(1) }),
+    query: z.object({
+      values: z
+        .literal('false')
+        .optional()
+        .describe('Read the introduction only, for example to check that the project is public.'),
+    }),
+  },
+  responses: {
+    ...errors,
+    200: {
+      description:
+        'Introduction, and the values, Schema and history of main when the owner shares them',
+      content: {
+        'application/json': { schema: SuccessResponseSchema(publicRepositoryDocument) },
+      },
+    },
+  },
 });
 const publicTagSuggestionsRoute = createRoute({
   method: 'get',
@@ -206,8 +255,14 @@ async function projectIntroductions(
     })
   );
   const ids = page.items.map((project) => project.projectId);
-  const [addresses, actions] = await Promise.all([
+  const [addresses, counts, actions] = await Promise.all([
     timeRepositoryRead(c, 'public_projects_addresses', () => getRepositoryAddresses(db, ids)),
+    timeRepositoryRead(c, 'public_projects_fields', () =>
+      countMainFields(
+        db,
+        page.items.filter(sharesValues).map((project) => project.projectId)
+      )
+    ),
     visitor
       ? undefined
       : timeRepositoryRead(c, 'public_projects_access', () =>
@@ -217,8 +272,9 @@ async function projectIntroductions(
   const items = page.items.map((project) =>
     publicCard(
       project,
-      addresses.get(project.projectId)?.namespace ?? null,
-      actions?.get(project.projectId)?.includes('project:read') ?? false
+      addresses.get(project.projectId),
+      actions?.get(project.projectId)?.includes('project:read') ?? false,
+      counts.get(project.projectId)
     )
   );
   c.header('Cache-Control', 'private, no-store');
@@ -250,8 +306,9 @@ async function projectIntroduction(c: Context, projectId: string, visitor: boole
   c.header('Cache-Control', 'private, no-store');
   if (!project || project.visibility !== 'public')
     return errorResponse(c, 'NOT_FOUND', 'Public project unavailable');
-  const [address, authorized] = await Promise.all([
+  const [address, counts, authorized] = await Promise.all([
     getRepositoryAddress(db, project),
+    countMainFields(db, sharesValues(project) ? [project.projectId] : []),
     visitor ? undefined : listAuthorizedProjectActionsForPage(c, db, [project.projectId]),
   ]);
   const actions = authorized?.get(project.projectId) ?? [];
@@ -259,7 +316,7 @@ async function projectIntroduction(c: Context, projectId: string, visitor: boole
   const canOpenSettings = actions.some(
     (action) => action !== 'project:read' && action !== 'project:edit'
   );
-  const card = publicCard(project, address.namespace, canRead);
+  const card = publicCard(project, address, canRead, counts.get(project.projectId));
   const { repository_profile } = projectMetadataFields(project.metadataJson);
   return c.json(
     {
@@ -290,6 +347,23 @@ exploreRoutes.openapi(publicProjectRoute, (c) =>
 exploreRoutes.openapi(visitorProjectRoute, (c) =>
   projectIntroduction(c, c.req.valid('param').projectId, true)
 );
+exploreRoutes.openapi(visitorRepositoryRoute, async (c) => {
+  const { owner, name } = c.req.valid('param');
+  const introductionOnly = c.req.valid('query').values === 'false';
+  c.header('Cache-Control', 'private, no-store');
+  const db = await getDB();
+  const found = await resolveRepositoryProjectWithAddress(db, owner, name);
+  // A private project answers exactly like one that does not exist.
+  if (found?.project.visibility !== 'public')
+    return errorResponse(c, 'NOT_FOUND', 'Public project unavailable');
+  return c.json(
+    {
+      success: true as const,
+      data: await readPublicRepository(db, found.project, found.address, introductionOnly),
+    },
+    200
+  );
+});
 exploreRoutes.openapi(schemaTargetsRoute, async (c) => {
   const db = await getDB();
   const authority = getProjectListAuthority(c);

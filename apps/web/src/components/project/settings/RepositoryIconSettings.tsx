@@ -63,10 +63,10 @@ export function RepositoryIconSettings({
       }
       icon={Shapes}
       title="Appearance"
-      description="Set the icon shown in the repository header, directory, and Explore."
+      description="Set the icon shown in the repository header and your repository list."
     >
       <div className="flex flex-wrap items-center gap-3">
-        <RepositoryMark icon={icon} />
+        <RepositoryMark icon={icon} name={name} />
         <span className="text-sm font-semibold">Repository icon</span>
         {canEdit && (
           <Dialog
@@ -114,7 +114,7 @@ export function RepositoryIconSettings({
                 }}
               >
                 <div className="flex flex-wrap items-center gap-3 rounded-md border p-3">
-                  <RepositoryMark icon={draft} />
+                  <RepositoryMark icon={draft} name={name} />
                   <div className="min-w-0 break-words text-sm font-medium">{name}</div>
                 </div>
                 <fieldset className="min-w-0" disabled={busy}>

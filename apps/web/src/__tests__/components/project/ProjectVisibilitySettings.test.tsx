@@ -39,14 +39,11 @@ describe('ProjectVisibilitySettings', () => {
     );
     expect(screen.getByRole('button', { name: 'Save visibility' })).toBeDisabled();
     expect(screen.getByText(/Public discovery and managed-AI grants are separate/)).toBeVisible();
-    expect(
-      screen.queryByRole('link', { name: 'Open public introduction' })
-    ).not.toBeInTheDocument();
   });
 
   it('requires explicit publication confirmation and sends compare-and-set input', async () => {
     mocks.changeProjectVisibility.mockResolvedValue({
-      project: { ...privateProject, visibility: 'public' },
+      project: { ...privateProject, visibility: 'public', public_reading: 'values' },
       changed: true,
       evidence_id: 'visibility-event-1',
     });
@@ -57,13 +54,11 @@ describe('ProjectVisibilitySettings', () => {
     const save = screen.getByRole('button', { name: 'Save visibility' });
     expect(save).toBeDisabled();
     expect(select).toHaveAccessibleDescription(
-      /Anyone can see the introduction.*State, branches, history and Workspace still requires permission/
+      /Anyone can read the introduction, values, Schema and history of main/
     );
     expect(screen.getByText(/Currently Private/)).toBeVisible();
 
-    fireEvent.click(
-      screen.getByLabelText(/I understand this publishes the project and records immutable/)
-    );
+    fireEvent.click(screen.getByRole('checkbox'));
     expect(save).toBeEnabled();
     fireEvent.click(save);
 
@@ -71,6 +66,7 @@ describe('ProjectVisibilitySettings', () => {
       expect(mocks.changeProjectVisibility).toHaveBeenCalledWith('project-1', {
         expected_visibility: 'private',
         visibility: 'public',
+        public_reading: 'values',
         confirm_publication: true,
       })
     );
@@ -81,10 +77,31 @@ describe('ProjectVisibilitySettings', () => {
     });
     expect(screen.queryByText('Visibility saved as Public.')).not.toBeInTheDocument();
     expect(screen.getByText('Currently Public')).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Open public introduction' })).toHaveAttribute(
-      'href',
-      '/explore/browse?project=project-1'
+  });
+
+  it('keeps an earlier public project on its introduction until the owner agrees to more', async () => {
+    const shared = { ...privateProject, visibility: 'public' as const };
+    mocks.fetchProject.mockResolvedValue({ ...shared, public_reading: 'introduction' });
+    mocks.changeProjectVisibility.mockResolvedValue({
+      project: { ...shared, public_reading: 'values' },
+      changed: true,
+      evidence_id: 'visibility-event-2',
+    });
+    render(<ProjectVisibilitySettings projectId="project-1" />);
+    expect(await screen.findByText(/people see only the introduction/)).toBeVisible();
+    const share = screen.getByRole('button', { name: 'Share values' });
+    expect(share).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(share);
+    await waitFor(() =>
+      expect(mocks.changeProjectVisibility).toHaveBeenCalledWith('project-1', {
+        expected_visibility: 'public',
+        visibility: 'public',
+        public_reading: 'values',
+        confirm_publication: true,
+      })
     );
+    await waitFor(() => expect(screen.queryByText(/people see only the introduction/)).toBeNull());
   });
 
   it('renders a useful hosted capacity denial without copying plan numbers', async () => {

@@ -23,6 +23,7 @@ export type ProjectVisibility = 'private' | 'unlisted' | 'public';
 
 export interface Project {
   last_change?: { message: string | null; at: string } | null;
+  fields_count?: number | null;
   repository_profile?: RepositoryProfile;
   can_edit?: boolean;
   can_manage_agent_access?: boolean;
@@ -51,6 +52,7 @@ export interface Project {
 }
 
 export interface ProjectDetail extends Project {
+  public_reading?: 'introduction' | 'values';
   stats?: {
     conversations_count: number;
     turns_count: number;

@@ -202,6 +202,10 @@ export const projects = pgTable(
     visibility: text('visibility', { enum: ['private', 'unlisted', 'public'] })
       .notNull()
       .default('private'),
+    /** What a public project shows without access. Values need the owner's own confirmation. */
+    publicReading: text('public_reading', { enum: ['introduction', 'values'] })
+      .notNull()
+      .default('introduction'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     metadataJson: text('metadata_json'),
@@ -242,6 +246,10 @@ export const projects = pgTable(
       'projects_visibility_check',
       sql`${table.visibility} IN ('private', 'unlisted', 'public')`
     ),
+    check(
+      'projects_public_reading_check',
+      sql`${table.publicReading} = 'introduction' OR (${table.publicReading} = 'values' AND ${table.visibility} = 'public')`
+    ),
   ]
 );
 
@@ -277,6 +285,8 @@ export const projectVisibilityEvents = pgTable(
     namespaceId: text('namespace_id').notNull(),
     fromVisibility: text('from_visibility', { enum: ['private', 'unlisted', 'public'] }).notNull(),
     toVisibility: text('to_visibility', { enum: ['private', 'unlisted', 'public'] }).notNull(),
+    /** What a public project showed after this event. Older events never shared values. */
+    publicReading: text('public_reading', { enum: ['introduction', 'values'] }),
     actorKind: text('actor_kind', { enum: ['human', 'agent', 'service', 'local'] }).notNull(),
     actorId: text('actor_id').notNull(),
     publicationConfirmed: boolean('publication_confirmed').notNull().default(false),
@@ -311,7 +321,7 @@ export const projectVisibilityEvents = pgTable(
     ),
     check(
       'project_visibility_events_transition_check',
-      sql`${table.fromVisibility} <> ${table.toVisibility}`
+      sql`${table.fromVisibility} <> ${table.toVisibility} OR (${table.toVisibility} = 'public' AND ${table.publicReading} IS NOT NULL)`
     ),
   ]
 );

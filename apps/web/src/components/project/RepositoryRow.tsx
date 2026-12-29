@@ -58,7 +58,13 @@ export function RepositoryRow({
   return (
     <ItemRow
       name={owner ? `${owner}/${project.name}` : project.name}
-      icon={<RepositoryMark icon={project.repositoryProfile?.icon} className={styles.mark} />}
+      icon={
+        <RepositoryMark
+          icon={project.repositoryProfile?.icon}
+          name={project.name}
+          className={styles.mark}
+        />
+      }
       value={
         lastChange
           ? commitTitle(lastChange.message).split('\n')[0]!

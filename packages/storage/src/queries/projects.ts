@@ -27,6 +27,7 @@ import {
   type SQL,
   sql,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { AnyDB } from '../adapters';
 import {
   agentDrafts,
@@ -39,7 +40,7 @@ import {
   repositoryPaths,
   turns,
 } from '../schema';
-import { transitionCommits } from '../schema-transition-commits';
+import { transitionCommits, transitionObjects } from '../schema-transition-commits';
 import { type CursorPage, decodeCursor, toCursorPage } from './pagination';
 import {
   repositoryAddress,
@@ -602,6 +603,42 @@ const projectLastChange = sql<{ message: string | null; at: string } | null>`(
   LEFT JOIN transition_objects proposal
     ON proposal.digest = decision.canonical_json::jsonb #>> '{subjects,0,digest}'
 )`;
+
+/** Larger States are left out, so one page of cards stays cheap to read. */
+const COUNTED_STATE_CHARACTERS = 200_000;
+
+/** The exact saved State at the head of main for each project, without checking its hash. */
+export async function findMainStateDocuments(db: AnyDB, projectIds: string[]) {
+  if (!projectIds.length) return new Map<string, { document: string; committedAt: Date }>();
+  const saved = alias(transitionObjects, 'saved_commit');
+  const state = alias(transitionObjects, 'saved_state');
+  const rows = await db
+    .select({
+      projectId: branches.projectId,
+      document: state.canonicalJson,
+      committedAt: transitionCommits.createdAt,
+    })
+    .from(branches)
+    .innerJoin(
+      transitionCommits,
+      and(
+        eq(transitionCommits.projectId, branches.projectId),
+        eq(transitionCommits.digest, branches.headCommitHash)
+      )
+    )
+    .innerJoin(saved, eq(saved.digest, transitionCommits.digest))
+    .innerJoin(state, eq(state.digest, sql`${saved.canonicalJson}::jsonb #>> '{result,digest}'`))
+    .where(
+      and(
+        inArray(branches.projectId, projectIds),
+        eq(branches.name, 'main'),
+        sql`length(${state.canonicalJson}) <= ${COUNTED_STATE_CHARACTERS}`
+      )
+    );
+  return new Map(
+    rows.map(({ projectId, document, committedAt }) => [projectId, { document, committedAt }])
+  );
+}
 
 /** Enrich the authorized page with counts and addresses from one database read. */
 export async function findProjectListDetails(

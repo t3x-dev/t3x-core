@@ -6,6 +6,24 @@ import ContentSnapshotPage from '@/app/explore/content/[snapshotId]/page';
 import { ExploreExperience } from '@/components/explore/ExploreExperience';
 
 const route = vi.hoisted(() => ({ query: '', push: vi.fn(), replace: vi.fn() }));
+vi.mock('next/link', async () => {
+  const { createElement } = await import('react');
+  return {
+    useLinkStatus: () => ({ pending: false }),
+    default: ({
+      onNavigate,
+      prefetch: _prefetch,
+      ...props
+    }: Record<string, unknown> & { onNavigate?: () => void }) =>
+      createElement('a', {
+        ...props,
+        onClick: (event: Event) => {
+          event.preventDefault();
+          onNavigate?.();
+        },
+      }),
+  };
+});
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(route.query),
   useRouter: () => ({ push: route.push, replace: route.replace }),
@@ -54,9 +72,10 @@ function transport(respond: ResponseFor) {
   vi.stubGlobal('fetch', mock);
   return mock;
 }
-const startingQuery = 'type=content&q=field&contentTag=survey&layout=list';
+const startingQuery = 'type=content&q=field&tag=survey';
+const opens = (name: string) => new RegExp(`^${name} `);
 function listing() {
-  return render(<ExploreExperience viewer="guest" pageView="browse" />);
+  return render(<ExploreExperience viewer="guest" />);
 }
 function snapshot() {
   return render(<ExploreExperience viewer="guest" snapshotId="second" />);
@@ -85,16 +104,13 @@ it.each([
     return ok(page([first], 'page-two'));
   });
   const list = listing();
-  expect(await screen.findByRole('link', { name: 'survey' })).toHaveAttribute(
-    'href',
-    '/explore/browse?type=content&contentTag=survey'
-  );
+  expect(await screen.findByRole('button', { name: 'Remove Tag: survey' })).toBeVisible();
   fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
-  const title = await screen.findByRole('button', { name: second.title, exact: true });
+  const title = await screen.findByRole('link', { name: opens(second.title) });
   title.focus();
-  screen.getByRole('main', { name: 'Browse' }).scrollTop = 425;
+  screen.getByRole('main', { name: 'Discover' }).scrollTop = 425;
   fireEvent.click(title);
-  const location = new URL(route.push.mock.lastCall![0], 'http://local');
+  const location = new URL(title.getAttribute('href')!, 'http://local');
   expect(location.pathname).toBe('/explore/content/second');
   list.unmount();
   route.query = location.search.slice(1);
@@ -102,21 +118,18 @@ it.each([
   expect(await screen.findByRole('heading', { name: second.title })).toBeVisible();
   expect(screen.getByText('heron', { exact: true })).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: /schema|source/i })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Back to Browse' }));
-  expect(route.push.mock.lastCall![0]).toBe('/explore/browse?' + startingQuery);
+  fireEvent.click(screen.getByRole('button', { name: 'Back to Discover' }));
+  expect(route.push.mock.lastCall![0]).toBe('/explore?' + startingQuery);
   read.unmount();
   refreshed = true;
   route.query = startingQuery;
   listing();
-  const current = await screen.findByRole('button', {
-    name: withdrawn ? replacement.title : second.title,
-    exact: true,
+  const current = await screen.findByRole('link', {
+    name: opens(withdrawn ? replacement.title : second.title),
   });
   expect(screen.getByRole('searchbox')).toHaveValue('field');
-  expect(screen.getByRole('button', { name: 'List view', pressed: true })).toBeVisible();
-  await waitFor(() => expect(screen.getByRole('main', { name: 'Browse' }).scrollTop).toBe(425));
-  if (withdrawn)
-    expect(screen.queryByRole('button', { name: second.title, exact: true })).toBeNull();
+  await waitFor(() => expect(screen.getByRole('main', { name: 'Discover' }).scrollTop).toBe(425));
+  if (withdrawn) expect(screen.queryByRole('link', { name: opens(second.title) })).toBeNull();
   else expect(current).toHaveFocus();
   const calls = fetch.mock.calls.map(([path]) => new URL(String(path), 'http://local'));
   expect(calls.filter((url) => url.pathname === base + 'content/second')).toHaveLength(1);
@@ -138,13 +151,13 @@ it('retries a failed Content page without clearing published snapshots', async (
     return ok(page([second]));
   });
   listing();
-  expect(await screen.findByRole('button', { name: first.title, exact: true })).toBeVisible();
+  expect(await screen.findByRole('link', { name: opens(first.title) })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
   expect(await screen.findByRole('button', { name: 'Retry next page' })).toBeVisible();
-  expect(screen.getByRole('button', { name: first.title, exact: true })).toBeVisible();
+  expect(screen.getByRole('link', { name: opens(first.title) })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Retry next page' }));
-  expect(await screen.findByRole('button', { name: second.title, exact: true })).toBeVisible();
-  expect(screen.getByRole('button', { name: first.title, exact: true })).toBeVisible();
+  expect(await screen.findByRole('link', { name: opens(second.title) })).toBeVisible();
+  expect(screen.getByRole('link', { name: opens(first.title) })).toBeVisible();
   const calls = fetch.mock.calls
     .map(([path]) => new URL(String(path), 'http://local'))
     .filter((url) => url.pathname === base + 'content');
@@ -152,8 +165,8 @@ it('retries a failed Content page without clearing published snapshots', async (
   expect(calls.filter((url) => url.searchParams.get('cursor') === 'page-two')).toHaveLength(2);
 });
 
-it('keeps Schema, Content and repository filters in their own public requests', async () => {
-  route.query = 'q=field&publisher=schema-team&contentTag=survey&projectTag=botany';
+it('asks every public list for the same words and tag, also from an earlier link', async () => {
+  route.query = 'q=field&contentTag=survey';
   const fetch = transport((url) =>
     url.pathname.endsWith('/collections') ? ok({ items: [] }) : ok(page([]))
   );
@@ -169,13 +182,13 @@ it('keeps Schema, Content and repository filters in their own public requests', 
       .find((url) => url.pathname === base + name)!;
     return Object.fromEntries(url.searchParams);
   };
-  expect(paramsFor('content')).toEqual({ q: 'field', limit: '24', tag: 'survey' });
-  expect(paramsFor('projects')).toEqual({ q: 'field', limit: '24', tag: 'botany' });
+  expect(paramsFor('content')).toEqual({ q: 'field', limit: '8', tag: 'survey' });
+  expect(paramsFor('projects')).toEqual({ q: 'field', limit: '8', tag: 'survey' });
   expect(paramsFor('catalog')).toEqual({
     q: 'field',
-    limit: '24',
+    limit: '8',
     group: 'artifact',
-    publisher: 'schema-team',
+    tags: 'survey',
   });
 });
 
@@ -228,7 +241,7 @@ it('reads and copies one fixed payload with its exact public links', async () =>
   );
   expect(screen.getByRole('link', { name: 'Source repository' })).toHaveAttribute(
     'href',
-    '/explore/browse?project=public-source'
+    '/explore?project=public-source'
   );
   fireEvent.click(screen.getByText('Exact public payload'));
   fireEvent.click(screen.getByRole('button', { name: 'Copy JSON' }));

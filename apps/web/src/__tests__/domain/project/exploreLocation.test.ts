@@ -3,7 +3,7 @@ import { legacyExploreLocation, safeExploreReturn } from '@/domain/project/explo
 
 it('returns old binding links to the editor with their destination context', () => {
   const url = new URL(
-    legacyExploreLocation('p', 'browse', 'schemaView=active&workspace=workspace_branch%3Amain'),
+    legacyExploreLocation('p', 'schemaView=active&workspace=workspace_branch%3Amain'),
     'http://local'
   );
   expect(url.pathname).toBe('/project/p');

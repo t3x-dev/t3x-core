@@ -72,6 +72,10 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  async redirects() {
+    // Browse became part of Discover. Next keeps the query, so saved filters still work.
+    return [{ source: '/explore/browse', destination: '/explore', permanent: false }];
+  },
   async rewrites() {
     const apiOrigin = (process.env.T3X_API_URL || 'http://localhost:8000').replace(/\/$/, '');
     return [{ source: '/ws', destination: `${apiOrigin}/ws` }];

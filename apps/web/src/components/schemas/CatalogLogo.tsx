@@ -17,8 +17,6 @@ import { resourceUrl } from '@/components/project/StateAuthorReadme';
 import { useSchemaIntroduction } from '@/hooks/schemas/useSchemaCatalog';
 import { cn } from '@/utils/cn';
 
-const starterLogos = new Set(['t3x/product-brief', 't3x/care-checklist', 't3x/compose-services']);
-
 const sizes = {
   card: { px: 40, box: 'size-10 rounded-xl', icon: 'size-5' },
   library: { px: 48, box: 'size-12 rounded-[var(--radius-md)]', icon: 'size-6' },
@@ -50,24 +48,6 @@ export function CatalogLogo({
         height={dim.px}
         unoptimized
         className={cn('shrink-0 object-cover shadow-sm', dim.box)}
-      />
-    );
-  }
-  // Only unowned built-ins receive T3X artwork. Similar community names do not
-  // inherit an official identity. Other glyphs are decorative, not capabilities.
-  if (
-    !item.identity.ownerProjectId &&
-    item.identity.visibility === 'official' &&
-    starterLogos.has(name)
-  ) {
-    return (
-      <Image
-        src={`/schema-logos/${name.split('/')[1]}.png`}
-        unoptimized
-        alt=""
-        width={dim.px}
-        height={dim.px}
-        className={cn('shrink-0 shadow-sm', dim.box)}
       />
     );
   }

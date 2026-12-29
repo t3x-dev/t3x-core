@@ -152,14 +152,18 @@ new and changed WebUI links. This section records the current entry points.
   checks the stored content hash. Old public links with a hash are replaced
   only after that exact release is verified. Project-scoped links keep their
   existing access and hash checks.
-- Discover and Browse use `/explore` and `/explore/browse` respectively.
-  Legacy list links with `view=discover` or `view=browse` move to the matching
-  address and preserve filters and fragments. Visitors and members share
-  these addresses, public project introductions, and exact public Schema
-  release links. Guest reads use the public Explore API projection. Repository
-  State and project-scoped releases require their existing access checks.
-  Public Project introduction and permission-based navigation follow the
-  [Explore contract](explore.md#e-01-public-project-introduction-and-navigation).
+- Discover uses `/explore`. Its search, type and filters are in the same page
+  and the same address. The earlier `/explore/browse` address and links with
+  `view=discover` or `view=browse` lead there and keep their filters and
+  fragments. Visitors and members share these addresses and the exact public
+  Schema release links. Guest reads use the public Explore API projection.
+- A project has one address, `/{owner}/{name}`, for everyone. Access decides
+  what it shows. Without access, a public project shows its State, Schema and
+  History on `main` as the owner shares them. A private or unlisted project
+  answers exactly like one that does not exist. An earlier `?project=` link
+  leads to the project's own address. Branches, Workspace, Reviews, Run and
+  Settings keep their existing access checks. See the
+  [Explore contract](explore.md#e-01-one-project-page-for-everyone).
 - With authentication enabled, `/` sends visitors to Discover. A signed-in
   user continues to their personal namespace or its setup. An expired session
   on a public page resumes guest browsing. A protected destination requires
@@ -170,7 +174,7 @@ new and changed WebUI links. This section records the current entry points.
 
 | Destination | Current address example |
 | --- | --- |
-| Browse Schema results | `/explore/browse?type=schemas` |
+| Search results for Schemas | `/explore?type=schemas` |
 | State on the default branch | `/team/repo` |
 | Schema on a named branch | `/team/repo/branches/feature%2Frelease/schemas` |
 | History for one branch | `/team/repo/branches/main/history?q=fix` |

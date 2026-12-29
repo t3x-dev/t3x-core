@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { accountAccessHref } from '@/domain/authCallback';
 import { isAgentEntry } from '@/domain/mcpDelegation';
 import { safeExploreReturn } from '@/domain/project/exploreLocation';
+import { publicRepositoryRoute } from '@/domain/project/publicRepository';
 import { useClipboard } from '@/hooks/shared/useClipboard';
 import { type LocalAuthMode, useLocalAuth } from '@/hooks/shared/useLocalAuth';
 import { useSessionUserId } from '@/hooks/shared/useSession';
@@ -27,6 +28,7 @@ export function LoginForm({
   agentEntry: boolean;
 }) {
   const router = useRouter();
+  const returnsTo = publicRepositoryRoute(callbackUrl.split(/[?#]/, 1)[0] ?? '');
   const registering = mode === 'register';
   const accountOnly = agentEntry || isAgentEntry(callbackUrl.split(/[?#]/, 1)[0]);
   const { authenticate, persistSession, getErrorMessage, destinationAfterLogin } = useLocalAuth();
@@ -59,6 +61,7 @@ export function LoginForm({
   const [name, setName] = useState('');
   const [error, setError] = useState<{ mode: LocalAuthMode; message: string } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -71,9 +74,11 @@ export function LoginForm({
 
       // The session credential stays in the BFF's HttpOnly cookie.
       persistSession(session);
+      setSignedIn(true);
       const destination = await destinationAfterLogin(mode, callbackUrl);
-      // Read Explore's server-confirmed viewer after the new session cookie is set.
-      if (safeExploreReturn(destination)) window.location.assign(destination);
+      // A page that visitors can read chose what to show on the server. Load it with the new session.
+      if (safeExploreReturn(destination) || publicRepositoryRoute(destination))
+        window.location.assign(destination);
       else router.push(destination);
     } catch (cause) {
       setError({ mode, message: getErrorMessage(cause) });
@@ -103,7 +108,11 @@ export function LoginForm({
           />
         }
       />
-      <AccountFormCard kind={mode} title={registering ? 'Create an account' : 'Sign in'}>
+      <AccountFormCard
+        title={registering ? 'Create your account' : 'Welcome back'}
+        description={returnsTo ? `Then straight back to ${returnsTo.name}.` : undefined}
+        complete={signedIn}
+      >
         {agentEntry && (
           <div className="mb-4 space-y-1 text-sm">
             <p>Already signed in elsewhere? Open this request in that browser.</p>

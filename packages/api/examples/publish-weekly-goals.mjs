@@ -299,7 +299,7 @@ export async function publishWeeklyGoals(
   assert.ok(schemas.items.some((item) => item.release.hash === release.hash));
   assert.ok(snapshots.items.some((item) => item.snapshotId === state.snapshotId));
   return {
-    project: '/explore/browse?project=' + state.projectId,
+    project: '/explore?project=' + state.projectId,
     schema: '/explore/schemas/' + canonicalName + '/' + version,
     content: '/explore/content/' + state.snapshotId,
   };

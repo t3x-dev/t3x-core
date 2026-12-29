@@ -26,6 +26,7 @@ import management from './RepositoryManagement.module.css';
 import { RepositoryNameFeedback } from './RepositoryNameFeedback';
 import { RepositorySelect } from './RepositorySelect';
 import { type RepositoryTagsDraft, RepositoryTagsInput } from './RepositoryTagsInput';
+import { PUBLIC_REPOSITORY_NOTE } from './repositoryVisibilityText';
 
 export function NewRepositoryPage() {
   const params = useParams<{ owner?: string | string[] }>();
@@ -55,8 +56,7 @@ export function NewRepositoryPage() {
   const visibilityDescription = {
     private: 'Only people with permission can access this repository.',
     unlisted: 'Hidden from Browse. Opening a direct link requires repository access.',
-    public:
-      'Anyone can read the introduction and README in Browse. Opening the repository requires access.',
+    public: PUBLIC_REPOSITORY_NOTE,
   }[visibility];
 
   async function submit(event: FormEvent) {
@@ -103,7 +103,7 @@ export function NewRepositoryPage() {
               {returnTo ? 'Back to Explore' : 'Back to repositories'}
             </Link>
             {!returnTo && (
-              <Link href="/explore/browse" className={management.backLink}>
+              <Link href="/explore" className={management.backLink}>
                 Browse Schema sources <ArrowUpRight aria-hidden="true" size={14} />
               </Link>
             )}

@@ -14,7 +14,7 @@
   justify-content: space-between;
   gap: 16px;
   min-height: 56px;
-  padding: 8px clamp(16px, 4vw, 48px);
+  padding: 8px clamp(16px, 4vw, 28px);
   border-bottom: 1px solid var(--stroke-divider);
   background: var(--surface-panel);
 }
@@ -80,6 +80,47 @@
   color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.5;
+}
+
+/* The approval page: the request on the left, the T3X art on the right. */
+.entryPage {
+  composes: page;
+  display: flex;
+  height: 100dvh;
+  min-height: 0;
+  flex: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.entry {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  align-content: start;
+  overflow: auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.entryArt {
+  position: sticky;
+  inset-block-start: 0;
+  order: 1;
+  /* The screen without the top bar. */
+  height: calc(100dvh - 57px);
+  overflow: hidden;
+}
+
+@media (max-width: 960px) {
+  .entry {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .entryArt {
+    position: relative;
+    order: 0;
+    height: 190px;
+  }
 }
 
 .body {

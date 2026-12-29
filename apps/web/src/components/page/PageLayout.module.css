@@ -157,6 +157,15 @@ header.title h1 {
 .list > ul > li + li {
   border-top: 1px solid var(--stroke-divider);
 }
+/* A list that holds only names and values gives the values the rest of the line. */
+.list:not(:has(.columns, :is(.who, .statusCell, .time):not(:empty))) .row {
+  grid-template-columns: minmax(190px, 3fr) minmax(0, 13fr);
+}
+.list:not(:has(.columns, :is(.who, .statusCell, .time):not(:empty)))
+  .row
+  > :is(.who, .statusCell, .time) {
+  display: none;
+}
 button.row,
 a.row {
   cursor: pointer;
@@ -312,6 +321,9 @@ a.row:hover {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 2px 12px;
     padding-block: 9px;
+  }
+  .list:not(:has(.columns, :is(.who, .statusCell, .time):not(:empty))) .row {
+    grid-template-columns: minmax(0, 1fr);
   }
   .value {
     grid-area: 2 / 1;

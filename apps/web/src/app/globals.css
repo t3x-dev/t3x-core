@@ -167,6 +167,7 @@ html[data-reduced-motion="true"] *::after {
   --corner-control: 6px;
   --corner-mark: 4px;
   --corner-pill: 9999px;
+  --corner-art: 14px;
 
   /* Earlier names for the same corners. */
   --radius: var(--corner-surface);

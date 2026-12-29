@@ -59,6 +59,7 @@ export interface ProjectPageFilters {
   visibility?: Project['visibility'];
   tags?: string[];
   include_counts?: false;
+  include_fields?: true;
   sort?: 'updated';
 }
 
@@ -108,6 +109,7 @@ function directoryPageKey(userId: string, scope: DirectoryPageScope): string {
     filters?.visibility,
     [...(filters?.tags ?? [])].sort(),
     filters?.include_counts,
+    filters?.include_fields,
     filters?.sort,
   ]);
 }

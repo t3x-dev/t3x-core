@@ -62,6 +62,7 @@ import {
   resolveProjectLifecycleActor,
 } from '../lib/project-lifecycle-policy';
 import { createPrdStarterContent } from '../lib/project-starter';
+import { countMainFields } from '../lib/public-repository';
 import { projectMetadataFields } from '../lib/repository-profile';
 import { timeRepositoryRead } from '../lib/repository-read-timing';
 import {
@@ -137,6 +138,10 @@ const listProjectsRoute = createRoute({
     query: PaginationQuerySchema.extend({
       cursor: z.string().optional(),
       include_counts: z.literal('false').optional(),
+      include_fields: z
+        .literal('true')
+        .optional()
+        .describe('With counts: also how many values main holds.'),
       namespace: NamespaceSlugSchema.optional(),
       q: z.string().trim().max(200).optional(),
       visibility: z.enum(['private', 'unlisted', 'public']).optional(),
@@ -200,6 +205,7 @@ projectRoutes.openapi(listProjectsRoute, async (c) => {
     offset,
     cursor,
     include_counts,
+    include_fields,
     namespace: namespaceSlug,
     status,
     q,
@@ -220,13 +226,15 @@ projectRoutes.openapi(listProjectsRoute, async (c) => {
       deletedAt: Date | null;
       metadataJson: string | null;
     }[],
-    includeCounts: boolean
+    includeCounts: boolean,
+    includeFields = false
   ) => {
     const projectIds = page.map((project) => project.projectId);
-    const [detailsById, actionsById] = await Promise.all([
+    const [detailsById, fieldsById, actionsById] = await Promise.all([
       timeRepositoryRead(c, 'list_metadata', () =>
         findProjectListDetails(db, projectIds, includeCounts)
       ),
+      includeFields ? countMainFields(db, projectIds) : undefined,
       timeRepositoryRead(c, 'list_permissions', () =>
         listAuthorizedProjectActionsForPage(c, db, projectIds, {
           includeDeleted: status === 'deleted',
@@ -262,6 +270,7 @@ projectRoutes.openapi(listProjectsRoute, async (c) => {
           branches_count: counts?.branchesCount ?? 0,
           outputs_count: counts?.outputsCount ?? 0,
           last_change: lastChange ?? null,
+          ...(fieldsById && { fields_count: fieldsById.get(p.projectId)?.fields ?? null }),
         }),
       };
     });
@@ -318,7 +327,12 @@ projectRoutes.openapi(listProjectsRoute, async (c) => {
           limit,
         })
       );
-      const apiProjects = await enrichProjects(db, result.items, include_counts !== 'false');
+      const apiProjects = await enrichProjects(
+        db,
+        result.items,
+        include_counts !== 'false',
+        include_fields === 'true'
+      );
       return c.json(
         {
           success: true as const,
@@ -827,6 +841,7 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
       project_id: project.projectId,
       name: project.name,
       visibility: project.visibility,
+      public_reading: project.publicReading,
       created_at: project.createdAt.toISOString(),
       ...projectMetadataFields(project.metadataJson),
     };
@@ -926,6 +941,7 @@ projectRoutes.openapi(getProjectRoute, async (c) => {
       project_id: project.projectId,
       name: project.name,
       visibility: project.visibility,
+      public_reading: project.publicReading,
       created_at: project.createdAt.toISOString(),
       ...projectMetadataFields(project.metadataJson),
       provider_config: project.providerConfig ? JSON.parse(project.providerConfig) : null,
@@ -1069,6 +1085,7 @@ projectRoutes.openapi(updateProjectRoute, async (c) => {
       project_id: project.projectId,
       name: project.name,
       visibility: project.visibility,
+      public_reading: project.publicReading,
       created_at: project.createdAt.toISOString(),
       ...projectMetadataFields(project.metadataJson),
       provider_config: project.providerConfig ? JSON.parse(project.providerConfig) : null,

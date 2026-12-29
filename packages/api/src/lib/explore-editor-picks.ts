@@ -8,6 +8,7 @@ import {
 } from '@t3x-dev/storage';
 import type { Context } from 'hono';
 import { publicCard } from './public-project-card';
+import { countMainFields, sharesValues } from './public-repository';
 import { schemaEditorPicks } from './schema-editor-picks';
 import { resolveStudioSource } from './schema-studio';
 
@@ -36,7 +37,9 @@ async function resolvePick(
     const project = await findProjectById(db, pick.projectId);
     if (project?.visibility !== 'public') return null;
     const address = await getRepositoryAddress(db, project);
-    return { kind: pick.kind, item: publicCard(project, address.namespace, false), ...attribution };
+    const counts = await countMainFields(db, sharesValues(project) ? [project.projectId] : []);
+    const item = publicCard(project, address, false, counts.get(project.projectId));
+    return { kind: pick.kind, item, ...attribution };
   }
   const page = await listYSchemaCatalogReleases(db, {
     registry_only: true,

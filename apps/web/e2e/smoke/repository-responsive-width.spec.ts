@@ -215,7 +215,6 @@ test('Browsing, account and report pages share the same edges', async ({ page })
   for (const path of [
     '/repositories',
     '/explore',
-    '/explore/browse',
     '/settings/profile',
     '/deploy',
   ]) {

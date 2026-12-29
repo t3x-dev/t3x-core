@@ -134,6 +134,7 @@ export function ProjectShell({
             >
               <RepositoryMark
                 icon={project.repositoryProfile?.icon}
+                name={project.name}
                 className={headerStyles.repositoryMark}
               />
               <h1>{project.name}</h1>

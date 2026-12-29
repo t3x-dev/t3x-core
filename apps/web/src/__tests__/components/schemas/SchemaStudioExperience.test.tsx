@@ -1735,7 +1735,7 @@ it('opens an exact saved branch Workspace while branch options and unused source
   expect(await screen.findByText('No schema yet')).toBeVisible();
   expect(screen.getByRole('link', { name: 'Import schema' })).toHaveAttribute(
     'href',
-    '/explore/browse?type=schemas&studioTarget=p&branch=main&workspace=workspace_branch%3Amain&schemaTab=structure'
+    '/explore?type=schemas&studioTarget=p&branch=main&workspace=workspace_branch%3Amain&schemaTab=structure'
   );
   expect(screen.queryByText('Loading Schema definition…')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: /Switch branches\/tags/ })).toBeDisabled();
@@ -3281,7 +3281,7 @@ it.each([
   render(<SchemaStudioExperience projectId="p" />);
   expect(menuItem('Schema library')).toHaveAttribute(
     'href',
-    '/explore/browse?type=schemas&studioTarget=p&branch=feature&workspace=feature-draft&schemaTab=structure'
+    '/explore?type=schemas&studioTarget=p&branch=feature&workspace=feature-draft&schemaTab=structure'
   );
   fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
   fireEvent.click(control('Required task/title'));

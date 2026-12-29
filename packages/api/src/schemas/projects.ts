@@ -37,6 +37,8 @@ const ProviderConfigSchema = z
   .nullable();
 
 export const ProjectVisibilitySchema = z.enum(['private', 'unlisted', 'public']);
+/** What a public project shows without access. */
+export const ProjectPublicReadingSchema = z.enum(['introduction', 'values']);
 
 // Project entity
 export const ProjectSchema = z.object({
@@ -54,6 +56,7 @@ export const ProjectSchema = z.object({
   canonical_path: z.string().nullable().optional(),
   path_status: z.enum(['ready', 'pending_migration']).optional(),
   visibility: ProjectVisibilitySchema,
+  public_reading: ProjectPublicReadingSchema.optional(),
   created_at: z.string().datetime(),
   metadata: MetadataSchema,
   provider_config: ProviderConfigSchema.optional(),
@@ -107,6 +110,12 @@ export const ProjectWithCountsSchema = ProjectSchema.extend({
   commits_count: z.number().int(),
   branches_count: z.number().int(),
   outputs_count: z.number().int(),
+  fields_count: z
+    .number()
+    .int()
+    .nullable()
+    .optional()
+    .describe('How many values main holds, when asked for. Null when empty or too large.'),
   last_change: z
     .object({ message: z.string().nullable(), at: z.string() })
     .nullable()

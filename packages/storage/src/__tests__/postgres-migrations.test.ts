@@ -219,6 +219,29 @@ describe('PostgreSQL schema migrations', () => {
       ).rejects.toThrow('api_keys_machine_project_scope_check');
   });
 
+  it('keeps a project that was already public on its introduction when values can be shared', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      ALTER TABLE projects DROP CONSTRAINT projects_public_reading_check, DROP COLUMN public_reading;
+      ALTER TABLE project_visibility_events
+        DROP CONSTRAINT project_visibility_events_transition_check, DROP COLUMN public_reading;
+      INSERT INTO projects(project_id, name, namespace_id, visibility, created_at)
+      VALUES ('open', 'Open', 'ns_t3x_dev', 'public', NOW());
+      UPDATE _schema_version SET version = 97;
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    await migratePostgresStorage(config);
+    expect(await setup.sql`SELECT public_reading FROM projects WHERE project_id = 'open'`).toEqual([
+      { public_reading: 'introduction' },
+    ]);
+    await setup.sql`UPDATE projects SET public_reading = 'values' WHERE project_id = 'open'`;
+    await expect(
+      setup.sql`UPDATE projects SET visibility = 'private' WHERE project_id = 'open'`
+    ).rejects.toThrow('projects_public_reading_check');
+  });
+
   it('adds Source ingestion receipts to a v86 database and preserves them on repeat migration', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;

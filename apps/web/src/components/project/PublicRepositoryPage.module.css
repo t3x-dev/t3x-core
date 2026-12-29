@@ -1,0 +1,25 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--surface-app);
+  color: var(--text-primary);
+  container: state-page / inline-size;
+}
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--surface-card);
+  font-size: 14px;
+}
+.page {
+  max-width: var(--project-page-max-width, 1264px);
+  margin-inline: auto;
+  padding: 0 var(--design-panel-inset, 24px) 32px;
+}
+.empty {
+  padding: 40px 0;
+  color: var(--text-secondary);
+}

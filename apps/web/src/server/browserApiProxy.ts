@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import type { ExploreSession } from '@/domain/exploreViewer';
+import { publicRepositoryQuery } from '@/domain/project/publicRepository';
 
 const SESSION_COOKIE = 't3x-session';
 const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
@@ -36,6 +37,24 @@ async function checkHumanSession(session: string) {
     return data?.actor_kind === 'human' && data?.credential_kind === 'session' ? 'member' : 'guest';
   } catch {
     return 'unavailable';
+  }
+}
+
+/** Whether anyone can open this project. A failed check counts as private. */
+export async function isPublicRepository(owner: string, name: string) {
+  try {
+    const url = new URL(
+      `/api/v1/public/explore/${publicRepositoryQuery(owner, name)}?values=false`,
+      upstreamOrigin()
+    );
+    const response = await fetch(url, {
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(3500),
+    });
+    return response.ok;
+  } catch {
+    return false;
   }
 }
 

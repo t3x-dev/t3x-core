@@ -666,7 +666,7 @@ describe('Schema editor lifecycle states', () => {
       workbenchFooter: true,
       loading: false,
       onCreateBlank: create,
-      browseHref: '/explore/browse?type=schemas&studioTarget=p&workspace=saved',
+      browseHref: '/explore?type=schemas&studioTarget=p&workspace=saved',
       sourceManagement: <button type="button">Manage sources</button>,
     };
     const { rerender } = render(<SchemaDataEditor {...props} loading />);

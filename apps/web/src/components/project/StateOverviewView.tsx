@@ -89,7 +89,10 @@ export function StateOverviewView({
   stateLoading = false,
   stateError,
   onRetryState,
+  visitor,
 }: {
+  /** For people without access, who read main from what the owner shares. */
+  visitor?: { times: string[]; moreTimes: boolean; empty: string; works: ReactNode };
   introductionSource?: 'repository' | 'version';
   repositoryProfile?: RepositoryProfile;
   canEditRepository?: boolean;
@@ -180,15 +183,22 @@ export function StateOverviewView({
     () => (semantic ? buildStoredStateRows(semantic) : null),
     [semantic]
   );
-  const activity = useStateActivity(projectId, refName, Boolean(currentCommit) && !headerOnly);
+  const readActivity = useStateActivity(
+    projectId,
+    refName,
+    Boolean(currentCommit) && !headerOnly && !visitor
+  );
+  const activity = visitor ? { times: visitor.times, sections: undefined } : readActivity;
   const commitHref =
     historyHref && currentCommit ? historyCommitHref(historyHref, currentCommit) : undefined;
 
-  const commitCount = !activity.times
-    ? '…'
-    : activity.times.length < COMMITS_READ
-      ? activity.times.length
-      : `${COMMITS_READ}+`;
+  const commitCount = visitor
+    ? `${visitor.times.length}${visitor.moreTimes ? '+' : ''}`
+    : !activity.times
+      ? '…'
+      : activity.times.length < COMMITS_READ
+        ? activity.times.length
+        : `${COMMITS_READ}+`;
 
   const projectHeader = (
     <header className={styles.projectHeader} data-design-banner>
@@ -212,7 +222,7 @@ export function StateOverviewView({
     !stateLoading &&
     !failed &&
     (schemaName || validationLabel || (runsHref && currentCommit));
-  const firstChange = empty && !stateLoading && !failed && !version;
+  const firstChange = !visitor && empty && !stateLoading && !failed && !version;
   const compactReadme =
     !hasReadme && !(editing && canEdit) && !(version && (introductionLoading || introductionError));
   const showSidebar = showAbout || showFacts || firstChange || (historyHref && !embedded);
@@ -243,7 +253,7 @@ export function StateOverviewView({
             <PageNumbers
               items={[
                 { label: 'Fields', value: countFields(semanticContentToPlain(semantic)) },
-                { label: 'Branches', value: branchCount ?? 1 },
+                ...(visitor ? [] : [{ label: 'Branches', value: branchCount ?? 1 }]),
                 { label: 'Commits', value: commitCount },
                 { label: 'Commits a day', value: perDay(activity.times ?? []) },
               ]}
@@ -314,6 +324,8 @@ export function StateOverviewView({
                     </Button>
                   ) : null}
                 </div>
+              ) : empty && visitor ? (
+                <p className={styles.directoryEmpty}>{visitor.empty}</p>
               ) : empty ? (
                 <StateFirstChange
                   canEdit={canEditRepository && !version}
@@ -332,146 +344,151 @@ export function StateOverviewView({
                 />
               )}
             </section>
-            <section
-              aria-label={version ? 'Version introduction' : 'Repository information'}
-              className={compactReadme ? styles.compactReadme : styles.readmeContent}
-              data-design-card
-            >
-              {compactReadme ? (
-                <header ref={readmeHeaderRef} tabIndex={-1} className={styles.readmeHeader}>
-                  <h2>
-                    <BookOpen aria-hidden="true" />
-                    {version ? 'Version introduction' : 'README'}
-                  </h2>
-                  {canEdit ? (
-                    <Button size="sm" variant="canvas-outline" onClick={() => setEditing(true)}>
-                      <Plus aria-hidden="true" /> Add README
-                    </Button>
-                  ) : (
-                    <span>
-                      {version ? 'No README published for this revision.' : 'No README added yet.'}
-                    </span>
-                  )}
-                </header>
-              ) : editing && canEdit ? (
-                <StateReadmeEditor
-                  key={projectId}
-                  initial={
-                    hasReadme
-                      ? repositoryProfile.readme
-                      : initialRepositoryReadme(projectName, projectDescription)
-                  }
-                  onSave={canEdit}
-                  onClose={() => {
-                    setEditing(false);
-                    requestAnimationFrame(() =>
-                      readmeHeaderRef.current?.focus({ preventScroll: true })
-                    );
-                  }}
-                />
-              ) : (
-                <>
+            {!(visitor && compactReadme) && (
+              <section
+                aria-label={version ? 'Version introduction' : 'Repository information'}
+                className={compactReadme ? styles.compactReadme : styles.readmeContent}
+                data-design-card
+              >
+                {compactReadme ? (
                   <header ref={readmeHeaderRef} tabIndex={-1} className={styles.readmeHeader}>
                     <h2>
                       <BookOpen aria-hidden="true" />
                       {version ? 'Version introduction' : 'README'}
                     </h2>
-                    <div className={styles.readmeActions}>
-                      {onViewStructure && !empty && !stateLoading && !failed ? (
-                        <button
-                          type="button"
-                          className={styles.sidebarLink}
-                          onClick={() => onViewStructure()}
-                        >
-                          View in Structure <ArrowRight aria-hidden="true" />
-                        </button>
-                      ) : null}
-                      {hasReadme ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          aria-expanded={contentsOpen}
-                          aria-controls={contentsOpen ? contentsId : undefined}
-                          onClick={() => setContentsOpen(!contentsOpen)}
-                        >
-                          <List aria-hidden="true" /> Contents
-                        </Button>
-                      ) : null}
-                      {canEdit && hasReadme ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            setContentsOpen(false);
-                            setEditing(true);
-                          }}
-                        >
-                          <Pencil aria-hidden="true" /> Edit README
-                        </Button>
-                      ) : null}
-                    </div>
+                    {canEdit ? (
+                      <Button size="sm" variant="canvas-outline" onClick={() => setEditing(true)}>
+                        <Plus aria-hidden="true" /> Add README
+                      </Button>
+                    ) : (
+                      <span>
+                        {version
+                          ? 'No README published for this revision.'
+                          : 'No README added yet.'}
+                      </span>
+                    )}
                   </header>
-                  {contentsOpen && hasReadme ? (
-                    <nav id={contentsId} aria-label="README contents" className={styles.contents}>
-                      {readmeHeadings.map((heading, index) => (
-                        <button
-                          key={`${index}:${heading.title}`}
-                          style={{ paddingInlineStart: 8 + (heading.level - 1) * 12 }}
-                          type="button"
-                          onClick={() => {
-                            const target =
-                              readmeRef.current?.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')[
-                                index
-                              ];
-                            if (target) {
-                              target.tabIndex = -1;
-                              target.focus({ preventScroll: true });
-                              target.scrollIntoView({ block: 'start' });
-                            }
-                          }}
-                        >
-                          {heading.title}
-                        </button>
-                      ))}
-                      {!readmeHeadings.length && <span>No README headings</span>}
-                    </nav>
-                  ) : null}
-                  <div ref={readmeRef} className={styles.readmeBody}>
-                    {version && (introductionLoading || introductionError) ? (
-                      <>
-                        <p>
-                          {introductionLoading
-                            ? 'Loading version introduction…'
-                            : 'Version introduction unavailable.'}
-                        </p>
-                        {error && hasCommittedContent ? (
-                          <Button size="sm" variant="outline" onClick={retry}>
-                            Retry introduction
+                ) : editing && canEdit ? (
+                  <StateReadmeEditor
+                    key={projectId}
+                    initial={
+                      hasReadme
+                        ? repositoryProfile.readme
+                        : initialRepositoryReadme(projectName, projectDescription)
+                    }
+                    onSave={canEdit}
+                    onClose={() => {
+                      setEditing(false);
+                      requestAnimationFrame(() =>
+                        readmeHeaderRef.current?.focus({ preventScroll: true })
+                      );
+                    }}
+                  />
+                ) : (
+                  <>
+                    <header ref={readmeHeaderRef} tabIndex={-1} className={styles.readmeHeader}>
+                      <h2>
+                        <BookOpen aria-hidden="true" />
+                        {version ? 'Version introduction' : 'README'}
+                      </h2>
+                      <div className={styles.readmeActions}>
+                        {onViewStructure && !empty && !stateLoading && !failed ? (
+                          <button
+                            type="button"
+                            className={styles.sidebarLink}
+                            onClick={() => onViewStructure()}
+                          >
+                            View in Structure <ArrowRight aria-hidden="true" />
+                          </button>
+                        ) : null}
+                        {hasReadme ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            aria-expanded={contentsOpen}
+                            aria-controls={contentsOpen ? contentsId : undefined}
+                            onClick={() => setContentsOpen(!contentsOpen)}
+                          >
+                            <List aria-hidden="true" /> Contents
                           </Button>
                         ) : null}
-                      </>
-                    ) : version ? (
-                      <StateAuthorReadme
-                        author={author}
-                        embedded
-                        markdownClassName={styles.markdown}
-                      />
-                    ) : (
-                      <StateAuthorReadme
-                        author={{ readme: repositoryProfile.readme, resources: [] }}
-                        label="Repository README"
-                        emptyMessage="No README added yet."
-                        showUnavailableImages
-                        embedded
-                        markdownClassName={styles.markdown}
-                      />
-                    )}
-                  </div>
-                </>
-              )}
-            </section>
+                        {canEdit && hasReadme ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setContentsOpen(false);
+                              setEditing(true);
+                            }}
+                          >
+                            <Pencil aria-hidden="true" /> Edit README
+                          </Button>
+                        ) : null}
+                      </div>
+                    </header>
+                    {contentsOpen && hasReadme ? (
+                      <nav id={contentsId} aria-label="README contents" className={styles.contents}>
+                        {readmeHeadings.map((heading, index) => (
+                          <button
+                            key={`${index}:${heading.title}`}
+                            style={{ paddingInlineStart: 8 + (heading.level - 1) * 12 }}
+                            type="button"
+                            onClick={() => {
+                              const target =
+                                readmeRef.current?.querySelectorAll<HTMLElement>(
+                                  'h1,h2,h3,h4,h5,h6'
+                                )[index];
+                              if (target) {
+                                target.tabIndex = -1;
+                                target.focus({ preventScroll: true });
+                                target.scrollIntoView({ block: 'start' });
+                              }
+                            }}
+                          >
+                            {heading.title}
+                          </button>
+                        ))}
+                        {!readmeHeadings.length && <span>No README headings</span>}
+                      </nav>
+                    ) : null}
+                    <div ref={readmeRef} className={styles.readmeBody}>
+                      {version && (introductionLoading || introductionError) ? (
+                        <>
+                          <p>
+                            {introductionLoading
+                              ? 'Loading version introduction…'
+                              : 'Version introduction unavailable.'}
+                          </p>
+                          {error && hasCommittedContent ? (
+                            <Button size="sm" variant="outline" onClick={retry}>
+                              Retry introduction
+                            </Button>
+                          ) : null}
+                        </>
+                      ) : version ? (
+                        <StateAuthorReadme
+                          author={author}
+                          embedded
+                          markdownClassName={styles.markdown}
+                        />
+                      ) : (
+                        <StateAuthorReadme
+                          author={{ readme: repositoryProfile.readme, resources: [] }}
+                          label="Repository README"
+                          emptyMessage="No README added yet."
+                          showUnavailableImages
+                          embedded
+                          markdownClassName={styles.markdown}
+                        />
+                      )}
+                    </div>
+                  </>
+                )}
+              </section>
+            )}
+            {visitor?.works}
           </div>
           {showSidebar ? (
             <aside className={styles.sidebar} aria-label="State information">

@@ -34,6 +34,7 @@ export type ApiResponse<T> = ApiSuccessResponse<T> | ApiErrorResponse;
 
 // Project types
 export type ProjectVisibility = 'private' | 'unlisted' | 'public';
+export type ProjectPublicReading = 'introduction' | 'values';
 
 export interface Project {
   repository_profile?: import('./repository-profile').RepositoryProfile;
@@ -53,9 +54,13 @@ export interface Project {
   project_id: string;
   name: string;
   visibility: ProjectVisibility;
+  /** What a public project shows without access. */
+  public_reading?: ProjectPublicReading;
   created_at: string;
   metadata: Record<string, unknown> | null;
   /** The newest commit on any branch, on lists that include counts. */
+  /** How many values main holds, on lists that ask for it. Left out for a very large State. */
+  fields_count?: number | null;
   last_change?: { message: string | null; at: string } | null;
 }
 
@@ -87,6 +92,7 @@ export interface ChangeProjectVisibilityInput {
   expected_visibility: ProjectVisibility;
   visibility: ProjectVisibility;
   confirm_publication?: boolean;
+  public_reading?: ProjectPublicReading;
 }
 
 export interface ChangeProjectVisibilityResult {

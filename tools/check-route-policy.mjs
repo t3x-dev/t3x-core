@@ -43,6 +43,7 @@ const approvedPublicRoutes = new Set([
   'explore-editor-picks.openapi.ts::GET /v1/public/explore/picks',
   'explore.openapi.ts::GET /v1/public/explore/projects',
   'explore.openapi.ts::GET /v1/public/explore/projects/{projectId}',
+  'explore.openapi.ts::GET /v1/public/explore/repositories/{owner}/{name}',
   'explore.openapi.ts::GET /v1/public/explore/schema-release',
   'explore.openapi.ts::GET /v1/public/explore/tags',
   'health.openapi.ts::GET /health',

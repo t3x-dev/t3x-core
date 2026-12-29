@@ -88,6 +88,7 @@ export function useRepositorySetup() {
           expected_visibility: 'private',
           visibility: config.visibility,
           confirm_publication: true,
+          public_reading: config.visibility === 'public' ? 'values' : undefined,
         });
       return {
         project: state.project,

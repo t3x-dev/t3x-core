@@ -40,8 +40,8 @@ test('add a pinned source from Overview to another project Studio without changi
     } });
     expect(published.ok(), await published.text()).toBeTruthy();
     await page.setViewportSize({ width: 1480, height: 900 });
-    await page.goto(`/explore?view=discover&type=schemas&studioTarget=${projectId}`, { waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: 'Explore Pinned handoff definition' }).last().click();
+    await page.goto(`/explore?type=schemas&studioTarget=${projectId}`, { waitUntil: 'networkidle' });
+    await page.getByRole('link', { name: /^Pinned handoff definition / }).click();
     await expect(page).toHaveURL(url => url.pathname === `/explore/schemas/${canonicalName}/1.2.3`);
     await page.getByRole('button', { name: 'Use Schema', exact: true }).click();
     const drawer = page.getByRole('dialog', { name: 'Use Schema' });
@@ -56,7 +56,7 @@ test('add a pinned source from Overview to another project Studio without changi
     expect(candidates).toHaveLength(1);
     expect(candidates[0].source).toMatchObject({ projectId: null, version: '1.2.3' });
     const before = (await (await request.get(`${API_BASE}/projects/${projectId}/workspaces/${workspaceId}`)).json()).data;
-    await page.getByRole('button', { name: 'Explore Pinned handoff definition' }).last().click();
+    await page.getByRole('link', { name: /^Pinned handoff definition / }).click();
     await expect(page).toHaveURL(url => url.pathname === `/explore/schemas/${canonicalName}/1.2.3`);
     await page.getByRole('button', { name: 'Use Schema', exact: true }).click();
     await drawer.getByLabel('Destination project', { exact: true }).selectOption(destination.projectId);
