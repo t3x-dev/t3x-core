@@ -205,6 +205,10 @@
   font-weight: 550;
 }
 
+.conversation {
+  container: conversation / inline-size;
+}
+
 .conversation[data-blank] {
   justify-content: safe center;
   overflow-y: auto;
@@ -217,10 +221,6 @@
 
 .conversation[data-blank] .messages {
   padding-block: 0;
-}
-
-.shell .conversation[data-blank] .composer {
-  margin-block: 0;
 }
 
 .historyArea {
@@ -344,66 +344,6 @@
 .references button:hover {
   border-color: var(--accent-commit);
   color: var(--accent-commit);
-}
-
-.composer {
-  flex: none;
-  margin: 0 20px 20px;
-  padding: 14px 14px 10px 16px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--corner-surface);
-  background: var(--surface-card);
-  box-shadow: 0 2px 5px color-mix(in srgb, var(--text-primary) 4%, transparent);
-}
-
-.composer:focus-within {
-  border-color: var(--accent-commit);
-}
-
-.composer textarea {
-  display: block;
-  width: 100%;
-  resize: none;
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-.composer textarea:focus-visible {
-  outline: none;
-}
-
-.composer textarea::placeholder {
-  color: var(--text-tertiary);
-}
-
-.composer > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--text-tertiary);
-  gap: 8px;
-  font-size: 0.75rem;
-  margin-top: 4px;
-}
-
-.composer > div > button:last-child {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 32px;
-  height: 32px;
-  background: var(--accent-commit);
-  color: var(--on-accent);
-  border-radius: 50%;
-}
-
-.composer > div > button:last-child:disabled {
-  color: var(--text-tertiary);
-  background: var(--surface-hover);
-}
-
-.composer > div > button:last-child:focus-visible {
-  outline-offset: 2px;
 }
 
 .iconButton {
@@ -560,12 +500,6 @@
   .question {
     padding-block: 7px;
   }
-  .composer {
-    padding-block: 10px 8px;
-  }
-  .composer textarea {
-    height: 2.1em;
-  }
 }
 
 @media (max-width: 960px) {
@@ -589,12 +523,6 @@
   .messages {
     gap: 16px;
     padding-block: 16px;
-  }
-  .composer {
-    margin: 0 10px 12px;
-  }
-  .composer textarea {
-    font-size: 1rem;
   }
   .chatBar {
     padding-inline: 6px;

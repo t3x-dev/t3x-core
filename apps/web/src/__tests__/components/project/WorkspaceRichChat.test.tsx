@@ -520,6 +520,31 @@ describe('Workspace Shell before the first message', () => {
       expect(fn).not.toHaveBeenCalled();
   });
 
+  it('keeps IME confirmation and line breaks local, then sends once on plain Enter', async () => {
+    api.fetch.mockResolvedValueOnce(turn('Message received'));
+    await open();
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+    fireEvent.compositionStart(input);
+    type('本周');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(get('Send message')).toBeDisabled();
+    fireEvent.compositionEnd(input, { data: '周' });
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(input, { key: 'Enter', repeat: true });
+    expect(fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })).toBe(true);
+    type('本周\n会议记录');
+    expect(input).toHaveValue('本周\n会议记录');
+    expect(api.initialize).not.toHaveBeenCalled();
+    expect(api.save).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(await screen.findByText('Message received')).toBeVisible();
+    expect(api.save).toHaveBeenCalledOnce();
+    expect(api.save.mock.calls[0][2].content).toBe('本周\n会议记录');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+  });
+
   it.each([
     ['Task list', 'task table', 'owners', 'due date', 'Leo books the hall by May 2'],
     ['Meeting notes', 'decisions', 'next steps', 'open questions', 'from May 10 to May 17'],

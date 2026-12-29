@@ -312,16 +312,6 @@ button.primary:hover:not(:disabled) {
   background: var(--surface-hover);
 }
 
-.liveComposer[data-drag] {
-  border-color: var(--accent-commit);
-  outline: 2px dashed var(--accent-commit);
-  outline-offset: 3px;
-}
-
-.liveComposer > div > span {
-  margin-inline-end: auto;
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .block {
     animation: arrive var(--duration-fast) var(--ease-out);
