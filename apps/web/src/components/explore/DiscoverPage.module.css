@@ -7,9 +7,9 @@
   font-size: 14px;
 }
 .page {
-  max-width: var(--project-page-max-width, 1264px);
+  width: min(100% - 64px, 1220px);
   margin-inline: auto;
-  padding: 28px var(--design-panel-inset, 24px) 64px;
+  padding-block: 28px 64px;
 }
 /* The hero keeps one look in both themes, so that the art always stands on dark ground. */
 .hero,
@@ -337,7 +337,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .page {
-    padding-inline: 16px;
+    width: calc(100% - 32px);
   }
   .peek {
     right: 14px;

@@ -138,7 +138,7 @@ test.describe('authenticated browser boundaries', () => {
         bobPage.getByRole('link', { name: `bob-${runId}`, exact: true })
       ).toBeVisible();
       await expect(
-        bobPage.locator('article').filter({ hasText: bobProjectName }).first()
+        bobPage.getByRole('link', { name: new RegExp(bobProjectName) }).first()
       ).toBeVisible();
       await expect(bobPage.getByText(aliceProjectName, { exact: true })).toHaveCount(0);
 

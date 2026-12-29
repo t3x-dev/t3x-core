@@ -428,7 +428,7 @@ export function DiscoverPage({
               ref={input}
               type="search"
               aria-keyshortcuts="/"
-              aria-label="Search everything public"
+              aria-label={library ? 'Find a Schema' : 'Search everything public'}
               placeholder={library ? 'Find a Schema' : 'Search projects, Schemas and content'}
               value={text}
               onChange={(event) => setText(event.target.value)}
@@ -543,7 +543,13 @@ export function DiscoverPage({
           <>
             <Feedback
               data={schemas}
-              empty={filtered ? 'Nothing matches these filters' : 'No Schemas here yet'}
+              empty={
+                filtered
+                  ? 'Nothing matches these filters'
+                  : scope === 'mine'
+                    ? 'No Schemas published from this repository yet'
+                    : 'No Schemas here yet'
+              }
             />
             <LibraryRows
               items={schemas.data?.items ?? []}
