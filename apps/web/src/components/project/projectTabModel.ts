@@ -27,12 +27,15 @@ export const PROJECT_TABS: ProjectTabDefinition[] = [
   { id: 'reviews', label: 'Reviews' },
   { id: 'checks', label: 'Run' },
   { id: 'community', label: 'Community' },
-  { id: 'settings', label: 'Settings' },
 ];
+
+/** Settings is a button beside the tabs, not a tab. It keeps its own page and address. */
+export const PROJECT_SETTINGS: ProjectTabDefinition = { id: 'settings', label: 'Settings' };
 
 // Discover and Browse remain routable for migration to global Explore; historical routes stay valid.
 const ROUTABLE_PROJECT_TABS: ProjectTabDefinition[] = [
   ...PROJECT_TABS,
+  PROJECT_SETTINGS,
   { id: 'workspaces', label: 'Classic workspace' },
   { id: 'history', label: 'History' },
   { id: 'discover', label: 'Discover' },

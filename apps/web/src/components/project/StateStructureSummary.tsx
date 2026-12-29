@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, ChevronDown, ChevronRight, FileText, Search } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronRight, Download, FileText, Search } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { ItemList, ItemRow } from '@/components/page/PageLayout';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,7 @@ import {
 import { statePicture } from '@/domain/statePicture';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
 import type { ApiCommit } from '@/types/api';
+import { downloadConfigFile } from '@/utils/downloadConfigFile';
 import styles from './StateOverviewView.module.css';
 import { StatePicture } from './StatePicture';
 
@@ -73,7 +74,10 @@ export function StateStructureSummary({
   /** Sections with an open review, by key. */
   statuses?: ReadonlyMap<string, ItemStatus>;
 }) {
-  const entries = useMemo(() => (rows ? buildStateDirectory(rows) : []), [rows]);
+  const entries = useMemo(
+    () => (rows ? buildStateDirectory(rows, content?.schemaRoot) : []),
+    [rows, content?.schemaRoot]
+  );
   const values = useMemo(() => (content ? indexStatePointValues(content) : null), [content]);
   const fileCount = entries.reduce((sum, entry) => sum + entry.fileCount, 0);
   const actorName = useActorName(
@@ -138,17 +142,30 @@ export function StateStructureSummary({
         {!isFolder && (
           <div className={styles.sectionDetails}>
             <Values value={value} />
-            {onInspect && (
-              <Button
-                size="sm"
-                variant="outline"
-                aria-label={`Open ${label ?? entry.name} in Structure`}
-                onClick={() => onInspect(row.path)}
-              >
-                Open in Structure
-                <ArrowRight aria-hidden="true" />
-              </Button>
-            )}
+            <div className={styles.sectionActions}>
+              {onInspect && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-label={`Open ${label ?? entry.name} in Structure`}
+                  onClick={() => onInspect(row.path)}
+                >
+                  Open in Structure
+                  <ArrowRight aria-hidden="true" />
+                </Button>
+              )}
+              {kind === 'file' && value !== undefined && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-label={`Download ${label ?? entry.name}`}
+                  onClick={() => void downloadConfigFile(entry.name, value)}
+                >
+                  <Download aria-hidden="true" />
+                  Download
+                </Button>
+              )}
+            </div>
           </div>
         )}
       </ItemRow>,

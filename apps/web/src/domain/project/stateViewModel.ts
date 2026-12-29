@@ -350,6 +350,8 @@ export interface StateTreeContent {
   trees: StateTreeNode[];
   /** Ordinary document roots whose values are not mappings. */
   rootValues?: Record<string, unknown>;
+  /** The name a schema keeps the whole document under. It is not one of the person's folders. */
+  schemaRoot?: string;
 }
 
 export function semanticContentToPlain(content: StateTreeContent): Record<string, unknown> {

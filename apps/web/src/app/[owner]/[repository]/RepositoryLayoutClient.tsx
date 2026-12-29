@@ -217,6 +217,7 @@ function RepositoryLayoutContent({
     !view ||
     view === 'workspaces' ||
     view === 'pull-requests' ||
+    view === 'settings' ||
     PROJECT_TABS.some((tab) => getProjectTabSegment(tab.id) === view);
   const navigationProject =
     hasProjectTab && !creating && !organizationSettings && !retired

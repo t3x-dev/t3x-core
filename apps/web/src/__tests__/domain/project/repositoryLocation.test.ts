@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest';
-import { getProjectTabSegment, PROJECT_TABS } from '@/components/project/projectTabModel';
+import {
+  getProjectTabSegment,
+  PROJECT_SETTINGS,
+  PROJECT_TABS,
+} from '@/components/project/projectTabModel';
 import { repositoryBranch } from '@/domain/project/repoPath';
 import {
   isRetiredRepositoryLocation,
@@ -151,7 +155,9 @@ it('keeps page context while collapsing historical/case/ID addresses in one step
   );
 });
 
-it.each(PROJECT_TABS)('accepts the public route generated for $label', ({ id }) => {
+it.each([...PROJECT_TABS, PROJECT_SETTINGS])('accepts the public route generated for $label', ({
+  id,
+}) => {
   const segment = getProjectTabSegment(id);
   expect(isSupportedRepositorySuffix(`/${segment}`)).toBe(true);
   expect(isSupportedRepositorySuffix(`/${segment}/`)).toBe(true);

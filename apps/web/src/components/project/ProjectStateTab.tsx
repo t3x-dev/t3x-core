@@ -600,9 +600,11 @@ export function ProjectStateTab({
   const overviewPaths = useMemo(
     () =>
       activeView === 'overview'
-        ? flattenStateDirectory(buildStateDirectory(pointRows)).map((entry) => entry.row.path)
+        ? flattenStateDirectory(buildStateDirectory(pointRows, headCommit?.content.schemaRoot)).map(
+            (entry) => entry.row.path
+          )
         : undefined,
-    [activeView, pointRows]
+    [activeView, pointRows, headCommit?.content.schemaRoot]
   );
   const {
     times: modifiedTimes,

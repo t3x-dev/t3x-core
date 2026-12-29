@@ -6,8 +6,11 @@ page always shows approved values.
 | Write | To get |
 |---|---|
 | `{{trip/people}}` | One value. `~1` stands for `/` and `~0` for `~` inside a name |
-| `data-each="trip/stays"` | The element once for each item. Inside: `{{.}}`, `{{./name}}` and `{{#}}` for its number |
+| `data-each="trip/stays"` | The element once for each item of a list, or of a group of named entries. Inside: `{{.}}`, `{{./name}}` and `{{#}}` for its number |
 | `data-if="trip/notes"` | The element only while the field has a value |
+| `{{trip/cost \| number}}` | 195000 written as 195,000 |
+| `data-sort="date"` | Next to `data-each`: the items in the order of one of their fields |
+| `data-bar="budget/build of budget/total"` | The element as wide as that share, for charts that follow the values |
 | `{{@project}}` | The name of the project |
 
 - **Rebuilt, never copied.** T3X reads the design into a tree and writes it again from a list of
@@ -17,6 +20,10 @@ page always shows approved values.
   So is a longer value copied from the version. Other words are the author's, and the person who
   approves the design reads them.
 - **Nothing left out quietly.** The person sees which fields the design does not show.
+- **Each value shows its origin.** Point at a value, or tap it, to see the field, the day of the
+  commit that last changed it and that a person approved it. People in the project also see who, the
+  saved words behind it and a link to the change. The public link and the downloaded file never carry
+  those. The notes are T3X's own styles, without scripts, and a design cannot restyle them.
 - **A person decides.** `page_designs` keeps at most one design in use and one that waits for each
   project. An app can propose, but only a person can approve or remove one. Approval names the exact
   design, so a newer proposal is never approved by accident.

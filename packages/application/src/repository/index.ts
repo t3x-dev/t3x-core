@@ -2,6 +2,7 @@ export * from './contentPublication';
 export * from './contentSnapshotBody';
 export * from './exportPortableArtifact';
 export * from './exportState';
+export * from './factNotes';
 export * from './merge-content';
 export * from './merge-paths';
 export * from './pageDesign';

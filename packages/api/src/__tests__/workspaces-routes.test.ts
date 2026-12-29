@@ -1148,6 +1148,9 @@ describe('Workspace routes', () => {
       message: 'A workspace has no field named titel.',
     });
     expect((await save({ title: 'Strict' })).status).toBe(200);
+    // The ESPHome check reads this field.
+    const device = { esphome: { name: 'meter' } };
+    expect((await save({ title: 'Strict', device })).status).toBe(200);
   });
 
   it('creates a commit and marks the workspace staged state committed', async () => {

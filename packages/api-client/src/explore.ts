@@ -70,6 +70,7 @@ export const PublicRepositorySchema = z.strictObject({
         .strictObject({
           trees: z.array(publicTree),
           rootValues: z.record(z.string(), z.unknown()).optional(),
+          schemaRoot: z.string().optional(),
         })
         .nullable(),
       schema: z
