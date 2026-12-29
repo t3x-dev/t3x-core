@@ -10,12 +10,8 @@ import { shortHash } from '@/domain/format/formatters';
 import type { ItemStatus } from '@/domain/format/itemStatus';
 import { changePlaces } from '@/domain/format/valueText';
 import { passedCheckCount } from '@/domain/project/checks';
-import {
-  type DecidableChange,
-  decidableChanges,
-  pullRequestChanges,
-} from '@/domain/project/pullRequestChanges';
-import { ChangeDecisionButtons } from './ChangeDecisionButtons';
+import { pullRequestChanges, refusal } from '@/domain/project/pullRequestChanges';
+import { ChangeDecision } from './ChangeDecision';
 import type { PullRequestCheck } from './PullRequestChecksPanel';
 import type { MergeReviewLoadState } from './PullRequestMergeReviewPanel';
 import styles from './PullRequestOverview.module.css';
@@ -38,9 +34,6 @@ function checksValue(checks: readonly PullRequestCheck[]) {
     .filter(Boolean)
     .join(', ');
 }
-
-const pathOf = ({ path, field }: DecidableChange) =>
-  path.replaceAll('/', '.') + (field === undefined ? '' : `.${field}`);
 
 export function PullRequestOverview({
   pullRequest,
@@ -71,19 +64,19 @@ export function PullRequestOverview({
   onOpenTab: (tab: 'structured-diff' | 'checks' | 'activity') => void;
 }) {
   const { review, choices, loading, decide } = reviewState;
-  const rows = useMemo(
+  const items = useMemo(
     () => (review ? pullRequestChanges(review, choices) : []),
     [review, choices]
   );
-  const items = useMemo(() => (review ? decidableChanges(review, choices) : []), [review, choices]);
-  const decisions = items.filter((item) => item.decision).length;
-  const visible = items.slice(0, Math.max(shown, Math.min(decisions, mostDecisions)));
-  const keep = `Keep ${pullRequest.targetBranch}`;
+  // The summary counts what the merge will do.
+  const rows = items.filter(({ decision }) => decision !== 'kept');
   const id = useId();
   const terminal = pullRequest.status === 'merged' || pullRequest.status === 'closed';
   const checks = pullRequest.checks ?? [];
   const schema = review?.schema_merge?.changes.length ?? 0;
-  const undecided = rows.filter((row) => row.undecided).length;
+  const undecided = rows.filter(({ decision }) => decision === 'open').length;
+  const deciding = canDecide && !terminal;
+  const visible = items.slice(0, deciding ? mostDecisions : shown);
   const title = review
     ? rows.length
       ? changePlaces(rows)
@@ -124,14 +117,14 @@ export function PullRequestOverview({
           <ul className={styles.rows}>
             {visible.map((row, index) => (
               <li
-                key={row.key}
+                key={row.id}
                 data-decision={row.decision}
                 data-refused={row.decision === 'kept' || undefined}
               >
                 <div className={styles.place}>
                   <button
                     type="button"
-                    aria-label={`Review ${pathOf(row)}`}
+                    aria-label={`Review ${row.name}`}
                     aria-describedby={`${id}-${index}`}
                     onClick={() => onOpenChange(row.path, row.field)}
                   >
@@ -140,7 +133,9 @@ export function PullRequestOverview({
                   {row.decision === 'open' && !terminal && <StatusLabel status="Needs decision" />}
                   {terminal && row.decision === 'kept' && (
                     <span className={styles.note}>
-                      {row.conflict ? `Kept ${pullRequest.targetBranch}` : 'Left out'}
+                      {refusal(row, pullRequest.targetBranch) === 'Leave out'
+                        ? 'Left out'
+                        : `Kept ${pullRequest.targetBranch}`}
                     </span>
                   )}
                 </div>
@@ -150,25 +145,14 @@ export function PullRequestOverview({
                   before={row.before}
                   after={row.after}
                 />
-                {row.decision && !terminal && canDecide && (
+                {deciding && (
                   <div className={styles.decide}>
-                    <ChangeDecisionButtons
-                      name={pathOf(row)}
-                      refuse={row.conflict ? keep : 'Leave out'}
-                      decision={row.decision}
+                    <ChangeDecision
+                      change={row}
+                      targetBranch={pullRequest.targetBranch}
                       disabled={!decide}
-                      onDecide={(side) => decide?.(row, side)}
+                      onChoose={(choice) => decide?.(row.id, choice)}
                     />
-                    {row.conflict && row.field !== undefined && (
-                      <button
-                        type="button"
-                        className={styles.own}
-                        aria-label={`Write my own value for ${pathOf(row)}`}
-                        onClick={() => onOpenChange(row.path, row.field)}
-                      >
-                        {row.decision === 'own' ? 'My own value' : 'Write my own'}
-                      </button>
-                    )}
                   </div>
                 )}
               </li>

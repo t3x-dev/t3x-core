@@ -1,5 +1,11 @@
 import type { APIRequestContext } from '@playwright/test';
-import { API_BASE, cleanupProject, createTestBranch } from '../fixtures/api-helpers';
+import {
+  API_BASE,
+  cleanupProject,
+  createTestBranch,
+  createTestCommitFromTrees,
+  createTestProject,
+} from '../fixtures/api-helpers';
 import {
   createRenewedWorkspaceFixture,
   prepareWorkspaceChange,
@@ -97,5 +103,68 @@ test('approve, keep and leave out changes one by one, then check the result agai
     expect(content).not.toContain('drop_me');
   } finally {
     await cleanupProject(request, fixture.projectId);
+  }
+});
+
+test('take one list item, leave out another, refuse a clean change and write an own value', async ({
+  page,
+  request,
+}) => {
+  const { projectId, name } = await createTestProject(request, 'pr-items-' + Date.now());
+  const commit = (branch: string, slots: Record<string, unknown>, expectedHead?: string) =>
+    createTestCommitFromTrees(request, projectId, [{ key: 'trip', slots, children: [] }], {
+      branch,
+      message: branch,
+      ...(expectedHead ? { expectedHead } : {}),
+    });
+  try {
+    const base = await commit('main', { hotel: 'Hana', packing: ['map'], price: 120 });
+    const source = await commit(
+      'ideas',
+      { hotel: 'Gojo', packing: ['map', 'jacket', 'suitcase'], price: 95 },
+      base
+    );
+    const target = await commit(
+      'main',
+      { hotel: 'Ryokan', packing: ['map', 'camera'], price: 120 },
+      base
+    );
+    const pr = await post(request, `/projects/${projectId}/pull-requests`, {
+      source_branch: 'ideas',
+      target_branch: 'main',
+      title: 'Ideas',
+      expected_source_commit_id: source,
+      expected_target_commit_id: target,
+    });
+
+    await page.goto(
+      `/${process.env.T3X_E2E_NAMESPACE || 't3x-dev'}/${name}/pull-requests?pr=${pr.number}`
+    );
+    await page.getByRole('button', { name: 'Write my own value for trip.hotel' }).click();
+    const own = page.getByRole('textbox', { name: 'My own value for trip.hotel' });
+    await expect(own).toBeFocused();
+    await own.fill('Gojo, two nights');
+    await page.getByRole('button', { name: 'Leave out: trip.packing: suitcase' }).click();
+    await page.getByRole('button', { name: 'Keep main: trip.price' }).click();
+    await expect(page.getByText('Decisions saved', { exact: true })).toBeVisible();
+
+    await page.reload();
+    await expect(own).toHaveValue('Gojo, two nights');
+    await page.getByRole('button', { name: 'Merge PR' }).click();
+    await page.getByRole('button', { name: 'Confirm merge' }).click();
+    await expect(page.getByText('Merged', { exact: true }).first()).toBeVisible();
+
+    const merged = await request.get(`${API_BASE}/projects/${projectId}/pull-requests/${pr.number}`);
+    const digest = (await merged.json()).data.merge_commit_id;
+    const result = await request.get(
+      `${API_BASE}/commits/${encodeURIComponent(digest)}?project_id=${projectId}`
+    );
+    expect((await result.json()).data.commit.content.trees[0].slots).toEqual({
+      hotel: 'Gojo, two nights',
+      packing: ['map', 'jacket', 'camera'],
+      price: 120,
+    });
+  } finally {
+    await cleanupProject(request, projectId);
   }
 });

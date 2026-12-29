@@ -1,5 +1,5 @@
-import type { MergeDecision } from '@t3x-dev/core';
 import { useCallback } from 'react';
+import type { MergeChoiceDecision } from '@/domain/project/pullRequestMergeReview';
 import { dispatchCommitCreated } from '@/hooks/commits/commitEvents';
 import {
   completeProjectPullRequest,
@@ -90,7 +90,7 @@ export function useProjectPullRequestsApi() {
       projectId: string,
       number: number,
       draftId: string,
-      decisions: MergeDecision,
+      decisions: MergeChoiceDecision,
       expectedRevision: number
     ) => {
       return savePullRequestMergeDecision(projectId, number, draftId, decisions, expectedRevision);

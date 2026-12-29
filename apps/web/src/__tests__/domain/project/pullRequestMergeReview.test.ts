@@ -1,127 +1,114 @@
 import { describe, expect, it } from 'vitest';
 import {
-  type ApiPullRequestMergeReviewNode,
-  buildMergeReviewDecision,
-  choicesFromDecision,
+  type ApiPullRequestMergeReview,
   chooseSideForRemaining,
-  decideChange,
+  openConflicts,
+  parseCustomValue,
+  previewMerge,
+  savedChoices,
 } from '@/domain/project/pullRequestMergeReview';
+import { changeId, withChanges } from '../../fixtures/mergeReview';
 
-const product: ApiPullRequestMergeReviewNode = {
-  path: 'candidate/product',
-  status: 'conflict',
-  presence: { base: true, source: true, target: true },
-  slots: [
-    { key: 'goal', base: 'old', source: 'dev goal', target: 'main goal', conflict: true },
-    { key: 'name', base: 'T3X', source: 'T3X', target: 'T3X', merged: 'T3X', conflict: false },
-    { key: 'owner', base: 'a', source: 'b', target: 'a', merged: 'b', conflict: false },
-    { key: 'score', base: 1, source: 2, target: 3, conflict: true },
+const everywhere = { base: true, source: true, target: true };
+const review = withChanges({
+  nodes: [
+    {
+      path: 'candidate/product',
+      status: 'conflict',
+      presence: everywhere,
+      slots: [
+        { key: 'goal', base: 'old', source: 'dev goal', target: 'main goal', conflict: true },
+        { key: 'name', base: 'T3X', source: 'T3X', target: 'T3X', merged: 'T3X', conflict: false },
+        { key: 'owner', base: 'a', source: 'b', target: 'a', merged: 'b', conflict: false },
+        { key: 'score', base: 1, source: 2, target: 3, conflict: true },
+        {
+          key: 'tags',
+          base: ['a'],
+          source: ['a', 'b', 'c'],
+          target: ['a', 'd'],
+          merged: ['a', 'b', 'c', 'd'],
+          conflict: false,
+        },
+      ],
+    },
+    {
+      path: 'candidate/legacy',
+      status: 'conflict',
+      presence: { base: true, source: false, target: true },
+      slots: [{ key: 'note', base: 'x', target: 'y', conflict: true }],
+    },
+    {
+      path: 'candidate/extra',
+      status: 'source_only',
+      presence: { base: false, source: true, target: false },
+      slots: [{ key: 'ready', source: true, merged: true, conflict: false }],
+    },
   ],
-};
-const removed: ApiPullRequestMergeReviewNode = {
-  path: 'candidate/legacy',
-  status: 'conflict',
-  presence: { base: true, source: false, target: true },
-  slots: [{ key: 'note', base: 'x', target: 'y', conflict: true }],
-};
-const added: ApiPullRequestMergeReviewNode = {
-  path: 'candidate/extra',
-  status: 'source_only',
-  presence: { base: false, source: true, target: false },
-  slots: [{ key: 'ready', source: true, merged: true, conflict: false }],
-};
-const review = { nodes: [product, removed, added] };
+}) as unknown as ApiPullRequestMergeReview;
+const goal = changeId('candidate/product', '/goal');
+const score = changeId('candidate/product', '/score');
+const legacy = changeId('candidate/legacy');
+const extra = changeId('candidate/extra');
+const item = (name: string) => JSON.stringify(['candidate/product', '/tags', JSON.stringify(name)]);
 
-describe('pull request merge review decisions', () => {
-  it('keeps every conflict unresolved until each conflicting field has a choice', () => {
-    const partial = buildMergeReviewDecision(review, {
-      'candidate/product': { slots: { goal: { kind: 'source' } } },
-    });
-    expect(partial.unresolved).toEqual(['candidate/product', 'candidate/legacy']);
-    expect(partial.decision.conflictResolutions).toEqual({});
-    expect(partial.decision.keepFromSource).toEqual(['candidate/extra']);
-  });
-
-  it('mixes sides and custom values per field while keeping auto-merged fields', () => {
-    const { decision, unresolved } = buildMergeReviewDecision(review, {
-      'candidate/product': {
-        slots: { goal: { kind: 'target' }, score: { kind: 'custom', text: '42' } },
-      },
-      'candidate/legacy': { node: 'source', slots: {} },
-    });
-    expect(unresolved).toEqual([]);
-    expect(decision.conflictResolutions).toEqual({
-      'candidate/product': {
-        edit: {
-          key: 'product',
-          slots: { goal: 'main goal', name: 'T3X', owner: 'b', score: 42 },
-          children: [],
-        },
-      },
-      'candidate/legacy': 'source',
+describe('pull request merge choices', () => {
+  it('waits for every conflict and fills only the ones that are left', () => {
+    const open = openConflicts(review, { [goal]: { value: 'mine' } });
+    expect(open.map(({ id }) => id).sort()).toEqual([legacy, score].sort());
+    expect(chooseSideForRemaining(review, { [goal]: { value: 'mine' } }, 'target')).toEqual({
+      [goal]: { value: 'mine' },
+      [score]: 'target',
+      [legacy]: 'target',
     });
   });
 
-  it('keeps custom text as a string when the field holds strings', () => {
-    const { decision } = buildMergeReviewDecision(
-      { nodes: [product] },
-      {
+  it('shows the result of single fields, list items and whole sections', () => {
+    const merged = previewMerge(review, {
+      [goal]: 'target',
+      [score]: { value: 42 },
+      [item('c')]: 'target',
+      [legacy]: 'source',
+      [extra]: 'target',
+      'from another version': 'source',
+    });
+    expect(merged.get('candidate/product')).toEqual({
+      goal: 'main goal',
+      name: 'T3X',
+      owner: 'b',
+      score: 42,
+      tags: ['a', 'b', 'd'],
+    });
+    expect(merged.has('candidate/legacy')).toBe(false);
+    expect(merged.has('candidate/extra')).toBe(false);
+  });
+
+  it('keeps typed text as text only when the field holds text', () => {
+    expect(parseCustomValue('123', { source: 'a', target: 'b' })).toBe('123');
+    expect(parseCustomValue('123', { source: 1, target: 'b' })).toBe(123);
+    expect(parseCustomValue('{bad', { source: 1 })).toBe('{bad');
+  });
+
+  it('reads a review that was decided per section as choices', () => {
+    const decisions = {
+      conflictResolutions: {
         'candidate/product': {
-          slots: { goal: { kind: 'custom', text: '123' }, score: { kind: 'source' } },
+          edit: { key: 'product', slots: { goal: 'dev goal', owner: 'b', score: 9 }, children: [] },
         },
-      }
-    );
-    const resolution = decision.conflictResolutions['candidate/product'];
-    expect(resolution).toMatchObject({ edit: { slots: { goal: '123', score: 2 } } });
-  });
-
-  it('fills only the remaining conflicts when one side is applied in bulk', () => {
-    const choices = chooseSideForRemaining(
-      review,
-      { 'candidate/product': { slots: { goal: { kind: 'custom', text: 'mine' } } } },
-      'target'
-    );
-    expect(choices['candidate/product']?.slots).toEqual({
-      goal: { kind: 'custom', text: 'mine' },
-      score: { kind: 'target' },
-    });
-    expect(choices['candidate/legacy']?.node).toBe('target');
-  });
-
-  it('restores saved choices from the draft decision', () => {
-    const { decision } = buildMergeReviewDecision(review, {
-      'candidate/product': {
-        slots: { goal: { kind: 'source' }, score: { kind: 'custom', text: '9' } },
+        'candidate/legacy': 'target' as const,
       },
-      'candidate/legacy': { node: 'target', slots: {} },
+      keepFromSource: [],
+      keepFromTarget: [],
+      keepRelationsFromSource: true,
+      keepRelationsFromTarget: true,
+    };
+    expect(savedChoices({ ...review, decisions })).toEqual({
+      [goal]: 'source',
+      [score]: { value: 9 },
+      [legacy]: 'target',
+      [extra]: 'target',
     });
-    expect(choicesFromDecision(review, decision)).toEqual({
-      'candidate/product': {
-        slots: { goal: { kind: 'source' }, score: { kind: 'custom', text: '9' } },
-      },
-      'candidate/legacy': { node: 'target', slots: { note: { kind: 'target' } } },
+    expect(savedChoices({ ...review, decisions, choices: { [goal]: 'target' } })).toEqual({
+      [goal]: 'target',
     });
-  });
-});
-
-describe('leaving out a new section', () => {
-  const section = (path: string) => ({
-    path,
-    status: 'source_only' as const,
-    presence: { base: false, source: true, target: false },
-    slots: [],
-  });
-  const review = {
-    nodes: [section('a/new'), section('a/new/child'), section('a/newer')],
-  } as unknown as Parameters<typeof buildMergeReviewDecision>[0];
-
-  it('leaves out everything inside it, saves that and restores it', () => {
-    const choices = decideChange(review, {}, { path: 'a/new' }, 'target');
-    const { decision } = buildMergeReviewDecision(review, choices);
-    expect(decision?.keepFromSource).toEqual(['a/newer']);
-    expect(choicesFromDecision(review, decision)).toEqual(choices);
-
-    const back = decideChange(review, choices, { path: 'a/new' }, 'source');
-    expect(buildMergeReviewDecision(review, back).decision?.keepFromSource).toHaveLength(3);
   });
 });
