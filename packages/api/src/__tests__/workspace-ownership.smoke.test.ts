@@ -10,6 +10,7 @@ import {
   insertBranch,
   insertProject,
   revokeApiKey,
+  upsertWorkspaceDraft,
 } from '@t3x-dev/storage';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,7 +24,11 @@ vi.mock('../lib/db', () => ({
 
 import { createApp } from '../app';
 import { replayEventsSince } from '../lib/event-replay';
-import { commitRepositoryYOpsState } from '../lib/repository-state-transition';
+import { createPrdStarterContent } from '../lib/project-starter';
+import {
+  commitRepositoryYOpsState,
+  createRepositoryYOpsStateFromSemanticContent,
+} from '../lib/repository-state-transition';
 import { pinoLogger } from '../middleware/logger';
 
 const keyA = 't3xk_workspace_test_a_0123456789abcdef';
@@ -120,7 +125,13 @@ describe('principal-private Workspace boundary', () => {
       fetch: (input, init) => app.fetch(new Request(input, init)),
     });
 
-  const saveWorkspace = (workspaceId: string, key: string, title: string) =>
+  const saveWorkspace = (
+    workspaceId: string,
+    key: string,
+    title: string,
+    targetBranch = 'main',
+    operations: unknown[] = []
+  ) =>
     request(`/api/v1/projects/${projectId}/workspaces/${workspaceId}`, key, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
@@ -130,10 +141,10 @@ describe('principal-private Workspace boundary', () => {
           projectId,
           title,
           status: 'draft',
-          targetBranch: 'main',
+          targetBranch,
           sourceBundle: [],
           schemaBindings: [],
-          yopsDraft: { id: `draft:${workspaceId}`, operations: [] },
+          yopsDraft: { id: `draft:${workspaceId}`, operations },
           outputTargets: [],
         },
       }),
@@ -405,6 +416,82 @@ describe('principal-private Workspace boundary', () => {
     const other = await open(keyB, 'other-owner-open');
     expect(other.status).toBe(200);
     expect((await other.json()).data.workspace_id).not.toBe(first.workspace_id);
+  });
+
+  it('initializes a Web-created Workspace once for concurrent MCP opens', async () => {
+    const ref = 'web-first';
+    await insertBranch(testDb, { projectId, name: ref });
+    const initial = createRepositoryYOpsStateFromSemanticContent(createPrdStarterContent('Web'));
+    const { commitDigest } = await commitRepositoryYOpsState({
+      db: testDb,
+      projectId,
+      refName: ref,
+      expectedHead: null,
+      target: initial,
+      actor: { kind: 'human', id: `user:${testAId}` },
+    });
+    const id = `workspace_branch:${ref}:human:${testAId}`;
+    expect((await saveWorkspace(id, keyA, 'Web draft', ref)).status).toBe(200);
+    const other = 'web-first-other';
+    expect((await saveWorkspace(other, keyB, 'Private draft', ref)).status).toBe(200);
+    const untouched = await findWorkspaceDraft(testDb, projectId, other);
+    const api = mcpApiClient().workspaces;
+    const open = (request_id: string) =>
+      api.open(projectId, { ref, expected_head: commitDigest, request_id });
+    const [first, second] = await Promise.all([open('first-open'), open('second-open')]);
+    expect(first).toEqual(second);
+    expect(first).toMatchObject({
+      workspace_id: id,
+      created: false,
+      basis_ref_head: commitDigest,
+      head_commit_hash: commitDigest,
+      workspace_revision: 2,
+    });
+    await expect(api.authoring.read(projectId, id)).resolves.toMatchObject({
+      workspaceRevision: first.workspace_revision,
+      compositionRevision: 0,
+      basis: { refHead: commitDigest },
+      current: initial.value,
+      actions: [],
+    });
+    expect(await findWorkspaceDraft(testDb, projectId, other)).toEqual(untouched);
+  });
+
+  it('keeps unimported Web edits intact when MCP opens their Workspace', async () => {
+    const ref = 'legacy-edits';
+    await insertBranch(testDb, { projectId, name: ref });
+    const operations = [{ set: { path: 'title', value: 'Pending edit' } }];
+    expect((await saveWorkspace(ref, keyA, 'Draft', ref, operations)).status).toBe(200);
+    const before = await findWorkspaceDraft(testDb, projectId, ref);
+    await expect(
+      mcpApiClient().workspaces.open(projectId, {
+        ref,
+        expected_head: null,
+        request_id: 'open-with-edits',
+      })
+    ).rejects.toMatchObject({ status: 409 });
+    expect(await findWorkspaceDraft(testDb, projectId, ref)).toEqual(before);
+  });
+
+  it('refuses to reset pending Schema edits while starting Draft activity', async () => {
+    const ref = 'pending-schema';
+    await insertBranch(testDb, { projectId, name: ref });
+    const before = await upsertWorkspaceDraft(testDb, {
+      project_id: projectId,
+      workspace_id: ref,
+      target_branch: ref,
+      title: 'Schema work in progress',
+      owner: { kind: 'human', id: testAId },
+      workspace_state: { targetBranch: ref, schemaPending: { id: 'pending' } },
+    });
+    await expect(
+      mcpApiClient().workspaces.open(projectId, {
+        ref,
+        expected_head: null,
+        request_id: 'open-pending-schema',
+      })
+    ).rejects.toMatchObject({ status: 409 });
+    expect(await findWorkspaceDraft(testDb, projectId, ref)).toEqual(before);
   });
 
   it('reports only the current credential context for each principal of the same user', async () => {

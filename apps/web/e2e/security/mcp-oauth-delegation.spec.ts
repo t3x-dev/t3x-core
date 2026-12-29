@@ -426,6 +426,10 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
             })
           ).toMatchObject({ snapshot_digest: review.review.snapshot_digest });
           const commit = await acceptAndCommit(agent, project_id, review, base);
+          expect(await invoke(agent, 't3x_diff', { project_id, base, target: commit })).toMatchObject({
+            base: { digest: base },
+            target: { digest: commit },
+          });
           agentReviewNumber = review.review.address_number;
           expect(
             await invoke(agent, 't3x_commit_result', {
@@ -800,6 +804,22 @@ test('one app connection reaches the chosen projects until it is disconnected', 
     const later = await create('later');
     expect(await listed(all)).toEqual([plans, notes, budget, later].sort());
     expect(await reach(all, later)).toBe(true);
+    // Web can save the private Workspace before the owner opens Draft activity.
+    const saved = 'web-first';
+    await owner.actor('PATCH', `/projects/${plans}/workspaces/${saved}`, {
+      workspace: { id: saved, title: 'Plan', targetBranch: 'main', status: 'draft' },
+    });
+    const resumed = await invoke<{ workspace_id: string; workspace_revision: number }>(
+      all,
+      't3x_open_workspace',
+      { project_id: plans, ref: 'main', expected_head: null, request_id: randomUUID() }
+    );
+    expect(resumed).toMatchObject({ workspace_id: saved, created: false });
+    expect(await revisions(all, plans, saved)).toEqual({
+      expected_workspace_revision: resumed.workspace_revision,
+      expected_revision: 0,
+      expected_ref_head: null,
+    });
     const opened = await invoke<{ workspace_id: string }>(all, 't3x_open_workspace', {
       project_id: later,
       ref: 'main',

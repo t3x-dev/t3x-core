@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   type AnyDB,
   branches,
+  DraftAuthoringConflictError,
   getTransitionRefHead,
   listWorkspaceDraftsForOwner,
   NotFoundError,
@@ -85,10 +86,35 @@ export async function openWorkspace(
     if (head.head !== expectedHead) throw new TransitionHeadConflictError(expectedHead, head.head);
 
     const existing = await openDraftForBranch(tx, projectId, owner, ref);
+    const initialize = async (workspaceId: string, revision: number) => {
+      const opened = await initializeWorkspaceAuthoring(tx, {
+        projectId,
+        workspaceId,
+        expectedWorkspaceRevision: revision,
+        expectedRefHead: head.head,
+        actionId: input.requestId,
+        actor: input.actor,
+      });
+      return {
+        workspace_id: workspaceId,
+        workspace_revision: opened.draft.revision,
+        basis_ref_head: opened.value.basis.refHead,
+        head_commit_hash: head.head,
+        created: !existing,
+      };
+    };
     if (existing?.workspace_id) {
-      const basis = existing.workspace_state?.authoringBasis as
-        | { refHead?: string | null }
-        | undefined;
+      // Web can save an empty Workspace before Draft activity starts. MCP reads
+      // activity immediately, so run the same guarded initialization as for a new Draft.
+      const state = existing.workspace_state;
+      if (!state?.authoringLedger) {
+        if (state?.authoringBasis || state?.schemaEditCandidate || state?.schemaPending)
+          throw new DraftAuthoringConflictError(
+            'Resolve the existing Workspace in T3X before starting Draft activity'
+          );
+        return initialize(existing.workspace_id, existing.revision);
+      }
+      const basis = state.authoringBasis as { refHead?: string | null } | undefined;
       return {
         workspace_id: existing.workspace_id,
         workspace_revision: existing.revision,
@@ -126,20 +152,6 @@ export async function openWorkspace(
         outputTargets: [],
       },
     });
-    const opened = await initializeWorkspaceAuthoring(tx, {
-      projectId,
-      workspaceId,
-      expectedWorkspaceRevision: draft.revision,
-      expectedRefHead: head.head,
-      actionId: input.requestId,
-      actor: input.actor,
-    });
-    return {
-      workspace_id: workspaceId,
-      workspace_revision: opened.draft.revision,
-      basis_ref_head: opened.value.basis.refHead,
-      head_commit_hash: head.head,
-      created: true,
-    };
+    return initialize(workspaceId, draft.revision);
   });
 }

@@ -234,8 +234,10 @@ export const proposeTransitionHandler: ToolHandler = async (args) =>
 
 export const inspectTransitionDef: ToolDef = {
   name: 'inspect_transition',
-  description:
+  description: [
     'Inspect one project-scoped Transition as a derived task view. This does not decide, commit, or advance a ref.',
+    'Capabilities describe the change. Check t3x_context for your granted scopes. With Propose changes access, share the Review link for a person to decide.',
+  ].join('\n'),
   inputSchema: {
     type: 'object',
     properties: {

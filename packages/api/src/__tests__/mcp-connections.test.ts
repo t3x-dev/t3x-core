@@ -1,8 +1,10 @@
+import { createYOpsState } from '@t3x-dev/core';
 import {
   type AnyDB,
   createUser,
   ensureMainBranch,
   findApiKeyByValue,
+  insertBranch,
   insertConversation,
   insertProject,
   listApiKeys,
@@ -10,6 +12,7 @@ import {
 } from '@t3x-dev/storage';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
+import { commitRepositoryYOpsState } from '../lib/repository-state-transition';
 import { requestPrincipalFromApiKey, setRequestPrincipal } from '../lib/request-principal';
 
 const runtime = vi.hoisted(() => ({ db: null as unknown as AnyDB }));
@@ -109,7 +112,7 @@ describe('App connections to several projects', () => {
         can_delete: boolean;
       }[];
     };
-    return { get, open, list };
+    return { app, get, open, list };
   }
   const ids = (projects: { project_id: string }[]) => projects.map((p) => p.project_id).sort();
 
@@ -144,6 +147,66 @@ describe('App connections to several projects', () => {
     for (const path of ['api-keys', 'mcp-delegations/connections', 'namespaces/me', 'usage'])
       expect(await get(path)).toBe(403);
     expect(await get(`projects/${one}/members`)).toBe(403);
+  });
+
+  it('compares two commits only inside the named, delegated project', async () => {
+    const ref = 'compare';
+    for (const projectId of [one, three]) await insertBranch(setup.db, { projectId, name: ref });
+    const commit = async (projectId: string, title: string, expectedHead: string | null) =>
+      (
+        await commitRepositoryYOpsState({
+          db: setup.db,
+          projectId,
+          refName: ref,
+          expectedHead,
+          target: createYOpsState({ title }),
+          actor: { kind: 'human', id: `user:${userId}` },
+        })
+      ).commitDigest;
+    const base = await commit(one, 'Before', null);
+    const target = await commit(one, 'After', base);
+    const outside = await commit(three, 'Private', null);
+    const single = await issueRepositoryAgentDelegation(setup.db, {
+      projectId: one,
+      userId,
+      clientId: 'single',
+      agentName: 'Single',
+      options: { branch: ref, branchOnly: true, mode: 'prepare', days: 7 },
+    });
+    const multiple = await connect([one, two], 'read');
+    for (const { credential, grant } of [single, multiple]) {
+      const { app } = await using(credential);
+      const body = {
+        project_id: one,
+        base_commit_hash: base,
+        target_commit_hash: target,
+        representation: 'auto',
+      };
+      const compare = (input: unknown, path = 'two-way') =>
+        app.request(`/api/v1/diff/${path}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+        });
+      const response = await compare(body);
+      expect(response.status).toBe(200);
+      expect((await response.json()).data).toMatchObject({
+        base: { digest: base },
+        target: { digest: target },
+      });
+      expect((await compare({ ...body, project_id: three })).status).toBe(403);
+      const unscoped = { ...body, project_id: undefined };
+      expect((await compare(unscoped)).status).toBe(403);
+      expect((await compare(unscoped, `two-way?project_id=${one}`)).status).toBe(403);
+      expect((await compare({ ...body, target_commit_hash: outside })).status).toBe(404);
+      expect((await compare({ ...body, base_commit_hash: outside })).status).toBe(404);
+      expect((await compare(body, `two-way?project_id=${three}`)).status).toBe(403);
+      expect((await compare({ ...body, base_commit_hash: 'main' })).status).toBe(403);
+      expect((await compare({ project_id: one })).status).toBe(403);
+      expect((await compare(body, 'frame')).status).toBe(403);
+      await disconnectApp(setup.db, userId, grant.id);
+      expect((await compare(body)).status).toBe(403);
+    }
   });
 
   it('includes later projects, and keeps a removed project removed', async () => {

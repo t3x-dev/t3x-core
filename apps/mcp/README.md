@@ -50,6 +50,14 @@ request ID. It opens the caller's private Workspace and reports its basis
 separately from the current branch head. Use `t3x_query` with
 `target=workspace_activity` and an optional JSON Pointer `path` to inspect
 the saved Draft before using `t3x_edit mode=draft` or its reconciliation modes.
+Opening an empty Workspace previously saved by Web starts Draft activity in
+place. An existing Draft keeps its edits and pinned basis. If legacy edits
+require import, let the owner review them in T3X before retrying.
+
+A change can pass every check while the connected app has only **Propose
+changes** access. Check `t3x_context` for granted scopes and the fixed Review
+for the caller's decision permissions. Share its `review_page` with the
+reviewer when a person must decide.
 
 Advanced:
 
