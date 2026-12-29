@@ -2597,6 +2597,13 @@
     {
       "source": "explore.openapi.ts",
       "method": "GET",
+      "path": "/v1/public/explore/repositories/{owner}/{name}",
+      "policy": "public",
+      "rationale": "Public repositories only. Adds the values, Schema and history of main after the owner confirms sharing them; never Drafts, reviews, sources, relations or other branches. Private and missing repositories answer the same."
+    },
+    {
+      "source": "explore.openapi.ts",
+      "method": "GET",
       "path": "/v1/public/explore/schema-release",
       "policy": "public",
       "rationale": "Exact, integrity-checked public registry reading; excludes project-owned artifacts and private source references."

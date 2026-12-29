@@ -51,6 +51,7 @@ export interface Project {
 }
 
 export interface ProjectDetail extends Project {
+  public_reading?: 'introduction' | 'values';
   stats?: {
     conversations_count: number;
     turns_count: number;

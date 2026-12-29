@@ -9,6 +9,7 @@ import {
   fetchPublicCatalogTags,
   fetchPublicProject,
   fetchPublicProjects,
+  fetchPublicRepository,
   fetchSchemaTargets,
 } from '@/infrastructure/explore';
 
@@ -129,6 +130,13 @@ export function useSchemaTargets(query: string) {
 }
 export function usePublicProject(projectId: string, viewer: ExploreViewer) {
   return useExploreResource(viewer === 'guest' ? fetchGuestProject : fetchPublicProject, projectId);
+}
+export function usePublicRepository(owner: string, name: string) {
+  const { data, ...read } = useExploreResource(
+    fetchPublicRepository,
+    JSON.stringify([owner, name])
+  );
+  return { ...read, data: data ?? undefined, notFound: data === null };
 }
 export function usePublicCatalogTags(
   type: 'schemas' | 'content' | 'projects',

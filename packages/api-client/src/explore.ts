@@ -15,6 +15,11 @@ export const PublicProjectSchema = z
     icon: RepositoryIconSchema.nullable().optional(),
     createdAt: z.string(),
     repositoryPath: z.string().nullable(),
+    /** The one address of this project, for every reader. */
+    path: z.string().nullable(),
+    /** Only when the owner shares values. Null when main is empty or too large to count. */
+    fields: z.number().int().nonnegative().nullable(),
+    updatedAt: z.string().nullable(),
   })
   .strict();
 export const PublicProjectDetailSchema = PublicProjectSchema.extend({
@@ -35,6 +40,51 @@ export const PublicProjectDetailSchema = PublicProjectSchema.extend({
     })
     .strict(),
 });
+export type PublicTreeNode = {
+  key: string;
+  slots: Record<string, unknown>;
+  children: PublicTreeNode[];
+};
+const publicTree: z.ZodType<PublicTreeNode> = z.lazy(() =>
+  z.object({
+    key: z.string(),
+    slots: z.record(z.string(), z.unknown()),
+    children: z.array(publicTree),
+  })
+);
+const PublicCommitSchema = z.strictObject({
+  hash: z.string(),
+  message: z.string().nullable(),
+  operations: z.number().int().nonnegative(),
+  who: z.string().nullable(),
+  at: z.string(),
+});
+/** What a public project shows at its own address to people without access. */
+export const PublicRepositorySchema = z.strictObject({
+  project: PublicProjectSchema,
+  readme: z.string(),
+  /** Null when the owner shares only the introduction. */
+  values: z
+    .strictObject({
+      content: z
+        .strictObject({
+          trees: z.array(publicTree),
+          rootValues: z.record(z.string(), z.unknown()).optional(),
+        })
+        .nullable(),
+      schema: z
+        .strictObject({
+          name: z.string().nullable(),
+          version: z.string().nullable(),
+          definition: z.record(z.string(), z.unknown()),
+        })
+        .nullable(),
+      commits: z.array(PublicCommitSchema),
+      moreCommits: z.boolean(),
+    })
+    .nullable(),
+});
+export type PublicRepository = z.infer<typeof PublicRepositorySchema>;
 export const PublicProjectPageSchema = z.object({
   items: z.array(PublicProjectSchema),
   next_cursor: z.string().nullable(),

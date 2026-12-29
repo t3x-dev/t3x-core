@@ -1,13 +1,11 @@
 'use client';
 
-import { ArrowUpRight, Eye, Globe2, Loader2, LockKeyhole } from 'lucide-react';
-import Link from 'next/link';
+import { Eye, Globe2, Loader2, LockKeyhole } from 'lucide-react';
 import { useState } from 'react';
-import linkStyles from '@/components/settings/SettingsLink.module.css';
 import { Button } from '@/components/ui/button';
-import { exploreProjectHref } from '@/domain/project/exploreLocation';
 import { useProjectVisibility } from '@/hooks/projects/useProjectVisibility';
 import type { ProjectVisibility } from '@/types/api';
+import { PUBLIC_REPOSITORY_NOTE } from './repositoryVisibilityText';
 import { SettingsSection } from './settings/SettingsSection';
 
 const VISIBILITY_OPTIONS: Array<{
@@ -31,8 +29,7 @@ const VISIBILITY_OPTIONS: Array<{
   {
     value: 'public',
     label: 'Public',
-    description:
-      'Anyone can see the introduction, README, tags and published works. Access to State, branches, history and Workspace still requires permission.',
+    description: PUBLIC_REPOSITORY_NOTE,
     icon: Globe2,
   },
 ];
@@ -44,9 +41,9 @@ function VisibilityForm({
   save,
   saved,
   saving,
-  projectId,
+  sharesValues,
 }: {
-  projectId: string;
+  sharesValues: boolean;
   clearError: () => void;
   currentVisibility: ProjectVisibility;
   error: string | null;
@@ -59,9 +56,12 @@ function VisibilityForm({
 
   const selected = VISIBILITY_OPTIONS.find((option) => option.value === selectedVisibility);
   const SelectedIcon = selected?.icon;
+  // A project that was public before values could be shared keeps its values closed until now.
+  const introductionOnly = currentVisibility === 'public' && !sharesValues;
   const requiresPublicationConfirmation =
-    selectedVisibility === 'public' && currentVisibility !== 'public';
-  const unchanged = selectedVisibility === currentVisibility;
+    selectedVisibility === 'public' && (currentVisibility !== 'public' || introductionOnly);
+  const sameVisibility = selectedVisibility === currentVisibility;
+  const unchanged = sameVisibility && !requiresPublicationConfirmation;
 
   return (
     <>
@@ -102,6 +102,12 @@ function VisibilityForm({
         </div>
       ) : null}
 
+      {sameVisibility && introductionOnly ? (
+        <p className="text-xs font-medium leading-5 text-[var(--text-primary)]">
+          Right now people see only the introduction.
+        </p>
+      ) : null}
+
       {requiresPublicationConfirmation ? (
         <label className="flex items-start gap-2 rounded-[var(--radius-control)] border border-[var(--status-warning)]/40 bg-[var(--status-warning)]/5 px-3 py-3 text-xs leading-5 text-[var(--text-secondary)]">
           <input
@@ -111,7 +117,7 @@ function VisibilityForm({
             onChange={(event) => setPublicationConfirmed(event.target.checked)}
             type="checkbox"
           />
-          I understand this publishes the project and records immutable visibility evidence.
+          I understand that anyone can read the values, Schema and history of main.
         </label>
       ) : null}
 
@@ -133,19 +139,18 @@ function VisibilityForm({
           onClick={() => void save(selectedVisibility, publicationConfirmed)}
           type="button"
         >
-          {saving ? 'Saving…' : 'Save visibility'}
+          {saving
+            ? 'Saving…'
+            : sameVisibility && introductionOnly
+              ? 'Share values'
+              : 'Save visibility'}
         </Button>
-        {currentVisibility === 'public' ? (
-          <Link className={linkStyles.link} href={exploreProjectHref(projectId)}>
-            Open public introduction <ArrowUpRight className="size-3.5" aria-hidden="true" />
-          </Link>
-        ) : null}
         {saved && unchanged ? (
           <output className="text-xs text-[var(--status-success)]">
             {saved === 'saved' ? 'Visibility saved as' : 'Visibility is already'} {selected?.label}.
           </output>
         ) : (
-          !unchanged && (
+          !sameVisibility && (
             <span className="text-xs text-[var(--text-secondary)]">
               Currently{' '}
               {VISIBILITY_OPTIONS.find((option) => option.value === currentVisibility)?.label}
@@ -158,8 +163,17 @@ function VisibilityForm({
 }
 
 export function ProjectVisibilitySettings({ projectId }: { projectId: string }) {
-  const { clearError, currentVisibility, error, loading, reload, save, saved, saving } =
-    useProjectVisibility(projectId);
+  const {
+    sharesValues,
+    clearError,
+    currentVisibility,
+    error,
+    loading,
+    reload,
+    save,
+    saved,
+    saving,
+  } = useProjectVisibility(projectId);
 
   return (
     <SettingsSection
@@ -176,11 +190,11 @@ export function ProjectVisibilitySettings({ projectId }: { projectId: string }) 
           </div>
         ) : currentVisibility ? (
           <VisibilityForm
-            projectId={projectId}
+            sharesValues={sharesValues}
             clearError={clearError}
             currentVisibility={currentVisibility}
             error={error}
-            key={currentVisibility}
+            key={`${currentVisibility}:${sharesValues}`}
             save={save}
             saved={saved}
             saving={saving}

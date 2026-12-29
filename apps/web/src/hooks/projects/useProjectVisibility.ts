@@ -19,6 +19,7 @@ function errorCode(error: unknown): string | null {
 
 export function useProjectVisibility(projectId: string) {
   const [currentVisibility, setCurrentVisibility] = useState<ProjectVisibility | null>(null);
+  const [sharesValues, setSharesValues] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +30,7 @@ export function useProjectVisibility(projectId: string) {
     try {
       const project = await fetchProject(projectId);
       setCurrentVisibility(project.visibility);
+      setSharesValues(project.public_reading === 'values');
       setError(null);
       useProjectStore.getState().updateProject(projectId, { visibility: project.visibility });
       return true;
@@ -47,7 +49,8 @@ export function useProjectVisibility(projectId: string) {
 
   const save = useCallback(
     async (visibility: ProjectVisibility, publicationConfirmed: boolean) => {
-      if (!currentVisibility || visibility === currentVisibility) return;
+      if (!currentVisibility) return;
+      if (visibility === currentVisibility && (visibility !== 'public' || sharesValues)) return;
       setSaving(true);
       setSaved(null);
       setError(null);
@@ -56,8 +59,10 @@ export function useProjectVisibility(projectId: string) {
           expected_visibility: currentVisibility,
           visibility,
           confirm_publication: visibility === 'public' ? publicationConfirmed : undefined,
+          public_reading: visibility === 'public' ? 'values' : undefined,
         });
         setCurrentVisibility(result.project.visibility);
+        setSharesValues(result.project.public_reading === 'values');
         setSaved(result.changed ? 'saved' : 'current');
         useProjectStore.getState().updateProject(projectId, {
           visibility: result.project.visibility,
@@ -77,7 +82,7 @@ export function useProjectVisibility(projectId: string) {
         setSaving(false);
       }
     },
-    [currentVisibility, load, projectId]
+    [currentVisibility, sharesValues, load, projectId]
   );
 
   return {
@@ -87,6 +92,7 @@ export function useProjectVisibility(projectId: string) {
     },
     saved,
     currentVisibility,
+    sharesValues,
     reload: load,
     error,
     loading,

@@ -16,12 +16,19 @@ import {
   ProjectVisibilityPolicyDeniedError,
 } from '../lib/project-visibility-policy';
 import { ErrorResponseSchema, IdParamSchema, SuccessResponseSchema } from '../schemas/common';
-import { ProjectSchema, ProjectVisibilitySchema } from '../schemas/projects';
+import {
+  ProjectPublicReadingSchema,
+  ProjectSchema,
+  ProjectVisibilitySchema,
+} from '../schemas/projects';
 
 const ChangeProjectVisibilitySchema = z.object({
   expected_visibility: ProjectVisibilitySchema,
   visibility: ProjectVisibilitySchema,
   confirm_publication: z.boolean().default(false),
+  public_reading: ProjectPublicReadingSchema.optional().describe(
+    'What a public project shows without access. Left out, nothing more is shared than now.'
+  ),
 });
 
 const ChangeProjectVisibilityResponseSchema = z.object({
@@ -89,6 +96,7 @@ function toApiProject(project: {
   projectId: string;
   name: string;
   visibility: 'private' | 'unlisted' | 'public';
+  publicReading: 'introduction' | 'values';
   createdAt: Date;
   metadataJson: string | null;
 }) {
@@ -96,6 +104,7 @@ function toApiProject(project: {
     project_id: project.projectId,
     name: project.name,
     visibility: project.visibility,
+    public_reading: project.publicReading,
     created_at: project.createdAt.toISOString(),
     metadata: project.metadataJson ? JSON.parse(project.metadataJson) : null,
   };
@@ -135,6 +144,7 @@ export function createProjectVisibilityRoutes(
         namespaceId: project.namespaceId as string,
         expectedVisibility: body.expected_visibility,
         visibility: body.visibility,
+        publicReading: body.public_reading,
         actor,
         publicationConfirmed: body.confirm_publication,
       });

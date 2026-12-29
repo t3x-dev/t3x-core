@@ -66,6 +66,27 @@ describe('project visibility evidence', () => {
     expect(await listProjectVisibilityEvents(db, project.projectId)).toHaveLength(1);
   });
 
+  it('shares values only after the owner asks for it, and forgets that when the project is closed', async () => {
+    const project = await insertProject(db, { name: 'Shared values', namespaceId: 'ns_t3x_dev' });
+    const change = (visibility: 'private' | 'public', publicReading?: 'introduction' | 'values') =>
+      changeProjectVisibility(db, {
+        projectId: project.projectId,
+        namespaceId: 'ns_t3x_dev',
+        visibility,
+        publicReading,
+        actor: { kind: 'human', id: 'owner' },
+        publicationConfirmed: visibility === 'public',
+      });
+
+    expect((await change('public'))?.project.publicReading).toBe('introduction');
+    const shared = await change('public', 'values');
+    expect(shared?.project.publicReading).toBe('values');
+    expect(shared?.event).toMatchObject({ toVisibility: 'public', publicReading: 'values' });
+    expect((await change('public'))?.event).toBeNull();
+    expect((await change('private', 'values'))?.project.publicReading).toBe('introduction');
+    expect((await change('public'))?.project.publicReading).toBe('introduction');
+  });
+
   it('requires explicit confirmation before recording public intent', async () => {
     const project = await insertProject(db, {
       name: 'Publication confirmation',

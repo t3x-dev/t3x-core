@@ -3,9 +3,11 @@ import {
   PublicCatalogTagSuggestionsSchema,
   PublicProjectDetailSchema,
   PublicProjectPageSchema,
+  PublicRepositorySchema,
   SchemaTargetPageSchema,
 } from '@t3x-dev/api-client';
-import { API_V1, fetchWithTimeout, handleResponse } from './core';
+import { publicRepositoryQuery } from '@/domain/project/publicRepository';
+import { API_V1, ApiError, fetchWithTimeout, handleResponse } from './core';
 
 /** Public Explore reads use the same projection even when the browser has a session cookie. */
 export async function readGuestExplore(path: string, signal?: AbortSignal) {
@@ -31,6 +33,19 @@ export async function fetchGuestProject(projectId: string, signal?: AbortSignal)
   return PublicProjectDetailSchema.parse(
     await readGuestExplore(`projects/${encodeURIComponent(projectId)}`, signal)
   );
+}
+
+/** Null when the project is private or does not exist. The server never says which. */
+export async function fetchPublicRepository(key: string, signal?: AbortSignal) {
+  const [owner, name] = JSON.parse(key) as [string, string];
+  try {
+    return PublicRepositorySchema.parse(
+      await readGuestExplore(publicRepositoryQuery(owner, name), signal)
+    );
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'NOT_FOUND') return null;
+    throw error;
+  }
 }
 
 export async function fetchPublicProjects(query: string, signal?: AbortSignal) {

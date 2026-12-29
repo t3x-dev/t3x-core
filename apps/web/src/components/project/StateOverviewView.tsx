@@ -89,7 +89,10 @@ export function StateOverviewView({
   stateLoading = false,
   stateError,
   onRetryState,
+  visitor,
 }: {
+  /** For people without access, who read main from what the owner shares. */
+  visitor?: { times: string[]; moreTimes: boolean; empty: string; works: ReactNode };
   introductionSource?: 'repository' | 'version';
   repositoryProfile?: RepositoryProfile;
   canEditRepository?: boolean;
@@ -180,15 +183,22 @@ export function StateOverviewView({
     () => (semantic ? buildStoredStateRows(semantic) : null),
     [semantic]
   );
-  const activity = useStateActivity(projectId, refName, Boolean(currentCommit) && !headerOnly);
+  const readActivity = useStateActivity(
+    projectId,
+    refName,
+    Boolean(currentCommit) && !headerOnly && !visitor
+  );
+  const activity = visitor ? { times: visitor.times, sections: undefined } : readActivity;
   const commitHref =
     historyHref && currentCommit ? historyCommitHref(historyHref, currentCommit) : undefined;
 
-  const commitCount = !activity.times
-    ? '…'
-    : activity.times.length < COMMITS_READ
-      ? activity.times.length
-      : `${COMMITS_READ}+`;
+  const commitCount = visitor
+    ? `${visitor.times.length}${visitor.moreTimes ? '+' : ''}`
+    : !activity.times
+      ? '…'
+      : activity.times.length < COMMITS_READ
+        ? activity.times.length
+        : `${COMMITS_READ}+`;
 
   const projectHeader = (
     <header className={styles.projectHeader} data-design-banner>
@@ -212,7 +222,7 @@ export function StateOverviewView({
     !stateLoading &&
     !failed &&
     (schemaName || validationLabel || (runsHref && currentCommit));
-  const firstChange = empty && !stateLoading && !failed && !version;
+  const firstChange = !visitor && empty && !stateLoading && !failed && !version;
   const compactReadme =
     !hasReadme && !(editing && canEdit) && !(version && (introductionLoading || introductionError));
   const showSidebar = showAbout || showFacts || firstChange || (historyHref && !embedded);
@@ -243,7 +253,7 @@ export function StateOverviewView({
             <PageNumbers
               items={[
                 { label: 'Fields', value: countFields(semanticContentToPlain(semantic)) },
-                { label: 'Branches', value: branchCount ?? 1 },
+                ...(visitor ? [] : [{ label: 'Branches', value: branchCount ?? 1 }]),
                 { label: 'Commits', value: commitCount },
                 { label: 'Commits a day', value: perDay(activity.times ?? []) },
               ]}
@@ -314,6 +324,8 @@ export function StateOverviewView({
                     </Button>
                   ) : null}
                 </div>
+              ) : empty && visitor ? (
+                <p className={styles.directoryEmpty}>{visitor.empty}</p>
               ) : empty ? (
                 <StateFirstChange
                   canEdit={canEditRepository && !version}
@@ -472,6 +484,7 @@ export function StateOverviewView({
                 </>
               )}
             </section>
+            {visitor?.works}
           </div>
           {showSidebar ? (
             <aside className={styles.sidebar} aria-label="State information">

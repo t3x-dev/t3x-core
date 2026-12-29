@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 96;
+export const POSTGRES_SCHEMA_VERSION = 97;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -2989,6 +2989,22 @@ async function recordSchemaVersion(
     );
     CREATE INDEX IF NOT EXISTS idx_connected_app_requests_user
       ON connected_app_requests(user_id, day);
+  `);
+  // v97. A public project shares its introduction only, until its owner agrees to share its values.
+  await sql.unsafe(`
+    ALTER TABLE projects ADD COLUMN IF NOT EXISTS public_reading TEXT NOT NULL DEFAULT 'introduction';
+    ALTER TABLE projects DROP CONSTRAINT IF EXISTS projects_public_reading_check;
+    ALTER TABLE projects ADD CONSTRAINT projects_public_reading_check CHECK (
+      public_reading = 'introduction' OR (public_reading = 'values' AND visibility = 'public')
+    );
+    ALTER TABLE project_visibility_events ADD COLUMN IF NOT EXISTS public_reading TEXT;
+    ALTER TABLE project_visibility_events
+      DROP CONSTRAINT IF EXISTS project_visibility_events_transition_check;
+    ALTER TABLE project_visibility_events
+      ADD CONSTRAINT project_visibility_events_transition_check CHECK (
+        from_visibility <> to_visibility
+        OR (to_visibility = 'public' AND public_reading IS NOT NULL)
+      );
   `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)

@@ -413,12 +413,7 @@ export function ExploreExperience({
           backLabel={backLabel}
         />
       ) : project ? (
-        <PublicProjectReading
-          viewer={viewer}
-          projectId={project}
-          onBack={back}
-          backLabel={backLabel}
-        />
+        <ProjectAddress viewer={viewer} projectId={project} onBack={back} backLabel={backLabel} />
       ) : (
         <main
           ref={browseReturn.scroller}
@@ -1355,7 +1350,8 @@ function ExactRelease({
     </div>
   );
 }
-function PublicProjectReading({
+/** Earlier links named a project by its id. They lead to the project itself. */
+function ProjectAddress({
   viewer,
   projectId,
   onBack,
@@ -1366,8 +1362,13 @@ function PublicProjectReading({
   onBack: () => void;
   backLabel: string;
 }) {
-  const result = usePublicProject(projectId, viewer);
-  const project = result.data;
+  const { data, error, retry } = usePublicProject(projectId, viewer);
+  const { replace } = useRouter();
+  const path = data?.path;
+  useEffect(() => {
+    if (path) replace(path);
+  }, [path, replace]);
+  const problem = error ?? (data && !path ? 'This project does not have an address yet.' : null);
   return (
     <main data-page-scroll className={styles.scroll}>
       <div className={styles.projectDetail} data-page-frame>
@@ -1375,101 +1376,15 @@ function PublicProjectReading({
           <ArrowLeft size={15} />
           {backLabel}
         </button>
-        {result.loading && <output className={styles.feedback}>Loading project…</output>}
-        {result.error && (
+        {problem ? (
           <div role="alert" className={styles.feedback}>
-            {result.error}
-            <button onClick={result.retry} type="button">
+            {problem}
+            <button onClick={retry} type="button">
               Try again
             </button>
           </div>
-        )}
-        {project && (
-          <>
-            <header className={styles.projectHero} id="overview">
-              <div className={styles.projectHeroHeading}>
-                <RepositoryMark icon={project.icon} />
-                <h1>{project.name}</h1>
-              </div>
-              <p>{project.description}</p>
-              <dl className={styles.projectMetadata}>
-                <div>
-                  <dt>Publisher</dt>
-                  <dd>{project.namespace ?? 'Unavailable'}</dd>
-                </div>
-                <div>
-                  <dt>License</dt>
-                  <dd>Not declared for this repository</dd>
-                </div>
-                <div>
-                  <dt>Visibility</dt>
-                  <dd>Public introduction</dd>
-                </div>
-              </dl>
-              <div className={styles.projectTags}>
-                {project.tags.map((tag) => (
-                  <Link key={tag} href={exploreTagHref('projects', tag)}>
-                    <RepositoryTag name={tag} />
-                  </Link>
-                ))}
-              </div>
-              {!project.access.readable.includes('state') && (
-                <p className={styles.accessNote}>
-                  This introduction is public. Repository State and history require project access.
-                </p>
-              )}
-            </header>
-            <nav className={styles.projectNavigation} aria-label="Public project views">
-              <a href="#overview" draggable={false}>
-                Overview
-              </a>
-              {project.access.readable.includes('published-schemas') && (
-                <a href="#schema-versions" draggable={false}>
-                  Published Schema
-                </a>
-              )}
-              {project.access.readable.includes('published-content') && (
-                <a href="#content-snapshots" draggable={false}>
-                  Published Content
-                </a>
-              )}
-              {project.repositoryPath && project.access.readable.includes('state') && (
-                <Link href={project.repositoryPath} draggable={false}>
-                  State &amp; branches
-                </Link>
-              )}
-              {project.repositoryPath && project.access.readable.includes('history') && (
-                <Link href={`${project.repositoryPath}/history`} draggable={false}>
-                  History
-                </Link>
-              )}
-              {project.repositoryPath && project.access.actions.includes('open-settings') && (
-                <Link href={`${project.repositoryPath}/settings`} draggable={false}>
-                  Settings
-                </Link>
-              )}
-            </nav>
-            {project.repositoryPath && project.access.actions.includes('edit-repository') && (
-              <Link
-                className={styles.primaryLink}
-                href={workspaceShellLocation(project.repositoryPath)}
-              >
-                Edit in workspace <ArrowRight size={16} />
-              </Link>
-            )}
-            <section className={styles.readme} id="introduction">
-              <h2>
-                <BookOpen size={18} />
-                Introduction
-              </h2>
-              {project.readme ? (
-                <StateAuthorReadme author={{ readme: project.readme, resources: [] }} embedded />
-              ) : (
-                <p>The owner hasn’t added an introduction yet.</p>
-              )}
-            </section>
-            <PublicProjectWorks projectId={project.projectId} />
-          </>
+        ) : (
+          <output className={styles.feedback}>Opening project…</output>
         )}
       </div>
     </main>

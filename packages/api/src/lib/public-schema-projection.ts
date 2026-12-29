@@ -40,7 +40,7 @@ const visitorNode: z.ZodType<Record<string, unknown>> = z.lazy(() =>
     children: z.union([z.literal('any'), z.record(z.string(), visitorNode)]).optional(),
   })
 );
-const visitorDefinition = z.object({
+export const visitorDefinition = z.object({
   yschema: z.string().optional(),
   name: z.string().optional(),
   version: z.union([z.string(), z.number()]).optional(),

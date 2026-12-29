@@ -9,6 +9,8 @@ import {
 } from '../schema';
 
 export type ProjectVisibility = 'private' | 'unlisted' | 'public';
+/** What a public project shows to people without access. */
+export type ProjectPublicReading = 'introduction' | 'values';
 export type ProjectVisibilityActorKind = 'human' | 'agent' | 'service' | 'local';
 
 export interface ChangeProjectVisibilityInput {
@@ -17,6 +19,8 @@ export interface ChangeProjectVisibilityInput {
   /** Optional compare-and-set guard bound by transport callers to their authorized read. */
   expectedVisibility?: ProjectVisibility;
   visibility: ProjectVisibility;
+  /** Left out, a project that stays public keeps what it shares, and any other starts with its introduction. */
+  publicReading?: ProjectPublicReading;
   actor: { kind: ProjectVisibilityActorKind; id: string };
   publicationConfirmed: boolean;
 }
@@ -63,7 +67,13 @@ export async function changeProjectVisibility(
     if (input.expectedVisibility !== undefined && current.visibility !== input.expectedVisibility) {
       throw new ProjectVisibilityConflictError(input.expectedVisibility, current.visibility);
     }
-    if (current.visibility === input.visibility) return { project: current, event: null };
+    const publicReading =
+      input.visibility !== 'public'
+        ? 'introduction'
+        : (input.publicReading ??
+          (current.visibility === 'public' ? current.publicReading : 'introduction'));
+    if (current.visibility === input.visibility && current.publicReading === publicReading)
+      return { project: current, event: null };
 
     if (input.visibility === 'public' && !input.publicationConfirmed) {
       throw new Error('Public visibility requires explicit publication confirmation');
@@ -71,7 +81,7 @@ export async function changeProjectVisibility(
 
     const [project] = await tx
       .update(projects)
-      .set({ visibility: input.visibility })
+      .set({ visibility: input.visibility, publicReading })
       .where(
         and(
           eq(projects.projectId, current.projectId),
@@ -90,6 +100,7 @@ export async function changeProjectVisibility(
         namespaceId: input.namespaceId,
         fromVisibility: current.visibility,
         toVisibility: input.visibility,
+        publicReading: input.visibility === 'public' ? publicReading : null,
         actorKind: input.actor.kind,
         actorId: input.actor.id,
         publicationConfirmed: input.publicationConfirmed,

@@ -9,6 +9,7 @@ import { NewRepositoryPage } from '@/components/project/NewRepositoryPage';
 import { OrganizationSettingsPage } from '@/components/project/OrganizationSettingsPage';
 import { PermanentFilePage } from '@/components/project/PermanentFilePage';
 import { ProjectShell } from '@/components/project/ProjectShell';
+import { PublicRepositoryPage } from '@/components/project/PublicRepositoryPage';
 import { parseProjectTab, resolveProjectRouteTab } from '@/components/project/projectTabModel';
 import { RepositoryNestedPage } from '@/components/project/RepositoryNestedPage';
 import {
@@ -16,7 +17,7 @@ import {
   useRepositoryBranches,
   useRepositoryRouteParams,
 } from '@/components/project/RepositoryRouteContext';
-import { Button } from '@/components/ui/button';
+import { RepositoryUnavailable } from '@/components/project/RepositoryUnavailable';
 import { useWorkspaceLocation } from '@/components/workspaces/WorkspaceReviewHistory';
 import {
   numberedRepositoryObject,
@@ -172,17 +173,7 @@ function OwnerRepoProjectPageContent() {
   if (current.error) {
     const code = 'code' in current.error ? current.error.code : undefined;
     if (code === 'NOT_FOUND' || code === 'FORBIDDEN') {
-      return (
-        <div className="flex flex-col items-center gap-4 p-8 text-center">
-          <h1 className="font-medium">Repository unavailable</h1>
-          <p className="text-sm text-muted-foreground">
-            This repository may have moved, or you may not have access.
-          </p>
-          <Button asChild variant="outline">
-            <Link href="/repositories">Back to repositories</Link>
-          </Button>
-        </div>
-      );
+      return <PublicRepositoryPage viewer="member" unavailable={<RepositoryUnavailable />} />;
     }
     return <ErrorMessage error={current.error} onRetry={retry} />;
   }
