@@ -1,0 +1,16 @@
+/* The colors of these companies' own logos. */
+.blue {
+  fill: #4285f4;
+}
+.green {
+  fill: #34a853;
+}
+.yellow {
+  fill: #fbbc05;
+}
+.red {
+  fill: #ea4335;
+}
+.claude {
+  stroke: #d97757;
+}

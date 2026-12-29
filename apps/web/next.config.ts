@@ -73,8 +73,19 @@ const nextConfig: NextConfig = {
     ];
   },
   async redirects() {
-    // Browse became part of Discover. Next keeps the query, so saved filters still work.
-    return [{ source: '/explore/browse', destination: '/explore', permanent: false }];
+    // Old addresses of pages that became part of another one. Next keeps the query.
+    const moved = [
+      ['/explore/browse', '/explore'],
+      ['/settings/access', '/settings/connections'],
+      ['/settings/api-tokens', '/settings/connections'],
+      ['/settings/github', '/settings/connections'],
+      ['/settings/recipes', '/settings/automations'],
+      ['/settings/webhooks', '/settings/automations'],
+      ['/settings/model-access', '/settings/provider-credentials'],
+      ['/settings/preferences', '/settings'],
+      ['/settings/help', '/settings'],
+    ];
+    return moved.map(([source, destination]) => ({ source, destination, permanent: false }));
   },
   async rewrites() {
     const apiOrigin = (process.env.T3X_API_URL || 'http://localhost:8000').replace(/\/$/, '');

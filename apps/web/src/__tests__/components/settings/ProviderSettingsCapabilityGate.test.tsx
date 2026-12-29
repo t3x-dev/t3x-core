@@ -13,6 +13,9 @@ import { ProviderSettingsCapabilityGate } from '@/components/settings/ProviderSe
 
 vi.mock('@/infrastructure/auth', () => ({ getAuthCapabilities: async () => ({ operator: true }) }));
 
+vi.mock('@/components/settings/ModelAccessSettingsPanel', () => ({
+  ModelAccessSettingsPanel: ({ title }: { title: string }) => <div>{title}</div>,
+}));
 vi.mock('@/components/settings/ProvidersSettingsPanel', () => ({
   ProvidersSettingsPanel: () => <div>Local provider credential controls</div>,
 }));
@@ -44,19 +47,22 @@ describe('ProviderSettingsCapabilityGate', () => {
     renderGate(SELF_HOSTED_DEPLOYMENT_CAPABILITIES);
 
     expect(await screen.findByText('Local provider credential controls')).toBeInTheDocument();
+    expect(screen.getByText('Models for everyone')).toBeInTheDocument();
   });
 
-  it('renders an explanatory managed surface on direct navigation', () => {
+  it('renders an explanation for a hosted server on direct navigation', () => {
     renderGate(MANAGED_CAPABILITIES);
 
-    expect(screen.getByText('Managed inference')).toBeInTheDocument();
+    expect(screen.getByText('T3X takes care of the AI keys here.')).toBeInTheDocument();
     expect(screen.queryByText('Local provider credential controls')).not.toBeInTheDocument();
   });
 
   it('fails closed when deployment capabilities are unavailable', () => {
     renderGate(UNAVAILABLE_DEPLOYMENT_CAPABILITIES);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Provider settings unavailable');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Could not check if you may change the AI keys.'
+    );
     expect(screen.queryByText('Local provider credential controls')).not.toBeInTheDocument();
   });
 });

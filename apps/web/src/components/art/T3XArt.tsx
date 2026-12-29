@@ -23,12 +23,15 @@ const lines = Array.from({ length: REACH * 2 + 1 }, (_, index) => index - REACH)
 /**
  * The T3X art, for the moments when someone comes in or connects something. Three glass blocks
  * stand together, and a bright one waits outside its place. With `complete`, it moves home.
+ * With `wide`, the picture stands at the right of a dark card, on the card's own ground.
  */
 export function T3XArt({
   complete = false,
+  wide = false,
   theme = currentArt,
 }: {
   complete?: boolean;
+  wide?: boolean;
   theme?: ArtTheme;
 }) {
   const id = useId();
@@ -46,8 +49,18 @@ export function T3XArt({
   };
   const corner = { x1: 1, y1: 0, x2: 0, y2: 1 };
   return (
-    <div className={styles.art} style={ground} data-complete={complete} aria-hidden="true">
-      <svg viewBox="-1.5 -1.5 17 17" preserveAspectRatio="xMaxYMin meet" fill="none">
+    <div
+      className={styles.art}
+      style={wide ? undefined : ground}
+      data-complete={complete}
+      aria-hidden="true"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox={wide ? (complete ? '-16 1.2 28.2 14.6' : '-16.5 -1 31.5 16.5') : '-1.5 -1.5 17 17'}
+        preserveAspectRatio={wide ? 'xMaxYMid meet' : 'xMaxYMin meet'}
+        fill="none"
+      >
         <defs>
           <radialGradient id={`${id}glow`} gradientUnits="userSpaceOnUse" {...light} r="10">
             <stop stopColor={theme.glow} stopOpacity=".6" />

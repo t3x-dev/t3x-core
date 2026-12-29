@@ -7,7 +7,6 @@ import { DeploymentCapabilitiesProvider } from '@/components/deployment/Deployme
 import { DesignBackdrop } from '@/components/layout/DesignBackdrop';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import { showToast } from '@/components/layout/Toast';
-import { SettingsModal } from '@/components/settings/SettingsModal';
 import { Toaster } from '@/components/ui/sonner';
 import { isExplorePath } from '@/domain/exploreViewer';
 import { schemaDocumentRoute } from '@/domain/schemas/schemaDocumentRoute';
@@ -109,7 +108,6 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
                 </div>
               </main>
               <Toaster position="bottom-right" richColors closeButton />
-              {!publicEntry && <SettingsModal />}
             </div>
           </ErrorBoundary>
         )}

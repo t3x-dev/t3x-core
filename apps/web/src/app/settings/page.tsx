@@ -1,5 +1,5 @@
-import { GeneralSettingsPanel } from '@/components/settings/GeneralSettingsPanel';
+import { SettingsOverview } from '@/components/settings/SettingsOverview';
 
 export default function SettingsPage() {
-  return <GeneralSettingsPanel />;
+  return <SettingsOverview />;
 }

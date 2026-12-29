@@ -1,5 +1,5 @@
-import { PersonalModelSettingsPanel } from '@/components/settings/PersonalModelSettingsPanel';
+import { AiModelsSettings } from '@/components/settings/PersonalModelSettingsPanel';
 
-export default function PersonalModelSettingsPage() {
-  return <PersonalModelSettingsPanel />;
+export default function Page() {
+  return <AiModelsSettings />;
 }

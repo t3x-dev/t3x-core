@@ -284,11 +284,11 @@ export async function mintDirect(
 
 export async function mintBrowser(page: Page, projectId: string, screenshot: string) {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto('/settings/api-tokens');
-  await page.getByRole('button', { name: 'Create token', exact: true }).click();
+  await page.goto('/settings/connections');
+  await page.getByRole('button', { name: 'New key', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Token type').selectOption('agent');
-  await dialog.getByLabel('Token name').fill('V1 Web Agent');
+  await dialog.getByLabel('Key type').selectOption('agent');
+  await dialog.getByLabel('Key name').fill('V1 Web Agent');
   await dialog.getByLabel('Project ID').fill(projectId);
   await expect(dialog.getByLabel('Expires in (days)')).toHaveValue('7');
   for (const name of [
@@ -312,23 +312,23 @@ export async function mintBrowser(page: Page, projectId: string, screenshot: str
   expect(data.project_id).toBe(projectId);
   expect([...data.transition_scopes].sort()).toEqual([...selectedScopes].sort());
   expect(Math.abs(Date.parse(data.expires_at) - Date.now() - 7 * 86400000)).toBeLessThan(30000);
-  await page.goto('/settings/api-tokens');
+  await page.goto('/settings/connections');
   await expect(page.getByText('V1 Web Agent', { exact: true }).first()).toBeVisible();
   return data;
 }
 
 export async function revokeBrowser(page: Page) {
-  await page.goto('/settings/api-tokens');
-  await page.getByRole('button', { name: 'Actions for V1 Web Agent', exact: true }).click();
-  page.once('dialog', (dialog) => dialog.accept());
+  await page.goto('/settings/connections');
+  await page.getByRole('button', { name: 'Manage V1 Web Agent', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Revoke key', exact: true }).click();
   const revoked = page.waitForResponse(
     (response) =>
       response.request().method() === 'DELETE' &&
       new URL(response.url()).pathname.startsWith('/api/v1/api-keys/')
   );
-  await page.getByText('Revoke token', { exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Revoke key', exact: true }).click();
   expect((await revoked).ok()).toBe(true);
-  await expect(page.getByText('API token revoked', { exact: true })).toBeVisible();
+  await expect(page.getByText('API key revoked', { exact: true })).toBeVisible();
 }
 
 export async function initializeQualificationSchema(

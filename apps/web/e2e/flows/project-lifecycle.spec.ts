@@ -31,7 +31,7 @@ test.describe('Project Lifecycle', () => {
 
     await page.goto('/');
     // Wait for a concrete element instead of networkidle (#6)
-    const projectEntry = page.locator('article').filter({ hasText: projectName }).first();
+    const projectEntry = page.getByRole('link', { name: projectName }).first();
     await expect(projectEntry).toBeVisible({ timeout: 15000 });
   });
 

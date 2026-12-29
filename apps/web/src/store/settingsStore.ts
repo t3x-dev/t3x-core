@@ -71,14 +71,15 @@ export const useSettingsStore = create<SettingsState>()(
       partialize: (state) => ({
         developerMode: state.developerMode,
         userExperience: state.userExperience,
-        designVariant: state.designVariant,
-        density: state.density,
-        reducedMotion: state.reducedMotion,
         localWorkspaceName: state.localWorkspaceName,
         localWorkspaceAvatarColor: state.localWorkspaceAvatarColor,
       }),
       merge: (persisted, current) => {
         const merged = { ...current, ...(persisted as Partial<SettingsState>) };
+        // Everyone gets one look. A browser may still hold a choice from when there were more.
+        merged.designVariant = current.designVariant;
+        merged.density = current.density;
+        merged.reducedMotion = current.reducedMotion;
         // Fix desync: derive developerMode from userExperience
         if (merged.userExperience === 'developer' && !merged.developerMode) {
           merged.developerMode = true;

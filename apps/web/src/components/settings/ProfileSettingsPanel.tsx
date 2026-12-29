@@ -1,348 +1,340 @@
 'use client';
 
-import { Camera, ChevronRight, Laptop, Loader2, Monitor, Smartphone } from 'lucide-react';
-import Image from 'next/image';
-import Link from 'next/link';
-import { type ChangeEvent, useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
+import { KeyRound, Laptop, Smartphone } from 'lucide-react';
+import { type ChangeEvent, useRef, useState, useSyncExternalStore } from 'react';
 import { Input } from '@/components/ui/input';
 import { formatUserFacingError } from '@/domain/format/errors';
+import { relativeTime } from '@/domain/format/formatters';
+import { deviceName } from '@/domain/format/person';
+import { squarePhoto } from '@/domain/photo';
+import { useAccountIdentity } from '@/hooks/accounts/useAccountIdentity';
 import {
   type ProfileSession,
   type ProfileSettings,
   useProfileSettings,
 } from '@/hooks/settings/useProfileSettings';
+import { copyText, useRowAction } from '@/hooks/settings/useRowAction';
+import { useSettingsNamespace } from '@/hooks/settings/useSettingsNamespace';
+import { useSession, useSessionUser } from '@/hooks/shared/useSession';
 import { resolveLocalWorkspaceName, useSettingsStore } from '@/store/settingsStore';
-import styles from './ProfileSettingsPanel.module.css';
+import { AccountAvatar } from './AccountAvatar';
+import { useAccountPlan } from './accountPlan';
+import { BrandMark } from './BrandMark';
+import {
+  IconTile,
+  RowButton,
+  SettingsDialog,
+  SettingsField,
+  SettingsGroup,
+  SettingsList,
+  SettingsNote,
+  SettingsRow,
+  SettingsSelect,
+} from './SettingsList';
 
-const TIMEZONES = [
-  ['America/Los_Angeles', '(GMT-08:00) Pacific Time (US & Canada)'],
-  ['America/New_York', '(GMT-05:00) Eastern Time (US & Canada)'],
-  ['Europe/London', '(GMT+00:00) London'],
-  ['UTC', '(GMT+00:00) Coordinated Universal Time'],
-  ['Asia/Shanghai', '(GMT+08:00) China Standard Time'],
-  ['Asia/Tokyo', '(GMT+09:00) Japan Standard Time'],
-] as const;
+type Change = Partial<Pick<ProfileSettings, 'name' | 'avatar_url' | 'timezone'>>;
+type Field = 'name' | 'timezone';
 
-function initials(name: string): string {
-  return (
-    name
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? '')
-      .join('') || 'U'
-  );
-}
-
-function relativeTime(value: string | null): string {
-  if (!value) return 'Not recorded';
-  const elapsed = Date.now() - new Date(value).getTime();
-  if (!Number.isFinite(elapsed) || elapsed < 0) return 'Just now';
-  const minutes = Math.floor(elapsed / 60_000);
-  if (minutes < 1) return 'Just now';
-  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
-  const days = Math.floor(hours / 24);
-  return `${days} day${days === 1 ? '' : 's'} ago`;
-}
-
-function sessionPresentation(session: ProfileSession, index: number) {
-  if (session.current) {
-    return {
-      title: 'Current browser',
-      detail: session.user_agent,
-      Icon: Laptop,
-    };
-  }
-  return {
-    title: session.user_agent ?? 'Signed-in browser',
-    detail: session.auth_method === 'local_password' ? 'Password sign-in' : session.auth_method,
-    Icon: index % 2 === 0 ? Smartphone : Monitor,
-  };
-}
+const PROVIDERS: Record<string, string> = { github: 'GitHub', google: 'Google' };
+const provider = (id: string) => PROVIDERS[id.toLowerCase()] ?? id;
+const noSubscription = () => () => {};
 
 export function ProfileSettingsPanel() {
-  const authDisabled = process.env.NEXT_PUBLIC_AUTH_DISABLED?.toLowerCase() === 'true';
-  const localWorkspaceName = useSettingsStore((state) => state.localWorkspaceName);
-  const setLocalWorkspaceName = useSettingsStore((state) => state.setLocalWorkspaceName);
-  const { data, loading, saving, error, retry, save, revoke, unlink } = useProfileSettings(
-    !authDisabled
+  const { name, photo, local } = useAccountIdentity();
+  const setLocalName = useSettingsStore((state) => state.setLocalWorkspaceName);
+  const paid = useAccountPlan()?.paid;
+  const { data, loading, error, retry, save, revoke, unlink } = useProfileSettings(!local);
+  const slug = useSettingsNamespace().account?.namespace.slug;
+  const origin = useSyncExternalStore(
+    noSubscription,
+    () => window.location.origin,
+    () => ''
   );
-  const [draft, setDraft] = useState<ProfileSettings | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const user = useSessionUser();
+  const { setUser } = useSession();
+  const { busy, run } = useRowAction();
+  const [editing, setEditing] = useState<Field | null>(null);
+  const file = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (authDisabled) {
-      setDraft({
-        name: resolveLocalWorkspaceName(localWorkspaceName),
-        email: null,
-        avatar_url: null,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-        sessions: [
-          {
-            id: 'local-current-session',
-            auth_method: 'local',
-            user_agent: 'Local browser',
-            current: true,
-            created_at: new Date().toISOString(),
-            last_seen_at: new Date().toISOString(),
-            expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-          },
-        ],
-        linked_accounts: [],
-      });
-      return;
-    }
-    setDraft(data);
-  }, [authDisabled, data, localWorkspaceName]);
+  if (!local && !data)
+    return (
+      <SettingsGroup title="Profile" main>
+        {loading ? (
+          <SettingsNote>Loading</SettingsNote>
+        ) : (
+          <SettingsNote error retry={() => void retry()}>
+            {formatUserFacingError(error, 'Could not load your profile.')}
+          </SettingsNote>
+        )}
+      </SettingsGroup>
+    );
 
-  async function saveChanges() {
-    if (!draft) return;
-    if (authDisabled) {
-      const name = resolveLocalWorkspaceName(draft.name);
-      setLocalWorkspaceName(name);
-      setDraft({ ...draft, name });
-      toast.success('Local profile name saved in this browser');
-      return;
-    }
-    setSaveError(null);
-    try {
-      await save({
-        name: draft.name?.trim() || 'User',
-        avatar_url: draft.avatar_url,
-        timezone: draft.timezone,
-      });
-      toast.success('Profile saved');
-    } catch (cause) {
-      setSaveError(formatUserFacingError(cause, 'Failed to save profile.'));
-    }
+  const shown = data?.name || name;
+
+  async function change(input: Change) {
+    if (!data) return;
+    const next = await save({
+      name: data.name || name,
+      avatar_url: data.avatar_url,
+      timezone: data.timezone,
+      ...input,
+    } as Parameters<typeof save>[0]);
+    // The header shows the same name and photo.
+    if (user) setUser({ ...user, name: next.name, avatar_url: next.avatar_url });
   }
 
-  function chooseAvatar(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file || !draft) return;
-    const reader = new FileReader();
-    reader.onload = () =>
-      setDraft((current) =>
-        current ? { ...current, avatar_url: String(reader.result) } : current
-      );
-    reader.readAsDataURL(file);
+  function choosePhoto(event: ChangeEvent<HTMLInputElement>) {
+    const chosen = event.target.files?.[0];
     event.target.value = '';
+    if (chosen)
+      void run(
+        'photo',
+        async () => change({ avatar_url: await squarePhoto(chosen) }),
+        'Photo changed',
+        'Could not use this picture. Try another one.'
+      );
   }
-
-  async function signOutSession(id: string) {
-    try {
-      await revoke(id);
-      toast.success('Session signed out');
-    } catch (cause) {
-      toast.error(formatUserFacingError(cause, 'Failed to sign out session.'));
-    }
-  }
-
-  async function unlinkAccount(id: string, provider: string) {
-    try {
-      await unlink(id);
-      toast.success(`${provider} account unlinked`);
-    } catch (cause) {
-      toast.error(formatUserFacingError(cause, 'Failed to unlink account.'));
-    }
-  }
-
-  const displayName = draft?.name?.trim() || 'User';
 
   return (
-    <div className={styles.page}>
-      <div className={styles.inner}>
-        <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <Link href="/settings" draggable={false}>
-            Settings
-          </Link>
-          <ChevronRight size={16} aria-hidden="true" />
-          <h1 aria-current="page">Profile</h1>
-        </nav>
-
-        {loading ? (
-          <div className={styles.loading}>
-            <Loader2 size={22} className={styles.spin} />
-            Loading profile
-          </div>
-        ) : null}
-        {error && !draft ? (
-          <div className={styles.error} role="alert">
-            <span>{formatUserFacingError(error, 'Failed to load profile.')}</span>
-            <button type="button" onClick={() => void retry()}>
-              Retry
-            </button>
-          </div>
-        ) : null}
-
-        {draft ? (
-          <>
-            <section className={styles.card} aria-labelledby="profile-details">
-              <div className={styles.identity}>
-                <div className={styles.avatar}>
-                  {draft.avatar_url ? (
-                    <Image src={draft.avatar_url} alt="" width={70} height={70} unoptimized />
-                  ) : (
-                    initials(displayName)
-                  )}
-                </div>
-                <div className={styles.identityText}>
-                  <h2>{displayName}</h2>
-                  {draft.email && <p>{draft.email}</p>}
-                </div>
-                <input
-                  ref={fileInputRef}
-                  className={styles.fileInput}
-                  type="file"
-                  accept="image/*"
-                  onChange={chooseAvatar}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <Camera aria-hidden="true" />
-                  Edit avatar
-                </Button>
-              </div>
-              <h2 id="profile-details">Personal details</h2>
-              <div className={styles.formGrid}>
-                <label htmlFor="profile-display-name">
-                  <span>Display name</span>
-                  <Input
-                    id="profile-display-name"
-                    value={draft.name ?? ''}
-                    onChange={(event) => {
-                      setDraft({ ...draft, name: event.target.value });
-                      if (authDisabled) setLocalWorkspaceName(event.target.value);
-                    }}
-                    onBlur={(event) => {
-                      if (!authDisabled) return;
-                      const name = resolveLocalWorkspaceName(event.target.value);
-                      setLocalWorkspaceName(name);
-                      setDraft({ ...draft, name });
-                    }}
+    <>
+      <SettingsGroup title="Profile" main>
+        <SettingsList label="Profile" columns="facts">
+          <SettingsRow
+            name="Photo"
+            detail={
+              <AccountAvatar name={shown} photo={data?.avatar_url ?? photo} paid={paid} size={44} />
+            }
+            action={
+              !local && (
+                <>
+                  <input
+                    ref={file}
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    aria-label="Choose a photo"
+                    onChange={choosePhoto}
                   />
-                </label>
-                <label htmlFor="profile-email">
-                  <span>Email</span>
-                  <Input
-                    id="profile-email"
-                    value={draft.email ?? ''}
-                    placeholder="No email address"
-                    disabled
-                  />
-                </label>
-                <label className={styles.timezoneField}>
-                  <span>Time zone</span>
-                  <select
-                    value={draft.timezone}
-                    onChange={(event) => setDraft({ ...draft, timezone: event.target.value })}
+                  <RowButton
+                    aria-label="Change photo"
+                    disabled={busy === 'photo'}
+                    onClick={() => file.current?.click()}
                   >
-                    {!TIMEZONES.some(([value]) => value === draft.timezone) ? (
-                      <option value={draft.timezone}>{draft.timezone}</option>
-                    ) : null}
-                    {TIMEZONES.map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <Button
-                  type="button"
-                  size="sm"
-                  className={styles.saveButton}
-                  disabled={saving || !draft.name?.trim()}
-                  onClick={() => void saveChanges()}
+                    Change
+                  </RowButton>
+                </>
+              )
+            }
+          />
+          <SettingsRow
+            name="Name"
+            detail={shown}
+            action={
+              <RowButton aria-label="Edit name" onClick={() => setEditing('name')}>
+                Edit
+              </RowButton>
+            }
+          />
+          {slug && (
+            <SettingsRow
+              name="Address"
+              detail={`${origin.replace(/^https?:\/\//, '')}/${slug}`}
+              action={
+                <RowButton
+                  aria-label="Copy address"
+                  onClick={() => void copyText(`${origin}/${slug}`, 'Address copied')}
                 >
-                  {saving ? 'Saving…' : 'Save changes'}
-                </Button>
-              </div>
-              {saveError && (
-                <p className="mt-2 break-words text-sm text-[var(--status-error)]" role="alert">
-                  {saveError}
-                </p>
-              )}
-            </section>
+                  Copy
+                </RowButton>
+              }
+            />
+          )}
+          {data && (
+            <>
+              <SettingsRow name="Email" detail={data.email ?? 'Not set'} />
+              <SettingsRow
+                name="Time zone"
+                detail={data.timezone.replaceAll('_', ' ')}
+                action={
+                  <RowButton aria-label="Edit time zone" onClick={() => setEditing('timezone')}>
+                    Edit
+                  </RowButton>
+                }
+              />
+            </>
+          )}
+        </SettingsList>
+      </SettingsGroup>
 
-            {draft.linked_accounts.length ? (
-              <section className={styles.card}>
-                <h2>Connected accounts</h2>
-                {draft.linked_accounts.map((account) => (
-                  <div className={styles.accountRow} key={account.id}>
-                    <div>
-                      <strong>{account.provider}</strong>
-                      <span>{account.provider_account_id}</span>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Unlink ${account.provider} account`}
-                      onClick={() => void unlinkAccount(account.id, account.provider)}
+      {data && data.linked_accounts.length > 0 && (
+        <SettingsGroup title="Sign in">
+          <SettingsList label="Sign in">
+            {data.linked_accounts.map((account) => {
+              const label = provider(account.provider);
+              return (
+                <SettingsRow
+                  key={account.id}
+                  icon={
+                    <IconTile>
+                      {PROVIDERS[account.provider.toLowerCase()] ? (
+                        <BrandMark name={label} />
+                      ) : (
+                        <KeyRound />
+                      )}
+                    </IconTile>
+                  }
+                  name={label}
+                  status="On"
+                  tone="good"
+                  action={
+                    <RowButton
+                      aria-label={`Unlink ${label}`}
+                      disabled={busy === account.id}
+                      onClick={() =>
+                        void run(
+                          account.id,
+                          () => unlink(account.id),
+                          `${label} unlinked`,
+                          `Could not unlink ${label}.`
+                        )
+                      }
                     >
                       Unlink
-                    </Button>
-                  </div>
-                ))}
-              </section>
-            ) : null}
+                    </RowButton>
+                  }
+                />
+              );
+            })}
+          </SettingsList>
+        </SettingsGroup>
+      )}
 
-            <section className={styles.card} aria-labelledby="profile-sessions">
-              <h2 id="profile-sessions">Sessions</h2>
-              {draft.sessions.length ? (
-                <>
-                  <div className={styles.sessionHeader}>
-                    <span>Device</span>
-                    <span>Last active</span>
-                  </div>
-                  {draft.sessions.map((session, index) => {
-                    const item = sessionPresentation(session, index);
-                    return (
-                      <div className={styles.sessionRow} key={session.id}>
-                        <div className={styles.deviceCell}>
-                          <item.Icon size={17} aria-hidden="true" />
-                          <div>
-                            <strong>{item.title}</strong>
-                            {!authDisabled && item.detail && <span>{item.detail}</span>}
-                          </div>
-                        </div>
-                        <span className={styles.activity}>
-                          {relativeTime(session.last_seen_at)}
-                        </span>
-                        {!session.current && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => void signOutSession(session.id)}
-                          >
-                            Sign out
-                          </Button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </>
-              ) : (
-                <div className={styles.emptySessions}>
-                  {authDisabled
-                    ? 'Local mode does not create account sessions.'
-                    : 'No active sessions were found.'}
-                </div>
-              )}
-            </section>
-          </>
-        ) : null}
-      </div>
-    </div>
+      {data && data.sessions.length > 0 && (
+        <SettingsGroup title="Devices">
+          <SettingsList label="Devices">
+            {[...data.sessions]
+              .sort((a, b) => Number(b.current) - Number(a.current))
+              .map((session) => (
+                <DeviceRow
+                  key={session.id}
+                  session={session}
+                  busy={busy === session.id}
+                  onSignOut={(device) =>
+                    void run(
+                      session.id,
+                      () => revoke(session.id),
+                      `${device} signed out`,
+                      `Could not sign out ${device}.`
+                    )
+                  }
+                />
+              ))}
+          </SettingsList>
+        </SettingsGroup>
+      )}
+
+      {editing && (
+        <EditDialog
+          field={editing}
+          value={editing === 'name' ? shown : (data?.timezone ?? 'UTC')}
+          onClose={() => setEditing(null)}
+          onSave={async (value) => {
+            if (local) setLocalName(resolveLocalWorkspaceName(value));
+            else await change({ [editing]: value });
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function DeviceRow({
+  session,
+  busy,
+  onSignOut,
+}: {
+  session: ProfileSession;
+  busy: boolean;
+  onSignOut: (device: string) => void;
+}) {
+  const device = deviceName(session.user_agent);
+  return (
+    <SettingsRow
+      icon={<IconTile>{device.phone ? <Smartphone /> : <Laptop />}</IconTile>}
+      name={device.name}
+      status={session.current ? 'This one' : relativeTime(session.last_seen_at)}
+      tone={session.current ? 'good' : undefined}
+      action={
+        !session.current && (
+          <RowButton
+            aria-label={`Sign out ${device.name}`}
+            disabled={busy}
+            onClick={() => onSignOut(device.name)}
+          >
+            Sign out
+          </RowButton>
+        )
+      }
+    />
+  );
+}
+
+function EditDialog({
+  field,
+  value,
+  onClose,
+  onSave,
+}: {
+  field: Field;
+  value: string;
+  onClose: () => void;
+  onSave: (value: string) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState(value);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const label = field === 'name' ? 'Name' : 'Time zone';
+
+  async function submit() {
+    setBusy(true);
+    setError('');
+    try {
+      await onSave(draft.trim());
+      onClose();
+    } catch (cause) {
+      setError(formatUserFacingError(cause, 'Could not save. Try again.'));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <SettingsDialog
+      title={`Edit ${label.toLowerCase()}`}
+      submit="Save"
+      busy={busy}
+      disabled={!draft.trim()}
+      error={error}
+      onSubmit={() => void submit()}
+      onClose={onClose}
+    >
+      <SettingsField label={label}>
+        {field === 'name' ? (
+          <Input
+            value={draft}
+            maxLength={100}
+            required
+            onChange={(event) => setDraft(event.target.value)}
+          />
+        ) : (
+          <SettingsSelect value={draft} onChange={(event) => setDraft(event.target.value)}>
+            {[...new Set([value, 'UTC', ...Intl.supportedValuesOf('timeZone')])].map((zone) => (
+              <option key={zone} value={zone}>
+                {zone.replaceAll('_', ' ')}
+              </option>
+            ))}
+          </SettingsSelect>
+        )}
+      </SettingsField>
+    </SettingsDialog>
   );
 }

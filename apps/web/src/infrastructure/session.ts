@@ -83,6 +83,15 @@ export function subscribeSessionUser(onStoreChange: () => void): () => void {
   };
 }
 
+/** The stored text, which stays the same value until the person changes. */
+export function getSessionUserSnapshot(): string | null {
+  try {
+    return localStorage.getItem(USER_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export function getSessionUserId(): string | null {
   return getSessionUser()?.id || null;
 }
@@ -105,10 +114,8 @@ export function setSessionUser(user: SessionUser): void {
   if (typeof window === 'undefined') return;
   const previousId = getSessionUserId();
   localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
-  if (getSessionUserId() !== previousId) {
-    window.dispatchEvent(new Event(USER_CHANGE_EVENT));
-    invalidateSessionReads();
-  }
+  window.dispatchEvent(new Event(USER_CHANGE_EVENT));
+  if (getSessionUserId() !== previousId) invalidateSessionReads();
 }
 
 /**

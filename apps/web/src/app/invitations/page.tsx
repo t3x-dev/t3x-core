@@ -19,7 +19,7 @@ function invitationTarget(item: ReceivedCollaborationInvitation): string {
 function invitationHref(item: ReceivedCollaborationInvitation): string {
   return item.project
     ? `/${encodeURIComponent(item.namespace.slug)}/${encodeURIComponent(item.project.name)}`
-    : '/settings/access';
+    : '/settings/members';
 }
 
 export function InvitationsPageContent() {

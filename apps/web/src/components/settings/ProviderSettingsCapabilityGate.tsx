@@ -1,58 +1,43 @@
 'use client';
 
-import { Cloud, Loader2, ShieldAlert } from 'lucide-react';
 import { useDeploymentCapabilities } from '@/components/deployment/DeploymentCapabilitiesProvider';
-import { ProvidersSettingsPanel } from '@/components/settings/ProvidersSettingsPanel';
+import { ModelAccessSettingsPanel } from './ModelAccessSettingsPanel';
+import { ProvidersSettingsPanel } from './ProvidersSettingsPanel';
+import { SettingsGroup, SettingsNote } from './SettingsList';
 
+/** The AI keys of the whole server, only for the person who runs it. */
 export function ProviderSettingsCapabilityGate() {
   const { capabilities, canAdministerProviderCredentials, status, administrationStatus, refresh } =
     useDeploymentCapabilities();
+  const local = process.env.NEXT_PUBLIC_AUTH_DISABLED?.toLowerCase() === 'true';
 
-  if (status === 'loading' || administrationStatus === 'loading') {
+  if (canAdministerProviderCredentials)
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-[var(--stroke-divider)] bg-[var(--surface-secondary)] px-4 py-3 text-sm text-[var(--text-secondary)]">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        Checking deployment and operator permissions…
-      </div>
+      <>
+        <ProvidersSettingsPanel />
+        {/* Without accounts, AI models already shows this list. */}
+        {!local && <ModelAccessSettingsPanel title="Models for everyone" />}
+      </>
     );
-  }
 
-  if (canAdministerProviderCredentials) return <ProvidersSettingsPanel />;
-
-  if (status === 'ready' && capabilities.inference.mode === 'managed') {
-    return (
-      <div className="rounded-lg border border-[var(--stroke-divider)] bg-[var(--surface-primary)] p-5">
-        <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
-          <Cloud className="h-4 w-4" />
-          Managed inference
-        </div>
-        <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
-          This deployment manages model access centrally. Provider API keys cannot be viewed,
-          stored, tested, or changed from this WebUI.
-        </p>
-      </div>
-    );
-  }
-
+  const loading = status === 'loading' || administrationStatus === 'loading';
+  const known =
+    status === 'ready' &&
+    administrationStatus === 'ready' &&
+    capabilities.deployment_mode !== 'unavailable';
   return (
-    <div
-      role="alert"
-      className="rounded-lg border border-[var(--status-warning)]/30 bg-[var(--status-warning)]/5 p-5"
-    >
-      <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
-        <ShieldAlert className="h-4 w-4 text-[var(--status-warning)]" />
-        Provider settings unavailable
-      </div>
-      <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
-        {status === 'ready' &&
-        administrationStatus === 'ready' &&
-        capabilities.deployment_mode !== 'unavailable'
-          ? 'Provider credentials require deployment operator access. Contact your deployment administrator.'
-          : 'T3X could not verify deployment or operator permissions. Retry to check access.'}
-      </p>
-      <button type="button" onClick={refresh} className="mt-3 text-sm underline">
-        Retry access check
-      </button>
-    </div>
+    <SettingsGroup title="Server AI keys" main>
+      {loading ? (
+        <SettingsNote>Loading</SettingsNote>
+      ) : status === 'ready' && capabilities.inference.mode === 'managed' ? (
+        <SettingsNote>T3X takes care of the AI keys here.</SettingsNote>
+      ) : known ? (
+        <SettingsNote>Only the person who runs this server can change its AI keys.</SettingsNote>
+      ) : (
+        <SettingsNote error retry={refresh}>
+          Could not check if you may change the AI keys.
+        </SettingsNote>
+      )}
+    </SettingsGroup>
   );
 }
