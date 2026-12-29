@@ -315,7 +315,7 @@ async function projectIntroduction(c: Context, projectId: string, visitor: boole
     (action) => action !== 'project:read' && action !== 'project:edit'
   );
   const card = publicCard(project, address, canRead, counts.get(project.projectId));
-  const { repository_profile } = projectMetadataFields(project.metadataJson);
+  const { repository_profile } = projectMetadataFields(project);
   return c.json(
     {
       success: true as const,

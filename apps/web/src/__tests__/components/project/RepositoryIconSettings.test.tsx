@@ -10,11 +10,11 @@ it('retains a rejected icon selection and submits a separate default reset', asy
     .mockResolvedValue(null);
   render(
     <RepositoryIconSettings
-      projectId="p"
       name="Example"
       icon={{ key: 'database', color: 'rose' }}
       canEdit
       onSave={onSave}
+      onUpload={vi.fn()}
     />
   );
   fireEvent.click(screen.getByRole('button', { name: 'Change icon' }));
@@ -33,4 +33,42 @@ it('retains a rejected icon selection and submits a separate default reset', asy
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(onSave).toHaveBeenNthCalledWith(2, null);
   expect(screen.getByText('Repository icon saved.')).toBeTruthy();
+});
+
+it('uploads a logo, shows it, and removes it again', async () => {
+  const onSave = vi.fn().mockResolvedValue(undefined);
+  const onUpload = vi.fn().mockRejectedValueOnce(new Error('Storage is full'));
+  const settings = (image?: string) => (
+    <RepositoryIconSettings
+      name="Example"
+      icon={image ? { key: 'image', color: 'slate', image } : null}
+      canEdit
+      onSave={onSave}
+      onUpload={onUpload}
+    />
+  );
+  const { container, rerender } = render(settings());
+  const logo = new File(['x'], 'logo.png', { type: 'image/png' });
+  const choose = () =>
+    fireEvent.change(screen.getByLabelText('Choose a logo'), { target: { files: [logo] } });
+  expect(screen.queryByRole('button', { name: 'Remove logo' })).toBeNull();
+  choose();
+  expect((await screen.findByRole('alert')).textContent).toBe('Storage is full');
+  onUpload.mockResolvedValue(undefined);
+  choose();
+  expect(await screen.findByText('Logo saved.')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(onUpload).toHaveBeenLastCalledWith(logo);
+
+  rerender(settings('projects/p/logo/abc'));
+  const picture = container.querySelector('img');
+  expect(picture?.getAttribute('src')).toBe('/api/v1/projects/p/logo/abc');
+  // A logo that cannot be loaded leaves the first letter of the name.
+  if (picture) fireEvent.error(picture);
+  expect(container.querySelector('img')).toBeNull();
+  expect(container.querySelector('[data-letter="E"]')).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Remove logo' }));
+  expect(await screen.findByText('Logo removed.')).toBeTruthy();
+  expect(onSave).toHaveBeenCalledWith(null);
 });

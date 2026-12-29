@@ -24,7 +24,7 @@ import {
 } from '@/domain/project/repoPath';
 import { useRepositoryRouteParams as useParams } from '@/hooks/projects/repositoryRouteContext';
 import { projectDescription, useProjectSettings } from '@/hooks/projects/useProjectSettings';
-import { useRepositoryProfile } from '@/hooks/projects/useRepositoryProfile';
+import { useProjectLogo, useRepositoryProfile } from '@/hooks/projects/useRepositoryProfile';
 import { useProjectStore } from '@/store/projectStore';
 import palette from '@/styles/management-palette.module.css';
 import { ensureSettingsNavigationTiming, markNavigationTiming } from '@/utils/navigationTiming';
@@ -107,6 +107,7 @@ function ProjectSettingsPageContent() {
     return () => window.removeEventListener('popstate', restore);
   }, [awaitingAddress, pathname, projectId, query]);
   const saveRepositoryProfile = useRepositoryProfile(projectId);
+  const saveLogo = useProjectLogo(projectId);
   const repositoryProfile = useProjectStore((state) => state.details[projectId]?.repositoryProfile);
   const handleDelete = async () => {
     await settings.remove();
@@ -208,6 +209,7 @@ function ProjectSettingsPageContent() {
               icon={(repositoryProfile ?? project.repository_profile)?.icon}
               canEdit={project.can_edit === true}
               onSave={(icon) => saveRepositoryProfile({ icon })}
+              onUpload={saveLogo}
             />
           </>
         )}

@@ -41,6 +41,7 @@ import {
   turns,
 } from '../schema';
 import { transitionCommits, transitionObjects } from '../schema-transition-commits';
+import { projectLogos } from '../schema-trees';
 import { type CursorPage, decodeCursor, toCursorPage } from './pagination';
 import {
   repositoryAddress,
@@ -433,7 +434,7 @@ export async function updateProject(
     repositoryProfile?: {
       readme?: string;
       tags?: string[];
-      icon?: { key: string; color: string } | null;
+      icon?: { key: string; color: string; image?: string } | null;
     };
     providerConfig?: string | null;
     defaultProvider?: string | null;
@@ -506,13 +507,21 @@ export async function updateProject(
 
   if (Object.keys(updateData).length === 0) return findProjectById(db, projectId);
 
-  const [updated] = await db
-    .update(projects)
-    .set(updateData)
-    .where(and(eq(projects.projectId, projectId), isNull(projects.deletedAt)))
-    .returning();
-
-  return updated ?? null;
+  const save = async (tx: AnyDB) => {
+    const [updated] = await tx
+      .update(projects)
+      .set(updateData)
+      .where(and(eq(projects.projectId, projectId), isNull(projects.deletedAt)))
+      .returning();
+    return updated ?? null;
+  };
+  if (updates.repositoryProfile?.icon === undefined) return save(db);
+  // Another icon replaces the logo, so its picture no longer takes space.
+  return db.transaction(async (tx) => {
+    const updated = await save(tx);
+    if (updated) await tx.delete(projectLogos).where(eq(projectLogos.projectId, projectId));
+    return updated;
+  });
 }
 
 /**

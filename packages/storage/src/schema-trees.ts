@@ -637,6 +637,17 @@ export const materialFiles = pgTable('material_files', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** The picture a project shows as its icon. The project's profile names it by its SHA-256. */
+export const projectLogos = pgTable('project_logos', {
+  projectId: text('project_id')
+    .primaryKey()
+    .references(() => projects.projectId, { onDelete: 'cascade' }),
+  sha256: text('sha256').notNull(),
+  mediaType: text('media_type', { enum: ['image/png', 'image/jpeg', 'image/webp'] }).notNull(),
+  byteLength: integer('byte_length').notNull(),
+  bytes: bytea('bytes').notNull(),
+});
+
 // ═══════════════════════════════════════════════════════════════════════════
 // pins: Source Selection Mechanism
 // ═══════════════════════════════════════════════════════════════════════════

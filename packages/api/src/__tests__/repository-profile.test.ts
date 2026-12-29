@@ -5,6 +5,7 @@ import {
   branches,
   findProjectById,
   findStatePresentation,
+  getStoredBytes,
   insertPersonalNamespace,
   insertStatePresentation,
   projects,
@@ -16,8 +17,10 @@ import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { projectGrants } from '../../../storage/src/schema-trees';
 import { commitRepositoryYOpsState } from '../lib/repository-state-transition';
+import { authMiddleware } from '../middleware/auth';
 import { commitRoutes } from '../routes/commits.openapi';
 import { exploreRoutes } from '../routes/explore.openapi';
+import { projectLogoRoutes } from '../routes/project-logo.openapi';
 import { projectRoutes } from '../routes/projects.openapi';
 import { setupTestDB } from './setup';
 
@@ -35,6 +38,7 @@ function appFor(userId = 'profile-owner') {
     await next();
   });
   app.route('/', projectRoutes);
+  app.route('/', projectLogoRoutes);
   app.route('/', commitRoutes);
   app.route('/', exploreRoutes);
   return app;
@@ -223,6 +227,67 @@ describe('project-scoped repository information', () => {
     expect((await detail.json()).data).toMatchObject({ icon, repositoryPath: null });
     expect((await put(id, { repository_profile: { icon: null } })).status).toBe(200);
     expect((await read(id)).repository_profile).toEqual({ ...p.repository_profile, icon: null });
+  });
+
+  it('shows an uploaded logo to people who may read the project, until another icon replaces it', async () => {
+    const id = (await create({ name: 'Logo' })).project_id;
+    const png = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.alloc(500, 7),
+    ]);
+    const upload = (body: Uint8Array | string, user?: string) =>
+      (user ? appFor(user) : appFor()).request(`/v1/projects/${id}/logo`, {
+        method: 'PUT',
+        // The bytes decide, whatever the sender calls them.
+        headers: { 'Content-Type': 'image/png' },
+        body,
+      });
+    const files = async () => (await getStoredBytes(db, [id]))[0]!.files;
+
+    expect((await upload(png, 'profile-outsider')).status).toBe(403);
+    expect((await upload('<svg onload="alert(1)"/>')).status).toBe(400);
+    expect((await upload(Buffer.concat([png, Buffer.alloc(256 * 1024)]))).status).toBe(400);
+    expect((await read(id)).repository_profile).not.toHaveProperty('icon');
+    expect(await files()).toBe(0);
+
+    const saved = await upload(png);
+    expect(saved.status).toBe(200);
+    const { icon } = (await saved.json()).data;
+    expect(icon).toMatchObject({ key: 'image' });
+    expect((await read(id)).repository_profile.icon).toEqual(icon);
+    expect(await files()).toBe(png.length);
+    const picture = await appFor().request(`/v1/${icon.image}`);
+    expect(picture.headers.get('content-type')).toBe('image/png');
+    expect(picture.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(Buffer.from(await picture.arrayBuffer())).toEqual(png);
+
+    // A visitor reads it only while the project is public.
+    const outsider = appFor('profile-outsider');
+    const visitorPath = `/v1/public/explore/${icon.image}`;
+    expect((await outsider.request(`/v1/${icon.image}`)).status).toBe(403);
+    expect((await outsider.request(visitorPath)).status).toBe(404);
+    // Somebody who is not signed in reaches this picture only.
+    const anonymous = new Hono().use('*', authMiddleware).route('/api', projectLogoRoutes);
+    expect((await anonymous.request(`/api${visitorPath}`)).status).toBe(404);
+    await db.update(projects).set({ visibility: 'public' }).where(eq(projects.projectId, id));
+    expect((await outsider.request(visitorPath)).status).toBe(200);
+    expect((await anonymous.request(`/api${visitorPath}`)).status).toBe(200);
+    expect((await anonymous.request(`/api/v1/${icon.image}`)).status).toBe(401);
+    expect((await anonymous.request(`/api${visitorPath}`, { method: 'PUT' })).status).toBe(401);
+    expect((await anonymous.request(`/api${visitorPath.slice(0, -1)}`)).status).toBe(401);
+    const card = (await (await outsider.request(`/v1/explore/projects/${id}`)).json()).data;
+    expect(`/v1/${card.icon.image}`).toBe(visitorPath);
+
+    // Tags leave the logo alone. Another picture or icon takes its place.
+    expect((await put(id, { repository_profile: { tags: ['kept'] } })).status).toBe(200);
+    expect((await read(id)).repository_profile.icon).toEqual(icon);
+    const smaller = png.subarray(0, 100);
+    expect((await upload(smaller)).status).toBe(200);
+    expect(await files()).toBe(smaller.length);
+    expect((await outsider.request(visitorPath)).status).toBe(404);
+    expect((await put(id, { repository_profile: { icon: { ...icon } } })).status).toBe(400);
+    expect((await put(id, { repository_profile: { icon: null } })).status).toBe(200);
+    expect(await files()).toBe(0);
   });
 
   it('keeps edited repository information, public introduction, and discovery in sync', async () => {

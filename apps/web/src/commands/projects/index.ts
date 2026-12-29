@@ -16,4 +16,5 @@ export { type DeleteProjectResponse, deleteProject } from './deleteProject';
 export { ensureDemoProject } from './ensureDemoProject';
 export { ProjectPersistenceError } from './errors';
 export { restoreProject } from './restoreProject';
+export { saveProjectLogo } from './saveProjectLogo';
 export { type UpdateProjectPayload, updateProject } from './updateProject';

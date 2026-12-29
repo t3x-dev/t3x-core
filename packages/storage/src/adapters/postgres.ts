@@ -3062,6 +3062,16 @@ async function recordSchemaVersion(
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
+  // v102. A project can show its own logo. The project's icon names the picture by its SHA-256.
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS project_logos (
+      project_id TEXT PRIMARY KEY REFERENCES projects(project_id) ON DELETE CASCADE,
+      sha256 TEXT NOT NULL,
+      media_type TEXT NOT NULL CHECK (media_type IN ('image/png', 'image/jpeg', 'image/webp')),
+      byte_length INTEGER NOT NULL,
+      bytes BYTEA NOT NULL
+    );
+  `);
   // v103. The version of a branch each person last saw, so State can list what changed since.
   await sql.unsafe(`
     CREATE TABLE IF NOT EXISTS last_seen_versions (
