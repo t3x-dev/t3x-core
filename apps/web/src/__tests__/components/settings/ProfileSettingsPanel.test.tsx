@@ -108,6 +108,7 @@ describe('ProfileSettingsPanel', () => {
   });
 
   it('keeps the new name open after a failure, and changes nothing else when it saves', async () => {
+    profileState.data.avatar_url = 'data:image/gif;base64,OLD' as never;
     save.mockRejectedValueOnce(new Error('Profile service unavailable'));
     render(<ProfileSettingsPanel />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit name' }));
@@ -125,6 +126,7 @@ describe('ProfileSettingsPanel', () => {
       avatar_url: null,
       timezone: 'America/Los_Angeles',
     });
+    profileState.data.avatar_url = null;
   });
 
   it('replaces the photo with a ready-made logo, or with initials', async () => {

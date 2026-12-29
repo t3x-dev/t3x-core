@@ -75,7 +75,8 @@ export function ProfileSettingsPanel() {
     if (!data) return;
     const next = await save({
       name: data.name || name,
-      avatar_url: data.avatar_url,
+      // Null leaves the picture as it is.
+      avatar_url: null,
       timezone: data.timezone,
       ...input,
     } as Parameters<typeof save>[0]);

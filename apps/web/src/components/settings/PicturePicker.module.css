@@ -48,7 +48,7 @@
   font-weight: 600;
 }
 .picker legend {
-  margin-bottom: 8px;
+  padding-bottom: 10px;
   color: var(--text-secondary);
   font-size: 13px;
 }
@@ -61,7 +61,7 @@
 .colors button {
   border-radius: var(--picture-corner);
   overflow: hidden;
-  box-shadow: 0 0 0 1px var(--border-subtle);
+  box-shadow: 0 0 0 1px var(--border-strong);
 }
 .logos button {
   aspect-ratio: 1;
