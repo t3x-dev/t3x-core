@@ -66,7 +66,7 @@ describe('Application header navigation', () => {
 
     view.rerender(<NamespaceHeader owner="orbit" activeTab="settings" settingsHref="/settings" />);
     checkHeader();
-    view.rerender(<ExploreHeader viewer="guest" view="discover" />);
+    view.rerender(<ExploreHeader viewer="guest" />);
     checkHeader();
   });
 
@@ -104,12 +104,12 @@ describe('Application header navigation', () => {
 
   it('exposes a loading status while a navigation link is pending', () => {
     linkStatus.pending = true;
-    const view = render(<ExploreHeader viewer="member" view="discover" />);
-    const browse = screen.getByRole('link', { name: /^Browse/ });
-    expect(within(browse).getByRole('status')).toHaveTextContent('Opening page');
+    const view = render(<ExploreHeader viewer="member" />);
+    const discover = screen.getByRole('link', { name: /^Discover/ });
+    expect(within(discover).getByRole('status')).toHaveTextContent('Opening page');
     linkStatus.pending = false;
-    view.rerender(<ExploreHeader viewer="member" view="discover" />);
-    expect(within(browse).queryByRole('status')).not.toBeInTheDocument();
+    view.rerender(<ExploreHeader viewer="member" />);
+    expect(within(discover).queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('ignores an invitation read that finishes after the account changes', async () => {
@@ -122,7 +122,7 @@ describe('Application header navigation', () => {
     );
     render(
       <InvitationInboxProvider>
-        <ExploreHeader viewer="member" view="discover" />
+        <ExploreHeader viewer="member" />
         <InvitationsPageContent />
       </InvitationInboxProvider>
     );
@@ -145,7 +145,7 @@ describe('Application header navigation', () => {
     const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
     const { unmount } = render(
       <InvitationInboxProvider>
-        <ExploreHeader viewer="member" view="discover" />
+        <ExploreHeader viewer="member" />
       </InvitationInboxProvider>
     );
     try {
@@ -225,10 +225,6 @@ describe('Application header navigation', () => {
       'href',
       '/explore'
     );
-    expect(globalNavigation.getByRole('link', { name: 'Browse' })).toHaveAttribute(
-      'href',
-      '/explore/browse'
-    );
     expect(globalNavigation.getByRole('link', { name: 'Your repositories' })).toHaveAttribute(
       'href',
       '/repositories'
@@ -277,8 +273,8 @@ describe('Application header navigation', () => {
     expect(screen.getByRole('link', { name: 'T3X home' })).toHaveAttribute('href', '/');
   });
 
-  it('gives Discover and Browse global navigation without invented repository state', () => {
-    render(<ExploreHeader viewer="member" view="discover" />);
+  it('gives Discover global navigation without invented repository state', () => {
+    render(<ExploreHeader viewer="member" />);
 
     const globalNavigation = within(screen.getByRole('navigation', { name: 'Global' }));
     expect(globalNavigation.getByRole('link', { name: 'Discover' })).toHaveAttribute(
@@ -288,13 +284,6 @@ describe('Application header navigation', () => {
     expect(globalNavigation.getByRole('link', { name: 'Discover' })).toHaveAttribute(
       'aria-current',
       'page'
-    );
-    expect(globalNavigation.getByRole('link', { name: 'Browse' })).toHaveAttribute(
-      'href',
-      '/explore/browse'
-    );
-    expect(globalNavigation.getByRole('link', { name: 'Browse' })).not.toHaveAttribute(
-      'aria-current'
     );
     expect(globalNavigation.queryByRole('link', { name: 'Explore' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Commands' })).not.toBeInTheDocument();

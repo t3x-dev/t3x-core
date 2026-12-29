@@ -506,14 +506,14 @@ describe('ProjectDetailPage — project-first shell states', () => {
   });
 
   it.each([
-    ['tab=discover', 'discover'],
-    ['tab=schemas&schemaView=discover', 'discover'],
-    ['tab=browse', 'browse'],
-    ['tab=schemas&schemaView=browse', 'browse'],
-  ])('redirects legacy catalog address %s to global Explore', (query, view) => {
+    'tab=discover',
+    'tab=schemas&schemaView=discover',
+    'tab=browse',
+    'tab=schemas&schemaView=browse',
+  ])('redirects legacy catalog address %s to global Explore', (query) => {
     searchParamsValue = new URLSearchParams(query);
     renderProjectContent();
-    const destination = `${view === 'browse' ? '/explore/browse' : '/explore'}?type=schemas&studioTarget=proj_test`;
+    const destination = '/explore?type=schemas&studioTarget=proj_test';
     expect(replaceMock).toHaveBeenCalledWith(destination);
     expect(screen.getByRole('link', { name: 'Explore' })).toHaveAttribute('href', destination);
     expect(screen.queryByRole('region', { name: 'Schema experience' })).not.toBeInTheDocument();

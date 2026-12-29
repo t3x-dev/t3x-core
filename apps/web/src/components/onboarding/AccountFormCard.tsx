@@ -1,33 +1,30 @@
-import { FolderGit2, KeyRound, UserRoundPlus } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { ProjectCover } from '@/components/catalog/ProjectCover';
 import styles from './AccountFormCard.module.css';
 
-const icons = { login: KeyRound, register: UserRoundPlus, namespace: FolderGit2 };
-
+/** One form beside one picture. The picture is drawn from the project the person came from. */
 export function AccountFormCard({
-  kind,
   title,
   description,
+  coverSeed = 't3x',
   children,
 }: {
-  kind: keyof typeof icons;
   title: string;
   description?: string;
+  coverSeed?: string;
   children: ReactNode;
 }) {
-  const Icon = icons[kind];
-
   return (
     <section aria-labelledby="account-form-title" className={styles.content}>
-      <div className={styles.card} data-kind={kind}>
-        <span aria-hidden="true" className={styles.emblem}>
-          <Icon size={20} />
-        </span>
+      <div className={styles.form}>
         <h1 id="account-form-title" className={styles.title}>
           {title}
         </h1>
         {description && <p className={styles.description}>{description}</p>}
         {children}
+      </div>
+      <div className={styles.wall}>
+        <ProjectCover seed={coverSeed} fields={46} width={700} height={700} />
       </div>
     </section>
   );

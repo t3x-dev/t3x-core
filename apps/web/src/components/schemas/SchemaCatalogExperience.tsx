@@ -20,22 +20,16 @@ export function SchemaCatalogExperience({
   canEdit?: boolean;
   tab?: 'schemas' | 'discover' | 'browse';
 }) {
-  if (tab !== 'schemas') return <LegacyCatalogRedirect projectId={projectId} tab={tab} />;
+  if (tab !== 'schemas') return <LegacyCatalogRedirect projectId={projectId} />;
   return <ProjectSchemas projectId={projectId} canEdit={canEdit} />;
 }
-function LegacyCatalogRedirect({
-  projectId,
-  tab,
-}: {
-  projectId: string;
-  tab: 'discover' | 'browse';
-}) {
+function LegacyCatalogRedirect({ projectId }: { projectId: string }) {
   const search = useSearchParams();
   const branch = repositoryBranch(usePathname(), search);
   const router = useRouter();
   const query = new URLSearchParams(search.toString());
   if (branch) query.set('branch', branch);
-  const href = legacyExploreLocation(projectId, tab, query.toString());
+  const href = legacyExploreLocation(projectId, query.toString());
   useEffect(() => router.replace(`${href}${window.location.hash}`), [router, href]);
   return (
     <p className="p-6 text-sm">

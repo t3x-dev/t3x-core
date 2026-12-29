@@ -8,6 +8,7 @@ import {
 } from '@t3x-dev/api-client';
 import { publicRepositoryQuery } from '@/domain/project/publicRepository';
 import { API_V1, ApiError, fetchWithTimeout, handleResponse } from './core';
+import { listProjectPage } from './projects';
 
 /** Public Explore reads use the same projection even when the browser has a session cookie. */
 export async function readGuestExplore(path: string, signal?: AbortSignal) {
@@ -46,6 +47,18 @@ export async function fetchPublicRepository(key: string, signal?: AbortSignal) {
     if (error instanceof ApiError && error.code === 'NOT_FOUND') return null;
     throw error;
   }
+}
+
+/** The projects this person changed last, newest first. */
+export async function fetchOwnRecentProjects(_scope: string, signal?: AbortSignal) {
+  const { items } = await listProjectPage(
+    4,
+    '',
+    undefined,
+    { editable: true, sort: 'updated', include_fields: true },
+    signal
+  );
+  return items;
 }
 
 export async function fetchPublicProjects(query: string, signal?: AbortSignal) {

@@ -34,52 +34,37 @@ export function RepositoryShortcut({ owner }: { owner?: string | null }) {
   );
 }
 
-function ExploreLinks({
+function DiscoverLink({
   current,
   discoverHref = '/explore',
-  browseHref = '/explore/browse',
 }: {
-  current?: 'discover' | 'browse' | 'repositories';
+  current?: 'discover' | 'repositories';
   discoverHref?: string;
-  browseHref?: string;
 }) {
   return (
-    <>
-      <Link
-        href={discoverHref}
-        draggable={false}
-        prefetch={false}
-        aria-current={current === 'discover' ? 'page' : undefined}
-      >
-        Discover
-        <NavigationFeedback />
-      </Link>
-      <Link
-        href={browseHref}
-        draggable={false}
-        prefetch={false}
-        aria-current={current === 'browse' ? 'page' : undefined}
-      >
-        Browse
-        <NavigationFeedback />
-      </Link>
-    </>
+    <Link
+      href={discoverHref}
+      draggable={false}
+      prefetch={false}
+      aria-current={current === 'discover' ? 'page' : undefined}
+    >
+      Discover
+      <NavigationFeedback />
+    </Link>
   );
 }
 
 export function GuestHeaderControls({
   current,
   discoverHref,
-  browseHref,
   callbackUrl,
   mode,
   loading,
   onModeClick,
   accountOnly = false,
 }: {
-  current?: 'discover' | 'browse';
+  current?: 'discover';
   discoverHref?: string;
-  browseHref?: string;
   callbackUrl: string;
   mode?: 'login' | 'register';
   loading?: boolean;
@@ -90,7 +75,7 @@ export function GuestHeaderControls({
     <>
       {!accountOnly && (
         <nav aria-label="Global" className={styles.globalNav}>
-          <ExploreLinks current={current} discoverHref={discoverHref} browseHref={browseHref} />
+          <DiscoverLink current={current} discoverHref={discoverHref} />
         </nav>
       )}
       <nav aria-label="Account access" className="flex flex-wrap justify-end gap-1">
@@ -115,12 +100,10 @@ export function GuestHeaderControls({
 export function AppHeaderControls({
   current,
   discoverHref = '/explore',
-  browseHref = '/explore/browse',
   action,
 }: {
-  current?: 'discover' | 'browse' | 'repositories';
+  current?: 'discover' | 'repositories';
   discoverHref?: string;
-  browseHref?: string;
   action?: ReactNode;
 }) {
   const { invitations } = useInvitationInbox();
@@ -132,7 +115,7 @@ export function AppHeaderControls({
     <>
       {action}
       <nav aria-label="Global" className={styles.globalNav}>
-        <ExploreLinks current={current} discoverHref={discoverHref} browseHref={browseHref} />
+        <DiscoverLink current={current} discoverHref={discoverHref} />
         <Link
           href="/repositories"
           draggable={false}

@@ -101,6 +101,10 @@ vi.mock('@/app/project/[projectId]/page', async () => {
     ),
   };
 });
+// What everyone may read has its own test. Here the project is not public.
+vi.mock('@/components/project/PublicRepositoryPage', () => ({
+  PublicRepositoryPage: ({ unavailable }: { unavailable: React.ReactNode }) => unavailable,
+}));
 vi.mock('@/components/project/RepositoryNestedPage', () => ({
   RepositoryNestedPage: ({ projectId, segments }: { projectId: string; segments: string[] }) => (
     <div data-testid="nested">

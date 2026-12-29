@@ -357,7 +357,10 @@ exploreRoutes.openapi(visitorRepositoryRoute, async (c) => {
   if (found?.project.visibility !== 'public')
     return errorResponse(c, 'NOT_FOUND', 'Public project unavailable');
   return c.json(
-    { success: true as const, data: await readPublicRepository(db, found.project, found.address, introductionOnly) },
+    {
+      success: true as const,
+      data: await readPublicRepository(db, found.project, found.address, introductionOnly),
+    },
     200
   );
 });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PublicProjectWorks } from '@/components/explore/PublicProjectWorks';
 
@@ -65,8 +65,8 @@ it('independently pages exact Schema and Content links exclusively through guest
   });
   vi.stubGlobal('fetch', fetch);
   render(<PublicProjectWorks projectId="repo" />);
-  const schemas = within(screen.getByRole('region', { name: 'Schema versions' }));
-  const content = within(screen.getByRole('region', { name: 'Content snapshots' }));
+  const schemas = within(await screen.findByRole('region', { name: 'Schema versions' }));
+  const content = within(await screen.findByRole('region', { name: 'Content snapshots' }));
   expect(await schemas.findByRole('link', { name: /Guide 2.0/ })).toHaveAttribute(
     'href',
     '/explore/schemas/team/guide/2.0'
@@ -90,7 +90,7 @@ it('independently pages exact Schema and Content links exclusively through guest
   expect(fetch).toHaveBeenCalledTimes(4);
 });
 
-it('retries the failed section and shows separate empty results', async () => {
+it('retries the failed section and says nothing when nothing is published', async () => {
   let failed = false;
   const fetch = vi.fn(async (url: string) => {
     if (url.includes('explore/catalog') && !failed) {
@@ -103,15 +103,10 @@ it('retries the failed section and shows separate empty results', async () => {
     return reply([]);
   });
   vi.stubGlobal('fetch', fetch);
-  render(<PublicProjectWorks projectId="empty" />);
-  expect(
-    await screen.findByText('No public Content snapshots linked to this project.')
-  ).toBeInTheDocument();
+  const view = render(<PublicProjectWorks projectId="empty" />);
   fireEvent.click(
     within(await screen.findByRole('alert')).getByRole('button', { name: 'Try again' })
   );
-  expect(
-    await screen.findByText('No public Schema versions linked to this project.')
-  ).toBeInTheDocument();
+  await waitFor(() => expect(view.container).toBeEmptyDOMElement());
   expect(fetch.mock.calls.filter(([url]) => url.includes('explore/content'))).toHaveLength(1);
 });

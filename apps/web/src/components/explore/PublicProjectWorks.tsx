@@ -12,11 +12,10 @@ import { useContentCatalog } from '@/hooks/explore/useContentSnapshot';
 import { useSchemaCatalog } from '@/hooks/schemas/useSchemaCatalog';
 import styles from './PublicProjectWorks.module.css';
 
-function releaseHref(item: SchemaCatalogItem) {
+export function publicReleaseHref(item: SchemaCatalogItem) {
   return (
     exploreReleasePath(item.identity.canonicalName, item.release.version) ??
     exploreListHref(
-      'browse',
       new URLSearchParams({
         schemaView: 'release',
         catalogName: item.identity.canonicalName,
@@ -36,23 +35,24 @@ type WorkPage = {
   loadMore: () => Promise<void>;
 };
 
+/** Nothing published is not news. Only a list, or a failure to read it, is shown. */
+const hasWorks = (page: WorkPage) => !!page.error || !!page.data?.items.length;
+
 function WorksSection({
   id,
   title,
-  empty,
   page,
   children,
 }: {
   id: string;
   title: string;
-  empty: string;
   page: WorkPage;
   children: ReactNode;
 }) {
+  if (!hasWorks(page)) return null;
   return (
     <section aria-label={title} className={styles.section} id={id}>
       <h3>{title}</h3>
-      {page.loading && <output>Loading…</output>}
       {page.data && page.data.items.length > 0 && <ul>{children}</ul>}
       {page.error && (
         <div role="alert" className={styles.error}>
@@ -66,7 +66,6 @@ function WorksSection({
           </button>
         </div>
       )}
-      {page.data?.items.length === 0 && !page.error && <p>{empty}</p>}
       {page.data?.has_more && !page.error && (
         <button type="button" onClick={page.loadMore} disabled={page.morePending}>
           {page.morePending ? 'Loading…' : 'Load more'}
@@ -99,40 +98,36 @@ function WorkLink({
   );
 }
 
-export function PublicProjectWorks({ projectId }: { projectId: string }) {
-  const schemas = useSchemaCatalog(
+/** The first page of Schemas that this project published for everyone. */
+export function usePublishedSchemas(projectId: string) {
+  return useSchemaCatalog(
     null,
     new URLSearchParams({ publicSourceProjectId: projectId, limit: '6' }).toString(),
     true,
     'guest'
   );
+}
+
+export function PublicProjectWorks({ projectId }: { projectId: string }) {
+  const schemas = usePublishedSchemas(projectId);
   const content = useContentCatalog(new URLSearchParams({ projectId, limit: '6' }).toString());
+  if (!hasWorks(schemas) && !hasWorks(content)) return null;
   return (
     <section className={styles.works} aria-label="Published works">
       <h2>Published works</h2>
       <div className={styles.groups}>
-        <WorksSection
-          id="schema-versions"
-          title="Schema versions"
-          empty="No public Schema versions linked to this project."
-          page={schemas}
-        >
+        <WorksSection id="schema-versions" title="Schema versions" page={schemas}>
           {schemas.data?.items.map((item) => (
             <WorkLink
               key={item.release.artifactVersionId}
-              href={releaseHref(item)}
+              href={publicReleaseHref(item)}
               name={item.identity.displayName || item.identity.canonicalName}
               detail={item.release.version}
               summary={item.identity.description}
             />
           ))}
         </WorksSection>
-        <WorksSection
-          id="content-snapshots"
-          title="Content snapshots"
-          empty="No public Content snapshots linked to this project."
-          page={content}
-        >
+        <WorksSection id="content-snapshots" title="Content snapshots" page={content}>
           {content.data?.items.map((item) => (
             <WorkLink
               key={item.snapshotId}

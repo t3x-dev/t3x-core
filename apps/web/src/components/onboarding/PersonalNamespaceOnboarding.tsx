@@ -124,7 +124,6 @@ export function PersonalNamespaceOnboarding({
         end={<span className="text-[13px] text-[var(--text-secondary)]">Account setup</span>}
       />
       <AccountFormCard
-        kind="namespace"
         title="Choose your namespace"
         description="This is the first part of your repository URLs."
       >

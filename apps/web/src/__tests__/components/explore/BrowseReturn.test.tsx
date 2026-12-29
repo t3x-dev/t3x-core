@@ -15,12 +15,31 @@ const api = vi.hoisted(() => ({
   release: vi.fn(),
   tags: vi.fn(),
 }));
+vi.mock('next/link', async () => {
+  const { createElement } = await import('react');
+  return {
+    useLinkStatus: () => ({ pending: false }),
+    default: ({
+      onNavigate,
+      prefetch: _prefetch,
+      ...props
+    }: Record<string, unknown> & { onNavigate?: () => void }) =>
+      createElement('a', {
+        ...props,
+        onClick: (event: Event) => {
+          event.preventDefault();
+          onNavigate?.();
+        },
+      }),
+  };
+});
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(api.query),
   useRouter: () => ({ push: api.push }),
 }));
 vi.mock('@/infrastructure/explore', () => ({
   fetchPublicProjects: api.projects,
+  fetchOwnRecentProjects: async () => [],
   fetchPublicProject: api.project,
   fetchGuestRelease: api.release,
   readGuestExplore: vi.fn().mockResolvedValue({ items: [], next_cursor: null, has_more: false }),
@@ -39,6 +58,9 @@ function project(name: string) {
   return {
     name,
     projectId: name,
+    namespace: 'garden',
+    path: `/garden/${name}`,
+    fields: null,
     tags: [],
     readme: '',
     access: { readable: ['overview'], actions: [] },
@@ -51,6 +73,7 @@ function schema(name: string) {
     definition: { pathCount: 2, nodes: [] },
   };
 }
+const opens = (name: string) => new RegExp(`^${name} `);
 beforeEach(() => {
   sessionStorage.clear();
   vi.resetAllMocks();
@@ -82,12 +105,13 @@ it('retries a failed Topic list without resetting Schema results', async () => {
   api.collections
     .mockRejectedValueOnce(new Error('Topic request failed'))
     .mockResolvedValueOnce([{ id: 'work-life', title: 'Work & Life' }]);
-  render(<ExploreExperience viewer="member" pageView="browse" />);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Topic request failed');
-  expect(screen.getByRole('button', { name: 'first-schema', exact: true })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Try topics again' }));
-  expect(await screen.findByRole('button', { name: 'Work & Life' })).toBeVisible();
-  expect(screen.getByRole('button', { name: 'first-schema', exact: true })).toBeVisible();
+  render(<ExploreExperience viewer="member" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Topics unavailable.');
+  expect(screen.getByRole('link', { name: opens('first-schema') })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByRole('option', { name: 'Work & Life' })).toBeVisible();
+  expect(screen.getByRole('link', { name: opens('first-schema') })).toBeVisible();
   expect(api.collections).toHaveBeenCalledTimes(2);
 });
 
@@ -95,48 +119,48 @@ it.each([
   'projects',
   'schemas',
 ])('reopens the loaded %s results at their scroll position with current server data', async (type) => {
-  const filter = type === 'schemas' ? 'publisher=alice' : 'projectTag=organic';
-  const query = `type=${type}&q=garden&${filter}&layout=list`;
+  const filter = type === 'schemas' ? 'publisher=alice' : 'tag=organic';
+  const query = `type=${type}&q=garden&${filter}`;
   api.query = query;
-  const list = render(
-    <ExploreExperience viewer="member" pageView="browse" sessionScope="account-a" />
-  );
+  const list = render(<ExploreExperience viewer="member" sessionScope="account-a" />);
   fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
   const name = type === 'schemas' ? 'second-schema' : 'second-project';
-  const row = await screen.findByRole('button', { name, exact: true });
-  screen.getByRole('main', { name: 'Browse' }).scrollTop = 740;
+  const row = await screen.findByRole('link', { name: opens(name) });
+  screen.getByRole('main', { name: 'Discover' }).scrollTop = 740;
   row.focus();
   fireEvent.click(row);
-  const href = new URL(api.push.mock.lastCall![0], 'http://local');
+  const href = new URL(row.getAttribute('href')!, 'http://local');
   list.unmount();
-  api.query = href.search.slice(1);
-  const detail = render(
-    <ExploreExperience
-      viewer="member"
-      sessionScope="account-a"
-      pageView="browse"
-      releaseAddress={
-        type === 'schemas'
-          ? { canonicalName: 't3x/second-schema', version: '1.0', pathname: href.pathname }
-          : undefined
-      }
-    />
-  );
-  fireEvent.click(await screen.findByRole('button', { name: 'Back to Browse' }));
-  expect(api.push.mock.lastCall![0]).toBe(`/explore/browse?${query}`);
-  detail.unmount();
+  if (type === 'projects') {
+    // A project opens at its own address. The browser's Back returns to this list.
+    expect(href.pathname).toBe('/garden/second-project');
+  } else {
+    api.query = href.search.slice(1);
+    const detail = render(
+      <ExploreExperience
+        viewer="member"
+        sessionScope="account-a"
+        releaseAddress={{
+          canonicalName: 't3x/second-schema',
+          version: '1.0',
+          pathname: href.pathname,
+        }}
+      />
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to Discover' }));
+    expect(api.push.mock.lastCall![0]).toBe(`/explore?${query}`);
+    detail.unmount();
+  }
   // Public eligibility can change while the reader inspects the detail.
   if (type === 'schemas') api.catalog.mockResolvedValueOnce(page(schema('fresh-schema'), 'next'));
   else api.projects.mockResolvedValueOnce(page(project('fresh-project'), 'next'));
   api.query = query;
-  render(<ExploreExperience viewer="member" sessionScope="account-a" pageView="browse" />);
-  expect(await screen.findByRole('button', { name, exact: true })).toBeVisible();
+  render(<ExploreExperience viewer="member" sessionScope="account-a" />);
+  expect(await screen.findByRole('link', { name: opens(name) })).toBeVisible();
   expect(screen.getByRole('searchbox')).toHaveValue('garden');
-  expect(screen.getByRole('button', { name: 'List view', pressed: true })).toBeVisible();
-  expect(screen.getByText('Loaded 2')).toBeVisible();
-  expect(screen.queryByRole('button', { name: /^first-/ })).toBeNull();
-  await waitFor(() => expect(screen.getByRole('main', { name: 'Browse' }).scrollTop).toBe(740));
-  expect(screen.getByRole('button', { name, exact: true })).toHaveFocus();
+  expect(screen.queryByRole('link', { name: /^first-/ })).toBeNull();
+  await waitFor(() => expect(screen.getByRole('main', { name: 'Discover' }).scrollTop).toBe(740));
+  expect(screen.getByRole('link', { name: opens(name) })).toHaveFocus();
 });
 
 it.each([
@@ -156,17 +180,17 @@ it.each([
     }
     return page(second, null);
   });
-  render(<ExploreExperience viewer="member" pageView="browse" />);
+  render(<ExploreExperience viewer="member" />);
   const firstName = type === 'schemas' ? 'first-schema' : 'first-project';
   const secondName = type === 'schemas' ? 'second-schema' : 'second-project';
-  expect(await screen.findByRole('button', { name: firstName, exact: true })).toBeVisible();
+  expect(await screen.findByRole('link', { name: opens(firstName) })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
   expect(await screen.findByRole('button', { name: 'Retry next page' })).toBeVisible();
   expect(screen.getByRole('alert')).toHaveTextContent('Temporary outage');
-  expect(screen.getByRole('button', { name: firstName, exact: true })).toBeVisible();
+  expect(screen.getByRole('link', { name: opens(firstName) })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Retry next page' }));
-  expect(await screen.findByRole('button', { name: secondName, exact: true })).toBeVisible();
-  expect(screen.getByRole('button', { name: firstName, exact: true })).toBeVisible();
+  expect(await screen.findByRole('link', { name: opens(secondName) })).toBeVisible();
+  expect(screen.getByRole('link', { name: opens(firstName) })).toBeVisible();
   expect(fetchPage.mock.calls.filter(([query]) => !query.includes('cursor='))).toHaveLength(1);
   expect(fetchPage.mock.calls.filter(([query]) => query.includes('cursor='))).toHaveLength(2);
 });
@@ -176,11 +200,9 @@ it.each([
   'session',
 ])('drops the previous paging depth when the %s changes', async (change) => {
   api.query = 'type=projects&q=garden';
-  const list = render(
-    <ExploreExperience viewer="member" sessionScope="member-a" pageView="browse" />
-  );
+  const list = render(<ExploreExperience viewer="member" sessionScope="member-a" />);
   fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'second-project', exact: true }));
+  fireEvent.click(await screen.findByRole('link', { name: opens('second-project') }));
   list.unmount();
   api.projects.mockClear();
   if (change === 'query') api.query = 'type=projects&q=plants';
@@ -188,19 +210,18 @@ it.each([
     <ExploreExperience
       viewer="member"
       sessionScope={change === 'session' ? 'member-b' : 'member-a'}
-      pageView="browse"
     />
   );
   expect(await screen.findByRole('button', { name: 'Load more' })).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'second-project', exact: true })).toBeNull();
+  expect(screen.queryByRole('link', { name: opens('second-project') })).toBeNull();
   expect(api.projects).toHaveBeenCalledOnce();
 });
 
 it('ignores a late restoration page after a different query opens', async () => {
   api.query = 'type=projects&q=garden';
-  const list = render(<ExploreExperience viewer="member" pageView="browse" />);
+  const list = render(<ExploreExperience viewer="member" />);
   fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'second-project', exact: true }));
+  fireEvent.click(await screen.findByRole('link', { name: opens('second-project') }));
   list.unmount();
   let finish!: (result: ReturnType<typeof page>) => void;
   api.projects
@@ -212,13 +233,13 @@ it('ignores a late restoration page after a different query opens', async () => 
         })
     )
     .mockResolvedValueOnce(page(project('new-query'), null));
-  const view = render(<ExploreExperience viewer="member" pageView="browse" />);
+  const view = render(<ExploreExperience viewer="member" />);
   await waitFor(() => expect(finish).toBeTypeOf('function'));
   const signal = api.projects.mock.lastCall![1];
   api.query = 'type=projects&q=new';
-  view.rerender(<ExploreExperience viewer="member" pageView="browse" />);
-  expect(await screen.findByRole('button', { name: 'new-query', exact: true })).toBeVisible();
+  view.rerender(<ExploreExperience viewer="member" />);
+  expect(await screen.findByRole('link', { name: opens('new-query') })).toBeVisible();
   expect(signal.aborted).toBe(true);
   await act(async () => finish(page(project('obsolete'), null)));
-  expect(screen.queryByRole('button', { name: 'obsolete', exact: true })).toBeNull();
+  expect(screen.queryByRole('link', { name: opens('obsolete') })).toBeNull();
 });

@@ -7,36 +7,32 @@ It does not grant repository access or change publication authority. Current
 namespace membership and project grants are evaluated by the server under the
 [Namespace Authority contract](../../../docs/architecture/namespace-authority-v1.md).
 
-## E-01: Public Project introduction and navigation
+## E-01: One project page for everyone
 
-- A Public Project introduction is readable while that repository is public and
-  available. It contains only public repository identity, description, tags,
-  README, and links to currently eligible published works. The introduction
-  does not grant access to repository State, branches, history, Workspace,
-  Review, Run, or private project metadata.
-- The server projects the current reader's readable areas and available actions
-  from stored authority. Visitors and signed-in readers without repository
-  read access can read the introduction and eligible exact Schema releases and
-  Content snapshots. State, branch selection, and history links require
-  `project:read`. Settings appears only when the reader has a repository
-  management action beyond `project:edit`; each operation still checks its own
-  authority at the server. A lost grant must disappear from the next projection.
-- The overview names the actual publisher namespace when available and states
-  when it is unavailable. A repository-level license must not be inferred from
-  a Schema release, README text, or private State; when no declared repository
-  license is available, the overview says so. Individual releases retain their
-  own license information.
-- Public reading retains navigation, search, filtering, exact-version links,
-  source viewing, expansion, and copying where those readers exist. Edit links
-  require the corresponding projected action. A temporarily unavailable action
-  explains its unmet condition. Opening the public introduction reads public
-  data only; it does not initialize a Draft, auto-save, or prepare a Review.
+- Every project has one address, `/{owner}/{name}`. There is no separate public
+  copy. The server decides what the reader may see at that address.
+- Without repository access, a public project shows its introduction: name,
+  owner, description, tags, README, and links to currently eligible published
+  works. When the owner shares values, it also shows the values, Schema and
+  history of `main`. Drafts, Reviews, sources, settings, private metadata and
+  every other branch stay with the people who have access.
+- Sharing values is a stored choice of the owner (`public_reading`), separate
+  from visibility. A project that was public before this choice existed keeps
+  showing only its introduction until its owner agrees in Settings. A project
+  that stops being public loses the choice.
+- A private, unlisted or deleted project and one that never existed give the
+  same answer, so an address never reveals that a project exists.
+- An address that names a branch, a Commit or another selection asks a visitor
+  to sign in. Signing in returns the visitor to the project they were reading,
+  with their own access. No switch between visitor and member exists.
+- Public reading reads public data only; it does not initialize a Draft,
+  auto-save, or prepare a Review. History shows public account names, never an
+  email address.
 
 **Verify:** compare visitor, signed-in outsider, viewer, editor, manager, and
-revoked-grant projections. Confirm private source fields never appear in public
-responses. Check the rendered introduction and narrow layout separately from
-business-flow acceptance; direct protected routes and writes remain server
-authorized.
+revoked-grant responses for a shared, an introduction-only, a private and a
+missing project. Confirm private source fields never appear in public
+responses. Direct protected routes and writes remain server authorized.
 
 ## E-02: Tags, publisher and search
 
@@ -48,8 +44,8 @@ authorized.
   Public readers normalize historical tag lists without changing stored history.
 - Public tag suggestions include only currently eligible works of the requested
   object type. Suggestions, keyword matching and exact tag filters use the same
-  case-insensitive tag identity. A tag on a public card or detail links to Browse
-  results of that object type. Schema Topic group membership remains a separate
+  case-insensitive tag identity. A tag on a public detail links to the
+  results of that object type in Discover. Schema Topic group membership remains a separate
   editorial mapping.
 - Schema Publisher comes from its stored publishing namespace; project-owned
   definitions use their current repository namespace, and built-in official
@@ -63,9 +59,9 @@ authorized.
   searches match only that same visible prefix. Internal project searches retain
   their own scope.
 
-## E-03: Browse results and exact Schema releases
+## E-03: Discover results and exact Schema releases
 
-- Public Browse and recent Discover Schema lists show one work per artifact. Its
+- Public Schema lists show one work per artifact. Its
   representative is the newest active or published release by publication
   timestamp, with stable version ID ordering for equal timestamps. Filtering
   for public eligibility and grouping happen before pagination. Draft,
@@ -75,38 +71,44 @@ authorized.
   release's definition type and version. Opening, sharing, or using that card
   resolves the exact version and verifies its stored hash; later publications
   do not retarget an older link.
-- Browse sections identify Schemas, Content snapshots, and Public Projects
-  separately. In All, Topic filters only Schemas; Content and Projects retain
-  their independent filters and results. The existing seven Topic mappings
+- Discover lists Projects, Schemas and Content in separate sections. Search and
+  one tag apply to all of them. Topic, kind and publisher describe Schemas
+  alone, so choosing one shows Schemas only. The existing seven Topic mappings
   remain editorial aliases pending a separate mapping decision.
 - `schema` denotes a complete published definition, `core` a base definition
   for composition, and `module` an extension for composition. These are
   definition types, not Topic groups or runtime compatibility claims.
 
-## E-04: Browse loading and return state
+## E-04: Loading and return state
 
 - Schema, Content, and Project sections load and paginate independently. A
   failed first page, a failed Topic list, and a failed later page have separate
   feedback and retry actions. A later-page retry resumes from that page's
-  cursor and preserves every successfully loaded row. An empty public directory
-  is distinguished from a filtered search with no matches.
-- Returning from a detail restores the Browse query, layout, paging depth,
-  scroll position, and original control when that item remains eligible. The
-  page re-reads rows under current public access instead of persisting old
-  public data in the browser. A withdrawn item is not restored as a result.
+  cursor and preserves every successfully loaded row. An empty section is left
+  out. When every section is empty, one message says so.
+- Returning from a detail restores the query, paging depth, scroll position,
+  and original control when that item remains eligible. The page re-reads rows
+  under current public access instead of persisting old public data in the
+  browser. A withdrawn item is not restored as a result.
 
-## E-05: Discover entry and editorial selections
+## E-05: Discover entry, cards and editorial selections
 
-- Discover's object categories and typed topics open the corresponding Browse
-  results. Schema Topic aliases remain the existing editorial mapping;
-  Content and Project topics are public tags of their own object type.
+- A visitor first sees one real public project: a picked one, or else the one
+  that shares the most fields. A member first sees the project they changed
+  last, then their four latest projects.
+- Projects, Schemas and Content use one card: a cover, name, owner, number of
+  fields and a short description. The whole card opens the item. A review
+  status appears only on the reader's own projects.
+- A cover is drawn from the item itself, with one block for each field up to a
+  limit. The same item always has the same cover. Stock pictures are not used.
+  A project that shares only its introduction does not reveal its field count.
 - A featured Schema pins an exact version and hash, Content pins a fixed
   snapshot, and Project pins its public identity. The public API resolves each
   selection under current publication and visibility rules, omitting any
-  withdrawn, archived, private, deleted, or mismatched target. The editor and
-  reviewed reason are shown as editorial context, separately from the author's
-  public description or summary. New official identities or placement policies
-  require their separate decision.
+  withdrawn, archived, private, deleted, or mismatched target. The reviewed
+  reason is shown as editorial context, separately from the author's public
+  description or summary. New official identities or placement policies require
+  their separate decision.
 
 ## E-06: Exact Schema version reading
 
@@ -132,7 +134,7 @@ authorized.
 ## E-07: Use an exact Schema version
 
 - An anonymous reader signs in with the current exact release URL as the local
-  callback, including its Browse context. After sign-in, the same release is
+  callback, including the list it came from. After sign-in, the same release is
   read again under current publication and authorization before any use action.
 - The destination picker lists only projects for which the current reader has
   `project:edit`. Filtering and pagination remain active even if a page contains
@@ -235,7 +237,5 @@ authorized.
   repository's introduction, directory, keyword search, and tag filters read
   the current saved profile; an edit appears on the next public read. Returning
   the repository to private removes it from public reading and discovery.
-- A visitor can read the public introduction and eligible published works, but
-  receives no repository path, State, branches, history, or private metadata
-  without the corresponding current repository permission. The owner can open
-  the public introduction from visibility settings after publication.
+- What a visitor can read beyond the introduction follows
+  [E-01](#e-01-one-project-page-for-everyone).

@@ -1,6 +1,27 @@
 /** Set by the proxy, and only by the proxy, when a visitor opens a public project. */
 export const PUBLIC_REPOSITORY_HEADER = 'x-t3x-public-repository';
 
+/** First words of the app's own addresses. None of them is a person or an organization. */
+const APP_ROUTES = new Set([
+  'api',
+  'chat',
+  'deploy',
+  'dev',
+  'explore',
+  'health',
+  'insights',
+  'invitations',
+  'invite',
+  'login',
+  'new',
+  'onboarding',
+  'project',
+  'repositories',
+  'settings',
+  'share',
+  'templates',
+]);
+
 export type PublicRepositoryView = 'state' | 'schemas' | 'history';
 
 /**
@@ -9,7 +30,9 @@ export type PublicRepositoryView = 'state' | 'schemas' | 'history';
  */
 export function publicRepositoryRoute(pathname: string, search = '') {
   const match = /^\/([^/]+)\/([^/]+)(?:\/(schemas|history))?\/?$/.exec(pathname);
-  if (!match || search.replace(/^\?/, '')) return null;
+  if (!match || APP_ROUTES.has(match[1]!.toLowerCase()) || search.replace(/^\?/, '')) return null;
+  // These are pages of the owner, not projects.
+  if (match[2] === 'new' || match[2] === 'settings') return null;
   try {
     return {
       owner: decodeURIComponent(match[1]),

@@ -5,7 +5,11 @@ import { UsersRound } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useMemo } from 'react';
-import { PublicProjectWorks } from '@/components/explore/PublicProjectWorks';
+import {
+  PublicProjectWorks,
+  publicReleaseHref,
+  usePublishedSchemas,
+} from '@/components/explore/PublicProjectWorks';
 import { ErrorMessage, LoadingSpinner } from '@/components/layout/ApiStatus';
 import { AppHeader } from '@/components/layout/AppHeader';
 import headerStyles from '@/components/layout/AppHeader.module.css';
@@ -16,6 +20,7 @@ import {
 } from '@/components/layout/AppHeaderControls';
 import { NavigationFeedback } from '@/components/layout/NavigationFeedback';
 import { ItemList, ItemRow, PageNumbers, PageTitle } from '@/components/page/PageLayout';
+import { Button } from '@/components/ui/button';
 import { displayName } from '@/domain/changes/changePresentation';
 import type { ExploreViewer } from '@/domain/exploreViewer';
 import { commitTitle, perDay } from '@/domain/format/formatters';
@@ -96,13 +101,25 @@ function StateTab({ data }: { data: PublicRepository }) {
 
 function SchemaTab({ data }: { data: PublicRepository }) {
   const schema = data.values?.schema;
+  const published = usePublishedSchemas(data.project.projectId).data?.items[0];
   const rows = useMemo(() => (schema ? schemaFieldRows(schema.definition) : []), [schema]);
   const fields = rows.filter((row) => row.kind === 'slot');
   const type = (definition: Record<string, unknown>) =>
     typeof definition.type === 'string' ? displayName(definition.type) : 'Any value';
   return (
     <Page label="Schema">
-      <PageTitle title="Schema" />
+      <PageTitle
+        title="Schema"
+        action={
+          published && (
+            <Button asChild>
+              <Link href={publicReleaseHref(published)} prefetch={false} draggable={false}>
+                Use this Schema
+              </Link>
+            </Button>
+          )
+        }
+      />
       {schema && rows.length > 0 ? (
         <>
           <PageNumbers
@@ -197,13 +214,13 @@ export function PublicRepositoryPage({
   const pathname = usePathname();
   const route = publicRepositoryRoute(pathname);
   return route ? (
-    <PublicRepositoryView {...route} viewer={viewer} unavailable={unavailable} />
+    <PublicRepositoryContent {...route} viewer={viewer} unavailable={unavailable} />
   ) : (
     unavailable
   );
 }
 
-function PublicRepositoryView({
+function PublicRepositoryContent({
   owner,
   name,
   view,

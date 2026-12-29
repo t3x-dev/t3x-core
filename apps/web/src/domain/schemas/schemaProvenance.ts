@@ -44,7 +44,7 @@ export function schemaSourceReleaseHref(source: SchemaSourcePin): string {
     catalogHash: source.hash,
   });
   if (source.projectId) params.set('sourceProjectId', source.projectId);
-  return exploreListHref('browse', params);
+  return exploreListHref(params);
 }
 
 /** Never infer a node's origin from its name, parent, current branch or presentation Commit. */

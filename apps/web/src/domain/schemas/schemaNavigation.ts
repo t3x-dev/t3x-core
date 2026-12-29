@@ -39,7 +39,7 @@ export function schemaBrowseHref(
     if (editor.field) params.set('definitionField', editor.field);
     if (editor.rule) params.set('ruleField', editor.rule);
   }
-  return exploreListHref('browse', params);
+  return exploreListHref(params);
 }
 
 /** Only copy definition coordinates. The destination comes from the verified project. */

@@ -37,7 +37,6 @@ export function ContentReading({
     schemaRelease &&
     (exploreReleasePath(schemaRelease.canonicalName, schemaRelease.version) ??
       exploreListHref(
-        'browse',
         new URLSearchParams({
           schemaView: 'release',
           catalogName: schemaRelease.canonicalName,

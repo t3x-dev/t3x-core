@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PUBLIC_REPOSITORY_HEADER } from '@/domain/project/publicRepository';
 import { proxy } from '@/proxy';
 
 function createRequest(pathname: string, cookie?: string) {
@@ -131,19 +132,42 @@ describe('proxy auth gating', () => {
   });
 
   it.each([
-    '/schema-logos/compose-services.png',
-    '/schema-covers/release-editorial.jpg',
-  ])('serves the catalog image %s before login', async (path) => {
-    expect((await proxy(createRequest(path))).status).toBe(200);
-  });
-
-  it.each([
     '/explore/repo',
     '/explore/schemas/t3x/plan/latest',
-    '/schema-logos/repo',
-    '/schema-covers/private.jpg',
   ])('preserves the ordinary session gate for %s', async (path) => {
     expect((await proxy(createRequest(path))).status).toBe(307);
+  });
+
+  it('gives a guest a public project at its own address, and hides whether another exists', async () => {
+    const fetch = vi.fn(
+      async (url: URL) => new Response(null, { status: url.pathname.endsWith('/open') ? 200 : 404 })
+    );
+    vi.stubGlobal('fetch', fetch);
+    for (const path of ['/dana/open', '/dana/open/schemas', '/dana/open/history']) {
+      const response = await proxy(createRequest(path));
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(response.headers.get(`x-middleware-request-${PUBLIC_REPOSITORY_HEADER}`)).toBeTruthy();
+    }
+    for (const path of ['/dana/private', '/dana/missing']) {
+      const response = await proxy(createRequest(path));
+      expect(response.headers.get('location')).toBe(
+        `http://localhost/login?callbackUrl=${encodeURIComponent(path)}`
+      );
+    }
+    fetch.mockClear();
+    // Other parts of a public project still ask for a sign-in.
+    for (const path of ['/dana/open/settings', '/dana/open?branch=draft', '/settings/profile'])
+      expect((await proxy(createRequest(path))).status).toBe(307);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('does not let a request claim to be a public reading', async () => {
+    process.env.AUTH_DISABLED = 'true';
+    const request = createRequest('/dana/private');
+    request.headers.set(PUBLIC_REPOSITORY_HEADER, '1');
+    const response = await proxy(request);
+    expect(response.headers.get(`x-middleware-request-${PUBLIC_REPOSITORY_HEADER}`)).toBeNull();
   });
 
   it('returns an expired protected deep link to the exact target after sign-in', async () => {

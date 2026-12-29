@@ -16,11 +16,10 @@ it.each([
 
   const header = within(screen.getByRole('banner'));
   const navigation = header.getByRole('navigation', { name: 'Account access' });
-  expect(header.getAllByRole('link')).toHaveLength(5);
+  expect(header.getAllByRole('link')).toHaveLength(4);
   expect(header.getByRole('link', { name: 'T3X home' })).toHaveAttribute('href', '/explore');
   const global = within(header.getByRole('navigation', { name: 'Global' }));
   expect(global.getByRole('link', { name: 'Discover' })).toHaveAttribute('href', '/explore');
-  expect(global.getByRole('link', { name: 'Browse' })).toHaveAttribute('href', '/explore/browse');
   expect(header.queryByText('/')).not.toBeInTheDocument();
   expect(within(navigation).getByRole('link', { current: 'page' })).toHaveAccessibleName(
     activeLabel

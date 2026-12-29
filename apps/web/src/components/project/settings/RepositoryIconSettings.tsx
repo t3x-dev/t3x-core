@@ -63,7 +63,7 @@ export function RepositoryIconSettings({
       }
       icon={Shapes}
       title="Appearance"
-      description="Set the icon shown in the repository header, directory, and Explore."
+      description="Set the icon shown in the repository header and your repository list."
     >
       <div className="flex flex-wrap items-center gap-3">
         <RepositoryMark icon={icon} />

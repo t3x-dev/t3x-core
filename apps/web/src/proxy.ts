@@ -16,17 +16,6 @@ import { isPublicRepository, verifyHumanSession } from '@/server/browserApiProxy
 
 /** Paths that are always public (even when auth is enabled) */
 const PUBLIC_PATHS = ['/login', '/api', '/share', '/invite'];
-const EXPLORE_IMAGES = new Set([
-  '/schema-covers/agent-editorial.jpg',
-  '/schema-covers/care.jpg',
-  '/schema-covers/circuit-editorial.jpg',
-  '/schema-covers/compose.jpg',
-  '/schema-covers/product.jpg',
-  '/schema-covers/release-editorial.jpg',
-  '/schema-logos/care-checklist.png',
-  '/schema-logos/compose-services.png',
-  '/schema-logos/product-brief.png',
-]);
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
@@ -73,11 +62,7 @@ export async function proxy(request: NextRequest) {
     response.headers.set('Cache-Control', 'private, no-store');
     return response;
   }
-  if (
-    pathname === '/.well-known/oauth-authorization-server' ||
-    isPublicPath(pathname) ||
-    EXPLORE_IMAGES.has(pathname)
-  ) {
+  if (pathname === '/.well-known/oauth-authorization-server' || isPublicPath(pathname)) {
     return next();
   }
 

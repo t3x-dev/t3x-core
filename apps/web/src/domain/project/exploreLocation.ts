@@ -1,16 +1,15 @@
-export type ExploreView = 'discover' | 'browse';
-
-export function exploreListHref(view: ExploreView, query?: URLSearchParams): string {
+/** Discover has one address. Its search, type and filters are all part of it, so a link keeps them. */
+export function exploreListHref(query?: URLSearchParams): string {
   const params = new URLSearchParams(query);
+  // Earlier links chose between two pages and two displays.
   params.delete('view');
+  params.delete('layout');
   if (params.get('type') === 'all') params.delete('type');
-  const pathname = view === 'browse' ? '/explore/browse' : '/explore';
-  return `${pathname}${params.size ? `?${params}` : ''}`;
+  return `/explore${params.size ? `?${params}` : ''}`;
 }
 
 export function exploreTagHref(type: 'schemas' | 'content' | 'projects', tag: string): string {
-  const key = type === 'schemas' ? 'tags' : type === 'content' ? 'contentTag' : 'projectTag';
-  return exploreListHref('browse', new URLSearchParams({ type, [key]: tag }));
+  return exploreListHref(new URLSearchParams({ type, tag }));
 }
 
 function releaseSegment(value: string) {
@@ -25,7 +24,7 @@ export function exploreReleasePath(canonicalName: string, version: string): stri
 }
 
 export function exploreProjectHref(projectId: string): string {
-  return exploreListHref('browse', new URLSearchParams({ project: projectId }));
+  return exploreListHref(new URLSearchParams({ project: projectId }));
 }
 
 export function exploreContentPath(snapshotId: string): string {
@@ -36,6 +35,7 @@ export function exploreContentPath(snapshotId: string): string {
 export function safeExploreReturn(value: string | null | undefined): string | undefined {
   if (!value || /[\\\r\n]/.test(value)) return undefined;
   const pathname = value.split(/[?#]/, 1)[0];
+  // Browse is part of Discover now. Its earlier address still leads there.
   if (pathname === '/explore' || pathname === '/explore/browse') return value;
   if (/^\/explore\/content\/[a-zA-Z0-9_-]+$/.test(pathname)) return value;
   if (!pathname.startsWith('/explore/schemas/')) return undefined;
@@ -45,7 +45,7 @@ export function safeExploreReturn(value: string | null | undefined): string | un
     ? value
     : undefined;
 }
-export function legacyExploreLocation(projectId: string, tab: ExploreView, query: string): string {
+export function legacyExploreLocation(projectId: string, query: string): string {
   const params = new URLSearchParams(query);
   if (params.get('schemaView') === 'active') {
     params.set('tab', 'schemas');
@@ -58,5 +58,5 @@ export function legacyExploreLocation(projectId: string, tab: ExploreView, query
   if (params.has('catalogName') && !params.has('sourceProjectId'))
     params.set('catalogProjectId', projectId);
   if (params.get('schemaView') !== 'release') params.delete('schemaView');
-  return exploreListHref(tab, params);
+  return exploreListHref(params);
 }
