@@ -9,7 +9,13 @@ import { prefetchProjectReviews } from '@/hooks/projects/useProjectReviews';
 import { useSettingsStore } from '@/store/settingsStore';
 import { beginNavigationTiming } from '@/utils/navigationTiming';
 import { tabIcons } from './projectTabIcons';
-import { PROJECT_TABS, type ProjectTabId, projectTabHref } from './projectTabModel';
+import {
+  PROJECT_SETTINGS,
+  PROJECT_TABS,
+  type ProjectTabDefinition,
+  type ProjectTabId,
+  projectTabHref,
+} from './projectTabModel';
 import { usePrefetchRepositorySchema } from './RepositoryRouteContext';
 
 export function RepositoryNavigation({
@@ -35,7 +41,7 @@ export function RepositoryNavigation({
   const prefetchSchema = usePrefetchRepositorySchema();
   const [prefetchHref, setPrefetchHref] = useState<string>();
 
-  function renderTab(tab: (typeof PROJECT_TABS)[number]) {
+  function renderTab(tab: ProjectTabDefinition) {
     const Icon = tabIcons[tab.id];
     const selected =
       tab.id === activeTab || (tab.id === 'workspace-shell' && activeTab === 'workspaces');
@@ -74,12 +80,12 @@ export function RepositoryNavigation({
           if (tab.id === 'checks' && projectId) prefetchProjectCheckList(projectId);
         }}
         scroll={false}
-        className={styles.tab}
+        className={tab.id === 'settings' ? `${styles.tab} ${styles.settings}` : styles.tab}
         aria-label={tab.label}
         aria-current={selected ? 'page' : undefined}
       >
         <Icon aria-hidden="true" />
-        {tab.label}
+        <span>{tab.label}</span>
         <NavigationFeedback />
       </Link>
     );
@@ -91,25 +97,28 @@ export function RepositoryNavigation({
     { label: 'Review', tabs: ['checks', 'reviews'] },
   ];
   return (
-    <nav className={styles.tabs} aria-label="Project views">
-      {design === 'design3' ? (
-        <>
-          {phases.map(({ label, tabs }) => (
-            <fieldset className={styles.phase} key={label} aria-label={label}>
-              <span aria-hidden="true">{label}</span>
-              {PROJECT_TABS.filter((tab) => tabs.includes(tab.id)).map(renderTab)}
+    <nav className={styles.projectNav} aria-label="Project views">
+      <div className={styles.tabs}>
+        {design === 'design3' ? (
+          <>
+            {phases.map(({ label, tabs }) => (
+              <fieldset className={styles.phase} key={label} aria-label={label}>
+                <span aria-hidden="true">{label}</span>
+                {PROJECT_TABS.filter((tab) => tabs.includes(tab.id)).map(renderTab)}
+              </fieldset>
+            ))}
+            <fieldset className={styles.phase} aria-label="Repository tools">
+              <span aria-hidden="true">Manage</span>
+              {PROJECT_TABS.filter(
+                (tab) => !phases.some((phase) => phase.tabs.includes(tab.id))
+              ).map(renderTab)}
             </fieldset>
-          ))}
-          <fieldset className={styles.phase} aria-label="Repository tools">
-            <span aria-hidden="true">Manage</span>
-            {PROJECT_TABS.filter((tab) => !phases.some((phase) => phase.tabs.includes(tab.id))).map(
-              renderTab
-            )}
-          </fieldset>
-        </>
-      ) : (
-        PROJECT_TABS.map(renderTab)
-      )}
+          </>
+        ) : (
+          PROJECT_TABS.map(renderTab)
+        )}
+      </div>
+      {renderTab(PROJECT_SETTINGS)}
     </nav>
   );
 }

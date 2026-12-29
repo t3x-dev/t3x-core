@@ -186,6 +186,21 @@
   height: 20px;
 }
 
+.projectNav {
+  display: flex;
+  align-items: stretch;
+}
+
+/* The tabs scroll beside Settings, so the button never leaves the screen. */
+.projectNav > .tabs {
+  flex: 1;
+  min-width: 0;
+}
+
+.projectNav > .settings {
+  margin-right: var(--header-gutter);
+}
+
 .tabs {
   display: flex;
   align-items: stretch;
@@ -303,6 +318,22 @@
     flex-wrap: wrap;
     max-width: 100%;
     gap: 14px;
+  }
+
+  .projectNav > .tabs {
+    gap: 10px;
+    padding-right: 8px;
+    scrollbar-width: none;
+  }
+
+  .projectNav > .tabs svg,
+  .projectNav > .settings > span {
+    display: none;
+  }
+
+  .projectNav > .settings {
+    min-width: 44px;
+    margin-right: 6px;
   }
 
   .createLabel {
