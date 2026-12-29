@@ -191,6 +191,8 @@ export function planFolder(input: {
   document: unknown;
   folder: string;
   answers?: ReadonlyMap<string, boolean>;
+  /** False where the project cannot record that a file moved. */
+  moves?: boolean;
 }): FolderPlan {
   const { files, document, answers = new Map<string, boolean>() } = input;
   const folder = pathNames(input.folder);
@@ -213,7 +215,7 @@ export function planFolder(input: {
   ]);
   const missing = project.filter((file) => !present.has(written(file.keys)));
   const isNew = (file: ProjectFile) => valueAt(document, file.keys) === undefined;
-  const pairs = lookMoved(dropped.filter(isNew), missing);
+  const pairs = input.moves === false ? [] : lookMoved(dropped.filter(isNew), missing);
   const questions = pairs.map(({ source, target }) => ({
     from: written(source.keys),
     to: written(target.keys),

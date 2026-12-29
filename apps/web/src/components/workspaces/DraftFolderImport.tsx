@@ -23,6 +23,7 @@ const count = (value: number, one: string, many = `${one}s`) =>
 export function DraftFolderImport({
   document,
   rootKey,
+  moves,
   blocked,
   pending,
   onAdd,
@@ -31,6 +32,8 @@ export function DraftFolderImport({
 }: {
   document: unknown;
   rootKey?: string;
+  /** False where the project cannot record that a file moved. */
+  moves?: boolean;
   blocked?: string;
   pending: boolean;
   onAdd: (operations: DraftYOp[], reason: string) => Promise<void>;
@@ -48,8 +51,8 @@ export function DraftFolderImport({
   const [reading, setReading] = useState(false);
   const [error, setError] = useState('');
   const plan = useMemo(
-    () => (files ? planFolder({ files, document, folder, answers }) : null),
-    [files, document, folder, answers]
+    () => (files ? planFolder({ files, document, folder, answers, moves }) : null),
+    [files, document, folder, answers, moves]
   );
 
   const select = async (read: Promise<{ path: string; file: File }[]>) => {

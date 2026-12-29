@@ -1,0 +1,87 @@
+import { createRepositorySemanticState, yvalueToTrees } from '@t3x-dev/core';
+import { applyYOps } from '@t3x-dev/yops';
+import { expect, it } from 'vitest';
+import { semanticContentToPlain } from '@/domain/project/stateViewModel';
+import { planFolder } from '@/domain/workspaces/draftFiles';
+import { readProjectFiles } from '@/domain/workspaces/projectFiles';
+
+const project = {
+  trip: {
+    'trip.yaml': { destination: 'Kyoto', travellers: ['Ann', 'Bo'], stay: { nights: 3 } },
+    'notes.yaml': ['pack light'],
+    'days off': { 'day/1.yaml': { place: 'Gion' } },
+    'a/b': { 'c.yaml': { d: 1 } },
+  },
+};
+const document = createRepositorySemanticState({
+  trees: yvalueToTrees(project),
+  relations: [],
+}).value;
+
+function add(files: Record<string, string>) {
+  const shown = readProjectFiles(document, 'other');
+  const plan = planFolder({
+    files: Object.entries(files).map(([path, text]) => ({ path, text })),
+    document: shown.document,
+    folder: shown.rootKey,
+    moves: shown.moves,
+  });
+  const result = applyYOps(document as never, shown.toDraft(plan.operations) as never);
+  expect(result.error).toBeUndefined();
+  const { content } = result.doc as unknown as { content: { trees: never[] } };
+  return { plan, project: semanticContentToPlain(content) as typeof project };
+}
+
+it('adds and changes files in a project that started from a template', () => {
+  const { plan, project: next } = add({
+    'trip/trip.yaml': 'destination: Osaka\ntravellers: [Ann, Cy]\nstay: 4\nbudget: { limit: 10 }',
+    'trip/notes.yaml': 'first: pack light',
+    'trip/days off/extra one.yaml': 'place: Uji',
+    'trip/app/web/site.yaml': 'port: 80',
+    'trip/app/list.yaml': '- a\n- b: 1',
+    'trip/days off/1.yaml': 'place: Nara',
+    'trip/plain.yaml': '- one',
+  });
+  expect(plan.problems).toEqual([]);
+  expect(plan.added).toContain('app/web/site.yaml');
+  expect(next).toEqual({
+    trip: {
+      'trip.yaml': {
+        destination: 'Osaka',
+        travellers: ['Ann', 'Cy'],
+        stay: 4,
+        budget: { limit: 10 },
+      },
+      'notes.yaml': { first: 'pack light' },
+      'days off': {
+        'day/1.yaml': { place: 'Gion' },
+        'extra one.yaml': { place: 'Uji' },
+        '1.yaml': { place: 'Nara' },
+      },
+      'a/b': { 'c.yaml': { d: 1 } },
+      app: { web: { 'site.yaml': { port: 80 } }, 'list.yaml': ['a', { b: 1 }] },
+      'plain.yaml': ['one'],
+    },
+  });
+});
+
+it('replaces a file of fields by a list, and never asks about moves it cannot record', () => {
+  expect(add({ 'trip/trip.yaml': '- gone' }).project.trip['trip.yaml']).toEqual(['gone']);
+  const moved = add({
+    'trip/old/trip.yaml': 'destination: Kyoto\ntravellers: [Ann, Bo]\nstay: { nights: 3 }',
+  });
+  expect(moved.plan.questions).toEqual([]);
+  expect(moved.plan.added).toEqual(['old/trip.yaml']);
+});
+
+it('leaves out the name that holds plain files, and only that name', () => {
+  const files = readProjectFiles({ files: { 'a.yaml': 1 } }, '');
+  expect(files.document).toEqual({ 'a.yaml': 1 });
+  expect(files.toDraft([{ unset: { path: 'a.yaml' } }])).toEqual([
+    { unset: { path: 'files/a.yaml' } },
+  ]);
+  expect(readProjectFiles({ app: { a: 1 } }, 'app')).toMatchObject({
+    document: { app: { a: 1 } },
+    rootKey: 'app',
+  });
+});

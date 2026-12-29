@@ -730,6 +730,26 @@ export function ProjectStateTab({
     inspectedBranch,
     workspaceEntry && { ...workspaceEntry, intent: 'propose' }
   );
+  const addFiles =
+    canEditRepository &&
+    inspectedBranch &&
+    !snapshot.loading &&
+    !snapshot.primaryError &&
+    !projectWorkspaces.error &&
+    !projectWorkspaces.loading
+      ? {
+          projectId,
+          branch: inspectedBranch,
+          head: branchHeads[inspectedBranch] ?? headCommit?.hash ?? null,
+          workspaces: projectWorkspaces.workspaces,
+          reviewHref: draftReviewHref(workspaceBase, inspectedBranch),
+          draftHref: stateWorkspaceHref(workspaceBase, inspectedBranch),
+          onReadme: repositoryProfile?.readme.trim()
+            ? undefined
+            : (readme: string) => saveRepositoryProfile({ readme }),
+          onAdded: () => void refreshWorkspaces(),
+        }
+      : undefined;
   const shareHref = workspaceEntry
     ? stateWorkspaceHref(workspaceBase, inspectedBranch, { ...workspaceEntry, intent: 'share' })
     : undefined;
@@ -939,6 +959,7 @@ export function ProjectStateTab({
             onBranchChange={updateBranchFocus}
             onCreateBranch={handleCreateBranch}
             workspaceHref={workspaceHref}
+            addFiles={addFiles}
             shareHref={shareHref}
             canProposeChanges={canEditRepository}
             canManageAgentAccess={canManageAgentAccess}
@@ -1021,7 +1042,7 @@ export function ProjectStateTab({
                 navigation={null}
                 historyHref={historyHref}
                 historyReturnTo={currentStateReturnTo}
-                reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
+                addFiles={addFiles}
                 workspaceHref={workspaceHref}
                 branchWorkspace={
                   !headCommit && !projectWorkspaces.error && !projectWorkspaces.loading
