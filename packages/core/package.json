@@ -10,6 +10,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./merge-choices": {
+      "types": "./dist/merge-choices.d.ts",
+      "default": "./dist/merge-choices.js"
+    },
     "./provider-identity": {
       "types": "./dist/provider-identity.d.ts",
       "default": "./dist/provider-identity.js"

@@ -96,7 +96,7 @@ for (const side of ['source', 'target'] as const) {
           await page.goto(root + '/merge/old-draft');
           await expect(page).toHaveURL(/\/pull-requests(?:\?|$)/);
           await page.goto('/project/' + projectId + '/merge/' + draftId + '?pullRequest=' + number);
-          await expect(page.getByRole('radio', { name: 'Approve a' })).toBeVisible();
+          await expect(page.getByRole('button', { name: 'Approve r.a' })).toBeVisible();
           await page.goto(root + '/merge/other-draft?pullRequest=' + number);
           await expect(page.getByText(/merge link is no longer available/)).toBeVisible();
           expect(await mainHead()).toBe(target);
@@ -108,8 +108,8 @@ for (const side of ['source', 'target'] as const) {
         );
         await expect(page).toHaveURL(/\/pull-requests\?pr=\d+/);
         await page.getByRole('tab', { name: 'Changes', exact: true }).click();
-        const choice = page.getByRole('radio', {
-          name: side === 'source' ? 'Approve a' : 'Keep main for a',
+        const choice = page.getByRole('button', {
+          name: side === 'source' ? 'Approve r.a' : 'Keep main: r.a',
         });
         await expect(choice).toBeVisible();
         if (side === 'source') {
@@ -118,15 +118,15 @@ for (const side of ['source', 'target'] as const) {
           try {
             await peer.goto(page.url());
             await peer.getByRole('tab', { name: 'Changes', exact: true }).click();
-            const second = peer.getByRole('radio', { name: 'Keep main for a' });
-            await second.check();
+            const second = peer.getByRole('button', { name: 'Keep main: r.a' });
+            await second.click();
             await expect(peer.getByText('Decisions saved', { exact: true })).toBeVisible();
             const current = (await (await request.get(prUrl + '/merge-review')).json()).data;
             const [collision] = await Promise.all([
               page.waitForResponse(
                 (r) => r.url().endsWith('/merge-review') && r.request().method() === 'PATCH'
               ),
-              choice.check(),
+              choice.click(),
             ]);
             expect(collision.status()).toBe(409);
             expect((await collision.json()).error.code).toBe('DECISION_REVISION_CONFLICT');
@@ -139,7 +139,7 @@ for (const side of ['source', 'target'] as const) {
               animations: 'disabled',
             });
             await useSaved.click();
-            await expect(page.getByRole('radio', { name: 'Keep main for a' })).toBeChecked();
+            await expect(page.getByRole('button', { name: 'Keep main: r.a' })).toHaveAttribute('aria-pressed', 'true');
             await page.getByText('Previous local choices · reference only').click();
             await page.screenshot({
               path: testInfo.outputPath('prconflict-reloaded.png'),
@@ -159,7 +159,7 @@ for (const side of ['source', 'target'] as const) {
               r.url().endsWith('/pull-requests/' + number + '/merge-review') &&
               r.request().method() === 'PATCH'
           ),
-          choice.check(),
+          choice.click(),
         ]);
         expect(saved.status()).toBe(200);
         if (side === 'source') {
@@ -171,7 +171,7 @@ for (const side of ['source', 'target'] as const) {
           ]);
           expect(checked.status()).toBe(200);
           expect((await checked.json()).data.status).toBe('ready');
-          await expect(choice).toBeChecked();
+          await expect(choice).toHaveAttribute('aria-pressed', 'true');
           await expect(page.getByRole('button', { name: 'Merge PR' })).toBeEnabled();
           await page.screenshot({
             path: testInfo.outputPath('prconflict-checked.png'),
@@ -179,7 +179,7 @@ for (const side of ['source', 'target'] as const) {
           });
         }
         await page.reload();
-        await expect(choice).toBeChecked();
+        await expect(choice).toHaveAttribute('aria-pressed', 'true');
         expect(await mainHead()).toBe(target);
         const merge = page.getByRole('button', { name: 'Merge PR' });
         const confirm = page.getByRole('button', { name: 'Confirm merge' });
@@ -226,8 +226,8 @@ for (const side of ['source', 'target'] as const) {
           await capture('changed');
           expect(await mainHead()).toBe(target);
           await page.getByRole('button', { name: 'Refresh PR' }).click();
-          await expect(page.getByRole('radio', { name: 'Approve a' })).toBeChecked();
-          await choice.check();
+          await expect(page.getByRole('button', { name: 'Approve r.a' })).toHaveAttribute('aria-pressed', 'true');
+          await choice.click();
           await expect(page.getByText('Decisions saved', { exact: true })).toBeVisible();
           await merge.click();
           await expect(confirm).toBeEnabled();
@@ -326,8 +326,7 @@ for (const side of ['source', 'target'] as const) {
           );
           await capture('sequence');
           await row.getByText(/recorded choice/).click();
-          await expect(row.getByText('a = 3', { exact: true })).toBeVisible();
-          await expect(row.getByText('b = 9', { exact: true })).toBeVisible();
+          await expect(row.getByText('Not approved', { exact: true })).toBeVisible();
           await capture('decisions');
           await row.getByTitle('View exact audit facts').click();
           await expect(row.locator('pre')).toContainText(hash);

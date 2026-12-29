@@ -6,6 +6,7 @@ import {
   type NamedChange,
 } from '@/domain/changes/changePresentation';
 import styles from './ChangeTally.module.css';
+import { Ribbon } from './Ribbon';
 
 const signs: Record<ChangeKind, string> = {
   added: '+',
@@ -29,11 +30,12 @@ export function ChangeTally({
   return (
     <div className={styles.tally}>
       {parts.length > 1 && (
-        <div className={styles.bar} aria-hidden="true">
-          {parts.map(({ kind, count }) => (
-            <span key={kind} data-kind={kind} style={{ flexGrow: count }} />
-          ))}
-        </div>
+        <Ribbon
+          parts={parts.map(({ kind, count }) => ({
+            tone: kind === 'added' || kind === 'removed' ? kind : 'edited',
+            count,
+          }))}
+        />
       )}
       <p>
         {parts.map(({ kind, count }) => (

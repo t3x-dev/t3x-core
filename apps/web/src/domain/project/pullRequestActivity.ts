@@ -30,21 +30,44 @@ function commitId(value: unknown) {
   return typeof value === 'string' && /^(sha256:)?[0-9a-f]{64}$/.test(value) ? value : undefined;
 }
 
-function recordedChoices(value: unknown) {
+const shortValue = (value: unknown) => {
+  const raw = JSON.stringify(value) ?? '—';
+  return raw.length > 100 ? raw.slice(0, 99) + '…' : raw;
+};
+
+/** A change is recorded by its section, the place inside it and, in a list, the item. */
+function changePlace(id: string) {
+  try {
+    const [node, path, item] = JSON.parse(id) as unknown[];
+    if (typeof node !== 'string' || typeof path !== 'string') return id;
+    return node + path + (typeof item === 'string' ? ': ' + item : '');
+  } catch {
+    return id;
+  }
+}
+
+function recordedChoices(value: unknown, single: unknown) {
   const decisions = record(value);
   const rows: Array<{ path: string; label: string; values?: string[] }> = [];
   if (!decisions) return rows;
-  for (const [path, resolution] of Object.entries(record(decisions.conflictResolutions) ?? {})) {
+  const choices = record(single);
+  for (const [id, choice] of Object.entries(choices ?? {})) {
+    const path = changePlace(id);
+    if (choice === 'source') rows.push({ path, label: 'Approved' });
+    else if (choice === 'target') rows.push({ path, label: 'Not approved' });
+    else if (Object.hasOwn(record(choice) ?? {}, 'value'))
+      rows.push({ path, label: 'Own value', values: [shortValue(record(choice)!.value)] });
+  }
+  // Older records say it per section. With single choices, that would repeat them.
+  const sections: Record<string, unknown> = choices ? {} : decisions;
+  for (const [path, resolution] of Object.entries(record(sections.conflictResolutions) ?? {})) {
     if (resolution === 'source' || resolution === 'target' || resolution === 'both')
       rows.push({ path, label: resolution === 'both' ? 'Both branches' : 'From ' + resolution });
     else {
       const edit = record(record(resolution)?.edit);
       if (!edit) continue;
       const slots = Object.entries(record(edit.slots) ?? {});
-      const values = slots.slice(0, 4).map(([key, value]) => {
-        const raw = JSON.stringify(value) ?? '—';
-        return key + ' = ' + (raw.length > 100 ? raw.slice(0, 99) + '…' : raw);
-      });
+      const values = slots.slice(0, 4).map(([key, value]) => key + ' = ' + shortValue(value));
       if (slots.length > values.length)
         values.push('+' + (slots.length - values.length) + ' more in Details');
       rows.push({ path, label: 'Edited value', ...(values.length ? { values } : {}) });
@@ -54,7 +77,7 @@ function recordedChoices(value: unknown) {
     ['keepFromSource', 'Kept from source'],
     ['keepFromTarget', 'Kept from target'],
   ] as const) {
-    const paths = decisions[key];
+    const paths = sections[key];
     if (Array.isArray(paths))
       for (const path of paths) if (typeof path === 'string' && path) rows.push({ path, label });
   }
@@ -125,7 +148,7 @@ export function activityFacts(item: PullRequestActivity) {
       typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0
         ? revision
         : undefined,
-    choices: recordedChoices(data?.decisions),
+    choices: recordedChoices(data?.decisions, data?.choices),
     message: summarized ? error : item.detail,
   };
 }

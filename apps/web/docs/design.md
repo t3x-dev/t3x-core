@@ -419,8 +419,16 @@ field in it. Between stages, only the stage and its next action change.
   change by the places it touches, such as **Budget and Day 2**, with
   [`changePlaces`](../src/domain/format/valueText.ts).
 - **Show the size in color.** [`ChangeTally`](../src/components/changes/ChangeTally.tsx)
-  counts what was added, updated and removed, above the values. Its bar appears
-  when a change mixes them. Use it on a card or brief, not on every row.
+  counts what was added, updated and removed, above the values. Its ribbon has one
+  short piece for each change and appears when a change mixes kinds. Use it on a
+  card or brief, not on every row.
+- **Show an answer in color.** In a pull request, an approved change is green, a
+  refused one red, a rewritten one graphite, and one that waits amber. The ribbon
+  of [`DecisionTally`](../src/components/project/DecisionTally.tsx) and the pressed
+  button use the same colors, always with a word and a sign.
+- **Tell the story on demand.** [`ChangeStory`](../src/components/project/ChangeStory.tsx)
+  opens under a change and shows, for each branch, the value, who gave it, when, in
+  which commit, and the words that led to it.
 - **Draw every edit one way.** Put the old value on a red line with **−** and the
   new value under it on a green line with **+**. Mark only the words that differ,
   with a stronger tint. Do not strike text out, and do not join two values with an

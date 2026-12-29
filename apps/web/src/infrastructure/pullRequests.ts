@@ -1,5 +1,7 @@
-import type { MergeDecision } from '@t3x-dev/core';
-import type { ApiPullRequestMergeReview } from '@/domain/project/pullRequestMergeReview';
+import type {
+  ApiPullRequestMergeReview,
+  MergeChoiceDecision,
+} from '@/domain/project/pullRequestMergeReview';
 import { API_V1, fetchWithTimeout, handleResponse } from './core';
 
 export type {
@@ -169,7 +171,7 @@ export interface MergeProjectPullRequestInput {
   expected_target_commit_id: string;
   strategy?: 'deterministic_merge';
   message?: string;
-  decisions?: MergeDecision;
+  decisions?: MergeChoiceDecision;
 }
 
 export async function listProjectPullRequests(
@@ -286,7 +288,7 @@ export async function savePullRequestMergeDecision(
   projectId: string,
   number: number,
   draftId: string,
-  decisions: MergeDecision,
+  decisions: MergeChoiceDecision,
   expectedRevision: number
 ): Promise<number> {
   const response = await fetchWithTimeout(
