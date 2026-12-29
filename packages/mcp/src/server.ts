@@ -192,7 +192,7 @@ When a tool returns isError, read the message, diagnostic reference, and any nex
 
 /** Sent only when the app can propose, so it never points at a tool the app does not have. */
 const PROPOSE_INSTRUCTIONS = `When the person settles something a connected repository records, or changes it, call t3x_propose_change in the same turn. They should not have to ask for it or fill in anything. A decision is a value, a choice, an addition or a removal they state as settled. Do not propose ideas they are still weighing, your own suggestions they have not accepted, or facts the repository does not cover. If you do not know which repository they mean, ask once.
-Then show the returned changes line by line and the review link, in a sentence or two. The person decides on that page. Never say a change is approved or saved to the branch until a tool confirms it.`;
+Then show the returned changes line by line and the review link, in a sentence or two. Say that they can open the link to commit. If the branch needs a teammate's approval, the page says so. Never say a change is approved or committed until a tool confirms it.`;
 
 // ── Factory ──
 

@@ -19,7 +19,7 @@ const MAX_VALUE = 160;
 export const proposeChangeDef: ToolDef = {
   name: 't3x_propose_change',
   description: [
-    'Propose a change in one call: save it to the private Draft, run the checks and return the Review link. The branch does not change until a person approves.',
+    'Propose a change in one call: save it to the private Draft, run the checks and return the Review link. The branch does not change until the person commits it.',
     'Use it as soon as the person settles or changes something this repository records.',
     'Read the current values first, so that paths match: t3x_resolve_repository, then t3x_committed_state.',
     'The result lists every change in the Review as one line: "~ place: before → after", "+ place: new" or "- place: old". Show those lines and the link to the person. With includes_earlier_changes, some lines were already waiting in the Draft; say so.',
@@ -164,7 +164,7 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
     if (hasEdits && others.length > 0 && include_existing_edits !== true)
       throw new T3xApiError(
         'DRAFT_HAS_OTHER_EDITS',
-        `The person has edits in this Draft that are not approved yet, and a Review covers the whole Draft. ${kept} Ask whether to put them in the same Review. If yes, call again with include_existing_edits true. If no, they can finish or discard them in T3X first.`,
+        `The person has edits in this Draft that are not committed yet, and a Review covers the whole Draft. ${kept} Ask whether to put them in the same Review. If yes, call again with include_existing_edits true. If no, they can finish or discard them in T3X first.`,
         409
       );
 
@@ -228,7 +228,7 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
       review_page: page,
       changes: draft.netDiff.map(changeLine),
       ...(hasEdits && !saved ? { includes_earlier_changes: true } : {}),
-      next_step: `Show the changes and this ${review.review_url ? 'link' : 'path on their T3X site'}. The person approves there. The branch has not changed.`,
+      next_step: `Show the changes and this ${review.review_url ? 'link' : 'path on their T3X site'}. The person opens it to commit, or asks a teammate to approve if the branch needs that. The branch has not changed.`,
       project_id: projectId,
       workspace_id: workspaceId,
       transition_id: prepared.view.transition_id,
