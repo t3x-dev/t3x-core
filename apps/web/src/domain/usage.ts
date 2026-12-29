@@ -18,6 +18,14 @@ export const formatCount = (count: number) => compact.format(count);
 export const plural = (count: number, one: string, many = `${one}s`) =>
   `${count.toLocaleString('en')} ${count === 1 ? one : many}`;
 
+/** How full a limit is, from 0 to 1 and more. */
+export const share = ({ used, limit }: { used: number; limit: number }) =>
+  limit > 0 ? used / limit : 1;
+
+/** "34%", rounded down, so 100% means all of it. A little is never nothing. */
+export const formatShare = (part: number) =>
+  part > 0 && part < 0.01 ? '<1%' : `${Math.floor(part * 100)}%`;
+
 /** One total for each of the last UTC days, oldest first. Days with no use are 0. */
 export function tokensPerDay(
   summary: readonly { period: string; input_tokens: number; output_tokens: number }[],

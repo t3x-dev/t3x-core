@@ -62,6 +62,7 @@ import {
   apiKeysRoutes,
   authLocalRoutes,
   authMeRoutes,
+  automationsRoutes,
   autopilotRoutes,
   branchRoutes,
   collaborationCommandRoutes,
@@ -309,6 +310,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', templatesRoutes);
   api.route('/', webhooksRoutes);
   api.route('/', recipesRoutes);
+  api.route('/', automationsRoutes);
   api.route('/', importRoutes);
   api.route('/', materialsRoutes);
   api.route('/', ingestRoutes);

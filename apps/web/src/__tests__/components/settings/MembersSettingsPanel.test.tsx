@@ -2,7 +2,7 @@
 
 import '@testing-library/jest-dom';
 import type { NamespaceAccount } from '@t3x-dev/api-client';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -133,42 +133,80 @@ describe('MembersSettingsPanel', () => {
     });
     render(<MembersSettingsPanel />);
 
-    expect(screen.getByRole('link', { name: 'Browse repositories' })).toHaveAttribute(
-      'href',
-      '/repositories'
-    );
-    expect(screen.queryByText('No pending invitations.')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Members' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Invite someone' })).toBeNull();
     expect(screen.queryByText('taylor@orbit-labs.com')).not.toBeInTheDocument();
   });
 
-  it('renders the organization members and filters them by search', () => {
+  it('lists members and open invitations together, each with a status', () => {
     arrange();
     render(<MembersSettingsPanel />);
+    const list = within(screen.getByRole('list', { name: 'Members' }));
+    expect(list.getAllByRole('listitem')).toHaveLength(3);
+    expect(list.getAllByText('Active')).toHaveLength(2);
+    expect(list.getByText('taylor@orbit-labs.com').closest('li')).toHaveTextContent('Invited');
+    // The owner is not something to manage, and a short list needs no search.
+    expect(list.queryByRole('button', { name: 'Manage Jordan Diaz' })).toBeNull();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
 
-    expect(screen.getByRole('heading', { name: 'Members' })).toBeInTheDocument();
-    expect(screen.getByText('Jordan Diaz')).toBeInTheDocument();
-    expect(screen.getByText('Sam Kim')).toBeInTheDocument();
-    expect(screen.getByText('taylor@orbit-labs.com')).toBeInTheDocument();
-
+  it('offers a search once the list is long', () => {
+    const commands = arrange();
+    commands.membersQuery.data!.members = [
+      owner,
+      ...Array.from({ length: 9 }, (_, index) => ({
+        ...editor,
+        membership_id: `member-${index}`,
+        principal: { ...editor.principal, display_name: `Sam ${index}` },
+      })),
+    ];
+    render(<MembersSettingsPanel />);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search members' }), {
       target: { value: 'Jordan' },
     });
-    expect(screen.getByText('Jordan Diaz')).toBeInTheDocument();
-    expect(screen.queryByText('Sam Kim')).not.toBeInTheDocument();
+    expect(screen.getByText('Jordan Diaz')).toBeVisible();
+    expect(screen.queryByText('Sam 1')).toBeNull();
   });
 
-  it('opens the invitation form and submits through the collaboration hook', async () => {
+  it('changes a role from the menu, and asks before it removes or cancels', async () => {
     const commands = arrange();
     render(<MembersSettingsPanel />);
+    const choose = async (item: string) => {
+      const manage = await screen.findByRole('button', { name: 'Manage Sam Kim' });
+      await waitFor(() => expect(manage).toBeEnabled());
+      fireEvent.keyDown(manage, { key: 'Enter' });
+      fireEvent.click(await screen.findByRole('menuitem', { name: item }));
+    };
+    await choose('Make admin');
+    await waitFor(() => expect(commands.updateMemberRole).toHaveBeenCalledWith(editor, 'admin'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Invite member' }));
+    await choose('Remove');
+    expect(commands.revokeMember).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(commands.revokeMember).toHaveBeenCalledWith('member-editor'));
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Cancel the invitation for taylor@orbit-labs.com' })
+    );
+    expect(commands.revokeInvitation).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel invitation' }));
+    await waitFor(() => expect(commands.revokeInvitation).toHaveBeenCalledWith('invitation-1'));
+  });
+
+  it('shows the invitation link when no email could be sent', async () => {
+    const commands = arrange();
+    vi.mocked(commands.createInvitation).mockResolvedValue({
+      delivery: { mode: 'manual', token: `t3xi_v1_${'a'.repeat(43)}` },
+    } as Awaited<ReturnType<typeof commands.createInvitation>>);
+    render(<MembersSettingsPanel />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Invite someone' }));
     fireEvent.change(screen.getByLabelText('Email address'), {
       target: { value: 'new@orbit-labs.com' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Invite' }));
 
-    await waitFor(() => {
-      expect(commands.createInvitation).toHaveBeenCalledWith('new@orbit-labs.com', 'editor');
-    });
+    expect(await screen.findByRole('button', { name: 'Copy link' })).toBeVisible();
+    expect(commands.createInvitation).toHaveBeenCalledWith('new@orbit-labs.com', 'editor');
   });
 });

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import '@testing-library/jest-dom';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProvidersSettingsPanel } from '@/components/settings/ProvidersSettingsPanel';
 
@@ -128,58 +128,29 @@ describe('ProvidersSettingsPanel', () => {
     });
   });
 
-  it('renders a single Providers section with the three generation cards', async () => {
+  it('lists each AI service once, with the end of its key', async () => {
     render(<ProvidersSettingsPanel />);
+    const list = within(await screen.findByRole('list', { name: 'Server AI keys' }));
+    expect(list.getAllByRole('listitem')).toHaveLength(3);
+    expect(list.getByText('Ends in JnYA')).toHaveAttribute('title', 'From the server settings');
+    expect(list.getByText('Ends in XfPq')).toBeVisible();
+    expect(list.getAllByText('Key saved')).toHaveLength(2);
+    expect(list.getByRole('button', { name: 'Add a key for Google' })).toBeVisible();
+    expect(list.queryByText('Google AI Embedding')).toBeNull();
+  });
 
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Providers' })).toBeInTheDocument();
+  it('tests one key from its menu and says why it does not work', async () => {
+    const runProviderConnectionTest = vi
+      .fn()
+      .mockResolvedValue({ ok: false, error: 'fetch failed' });
+    mockUseProviderCommands.mockReturnValue({ runProviderConnectionTest });
+    render(<ProvidersSettingsPanel />);
+    fireEvent.keyDown(await screen.findByRole('button', { name: 'Manage OpenAI' }), {
+      key: 'Enter',
     });
-
-    expect(screen.getByText('Anthropic Claude')).toBeInTheDocument();
-    expect(screen.getByText('OpenAI')).toBeInTheDocument();
-    expect(screen.getByText('Google')).toBeInTheDocument();
-  });
-
-  it('shows source chip + preview for each provider', async () => {
-    render(<ProvidersSettingsPanel />);
-    await waitFor(() => screen.getByRole('heading', { name: 'Providers' }));
-
-    // Anthropic + OpenAI both come from env; Google is not configured.
-    expect(screen.getAllByText('Environment').length).toBe(2);
-    expect(screen.getByText('Not configured')).toBeInTheDocument();
-
-    // Previews render alongside the chip (last-4-char tails).
-    expect(screen.getByText(/…JnYA/)).toBeInTheDocument();
-    expect(screen.getByText(/…XfPq/)).toBeInTheDocument();
-  });
-
-  it('explains the database-first precedence without an opposite override warning', async () => {
-    render(<ProvidersSettingsPanel />);
-    await waitFor(() => screen.getByRole('heading', { name: 'Providers' }));
-
-    expect(screen.queryByText(/environment variable is overriding/i)).not.toBeInTheDocument();
-    expect(screen.getByText('Database > environment > none')).toBeInTheDocument();
-  });
-
-  it('does not render the retired LLM Generation / Embedding section headings', async () => {
-    render(<ProvidersSettingsPanel />);
-    await waitFor(() => screen.getByRole('heading', { name: 'Providers' }));
-
-    expect(screen.queryByRole('heading', { name: 'LLM Generation' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Embedding' })).not.toBeInTheDocument();
-  });
-
-  it('filters embedding providers out of the displayed cards', async () => {
-    render(<ProvidersSettingsPanel />);
-    await waitFor(() => screen.getByRole('heading', { name: 'Providers' }));
-
-    expect(screen.queryByText('Google AI Embedding')).not.toBeInTheDocument();
-  });
-
-  it('still exposes the Refresh control for manual reload', async () => {
-    render(<ProvidersSettingsPanel />);
-    await waitFor(() => screen.getByRole('heading', { name: 'Providers' }));
-
-    expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Test' }));
+    expect(await screen.findByText('Not working')).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not reach the model provider.');
+    expect(runProviderConnectionTest).toHaveBeenCalledWith('openai');
   });
 });

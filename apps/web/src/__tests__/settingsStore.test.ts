@@ -155,15 +155,22 @@ describe('settingsStore', () => {
     expect(persisted.state.localWorkspaceAvatarColor).toBe('teal');
   });
 
-  it('persists appearance preferences', () => {
-    useSettingsStore.getState().setDensity('compact');
-    useSettingsStore.getState().setReducedMotion(true);
-
-    const persisted = JSON.parse(localStorage.getItem('t3x-settings')!);
-    expect(persisted.state).toMatchObject({
-      density: 'compact',
-      reducedMotion: true,
+  it('has one look, and drops a layout that an older version saved', async () => {
+    localStorage.setItem(
+      't3x-settings',
+      JSON.stringify({
+        state: { designVariant: 'design3', density: 'compact', reducedMotion: true },
+        version: 0,
+      })
+    );
+    await useSettingsStore.persist.rehydrate();
+    expect(useSettingsStore.getState()).toMatchObject({
+      designVariant: 'design1',
+      density: 'comfortable',
+      reducedMotion: false,
     });
+    useSettingsStore.getState().setDensity('compact');
+    expect(JSON.parse(localStorage.getItem('t3x-settings')!).state).not.toHaveProperty('density');
   });
 
   it('resolves blank local workspace names to the default author', () => {

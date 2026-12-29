@@ -27,7 +27,6 @@ import { projectDescription, useProjectSettings } from '@/hooks/projects/useProj
 import { useRepositoryProfile } from '@/hooks/projects/useRepositoryProfile';
 import { useProjectStore } from '@/store/projectStore';
 import palette from '@/styles/management-palette.module.css';
-import { withReturnTo } from '@/utils/navigationReturn';
 import { ensureSettingsNavigationTiming, markNavigationTiming } from '@/utils/navigationTiming';
 import { readRepositorySettingsReturn } from '@/utils/repositorySettingsReturn';
 
@@ -205,8 +204,6 @@ function ProjectSettingsPageContent() {
               statsLoading={settings.statsLoading}
             />
             <RepositoryIconSettings
-              preferencesHref={withReturnTo('/settings/preferences', settingsHref + '#appearance')}
-              projectId={projectId}
               name={project.name}
               icon={(repositoryProfile ?? project.repository_profile)?.icon}
               canEdit={project.can_edit === true}

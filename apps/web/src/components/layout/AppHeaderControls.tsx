@@ -1,6 +1,6 @@
 'use client';
 
-import { CircleUserRound, FolderGit2, Mail, Plus } from 'lucide-react';
+import { FolderGit2, Mail, Plus } from 'lucide-react';
 import Link from 'next/link';
 import type { MouseEventHandler, ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import { useInvitationInbox } from '@/hooks/accounts/usePendingInvitations';
 import { prefetchRepositoryDirectoryPage } from '@/hooks/projects/repositoryDirectory';
 import { markInteraction } from '@/utils/interactionTiming';
 import { beginNavigationTiming } from '@/utils/navigationTiming';
+import { AccountMenu } from './AccountMenu';
 import styles from './AppHeader.module.css';
 import { NavigationFeedback } from './NavigationFeedback';
 
@@ -149,17 +150,7 @@ export function AppHeaderControls({
             </Link>
           </Button>
         )}
-        <Button asChild variant="ghost" size="icon-sm" className={styles.account}>
-          <Link
-            href="/settings/profile"
-            draggable={false}
-            prefetch={false}
-            aria-label="Account settings"
-            title="Account settings"
-          >
-            <CircleUserRound aria-hidden="true" />
-          </Link>
-        </Button>
+        <AccountMenu />
       </div>
     </>
   );

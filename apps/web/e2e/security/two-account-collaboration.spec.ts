@@ -518,7 +518,7 @@ test.describe('two-account browser collaboration', () => {
           !!url.searchParams.get('returnTo')?.endsWith('/settings#access')
       );
       await expect(pageA.getByRole('heading', { name: 'Members', exact: true })).toBeVisible();
-      await expect(pageA.getByRole('searchbox', { name: 'Search members' })).toBeVisible();
+      await expect(pageA.getByRole('list', { name: 'Members', exact: true })).toBeVisible();
       await captureCommunity('namespace');
       await pageA.reload();
       await pageA.getByRole('link', { name: 'Back to project access' }).click();

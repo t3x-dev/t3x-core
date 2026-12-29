@@ -1,6 +1,8 @@
 'use client';
 
 import { Check, ChevronDown, ChevronRight, Search } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDeploymentCapabilities } from '@/components/deployment/DeploymentCapabilitiesProvider';
@@ -12,7 +14,7 @@ import {
 import { useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useChatSessionStore } from '@/store/chatSessionStore';
-import { useSettingsModalStore } from '@/store/settingsModalStore';
+import { buildReturnTo, withReturnTo } from '@/utils/navigationReturn';
 import styles from './GenerationModelSelector.module.css';
 
 import { ModelControls, type SelectorPane } from './ModelControls';
@@ -84,7 +86,8 @@ export function GenerationModelSelector({
   const { defaultModel, defaultProvider, providers, loading, availabilityError } =
     availability ?? localAvailability;
   const { canAdministerProviderCredentials } = useDeploymentCapabilities();
-  const openSettingsModal = useSettingsModalStore((state) => state.openSettingsModal);
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const modelOptions = useMemo(
@@ -231,17 +234,17 @@ export function GenerationModelSelector({
         {filteredModels.length === 0 ? <p className={styles.empty}>No matching models</p> : null}
       </div>
       {canAdministerProviderCredentials ? (
-        <button
+        <Link
           aria-label="Open provider settings"
           className={styles.addModels}
-          onClick={() => {
-            setOpen(false);
-            openSettingsModal('providers');
-          }}
-          type="button"
+          href={withReturnTo(
+            '/settings/provider-credentials',
+            buildReturnTo(pathname ?? '/', searchParams?.toString())
+          )}
+          onNavigate={() => setOpen(false)}
         >
           Add Models
-        </button>
+        </Link>
       ) : null}
     </section>
   ) : activePane === 'provider' ? (

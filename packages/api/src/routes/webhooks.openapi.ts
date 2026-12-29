@@ -49,7 +49,7 @@ function maskSecret(secret: string | null | undefined): string | null {
  * Map a webhook record to API response, masking the secret.
  * The full secret is only returned on CREATE so the user can save it once.
  */
-function toMaskedWebhook<T extends { secret?: string | null }>(webhook: T): T {
+export function toMaskedWebhook<T extends { secret?: string | null }>(webhook: T): T {
   return { ...webhook, secret: maskSecret(webhook.secret) };
 }
 

@@ -59,21 +59,53 @@ describe('ModelAccessSettingsPanel', () => {
     mocks.runTest.mockResolvedValue({ latency_ms: 42, ok: true });
   });
 
-  it('shares the provider connection result while keeping the configured model selected', async () => {
-    render(<ModelAccessSettingsPanel />);
+  async function choose(model: string, item: string) {
+    fireEvent.keyDown(screen.getByRole('button', { name: `Manage ${model}` }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: item }));
+  }
 
-    expect(screen.getByRole('combobox', { name: 'Default model' })).toHaveValue('gpt-5.4');
-    fireEvent.click(screen.getByRole('button', { name: 'Test GPT-6.3 Astra' }));
+  it('shows one test result on every model of the same provider', async () => {
+    render(<ModelAccessSettingsPanel title="Models" main />);
+    // The default stands first and stays on.
+    expect(screen.getAllByRole('switch')[0]).toHaveAccessibleName('GPT-5.4');
+    expect(screen.getByRole('switch', { name: 'GPT-5.4' })).toBeDisabled();
+    await choose('GPT-6.3 Astra', 'Test connection');
+    expect(await screen.findAllByText('Working')).toHaveLength(2);
+    expect(mocks.runTest).toHaveBeenCalledOnce();
+    expect(mocks.runTest).toHaveBeenCalledWith('openai');
+  });
 
-    await waitFor(() => {
-      expect(mocks.runTest).toHaveBeenCalledWith('openai');
+  it('turning a model off also takes it out of the tasks that used it', async () => {
+    render(<ModelAccessSettingsPanel title="Models" main />);
+    fireEvent.click(screen.getByRole('switch', { name: 'Claude Sonnet' }));
+    await waitFor(() =>
+      expect(mocks.settings.save).toHaveBeenCalledWith({
+        ...mocks.settings.config,
+        enabled_models: ['gpt-6.3-astra', 'gpt-5.4'],
+      })
+    );
+  });
+
+  it('chooses the model for one task', async () => {
+    render(<ModelAccessSettingsPanel title="Models" main />);
+    fireEvent.click(screen.getByRole('button', { name: 'Change model for checking' }));
+    fireEvent.change(await screen.findByLabelText('If it fails'), {
+      target: { value: 'claude-sonnet-4-6' },
     });
-    expect(mocks.runTest).toHaveBeenCalledTimes(1);
-    expect(await screen.findAllByText('Connected · 42ms')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(mocks.settings.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          task_defaults: expect.objectContaining({
+            validation: { primary_model: 'gpt-5.4', fallback_model: 'claude-sonnet-4-6' },
+          }),
+        })
+      )
+    );
   });
 
   it('tests every enabled provider from the section action', async () => {
-    render(<ModelAccessSettingsPanel />);
+    render(<ModelAccessSettingsPanel title="Models" main />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Test connections' }));
 
@@ -84,16 +116,11 @@ describe('ModelAccessSettingsPanel', () => {
     });
   });
 
-  it('shows a reachable failure when the provider cannot be contacted', async () => {
+  it('says in words what to do when the provider cannot be reached', async () => {
     mocks.runTest.mockResolvedValue({ error: 'fetch failed', ok: false });
-    render(<ModelAccessSettingsPanel />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Test GPT-5.4' }));
-
-    expect(
-      await screen.findAllByText(
-        'Could not reach the model provider. Check the network and API endpoint, then test again.'
-      )
-    ).toHaveLength(2);
+    render(<ModelAccessSettingsPanel title="Models" main />);
+    await choose('GPT-5.4', 'Test connection');
+    expect(await screen.findAllByText('Not working')).toHaveLength(2);
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not reach the model provider.');
   });
 });

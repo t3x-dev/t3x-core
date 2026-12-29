@@ -7,6 +7,11 @@ import { clearQueryCache } from '@/hooks/shared/useQuery';
 import type { AccountUsage } from '@/infrastructure/usage';
 
 const getAccountUsage = vi.hoisted(() => vi.fn());
+const plan = vi.hoisted(() => ({ current: null as null | object }));
+vi.mock('@/components/settings/accountPlan', async (original) => ({
+  ...(await original<object>()),
+  useAccountPlan: () => plan.current,
+}));
 vi.mock('@/infrastructure/usage', () => ({ getAccountUsage }));
 
 const count = (input_tokens: number, output_tokens: number) => ({
@@ -57,36 +62,53 @@ const usage: AccountUsage = {
 
 beforeEach(() => {
   clearQueryCache();
+  plan.current = null;
   getAccountUsage.mockReset().mockResolvedValue(usage);
 });
 
-const number = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling;
+const row = (name: string) => screen.getByText(name).closest('li')!;
+const open = (name: string) =>
+  fireEvent.click(screen.getByRole('button', { name: `Details of ${name}` }));
 
-it('shows all usage at once, and where AI was used', async () => {
+it('shows every kind of use in one list, and the parts in place', async () => {
   render(<UsageSettingsDashboard />);
-  await waitFor(() => expect(number('AI tokens')).toHaveTextContent('2.4M'));
-  expect(number('Storage')).toHaveTextContent('14.4 MB');
-  expect(number('Repositories')).toHaveTextContent('2');
-  expect(number('Connected app requests')).toHaveTextContent('1.2K');
-  expect(
-    screen.getByRole('button', { name: /T3X AI 2.4M tokens, 3 requests 1 repository/ })
-  ).toHaveAttribute('aria-expanded', 'true');
-  expect(screen.getByText('Outside a repository')).toBeVisible();
-  expect(screen.getByText('2M in, 400K out')).toBeVisible();
+  await screen.findByText('AI tokens');
+  expect(row('AI tokens')).toHaveTextContent('2.4M');
+  expect(row('Repositories')).toHaveTextContent('2');
+  expect(row('Storage')).toHaveTextContent('14.4 MB');
+  expect(row('Connected AI apps')).toHaveTextContent('1,242 requests');
   // Nothing was checked, so there is nothing to open.
-  expect(screen.queryByRole('button', { name: /Checks and runs/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Details of Checks and runs' })).toBeNull();
+
+  open('AI tokens');
+  expect(screen.getByText('Outside a repository')).toBeVisible();
+  open('Storage');
+  expect(screen.queryByText('Outside a repository')).toBeNull();
+  expect(screen.getByText('menu (deleted)')).toBeVisible();
+  open('Connected AI apps');
+  expect(screen.getByText('Removed app')).toBeVisible();
 });
 
-it('opens storage and connected apps in place', async () => {
-  render(<UsageSettingsDashboard />);
-  fireEvent.click(
-    await screen.findByRole('button', { name: /Storage 14.4 MB now 2 repositories/ })
-  );
-  expect(screen.getByText('menu (deleted)')).toBeVisible();
-  expect(screen.getByText('9.1 MB')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: /Connected AI apps 1,242 requests 2 apps/ }));
-  expect(screen.getByText('Removed app')).toBeVisible();
-  expect(screen.queryByText('menu (deleted)')).toBeNull();
+it('shows AI as a share of the limit when there is a plan, and never a number of tokens', async () => {
+  plan.current = {
+    name: 'Pro',
+    paid: true,
+    ai: 0.348,
+    aiToday: 0.004,
+    privateRepositories: { used: 12, limit: 100 },
+    storage: { used: 212e6, limit: 1e9 },
+    resets: '2027-01-01T12:00:00Z',
+  };
+  const view = render(<UsageSettingsDashboard />);
+  await screen.findByText('AI this month');
+  expect(row('AI today')).toHaveTextContent('<1% of the limit');
+  expect(row('AI this month')).toHaveTextContent('34% of the limit');
+  expect(row('AI this month')).toHaveTextContent('Resets 1 January');
+  expect(row('Private repositories')).toHaveTextContent('12 of 100');
+  expect(row('Storage')).toHaveTextContent('212 MB of 1 GB');
+  open('AI this month');
+  expect(screen.getByText('95%')).toBeVisible();
+  expect(view.container).not.toHaveTextContent(/token|2\.[34]M/i);
 });
 
 it('asks for the chosen period, and can retry after a failure', async () => {
@@ -94,7 +116,7 @@ it('asks for the chosen period, and can retry after a failure', async () => {
   render(<UsageSettingsDashboard />);
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not load usage.');
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-  await waitFor(() => expect(number('Storage')).toHaveTextContent('14.4 MB'));
+  expect(await screen.findByText('14.4 MB')).toBeVisible();
   expect(screen.queryByRole('alert')).toBeNull();
   fireEvent.change(screen.getByRole('combobox', { name: 'Period' }), { target: { value: '7' } });
   await waitFor(() => expect(getAccountUsage).toHaveBeenLastCalledWith(7, expect.anything()));

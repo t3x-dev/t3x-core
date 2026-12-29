@@ -1,282 +1,121 @@
 'use client';
 
-import { GripVertical, Loader2, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
 import { useDeploymentCapabilities } from '@/components/deployment/DeploymentCapabilitiesProvider';
 import { safeAuthCallbackUrl } from '@/domain/authCallback';
 import { formatUserFacingError } from '@/domain/format/errors';
-import { settingsModelLabel } from '@/domain/generationModels';
-import { namespaceSettingsHref } from '@/domain/settingsLocation';
+import { useAccountUsage } from '@/hooks/settings/useAccountUsage';
 import {
   getPersonalModelRecovery,
   type PersonalModelPreferences,
   usePersonalModelPreferences,
 } from '@/hooks/settings/usePersonalModelPreferences';
-import { buildReturnTo, safeInternalReturnTo, withReturnTo } from '@/utils/navigationReturn';
-import styles from './PersonalModelSettingsPanel.module.css';
+import { useRowAction } from '@/hooks/settings/useRowAction';
+import { buildReturnTo } from '@/utils/navigationReturn';
+import { useAccountPlan } from './accountPlan';
+import { ModelAccessSettingsPanel } from './ModelAccessSettingsPanel';
+import { ModelList } from './ModelList';
+import { SettingsGroup, SettingsNote } from './SettingsList';
 
-function providerFor(model: string): 'Anthropic' | 'OpenAI' | 'Google' {
-  if (model.startsWith('claude')) return 'Anthropic';
-  if (model.startsWith('gemini')) return 'Google';
-  return 'OpenAI';
+/** A server without accounts has one list of models, for everyone. */
+export function AiModelsSettings() {
+  const local = process.env.NEXT_PUBLIC_AUTH_DISABLED?.toLowerCase() === 'true';
+  return local ? <ModelAccessSettingsPanel title="Models" main /> : <PersonalModelSettingsPanel />;
 }
 
-function ModelMark({ model }: { model: string }) {
-  const provider = providerFor(model);
-  if (provider === 'Google') return <span className={styles.googleMark}>G</span>;
-  if (provider === 'OpenAI') return <span className={styles.openAiMark}>◎</span>;
-  return <span className={styles.anthropicMark}>✳</span>;
-}
+function PersonalModelSettingsPanel() {
+  const { data, loading, error, retry, save } = usePersonalModelPreferences();
+  const { busy, run } = useRowAction();
+  const usage = useAccountUsage(30).data;
+  const plan = useAccountPlan();
 
-function ModelSelect({
-  value,
-  models,
-  label,
-  onChange,
-}: {
-  value: string;
-  models: string[];
-  label: string;
-  onChange: (value: string) => void;
-}) {
+  function change(next: Partial<PersonalModelPreferences>, model: string) {
+    if (!data) return;
+    const merged = { ...data, ...next };
+    void run(
+      model,
+      () =>
+        save({
+          compose_default: merged.compose_default,
+          fallback_model: merged.fallback_model,
+          quick_switcher: merged.quick_switcher.map(({ model: id, visible }) => ({
+            model: id,
+            visible,
+          })),
+        }),
+      'Saved',
+      'Could not save. Your models did not change.'
+    );
+  }
+  const visible = (model: string, on: boolean) =>
+    data?.quick_switcher.map((row) => (row.model === model ? { ...row, visible: on } : row)) ?? [];
+
   return (
-    <label className={styles.modelSelect}>
-      <ModelMark model={value} />
-      <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
-        {models.map((model) => (
-          <option key={model} value={model}>
-            {settingsModelLabel(model)}
-          </option>
-        ))}
-      </select>
-    </label>
+    <SettingsGroup title="Models" main>
+      {data ? (
+        <ModelList
+          label="Models"
+          first={data.compose_default}
+          fallback={data.fallback_model}
+          usage={
+            usage
+              ? new Map(
+                  usage.ai.by_model.map((row) => [row.model, row.input_tokens + row.output_tokens])
+                )
+              : undefined
+          }
+          busy={busy !== null}
+          rows={data.quick_switcher.map((row) => ({
+            model: row.model,
+            on: row.visible,
+            available: row.available,
+            menu: [
+              {
+                label: 'Use if the default fails',
+                disabled: row.model === data.fallback_model || row.model === data.compose_default,
+                onSelect: () => change({ fallback_model: row.model }, row.model),
+              },
+            ],
+          }))}
+          onSwitch={(model, on) => change({ quick_switcher: visible(model, on) }, model)}
+          onFirst={(model) =>
+            change({ compose_default: model, quick_switcher: visible(model, true) }, model)
+          }
+        />
+      ) : loading ? (
+        <SettingsNote>Loading</SettingsNote>
+      ) : (
+        <ModelsRecovery error={error} retry={() => void retry()} />
+      )}
+      {plan && <SettingsNote>Stronger models use the limit faster.</SettingsNote>}
+    </SettingsGroup>
   );
 }
 
-export function PersonalModelSettingsPanel() {
-  const { data, loading, saving, error, retry, save } = usePersonalModelPreferences();
-  const { capabilities, status, refresh, canAdministerProviderCredentials } =
-    useDeploymentCapabilities();
+function ModelsRecovery({ error, retry }: { error: unknown; retry: () => void }) {
   const params = useSearchParams();
-  const pageHref = buildReturnTo('/settings/providers', params?.toString());
-  const generalHref = namespaceSettingsHref(
-    params?.get('namespace') ?? null,
-    safeInternalReturnTo(params?.get('returnTo'), '')
-  );
-  const [draft, setDraft] = useState<PersonalModelPreferences | null>(null);
-  const [dragIndex, setDragIndex] = useState<number | null>(null);
-  const [saveError, setSaveError] = useState<unknown>(null);
-
-  useEffect(() => setDraft(data), [data]);
-
-  const available =
-    draft?.quick_switcher.filter((item) => item.available).map((item) => item.model) ?? [];
-  const failure = saveError ?? error;
-  const recovery = getPersonalModelRecovery(failure);
+  const { capabilities, status } = useDeploymentCapabilities();
+  const recovery = getPersonalModelRecovery(error);
+  if (recovery === 'forbidden')
+    return <SettingsNote error>This account cannot choose models.</SettingsNote>;
+  if (recovery !== 'sign-in')
+    return (
+      <SettingsNote error retry={retry}>
+        {formatUserFacingError(error, 'Could not load your models.')}
+      </SettingsNote>
+    );
+  const back = safeAuthCallbackUrl(buildReturnTo('/settings/providers', params?.toString()));
   const canSignIn =
     status === 'ready' &&
     capabilities.identity.mode === 'local' &&
     capabilities.identity.auth_operations.includes('sign_in');
-
-  async function saveChanges() {
-    if (!draft || saving) return;
-    setSaveError(null);
-    try {
-      await save({
-        compose_default: draft.compose_default,
-        fallback_model: draft.fallback_model,
-        quick_switcher: draft.quick_switcher.map(({ model, visible }) => ({ model, visible })),
-      });
-      toast.success('Default model preferences saved');
-    } catch (cause) {
-      setSaveError(cause);
-    }
-  }
-
-  function moveModel(targetIndex: number) {
-    if (!draft || dragIndex === null || dragIndex === targetIndex) return;
-    const next = [...draft.quick_switcher];
-    const [moved] = next.splice(dragIndex, 1);
-    if (!moved) return;
-    next.splice(targetIndex, 0, moved);
-    setDraft({ ...draft, quick_switcher: next });
-    setDragIndex(targetIndex);
-  }
-
   return (
-    <div className={styles.page}>
-      <div className={styles.inner}>
-        <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <Link href={generalHref} draggable={false}>
-            Settings
-          </Link>
-          <span>/</span>
-          <span>Personal</span>
-          <span>/</span>
-          <strong>My default model</strong>
-        </nav>
-        <div className={styles.titleGroup}>
-          <h1>My default model</h1>
-          <span>
-            <UserRound size={15} />
-            Personal
-          </span>
-        </div>
-
-        {loading ? (
-          <div className={styles.loading}>
-            <Loader2 size={22} className={styles.spin} />
-            Loading preferences
-          </div>
-        ) : null}
-        {failure ? (
-          <div className={styles.error} role="alert">
-            {recovery === 'local' ? (
-              <>
-                <span>
-                  Personal model preferences are unavailable while local authentication is disabled.
-                </span>
-                {canAdministerProviderCredentials ? (
-                  <Link href={withReturnTo('/settings/model-access', pageHref)}>
-                    Open deployment model access
-                  </Link>
-                ) : (
-                  <Link href={safeInternalReturnTo(params?.get('returnTo'), '/repositories')}>
-                    Leave personal model settings
-                  </Link>
-                )}
-              </>
-            ) : recovery === 'sign-in' ? (
-              <>
-                <span>
-                  {saveError
-                    ? 'Your session is no longer valid. Your changes have not been saved.'
-                    : 'Sign in to load your personal model preferences.'}
-                </span>
-                {canSignIn ? (
-                  <Link
-                    href={`/login?${new URLSearchParams({ callbackUrl: safeAuthCallbackUrl(pageHref) })}`}
-                  >
-                    Sign in
-                  </Link>
-                ) : status === 'error' ? (
-                  <button type="button" onClick={refresh}>
-                    Check sign-in availability
-                  </button>
-                ) : status === 'ready' ? (
-                  <span>Use your deployment’s sign-in entry to restore your session.</span>
-                ) : null}
-              </>
-            ) : recovery === 'forbidden' ? (
-              <span>This account does not have access to personal model preferences.</span>
-            ) : (
-              <>
-                <span>
-                  {formatUserFacingError(
-                    failure,
-                    saveError ? 'Could not confirm the save.' : 'Failed to load model preferences.'
-                  )}
-                </span>
-                {!saveError && (
-                  <button type="button" onClick={() => void retry()}>
-                    Retry
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-        ) : null}
-
-        {draft ? (
-          <>
-            <section className={styles.composeCard}>
-              <h2>Compose default</h2>
-              <ModelSelect
-                label="Compose default"
-                value={draft.compose_default}
-                models={available}
-                onChange={(model) => setDraft({ ...draft, compose_default: model })}
-              />
-            </section>
-
-            <section className={styles.switcherCard}>
-              <h2>Quick switcher</h2>
-              <div className={styles.tableHeader}>
-                <span>#</span>
-                <span>Model</span>
-                <span>Provider</span>
-                <span>Show in quick switcher</span>
-              </div>
-              {draft.quick_switcher.map((item, index) => (
-                <div
-                  className={styles.modelRow}
-                  key={item.model}
-                  draggable
-                  onDragStart={() => setDragIndex(index)}
-                  onDragOver={(event) => {
-                    event.preventDefault();
-                    moveModel(index);
-                  }}
-                  onDragEnd={() => setDragIndex(null)}
-                >
-                  <div className={styles.rank}>
-                    <GripVertical size={17} />
-                    <b>{index + 1}</b>
-                  </div>
-                  <div className={styles.modelIdentity}>
-                    <ModelMark model={item.model} />
-                    <strong>{settingsModelLabel(item.model)}</strong>
-                  </div>
-                  <div className={styles.providerCell}>
-                    <span>{providerFor(item.model)}</span>
-                    {!item.available ? <i>Unavailable</i> : null}
-                  </div>
-                  <button
-                    type="button"
-                    className={styles.switch}
-                    role="switch"
-                    aria-label={`Show ${settingsModelLabel(item.model)} in quick switcher`}
-                    aria-checked={item.visible && item.available}
-                    disabled={!item.available}
-                    onClick={() =>
-                      setDraft({
-                        ...draft,
-                        quick_switcher: draft.quick_switcher.map((entry) =>
-                          entry.model === item.model ? { ...entry, visible: !entry.visible } : entry
-                        ),
-                      })
-                    }
-                  >
-                    <i />
-                  </button>
-                </div>
-              ))}
-            </section>
-
-            <section className={styles.fallbackCard}>
-              <h2>Fallback</h2>
-              <ModelSelect
-                label="Fallback model"
-                value={draft.fallback_model ?? available[0] ?? ''}
-                models={available}
-                onChange={(model) => setDraft({ ...draft, fallback_model: model })}
-              />
-            </section>
-            <div className={styles.saveRow}>
-              <button
-                type="button"
-                disabled={saving || Boolean(failure && recovery !== 'read')}
-                onClick={() => void saveChanges()}
-              >
-                {saving ? 'Saving…' : 'Save changes'}
-              </button>
-            </div>
-          </>
-        ) : null}
-      </div>
-    </div>
+    <SettingsNote error>
+      Sign in to choose your models.
+      {canSignIn && (
+        <Link href={`/login?${new URLSearchParams({ callbackUrl: back })}`}>Sign in</Link>
+      )}
+    </SettingsNote>
   );
 }

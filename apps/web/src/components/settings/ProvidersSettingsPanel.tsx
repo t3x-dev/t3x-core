@@ -1,6 +1,5 @@
 'use client';
 
-import { CheckCircle2, Circle, Loader2, RefreshCw, Zap } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ProviderCredentialDialog } from '@/components/settings/ProviderCredentialDialog';
 import { formatUserFacingError } from '@/domain/format/errors';
@@ -16,130 +15,27 @@ import {
   type TestConnectionResult,
   toLocalProviderId,
 } from '@/types/providers';
-import { cn } from '@/utils/cn';
+import { BrandMark } from './BrandMark';
+import {
+  IconTile,
+  RowButton,
+  RowMenu,
+  SettingsGroup,
+  SettingsList,
+  SettingsNote,
+  SettingsRow,
+} from './SettingsList';
 
 const SOURCE_LABEL: Record<LocalProviderKeySource, string> = {
-  environment: 'Environment',
-  database: 'Database',
-  none: 'Not configured',
+  environment: 'From the server settings',
+  database: 'Saved here',
+  none: 'No key',
 };
 
 function displayName(provider: ProviderInfo): string {
   const local = toLocalProviderId(provider.id);
   if (local === 'google') return 'Google';
   return provider.name;
-}
-
-function SourceChip({
-  source,
-  preview,
-}: {
-  source: LocalProviderKeySource;
-  preview: string | null;
-}) {
-  const label = SOURCE_LABEL[source];
-  return (
-    <span
-      className="inline-flex items-center gap-1 rounded-full border border-[var(--stroke-divider)] bg-[var(--management-control-bg)] px-2 py-0.5 text-xs font-medium text-[var(--text-secondary)]"
-      title={source === 'environment' ? 'Loaded from an environment variable' : undefined}
-    >
-      {label}
-      {preview && <span className="font-mono opacity-80">· {preview}</span>}
-    </span>
-  );
-}
-
-function ProviderCard({
-  provider,
-  status,
-  testResult,
-  onTest,
-  onManageCredentials,
-}: {
-  provider: ProviderInfo;
-  status: LocalProviderStatus | null;
-  testResult: TestConnectionResult | 'loading' | undefined;
-  onTest: (id: string) => void;
-  onManageCredentials: (provider: ProviderInfo) => void;
-}) {
-  const isTesting = testResult === 'loading';
-  const result = testResult && testResult !== 'loading' ? testResult : null;
-  // Trust status.api_key_source as the single source of truth for "is this
-  // provider live". It already folds env + stored into one answer.
-  const source: LocalProviderKeySource = status?.api_key_source ?? 'none';
-  const configured = source !== 'none';
-
-  return (
-    <div
-      className={cn(
-        'rounded-lg border border-[var(--stroke-divider)]',
-        configured ? 'bg-[var(--surface-card)]' : 'bg-[var(--surface-app)]'
-      )}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-        <div className="flex min-w-0 items-center gap-3">
-          {configured ? (
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--status-success)]" />
-          ) : (
-            <Circle className="h-4 w-4 shrink-0 text-[var(--text-tertiary)]" />
-          )}
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium text-[var(--text-primary)]">
-                {displayName(provider)}
-              </span>
-              <SourceChip source={source} preview={status?.api_key_preview ?? null} />
-            </div>
-            {result && (
-              <div className="mt-0.5 text-xs">
-                {result.ok ? (
-                  <span className="text-[var(--status-success)]">
-                    Connected ({result.latency_ms}ms)
-                  </span>
-                ) : (
-                  <span className="text-[var(--status-error)]">
-                    {formatUserFacingError(result.error, 'Connection test failed.')}
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onManageCredentials(provider)}
-            className={cn(
-              'flex items-center gap-1.5 rounded-md border border-[var(--stroke-default)] px-2.5 py-1.5 text-xs font-medium',
-              'bg-[var(--management-control-bg)] text-[var(--text-primary)] transition-colors hover:bg-[var(--management-control-hover)]'
-            )}
-          >
-            {source === 'none' ? 'Connect' : 'Manage'}
-          </button>
-          {configured && (
-            <button
-              type="button"
-              onClick={() => onTest(provider.id)}
-              disabled={isTesting}
-              className={cn(
-                'flex items-center gap-1.5 rounded-md border border-[var(--stroke-default)] px-2.5 py-1.5 text-xs font-medium',
-                'bg-[var(--management-control-bg)] text-[var(--text-primary)] transition-colors hover:bg-[var(--management-control-hover)]',
-                'disabled:cursor-not-allowed disabled:opacity-50'
-              )}
-            >
-              {isTesting ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              ) : (
-                <Zap className="h-3 w-3" />
-              )}
-              Test
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
 }
 
 export function ProvidersSettingsPanel() {
@@ -352,64 +248,81 @@ export function ProvidersSettingsPanel() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-[var(--text-tertiary)]" />
-      </div>
-    );
-  }
-
   return (
-    <>
-      {loadError && (
-        <div className="mb-6 rounded-lg border border-[var(--status-error)]/30 bg-[var(--status-error-muted)] p-4 text-sm text-[var(--status-error)]">
+    <SettingsGroup title="Server AI keys" main>
+      {notice && <SettingsNote>{notice}</SettingsNote>}
+      {loadError ? (
+        <SettingsNote error retry={() => void loadProviders()}>
           {loadError}
-        </div>
-      )}
-
-      {notice ? <output className="mb-4 block text-sm">{notice}</output> : null}
-      <section>
-        <div className="mb-3">
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Providers</h2>
-          <p className="text-xs text-[var(--text-tertiary)]">
-            One deployment-wide API key per provider.{' '}
-            <strong>Database &gt; environment &gt; none</strong>. Saving replaces that provider’s
-            database credential; it does not change .env.
-          </p>
-        </div>
-
-        <div className="space-y-2">
+        </SettingsNote>
+      ) : loading ? (
+        <SettingsNote>Loading</SettingsNote>
+      ) : (
+        <SettingsList label="Server AI keys">
           {providers.map((provider) => {
             const localId = toLocalProviderId(provider.id);
             const status = localId ? statuses[localId] : null;
+            const source = status?.api_key_source ?? 'none';
+            const test = testResults[provider.id];
+            const result = test === 'loading' ? undefined : test;
+            const name = displayName(provider);
             return (
-              <ProviderCard
+              <SettingsRow
                 key={provider.id}
-                provider={provider}
-                status={status}
-                testResult={testResults[provider.id]}
-                onTest={handleTest}
-                onManageCredentials={handleManageCredentials}
-              />
+                icon={
+                  <IconTile>
+                    <BrandMark name={name} />
+                  </IconTile>
+                }
+                name={name}
+                detail={
+                  status?.api_key_preview
+                    ? `Ends in ${status.api_key_preview.replace(/^\W+/, '')}`
+                    : SOURCE_LABEL[source]
+                }
+                title={SOURCE_LABEL[source]}
+                status={
+                  test === 'loading'
+                    ? 'Testing'
+                    : result
+                      ? result.ok
+                        ? 'Working'
+                        : 'Not working'
+                      : source === 'none'
+                        ? 'Off'
+                        : 'Key saved'
+                }
+                tone={result ? (result.ok ? 'good' : 'bad') : undefined}
+                action={
+                  source === 'none' ? (
+                    <RowButton
+                      aria-label={`Add a key for ${name}`}
+                      onClick={() => handleManageCredentials(provider)}
+                    >
+                      Add
+                    </RowButton>
+                  ) : (
+                    <RowMenu
+                      label={`Manage ${name}`}
+                      disabled={test === 'loading'}
+                      items={[
+                        { label: 'Test', onSelect: () => void handleTest(provider.id) },
+                        { label: 'Change key', onSelect: () => handleManageCredentials(provider) },
+                      ]}
+                    />
+                  )
+                }
+              >
+                {result && !result.ok && (
+                  <p role="alert">
+                    {formatUserFacingError(result.error, 'The test did not pass.')}
+                  </p>
+                )}
+              </SettingsRow>
             );
           })}
-        </div>
-      </section>
-
-      <div className="mt-8 flex justify-end">
-        <button
-          type="button"
-          onClick={loadProviders}
-          className={cn(
-            'flex items-center gap-1.5 rounded-md border border-[var(--stroke-default)] px-3 py-2 text-xs font-medium',
-            'bg-[var(--management-control-bg)] text-[var(--text-primary)] transition-colors hover:bg-[var(--management-control-hover)]'
-          )}
-        >
-          <RefreshCw className="h-3 w-3" />
-          Refresh
-        </button>
-      </div>
+        </SettingsList>
+      )}
 
       {dialogProvider && (
         <ProviderCredentialDialog
@@ -438,6 +351,6 @@ export function ProvidersSettingsPanel() {
           statusLoading={dialogStatusLoading}
         />
       )}
-    </>
+    </SettingsGroup>
   );
 }

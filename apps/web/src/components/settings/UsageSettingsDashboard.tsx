@@ -1,28 +1,39 @@
 'use client';
 
-import { useState } from 'react';
-import { ItemList, ItemRow, PageNumbers, PageTitle } from '@/components/page/PageLayout';
+import { type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { formatBytes, formatCount, plural, tokensPerDay } from '@/domain/usage';
+import { settingsModelLabel } from '@/domain/generationModels';
+import { formatBytes, formatCount, formatShare, plural, share, tokensPerDay } from '@/domain/usage';
 import { type AccountUsage, useAccountUsage } from '@/hooks/settings/useAccountUsage';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
+import {
+  type AccountPlan,
+  PlanCard,
+  type PlanLimit,
+  PlanPayments,
+  useAccountPlan,
+} from './accountPlan';
+import { RowButton, SettingsGroup, SettingsList, SettingsNote, SettingsRow } from './SettingsList';
 import styles from './UsageSettingsDashboard.module.css';
 
 const RANGES = [7, 30, 90] as const;
 type Bar = { id: string; label: string; amount: number; shown: string };
 
-/** What this account uses. A server that people run themselves has no limits. */
+/** What this account uses, against the limits of its plan when there is one. */
 export function UsageSettingsDashboard() {
   const { value: days, select: setDays } = useViewPreference({
     key: 't3x.usage.days',
     options: RANGES,
     defaultValue: 30,
   });
-  const { data, error, isLoading, refetch } = useAccountUsage(days);
+  const plan = useAccountPlan();
+  const { data, error, refetch } = useAccountUsage(days);
   return (
-    <div className={styles.page}>
-      <PageTitle
-        title="Usage"
+    <>
+      <PlanCard />
+      <SettingsGroup
+        title={plan ? 'Your use' : 'Usage'}
+        main
         action={
           <select
             className={styles.range}
@@ -37,24 +48,40 @@ export function UsageSettingsDashboard() {
             ))}
           </select>
         }
-      />
-      {error && (
-        <div className={styles.error} role="alert">
-          {data ? 'Could not refresh usage. These numbers may be old.' : 'Could not load usage.'}
-          <Button size="sm" variant="outline" disabled={isLoading} onClick={() => refetch()}>
-            Try again
-          </Button>
-        </div>
-      )}
-      {data ? <UsageDetails usage={data} days={days} /> : isLoading && <output>Loading</output>}
-    </div>
+      >
+        {error && (
+          <SettingsNote error retry={refetch}>
+            {data ? 'Could not refresh usage. These numbers may be old.' : 'Could not load usage.'}
+          </SettingsNote>
+        )}
+        {data ? (
+          <UsageRows usage={data} days={days} plan={plan} />
+        ) : (
+          !error && <SettingsNote>Loading</SettingsNote>
+        )}
+      </SettingsGroup>
+      <PlanPayments />
+    </>
   );
 }
 
-function UsageDetails({ usage, days }: { usage: AccountUsage; days: number }) {
-  const [open, setOpen] = useState<string | undefined>('T3X AI');
+const resetDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' });
+
+function UsageRows({
+  usage,
+  days,
+  plan,
+}: {
+  usage: AccountUsage;
+  days: number;
+  plan: AccountPlan | null;
+}) {
+  const [open, setOpen] = useState<string>();
   const { ai, storage, connected_apps: apps, checks } = usage;
   const tokens = ai.total.input_tokens + ai.total.output_tokens;
+  // A plan has a limit, not a number of tokens, so its parts are shares too.
+  const aiAmount = (amount: number) =>
+    plan ? formatShare(tokens ? amount / tokens : 0) : formatCount(amount);
   const requests = apps.reduce((sum, app) => sum + app.requests, 0);
   const checkCount = checks.reduce((sum, row) => sum + row.checks, 0);
   const kept = storage.repositories.filter((repository) => repository.total > 0);
@@ -62,42 +89,56 @@ function UsageDetails({ usage, days }: { usage: AccountUsage; days: number }) {
     const amount = kept.reduce((sum, repository) => sum + repository[id], 0);
     return { id, label, amount, shown: formatBytes(amount) };
   };
-  const row = (name: string, used: number, value: string, who: string) => ({
-    name,
-    value: used ? value : 'None',
-    quiet: !used,
-    who: used ? who : undefined,
-    // A row with nothing in it has nothing to open.
-    onOpen: used ? () => setOpen(open === name ? undefined : name) : undefined,
-    open: used > 0 && open === name,
-  });
-  const repositories = (count: number) => plural(count, 'repository', 'repositories');
-  const aiRepositories = ai.by_project.filter((project) => project.project_id !== null);
+  const row = (
+    name: string,
+    detail: string,
+    details: ReactNode,
+    used?: number,
+    status?: string
+  ) => (
+    <SettingsRow
+      name={name}
+      detail={detail}
+      used={used}
+      status={status}
+      action={
+        details && (
+          <RowButton
+            aria-label={`Details of ${name}`}
+            aria-expanded={open === name}
+            onClick={() => setOpen(open === name ? undefined : name)}
+          >
+            Details
+          </RowButton>
+        )
+      }
+    >
+      {open === name && details && <div className={styles.details}>{details}</div>}
+    </SettingsRow>
+  );
+  const of = ({ used, limit }: PlanLimit, show: (value: number) => string) =>
+    `${show(used)} of ${show(limit)}`;
 
   return (
-    <>
-      <PageNumbers
-        items={[
-          { label: 'AI tokens', value: formatCount(tokens) },
-          { label: 'Storage', value: formatBytes(storage.total) },
-          {
-            label: 'Repositories',
-            value: storage.repositories.filter((repository) => !repository.deleted).length,
-          },
-          { label: 'Connected app requests', value: formatCount(requests) },
-        ]}
-      />
-      <ItemList label="Usage" columns={['Name', 'Used', 'Where', 'Status', '']}>
-        <ItemRow
-          {...row(
-            'T3X AI',
-            ai.total.requests,
-            `${formatCount(tokens)} tokens, ${plural(ai.total.requests, 'request')}`,
-            repositories(aiRepositories.length)
-          )}
-        >
-          <div className={styles.details}>
-            <Days label={`Tokens, last ${days} days`} values={tokensPerDay(ai.summary, days)} />
+    <SettingsList label="Usage" columns="summary">
+      {plan?.aiToday !== undefined &&
+        row(
+          'AI today',
+          `${formatShare(plan.aiToday)} of the limit`,
+          null,
+          plan.aiToday,
+          'Resets every day'
+        )}
+      {row(
+        plan ? 'AI this month' : 'AI tokens',
+        plan ? `${formatShare(plan.ai)} of the limit` : formatCount(tokens),
+        ai.total.requests > 0 && (
+          <>
+            <Days
+              label={`${plan ? 'AI use' : 'Tokens'}, last ${days} days`}
+              values={tokensPerDay(ai.summary, days)}
+              shown={aiAmount}
+            />
             <Bars
               title="By repository"
               bars={ai.by_project.map((project) => {
@@ -106,7 +147,7 @@ function UsageDetails({ usage, days }: { usage: AccountUsage; days: number }) {
                   id: project.project_id ?? '',
                   label: project.name ?? 'Outside a repository',
                   amount,
-                  shown: formatCount(amount),
+                  shown: aiAmount(amount),
                 };
               })}
             />
@@ -114,22 +155,35 @@ function UsageDetails({ usage, days }: { usage: AccountUsage; days: number }) {
               title="By model"
               bars={ai.by_model.map((model) => ({
                 id: model.model,
-                label: model.model,
+                label: settingsModelLabel(model.model),
                 amount: model.input_tokens + model.output_tokens,
-                shown: `${formatCount(model.input_tokens)} in, ${formatCount(model.output_tokens)} out`,
+                shown: aiAmount(model.input_tokens + model.output_tokens),
               }))}
             />
-          </div>
-        </ItemRow>
-        <ItemRow
-          {...row(
-            'Storage',
-            storage.total,
-            `${formatBytes(storage.total)} now`,
-            repositories(kept.length)
+          </>
+        ),
+        plan?.ai,
+        plan ? `Resets ${resetDay.format(new Date(plan.resets))}` : undefined
+      )}
+      {plan
+        ? row(
+            'Private repositories',
+            of(plan.privateRepositories, (value) => value.toLocaleString('en')),
+            null,
+            share(plan.privateRepositories)
+          )
+        : row(
+            'Repositories',
+            storage.repositories
+              .filter((repository) => !repository.deleted)
+              .length.toLocaleString('en'),
+            null
           )}
-        >
-          <div className={styles.details}>
+      {row(
+        'Storage',
+        plan ? of(plan.storage, formatBytes) : formatBytes(storage.total),
+        storage.total > 0 && (
+          <>
             <Bars
               title="By type"
               bars={[kind('files', 'Files'), kind('history', 'History'), kind('chats', 'Chats')]}
@@ -143,17 +197,15 @@ function UsageDetails({ usage, days }: { usage: AccountUsage; days: number }) {
                 shown: formatBytes(repository.total),
               }))}
             />
-          </div>
-        </ItemRow>
-        <ItemRow
-          {...row(
-            'Connected AI apps',
-            requests,
-            plural(requests, 'request'),
-            plural(apps.length, 'app')
-          )}
-        >
-          <div className={styles.details}>
+          </>
+        ),
+        plan ? share(plan.storage) : undefined
+      )}
+      {row(
+        'Connected AI apps',
+        requests ? plural(requests, 'request') : 'None',
+        requests > 0 && (
+          <>
             <Bars
               title="By app"
               bars={apps.map((app) => ({
@@ -164,34 +216,37 @@ function UsageDetails({ usage, days }: { usage: AccountUsage; days: number }) {
               }))}
             />
             <p>These apps use your own AI plan, not T3X AI.</p>
-          </div>
-        </ItemRow>
-        <ItemRow
-          {...row(
-            'Checks and runs',
-            checkCount,
-            checkCount.toLocaleString('en'),
-            repositories(checks.length)
-          )}
-        >
-          <div className={styles.details}>
-            <Bars
-              title="By repository"
-              bars={checks.map((project) => ({
-                id: project.project_id,
-                label: project.name,
-                amount: project.checks,
-                shown: project.checks.toLocaleString('en'),
-              }))}
-            />
-          </div>
-        </ItemRow>
-      </ItemList>
-    </>
+          </>
+        )
+      )}
+      {row(
+        'Checks and runs',
+        checkCount ? checkCount.toLocaleString('en') : 'None',
+        checkCount > 0 && (
+          <Bars
+            title="By repository"
+            bars={checks.map((project) => ({
+              id: project.project_id,
+              label: project.name,
+              amount: project.checks,
+              shown: project.checks.toLocaleString('en'),
+            }))}
+          />
+        )
+      )}
+    </SettingsList>
   );
 }
 
-function Days({ label, values }: { label: string; values: readonly number[] }) {
+function Days({
+  label,
+  values,
+  shown,
+}: {
+  label: string;
+  values: readonly number[];
+  shown: (value: number) => string;
+}) {
   const most = Math.max(1, ...values);
   return (
     <section>
@@ -199,13 +254,13 @@ function Days({ label, values }: { label: string; values: readonly number[] }) {
       <div
         className={styles.days}
         role="img"
-        aria-label={`Oldest first: ${values.map(formatCount).join(', ')}`}
+        aria-label={`Oldest first: ${values.map(shown).join(', ')}`}
       >
         {values.map((value, index) => (
           <span
             // biome-ignore lint/suspicious/noArrayIndexKey: a bar is its day
             key={index}
-            title={formatCount(value)}
+            title={shown(value)}
             style={{ height: `${(value / most) * 100}%` }}
           />
         ))}
@@ -219,12 +274,13 @@ const SHOWN = 8;
 /** Largest first. A long list shows the first rows, and the rest on request. */
 function Bars({ title, bars }: { title: string; bars: readonly Bar[] }) {
   const [all, setAll] = useState(false);
-  const most = Math.max(1, ...bars.map((bar) => bar.amount));
+  const sorted = [...bars].sort((a, b) => b.amount - a.amount);
+  const most = Math.max(1, sorted[0]?.amount ?? 0);
   return (
     <section>
       <h2>{title}</h2>
       <ul className={styles.bars}>
-        {(all ? bars : bars.slice(0, SHOWN)).map((bar) => (
+        {(all ? sorted : sorted.slice(0, SHOWN)).map((bar) => (
           <li key={bar.id}>
             <span title={bar.label}>{bar.label}</span>
             <span className={styles.track} aria-hidden="true">

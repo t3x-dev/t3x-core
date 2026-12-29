@@ -257,10 +257,7 @@ describe('Application header navigation', () => {
       'href',
       '/orbit-labs/new'
     );
-    expect(screen.getByRole('link', { name: 'Account settings' })).toHaveAttribute(
-      'href',
-      '/settings/profile'
-    );
+    expect(screen.getByRole('button', { name: 'Account menu' })).toBeVisible();
     expect(screen.getByRole('link', { name: 'T3X home' })).toHaveAttribute('href', '/');
   });
 
@@ -287,10 +284,7 @@ describe('Application header navigation', () => {
     );
     expect(globalNavigation.queryByRole('link', { name: 'Explore' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Commands' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Account settings' })).toHaveAttribute(
-      'href',
-      '/settings/profile'
-    );
+    expect(screen.getByRole('button', { name: 'Account menu' })).toBeVisible();
     expect(screen.queryByRole('navigation', { name: 'Project views' })).not.toBeInTheDocument();
     expect(screen.queryByText('Private')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Notifications preview')).not.toBeInTheDocument();

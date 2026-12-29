@@ -37,7 +37,8 @@ vi.mock('@/hooks/schemas/useSchemaCatalog', () => ({
 vi.mock('@/hooks/projects/useOpenReviews', () => ({ useOpenReviews: mocks.reviews }));
 vi.mock('@/hooks/shared/useSession', () => ({
   useSessionUserId: () => 'u1',
-  useSession: () => ({ getUser: () => ({ name: 'Dana' }) }),
+  useSessionUser: () => ({ id: 'u1', name: 'Dana', avatar_url: null }),
+  useSession: () => ({ getUser: () => ({ name: 'Dana' }), setUser: vi.fn(), clear: vi.fn() }),
 }));
 
 const project = (name: string, fields: number | null = null) => ({
@@ -292,9 +293,8 @@ it('gives a guest only public destinations', async () => {
   expect(header.getByRole('link', { name: 'Create account' })).toBeVisible();
   expect(header.getByRole('link', { name: 'Sign in' })).toBeVisible();
   expect(header.queryByRole('link', { name: 'Browse' })).toBeNull();
-  expect(
-    screen.queryByRole('link', { name: /Your repositories|New repository|Account settings/i })
-  ).toBeNull();
+  expect(screen.queryByRole('link', { name: /Your repositories|New repository/i })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Account menu' })).toBeNull();
 });
 
 it('never opens a repository library for a guest following a saved member URL', () => {

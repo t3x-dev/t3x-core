@@ -22,17 +22,15 @@ export function SettingsReturnLink() {
   const label =
     pathname.endsWith('/settings') && returnTo.endsWith('#access')
       ? 'Back to project access'
-      : pathname.endsWith('/settings') && returnTo.endsWith('#appearance')
-        ? 'Back to repository appearance'
-        : pathname.endsWith('/workspaces')
-          ? 'Return to Workspace'
-          : pathname.startsWith('/deploy/eval/')
-            ? 'Return to evaluation'
-            : 'Back to previous page';
+      : pathname.endsWith('/workspaces')
+        ? 'Return to Workspace'
+        : pathname.startsWith('/deploy/eval/')
+          ? 'Return to evaluation'
+          : 'Back to previous page';
   return (
-    <div className="mx-auto w-full max-w-[var(--design-panel-width,1120px)] px-5 pt-6 sm:px-8 lg:px-12">
+    <div>
       <Link
-        className={`mb-4 ${linkStyles.link}`}
+        className={linkStyles.link}
         onNavigate={() => resumeRepositorySettings(returnTo)}
         href={returnTo}
         draggable={false}

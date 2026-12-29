@@ -1,5 +1,6 @@
 'use client';
 import type { ManagedContentSummary } from '@t3x-dev/api-client';
+import { FileText } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -25,24 +26,33 @@ import { exploreContentPath } from '@/domain/project/exploreLocation';
 import { useManagedContent } from '@/hooks/settings/useManagedContent';
 import { useSettingsNamespace } from '@/hooks/settings/useSettingsNamespace';
 import { NamespaceSettingsRecovery } from './NamespaceSettingsRecovery';
+import {
+  IconTile,
+  RowMenu,
+  SettingsGroup,
+  SettingsList,
+  SettingsNote,
+  SettingsRow,
+} from './SettingsList';
 
+/** Snapshots that this workspace made public. */
 export function ManagedContentPanel() {
   const context = useSettingsNamespace();
   const { account } = context;
-  if (!account) return <NamespaceSettingsRecovery context={context} />;
-  if (!account.authorized_actions.includes('content:manage'))
-    return <p>Only current namespace owners and admins can manage published Content.</p>;
   return (
-    <>
-      <p className="mb-5 text-sm text-[var(--text-secondary)]">
-        Snapshots published by {account.namespace.display_name}.
-      </p>
-      <SnapshotList
-        key={account.current_membership.membership_id}
-        namespaceId={account.namespace.namespace_id}
-        refreshAuthority={context.refetch}
-      />
-    </>
+    <SettingsGroup title="Published" main>
+      {!account ? (
+        <NamespaceSettingsRecovery context={context} />
+      ) : !account.authorized_actions.includes('content:manage') ? (
+        <SettingsNote>Only an owner or an admin can manage what is published.</SettingsNote>
+      ) : (
+        <SnapshotList
+          key={account.current_membership.membership_id}
+          namespaceId={account.namespace.namespace_id}
+          refreshAuthority={context.refetch}
+        />
+      )}
+    </SettingsGroup>
   );
 }
 
@@ -109,84 +119,63 @@ function SnapshotList({
     }
   }
   return (
-    <div className="grid min-w-0 gap-4">
+    <>
       {message && <output>{message}</output>}
-      {page.isLoading ? (
-        <output>Loading snapshots…</output>
-      ) : page.error ? (
-        <div role="alert">
-          <p>{formatUserFacingError(page.error, 'Could not load snapshots.')}</p>
-          <Button variant="link" onClick={page.refetch}>
-            Try again
-          </Button>
-        </div>
+      {page.error ? (
+        <SettingsNote error retry={page.refetch}>
+          {formatUserFacingError(page.error, 'Could not load what is published.')}
+        </SettingsNote>
+      ) : page.isLoading ? (
+        <SettingsNote>Loading</SettingsNote>
       ) : (
         page.data && (
           <>
             {page.data.items.length === 0 ? (
-              <p>{cursors.length ? 'No more snapshots.' : 'No snapshots published yet.'}</p>
+              <SettingsNote>
+                {cursors.length ? 'Nothing more.' : 'Nothing published yet.'}
+              </SettingsNote>
             ) : (
-              <ul
-                aria-label="Managed snapshots"
-                className="divide-y divide-[var(--stroke-divider)]"
-              >
-                {page.data.items.map((item) => (
-                  <li
-                    key={item.snapshotId}
-                    className="flex flex-wrap items-center justify-between gap-4 py-4"
-                  >
-                    <div className="min-w-0 flex-1">
-                      {item.status === 'published' ? (
-                        <Link
-                          href={exploreContentPath(item.snapshotId)}
-                          className="font-semibold break-words underline-offset-4 hover:underline"
-                        >
-                          {item.title}
-                        </Link>
-                      ) : (
-                        <strong className="break-words">{item.title}</strong>
-                      )}
-                      <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                        Published{' '}
-                        <time dateTime={item.publishedAt}>{formatDate(item.publishedAt)}</time>
-                        {item.status === 'withdrawn' && (
-                          <>
-                            {' '}
-                            · Withdrawn{' '}
-                            {item.withdrawnAt && (
-                              <time dateTime={item.withdrawnAt}>
-                                {formatDate(item.withdrawnAt)}
-                              </time>
-                            )}
-                          </>
-                        )}
-                      </p>
-                    </div>
-                    {item.status === 'published' && (
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={!!busy}
-                          aria-label={`Edit ${item.title}`}
-                          onClick={() => openEditor(item)}
-                        >
-                          Edit public details
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={!!busy}
-                          aria-label={`Withdraw ${item.title}`}
-                          onClick={() => setSelected(item)}
-                        >
-                          {busy === item.snapshotId ? 'Withdrawing…' : 'Withdraw'}
-                        </Button>
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <SettingsList label="Published">
+                {page.data.items.map((item) => {
+                  const open = item.status === 'published';
+                  return (
+                    <SettingsRow
+                      key={item.snapshotId}
+                      icon={
+                        <IconTile>
+                          <FileText />
+                        </IconTile>
+                      }
+                      name={
+                        open ? (
+                          <Link href={exploreContentPath(item.snapshotId)}>{item.title}</Link>
+                        ) : (
+                          item.title
+                        )
+                      }
+                      detail={formatDate(item.publishedAt)}
+                      status={open ? 'Public' : 'Withdrawn'}
+                      tone={open ? 'good' : undefined}
+                      action={
+                        open && (
+                          <RowMenu
+                            label={`Manage ${item.title}`}
+                            disabled={!!busy}
+                            items={[
+                              { label: 'Edit details', onSelect: () => openEditor(item) },
+                              {
+                                label: 'Withdraw',
+                                danger: true,
+                                onSelect: () => setSelected(item),
+                              },
+                            ]}
+                          />
+                        )
+                      }
+                    />
+                  );
+                })}
+              </SettingsList>
             )}
             {(cursors.length > 0 || page.data.next_cursor) && (
               <nav aria-label="Snapshot pages" className="flex gap-2">
@@ -234,8 +223,8 @@ function SnapshotList({
       >
         <DialogContent className="max-h-[85dvh] min-w-0 overflow-x-hidden overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Edit public Content details</DialogTitle>
-            <DialogDescription>The fixed body and snapshot link stay the same.</DialogDescription>
+            <DialogTitle>Edit published details</DialogTitle>
+            <DialogDescription>The content and its link stay the same.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-2">
             <label className="grid gap-1 text-sm" htmlFor="content-metadata-title">
@@ -281,11 +270,11 @@ function SnapshotList({
                 Boolean(busy) || !editTitle.trim() || normalizedTagDraft(editTags).length > 24
               }
             >
-              {busy ? 'Saving…' : 'Save public details'}
+              {busy ? 'Saving…' : 'Save'}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

@@ -1,0 +1,130 @@
+.top {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.member {
+  --under: #15181b;
+  /* The card is dark in both themes, so its round photo is light on it. */
+  --avatar-ground: #3d434b;
+  --avatar-ink: #fff;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 230px;
+  padding: 22px;
+  border-radius: var(--corner-art);
+  background: radial-gradient(circle farthest-side at 80% 5%, #2a2f36, #0c0e10 160%);
+  color: #fff;
+  overflow: hidden;
+}
+.member[data-paid] {
+  box-shadow: 0 0 0 1px #c98a2c;
+}
+.art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.person,
+.plan {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.person > div {
+  min-width: 0;
+}
+.person strong {
+  display: block;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 30px;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.person span + span,
+.person div > span {
+  color: rgb(255 255 255 / 0.72);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.plan > strong {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+.member[data-paid] .plan > strong {
+  background: linear-gradient(100deg, #ffe9bd, #f59a0b);
+  background-clip: text;
+  color: transparent;
+}
+.ai {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 230px;
+  padding: 16px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-art);
+  background: var(--surface-card);
+}
+.ai h2 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+.ai > p {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 650;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.ai > p small {
+  color: var(--text-secondary);
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.ai > span {
+  max-width: none;
+}
+.days {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 96px;
+  margin-top: auto;
+}
+.days span {
+  flex: 1;
+  min-height: 3px;
+  border-radius: 2px 2px 0 0;
+  background: var(--action);
+  opacity: 0.88;
+}
+/* Today is still growing. */
+.days span:last-child {
+  background: #f59a0b;
+  opacity: 1;
+}
+@media (max-width: 980px) {
+  .top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .art {
+    top: auto;
+    height: 52%;
+  }
+}
