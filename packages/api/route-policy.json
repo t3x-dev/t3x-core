@@ -45,7 +45,7 @@
       "rationale": "Explicitly allowlisted unauthenticated surface."
     },
     {
-      "source": "auth-local.openapi.ts",
+      "source": "auth-logout.openapi.ts",
       "method": "POST",
       "path": "/v1/auth/logout",
       "policy": "authenticated",
