@@ -145,6 +145,7 @@ import {
   listWorkspaceSchemaChoices,
   workspaceSchemaChoiceId,
 } from '@/domain/workspaces/schemaBindings';
+import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { WorkspaceMaterialInventoryContext } from '@/hooks/materials/useProjectMaterials';
 import { useAssistantSchemaSettings } from '@/hooks/schemas/useAssistantSchemaSettings';
 import { useProjectYSchemaVersions } from '@/hooks/schemas/useProjectYSchemaVersions';
@@ -1267,7 +1268,7 @@ function ComposeSurface({
     navigation.selected?.kind === 'conversation' ? navigation.selected.id : undefined;
   // A local starter already has an ID, but its chat archive exists only after persistence.
   const hasSavedWorkspace =
-    candidate.revision !== undefined || Boolean(candidate.authoringLedger || activity.view);
+    candidate.revision !== undefined || Boolean(hasAuthoring(candidate) || activity.view);
   const conversationsQuery = useWorkspaceConversations(
     candidate.projectId,
     hasSavedWorkspace,

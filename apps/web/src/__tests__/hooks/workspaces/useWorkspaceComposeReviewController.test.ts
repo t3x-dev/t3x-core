@@ -34,7 +34,7 @@ function candidate(revision = 2) {
   return {
     ...getProjectWorkspaceStarterCandidate('proj_1'),
     revision,
-    authoringLedger: { actions: [] },
+    hasAuthoring: true,
   };
 }
 const document = {

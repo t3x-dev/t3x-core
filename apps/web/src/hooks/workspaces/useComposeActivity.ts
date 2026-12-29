@@ -26,6 +26,7 @@ import {
   composeActionOperationItems,
   type OperationStackItem,
 } from '@/domain/workspaces/composeOperationStacks';
+import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import { ApiError } from '@/infrastructure/core';
 import { getSessionReadEpoch, getSessionUserId } from '@/infrastructure/session';
@@ -69,7 +70,7 @@ function reconciliationFailure(cause: unknown, fallback: string): string {
 
 /** Compose-owned adapter over the immutable Draft authoring command and projection APIs. */
 export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverride = false) {
-  const enabled = Boolean(candidate.authoringLedger) || enabledOverride;
+  const enabled = hasAuthoring(candidate) || enabledOverride;
   const { revision } = candidate;
   const userId = useSessionUserId();
   const epoch = useSessionReadEpoch();
