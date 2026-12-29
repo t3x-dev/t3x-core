@@ -29,7 +29,7 @@ export const WebhookEventEnum = z.enum([
 // ============================================================
 
 export const CreateWebhookRequest = z
-  .object({
+  .strictObject({
     url: z.string().url().openapi({ description: 'Target URL to receive POST callbacks' }),
     events: z
       .array(WebhookEventEnum)
@@ -44,7 +44,7 @@ export const CreateWebhookRequest = z
   .openapi('CreateWebhookRequest');
 
 export const UpdateWebhookRequest = z
-  .object({
+  .strictObject({
     url: z.string().url().optional(),
     events: z.array(WebhookEventEnum).min(1).optional(),
     secret: z.string().optional(),

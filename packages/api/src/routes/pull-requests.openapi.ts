@@ -582,7 +582,7 @@ const createPullRequestRoute = createRoute({
     body: {
       content: {
         'application/json': {
-          schema: z.object({
+          schema: z.strictObject({
             title: z.string().min(1),
             description: z.string().default(''),
             source_branch: z.string().min(1),
@@ -1776,7 +1776,7 @@ const mergePullRequestRoute = createRoute({
     body: {
       content: {
         'application/json': {
-          schema: z.object({
+          schema: z.strictObject({
             expected_source_commit_id: z.string().min(1),
             expected_target_commit_id: z.string().min(1),
             expected_review: z

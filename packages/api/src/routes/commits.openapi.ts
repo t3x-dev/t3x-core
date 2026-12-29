@@ -309,7 +309,7 @@ commitRoutes.openapi(exportStateRoute, async (c) => {
 // Schemas
 // ============================================================
 
-const CreateCommitRequestSchema = z.object({
+const CreateCommitRequestSchema = z.strictObject({
   project_id: z.string().min(1),
   source_conversation_id: z.string().optional(),
   content: z.object({

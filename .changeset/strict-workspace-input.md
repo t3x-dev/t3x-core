@@ -1,7 +1,10 @@
 ---
 '@t3x-dev/api': minor
-'@t3x-dev/core': patch
+'@t3x-dev/application': patch
+'@t3x-dev/core': minor
 ---
 
-Saving a workspace names a field that has the wrong shape or does not exist, instead of saving it.
-Keys made from names keep accented letters readable, so "Café menu" becomes `cafe_menu`.
+API requests with a field T3X does not know are refused with the name of the field, instead of being
+accepted without it. Webhooks and runner events still accept extra fields. Workspace content is
+checked before it is saved. Repository names and keys keep accented letters readable, so "Café menu"
+becomes `Cafe-menu` as a name and `cafe_menu` as a key.

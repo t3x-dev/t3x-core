@@ -22,7 +22,7 @@ export const RoleAssignmentSchema = z.object({
 
 export const RoleAssignmentListSchema = z.array(RoleAssignmentSchema);
 
-export const RoleAssignmentWriteSchema = z.object({
+export const RoleAssignmentWriteSchema = z.strictObject({
   roles: RoleAssignmentListSchema,
 });
 
@@ -50,7 +50,7 @@ export const LocalProviderStatusSchema = z.object({
   stored: z.boolean(),
 });
 
-export const LocalProviderWriteSchema = z.object({
+export const LocalProviderWriteSchema = z.strictObject({
   api_key: z.string().trim().min(1),
   default_model: z.string().nullable().optional(),
 });
@@ -59,7 +59,7 @@ export const LocalProviderParamSchema = z.object({
   id: z.string(),
 });
 
-export const ProviderConfigSchema = z.object({
+export const ProviderConfigSchema = z.strictObject({
   roles: z.array(RoleAssignmentSchema),
 });
 
@@ -68,7 +68,7 @@ export const TaskModelDefaultSchema = z.object({
   fallback_model: z.string().nullable(),
 });
 
-export const ModelAccessConfigSchema = z.object({
+export const ModelAccessConfigSchema = z.strictObject({
   enabled_models: z.array(z.string()),
   default_model: z.string().nullable(),
   task_defaults: z.object({

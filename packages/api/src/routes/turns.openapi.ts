@@ -213,7 +213,7 @@ const createTurnRoute = createRoute({
     body: {
       content: {
         'application/json': {
-          schema: z.object({
+          schema: z.strictObject({
             project_id: z.string().min(1).optional(),
             conversation_id: z.string().min(1).optional(),
             role: z.string().optional(),

@@ -1,4 +1,5 @@
 import { registry as yopsRegistry } from '@t3x-dev/yops';
+import { toPlainLetters } from '../../common/plain-letters';
 import type { SemanticContent, TreeNode } from '../../semantic/types';
 import { SNAKE_CASE_KEY, type SourcedYOp, type YValue } from '../../t3x-yops/types';
 import { createExtractionFailure, type ExtractionFailure } from './failures';
@@ -197,26 +198,10 @@ export function normalizePath(
   return { kind: 'ok', path: segments.join('/') };
 }
 
-/** Letters that Unicode does not split into a base letter and an accent. */
-const PLAIN_LETTERS: Record<string, string> = {
-  ß: 'ss',
-  æ: 'ae',
-  œ: 'oe',
-  ø: 'o',
-  đ: 'd',
-  ð: 'd',
-  ł: 'l',
-  þ: 'th',
-  ı: 'i',
-};
-
 /** Keeps accented letters readable: "Café menu" is `cafe_menu`, not `caf_menu`. */
 function slugify(text: string): string {
-  return text
+  return toPlainLetters(text)
     .toLowerCase()
-    .normalize('NFKD')
-    .replace(/\p{M}+/gu, '')
-    .replace(/[ßæœøđðłþı]/g, (letter) => PLAIN_LETTERS[letter] ?? letter)
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
 }

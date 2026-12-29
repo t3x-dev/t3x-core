@@ -14,6 +14,6 @@ export const NamespaceSchema = z.object({
   created_at: z.string().datetime(),
 });
 
-export const CreateNamespaceSchema = z.object({
+export const CreateNamespaceSchema = z.strictObject({
   slug: NamespaceSlugSchema,
 });

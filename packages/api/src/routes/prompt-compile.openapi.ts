@@ -30,7 +30,7 @@ const PromptCompileInputSourceSchema = z
   .openapi('PromptCompileInputSource');
 
 export const PromptCompilePreviewRequestSchema = z
-  .object({
+  .strictObject({
     schema_name: z.string().min(1).default('t3x/prompt'),
     schema_version: z.string().min(1).default('v1'),
     candidate: z.record(z.string(), z.any()),

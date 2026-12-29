@@ -46,7 +46,7 @@ const SavedComparisonSchema = z.object({
   created_at: z.string(),
 });
 
-const CreateComparisonRequest = z.object({
+const CreateComparisonRequest = z.strictObject({
   project_id: z.string().nullable().optional(),
   title: z.string().min(1).max(200),
   control_config: ConfigSchema,

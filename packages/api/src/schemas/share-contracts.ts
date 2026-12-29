@@ -10,7 +10,7 @@ import { z } from '@hono/zod-openapi';
 // ============================================================
 
 export const CreateShareLinkRequest = z
-  .object({
+  .strictObject({
     entity_type: z
       .enum(['run', 'comparison', 'commit'])
       .openapi({ description: 'Type of entity to share' }),

@@ -34,7 +34,7 @@ const LocalAccessCheckSchema = z.object({
 });
 
 const UpdateLocalConfigBody = z
-  .object({
+  .strictObject({
     api_url: z.string().optional(),
     api_key: z.string().optional(),
   })

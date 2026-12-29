@@ -135,7 +135,7 @@ const PictureSchema = z
   );
 
 const UpdateMeBody = z
-  .object({
+  .strictObject({
     name: z.string().optional(),
     avatar_url: PictureSchema.optional(),
     default_provider: z.string().nullable().optional(),
@@ -175,7 +175,7 @@ const PersonalModelPreferencesSchema = z.object({
   quick_switcher: z.array(QuickSwitcherModelSchema),
 });
 
-const UpdatePersonalModelPreferencesSchema = z.object({
+const UpdatePersonalModelPreferencesSchema = z.strictObject({
   compose_default: z.string(),
   fallback_model: z.string().nullable(),
   quick_switcher: z.array(z.object({ model: z.string(), visible: z.boolean() })),
@@ -200,7 +200,7 @@ const ProfileSettingsSchema = z.object({
   linked_accounts: z.array(LinkedAccountSchema),
 });
 
-const UpdateProfileSettingsSchema = z.object({
+const UpdateProfileSettingsSchema = z.strictObject({
   name: z.string().trim().min(1).max(200),
   avatar_url: PictureSchema.nullable().optional(),
   timezone: z.string().min(1).max(100),

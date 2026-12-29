@@ -87,7 +87,7 @@ export const ProjectWithStatsSchema = ProjectSchema.extend({
 });
 
 // Create project request
-export const CreateProjectSchema = z.object({
+export const CreateProjectSchema = z.strictObject({
   initialize_readme: z
     .boolean()
     .describe(
