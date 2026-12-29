@@ -70,7 +70,7 @@ export function SchemaRules({
         type="button"
         key={path}
         onClick={() => onInspectField(path)}
-        aria-label={'Open ' + path + ' in Structure'}
+        aria-label={'Open ' + path + ' in the fields'}
       >
         <code>{path}</code>
         <ArrowUpRight aria-hidden="true" size={13} />
@@ -152,9 +152,7 @@ export function SchemaRules({
                   <strong>
                     <code>{id}</code>
                   </strong>
-                  <span>
-                    {checked ? 'Required relationship · automatic' : 'Guideline · manual review'}
-                  </span>
+                  <span>{checked ? 'Required relation' : 'Guideline'}</span>
                 </div>
                 <div>
                   <p>{ruleSummary(rule)}</p>
@@ -238,11 +236,8 @@ export function SchemaRules({
       </section>
       <section aria-label="Field constraints">
         <div className={s.sectionTitle}>
-          <h3>Constraints</h3>
-          <span>
-            {fieldList.length} {fieldList.length === 1 ? 'path' : 'paths'}
-          </span>
-          <span>Open a field in Structure to {onChange ? 'edit' : 'inspect'} its constraints.</span>
+          <h3>Rules on fields</h3>
+          <span>{fieldList.length}</span>
         </div>
         {fieldList.length ? (
           fieldList.map(({ row, checks }) => (

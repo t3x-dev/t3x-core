@@ -70,7 +70,7 @@ it('shows the exact constraint in structure and YAML while finding nested fields
       version="1.0.0"
     />
   );
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Find a node or field' }), {
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Find a section or field' }), {
     target: { value: 'minLength' },
   });
   expect(screen.getByText('name')).toBeVisible();

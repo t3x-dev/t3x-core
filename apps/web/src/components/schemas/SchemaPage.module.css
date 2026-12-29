@@ -1,0 +1,98 @@
+.scroll {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+.scroll[hidden] {
+  display: none;
+}
+.page {
+  max-width: var(--project-page-max-width, 1264px);
+  margin-inline: auto;
+  padding: 0 var(--project-page-gutter, 24px) 32px;
+}
+/* A long draft keeps its main button in reach. */
+.scroll[data-draft] {
+  scroll-padding-top: 72px;
+}
+.scroll[data-draft] .page > header {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  background: var(--surface-canvas);
+}
+.branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.menu {
+  width: 260px;
+  max-width: calc(100vw - 24px);
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow-y: auto;
+}
+.hint {
+  margin: 0;
+  padding: 0 8px 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.destructive,
+.destructive:focus {
+  color: var(--status-error);
+}
+.saved {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.saved[data-tone="error"] {
+  color: var(--status-error);
+  font-weight: 500;
+}
+.notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+}
+.notice button {
+  color: var(--action);
+  font-weight: 500;
+  cursor: pointer;
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 14px;
+  color: var(--text-secondary);
+}
+.back:hover {
+  color: var(--action);
+}
+.tally {
+  border-radius: var(--corner-pill);
+  cursor: pointer;
+}
+/* The counts say it here. The bar is for the wider lists of changes. */
+.tally > div > div {
+  display: none;
+}
+.page .main {
+  color: var(--on-accent);
+}
+@media (max-width: 640px) {
+  /* The title line wraps here, so it covers more of the list. */
+  .scroll[data-draft] {
+    scroll-padding-top: 124px;
+  }
+}

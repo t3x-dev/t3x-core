@@ -104,7 +104,7 @@ export function SchemaSourceBadge({
                   : first
                     ? (identity?.name ?? first.name)
                     : provenance.local
-                      ? 'Workspace'
+                      ? 'Your change'
                       : 'Unknown'}
             </span>
           ) : null}

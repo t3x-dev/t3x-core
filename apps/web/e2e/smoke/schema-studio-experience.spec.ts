@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { confirmAdoption, expectFixedSchemaReview } from '../fixtures/schema-review';
+import { confirmAdoption, expectFixedSchemaReview, schemaMenu } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
 
@@ -24,9 +24,9 @@ test('Studio combines exact sources, reviews apply, and returns to active diagno
     }
     await page.setViewportSize({ width: 1480, height: 960 });
     await page.goto(`${branchUrl}/schemas?workspace=${workspaceId}&candidate=${candidates['t3x/prd-core']}`, { waitUntil: 'networkidle' });
-    await expect(page.getByRole('region', { name: 'Schema Studio', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Preview candidate adoption', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: 'Compose with modules', exact: true }).click();
+    await expect(page.getByRole('main', { name: 'Schema editor' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Review changes', exact: true })).toBeEnabled();
+    await schemaMenu(page, 'Combine modules…');
     // Legacy V1 requires are suggestions in open V2 composition, not mandatory locks.
     await page.getByRole('checkbox', { name: 'Select Technology Stack for combination' }).check();
     await page.getByRole('checkbox', { name: 'Select System Architecture for combination' }).check();
@@ -34,7 +34,7 @@ test('Studio combines exact sources, reviews apply, and returns to active diagno
     await page.getByRole('checkbox', { name: 'Select Technology Stack for combination' }).uncheck();
     const combine = page.getByRole('button', { name: 'Combine selected…', exact: true });
     await combine.click();
-    const saveCombination = page.getByRole('button', { name: 'Save combined candidate', exact: true });
+    const saveCombination = page.getByRole('button', { name: 'Save combination', exact: true });
     await expect(saveCombination).toBeEnabled();
     await expect(page.getByRole('dialog')).toContainText('Release planning');
     await page.screenshot({ path: testInfo.outputPath('modules-preview.png'), animations:'disabled' });
@@ -45,8 +45,7 @@ test('Studio combines exact sources, reviews apply, and returns to active diagno
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect((await (await request.get(`${API_BASE}/projects/${projectId}/workspaces/${workspaceId}`)).json()).data.workspace.schemaBindings).toHaveLength(0);
     await page.screenshot({ path: testInfo.outputPath('studio-desktop.png'), animations: 'disabled' });
-    await page.getByRole('button', { name: 'More schema actions', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'View draft YAML', exact: true }).click();
+    await schemaMenu(page, 'Edit as YAML');
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download YAML', exact: true }).click();
     const stream = await (await download).createReadStream();
@@ -54,7 +53,7 @@ test('Studio combines exact sources, reviews apply, and returns to active diagno
     for await (const chunk of stream!) yaml += chunk.toString();
     expect(yaml).toContain('system_architecture');
     await page.getByRole('dialog', { name: 'Schema YAML editor' }).getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('button', { name: 'Preview candidate adoption', exact: true }).click();
+    await page.getByRole('button', { name: 'Review changes', exact: true }).click();
     await confirmAdoption(page);
     await expectFixedSchemaReview(page);
     await expect(page.getByRole('region', { name: 'Workspace Review' })).toBeVisible();

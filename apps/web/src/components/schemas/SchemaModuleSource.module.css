@@ -1,0 +1,117 @@
+.sourceGroup {
+  width: 100%;
+  padding-bottom: 8px;
+}
+.sourceGroup summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.sourceGroup small {
+  display: block;
+  color: var(--text-secondary);
+}
+.sourceGroup .sourceItem {
+  width: 100%;
+  text-align: left;
+  margin-top: 6px;
+  cursor: grab;
+  overflow-wrap: anywhere;
+}
+.sourceItem[aria-pressed="true"] {
+  background: var(--accent-commit-soft);
+}
+.sourceGroup[data-studio] summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  list-style: none;
+}
+.sourceGroup[data-studio] summary::-webkit-details-marker {
+  display: none;
+}
+.sourceGroup[data-studio] summary::after {
+  content: "›";
+  margin-left: auto;
+  color: var(--text-tertiary);
+  transition: transform var(--motion-fast);
+}
+.sourceGroup[data-studio][open] summary::after {
+  transform: rotate(90deg);
+}
+.sourceFamilyIcon {
+  box-sizing: content-box;
+  flex: none;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  color: var(--source);
+  background: var(--source-dim);
+}
+.sourceGroup[data-studio] small {
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 4px;
+  color: var(--text-tertiary);
+}
+.sourceItemName {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.sourceItemName > span {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.sourceItemName svg {
+  flex: none;
+  color: var(--source);
+}
+.sourceItemName svg:last-child {
+  color: var(--text-tertiary);
+}
+.sourceGroup[data-studio] .sourceItem {
+  padding: 10px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+}
+.sourceGroup[data-studio] .sourceItem small {
+  padding-left: 22px;
+}
+.sourceGroup[data-studio] .sourceItem:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--source) 35%, var(--stroke-divider));
+}
+.sourceGroup[data-studio] summary > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+.relatedLabel {
+  display: inline-flex;
+  flex: none;
+  margin-top: 2px;
+  visibility: hidden;
+  color: var(--source);
+}
+.relatedLabel[data-visible] {
+  visibility: visible;
+}
+.sourceGroup[data-studio][data-related] > summary .sourceFamilyIcon {
+  outline: 1px solid color-mix(in srgb, var(--source) 28%, var(--stroke-divider));
+  outline-offset: 2px;
+}
+.sourceGroup[data-studio] .sourceItem[data-related]:not([aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--source) 5%, var(--surface-card));
+  border-color: color-mix(in srgb, var(--source) 30%, var(--stroke-divider));
+  border-left: 2px solid color-mix(in srgb, var(--source) 55%, var(--stroke-divider));
+  padding-left: 9px;
+}
+.sourceGroup[data-studio] .sourceItem[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent-commit) 40%, var(--stroke-divider));
+}
+@media (max-width: 900px) {
+  .sourceGroup {
+    flex: 1 0 180px;
+  }
+}

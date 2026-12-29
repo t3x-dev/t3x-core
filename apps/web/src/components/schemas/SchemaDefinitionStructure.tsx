@@ -433,7 +433,7 @@ function NodesEditor({
     <section aria-label={path ? `Children of ${path}` : 'Schema nodes'} className="space-y-3">
       <SectionHeader
         title={path ? 'Child nodes' : 'Schema nodes'}
-        action={path ? 'Add child node' : 'Add node'}
+        action={path ? 'Add section inside' : 'Add node'}
         onAdd={() => onChange({ ...nodes, [freshKey(nodes, 'new_node')]: { slots: {} } })}
       />
       {!path ? (
@@ -1137,16 +1137,6 @@ export function SchemaFieldValidation({
 
 export { NameField as SchemaFieldName };
 
-export const schemaFieldTypeLabels: Record<string, string> = {
-  string: 'Text (string)',
-  number: 'Number',
-  integer: 'Integer',
-  boolean: 'True / false (boolean)',
-  array: 'List (array)',
-  object: 'Object',
-  null: 'Null',
-};
-
 const propertyLabels: Record<string, string> = {
   description: 'Description',
   contentGuidance: 'Content guidance',
@@ -1286,7 +1276,7 @@ export function SchemaFieldProperties({
       </label>
     ) : null;
   return (
-    <div className="space-y-3">
+    <div className={studio ? 'grid items-start gap-3 md:grid-cols-2' : 'space-y-3'}>
       <section aria-label="Basic properties" className={panelClass}>
         <h3 className="text-xs font-medium">Basic properties</h3>
         {children}

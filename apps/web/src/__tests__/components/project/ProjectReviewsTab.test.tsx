@@ -2028,7 +2028,7 @@ describe('ProjectReviewsTab', () => {
     expect(screen.queryByText('Needs decision')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
     expect(screen.getByText('Merged into main.')).toBeVisible();
-    expect(screen.getByRole('heading', { name: 'Recorded decision' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Recorded decision' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Keep main for problem' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Keep main' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Merge PR' })).not.toBeInTheDocument();

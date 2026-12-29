@@ -80,7 +80,7 @@ function mount() {
 }
 it('carries the reviewed Workspace to Studio without applying the definition', async () => {
   mount();
-  fireEvent.click(screen.getByRole('button', { name: 'Add & open Studio' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add to schema' }));
   await waitFor(() =>
     expect(mocks.push).toHaveBeenCalledWith(
       '/project/target?tab=schemas&schemaView=studio&candidate=saved&workspace=upgrade-work'
@@ -91,7 +91,7 @@ it('carries the reviewed Workspace to Studio without applying the definition', a
 it('does not carry a Workspace ID into a different destination project', async () => {
   mount();
   fireEvent.change(screen.getByLabelText('Destination project'), { target: { value: 'other' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Add & open Studio' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add to schema' }));
   await waitFor(() =>
     expect(mocks.push).toHaveBeenCalledWith(
       '/project/other?tab=schemas&schemaView=studio&candidate=saved'
@@ -111,7 +111,7 @@ it('does not reuse a same-name release from another source project', async () =>
     },
   ];
   mount();
-  fireEvent.click(screen.getByRole('button', { name: 'Add & open Studio' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add to schema' }));
   await waitFor(() => expect(mocks.add).toHaveBeenCalledWith(source));
 });
 
@@ -131,9 +131,9 @@ it('requires a deliberate destination selection on global Explore and retains th
   );
   fireEvent.click(screen.getByRole('button', { name: 'Use Schema' }));
   expect(screen.getByLabelText('Destination project')).toHaveValue('');
-  expect(screen.queryByRole('button', { name: 'Add & open Studio' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Add to schema' })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Destination project'), { target: { value: 'target' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Add & open Studio' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add to schema' }));
   await waitFor(() => expect(mocks.push).toHaveBeenCalled());
   const url = new URL(mocks.push.mock.calls[0][0], 'http://local');
   expect(url.searchParams.get('returnTo')).toBe(returnTo);
@@ -170,7 +170,7 @@ it('keeps paging when an authority-filtered page has no eligible projects', () =
 it('does not report success when the selected release becomes unavailable', async () => {
   mocks.add.mockResolvedValue({ id: 'saved', available: false, source: null });
   mount();
-  fireEvent.click(screen.getByRole('button', { name: 'Add & open Studio' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add to schema' }));
   await waitFor(() =>
     expect(screen.getByRole('alert')).toHaveTextContent(
       'This exact release is no longer available.'
@@ -192,7 +192,7 @@ it('revalidates an already-saved release at the server before opening Studio', a
   ];
   mocks.add.mockRejectedValue(new Error('Source no longer authorized'));
   mount();
-  fireEvent.click(screen.getByRole('button', { name: 'Open Studio' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Open schema' }));
   await waitFor(() =>
     expect(screen.getByRole('alert')).toHaveTextContent('Source no longer authorized')
   );

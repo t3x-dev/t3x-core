@@ -190,8 +190,8 @@ function WorkspaceImportConfirmation({
           </div>
           <p>
             {checked.empty
-              ? 'Save this version as a candidate and open it in the editor. The Workspace keeps its current definition.'
-              : 'Your edits stay in place until you save the combined candidate. Adopting it in the Workspace is a separate step.'}
+              ? 'Add this version to your schema. Nothing changes until you review it.'
+              : 'Your edits stay in place until you save the combination.'}
           </p>
         </div>
       )}
@@ -254,10 +254,9 @@ function Destination({
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <p className="mb-2 text-xs font-medium">Destination project</p>
+        <p className="mb-2 text-xs font-medium">Repository</p>
         <p className="text-xs leading-5 text-[var(--text-secondary)]">
-          Choose a project you can edit. This saves a candidate to its Studio; you’ll review a
-          Workspace before applying it.
+          Choose a repository you can edit. Nothing changes until you review it.
         </p>
       </div>
       <form
@@ -385,14 +384,14 @@ function CandidateConfirmation({
         (source.expectedHash !== undefined && pin.hash !== source.expectedHash)
       )
         throw new Error('This exact release is no longer available.');
-      toast.success('Schema saved to Studio');
+      toast.success('Schema saved to the draft');
       onDone(open);
       if (open)
         router.push(
           `/project/${encodeURIComponent(projectId)}?${new URLSearchParams({ tab: 'schemas', schemaView: 'studio', candidate: candidate.id, ...(workspaceId ? { workspace: workspaceId } : {}), ...(branch ? { branch } : {}), ...(returnTo ? { returnTo } : {}) })}`
         );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not save this candidate.');
+      setError(cause instanceof Error ? cause.message : 'Could not save this version.');
     } finally {
       busy.current = false;
     }
@@ -413,11 +412,11 @@ function CandidateConfirmation({
           </details>
         )}
       </div>
-      {studio.loading && <output className="text-xs">Checking this Studio…</output>}
+      {studio.loading && <output className="text-xs">Checking the draft…</output>}
       {existing && (
         <p className="flex items-center gap-2 text-xs text-[var(--status-success)]">
           <Check size={14} />
-          This exact release is already saved in this Studio.
+          This version is already in your schema.
         </p>
       )}
       {(error || studio.error) && (
@@ -435,7 +434,7 @@ function CandidateConfirmation({
           disabled={studio.pending || studio.loading || !!studio.error}
           onClick={() => void save(true)}
         >
-          {studio.pending ? 'Saving…' : existing ? 'Open Studio' : 'Add & open Studio'}
+          {studio.pending ? 'Saving…' : existing ? 'Open schema' : 'Add to schema'}
           <ArrowRight size={14} />
         </Button>
         <Button

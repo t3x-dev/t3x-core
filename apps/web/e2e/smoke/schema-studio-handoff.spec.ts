@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { AVATAR_PNG_BASE64 } from '../fixtures/avatar';
+import { openModules } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 import { API_BASE, cleanupProject, createTestCommitFromTrees, createTestMaterial, createTestProject } from '../fixtures/api-helpers';
 import { generatePrdSchemaCandidateFields } from '../fixtures/test-data-factory';
@@ -45,7 +46,7 @@ test('add a pinned source from Overview to another project Studio without changi
     await page.getByRole('button', { name: 'Use Schema', exact: true }).click();
     const drawer = page.getByRole('dialog', { name: 'Use Schema' });
     await drawer.getByLabel('Destination project', { exact: true }).selectOption(destination.projectId);
-    await expect(drawer.getByRole('button', { name: 'Add & open Studio' })).toBeEnabled();
+    await expect(drawer.getByRole('button', { name: 'Add to schema' })).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath('handoff-desktop.png'), animations: 'disabled' });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: testInfo.outputPath('handoff-mobile.png'), animations: 'disabled' });
@@ -60,11 +61,11 @@ test('add a pinned source from Overview to another project Studio without changi
     await page.getByRole('button', { name: 'Use Schema', exact: true }).click();
     await drawer.getByLabel('Destination project', { exact: true }).selectOption(destination.projectId);
     await expect(
-      drawer.getByText('This exact release is already saved in this Studio.')
+      drawer.getByText('This version is already in your schema.')
     ).toBeVisible();
-    await drawer.getByRole('button', { name: 'Open Studio', exact: true }).click();
-    await page.getByRole('button', { name: 'Start editing schema', exact: true }).click();
-    await expect(page.getByRole('complementary', { name: 'Available Schema sources' })).toContainText('Pinned handoff definition');
+    await drawer.getByRole('button', { name: 'Open schema', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit schema', exact: true }).click();
+    await expect(await openModules(page)).toContainText('Pinned handoff definition');
     await page.setViewportSize({ width: 1480, height: 900 });
     await page.screenshot({ path: testInfo.outputPath('candidates-desktop.png'), animations: 'disabled' });
     expect((await (await request.get(`${API_BASE}/projects/${destination.projectId}/schema-studio/candidates`)).json()).data.items).toHaveLength(1);

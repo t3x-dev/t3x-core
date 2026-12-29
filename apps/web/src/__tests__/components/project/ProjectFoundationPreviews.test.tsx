@@ -59,14 +59,14 @@ describe('project foundation previews', () => {
     mocks.query = 'tab=schemas';
     render(<ProjectSchemasTab projectId="proj_other" />);
     expect(screen.getByRole('heading', { name: 'Schema' })).toBeVisible();
-    expect(screen.queryByRole('region', { name: 'Schema Studio' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Schema' })).toBeNull();
   });
 
-  it('opens Schema Studio without applying a definition', () => {
+  it('opens the schema editor without applying a definition', () => {
     mocks.query = 'tab=schemas&schemaMode=edit';
     render(<ProjectSchemasTab projectId="proj_other" />);
 
-    expect(screen.getByRole('region', { name: 'Schema Studio' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Schema' })).toBeInTheDocument();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
   });
 

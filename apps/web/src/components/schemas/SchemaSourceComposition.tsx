@@ -272,12 +272,12 @@ export function SchemaSourceComposition({
                   Changes to this definition · {visibleChanges.length}{' '}
                   {visibleChanges.length === 1 ? 'path' : 'paths'}
                 </summary>
-                <p className={s.instructions}>Current definition → Combined candidate</p>
+                <p className={s.instructions}>Before → Combined</p>
                 <SchemaDefinitionChanges
                   before={current}
                   fields={visibleChanges}
                   after={merged.definition}
-                  label="Current definition → Combined candidate"
+                  label="Before → Combined"
                 />
               </details>
             ) : (
@@ -295,7 +295,7 @@ export function SchemaSourceComposition({
                   Current definition<pre>{String(autoName.before?.value)}</pre>
                 </div>
                 <div>
-                  Combined candidate<pre>{String(autoName.after?.value)}</pre>
+                  Combined<pre>{String(autoName.after?.value)}</pre>
                 </div>
               </div>
             </details>
@@ -316,7 +316,7 @@ export function SchemaSourceComposition({
           {total
             ? `${total} ${unanswered ? 'source' : 'edit'} ${total === 1 ? 'conflict' : 'conflicts'} to resolve`
             : ready
-              ? 'Ready to save as a candidate'
+              ? 'Ready to save'
               : null}
         </output>
         <Button
@@ -332,9 +332,7 @@ export function SchemaSourceComposition({
               await onSave(ids, composition, preview.data, merged.definition);
               onSaved();
             } catch (cause) {
-              setError(
-                cause instanceof Error ? cause.message : 'Could not save the combined candidate.'
-              );
+              setError(cause instanceof Error ? cause.message : 'Could not save the combination.');
             } finally {
               busy.current = false;
               setSaving(false);
@@ -342,7 +340,7 @@ export function SchemaSourceComposition({
             }
           }}
         >
-          {saving ? 'Saving…' : 'Save combined candidate'}
+          {saving ? 'Saving…' : 'Save combination'}
         </Button>
       </footer>
     </>

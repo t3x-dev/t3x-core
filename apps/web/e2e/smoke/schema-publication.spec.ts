@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
 import { bindSchemaFixture, data } from '../fixtures/schema-definition';
+import { schemaMenu } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 
 test('publish only the checked definition from Versions, leaving private draft values and binding untouched', async ({
@@ -96,12 +97,12 @@ test('publish only the checked definition from Versions, leaving private draft v
     await expect(
       page.getByRole('textbox', { name: 'Name tasks/owner', exact: true })
     ).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Preview candidate adoption' })).toBeEnabled();
-    await page.getByRole('tab', { name: 'Versions' }).click();
-    const candidate = page.getByRole('region', { name: 'Workspace and candidate' });
-    await expect(candidate).toContainText('Candidate r' + saved.candidate.revision);
+    await expect(page.getByRole('button', { name: 'Review changes' })).toBeEnabled();
+    await schemaMenu(page, 'History');
+    const candidate = page.getByRole('region', { name: 'Draft', exact: true });
+    await expect(candidate).toContainText('Saved changes');
     await expect(
-      page.getByText('No versions have been published from this repository.')
+      page.getByText('No published versions')
     ).toBeVisible();
     await shot('versions');
     const open = candidate.getByRole('button', { name: 'Publish to public catalog…' });
@@ -182,15 +183,15 @@ test('publish only the checked definition from Versions, leaving private draft v
     expect(after.current).toEqual(initial.current);
     expect(after.currentSchema).toEqual(initial.currentSchema);
     expect(after.workspaceRevision).toBe(initial.workspaceRevision);
-    await page.getByRole('link', { name: 'Read definition' }).click();
-    await page.getByRole('tab', { name: 'Versions' }).click();
+    await schemaMenu(page, 'Read-only view');
+    await schemaMenu(page, 'History');
     await expect(release).toBeVisible();
     await expect(open).toBeEnabled();
     await shot('reader');
     await open.click();
-    await expect(dialog).toContainText('Schema candidate r' + saved.candidate.revision);
+    await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Cancel' }).click();
-    await page.getByRole('link', { name: 'Schema library' }).click();
+    await schemaMenu(page, 'Schema library');
     await page.getByRole('button', { name: 'My schemas', exact: true }).click();
     const owned = page.getByRole('button', { name: 'Explore Team tasks', exact: true });
     await expect(owned).toContainText(name);
@@ -199,7 +200,7 @@ test('publish only the checked definition from Versions, leaving private draft v
       path: testInfo.outputPath('library-mine.png'),
     });
     await page.getByRole('link', { name: 'Back to definition' }).click();
-    await expect(page.getByRole('tab', { name: 'Versions', exact: true })).toHaveAttribute(
+    await expect(page.getByRole('tab', { name: 'History', exact: true })).toHaveAttribute(
       'aria-selected',
       'true'
     );

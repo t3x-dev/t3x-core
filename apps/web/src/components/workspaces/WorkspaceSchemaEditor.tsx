@@ -130,7 +130,6 @@ export function WorkspaceSchemaEditor({
         <SchemaDataEditor
           navigationRef={navigationRef}
           focusSemanticPath={focusSemanticPath}
-          layoutKey={`workspace-schema:${candidate.id}`}
           initialDefinition={session?.preview.schema}
           baseDefinition={
             session?.unapplied ? session.edit?.baseDefinition : session?.preview.schema

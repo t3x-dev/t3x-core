@@ -1,5 +1,9 @@
 .relations {
-  font-size: 13px;
+  overflow: clip;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-surface);
+  background: var(--surface-card);
+  font-size: 14px;
   color: var(--text-primary);
   overflow-wrap: anywhere;
   min-width: 0;
@@ -29,7 +33,6 @@
 .formFooter span,
 .columns,
 .detail dt,
-.example p,
 .empty p {
   color: var(--text-secondary);
   font-size: 12px;
@@ -148,19 +151,26 @@
 .formFooter {
   grid-column: 1 / -1;
 }
-.example,
 .empty {
   padding: 20px 18px;
 }
-.example {
-  background: var(--surface-panel);
-}
-.example p,
-.empty p {
-  line-height: 1.65;
-  max-width: 92ch;
-  margin-top: 6px;
-}
 .empty {
   padding-block: 32px;
+}
+
+/* On a phone the name has its own line, with the connection under it. */
+@media (max-width: 640px) {
+  .columns {
+    display: none;
+  }
+  .row summary {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px 10px;
+  }
+  .row summary strong {
+    grid-column: 1 / -1;
+  }
+  .row summary > span {
+    display: none;
+  }
 }

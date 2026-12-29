@@ -22,7 +22,6 @@ export type SchemaComparisonData = {
   pending?: boolean;
   error?: string;
   hasCandidate: boolean;
-  candidateNotAdopted?: boolean;
   returnToStudio?: boolean;
 };
 
@@ -118,11 +117,9 @@ export function compareCandidate(data: SchemaComparisonData, fallback?: SchemaDe
   const { preview, workspace, authoring, expectedCandidate } = data;
   if (data.error) return { issue: data.error };
   if (data.pending) return { pending: true };
-  if (!workspace) return { issue: 'Open Schema from a Workspace to compare its draft.' };
-  if (!data.hasCandidate)
-    return { issue: 'No candidate to compare. Changes appear here after you edit the definition.' };
-  if (!preview?.workspace)
-    return { issue: 'The candidate preview is unavailable. Reopen it in Studio.' };
+  if (!workspace) return { issue: 'No draft yet' };
+  if (!data.hasCandidate) return { issue: 'No changes yet' };
+  if (!preview?.workspace) return { issue: 'The changes are unavailable. Reopen the schema.' };
   const revision = workspace.revision;
   const current = authoring?.currentSchema;
   if (
@@ -142,7 +139,7 @@ export function compareCandidate(data: SchemaComparisonData, fallback?: SchemaDe
     (expectedCandidate.candidateId !== preview.freshness.candidateId ||
       expectedCandidate.revision !== preview.freshness.candidateRevision)
   )
-    return { issue: 'This preview is for a different candidate. Refresh before comparing.' };
+    return { issue: 'These changes are out of date. Refresh to compare.' };
   const binding = workspace.schemaBindings?.[0];
   const beforeHash = current?.schemaHash ?? binding?.schemaHash;
   if (
@@ -161,8 +158,7 @@ export function compareCandidate(data: SchemaComparisonData, fallback?: SchemaDe
       : (preview.workspace.boundSchema ?? fallback);
   if (!preview.report.valid)
     return {
-      issue:
-        preview.report.issues?.[0]?.message || 'Resolve the candidate checks before comparing.',
+      issue: preview.report.issues?.[0]?.message || 'Fix the checks before comparing.',
     };
   return {
     before,
@@ -246,37 +242,4 @@ export function changedFieldUses(data: SchemaComparisonData) {
     }
   }
   return [...values.values()];
-}
-
-/** Human-readable field changes for exact server contract paths only.
- * Property names containing dots cannot be unambiguously matched to that format. */
-export function describeDefinitionChanges(
-  before?: SchemaDefinition | null,
-  after?: SchemaDefinition | null
-) {
-  const descriptions = new Map<string, string[]>();
-  if (!before || !after) return descriptions;
-  const prior = new Map(schemaFieldRows(before).map((row) => [row.path, row]));
-  for (const row of schemaFieldRows(after)) {
-    if (row.location.some((key) => key.includes('.'))) continue;
-    const previous = prior.get(row.path);
-    const add = (path: string, text: string) => {
-      const messages = descriptions.get(path) ?? [];
-      messages.push(text);
-      descriptions.set(path, messages);
-    };
-    if (row.required !== Boolean(previous?.required)) {
-      const path =
-        row.kind === 'slot'
-          ? row.owner.join('.') + '.requiredSlots'
-          : row.location.join('.') + '.required';
-      add(path, row.semanticPath + (row.required ? ' is now required.' : ' is now optional.'));
-    }
-    const from = previous?.definition.type;
-    const to = row.definition.type;
-    if (typeof from === 'string' && typeof to === 'string' && from !== to) {
-      add(row.location.join('.') + '.type', row.semanticPath + ' · ' + from + ' → ' + to);
-    }
-  }
-  return descriptions;
 }

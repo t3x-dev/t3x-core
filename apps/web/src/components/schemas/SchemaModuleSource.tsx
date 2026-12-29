@@ -18,7 +18,7 @@ import {
   sourceContainsRelation,
 } from '@/domain/schemas/schemaSourceRelations';
 import { useStudioPreview } from '@/hooks/schemas/useStudioPreview';
-import styles from './SchemaVisualEditor.module.css';
+import styles from './SchemaModuleSource.module.css';
 
 export type SchemaSourceItem = { candidateId: string; row: SchemaFieldRow; preview: StudioPreview };
 function SourceItem({
@@ -71,7 +71,7 @@ function SourceItem({
         <span>{item.row.semanticPath}</span>
         {studio ? <Plus size={13} aria-hidden="true" /> : null}
       </span>
-      <small>{item.row.kind === 'node' ? 'Node and its contents' : 'Object field'}</small>
+      {item.row.kind !== 'node' && <small>Group</small>}
       {related ? <span className="sr-only">Source of the selected field</span> : null}
     </button>
   );

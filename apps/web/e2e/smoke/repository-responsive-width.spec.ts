@@ -19,9 +19,12 @@ async function expectCentered(
   pane: { left: number; width: number },
   width: number
 ) {
-  const box = await bounds(region);
-  expect(box.width).toBeCloseTo(width, 0);
-  expect(box.left).toBeCloseTo(pane.left + (pane.width - width) / 2, 0);
+  // A page that is still loading can replace the region between two reads.
+  await expect(async () => {
+    const box = await bounds(region);
+    expect(box.width).toBeCloseTo(width, 0);
+    expect(box.left).toBeCloseTo(pane.left + (pane.width - width) / 2, 0);
+  }).toPass({ timeout: 5000 });
 }
 
 async function expectStateLayout(page: Page, expectedWidth: number) {
@@ -38,7 +41,7 @@ async function expectStateLayout(page: Page, expectedWidth: number) {
 }
 
 for (const designVariant of ['design1', 'design2', 'design3']) {
-  test(`${designVariant} aligns repository pages and lets the Schema editor grow`, async ({
+  test(`${designVariant} aligns repository pages, the Schema editor included`, async ({
     page,
     request,
   }) => {
@@ -110,32 +113,22 @@ for (const designVariant of ['design1', 'design2', 'design3']) {
         await expectCentered(region, pane, 1220);
       }
 
-      const schema = page.getByRole('region', { name: 'Schema definition' });
       const editor = page.getByRole('region', { name: 'Schema data editor' });
       await page.goto(`${path}/branches/main/schemas`);
       await expect(page.locator('html')).toHaveAttribute('data-design', designVariant);
       await expectCentered(header('Schema'), pane, 1220);
-      await page.getByRole('link', { name: 'Edit in Studio', exact: true }).click();
-      await page.getByRole('button', { name: 'Start editing schema', exact: true }).click();
+      await page.getByRole('link', { name: 'Edit schema', exact: true }).click();
       await expect(editor).toBeVisible();
-      const initialEditor = await bounds(editor);
+      // The editor keeps the same page width as every other repository page.
       await page.setViewportSize(wide);
-      await expect
-        .poll(async () => (await bounds(editor)).width)
-        .toBeGreaterThan(initialEditor.width + 400);
-      if (designVariant === 'design2') {
-        expect((await bounds(schema)).width).toBeCloseTo(wide.width - navRight, 0);
-      }
+      await expectCentered(header('Schema'), { left: navRight, width: wide.width - navRight }, 1220);
+      expect((await bounds(editor)).width).toBeCloseTo(1220, 0);
       await page.setViewportSize(mobile);
       await expect(editor).toBeVisible();
-      expect(await schema.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(
+      expect(await editor.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(
         mobile.width
       );
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(mobile.width);
-      await page.setViewportSize(desktop);
-      await expect
-        .poll(async () => (await bounds(editor)).width)
-        .toBeCloseTo(initialEditor.width, 0);
     } finally {
       await cleanupProject(request, projectId);
     }

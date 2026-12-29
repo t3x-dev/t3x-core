@@ -111,7 +111,7 @@ it.each([
   }
   render(<OpenReview />);
   fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
-  const submit = await screen.findByRole('button', { name: 'Apply changes and review' });
+  const submit = await screen.findByRole('button', { name: 'Continue to review' });
   await waitFor(() => expect(submit).toBeEnabled());
   expect(requests.preview).toHaveBeenCalledOnce();
   expect(requests.apply).not.toHaveBeenCalled();

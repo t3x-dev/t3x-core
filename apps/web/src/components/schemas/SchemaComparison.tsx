@@ -1,9 +1,8 @@
 'use client';
 
-import { ArrowLeftRight, ArrowRight } from 'lucide-react';
+import { ArrowLeftRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo } from 'react';
-import { shortHash } from '@/domain/format/formatters';
 import {
   compareCandidate,
   publishedDefinitions,
@@ -139,48 +138,12 @@ function CandidateChanges({
   const saved = useWorkspaceDraftSchema(workspace, authoring, undefined, needsBound);
   const result = compareCandidate(data, saved.definition);
   if (result.pending || saved.loading)
-    return <output className={s.empty}>Checking the candidate and Workspace…</output>;
+    return <output className={s.empty}>Loading the changes…</output>;
   if (result.issue || !result.after)
     return <p className={s.empty}>{result.issue ?? 'The definition is unavailable.'}</p>;
-  const label = data.label ?? 'Candidate';
-  const binding = workspace.schemaBindings?.[0];
-  const source = preview?.sources?.length === 1 ? preview.sources[0] : undefined;
-  const boundRelease =
-    binding?.mode === 'pinned' && binding.canonicalName && binding.version
-      ? (/^(?:studio:|prepared:)?sha256:/i.test(binding.canonicalName)
-          ? 'Pinned version'
-          : binding.canonicalName) +
-        ' · ' +
-        binding.version
-      : undefined;
-
+  const label = data.label ?? 'Draft';
   return (
     <>
-      <div className={s.baseline}>
-        <div>
-          <span>
-            Workspace · {workspace.targetBranch} · revision {workspace.revision}
-          </span>
-          <strong>{workspace.title}</strong>{' '}
-          {result.unbound
-            ? 'Unbound'
-            : result.beforeHash && (
-                <code title={result.beforeHash}>{shortHash(result.beforeHash)}</code>
-              )}
-          {boundRelease && <span title={binding?.canonicalName}>{boundRelease}</span>}
-        </div>
-        <ArrowRight size={16} aria-hidden="true" />
-        <div>
-          <span>Proposed definition</span>
-          <strong>{label}</strong>{' '}
-          <code title={result.afterHash}>{shortHash(result.afterHash)}</code>
-          {source && (
-            <span>
-              Source · {source.canonicalName} · {source.version}
-            </span>
-          )}
-        </div>
-      </div>
       {impact ? (
         <SchemaDraftImpact data={data} impact={result.impact} />
       ) : result.before ? (
@@ -188,10 +151,12 @@ function CandidateChanges({
           key={JSON.stringify([workspace.id, result.beforeHash, result.afterHash])}
           before={result.before}
           after={result.after}
-          label={'Workspace → ' + label}
+          label={'Before → ' + label}
         />
       ) : (
-        <p className={s.empty}>{saved.error || 'The exact Workspace definition is unavailable.'}</p>
+        <p className={s.empty}>
+          {saved.error || 'The schema before these changes is unavailable.'}
+        </p>
       )}
     </>
   );
@@ -226,8 +191,8 @@ export function SchemaComparison({
         <fieldset aria-label="Compare definitions">
           {(
             [
-              ['candidate', 'Candidate'],
-              ['impact', 'Draft impact'],
+              ['candidate', 'This draft'],
+              ['impact', 'Affected content'],
               ['releases', 'Published versions'],
             ] as const
           ).map(([key, label]) => (
@@ -268,11 +233,7 @@ export function SchemaComparison({
           impact={mode === 'impact'}
         />
       ) : (
-        <p className={s.empty}>
-          {data.pending
-            ? 'Checking the Workspace…'
-            : 'Open a Workspace to inspect a candidate and its impact.'}
-        </p>
+        <p className={s.empty}>{data.pending ? 'Loading the draft…' : 'No draft yet'}</p>
       )}
     </section>
   );

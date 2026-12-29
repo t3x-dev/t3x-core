@@ -38,7 +38,7 @@ export async function readWorkspaceSchemaEditing(
       );
       if (!found)
         throw new Error(
-          `Restore Schema source ${base.canonicalName} @ ${base.version} in Studio before editing this candidate.`
+          `Restore Schema source ${base.canonicalName} @ ${base.version} before editing the schema.`
         );
       return found.id;
     });

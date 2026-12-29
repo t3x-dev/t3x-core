@@ -103,7 +103,7 @@ export function SchemaStart({
       <StartRow
         icon={FilePenLine}
         title={typeof name === 'string' && name.trim() ? name : 'Schema in progress'}
-        detail={status.candidateDetail}
+        detail="Draft"
       >
         <button type="button" onClick={() => select('Changes')}>
           View changes
@@ -121,11 +121,7 @@ export function SchemaStart({
     workspace.revision !== undefined
   ) {
     return (
-      <StartRow
-        icon={Braces}
-        title={schemaName(effective)}
-        detail={'In use · Private draft r' + workspace.revision}
-      >
+      <StartRow icon={Braces} title={schemaName(effective)} detail="In your draft">
         <Link
           href={draftSchemaHref(
             base,
@@ -149,9 +145,9 @@ export function SchemaStart({
   }
   if (workspace?.schemaBindings?.length)
     return (
-      <StartRow icon={Braces} title="Workspace Schema" detail="Draft not prepared">
+      <StartRow icon={Braces} title="Schema in your draft" detail="No draft yet">
         <Link href={studio} prefetch={false} data-primary>
-          Open Studio
+          Edit schema
         </Link>
       </StartRow>
     );
@@ -159,22 +155,28 @@ export function SchemaStart({
     return (
       <StartRow
         icon={section === 'Rules' ? ListChecks : GitFork}
-        title={section === 'Rules' ? 'No fields to check' : 'No nodes to connect'}
+        title={section === 'Rules' ? 'No fields to check' : 'No sections to connect'}
       >
         <button type="button" onClick={() => select('Structure')}>
-          Go to Structure
+          Go to fields
         </button>
       </StartRow>
     );
   return (
     <section aria-label="Set up Schema">
-      <StartChoice icon={FilePlus2} title="Blank Schema" action="Open Studio" href={studio} primary>
-        Define the first node and its fields in Studio.
+      <StartChoice
+        icon={FilePlus2}
+        title="Start from scratch"
+        action="Create schema"
+        href={studio}
+        primary
+      >
+        Add the first section and its fields.
       </StartChoice>
-      <StartChoice icon={Library} title="Published Schemas" action="Browse library" href={library}>
+      <StartChoice icon={Library} title="Published schemas" action="Browse library" href={library}>
         Inspect a version in the library before importing it.
       </StartChoice>
-      <StartChoice icon={Blocks} title="Reusable modules" action="Compose" href={modules}>
+      <StartChoice icon={Blocks} title="Reusable modules" action="Combine modules" href={modules}>
         Combine existing definitions and review any conflicts.
       </StartChoice>
       <TaskExample />

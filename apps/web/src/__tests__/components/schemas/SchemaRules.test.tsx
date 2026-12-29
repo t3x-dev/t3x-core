@@ -36,14 +36,14 @@ it('distinguishes required connections, written advice and constraints with exac
       'Across all matching items, require at least one belongs_to connection from tasks/* to project.'
     )
   ).toBeVisible();
-  expect(shared.getByText('Guideline · manual review')).toBeVisible();
+  expect(shared.getByText('Guideline')).toBeVisible();
   expect(shared.queryByRole('button', { name: /Edit rule/ })).not.toBeInTheDocument();
-  fireEvent.click(shared.getByRole('button', { name: 'Open tasks in Structure' }));
+  fireEvent.click(shared.getByRole('button', { name: 'Open tasks in the fields' }));
   expect(go).toHaveBeenCalledWith('tasks');
-  expect(screen.getByText(/Length ≥ 1/)).toBeVisible();
+  expect(screen.getByText(/At least 1/)).toBeVisible();
   rerender(<SchemaRules definition={definition} ruleField="tasks/owner" onInspectField={go} />);
   expect(screen.queryByText('needs_link')).not.toBeInTheDocument();
-  fireEvent.click(shared.getByRole('button', { name: 'Open tasks/title in Structure' }));
+  fireEvent.click(shared.getByRole('button', { name: 'Open tasks/title in the fields' }));
   expect(go).toHaveBeenCalledWith('tasks/title');
 });
 it('inserts an explicit path as text and can add or remove a checked connection without changing the existing rules', () => {

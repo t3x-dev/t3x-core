@@ -314,7 +314,7 @@ export function WorkspaceCurrentDraft({
                 : 'Schema change awaiting preparation.'}
             </p>
           ) : null}
-          <Link href={studioHref}>Open Schema Studio →</Link>
+          <Link href={studioHref}>Edit schema →</Link>
         </section>
       </div>
     </section>

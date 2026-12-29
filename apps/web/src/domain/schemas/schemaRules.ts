@@ -1,4 +1,4 @@
-import { fieldConstraintLabels } from './fieldValidation';
+import { ruleWords } from './fieldWords';
 import { type SchemaDefinition, type SchemaFieldRow, schemaRecord } from './schemaFieldEditing';
 
 export function fieldChecks(row: SchemaFieldRow, parent?: SchemaFieldRow) {
@@ -12,11 +12,7 @@ export function fieldChecks(row: SchemaFieldRow, parent?: SchemaFieldRow) {
           : 'Required'
     );
   if (row.kind === 'slot') {
-    if (row.definition.provenanceRequired === true) checks.push('Source required');
-    for (const [key, label] of Object.entries(fieldConstraintLabels)) {
-      const value = row.definition[key];
-      if (value !== undefined) checks.push(label + ' ' + JSON.stringify(value));
-    }
+    checks.push(...ruleWords(row));
   }
   return checks;
 }

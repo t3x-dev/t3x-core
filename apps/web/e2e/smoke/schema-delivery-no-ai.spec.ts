@@ -29,10 +29,10 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     await expect(page).toHaveURL(url => url.pathname === '/explore/schemas/t3x/care-checklist/1.0.0');
     await page.getByRole('button', { name: 'Use Schema', exact: true }).click();
     await page.getByLabel('Destination project', { exact: true }).selectOption(projectId);
-    await page.getByRole('button', { name: 'Add & open Studio', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Schema Studio', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Preview candidate adoption', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: 'Preview candidate adoption', exact: true }).click();
+    await page.getByRole('button', { name: 'Add to schema', exact: true }).click();
+    await expect(page.getByRole('main', { name: 'Schema editor' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Review changes', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Review changes', exact: true }).click();
     await confirmAdoption(page);
     await expectFixedSchemaReview(page);
     await expect(page.getByRole('region', { name: 'Workspace Review', exact: true })).toBeVisible();

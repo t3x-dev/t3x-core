@@ -130,7 +130,7 @@ export function SchemaSourceManager({
           <DialogDescription className="text-sm">
             {workspaceLabel && <span className={s.destination}>{workspaceLabel}</span>}
             {composition
-              ? 'Save as a candidate for review. The Workspace keeps its current definition.'
+              ? 'Nothing changes until you review it.'
               : importing
                 ? 'Add a published version to the repository. You can combine it after saving the source.'
                 : 'Select the versions to combine. You can review the result before saving.'}

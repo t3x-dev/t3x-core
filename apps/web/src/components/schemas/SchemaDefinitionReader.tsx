@@ -162,7 +162,7 @@ export function SchemaDefinitionReader({
             attributes
           )}
           <label className={styles.search}>
-            Find a node or field
+            Find a section or field
             <input onChange={(event) => setQuery(event.target.value)} type="search" value={query} />
           </label>
           {visible.length ? (

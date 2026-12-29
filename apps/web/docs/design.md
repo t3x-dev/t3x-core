@@ -228,7 +228,7 @@ horizontal padding of a full-width region. If the page scrolls inside a
 fixed shell, put `data-page-scroll` on the scroll region around the frame.
 Reserve equal scrollbar space on both sides.
 
-- **Reading and browsing.** State, Schema reading, History, Run, pull requests,
+- **Reading and browsing.** State, Schema, History, Run, pull requests,
   Community, settings, Explore, repository lists, source evidence, evaluation
   reports, invitations and shared results use a 1220px maximum.
   Reserve 2.5% of the pane on each side, clamped to 16–32px. Once the body
@@ -238,9 +238,9 @@ Reserve equal scrollbar space on both sides.
   result pages.
 - **Short forms.** Use the same margins and allow a narrower centered column
   for a single task, such as the 760px repository creation form.
-- **Editing and comparison.** Schema Studio, Canvas, side-by-side Diff and
-  Workspace can use the available pane width. Keep horizontal overflow local
-  to the editor, table or comparison that needs it.
+- **Editing and comparison.** Canvas, side-by-side Diff and Workspace can use
+  the available pane width. Keep horizontal overflow local to the editor, table
+  or comparison that needs it.
 
 Use 12–16px between adjacent sections and 16–24px above the first heading
 where the page owns that space. Let available width drive wrapping and
@@ -429,7 +429,8 @@ content near the top, and let the controls and content set the height. Wide
 tables, editors, and side-by-side Diff views can use the space their task
 requires. Use local scrolling for wide or bounded content and keep key
 controls reachable. State can pair compact Structure controls with a more
-spacious README. Schema can prioritize Fields when room for Details is limited.
+spacious README. Schema opens the details of a field under its own row, for reading and for
+editing.
 
 Check the main content area with zero, few, many, and long items. Distinguish
 uncreated content, a filter with no matches, loading, and failure. Provide a
