@@ -344,16 +344,20 @@
     bottom: 14px;
     left: 14px;
   }
-  .search {
+  .title {
     flex-basis: 100%;
-    order: 1;
+  }
+  .search {
+    flex-basis: 180px;
   }
   .types {
-    order: 2;
-    flex: 1 1 0;
+    order: 1;
+    flex-basis: 100%;
   }
-  .toggle {
-    order: 3;
+  .types button {
+    flex: 1 0 auto;
+    justify-content: center;
+    padding-inline: 12px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
