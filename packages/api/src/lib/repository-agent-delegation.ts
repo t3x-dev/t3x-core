@@ -31,7 +31,7 @@ export class RepositoryDelegationError extends Error {
   }
 }
 type Owner = { projectId: string; userId: string };
-type Stored = NonNullable<Awaited<ReturnType<typeof readAgentDelegation>>>;
+export type StoredDelegation = NonNullable<Awaited<ReturnType<typeof readAgentDelegation>>>;
 export interface RepositoryAgentGrant {
   id: string;
   projectId: string;
@@ -45,7 +45,7 @@ export interface RepositoryAgentGrant {
   legacy: boolean;
   needsPolicy?: boolean;
 }
-function asGrant(row: Stored): RepositoryAgentGrant {
+function asGrant(row: StoredDelegation): RepositoryAgentGrant {
   if (!row.projectId) throw new RepositoryDelegationError(409, 'Invalid stored delegation');
   return {
     id: row.id,
@@ -63,7 +63,7 @@ function asGrant(row: Stored): RepositoryAgentGrant {
 function expiry(days: number) {
   return new Date(Date.now() + days * 86_400_000);
 }
-function scopes(mode: DelegationOptions['mode']): TransitionScope[] {
+export function delegationScopes(mode: DelegationOptions['mode']): TransitionScope[] {
   const allowed: TransitionScope[] = ['transition:inspect'];
   if (mode !== 'read') allowed.push('transition:propose', 'transition:verify');
   if (mode === 'commit')
@@ -75,7 +75,7 @@ function scopes(mode: DelegationOptions['mode']): TransitionScope[] {
     );
   return allowed;
 }
-async function requireAdmin(db: AnyDB, input: Owner) {
+export async function assertCanDelegate(db: AnyDB, input: Owner) {
   const access = await evaluateProjectAccess(
     db,
     input.projectId,
@@ -124,7 +124,7 @@ export async function issueRepositoryAgentDelegation(
 ) {
   return db.transaction(async (t) => {
     const tx = t as AnyDB;
-    await requireAdmin(tx, input);
+    await assertCanDelegate(tx, input);
     await previewRepositoryAgentDelegation(tx, input);
     await lockAgentDelegation(tx, input.projectId, input.userId, input.clientId);
     for (const prior of await selectAgentDelegations(tx, input.projectId, input.userId)) {
@@ -141,7 +141,7 @@ export async function issueRepositoryAgentDelegation(
       credentialKind: 'mcp',
       keyValue: credential,
       expiresAt: expiry(input.options.days),
-      transitionScopes: scopes(input.options.mode),
+      transitionScopes: delegationScopes(input.options.mode),
       machineGrantRole: input.options.mode === 'read' ? 'viewer' : 'editor',
       repositoryDelegation: true,
     });
@@ -156,7 +156,7 @@ export async function listRepositoryAgentDelegations(
   db: AnyDB,
   input: Owner & { branch?: string }
 ) {
-  await requireAdmin(db, input);
+  await assertCanDelegate(db, input);
   const managed = (await selectAgentDelegations(db, input.projectId, input.userId)).map(asGrant);
   const ids = new Set(managed.map((grant) => grant.id));
   const keys = (await listApiKeys(db, input)).filter(
@@ -187,8 +187,8 @@ export async function listRepositoryAgentDelegations(
 const legacyClient = (keyId: string) => `legacy-key:${keyId}`;
 function legacyMode(key: ApiKey): DelegationOptions['mode'] {
   const includes = (scope: TransitionScope) => key.transition_scopes.includes(scope);
-  if (!scopes('prepare').every(includes)) return 'read';
-  return scopes('commit')
+  if (!delegationScopes('prepare').every(includes)) return 'read';
+  return delegationScopes('commit')
     .filter((s) => s !== 'transition:decide:reject')
     .every(includes)
     ? 'commit'
@@ -219,7 +219,7 @@ export async function repairRepositoryAgentDelegation(
 ): Promise<RepositoryAgentGrant> {
   return db.transaction(async (t) => {
     const tx = t as AnyDB;
-    await requireAdmin(tx, input);
+    await assertCanDelegate(tx, input);
     const clientId = legacyClient(input.id);
     await lockAgentDelegation(tx, input.projectId, input.userId, clientId);
     const key = await findApiKeyById(tx, input.id);
@@ -245,7 +245,7 @@ export async function repairRepositoryAgentDelegation(
   });
 }
 async function lockOwned(db: AnyDB, input: Owner & { id: string }, includeManual = false) {
-  await requireAdmin(db, input);
+  await assertCanDelegate(db, input);
   const grant = await readAgentDelegation(db, input.id);
   if (!grant && includeManual && ownedManualAgent(await findApiKeyById(db, input.id), input)) {
     await lockAgentDelegation(db, input.projectId, input.userId, legacyClient(input.id));
@@ -281,9 +281,18 @@ export async function updateRepositoryAgentDelegation(
     const current = await readAgentDelegation(tx, input.id, true);
     if (!current || current.revokedAt)
       throw new RepositoryDelegationError(409, 'Revoked access requires a new authorization');
-    const existingScopes = scopes(current.mode);
+    // Access through an app connection cannot outlast that connection.
+    const connection = current.connectionId
+      ? await readAgentDelegation(tx, current.connectionId)
+      : null;
+    if (current.connectionId && !activeGrant(connection))
+      throw new RepositoryDelegationError(409, 'Revoked access requires a new authorization');
+    const requested = expiry(input.options.days);
+    const until =
+      connection?.expiresAt && connection.expiresAt < requested ? connection.expiresAt : requested;
+    const existingScopes = delegationScopes(current.mode);
     if (
-      scopes(input.options.mode).some((scope) => !existingScopes.includes(scope)) ||
+      delegationScopes(input.options.mode).some((scope) => !existingScopes.includes(scope)) ||
       (current.branchOnly && (!input.options.branchOnly || input.options.branch !== current.branch))
     ) {
       throw new RepositoryDelegationError(
@@ -297,8 +306,8 @@ export async function updateRepositoryAgentDelegation(
         input.id,
         input.projectId,
         input.options,
-        expiry(input.options.days),
-        scopes(input.options.mode)
+        until,
+        delegationScopes(input.options.mode)
       ))
     )
       throw new RepositoryDelegationError(409, 'Revoked access requires a new authorization');
@@ -316,7 +325,7 @@ export function delegatedActorKey(actor: { kind: string; id: string } | undefine
   const id = actor.id.startsWith(prefix) ? actor.id.slice(prefix.length) : '';
   return id || null;
 }
-export function activeGrant(grant: Stored | null): grant is Stored {
+export function activeGrant(grant: StoredDelegation | null): grant is StoredDelegation {
   return (
     grant !== null &&
     grant.revokedAt === null &&

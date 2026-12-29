@@ -9,6 +9,8 @@ vi.mock('@/infrastructure/mcpDelegations', () => ({
   readConnectionChoices: api.choices,
   saveConnectionSelection: api.save,
   readConnectionSelectionStatus: api.status,
+  readConnectedApps: async () => ({ apps: [] }),
+  disconnectApp: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),

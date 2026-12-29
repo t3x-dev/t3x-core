@@ -372,3 +372,12 @@ function findingToOutput(row: ValidationFindingRecord): ValidationFindingOutput 
     created_at: row.createdAt.toISOString(),
   };
 }
+
+export async function findValidationRunProjectId(db: AnyDB, id: string): Promise<string | null> {
+  const [run] = await db
+    .select({ projectId: validationRuns.projectId })
+    .from(validationRuns)
+    .where(eq(validationRuns.id, id))
+    .limit(1);
+  return run?.projectId ?? null;
+}

@@ -211,6 +211,87 @@ describe('repository OAuth consent and code exchange', () => {
     const key = openMcpAccessToken(token.access_token, resource, secret);
     expect((await findApiKeyByValue(database.db, key!))?.project_id).toBe(projectId);
   });
+  it('connects an app to all or several projects, lists it and disconnects it', async () => {
+    const second = (await insertProject(database.db, { name: 'Second', ownerId: userId }))
+      .projectId;
+    await ensureMainBranch(database.db, second);
+    const chosen = [projectId, second].sort();
+    for (const [projects, answer] of [
+      [chosen.join(','), chosen],
+      ['all', 'all'],
+    ] as const) {
+      const { app, params, send, exchange, verifier, preview } = fixture();
+      params.delete('projectId');
+      params.delete('branchOnly');
+      params.set('projects', projects);
+      const terms = await (await preview()).json();
+      expect(terms).toMatchObject({
+        severalAllowed: true,
+        selected: null,
+        several: { all: projects === 'all' },
+      });
+      const decision = {
+        decision: 'approve',
+        previewVersion: terms.previewVersion,
+        mode: 'read',
+        days: 7,
+      };
+      // The approval must match what the person was shown.
+      for (const wrong of [
+        { ...decision, projects: [projectId] },
+        { ...decision, projects: answer, mode: 'commit' },
+        { ...decision, projectId, branch: 'main', branchOnly: false },
+      ])
+        expect((await send(wrong)).status).toBe(409);
+      const approved = await send({ ...decision, projects: answer });
+      expect(approved.status).toBe(200);
+      const code = new URL((await approved.json()).redirectTo).searchParams.get('code')!;
+      const token = await (await exchange(code, verifier)).json();
+      expect(token.scope).toBe('repository:read');
+      const key = await findApiKeyByValue(
+        database.db,
+        openMcpAccessToken(token.access_token, resource, secret)!
+      );
+      expect(key).toMatchObject({ principal_kind: 'agent', project_id: null });
+      const connections = '/v1/mcp-delegations/connections';
+      const { apps } = await (await app.request(connections)).json();
+      expect(apps).toHaveLength(1);
+      expect(apps[0]).toMatchObject({
+        id: key!.id,
+        clientName: 'Chat',
+        mode: 'read',
+        allProjects: projects === 'all',
+      });
+      expect(apps[0].projects.map((item: { id: string }) => item.id).sort()).toEqual(
+        projects === 'all' ? [] : chosen
+      );
+      if (projects !== 'all') continue;
+      const remove = () =>
+        app.request(connections, {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: apps[0].id }),
+        });
+      expect((await remove()).status).toBe(200);
+      expect(await (await app.request(connections)).json()).toEqual({ apps: [] });
+    }
+  });
+  it('keeps a request that names its own project or branch to one project', async () => {
+    for (const [field, value] of [
+      ['branch', 'main'],
+      ['projectId', projectId],
+    ]) {
+      const { params, preview } = fixture();
+      params.delete('projectId');
+      params.set(field, value);
+      params.set('projects', 'all');
+      expect((await preview()).status).toBe(400);
+    }
+    const { params, preview } = fixture();
+    params.delete('projectId');
+    params.set('projects', 'proj_unknown');
+    expect((await preview()).status).toBe(404);
+  });
   it('refuses a code after the owner revokes the grant before exchange', async () => {
     const { app, approve, exchange, verifier, preview } = fixture();
     const { previewVersion } = await (await preview()).json();

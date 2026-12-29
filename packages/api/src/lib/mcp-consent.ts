@@ -28,9 +28,12 @@ import {
   signConsentPreview,
   validConsentPreview,
 } from './mcp-authorization';
+import { issueAppConnection, replaceAppConnections } from './mcp-connections';
 import {
+  allowsSeveralProjects,
   consentTerms,
   delegationDays,
+  projectAccessForRequest,
   repositoryChoices,
   selectionForRequest,
 } from './mcp-consent-preview';
@@ -88,7 +91,9 @@ export async function previewMcpConsent(c: Context, db: AnyDB, userId: string) {
     },
     repositoryLocked: false,
     repositories: [],
+    severalAllowed: allowsSeveralProjects(request),
     selected: null,
+    several: null,
     scope: request.mode,
     mode: request.mode,
     days: 7 as const,
@@ -104,6 +109,7 @@ export async function previewMcpConsent(c: Context, db: AnyDB, userId: string) {
     if (existing.status !== 'missing') return existing;
     // Validate an explicitly nominated target and returned handoff before assigning the attempt.
     await selectionForRequest(tx, userId, request, params);
+    await projectAccessForRequest(tx, userId, request, params);
     return checkLookup(await lockMcpAuthorizationAttempt(tx, { ...attemptKey, create: true }));
   });
   if (attempt.status === 'pending' && 'id' in attempt) {
@@ -114,7 +120,8 @@ export async function previewMcpConsent(c: Context, db: AnyDB, userId: string) {
       request,
       params,
       await serviceMode(config),
-      selection
+      selection,
+      await projectAccessForRequest(db, userId, request, params)
     );
     const repositoryLocked = Boolean(request.repository || selection.saved);
     const repositories =
@@ -142,14 +149,22 @@ export async function previewMcpConsent(c: Context, db: AnyDB, userId: string) {
   throw stale();
 }
 
-const decisionBody = z.discriminatedUnion('decision', [
+const projectId = z.string().min(1).max(255);
+const decisionBody = z.union([
   z.object({ decision: z.literal('cancel'), previewVersion: z.string().max(128) }),
   z.object({
     decision: z.literal('approve'),
     previewVersion: z.string().max(128),
-    projectId: z.string().min(1).max(255),
+    projectId,
     branch: z.string().min(1).max(255),
     branchOnly: z.boolean(),
+    mode: z.enum(delegationModes),
+    days: delegationDays,
+  }),
+  z.object({
+    decision: z.literal('approve'),
+    previewVersion: z.string().max(128),
+    projects: z.union([z.literal('all'), z.array(projectId).min(1)]),
     mode: z.enum(delegationModes),
     days: delegationDays,
   }),
@@ -205,7 +220,54 @@ export async function decideMcpConsent(c: Context, db: AnyDB, userId: string) {
       };
     }
     if (attempt.status !== 'pending' || !deployment) throw stale();
+    const saveCode = async (credential: string, grantId: string) => {
+      const nonce = approvalNonce();
+      const code = authorizationCode(nonce, config.secret);
+      const expiresAt = new Date(Date.now() + 300_000);
+      const encryptedCredential = sealMcpAccessToken(
+        { audience: 't3x:authorization-code', apiKey: credential, expiresAt: expiresAt.getTime() },
+        codeSecret(code, config.secret)
+      );
+      await storeMcpAuthorizationCode(tx, {
+        codeHash: digest(code),
+        requestHash: attempt.id,
+        approvalHash,
+        nonce,
+        clientId: request.client.client_id,
+        redirectUri: request.redirectUri,
+        resource: config.resource.href,
+        challenge: request.challenge,
+        grantId,
+        mode: body.mode,
+        encryptedCredential,
+        expiresAt,
+      });
+      return { redirectTo: callbackUrl(request, config.issuer.origin, { code }) };
+    };
+    const access = await projectAccessForRequest(tx, userId, request, params);
     const selection = await selectionForRequest(tx, userId, request, params);
+    if ('projects' in body) {
+      const chosen = access?.all ? 'all' : access?.projects.map((project) => project.id);
+      if (!chosen || JSON.stringify(body.projects) !== JSON.stringify(chosen)) throw stale();
+      const terms = await consentTerms(tx, userId, request, params, deployment, selection, access);
+      if (
+        body.previewVersion !== signConsentPreview(attempt.id, userId, terms.hash, config.secret) ||
+        body.mode !== terms.mode ||
+        body.days !== terms.days ||
+        !(await decideMcpAuthorizationAttempt(tx, attempt.id, 'approved', approvalHash))
+      )
+        throw stale();
+      const { grant, credential } = await issueAppConnection(tx, {
+        userId,
+        clientId: request.client.client_id,
+        agentName: request.client.client_name,
+        projects: chosen,
+        mode: body.mode,
+        days: body.days,
+      });
+      return saveCode(credential, grant.id);
+    }
+    if (access) throw stale();
     if (selection.project?.projectId !== body.projectId || selection.branch !== body.branch)
       throw stale();
     await lockAgentDelegation(tx, body.projectId, userId, request.client.client_id);
@@ -219,7 +281,7 @@ export async function decideMcpConsent(c: Context, db: AnyDB, userId: string) {
       checked.branch !== body.branch
     )
       throw stale();
-    const terms = await consentTerms(tx, userId, request, params, deployment, checked);
+    const terms = await consentTerms(tx, userId, request, params, deployment, checked, null);
     if (
       body.previewVersion !== signConsentPreview(attempt.id, userId, terms.hash, config.secret) ||
       body.mode !== terms.mode ||
@@ -241,6 +303,7 @@ export async function decideMcpConsent(c: Context, db: AnyDB, userId: string) {
       }))
     )
       throw stale();
+    await replaceAppConnections(tx, userId, request.client.client_id, false);
     const { grant, credential } = await issueRepositoryAgentDelegation(tx, {
       projectId: body.projectId,
       userId,
@@ -253,27 +316,6 @@ export async function decideMcpConsent(c: Context, db: AnyDB, userId: string) {
         days: body.days,
       },
     });
-    const nonce = approvalNonce();
-    const code = authorizationCode(nonce, config.secret);
-    const expiresAt = new Date(Date.now() + 300_000);
-    const encryptedCredential = sealMcpAccessToken(
-      { audience: 't3x:authorization-code', apiKey: credential, expiresAt: expiresAt.getTime() },
-      codeSecret(code, config.secret)
-    );
-    await storeMcpAuthorizationCode(tx, {
-      codeHash: digest(code),
-      requestHash: attempt.id,
-      approvalHash,
-      nonce,
-      clientId: request.client.client_id,
-      redirectUri: request.redirectUri,
-      resource: config.resource.href,
-      challenge: request.challenge,
-      grantId: grant.id,
-      mode: body.mode,
-      encryptedCredential,
-      expiresAt,
-    });
-    return { redirectTo: callbackUrl(request, config.issuer.origin, { code }) };
+    return saveCode(credential, grant.id);
   });
 }

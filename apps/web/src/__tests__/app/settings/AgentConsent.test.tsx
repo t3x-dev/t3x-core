@@ -32,6 +32,8 @@ const preview: DelegationConsent = {
   clientName: 'Editorial agent',
   repositories: [repo],
   repositoryLocked: true,
+  severalAllowed: false,
+  several: null,
   selected,
   scope: 'commit',
 };
@@ -115,6 +117,60 @@ it('loads a picked repository and displays its independent reviewer before autho
       'client_id=one&state=pending&projectId=project-one&requestedMode=read',
       expect.objectContaining({ mode: 'read', projectId: repo.id, previewVersion: 'narrower' })
     )
+  );
+});
+
+it('connects all projects, several projects or one, and approves exactly what is shown', async () => {
+  const repositories = [repo, { id: 'project-two', name: 'Studio/Budget' }];
+  const open = { ...preview, repositories, repositoryLocked: false, severalAllowed: true };
+  api.read.mockImplementation(async (query: string) => {
+    const params = new URLSearchParams(query);
+    const projects = params.get('projects');
+    return {
+      ...open,
+      previewVersion: 'preview:' + (projects ?? params.get('projectId') ?? 'none'),
+      selected: params.get('projectId') ? selected : null,
+      several: projects && {
+        all: projects === 'all',
+        projects: repositories.filter((item) => projects.split(',').includes(item.id)),
+        detail: 'Access detail for ' + projects,
+      },
+    };
+  });
+  render(<AgentConsent />);
+  const connect = () => screen.getByRole('button', { name: 'Connect' });
+  expect(await screen.findByRole('radio', { name: /^Selected projects/ })).toBeChecked();
+  expect(connect()).toBeDisabled();
+
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Calendar' }));
+  expect(await screen.findByText('Can commit its changes after checks pass.')).toBeVisible();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Budget' }));
+  expect(await screen.findByText('Access detail for project-one,project-two')).toBeVisible();
+  expect(screen.getByText('2 selected')).toBeVisible();
+
+  // Returning to the page checks the request again and keeps the choice.
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  expect(await screen.findByText('Access detail for project-one,project-two')).toBeVisible();
+  expect(screen.getByRole('checkbox', { name: 'Budget' })).toBeChecked();
+
+  fireEvent.click(screen.getByRole('radio', { name: /^All my projects/ }));
+  expect(await screen.findByText('Access detail for all')).toBeVisible();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.getByRole('link', { name: /disconnect Editorial agent/ })).toHaveAttribute(
+    'href',
+    '/settings/agent-access'
+  );
+  fireEvent.click(connect());
+  await waitFor(() =>
+    expect(api.decide).toHaveBeenCalledWith('client_id=one&state=pending&projects=all', {
+      decision: 'approve',
+      previewVersion: 'preview:all',
+      projects: 'all',
+      mode: 'commit',
+      days: 7,
+    })
   );
 });
 

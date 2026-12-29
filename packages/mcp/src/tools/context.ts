@@ -5,7 +5,7 @@ import { apiToolError, ok, type ToolDef, type ToolHandler, toolError } from './t
 export const contextDef: ToolDef = {
   name: 't3x_context',
   description:
-    'Read the current authenticated actor and credential types, project or namespace binding, and granted Transition scopes. Each operation is authorized by the API.',
+    'Read the current authenticated actor and credential types, project or namespace binding, and granted Transition scopes. An app connection can reach several projects and has no project binding: list them with t3x_query target=projects, then pass project_id in each call. Each operation is authorized by the API.',
   inputSchema: { type: 'object', properties: {} },
   annotations: { readOnlyHint: true, idempotentHint: true },
 };

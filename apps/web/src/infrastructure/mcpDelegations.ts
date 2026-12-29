@@ -1,4 +1,5 @@
 import type {
+  ConnectedApp,
   ConnectionChoices,
   ConsentDecision,
   DelegationConsent,
@@ -75,6 +76,14 @@ export async function readConnectionSelectionStatus(id: string, signal: AbortSig
       return { status: 'unavailable' as const };
     throw cause;
   }
+}
+
+export function readConnectedApps(_key: string, signal: AbortSignal) {
+  return request<{ apps: ConnectedApp[] }>(`${path}/connections`, 'GET', undefined, signal);
+}
+
+export function disconnectApp(id: string) {
+  return request<void>(`${path}/connections`, 'DELETE', { id });
 }
 
 export function readRepositoryDelegations(query: string, signal: AbortSignal) {

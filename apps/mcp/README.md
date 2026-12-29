@@ -546,7 +546,10 @@ use their existing credential path. [MCP authorization specification](https://mo
 A chat host keeps its conversation and pending instruction under its OAuth
 `state`. It can add `repository=owner/name` and `branch=main` to the
 authorization request when the task identifies a target. Omit `repository`
-to let the person choose in T3X. Keep the instruction in the host and omit
+to let the person choose in T3X. Omit both `repository` and `branch` to
+also offer all projects or several. `t3x_context` then returns no project:
+list the projects with `t3x_query target=projects` and pass `project_id` in
+each call. Keep the instruction in the host and omit
 task text from authorization URLs and diagnostics. On return,
 the host validates the issuer and state, completes PKCE and calls
 `t3x_context` to confirm the granted project before resuming that task.
