@@ -70,6 +70,20 @@ it.each(['json', 'yaml'])('exports historical %s after HEAD has advanced', async
   expect(data.content).not.toContain('changed');
 });
 
+it.each([
+  ['markdown', 'text/markdown', '# State-export'],
+  ['html', 'text/html', '<h1>State-export</h1>'],
+])('exports historical %s for people to read, titled with the project', async (format, mimeType, title) => {
+  const response = await request(format);
+  expect(response.status).toBe(200);
+  const { data } = await response.json();
+  expect(data).toMatchObject({ format, mimeType, scope: 'document' });
+  expect(data.content).toContain(title);
+  expect(data.content).toContain('example:v1');
+  expect(data.content).not.toContain('changed');
+  expect((await request(format, projectId, digest, '&scope=full-state-value')).status).toBe(400);
+});
+
 it('does not resolve a commit from a different project', async () => {
   const other = await insertProject(mockDB, testData.project({ name: 'Other project' }));
   expect((await request('json', other.projectId)).status).toBe(404);

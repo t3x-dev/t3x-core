@@ -15,6 +15,7 @@ import { StateBranchControls } from './StateBranchControls';
 import inspectionStyles from './StateInspection.module.css';
 import overviewStyles from './StateOverviewView.module.css';
 import frameStyles from './StatePageFrame.module.css';
+import { StateShareButton } from './StateShareButton';
 import { StateVersionActions } from './StateVersionActions';
 
 export function StatePageToolbar({
@@ -146,6 +147,14 @@ export function StatePageToolbar({
               <PublishContentButton
                 projectId={projectId}
                 namespace={repositoryNamespace}
+                commitDigest={headCommit.hash}
+              />
+            ) : null}
+            {headCommit?.project_id === projectId ? (
+              <StateShareButton
+                key={headCommit.hash}
+                projectId={projectId}
+                projectName={projectName}
                 commitDigest={headCommit.hash}
               />
             ) : null}
