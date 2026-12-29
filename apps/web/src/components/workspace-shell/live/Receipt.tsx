@@ -1,17 +1,15 @@
 import type { WorkspaceAuthoringAction, WorkspaceAuthoringCard } from '@t3x-dev/api-client';
-import { CircleAlert, Clock3, ReceiptText, RotateCw } from 'lucide-react';
-import { type ReactNode, useContext, useEffect, useMemo } from 'react';
+import { CircleAlert, Clock3, RotateCw } from 'lucide-react';
+import { type ReactNode, useContext, useMemo } from 'react';
 import { ChangeStatus } from '@/components/changes/ChangeStatus';
 import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
-import { formatDate } from '@/domain/format/formatters';
 import type { ReplyTarget } from '@/domain/workspaces/chatReferences';
+import { proposalChanges } from '@/domain/workspaces/proposalChanges';
 import type { ChatScope, ProposalBlock } from '@/domain/workspaces/richMessages';
 import type { ManualReceipt } from '@/hooks/workspaces/useShellSave';
 import { useReplyResult, useWorkspaceReply } from '@/hooks/workspaces/useWorkspaceReply';
-import type { TabCaption } from '../shell';
 import { ToolCard } from '../ToolCard';
-import { useReadingPosition } from '../useReadingPosition';
-import { ActionRecord, actionRange, receiptLabel } from './ActivityCard';
+import { ActionRecord, actionRange } from './ActivityCard';
 import { LiveProposals } from './ProposalCards';
 import styles from './ProposalCards.module.css';
 import { proposalWrite } from './ProposalControls';
@@ -20,28 +18,18 @@ import ui from './RichMessage.module.css';
 type Action = WorkspaceAuthoringAction;
 
 /** One card for every save, whether it came from chat, the editor or Activity. */
-function ReceiptFrame({ saved, children }: { saved?: boolean; children: ReactNode }) {
-  const position = useReadingPosition();
+function ReceiptFrame({
+  title = 'Receipt',
+  saved,
+  children,
+}: {
+  title?: string;
+  saved?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <ToolCard>
-      <div ref={position} className={styles.reader}>
-        <div>
-          <header className={styles.heading}>
-            <div>
-              <h2>
-                <ReceiptText size={20} data-tone="teal" aria-hidden="true" />
-                Receipt
-              </h2>
-            </div>
-            {saved && (
-              <span className={styles.saved}>
-                <ChangeStatus stage="draft" />
-              </span>
-            )}
-          </header>
-          {children}
-        </div>
-      </div>
+    <ToolCard title={title} status={saved && <ChangeStatus stage="draft" />}>
+      {children}
     </ToolCard>
   );
 }
@@ -87,7 +75,7 @@ export function ActionReceipt({
   cards: WorkspaceAuthoringCard[];
 }) {
   return (
-    <ReceiptFrame saved>
+    <ReceiptFrame title={proposalChanges(cards).name} saved>
       <ActionRecord projectId={projectId} action={action} cards={cards} />
     </ReceiptFrame>
   );
@@ -154,15 +142,7 @@ export function UnchangedReceipt({ receipt }: { receipt: ManualReceipt }) {
 }
 
 /** Find what happened to an earlier proposal. This never saves it again. */
-export function ProposalReceipt({
-  scope,
-  block,
-  showCaption,
-}: {
-  scope: ChatScope;
-  block: ProposalBlock;
-  showCaption?: (caption?: TabCaption) => void;
-}) {
+export function ProposalReceipt({ scope, block }: { scope: ChatScope; block: ProposalBlock }) {
   const live = useContext(LiveProposals);
   // A prior acknowledgement of this exact request survives a failed detail read.
   const known = live ? proposalWrite(live.proposal, block)?.action : undefined;
@@ -175,15 +155,6 @@ export function ProposalReceipt({
   const result = useReplyResult(scope.projectId, scope.workspaceId, target);
   const { changes, error, retry, status, workspaceRevision } = result;
   const action = changes?.action ?? known;
-  const recorded = action?.publishedAt;
-  useEffect(() => {
-    if (!showCaption || !recorded) return;
-    showCaption({
-      label: receiptLabel({ publishedAt: recorded }),
-      detail: 'Receipt · ' + formatDate(recorded),
-    });
-    return () => showCaption();
-  }, [recorded, showCaption]);
   if (changes)
     return (
       <ActionReceipt projectId={scope.projectId} action={changes.action} cards={changes.cards} />

@@ -6,13 +6,11 @@
   --chat-width: 800px;
   --toolbar: 52px;
   --gap: 16px;
-  --inset-bar: 46px;
   --corner: var(--corner-surface);
-  --heading-inset: 20px;
   container: workspace / inline-size;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   flex: 1;
   min-height: 420px;
   min-width: 0;
@@ -20,8 +18,8 @@
   background: var(--surface-app);
 }
 
-/* Keep the conversation and its sidebar centered as one unit when tools are put away. */
-.shell[data-space="chat"]:not([data-appearance="continuous"]) {
+/* Keep the conversation and its sidebar centered as one unit while the panel is closed. */
+.shell[data-panel="closed"] {
   --dock-column: 2;
   --pane-column: 3;
   grid-template-columns: 1fr auto minmax(0, var(--chat-width)) 1fr;
@@ -50,15 +48,22 @@
   color: var(--text-secondary);
 }
 
-.switcher {
-  grid-row: 2;
-  grid-column: 1 / -1;
-  display: none;
+.status > nav {
+  display: flex;
+  gap: 16px;
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.status > nav a:hover {
+  color: var(--accent-commit);
 }
 
 .panes {
   position: relative;
-  grid-row: 3;
+  grid-row: 2;
   grid-column: var(--pane-column, 2);
   min-width: 0;
   display: grid;
@@ -68,17 +73,17 @@
   gap: var(--gap);
 }
 
-.shell[data-space="split"] .panes {
+.shell[data-panel="open"] .panes {
   grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
 }
 
-.shell[data-space="split"][data-resizing] .panes {
+.shell[data-panel="open"][data-resizing] .panes {
   --available: calc(100% - var(--gap));
   --chat-size: clamp(300px, var(--available) * var(--chat-share), var(--available) - 340px);
   grid-template-columns: var(--drag-chat, var(--chat-size)) minmax(0, 1fr);
 }
 
-.shell[data-space="chat"] .chat {
+.shell[data-panel="closed"] .chat {
   width: 100%;
   max-width: var(--chat-width);
   margin-inline: auto;
@@ -89,8 +94,7 @@
 }
 
 .chat,
-.tools,
-.tabRoot,
+.panel,
 .conversation,
 .historyArea,
 .sheet,
@@ -103,15 +107,14 @@
 }
 
 .chat,
-.tools {
+.panel {
   overflow: hidden;
   border-radius: var(--corner);
   border: 1px solid var(--stroke-default);
   background: var(--surface-card);
 }
 
-.chatBar,
-.toolbar {
+.chatBar {
   display: flex;
   align-items: center;
   min-height: var(--toolbar);
@@ -127,9 +130,7 @@
 
 .threadPicker,
 .open,
-.iconButton,
-.closeTab,
-.spaceActions {
+.iconButton {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -166,13 +167,12 @@
 }
 
 .chatBar:has(.open) :is(.threadPicker, .threadTitle) {
-  max-width: max(46px, calc(100% - 6.5rem - 14px));
+  max-width: max(46px, calc(100% - 11rem - 14px));
 }
 
 .open,
 .threadPicker svg,
-.iconButton,
-.closeTab {
+.iconButton {
   color: var(--text-secondary);
 }
 
@@ -181,10 +181,19 @@
   font-weight: 500;
 }
 
+.open {
+  border: 1px solid var(--stroke-default);
+  font-variant-numeric: tabular-nums;
+}
+
+.open[aria-current] {
+  border-color: var(--accent-commit);
+  color: var(--accent-commit);
+}
+
 .open:hover,
 .threadPicker:hover,
-.iconButton:hover,
-.closeTab:hover {
+.iconButton:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
@@ -397,264 +406,8 @@
   outline-offset: 2px;
 }
 
-.toolbar {
-  flex: none;
-  padding-inline: 12px;
-}
-
-/* The fixed places in the panel. The tabs beside them hold what is open. */
-.tools:has(> .places) {
-  flex-direction: row;
-}
-
-.places {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 4px;
-  width: 76px;
-  padding: 8px;
-  border-inline-end: 1px solid var(--stroke-divider);
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-
-.places button {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 0;
-  border-radius: var(--corner-control);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 16px;
-}
-
-.places button:hover {
-  background: var(--surface-hover);
-  color: var(--text-primary);
-}
-
-.places button[aria-current] {
-  background: var(--surface-soft);
-  color: var(--accent-commit);
-}
-
-.places small {
-  position: absolute;
-  top: 4px;
-  inset-inline-start: calc(50% + 6px);
-  min-width: 16px;
-  padding: 0 4px;
-  border-radius: var(--corner-pill);
-  background: var(--accent-commit);
-  color: var(--on-accent);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 16px;
-  text-align: center;
-}
-
-.tabList {
-  display: flex;
-  flex: 1;
-  gap: 6px;
-  align-self: stretch;
-  min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-
-.tabList[data-overflow-left] {
-  --fade-left: 14px;
-}
-
-.tabList[data-overflow-right] {
-  --fade-right: 14px;
-}
-
-.tabList:is([data-overflow-left], [data-overflow-right]) {
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    black var(--fade-left, 0px),
-    black calc(100% - var(--fade-right, 0px)),
-    transparent
-  );
-}
-
-.tab {
-  display: flex;
-  flex: none;
-  max-width: min(100%, 24rem);
-  align-items: center;
-  padding: 0 4px 0 3px;
-  color: var(--text-secondary);
-  border-bottom: 2px solid transparent;
-}
-
-.tab [role="tab"] [data-tone],
-.tabMenu [role="menuitemradio"] [data-tone] {
-  color: var(--text-secondary);
-}
-
-.tab [aria-selected="true"] [data-tone],
-.tabMenu [aria-checked="true"] [data-tone] {
-  color: var(--accent-commit);
-}
-
-/* Keep the beginning of a partially visible tab readable without changing its scroll width. */
-.tab[data-clipped] {
-  overflow: clip;
-  mask-image: linear-gradient(to left, transparent 8px, black 18px);
-}
-
-.tab[data-clipped] [role="tab"] {
-  transform: translateX(var(--tab-inset, 0));
-}
-
-/* Do not offer a detached close target for a tab extending beyond the strip. */
-.tab[data-clipped] .closeTab {
-  visibility: hidden;
-}
-
-.tab[data-fragment]:not(:focus-within) {
-  opacity: 0;
-  pointer-events: none;
-}
-
-.tab [role="tab"] {
-  display: flex;
-  min-width: 0;
-  padding-inline: 5px;
-  align-items: center;
-  gap: 8px;
-  align-self: stretch;
-  white-space: nowrap;
-}
-
-/* Keep the version suffix and close button in view when space is tight. */
-.tabLabel {
-  overflow: hidden;
-  direction: rtl;
-  text-overflow: ellipsis;
-}
-
-.fieldTab {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  min-width: 0;
-  max-width: 8.5rem;
-}
-
-/* A version note needs room beside the longest field name. */
-.fieldTab:has(> small) {
-  max-width: 13rem;
-}
-
-.fieldTab bdi {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.fieldTab bdi:first-child {
-  flex-shrink: 0;
-  max-width: 7rem;
-}
-
-.fieldTab .context,
-.fieldTab small {
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.pending {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent-commit);
-}
-
-.pendingText {
-  flex: none;
-  margin-inline-start: auto;
-  color: var(--accent-commit);
-  font-size: 12px;
-}
-
-.tab[data-selected="true"] {
-  color: var(--text-primary);
-  border-bottom-color: var(--accent-commit);
-  font-weight: 600;
-}
-
-.tab[data-selected="false"]:hover {
-  background: var(--surface-soft);
-}
-
-.tab [role="tab"]:focus-visible {
-  border-radius: var(--corner-control);
-}
-
-.closeTab {
-  flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--corner-control);
-}
-
 .iconButton {
   width: 34px;
-}
-
-.spaceActions {
-  flex: none;
-  gap: 2px;
-}
-
-.iconButton[data-state="open"] {
-  background: var(--surface-hover);
-  color: var(--text-primary);
-}
-
-.tabMenu {
-  composes: chat-scrollbar from global;
-}
-
-.tabMenu[role="menu"] {
-  width: min(27rem, calc(100vw - 24px));
-  max-height: min(24rem, var(--radix-dropdown-menu-content-available-height, 70vh));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--corner-surface);
-  background: var(--surface-card);
-}
-
-.tabMenu [role="menuitemradio"] {
-  cursor: pointer;
-  min-height: 36px;
-  padding-block: 8px;
-  gap: 8px;
-  border-radius: var(--corner-control);
-  overflow-wrap: anywhere;
-}
-
-.tabMenu [aria-checked="true"] {
-  font-weight: 600;
-  color: var(--accent-commit);
-}
-
-.tabMenu [data-highlighted] {
-  background: var(--surface-hover);
 }
 
 .sheet {
@@ -664,145 +417,138 @@
 
 .card {
   width: 100%;
-  max-width: 1000px;
-  margin-inline: auto;
-  padding-inline: var(--space);
+  overflow-wrap: anywhere;
 }
 
-.failure {
-  composes: reading from "./ToolCard.module.css";
+/* One line: Back, the name, its status, the main button and Close. */
+.cardHeader {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--toolbar);
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--stroke-divider);
+}
+
+.cardHeader > .iconButton:first-child {
+  margin-inline-start: -8px;
+}
+
+.cardTitle {
+  display: flex;
   flex: 1;
-  padding-block: var(--space);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  min-width: 0;
 }
 
-.failure h2 {
-  font-size: 1.125rem;
+.cardTitle h2 {
+  min-width: 0;
+  font-size: 16px;
   font-weight: 600;
+  line-height: 24px;
 }
 
-.failure p {
-  color: var(--text-secondary);
-  margin-top: 8px;
-}
-
-.retry {
-  background: var(--accent-commit);
-  color: var(--on-accent);
-  border-radius: var(--corner-surface);
-  padding: 8px 16px;
+.cardTitle h2:focus-visible {
+  outline: none;
 }
 
 .cardAction {
   display: flex;
-  justify-content: flex-end;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  max-width: 60%;
+}
+
+.cardBody {
+  composes: chat-scrollbar from global;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  padding: 16px 16px 24px;
+}
+
+.cardBody > div > :first-child {
+  margin-top: 0;
+}
+
+.cardBody h3 {
+  margin: 16px 0 4px;
+  font-weight: 600;
+}
+
+.cardBody [role="alert"] {
+  color: var(--danger);
+}
+
+.cardBody pre {
+  overflow: auto;
+  max-width: 100%;
+  margin-block: 16px;
+  padding: 12px;
+  border-radius: var(--corner-control);
+  background: var(--surface-soft);
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
+.cardBody code {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.cardBody summary {
+  margin-block: 8px;
+  color: var(--accent-commit);
+  cursor: pointer;
+}
+
+.cardNote {
+  margin-bottom: 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.cardFooter:empty {
+  display: none;
+}
+
+.cardFooter {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 16px;
   border-top: 1px solid var(--stroke-divider);
-  padding-block: 16px 22px;
 }
 
-/* The same panels and tabs stay mounted in all three appearances. */
-.shell[data-appearance="continuous"] {
-  --gap: 0px;
-  --dock-row: 1 / -1;
-  padding: 0;
-  background: var(--surface-card);
-}
-
-.shell[data-appearance="continuous"] .status {
-  grid-column: 2;
-  padding-inline: var(--gutter);
-  border-bottom: 1px solid var(--stroke-divider);
+.retry {
+  padding: 8px 16px;
+  border-radius: var(--corner-control);
+  background: var(--accent-commit);
+  color: var(--on-accent);
 }
 
 @media (min-width: 1000px) {
-  .shell[data-appearance="cards"][data-navigation] .chat {
+  .shell[data-navigation] .chat {
     border-inline-start: 0;
     border-start-start-radius: 0;
     border-end-start-radius: 0;
   }
 }
 
-.shell[data-appearance="inset"] {
-  --inset-join: -1px;
-  --tab-corner: var(--corner-surface);
-}
-
-.shell:not([data-appearance="cards"]) :is(.chat, .tools) {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-}
-
-.shell[data-appearance="continuous"][data-space="split"] .chat {
-  border-inline-end: 1px solid var(--stroke-default);
-}
-
-.shell[data-appearance="continuous"] .chatBar {
-  padding-inline: calc(var(--gutter) - 6px);
-}
-
-.shell[data-appearance="continuous"] .composer {
-  margin: 0 var(--gutter) var(--gutter);
-}
-
-.shell[data-appearance="inset"] .chatBar {
-  border: 0;
-  padding-inline: 0;
-  margin-inline: -4px 0;
-}
-
-.shell[data-appearance="inset"] .messages {
-  padding-inline: 6px 12px;
-}
-
-.shell[data-appearance="inset"] .question {
-  background: var(--surface-card);
-  border: 1px solid var(--stroke-divider);
-}
-
-.shell[data-appearance="inset"] .composer {
-  margin: 0 2px;
-}
-
-.shell[data-appearance="inset"] .toolbar {
-  padding-inline: 0;
-  border: 0;
-  min-height: var(--inset-bar);
-}
-
-.shell[data-appearance="inset"] .tabList {
-  gap: 2px;
-  z-index: 1;
-}
-
-.shell[data-appearance="inset"] .tab {
-  padding-inline: 8px 5px;
-  border: 1px solid transparent;
-  border-radius: var(--tab-corner) var(--tab-corner) 0 0;
-}
-
-.shell[data-appearance="inset"] .tab[data-selected="true"] {
-  background: var(--surface-card);
-  border-color: var(--stroke-default);
-  border-bottom-color: var(--surface-card);
-}
-
-.shell[data-appearance="inset"] .sheet {
-  border-radius: 0 var(--corner) var(--corner);
-  border: 1px solid var(--stroke-default);
-  margin-top: var(--inset-join);
-}
-
-.shell[data-appearance="inset"]
-  .toolbar:not(:has(.tab:first-child[data-selected="true"]))
-  ~ .sheet {
-  border-top-left-radius: var(--corner);
-}
-
 @media (max-height: 780px) {
   .shell {
     --edge: 16px;
     --toolbar: 46px;
-    --heading-inset: 16px;
   }
   .status {
     min-height: 42px;
@@ -820,9 +566,6 @@
   .composer textarea {
     height: 2.1em;
   }
-  .cardAction {
-    padding-block: 12px 15px;
-  }
 }
 
 @media (max-width: 960px) {
@@ -832,37 +575,16 @@
   }
 }
 
+/* One at a time on a phone. The panel covers the chat until it is closed. */
 @container workspace (max-width: 720px) {
-  .shell[data-space="split"] .panes,
-  .shell[data-space="split"][data-resizing] .panes {
+  .shell[data-panel="open"] .panes,
+  .shell[data-panel="open"][data-resizing] .panes {
     grid-template-columns: minmax(0, 1fr);
   }
   .shell .chatDivider,
-  .shell[data-space="split"][data-side="chat"] .tools,
-  .shell[data-space="split"][data-side="tools"] .chat {
+  .shell[data-panel="open"][data-side="chat"] .panel,
+  .shell[data-panel="open"][data-side="panel"] .chat {
     display: none;
-  }
-  .shell[data-appearance="continuous"][data-space="split"] .chat {
-    border-inline-end: none;
-  }
-  .switcher {
-    display: flex;
-    margin: 4px var(--gutter) 10px;
-    padding: 3px;
-    border-radius: var(--corner-surface);
-    background: var(--surface-hover);
-  }
-  .switcher button {
-    flex: 1;
-    border-radius: var(--corner-control);
-    padding: 6px;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-  }
-  .switcher [aria-pressed="true"] {
-    background: var(--action-soft);
-    color: var(--action);
   }
   .messages {
     gap: 16px;
@@ -874,62 +596,19 @@
   .composer textarea {
     font-size: 1rem;
   }
-  .chatBar,
-  .toolbar {
+  .chatBar {
     padding-inline: 6px;
   }
-  .tools:has(> .places) {
-    flex-direction: column;
-  }
-  .places {
-    flex-direction: row;
-    width: auto;
-    padding: 4px 8px;
-    border-inline-end: 0;
-    border-block-end: 1px solid var(--stroke-divider);
-  }
-  .places button {
-    flex: 1 0 auto;
-    padding: 4px 8px;
-    min-height: 44px;
-  }
-  .references button {
+  .references button,
+  .open {
     min-height: 36px;
   }
   .status {
     min-height: 42px;
   }
-  .cardAction {
-    padding-block: 12px;
-  }
-  .closeTab {
-    width: 32px;
-    height: 32px;
-  }
   .iconButton {
-    width: 36px;
-    min-height: 36px;
-  }
-}
-
-@container workspace (max-width: 360px) {
-  .toolbar {
-    gap: 2px;
-  }
-  .tab [role="tab"] {
-    font-size: 0.8125rem;
-  }
-  .tab [role="tab"] svg {
-    display: none;
-  }
-  .iconButton {
-    width: 32px;
-  }
-  .tab {
-    gap: 0;
-  }
-  .shell[data-appearance="inset"] .tab {
-    padding-inline: 8px 3px;
+    width: 40px;
+    min-height: 40px;
   }
 }
 
@@ -940,9 +619,7 @@
 
   .iconButton,
   .open,
-  .threadPicker,
-  .closeTab,
-  .tab {
+  .threadPicker {
     transition:
       background-color var(--transition-fast),
       color var(--transition-fast),
@@ -980,9 +657,9 @@
 }
 
 .sidebarDivider {
-  grid-row: var(--dock-row, 3 / 4);
+  grid-row: 2;
   grid-column: var(--dock-column, 1) / span 1;
-  right: calc(var(--dock-gap) / 2);
+  right: 0;
 }
 
 .chatDivider {

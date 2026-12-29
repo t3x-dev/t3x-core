@@ -3,7 +3,13 @@ import type { StateEntry } from '@/domain/project/workspaceEntry';
 import type { LiveContext } from '@/hooks/workspaces/useLiveWorkspaceChat';
 import type { useShellReconciliation } from '@/hooks/workspaces/useShellReconciliation';
 import type { Tool } from '../shell';
-// An open tab keeps its inspected version. Only the controls follow the live session.
+
+export interface DraftRequest {
+  view: 'brief' | 'changes';
+  count: number;
+}
+
+// An open read keeps its inspected version. Only the controls follow the live session.
 export const LiveDraft = createContext<
   | (LiveContext & {
       stateEntry?: StateEntry;
@@ -12,9 +18,8 @@ export const LiveDraft = createContext<
       working: boolean;
       commit: (hash: string) => Tool;
       changes: Tool;
-      /** Bring the change list back when its tab last showed a review. */
-      showList: () => void;
-      listRequest: number;
+      /** What was asked for last: the whole brief, or its list of changes. */
+      request: DraftRequest;
       history: Tool;
       browse?: Tool;
     })

@@ -107,5 +107,13 @@ export function changeValues(changes: readonly ValuedChange[]) {
   const place = changePlaces(changes);
   const others = values.filter((value) => !same(value, place));
   const shown = others.length ? others : values;
-  return shown.length ? short(shown.join(', ')) : changes.length ? 'Removed' : '';
+  return shown.length
+    ? short(
+        shown
+          .map((value, i) => (i < shown.length - 1 ? value.replace(/\.$/, '') : value))
+          .join(', ')
+      )
+    : changes.length
+      ? 'Removed'
+      : '';
 }

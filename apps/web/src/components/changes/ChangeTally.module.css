@@ -1,0 +1,57 @@
+.tally {
+  display: grid;
+  gap: 8px;
+}
+
+.tally p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--corner-pill);
+}
+
+.bar span {
+  min-width: 6px;
+  background: var(--diff-modified-accent);
+}
+
+.bar [data-kind="added"] {
+  background: var(--diff-added-accent);
+}
+
+.bar [data-kind="removed"] {
+  background: var(--diff-removed-accent);
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--corner-pill);
+  background: var(--diff-modified-bg);
+  color: var(--diff-modified-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.count[data-kind="added"] {
+  background: var(--diff-added-bg);
+  color: var(--diff-added-text);
+}
+
+.count[data-kind="removed"] {
+  background: var(--diff-removed-bg);
+  color: var(--diff-removed-text);
+}

@@ -1,3 +1,51 @@
+.popover[data-side] {
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100vw - 24px));
+  max-height: min(32rem, var(--radix-popover-content-available-height, 80vh));
+  padding: 16px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-surface);
+  background: var(--surface-card);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 9px;
+  padding: 0 8px 0 11px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-control);
+  background: var(--surface-soft);
+  color: var(--text-tertiary);
+}
+
+.search:focus-within {
+  border-color: var(--accent-commit);
+  background: var(--surface-card);
+}
+
+.search input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 0;
+  color: var(--text-primary);
+}
+
+.search input:focus-visible {
+  outline: none;
+}
+
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search button {
+  padding: 5px;
+  border-radius: var(--corner-control);
+}
+
 .body {
   container: branches / inline-size;
   flex: 1;
@@ -5,7 +53,6 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding-block: var(--heading-inset) 12px;
   overflow-wrap: anywhere;
 }
 
@@ -31,17 +78,9 @@
 }
 
 .body h2 {
-  font-size: 1.125rem;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.4;
-}
-
-.body h2 > span {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  color: var(--accent-commit);
 }
 
 .modes,
@@ -98,8 +137,12 @@
 }
 
 .list {
-  composes: reading from "../ToolCard.module.css";
+  composes: chat-scrollbar from global;
+  position: relative;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .list li + li {
@@ -214,8 +257,11 @@
 }
 
 .footer {
+  flex: none;
   width: 100%;
   gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke-divider);
 }
 
 .source {

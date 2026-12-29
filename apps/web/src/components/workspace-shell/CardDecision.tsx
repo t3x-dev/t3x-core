@@ -94,25 +94,3 @@ export function CardDecision({
     </fieldset>
   );
 }
-
-export function DecisionStart({
-  label,
-  onStart,
-  ref,
-}: {
-  label: string;
-  onStart: () => void;
-  ref?: Ref<HTMLButtonElement>;
-}) {
-  return (
-    <button
-      type="button"
-      ref={ref}
-      className={styles.start}
-      onKeyDown={preventRepeatedActivation}
-      onClick={onStart}
-    >
-      {label}
-    </button>
-  );
-}

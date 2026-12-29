@@ -1104,6 +1104,24 @@
   padding: 0 24px 16px;
 }
 
+/* The Workspace panel already gives its card a ground and one left edge. */
+:global(html [data-panel]) .workbench {
+  overflow: visible;
+  padding-top: 0;
+  background: none;
+}
+:global(html [data-panel]) :has(> .workbench[data-embedded]) {
+  background: none;
+}
+:global(html [data-panel]) .workbench[data-embedded] :is(.heading, .toolbar) {
+  margin-inline: 0;
+}
+:global(html [data-panel])
+  .workbench[data-embedded]
+  :is(.readiness, .notice, .overview, .checks, .body) {
+  padding-inline: 0;
+}
+
 /* The single Review page: title, numbers, then the change on the same width. */
 .page {
   height: 100%;

@@ -16,7 +16,7 @@ in the status bar to switch.
   PNG of the card. Use **Export State** in State for YAML or JSON:
   **Plain file** holds only your fields, such as a Kubernetes manifest, and
   **Full State** keeps T3X's storage layout and relations.
-- Choose **Classic workspace** in the tool picker for Schema settings,
+- Choose **Classic workspace** at the top right for Schema settings,
   delivery or the earlier editor. Existing review links open their original
   snapshots.
 - In **Workspace**, you choose which applied edits to save. **Classic
@@ -25,7 +25,7 @@ in the status bar to switch.
 
 ## Switch or create a branch
 
-Choose **Open tools → Branches**. If a tool is already open, use **+ → Branches**.
+Select the branch name above the chat.
 
 - Select a branch to switch immediately, or type its exact name and press
   **Enter**. Each branch keeps its own Draft.
@@ -43,9 +43,8 @@ See [navigation and isolation](architecture.md#workspace-shell-navigation).
 With no conversation to resume, type directly in the blank chat. **Task list**
 and **Meeting notes** fill in an editable message. They never send it.
 
-**Open tools** shows the full directory before the first message. With no
-Draft yet, **Browse content** reads the selected branch's committed version.
-Choose **Edit content → Start editing** to start a private Draft without
+With no Draft yet, **Draft** reads the selected branch's committed version.
+Choose **Start editing** there to start a private Draft without
 sending a message. The first **Send** also prepares a Draft if needed.
 If existing edits need importing, confirm the import, then send when ready.
 The conversation enters history when the first message is saved.
@@ -53,8 +52,8 @@ The conversation enters history when the first message is saved.
 - Sending a message saves it in the selected workspace. Choose an available
   model in the composer. A model without tool support can still reply in text.
 - Ask to inspect a field or compare the saved Draft with its base. A link,
-  preview or **Current work** suggestion opens the same read-only target as
-  the tool picker. Open tools stay on the versions you inspected.
+  preview or suggestion opens that object in the panel. It stays on the
+  version you inspected.
 - For a missing decision, select an option or type an answer. You can edit
   the composer or choose **Undo answer** before sending.
 - Request a content change. Check the totals for the whole proposal, then
@@ -62,31 +61,31 @@ The conversation enters history when the first message is saved.
 
 ### Edit and save selected changes
 
-1. Choose **Browse content** to read the draft, your unsaved edits or
+1. Choose **Draft → All content** to read the draft, your unsaved edits or
    the last commit. If there’s a fixed review, you can also read its snapshot.
    Switch between **Read**, **Structure** and **YAML** on the same version.
-2. Use **Edit field** on an editable field, or find it in **Edit content**.
-   **Apply edit** keeps the edit local. Switching tabs preserves
-   input. When closing an editor, choose whether to apply pending input,
-   discard it or keep editing.
-3. Open **Changes**. Every change on the draft is in one list, and each row
+2. Use **Edit field** on an editable field, or find it under
+   **Draft → Edit a field**. **Apply edit** keeps the edit local. Closing the
+   panel or going back preserves input.
+3. Open **Draft → Changes**. Every change on the draft is in one list, and each row
    says where it is: **Editing**, **Not saved**, **Saved** or
    **In review**. Select the rows you want, then choose **Save selected
    changes**. Unchecked rows stay unsaved. **Edit** on a row
    opens its field.
 4. Choose **View receipt** to see what one save recorded.
-   **Activity** lists earlier saves, even if later edits cancelled one.
+   **Activity**, inside Changes, lists earlier saves, even if later edits
+   cancelled one.
 
-**Discard or reset** separates two decisions. Discarding clears local input
+**Discard or reset**, inside Changes, separates two decisions. Discarding clears local input
 and applied edits, including unchecked ones. Resetting restores all saved
 content to the draft base and keeps sources, Schema edits and past reviews.
 
 ### Review and continue
 
-Stay in **Changes**. Once nothing is waiting to be saved, its main button
-becomes **Prepare review**. That fixes a snapshot for checks and a separate
-decision. If a snapshot exists, **Open review** shows that version. **Back to
-changes** returns to the list. A newer draft needs a new review.
+Once nothing is waiting to be saved, the main button of the draft is
+**Review**. It fixes a snapshot for checks and a separate decision, or opens
+the one that already matches the draft. **Edit draft** returns to the draft. A
+newer draft needs a new review.
 
 After a confirmed commit, use the commit link to see that version in
 State or choose **Continue on main** to edit again on `main`. Other branches
@@ -140,14 +139,10 @@ review records still work there.
 
 **A reply with a proposal** has two parts. The assistant first explains the proposal and says
 which part of the request it left out. A short card follows with the change's name
-and one line for each field. The full red and green values open in the tool panel.
+and one line for each field. The full red and green values open in the panel.
 If the panel is already open, a new proposal shows there without taking focus. It
 does not replace a field that is being edited, and a closed panel stays closed. The
 card has a blue border while its proposal or receipt is showing.
-
-**The panel's navigation** holds the fixed places: Content, Edit, Changes, Activity
-and Branches. Changes shows how many fields differ from the last commit. Tabs hold
-only what is open, and a proposal's tab uses the same name as its card in chat.
 
 **Proposal preview** lists each change with its place and value. Proposals with
 more than eight changes start with totals for each object. Open an object to
@@ -224,43 +219,47 @@ a chat to rename, move or archive it. Open **Archived** to restore it.
 Create a folder with **New folder** and use its **+** to start a chat there.
 A folder can be pinned, renamed or removed. Removing it keeps its chats.
 
-## Find a tool
+## Use the panel
 
-Start in chat. A message reference opens the object it names. **Open tools**
-restores the last tool or opens **Choose a tool** if there are no tabs.
-Use **+** to return to the picker. Search by object, field, value or version.
-Results cover local changes, saved changes and matching commits on this branch.
-Choose a commit to see its full comparison, or a card for the selected
-action. **Share this version** opens a share card for that commit.
-Selecting a result opens it in place or returns to its existing tab.
-Escape cancels the picker.
+Start in chat. The panel is closed until you open something, and it shows one
+thing at a time. It has no tabs and no menu of tools.
 
-The default layout is **Two cards**. Choose **Appearance** in the tool picker
-to try another layout. Live chat remembers the layout you apply.
+- Press a card or a reference in chat to open that one thing. The panel uses the
+  same name as the card, and the card keeps a blue border while it is open.
+- Press **Draft** at the top right of the chat for the draft as it is now. Its
+  button counts the changes since the last commit. The draft shows
+  its status, how much was added, updated and removed, and the values before and
+  after. Under them are its **Checks**, **Sources** and **Branch**. Press any of
+  them to see more.
+- The header shows a name, one status and one main button. **Back** appears only
+  when you went deeper. **Close panel** gives the chat its full width again.
+- On a phone, the panel takes the full width and starts closed.
+
+Drag the divider to resize the panel. This browser remembers the size.
 
 ### Map of functions
 
-Each function has one card. Extend the card that owns the job before adding
+Each function has one place. Extend the place that owns the job before adding
 another one, and link to it from the others.
 
-| Card | Its one job | Status it shows | Links to |
-| --- | --- | --- | --- |
-| Changes | Take every change on the draft from edit to commit | Editing, Not saved, Saved, In review | Edit content, Receipt, Branch changes, Discard or reset, the base commit |
-| Edit content | Change one field | Editing, not saved | Changes, Browse content |
-| Browse content | Read one version as Read, Structure or YAML | Draft, unsaved edits or last commit | Edit content |
-| Proposal preview | Read a whole chat proposal before it is applied | Proposed, Earlier proposal | Changes |
-| Receipt | Show what one save recorded | Saved, No save recorded, Receipt unavailable | None |
-| Activity | List every save on this draft | Saved, by time | Receipt, Changes |
-| Version history | Read committed versions and what each changed | Committed | State, Share card |
-| Review | Read the fixed snapshot a chat message links to. It cannot decide. | Its recorded decision | None |
-| Branches | Switch or create a branch | Current branch | None |
-| Branch changes | Bring a newer branch commit into the draft | Conflicts, ready to sync | Changes |
-| Discard or reset | Drop local edits, or return the draft to its base | What will be lost | Changes |
-| Share card | Share one committed version | Committed | State |
-| Appearance | Choose the layout | Preview, applied | None |
+| Name | Its one job | Opens from |
+| --- | --- | --- |
+| Draft | Show the draft now: changes, checks, sources and branch | The **Draft** button |
+| Changes | Take every change from edit to saved | Draft |
+| Sources | Show where the changes came from, and let a person verify them | Draft |
+| Review | Check one fixed copy and decide | Draft, a saved change in chat |
+| All content | Read one version as Read, Structure or YAML | Draft |
+| Edit content | Change one field | Draft, a change, a value in chat |
+| Proposal | Read a whole chat proposal before it is applied | Its card in chat |
+| Receipt | Show what one save recorded | A saved change, Activity |
+| Activity | List every save on this draft | Changes |
+| Discard or reset | Drop local edits, or return the draft to its base | Changes |
+| Branch changes | Bring a newer branch commit into the draft | The draft, when the branch moved |
+| Branches | Switch or create a branch | The branch name above the chat |
+| History | Read committed versions and what each changed | **History** above the chat |
 
-**Current work** in the picker shows the next step, such as **Changes · 2 not
-saved**. Repository-wide pages remain available in repository navigation.
+Sharing one version lives on the State page. Repository-wide pages remain
+available in repository navigation.
 
 ## Scope a tool change
 

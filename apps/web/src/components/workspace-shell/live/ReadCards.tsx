@@ -1,14 +1,14 @@
-import type { WorkspaceAuthoringCard } from '@t3x-dev/api-client';
+import type { WorkspaceAuthoringCard, WorkspaceAuthoringView } from '@t3x-dev/api-client';
 import { ArrowUpRight } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useContext } from 'react';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import { previewDraftValue } from '@/domain/workspaces/draftStructure';
 import { proposalChanges } from '@/domain/workspaces/proposalChanges';
+import { sameDraft } from '@/domain/workspaces/richMessages';
 import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
 import type { Tool } from '../shell';
 import { ToolCard } from '../ToolCard';
-import { useReadingPosition } from '../useReadingPosition';
-
+import { LiveDraft } from './LiveDraft';
 import { ProposalList, ProposalSummary } from './ProposalChanges';
 import styles from './RichMessage.module.css';
 
@@ -79,28 +79,26 @@ export function CommitChanges({ projectId, hash }: { projectId: string; hash: st
   );
 }
 
+/** One fixed read. It says so when the draft has moved on since it was opened. */
 export function ReadCard({
-  tool,
+  title,
   identity,
+  view,
   children,
 }: {
-  tool: Tool;
+  title: ReactNode;
   identity?: string;
+  view?: WorkspaceAuthoringView;
   children: ReactNode;
 }) {
-  const position = useReadingPosition();
+  const live = useContext(LiveDraft);
+  const earlier = view && live && !sameDraft(view, live.view);
   return (
-    <ToolCard>
-      <div className={styles.reader} ref={position}>
-        <div>
-          <h2>
-            <tool.icon data-tone={tool.tone} size={20} />
-            {tool.fieldTab?.mode === 'read' ? 'Browse content' : tool.label}
-          </h2>
-          {identity && <p className={styles.identity}>{identity}</p>}
-          {children}
-        </div>
-      </div>
+    <ToolCard
+      title={title}
+      note={[identity, earlier && 'An earlier version of this draft'].filter(Boolean).join(' · ')}
+    >
+      {children}
     </ToolCard>
   );
 }

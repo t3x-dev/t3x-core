@@ -57,6 +57,10 @@ button.reveal {
   border-top: 1px solid var(--stroke-divider);
 }
 
+.list .group > h3 {
+  margin: 0;
+}
+
 .group > h3 > button {
   display: flex;
   align-items: center;
@@ -154,45 +158,25 @@ button.reveal {
   }
 }
 
-.brief {
-  display: grid;
-  gap: 8px;
-  margin: 0;
+.tally {
   padding: 0 16px 12px;
+}
+
+.brief {
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  line-height: 20px;
   list-style: none;
 }
 
 .brief li {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
-  gap: 8px;
-}
-
-.brief li > span {
-  color: var(--status-warning);
-  font-weight: 600;
-  text-align: center;
-}
-
-.brief [data-kind="added"] > span {
-  color: var(--status-success);
-}
-
-.brief [data-kind="removed"] > span {
-  color: var(--status-error);
-}
-
-.brief p {
-  display: -webkit-box;
-  overflow: hidden;
-  margin: 0;
-  color: var(--text-secondary);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  gap: 4px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--stroke-divider);
 }
 
 .brief strong {
-  margin-inline-end: 4px;
-  color: var(--text-primary);
   font-weight: 500;
 }

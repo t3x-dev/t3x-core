@@ -17,7 +17,6 @@
   width: 100%;
 }
 
-.reader > div > h2,
 .block h3,
 .link,
 .connected,
@@ -28,33 +27,6 @@
   display: flex;
   gap: 8px;
   align-items: center;
-}
-
-.reader > div > h2 {
-  font-size: 1.125rem;
-  font-weight: 600;
-  line-height: 1.4;
-  margin: var(--heading-inset) 0 6px;
-}
-.reader > div > h2 > svg {
-  width: 20px;
-  height: 20px;
-  color: var(--accent-commit);
-}
-
-.reader > div > h3 {
-  margin: 16px 0 6px;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.reader > div > [role="alert"] {
-  margin-block: 8px;
-  color: var(--danger);
-}
-
-.reader > div > button.link + button.link {
-  margin-inline-start: 14px;
 }
 
 .identity,
@@ -68,6 +40,12 @@
   font: 500 0.8125rem var(--font-mono);
   min-width: 0;
   max-width: min(42%, 24rem);
+  padding: 4px 8px;
+  border-radius: var(--corner-control);
+}
+
+.connected:is(:hover, [data-state="open"]) {
+  background: var(--surface-hover);
 }
 
 .connected > span {
@@ -85,6 +63,7 @@
 }
 
 .block {
+  position: relative;
   margin-top: 10px;
   width: min(100%, 34rem);
   border: 1px solid var(--stroke-default);
@@ -97,6 +76,27 @@
   overflow-wrap: anywhere;
 }
 
+.block[data-open],
+.block:has(h3 > button:hover) {
+  border-color: var(--accent-commit);
+}
+
+.block h3 > button {
+  text-align: start;
+}
+
+.block h3 > button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.block .value,
+.block :is(ul, details) button {
+  position: relative;
+  z-index: 1;
+}
+
 .block h3 {
   font-weight: 600;
   margin-bottom: 3px;
@@ -107,8 +107,7 @@
   max-width: 100%;
 }
 
-.markdown pre,
-.reader pre {
+.markdown pre {
   overflow: auto;
   max-width: 100%;
   white-space: pre-wrap;
@@ -224,32 +223,6 @@ button.primary:hover:not(:disabled) {
   font-size: 0.8125rem;
   line-height: 1.5;
   margin-block: 4px 10px;
-}
-
-.reader {
-  composes: reading from "../ToolCard.module.css";
-  flex: 1;
-  overflow-wrap: anywhere;
-  padding-block-end: 26px;
-}
-
-.reader pre {
-  padding: 14px;
-  background: var(--surface-soft);
-  margin-block: 16px;
-  border-radius: var(--corner-surface);
-  font-size: 0.8125rem;
-}
-
-.reader code {
-  color: var(--text-secondary);
-  font-size: 0.8125rem;
-}
-
-.reader summary {
-  cursor: pointer;
-  color: var(--accent-commit);
-  margin-block: 8px;
 }
 
 .rows {

@@ -8,10 +8,10 @@ import type { LiveContext, LiveSession } from '@/hooks/workspaces/useLiveWorkspa
 import { ChatHistory } from '../ChatHistory';
 import shell from '../Shell.module.css';
 import type { ConversationSurface } from '../WorkspaceShell';
-import { changesId } from './ChangesCard';
 import { SentAttachments, type Uploads } from './ChatAttachments';
 import { ChatComposer, ChatWelcome } from './ChatComposer';
 import { syncTool } from './Continuation';
+import { draftId } from './DraftCard';
 import { LiveEditing } from './FieldEditor';
 import { LiveDraft } from './LiveDraft';
 import type { LiveTools } from './liveTools';
@@ -30,6 +30,7 @@ export function LiveConversation({
   catalog,
   inputRef,
   visibleTool,
+  showing,
   open,
 }: ConversationSurface & {
   session: LiveSession;
@@ -47,13 +48,13 @@ export function LiveConversation({
   // A failed refresh belongs to the visible action. Keep a way back from chat
   // when that card is hidden, or when its footer is resolving another choice.
   const cardHasRefresh =
-    (visibleTool === changesId && saving.refreshPending) ||
-    ((visibleTool === 'sync' || visibleTool === 'manage') &&
+    (showing === draftId && saving.refreshPending) ||
+    ((showing === 'sync' || showing === 'manage') &&
       !!activity.error &&
       !dirty &&
       !saving.frozen &&
       !reconciliation.blocked &&
-      !(visibleTool === 'manage' && (activity.newActivity ?? view).synchronization?.required));
+      !(showing === 'manage' && (activity.newActivity ?? view).synchronization?.required));
   const blank =
     context.canEdit &&
     !chat.messages.length &&
@@ -189,7 +190,7 @@ export function LiveConversation({
       {(activity.newActivity ?? view).synchronization?.required && (
         <output className={styles.feedback}>
           The branch has moved. Your draft is still on its original base.
-          <button type="button" onClick={(event) => open(syncTool(true), event.currentTarget)}>
+          <button type="button" onClick={(event) => open(syncTool(), event.currentTarget)}>
             View branch changes
           </button>
         </output>
@@ -222,7 +223,7 @@ export function LiveConversation({
             <button
               type="button"
               onClick={(event) =>
-                open(pendingReset ? manageTool() : syncTool(true), event.currentTarget)
+                open(pendingReset ? manageTool() : syncTool(), event.currentTarget)
               }
             >
               {pendingReset ? 'Review reset' : 'Review sync'}

@@ -32,8 +32,7 @@
   align-items: flex-end;
 }
 
-.buttons button,
-button.start {
+.buttons button {
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-control);
   padding: 7px 12px;
@@ -44,7 +43,6 @@ button.start {
   overflow-wrap: anywhere;
 }
 
-button.start,
 button.back {
   inline-size: min(100%, var(--decision-action-width, 8rem));
   flex: none;
@@ -60,7 +58,6 @@ button.back {
   background: var(--surface-card);
 }
 
-button.start,
 .buttons .confirm {
   background: var(--accent-commit);
   color: var(--on-accent);
@@ -77,8 +74,7 @@ button.start,
   outline-color: var(--danger);
 }
 
-.buttons button:focus-visible,
-button.start:focus-visible {
+.buttons button:focus-visible {
   outline-offset: 2px;
 }
 
@@ -88,7 +84,6 @@ button.start:focus-visible {
 .buttons .discard:hover {
   background: color-mix(in srgb, var(--danger) 12%, var(--surface-card));
 }
-button.start:hover,
 .buttons .confirm:hover:enabled {
   filter: brightness(0.92);
 }
@@ -98,8 +93,7 @@ button.start:hover,
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .buttons button,
-  button.start {
+  .buttons button {
     transition:
       background-color var(--transition-fast),
       color var(--transition-fast);

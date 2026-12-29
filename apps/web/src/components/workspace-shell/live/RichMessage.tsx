@@ -86,18 +86,20 @@ function Question({
   );
 }
 
-function Summary({ tool, open }: { tool: ReadTool; open: Open }) {
+function Summary({ tool, open, current }: { tool: ReadTool; open: Open; current: boolean }) {
   return (
-    <section aria-label={tool.label} className={styles.block}>
+    <section aria-label={tool.label} className={styles.block} data-open={current || undefined}>
       <h3>
-        <tool.icon size={17} data-tone={tool.tone} />
-        {tool.label}
+        <button
+          type="button"
+          aria-current={current || undefined}
+          onClick={(event) => open(tool, event.currentTarget)}
+        >
+          {tool.label}
+        </button>
       </h3>
       {tool.identity && <p className={styles.identity}>{tool.identity}</p>}
       {tool.summary}
-      <ToolLink tool={tool} open={open}>
-        View details
-      </ToolLink>
     </section>
   );
 }
@@ -150,6 +152,7 @@ function EarlierProposal({
       meta={<code title={commit.hash}>{shortHash(commit.hash)}</code>}
       open={current}
       title={<ProposalHeadline cards={changes.cards} />}
+      onOpen={(source) => open(tool, source)}
       action={draft && <CommitLink candidate={draft.candidate} hash={commit.hash} />}
     >
       <ProposalSummary cards={changes.cards} />
@@ -185,11 +188,7 @@ function ProposalCard({
         stage="draft"
         open={current}
         title={tool.headline ?? 'Saved changes'}
-        secondary={
-          <ToolLink tool={tool} open={open} current={current}>
-            View receipt
-          </ToolLink>
-        }
+        onOpen={(source) => open(tool, source)}
         action={<ReviewNext action={action} open={open} />}
       >
         {tool.summary}
@@ -234,13 +233,7 @@ function ProposalCard({
         </>
       }
       proof={preview && <ProposalScope proposal={proposal} />}
-      secondary={
-        preview && (
-          <ToolLink tool={tool} open={open} current={current}>
-            View diff
-          </ToolLink>
-        )
-      }
+      onOpen={preview && ((source) => open(tool, source))}
       action={preview && applyButton(proposal)}
     >
       {preview && tool.summary}
@@ -336,10 +329,10 @@ export function RichMessage({
       {display &&
         block?.kind === 'display' &&
         (block.format === 'preview' ? (
-          <Summary tool={display} open={open} />
+          <Summary tool={display} open={open} current={visibleTool === display.id} />
         ) : (
           <div className={shell.references}>
-            <ToolLink tool={display} open={open}>
+            <ToolLink tool={display} open={open} current={visibleTool === display.id}>
               <display.icon size={16} data-tone={display.tone} />
               {display.label}
             </ToolLink>

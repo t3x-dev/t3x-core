@@ -3,13 +3,13 @@ import { ArrowRight, ChevronRight } from 'lucide-react';
 import { memo, type ReactNode, useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { type ChangeStage, stageLabel } from '@/components/changes/ChangeStatus';
+import { ChangeTally } from '@/components/changes/ChangeTally';
+import { ChangeValue } from '@/components/changes/ChangeValue';
 import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
-import { changeKinds, changeWords, listChanges } from '@/domain/changes/changePresentation';
+import { changeKinds, changeWords } from '@/domain/changes/changePresentation';
 import { changeValues, placeOf } from '@/domain/format/valueText';
-import { previewDraftValue } from '@/domain/workspaces/draftStructure';
 import {
   type ChangeGroup,
-  type ChangeKind,
   type ProposalChange,
   type ProposalChanges,
   proposalChanges,
@@ -19,7 +19,6 @@ import styles from './ProposalChanges.module.css';
 const pageSize = 8;
 const preview = 3;
 const parts = 5;
-const signs = { added: '+', edited: '~', moved: '~', renamed: '~', removed: '−' } as const;
 
 function countLabels(counts: ChangeGroup['counts']) {
   return changeKinds
@@ -224,37 +223,32 @@ export const ProposalHeadline = memo(function ProposalHeadline({
   return proposalChanges(cards).name;
 });
 
-/** An edited list says what happened to its items. Its length alone would hide that. */
-function briefValue(kind: ChangeKind, before: unknown, after: unknown) {
-  if (kind === 'moved') return `Moved from ${before} to ${after}`;
-  if (kind === 'renamed') return `Renamed from ${before}`;
-  if (Array.isArray(before) && Array.isArray(after)) {
-    const { changes, reordered } = listChanges(before, after);
-    const counts = changeKinds.flatMap((item) => {
-      const count = changes.filter((change) => change.kind === item).length;
-      return count ? [`${count} ${count === 1 ? 'item' : 'items'} ${changeWords[item]}`] : [];
-    });
-    return [...counts, reordered && 'Order changed'].filter(Boolean).join(', ') || 'Updated';
-  }
-  return previewDraftValue(kind === 'removed' ? before : after) || 'Empty value';
-}
-
-/** One line for each change. The full values open beside the chat. A large change is summarized. */
-export const ProposalSummary = memo(function ProposalSummary({
-  cards,
+/** The size of the change, then its real values. A large change is summarized by place. */
+export function ChangeBrief({
+  rows,
+  onMore,
+  children,
 }: {
-  cards: WorkspaceAuthoringCard[];
+  rows: ProposalChange[];
+  /** Opens the full list somewhere else. Without it, the rest opens here. */
+  onMore?: () => void;
+  /** More about the whole change, beside its counts. */
+  children?: ReactNode;
 }) {
-  const { rows, total } = proposalChanges(cards);
   const [all, setAll] = useState(false);
+  const total = rows.length;
   if (!total) return <p className={styles.empty}>No content changes.</p>;
   // The same places that name the change, so the list and the title agree.
   const places = new Map<string, ProposalChange[]>();
   for (const row of rows) places.set(placeOf(row), [...(places.get(placeOf(row)) ?? []), row]);
-  if (total > pageSize && places.size > 1) {
-    const hidden = places.size - parts;
-    return (
-      <>
+  const summarized = total > pageSize && places.size > 1;
+  const hidden = summarized ? places.size - parts : total - preview;
+  return (
+    <>
+      <div className={styles.tally}>
+        <ChangeTally rows={rows}>{children}</ChangeTally>
+      </div>
+      {summarized ? (
         <ul className={styles.parts}>
           {[...places].slice(0, all ? undefined : parts).map(([place, changes]) => (
             <li key={place}>
@@ -266,36 +260,33 @@ export const ProposalSummary = memo(function ProposalSummary({
             </li>
           ))}
         </ul>
-        {hidden > 0 && (
-          <button type="button" className={styles.reveal} onClick={() => setAll(!all)}>
-            {all ? 'Show fewer' : `${hidden} more`}
-          </button>
-        )}
-      </>
-    );
-  }
-  return (
-    <>
-      <ul className={styles.brief}>
-        {(all ? rows : rows.slice(0, preview)).map(({ key, kind, crumbs, before, after }) => (
-          <li key={key} data-kind={kind}>
-            <span role="img" aria-label={changeWords[kind]}>
-              {signs[kind]}
-            </span>
-            <p>
-              <strong>{crumbs.slice(-2).join(' › ')}</strong>{' '}
-              <span>{briefValue(kind, before, after)}</span>
-            </p>
-          </li>
-        ))}
-      </ul>
-      {total > preview && (
-        <button type="button" className={styles.reveal} onClick={() => setAll(!all)}>
+      ) : (
+        <ul className={styles.brief}>
+          {(all ? rows : rows.slice(0, preview)).map(({ key, kind, crumbs, before, after }) => (
+            <li key={key}>
+              <strong>{crumbs.slice(-2).join(' › ')}</strong>
+              <ChangeValue kind={kind} before={before} after={after} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {hidden > 0 && (
+        <button type="button" className={styles.reveal} onClick={onMore ?? (() => setAll(!all))}>
           {all
             ? 'Show fewer'
-            : `Show ${total - preview} more ${total - preview === 1 ? 'change' : 'changes'}`}
+            : summarized
+              ? `${hidden} more`
+              : `Show ${hidden} more ${hidden === 1 ? 'change' : 'changes'}`}
         </button>
       )}
     </>
   );
+}
+
+export const ProposalSummary = memo(function ProposalSummary({
+  cards,
+}: {
+  cards: WorkspaceAuthoringCard[];
+}) {
+  return <ChangeBrief rows={proposalChanges(cards).rows} />;
 });

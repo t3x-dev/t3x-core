@@ -101,3 +101,17 @@
 .frame:has(.title) > footer button {
   padding-inline: 12px;
 }
+
+.panel:not([hidden]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}

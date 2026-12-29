@@ -9,7 +9,6 @@ import { CardDecision, preventRepeatedActivation } from '../CardDecision';
 import decisions from '../CardDecision.module.css';
 import type { Tool } from '../shell';
 import { ToolCard } from '../ToolCard';
-import { useReadingPosition } from '../useReadingPosition';
 import styles from './Editing.module.css';
 import { LiveEditing } from './FieldEditor';
 import { LiveDraft } from './LiveDraft';
@@ -22,12 +21,6 @@ export function manageTool(): Tool {
     label: 'Discard or reset',
     tone: 'blue',
     icon: RotateCcw,
-    entries: [
-      {
-        section: 'more',
-        keywords: 'discard working copy local edits undo reset draft content restore base',
-      },
-    ],
     render: () => <ManageChanges />,
   };
 }
@@ -41,7 +34,6 @@ function ManageChanges() {
   const { view, activity, canEdit, reconciliation, working, revision, history } =
     useContext(LiveDraft)!;
   const { inputs, items, dirty, saving, open } = useContext(LiveEditing)!;
-  const position = useReadingPosition();
   const [intent, setIntent] = useState<Intent>();
   const [result, setResult] = useState<'local' | 'reset'>();
   const { basis, workspaceRevision, compositionRevision } = view;
@@ -179,71 +171,65 @@ function ManageChanges() {
     </button>
   ) : null;
   return (
-    <ToolCard action={action && <div className={styles.manageActions}>{action}</div>}>
-      <div className={ui.reader} ref={position}>
-        <div>
-          <h2>
-            <RotateCcw aria-hidden="true" size={20} />
-            Discard or reset
-          </h2>
-          <p className={ui.identity}>Draft on {basis.refName}</p>
-          {retry && <p role="alert">Reset unconfirmed. Check it before making another change.</p>}
-          {result === 'local' && !dirty && (
-            <output>Local edits discarded. The saved draft is unchanged.</output>
-          )}
-          {result === 'reset' && <output>{activity.notice}</output>}
-          {(problem || activity.error) && <p role="alert">{problem || activity.error}</p>}
-          {dirty && (
-            <>
-              <h3>Local edits</h3>
-              <p>{localCount}. Discarding clears both, including unchecked edits.</p>
-              <ul>
-                {[...new Set([...items.map((item) => item.card.path), ...inputs.keys()])].map(
-                  (path) => (
-                    <li key={path}>
-                      <code>{authoringSemanticPath(path) ?? path}</code>
-                    </li>
-                  )
-                )}
-              </ul>
-              <button type="button" className={ui.link} onClick={() => open('save')}>
-                View changes
-              </button>
-            </>
-          )}
-          <h3>Saved draft content</h3>
-          {!action ? (
-            <p>No saved content edits to reset.</p>
-          ) : (
-            <p>
-              Reset restores all saved content to {base}. {kept}
-            </p>
-          )}
-          {dirty ? (
-            <p>Save or discard local edits before resetting the draft.</p>
-          ) : moved ? (
-            <p>Sync the branch before resetting content.</p>
-          ) : (
-            resettable && (
-              <>
-                <p>Saved draft → Base {base}</p>
-                <ChangeRows
-                  cards={composeDraftChangeCards(
-                    [{ nodeId: 'content', path: '', before: view.current, after: view.base }],
-                    view.current,
-                    view.base
-                  )}
-                />
-              </>
-            )
-          )}
-          <h3>Past changes</h3>
-          <p>Activity shows what changed. You can’t undo a single saved action here.</p>
-          <button type="button" className={ui.link} onClick={() => open(history)}>
-            Open activity
+    <ToolCard
+      title="Discard or reset"
+      footer={action && <div className={styles.manageActions}>{action}</div>}
+    >
+      {retry && <p role="alert">Reset unconfirmed. Check it before making another change.</p>}
+      {result === 'local' && !dirty && (
+        <output>Local edits discarded. The saved draft is unchanged.</output>
+      )}
+      {result === 'reset' && <output>{activity.notice}</output>}
+      {(problem || activity.error) && <p role="alert">{problem || activity.error}</p>}
+      {dirty && (
+        <>
+          <h3>Local edits</h3>
+          <p>{localCount}. Discarding clears both, including unchecked edits.</p>
+          <ul>
+            {[...new Set([...items.map((item) => item.card.path), ...inputs.keys()])].map(
+              (path) => (
+                <li key={path}>
+                  <code>{authoringSemanticPath(path) ?? path}</code>
+                </li>
+              )
+            )}
+          </ul>
+          <button type="button" className={ui.link} onClick={() => open('save')}>
+            View changes
           </button>
-        </div>
-      </div>
+        </>
+      )}
+      <h3>Saved draft content</h3>
+      {!action ? (
+        <p>No saved content edits to reset.</p>
+      ) : (
+        <p>
+          Reset restores all saved content to {base}. {kept}
+        </p>
+      )}
+      {dirty ? (
+        <p>Save or discard local edits before resetting the draft.</p>
+      ) : moved ? (
+        <p>Sync the branch before resetting content.</p>
+      ) : (
+        resettable && (
+          <>
+            <p>Saved draft → Base {base}</p>
+            <ChangeRows
+              cards={composeDraftChangeCards(
+                [{ nodeId: 'content', path: '', before: view.current, after: view.base }],
+                view.current,
+                view.base
+              )}
+            />
+          </>
+        )
+      )}
+      <h3>Past changes</h3>
+      <p>Activity shows what changed. You can’t undo a single saved action here.</p>
+      <button type="button" className={ui.link} onClick={() => open(history)}>
+        Open activity
+      </button>
     </ToolCard>
   );
 }

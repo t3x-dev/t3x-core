@@ -456,7 +456,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(shell.closest('main')).toHaveClass('overflow-hidden');
     expect(shell.closest('[lang]')).toHaveAttribute('lang', 'en');
     expect(shell).not.toHaveTextContent('Connect workspace');
-    expect(screen.getByRole('button', { name: 'Open tools' })).toBeVisible();
+    expect(screen.getByRole('navigation', { name: 'Other pages' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Open Draft' })).not.toBeInTheDocument();
     expect(stateHookMocks.refreshWorkspaces).not.toHaveBeenCalled();
     expect(replaceMock).not.toHaveBeenCalled();

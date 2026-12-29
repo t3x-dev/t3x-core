@@ -1,3 +1,6 @@
+.draft {
+  display: contents;
+}
 .actions,
 .ok {
   display: flex;
@@ -71,10 +74,10 @@
   font-weight: 500;
 }
 .fields bdi:nth-child(2) {
+  overflow: hidden;
   font-size: 13px;
-}
-.ancestors {
-  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .fields button:hover {
   color: var(--accent-commit);

@@ -63,7 +63,7 @@ export function WorkspaceSnapshotReview({
   tool?:
     | {
         hidden: boolean;
-        /** Leave this out where the surrounding tab already leads back. */
+        /** Leave this out where the panel already leads back. */
         onReturn?: () => void;
         target?: never;
         onEdit?: never;
@@ -75,7 +75,6 @@ export function WorkspaceSnapshotReview({
         onEdit: () => void;
         onLocate?: (path: string) => void;
         target: ReviewTarget;
-        onScope?: () => void;
         canEdit?: boolean;
         /** The next step after this review was committed. */
         next?: ReactNode;
@@ -693,16 +692,6 @@ export function WorkspaceSnapshotReview({
             ) : commit && tool.next ? null : (
               <Button size="sm" variant="canvas-outline" onClick={tool.onEdit}>
                 {tool.canEdit === false ? 'Browse draft' : 'Edit draft'}
-              </Button>
-            )}
-            {tool.target && tool.onScope && (
-              <Button
-                size="sm"
-                variant="canvas-outline"
-                disabled={state.deciding || !!state.recovery}
-                onClick={tool.onScope}
-              >
-                Back to changes
               </Button>
             )}
             {!readOnly && more}

@@ -142,7 +142,7 @@ for (const designVariant of ['design1', 'design2', 'design3']) {
   });
 }
 
-test('Workspace centers chat alone and gives split tools the remaining width', async ({
+test('Workspace centers chat alone and gives an open panel the remaining width', async ({
   page,
   request,
 }) => {
@@ -154,19 +154,19 @@ test('Workspace centers chat alone and gives split tools the remaining width', a
     await page.goto(`${(await project.json()).data.canonical_path}/workspace-shell`);
     const workspace = page.getByRole('region', { name: 'Workspace', exact: true });
     const chat = workspace.getByRole('region', { name: 'Chat', exact: true });
-    const tools = workspace.getByRole('region', { name: 'Tool panel', exact: true });
+    const opened = workspace.getByRole('region', { name: 'Panel', exact: true });
     const pane = await bounds(page.locator('[data-project-view="workspace-shell"]'));
     await expectCentered(chat, pane, 800);
-    await workspace.getByRole('button', { name: 'Open tools', exact: true }).click();
-    await expect(tools).toBeVisible();
+    await workspace.getByRole('button', { name: 'Draft', exact: true }).click();
+    await expect(opened).toBeVisible();
     expect((await bounds(chat)).left).toBeCloseTo(pane.left + 20, 0);
-    const panel = await bounds(tools);
+    const panel = await bounds(opened);
     expect(panel.left + panel.width).toBeCloseTo(pane.left + pane.width - 20, 0);
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(chat).toBeHidden();
-    await expectCentered(tools, { left: 0, width: 390 }, 366);
-    await workspace.getByRole('button', { name: 'Chat', exact: true }).click();
-    await expect(tools).toBeHidden();
+    await expectCentered(opened, { left: 0, width: 390 }, 366);
+    await workspace.getByRole('button', { name: 'Close panel', exact: true }).click();
+    await expect(opened).toBeHidden();
     await expectCentered(chat, { left: 0, width: 390 }, 366);
   } finally {
     await cleanupProject(request, projectId);

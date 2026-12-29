@@ -163,7 +163,8 @@ export function ContentReader({
           )
         ) : (
           <output>
-            These edits started from a different draft. Open Browse content for the latest version.
+            These edits started from a different draft. Open All content from the Draft for the
+            latest version.
           </output>
         )
       ) : version === 'fixed' && snapshot ? (

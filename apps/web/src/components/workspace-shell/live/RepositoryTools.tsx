@@ -1,4 +1,4 @@
-import { Archive, History, PanelTop } from 'lucide-react';
+import { PanelTop } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type RefObject, useLayoutEffect, useRef } from 'react';
@@ -25,11 +25,9 @@ export function shareTool(projectId: string, branch: string, hash: string): Tool
   return {
     id: 'share:' + encodeURIComponent(JSON.stringify([projectId, branch, hash])),
     label: 'Share card',
-    tabLabel: 'Share card · ' + shortHash(hash),
     tone: 'blue',
     icon: PanelTop,
     pinnedRead: true,
-    entries: [{ section: 'more', keywords: 'download html png export ' + hash }],
     render: () => (
       <PinnedShareCard
         projectId={projectId}
@@ -65,7 +63,7 @@ export function useRepositoryTools(
     revision: number;
     schemaHash?: string | null;
   },
-  openingChanges?: Tool
+  openingDraft?: Tool
 ) {
   const repository = getCanonicalRepositoryPath(usePathname());
   const base = repository ?? getProjectIdRepoPath(projectId);
@@ -94,7 +92,7 @@ export function useRepositoryTools(
       : source?.intent === 'propose'
         ? (field?.tool ?? draft?.catalog.browse)
         : review
-          ? (draft?.catalog.changes ?? openingChanges)
+          ? (draft?.catalog.changes ?? openingDraft)
           : inspection;
   const address = JSON.stringify([
     projectId,
@@ -119,25 +117,24 @@ export function useRepositoryTools(
   }, [ref, source, target, address, inspect, review, resume, field?.editor]);
   const classic = new URLSearchParams();
   if (draft) classic.set('workspace', draft.workspaceId);
-  const links = [
-    {
-      label: 'Version history',
-      icon: History,
-      keywords: 'commit history compare',
-      href: getProjectIdHistoryPath(projectId, {
-        repositoryPath: repository,
-        branch,
-        field: field ? source?.field : undefined,
-        returnTo: stateWorkspaceHref(base, branch, source, 'history'),
-      }),
-    },
-    {
-      label: 'Classic workspace',
-      icon: Archive,
-      keywords: 'schema delivery sources yaml',
-      href: workspaceLocation(base, branch, classic),
-    },
-  ];
+  const links = (
+    <>
+      <Link
+        prefetch={false}
+        href={getProjectIdHistoryPath(projectId, {
+          repositoryPath: repository,
+          branch,
+          field: field ? source?.field : undefined,
+          returnTo: stateWorkspaceHref(base, branch, source, 'history'),
+        })}
+      >
+        History
+      </Link>
+      <Link prefetch={false} href={workspaceLocation(base, branch, classic)}>
+        Classic workspace
+      </Link>
+    </>
+  );
   const status = inspect ? (
     <div className={styles.origin}>
       {schema && (
@@ -185,5 +182,5 @@ export function useRepositoryTools(
       )}
     </div>
   ) : null;
-  return { status, links, share };
+  return { status, links };
 }

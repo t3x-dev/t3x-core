@@ -125,7 +125,8 @@ export function ItemList({
   children,
 }: {
   label: string;
-  columns: readonly [string, string, string, string, string];
+  /** Leave these out in a short list, where each name says what the row holds. */
+  columns?: readonly [string, string, string, string, string];
   before?: ReactNode;
   after?: ReactNode;
   children: ReactNode;
@@ -133,11 +134,13 @@ export function ItemList({
   return (
     <div className={styles.list}>
       {before}
-      <div className={styles.columns} aria-hidden="true">
-        {columns.map((column) => (
-          <span key={column}>{column}</span>
-        ))}
-      </div>
+      {columns && (
+        <div className={styles.columns} aria-hidden="true">
+          {columns.map((column) => (
+            <span key={column}>{column}</span>
+          ))}
+        </div>
+      )}
       <ul aria-label={label}>{children}</ul>
       {after}
     </div>

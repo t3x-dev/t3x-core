@@ -64,11 +64,9 @@ function Sidebar({ canEdit = true }: { canEdit?: boolean }) {
   const [input, setInput] = useSourceThreadSessionState(thread, 'history.input', '');
   const [, setSending] = useSourceThreadSessionState(thread, 'stream.running', false);
   const sidebar = useConversationSidebar({
-    active: { project: projectId, thread: current },
-    projects: [],
     open: true,
     allowCreate: canEdit,
-    onSelect: () => navigation.openDraft(),
+    onCreate: () => navigation.openDraft(),
     onClose: () => {},
     restoreFocus: () => {},
     renderList: (query, visit) => (

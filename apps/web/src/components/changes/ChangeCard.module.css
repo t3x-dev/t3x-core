@@ -1,5 +1,6 @@
 /* Spacing uses 4, 8, 12, 16 and 24. See docs/design.md. */
 .card {
+  position: relative;
   width: 36rem;
   max-width: 100%;
   margin-top: 12px;
@@ -28,6 +29,27 @@
   font-weight: 600;
   line-height: 24px;
   text-wrap: pretty;
+}
+
+/* The name is the button, and its hit area is the whole card. */
+.open {
+  text-align: start;
+}
+
+.open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.card:has(.open:hover) {
+  border-color: var(--accent-commit);
+}
+
+/* Everything else that can be pressed stays above that area. */
+.card :is(a, button:not(.open), summary, input) {
+  position: relative;
+  z-index: 1;
 }
 
 .stage {
