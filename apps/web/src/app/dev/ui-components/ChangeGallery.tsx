@@ -86,7 +86,7 @@ const moves: Example[] = [
 const stages: Record<'proposed' | 'draft' | 'review' | 'committed', [string, string]> = {
   proposed: ['Nothing is saved yet.', 'Apply to draft'],
   draft: ['Saved, not reviewed.', 'Review changes'],
-  review: ['4 of 4 checks passed.', 'Approve and commit'],
+  review: ['4 of 4 checks passed.', 'Commit'],
   committed: ['Commit #12 on main.', 'View in History'],
 };
 const order = Object.keys(stages) as (keyof typeof stages)[];

@@ -10,13 +10,19 @@ import { shortHash } from '@/domain/format/formatters';
 import type { ItemStatus } from '@/domain/format/itemStatus';
 import { changePlaces } from '@/domain/format/valueText';
 import { passedCheckCount } from '@/domain/project/checks';
-import { type PullRequestChange, pullRequestChanges } from '@/domain/project/pullRequestChanges';
+import {
+  type DecidableChange,
+  decidableChanges,
+  pullRequestChanges,
+} from '@/domain/project/pullRequestChanges';
+import { ChangeDecisionButtons } from './ChangeDecisionButtons';
 import type { PullRequestCheck } from './PullRequestChecksPanel';
 import type { MergeReviewLoadState } from './PullRequestMergeReviewPanel';
 import styles from './PullRequestOverview.module.css';
 
-/** Enough to understand a small change without opening it. */
+/** Enough to understand a small change without opening it. Everything to decide is listed. */
 const shown = 5;
+const mostDecisions = 50;
 
 function checksStatus(checks: readonly PullRequestCheck[], outdated: boolean) {
   const has = (...statuses: PullRequestCheck['status'][]) =>
@@ -33,7 +39,7 @@ function checksValue(checks: readonly PullRequestCheck[]) {
     .join(', ');
 }
 
-const pathOf = ({ path, field }: PullRequestChange) =>
+const pathOf = ({ path, field }: DecidableChange) =>
   path.replaceAll('/', '.') + (field === undefined ? '' : `.${field}`);
 
 export function PullRequestOverview({
@@ -41,6 +47,7 @@ export function PullRequestOverview({
   authorLabel,
   reviewState,
   outdated,
+  canDecide,
   resultHref,
   onOpenChange,
   onOpenTab,
@@ -58,15 +65,20 @@ export function PullRequestOverview({
   reviewState: MergeReviewLoadState;
   /** A branch moved after these checks ran. */
   outdated: boolean;
+  canDecide: boolean;
   resultHref?: string;
   onOpenChange: (path: string, field?: string) => void;
   onOpenTab: (tab: 'structured-diff' | 'checks' | 'activity') => void;
 }) {
-  const { review, choices, loading } = reviewState;
+  const { review, choices, loading, decide } = reviewState;
   const rows = useMemo(
     () => (review ? pullRequestChanges(review, choices) : []),
     [review, choices]
   );
+  const items = useMemo(() => (review ? decidableChanges(review, choices) : []), [review, choices]);
+  const decisions = items.filter((item) => item.decision).length;
+  const visible = items.slice(0, Math.max(shown, Math.min(decisions, mostDecisions)));
+  const keep = `Keep ${pullRequest.targetBranch}`;
   const id = useId();
   const terminal = pullRequest.status === 'merged' || pullRequest.status === 'closed';
   const checks = pullRequest.checks ?? [];
@@ -108,10 +120,14 @@ export function PullRequestOverview({
             </ChangeTally>
           </div>
         )}
-        {rows.length > 0 && (
+        {items.length > 0 && (
           <ul className={styles.rows}>
-            {rows.slice(0, shown).map((row, index) => (
-              <li key={row.key}>
+            {visible.map((row, index) => (
+              <li
+                key={row.key}
+                data-decision={row.decision}
+                data-refused={row.decision === 'kept' || undefined}
+              >
                 <div className={styles.place}>
                   <button
                     type="button"
@@ -121,7 +137,12 @@ export function PullRequestOverview({
                   >
                     {row.crumbs.slice(-2).join(' › ')}
                   </button>
-                  {row.undecided && !terminal && <StatusLabel status="Needs decision" />}
+                  {row.decision === 'open' && !terminal && <StatusLabel status="Needs decision" />}
+                  {terminal && row.decision === 'kept' && (
+                    <span className={styles.note}>
+                      {row.conflict ? `Kept ${pullRequest.targetBranch}` : 'Left out'}
+                    </span>
+                  )}
                 </div>
                 <ChangeValue
                   id={`${id}-${index}`}
@@ -129,13 +150,34 @@ export function PullRequestOverview({
                   before={row.before}
                   after={row.after}
                 />
+                {row.decision && !terminal && canDecide && (
+                  <div className={styles.decide}>
+                    <ChangeDecisionButtons
+                      name={pathOf(row)}
+                      refuse={row.conflict ? keep : 'Leave out'}
+                      decision={row.decision}
+                      disabled={!decide}
+                      onDecide={(side) => decide?.(row, side)}
+                    />
+                    {row.conflict && row.field !== undefined && (
+                      <button
+                        type="button"
+                        className={styles.own}
+                        aria-label={`Write my own value for ${pathOf(row)}`}
+                        onClick={() => onOpenChange(row.path, row.field)}
+                      >
+                        {row.decision === 'own' ? 'My own value' : 'Write my own'}
+                      </button>
+                    )}
+                  </div>
+                )}
               </li>
             ))}
           </ul>
         )}
-        {rows.length > shown && (
+        {items.length > visible.length && (
           <button type="button" className={styles.more} onClick={openChanges}>
-            Show all {rows.length} changes
+            Show all {items.length} changes
           </button>
         )}
       </ChangesCard>

@@ -28,9 +28,9 @@ test('saved snapshot → edit → Review → commit → edit again, including em
     await page.screenshot({ path: testInfo.outputPath('saved-draft-editable.png'), fullPage: true });
 
     const commit = async () => {
-      await expect(page.getByRole('button', { name: 'Approve and commit', exact: true })).toBeEnabled();
+      await expect(page.getByRole('button', { name: 'Commit', exact: true })).toBeEnabled();
       const response = page.waitForResponse((response) => response.url().endsWith(`/workspaces/${workspaceId}/transition/decide`) && response.request().method() === 'POST');
-      await page.getByRole('button', { name: 'Approve and commit', exact: true }).click();
+      await page.getByRole('button', { name: 'Commit', exact: true }).click();
       const result = await data(await response);
       expect(result.commit.schema).toBe('t3x/commit/v2');
       await expect(page.getByRole('link', { name: 'View in History' })).toBeVisible();
@@ -178,10 +178,10 @@ test('new empty project adopts the unmodified Skill Schema, commits, and stays e
     const applicability = page.getByRole('listitem', { name: 'Content validation: Not applicable', exact: true });
     await expect(applicability).toBeVisible();
     await expect(applicability.getByText('Content validation does not apply because no business content is being submitted. Required fields apply when content is added.', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Approve and commit', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Commit', exact: true })).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath('initial-skill-review.png'), fullPage: true });
     const response = page.waitForResponse(response => response.url().endsWith(`/workspaces/${workspaceId}/transition/decide`) && response.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Approve and commit', exact: true }).click();
+    await page.getByRole('button', { name: 'Commit', exact: true }).click();
     expect((await data(await response)).commit.schema).toBe('t3x/commit/v2');
     await expect(page.getByRole('link', { name: 'View in History' })).toBeVisible();
     await page.getByRole('link', { name: 'Schema', exact: true }).click();

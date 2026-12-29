@@ -227,7 +227,7 @@ test('complex workspace: multiple sources flow through authoring and a safe revi
     await reviewChanges.click();
     await expect(page).toHaveURL(/\/reviews\/\d+(?:\?|$)/);
     await page.screenshot({ path: testInfo.outputPath('workspace-review-validated.png') });
-    await expect(page.getByRole('button', { name: 'Approve and commit' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Commit', exact: true })).toBeDisabled();
     await expect(page.getByRole('alert').filter({
       hasText: 'The bound Schema has no conclusive validation result.',
     })).toBeVisible();

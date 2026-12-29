@@ -1,0 +1,41 @@
+.buttons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.buttons button {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--stroke-strong);
+  border-radius: var(--corner-control);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.buttons button:hover:enabled {
+  background: var(--hover-bg);
+}
+
+.buttons button[aria-pressed="true"] {
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--on-accent);
+}
+
+.buttons:disabled button {
+  opacity: 0.6;
+}
+
+@media (pointer: coarse) {
+  .buttons button {
+    min-height: 44px;
+  }
+}

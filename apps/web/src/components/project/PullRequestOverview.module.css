@@ -73,6 +73,39 @@
   content: "";
 }
 
+.rows > li[data-refused] > :nth-child(2) {
+  opacity: 0.55;
+}
+
+.note {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+/* Above the row's own press. */
+.decide {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  justify-self: start;
+  margin-top: 4px;
+}
+
+.own {
+  min-height: 32px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.own:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .more {
   width: 100%;
   padding: 12px 16px;

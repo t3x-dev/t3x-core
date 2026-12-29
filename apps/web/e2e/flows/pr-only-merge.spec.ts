@@ -96,7 +96,7 @@ for (const side of ['source', 'target'] as const) {
           await page.goto(root + '/merge/old-draft');
           await expect(page).toHaveURL(/\/pull-requests(?:\?|$)/);
           await page.goto('/project/' + projectId + '/merge/' + draftId + '?pullRequest=' + number);
-          await expect(page.getByRole('radio', { name: 'Use feature for a' })).toBeVisible();
+          await expect(page.getByRole('radio', { name: 'Approve a' })).toBeVisible();
           await page.goto(root + '/merge/other-draft?pullRequest=' + number);
           await expect(page.getByText(/merge link is no longer available/)).toBeVisible();
           expect(await mainHead()).toBe(target);
@@ -107,8 +107,9 @@ for (const side of ['source', 'target'] as const) {
             : root + '/pull-requests?pr=' + number + '&prTab=merge'
         );
         await expect(page).toHaveURL(/\/pull-requests\?pr=\d+/);
+        await page.getByRole('tab', { name: 'Changes', exact: true }).click();
         const choice = page.getByRole('radio', {
-          name: side === 'source' ? 'Use feature for a' : 'Keep main for a',
+          name: side === 'source' ? 'Approve a' : 'Keep main for a',
         });
         await expect(choice).toBeVisible();
         if (side === 'source') {
@@ -225,7 +226,7 @@ for (const side of ['source', 'target'] as const) {
           await capture('changed');
           expect(await mainHead()).toBe(target);
           await page.getByRole('button', { name: 'Refresh PR' }).click();
-          await expect(page.getByRole('radio', { name: 'Use feature for a' })).toBeChecked();
+          await expect(page.getByRole('radio', { name: 'Approve a' })).toBeChecked();
           await choice.check();
           await expect(page.getByText('Decisions saved', { exact: true })).toBeVisible();
           await merge.click();
