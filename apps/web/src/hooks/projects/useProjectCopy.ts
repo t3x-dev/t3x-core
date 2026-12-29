@@ -1,13 +1,13 @@
-import type { CreateProjectInput } from '@t3x-dev/api-client';
+import type { PublicRepository } from '@t3x-dev/api-client';
 import { useState } from 'react';
 import { createProject } from '@/commands/projects';
 import { apiProjectToSummary, useProjectStore } from '@/store/projectStore';
 import type { Project } from '@/types/api';
 
-export type TemplateRelease = Omit<NonNullable<CreateProjectInput['template']>, 'with_content'>;
+export type ProjectSource = NonNullable<PublicRepository['use']>;
 
-/** Creates a private project from a published Schema. The server fills and commits it in one step. */
-export function useTemplateProject(template: TemplateRelease) {
+/** Creates a private project from something public. The server fills and commits it in one step. */
+export function useProjectCopy(source: ProjectSource) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   async function create(
@@ -19,7 +19,16 @@ export function useTemplateProject(template: TemplateRelease) {
     setError(undefined);
     try {
       const project = await createProject(name, undefined, owner, undefined, {
-        template: { ...template, with_content: withContent },
+        ...(source.kind === 'template'
+          ? {
+              template: {
+                name: source.name,
+                version: source.version,
+                hash: source.hash,
+                with_content: withContent,
+              },
+            }
+          : { copy: { project_id: source.projectId, with_content: withContent } }),
       });
       useProjectStore.getState().addToProjects(apiProjectToSummary(project));
       return project;

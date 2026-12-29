@@ -43,7 +43,7 @@ test('add a pinned source from Overview to another project Studio without changi
     await page.goto(`/explore?type=schemas&studioTarget=${projectId}`, { waitUntil: 'networkidle' });
     await page.getByRole('link', { name: /^Pinned handoff definition / }).click();
     await expect(page).toHaveURL(url => url.pathname === `/explore/schemas/${canonicalName}/1.2.3`);
-    await page.getByRole('button', { name: 'Add to an existing project', exact: true }).click();
+    await page.getByRole('button', { name: 'Use Schema', exact: true }).click();
     const drawer = page.getByRole('dialog', { name: 'Use Schema' });
     await drawer.getByLabel('Destination project', { exact: true }).selectOption(destination.projectId);
     await expect(drawer.getByRole('button', { name: 'Add to schema' })).toBeEnabled();
@@ -58,7 +58,7 @@ test('add a pinned source from Overview to another project Studio without changi
     const before = (await (await request.get(`${API_BASE}/projects/${projectId}/workspaces/${workspaceId}`)).json()).data;
     await page.getByRole('link', { name: /^Pinned handoff definition / }).click();
     await expect(page).toHaveURL(url => url.pathname === `/explore/schemas/${canonicalName}/1.2.3`);
-    await page.getByRole('button', { name: 'Add to an existing project', exact: true }).click();
+    await page.getByRole('button', { name: 'Use Schema', exact: true }).click();
     await drawer.getByLabel('Destination project', { exact: true }).selectOption(destination.projectId);
     await expect(
       drawer.getByText('This version is already in your schema.')

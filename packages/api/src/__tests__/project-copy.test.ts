@@ -11,6 +11,7 @@ import {
   users,
 } from '@t3x-dev/storage';
 import { normalizeYSchemaObject } from '@t3x-dev/yschema';
+import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createBranchWorkspace } from '../lib/branch-workspace';
@@ -22,13 +23,14 @@ import {
 import { prepareWorkspaceAuthoringReview } from '../lib/workspace-authoring-review';
 import { readCommittedSchemaBinding } from '../lib/workspace-schema-review';
 import { ensureBuiltInYSchemaArtifacts } from '../lib/yschema-artifact-registry';
+import { exploreRoutes } from '../routes/explore.openapi';
 import { projectRoutes } from '../routes/projects.openapi';
 import { setupTestDB } from './setup';
 
 let db: AnyDB;
 vi.mock('../lib/db', () => ({ getDB: async () => db }));
 
-describe('starting a project from a template', () => {
+describe('starting a project from something public', () => {
   let cleanup: () => Promise<void>;
   const originalAuth = process.env.AUTH_DISABLED;
   const owner = 'user_template';
@@ -51,6 +53,7 @@ describe('starting a project from a template', () => {
     return next();
   });
   app.route('/', projectRoutes);
+  app.route('/', exploreRoutes);
 
   async function create(name: string, template: Record<string, unknown>, more = {}) {
     const response = await app.request('/v1/projects', {
@@ -97,13 +100,15 @@ describe('starting a project from a template', () => {
       Object.fromEntries(Object.keys(checklist.contribution.nodes!).map((key) => [key, {}]))
     );
     expect(await findProjectOrigin(db, data.project_id)).toMatchObject({
-      templateName: 't3x/care-checklist',
-      templateVersion: checklist.version,
+      sourceKind: 'template',
+      sourceName: 't3x/care-checklist',
+      sourceVersion: checklist.version,
       withContent: true,
       checkpointCommit: head,
     });
     const read = await (await app.request(`/v1/projects/${data.project_id}`)).json();
     expect(read.data.started_from).toEqual({
+      kind: 'template',
       name: 't3x/care-checklist',
       version: checklist.version,
       title: 'Care checklist',
@@ -191,6 +196,76 @@ describe('starting a project from a template', () => {
     const slug = name.split('/')[1];
     const { status, error } = await create(`all-${slug}`, { name, version, with_content: true });
     expect({ status, error }).toEqual({ status: 201, error: undefined });
+  });
+
+  const visit = async (path: string) => {
+    const response = await app.request(`/v1/public/explore/repositories/${path}`);
+    return { status: response.status, ...(await response.json()) };
+  };
+  const copy = async (name: string, projectId: string, withContent = true) => {
+    const response = await app.request('/v1/projects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, copy: { project_id: projectId, with_content: withContent } }),
+    });
+    return { status: response.status, ...(await response.json()) };
+  };
+
+  it('shows a template as a public project at its own address', async () => {
+    const { status, data } = await visit('t3x/care-checklist');
+    expect(status).toBe(200);
+    expect(data.project).toMatchObject({ namespace: 't3x', name: 'care-checklist', fields: 6 });
+    expect(data.values.content.trees[0].key).toBe('care_checklist');
+    expect(data.values.schema.definition.nodes).toHaveProperty('items');
+    expect(data.values.commits).toMatchObject([{ message: 'Version 1.0.0', who: 't3x' }]);
+    expect(data.use).toMatchObject({ kind: 'template', content: true, structure: true });
+    expect((await visit('t3x/care-checklist?values=false')).data).toMatchObject({
+      values: null,
+      use: null,
+    });
+    expect((await visit('t3x/nothing-here')).status).toBe(404);
+  });
+
+  it('uses any public project the same way, and only what its page shows', async () => {
+    const { data: source } = await create('Shared', {
+      name: checklist.canonicalName,
+      version: checklist.version,
+      with_content: true,
+    });
+    const share = (values: Partial<typeof projects.$inferInsert>) =>
+      db.update(projects).set(values).where(eq(projects.projectId, source.project_id));
+
+    expect((await copy('From-private', source.project_id)).status).toBe(404);
+    await share({ visibility: 'public', publicReading: 'introduction' });
+    expect((await visit('template-owner/Shared')).data.use).toBeNull();
+    expect((await copy('From-introduction', source.project_id)).status).toBe(404);
+
+    await share({ publicReading: 'values' });
+    expect((await visit('template-owner/Shared')).data.use).toEqual({
+      kind: 'project',
+      projectId: source.project_id,
+      content: true,
+      structure: true,
+    });
+    const made = await copy('Mine', source.project_id);
+    expect(made).toMatchObject({ status: 201, data: { visibility: 'private' } });
+    const before = await committed(source.project_id);
+    const after = await committed(made.data.project_id);
+    expect(after.graph.state.value).toEqual(before.graph.state.value);
+    expect(after.schema).toMatchObject({
+      status: 'bound',
+      bindings: [{ rootKey: 'care_checklist' }],
+    });
+    expect(await findProjectOrigin(db, made.data.project_id)).toMatchObject({
+      sourceKind: 'project',
+      sourceName: 'template-owner/Shared',
+      sourceVersion: before.head,
+      checkpointCommit: after.head,
+    });
+
+    const empty = await copy('Mine-empty', source.project_id, false);
+    expect(empty.status).toBe(201);
+    expect((await committed(empty.data.project_id)).schema?.status).toBe('bound');
   });
 
   it('creates nothing when the template cannot be used', async () => {

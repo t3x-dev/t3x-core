@@ -46,8 +46,6 @@ type Props = {
   importTarget?: SchemaImportTarget;
   disabled?: boolean;
   layout?: 'sheet' | 'inline';
-  /** Another action on the page is the main one. */
-  secondary?: boolean;
   onAdded?: () => void;
 };
 export function AddToStudio(props: Props) {
@@ -85,13 +83,8 @@ export function AddToStudio(props: Props) {
   }
   return (
     <>
-      <Button
-        variant={props.secondary ? 'outline' : 'default'}
-        disabled={props.disabled}
-        onClick={() => setOpen(true)}
-      >
-        {props.secondary ? 'Add to an existing project' : 'Use Schema'}{' '}
-        <ArrowRight className="size-4" />
+      <Button disabled={props.disabled} onClick={() => setOpen(true)}>
+        Use Schema <ArrowRight className="size-4" />
       </Button>
       <Sheet
         open={open}

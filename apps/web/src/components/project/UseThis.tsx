@@ -1,10 +1,20 @@
 'use client';
 
 import { ArrowRight, Loader2 } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useId, useState } from 'react';
+import { AddToStudio } from '@/components/schemas/AddToStudio';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
   DEFAULT_OWNER_SLUG,
@@ -12,21 +22,77 @@ import {
   repositoryBranchHref,
 } from '@/domain/project/repoPath';
 import { useNamespaceAccounts } from '@/hooks/accounts/useNamespaceAccounts';
+import { type ProjectSource, useProjectCopy } from '@/hooks/projects/useProjectCopy';
 import { useRepositoryName } from '@/hooks/projects/useRepositoryName';
-import { type TemplateRelease, useTemplateProject } from '@/hooks/projects/useTemplateProject';
 
 const NAMES_TO_TRY = 20;
 
-/** Copies a published Schema, with its finished example or empty, into a new private project. */
-export function UseTemplate({
+/** One button on every public project: make it yours. */
+export function UseThis({
+  source,
   title,
-  template,
-  hasExample,
+  signInHref,
 }: {
+  source: ProjectSource;
   title: string;
-  template: TemplateRelease;
-  hasExample: boolean;
+  /** Someone without an account signs in first and returns to the same page. */
+  signInHref?: string;
 }) {
+  const [open, setOpen] = useState(false);
+  const [existing, setExisting] = useState(false);
+  if (signInHref)
+    return (
+      <Button asChild size="sm">
+        <Link href={signInHref}>Use this</Link>
+      </Button>
+    );
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(value) => {
+        setOpen(value);
+        setExisting(false);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button size="sm">Use this</Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Use {title}</DialogTitle>
+          <DialogDescription>
+            {existing
+              ? 'Add its structure to a project you have. Nothing changes until you review it.'
+              : 'You get your own private copy with its own history.'}
+          </DialogDescription>
+        </DialogHeader>
+        {existing && source.kind === 'template' ? (
+          <AddToStudio
+            layout="inline"
+            title={title}
+            defaultProjectId=""
+            requireSelection
+            onAdded={() => setOpen(false)}
+            source={{
+              canonicalName: source.name,
+              version: source.version,
+              expectedHash: source.hash,
+            }}
+          />
+        ) : (
+          <CopyForm source={source} title={title} />
+        )}
+        {source.kind === 'template' && source.structure ? (
+          <Button variant="link" size="sm" onClick={() => setExisting(!existing)}>
+            {existing ? 'Make a new project instead' : 'Add to a project you have'}
+          </Button>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CopyForm({ source, title }: { source: ProjectSource; title: string }) {
   const router = useRouter();
   const id = useId();
   const { activeAccount, accounts } = useNamespaceAccounts();
@@ -35,10 +101,10 @@ export function UseTemplate({
   const [attempt, setAttempt] = useState(1);
   const name = typed ?? (attempt === 1 ? title : `${title} ${attempt}`);
   const check = useRepositoryName(owner, name);
-  const [empty, setEmpty] = useState(!hasExample);
-  const { create, pending, error } = useTemplateProject(template);
+  const [empty, setEmpty] = useState(!source.content);
+  const { create, pending, error } = useProjectCopy(source);
   const taken = check.result?.available === false;
-  // Nobody should have to think of a name to try a template.
+  // Nobody should have to think of a name to try something.
   const trying = taken && typed === undefined && attempt < NAMES_TO_TRY;
   useEffect(() => {
     if (trying) setAttempt(attempt + 1);
@@ -75,7 +141,7 @@ export function UseTemplate({
           onChange={(event) => setTyped(event.target.value)}
         />
       </label>
-      {hasExample ? (
+      {source.content && source.structure ? (
         <label
           htmlFor={`${id}-empty`}
           className="flex items-center gap-2 text-xs text-[var(--text-secondary)]"
@@ -95,7 +161,7 @@ export function UseTemplate({
         </span>
       ) : null}
       <Button type="submit" disabled={pending || !check.canSubmit}>
-        {pending ? 'Creating…' : 'Use this'}
+        {pending ? 'Creating…' : 'Create project'}
         {pending ? (
           <Loader2 aria-hidden="true" className="size-4 animate-spin" />
         ) : (

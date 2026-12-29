@@ -30,7 +30,6 @@ import {
 } from '@/domain/format/formatters';
 import { countFields } from '@/domain/format/valueText';
 import { commitActorIds } from '@/domain/history/historySearch';
-import { exploreReleasePath } from '@/domain/project/exploreLocation';
 import { historyCommitHref } from '@/domain/project/objectLocation';
 import { buildStoredStateRows } from '@/domain/project/stateFieldTable';
 import { semanticContentToPlain } from '@/domain/project/stateViewModel';
@@ -123,7 +122,7 @@ export function StateOverviewView({
   projectVisibility?: string;
   schemaName?: string;
   schemaHref?: string;
-  /** The template this project was copied from. */
+  /** What this project was copied from. */
   startedFrom?: Project['started_from'];
   /** The commit that last changed each path. */
   changedBy?: ReadonlyMap<string, ApiCommit>;
@@ -550,13 +549,13 @@ export function StateOverviewView({
                     <div>
                       <dt>Started from</dt>
                       <dd>
-                        <Link
-                          prefetch={false}
-                          href={
-                            exploreReleasePath(startedFrom.name, startedFrom.version) ?? '/explore'
-                          }
-                        >
-                          {startedFrom.title} {startedFrom.version}
+                        <Link prefetch={false} href={`/${startedFrom.name}`}>
+                          {startedFrom.title}{' '}
+                          {startedFrom.kind === 'project' ? (
+                            <code>{shortHash(startedFrom.version)}</code>
+                          ) : (
+                            startedFrom.version
+                          )}
                         </Link>
                       </dd>
                     </div>

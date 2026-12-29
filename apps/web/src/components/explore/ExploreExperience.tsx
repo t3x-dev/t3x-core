@@ -9,6 +9,7 @@ import {
   exploreContentPath,
   exploreListHref,
   exploreReleasePath,
+  templateProjectPath,
 } from '@/domain/project/exploreLocation';
 import { useExploreRelease, usePublicProject } from '@/hooks/explore/useExploreData';
 import { useSchemaCatalog } from '@/hooks/schemas/useSchemaCatalog';
@@ -132,16 +133,26 @@ function ExactRelease({
     item.release.hash === query.get('expectedHash')
       ? exploreReleasePath(item.identity.canonicalName, item.release.version)
       : undefined;
+  // A template is a project now. Only an older version, or a choice for one repository, stays here.
+  const template =
+    item && !params.has('studioTarget') ? templateProjectPath(item.identity) : undefined;
+  const latest = available?.[0]?.release.hash === item?.release.hash;
+  const projectPath = latest ? template : undefined;
+  const opening = !!template && (versions.loading || latest);
+  useEffect(() => {
+    if (projectPath) replace(projectPath);
+  }, [projectPath, replace]);
   const canonicalHref = canonicalPath ? exploreObjectHref(canonicalPath, params) : undefined;
   useEffect(() => {
-    if (canonicalHref) replace(`${canonicalHref}${window.location.hash}`, { scroll: false });
-  }, [canonicalHref, replace]);
+    if (canonicalHref && !projectPath)
+      replace(`${canonicalHref}${window.location.hash}`, { scroll: false });
+  }, [canonicalHref, projectPath, replace]);
   return (
     <div className={styles.detail}>
       <SchemaReleasePage
-        release={result.data}
+        release={opening ? undefined : result.data}
         viewer={viewer}
-        loading={result.loading}
+        loading={result.loading || opening}
         error={
           privateSource
             ? 'This release is unavailable in the public catalog.'

@@ -253,9 +253,9 @@ describe('PostgreSQL schema migrations', () => {
     `);
     const config = { connectionString: setup.connectionString };
     await migratePostgresStorage(config);
-    await setup.sql`INSERT INTO project_origins(project_id, template_name, template_version,
-      template_title, template_hash, with_content, checkpoint_commit)
-      VALUES ('copied', 't3x/trip', '1.0.0', 'Trip', 'sha256:a', TRUE, 'sha256:b')`;
+    await setup.sql`INSERT INTO project_origins(project_id, source_kind, source_name, source_version,
+      source_title, source_hash, with_content, checkpoint_commit)
+      VALUES ('copied', 'template', 't3x/trip', '1.0.0', 'Trip', 'sha256:a', TRUE, 'sha256:b')`;
     await migratePostgresStorage(config);
     expect(await setup.sql`SELECT checkpoint_commit FROM project_origins`).toEqual([
       { checkpoint_commit: 'sha256:b' },

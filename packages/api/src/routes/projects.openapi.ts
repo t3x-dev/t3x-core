@@ -56,7 +56,7 @@ import {
   getUserId,
   listAuthorizedProjectActionsForPage,
 } from '../lib/project-access';
-import { startProjectFromTemplate } from '../lib/project-from-template';
+import { copyIntoProject, type ProjectCopySource } from '../lib/project-copy';
 import {
   getProjectLifecyclePolicy,
   PROJECT_LIFECYCLE_POLICY_VERSION,
@@ -744,8 +744,11 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
       400
     );
   body.name = naming.name;
-  if (body.starter && body.template)
-    return errorResponse(c, 'INVALID_REQUEST', 'Choose a starter or a template, not both.');
+  if ([body.starter, body.template, body.copy].filter(Boolean).length > 1)
+    return errorResponse(c, 'INVALID_REQUEST', 'Choose one thing to start from.');
+  const source: ProjectCopySource | undefined = body.template
+    ? { kind: 'template', ...body.template }
+    : body.copy && { kind: 'project', projectId: body.copy.project_id };
 
   const readme = body.initialize_readme
     ? initialRepositoryReadme(body.name, body.metadata?.description)
@@ -838,16 +841,12 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
               intent: 'Start from the product requirements template',
             });
           }
-          if (body.template)
-            await startProjectFromTemplate(c, transaction, {
+          if (source)
+            await copyIntoProject(c, transaction, {
               projectId: created.projectId,
               owner: workspaceOwnerFromContext(c),
-              template: {
-                name: body.template.name,
-                version: body.template.version,
-                hash: body.template.hash,
-                withContent: body.template.with_content,
-              },
+              source,
+              withContent: (body.template ?? body.copy)!.with_content,
             });
           return created;
         })
@@ -961,9 +960,10 @@ projectRoutes.openapi(getProjectRoute, async (c) => {
     const apiProject = {
       ...(origin && {
         started_from: {
-          name: origin.templateName,
-          version: origin.templateVersion,
-          title: origin.templateTitle,
+          kind: origin.sourceKind,
+          name: origin.sourceName,
+          version: origin.sourceVersion,
+          title: origin.sourceTitle,
           with_content: origin.withContent,
           checkpoint_commit: origin.checkpointCommit,
         },

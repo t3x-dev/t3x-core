@@ -31,7 +31,7 @@ test('original ecosystem starters are discoverable, filterable and importable at
     await expect(page.getByRole('region', { name: 'Author README' })).toContainText('Rename the routine');
     await expect(page.getByRole('region', { name: 'Definition' })).toContainText('checklist');
     await page.screenshot({ path: testInfo.outputPath('starters-introduction.png'), animations: 'disabled' });
-    await page.getByRole('button', { name: 'Add to an existing project', exact: true }).click();
+    await page.getByRole('button', { name: 'Use Schema', exact: true }).click();
     await page.getByLabel('Destination project', { exact: true }).selectOption(projectId);
     await page.getByRole('button', { name: 'Add to schema', exact: true }).click();
     await expect(page.getByRole('main', { name: 'Schema editor' })).toBeVisible();

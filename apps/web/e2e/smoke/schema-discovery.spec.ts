@@ -68,7 +68,7 @@ test('discover real releases, filter, inspect an exact introduction and open Stu
     // The structured reader exposes one disclosure for each of the 3 nodes and 8 fields.
     await expect(definition.locator('summary')).toHaveCount(11);
     await page.screenshot({ path: testInfo.outputPath('release-desktop.png'), animations: 'disabled' });
-    await page.getByRole('button', { name: 'Add to an existing project', exact: true }).click();
+    await page.getByRole('button', { name: 'Use Schema', exact: true }).click();
     await page.getByLabel('Destination project', { exact: true }).selectOption(projectId);
     await page.getByRole('button', { name: 'Add to schema' }).click();
     await expect(page).toHaveURL(url => url.pathname.endsWith('/schemas') && url.searchParams.has('candidate'));

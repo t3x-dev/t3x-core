@@ -19,6 +19,7 @@ import {
   exploreContentPath,
   exploreListHref,
   exploreReleasePath,
+  templateProjectPath,
 } from '@/domain/project/exploreLocation';
 import { repositoryStatus } from '@/domain/project/reviews';
 import { useBrowseReturn } from '@/hooks/explore/useBrowseReturn';
@@ -60,6 +61,8 @@ const tagKeys = ['tag', 'projectTag', 'contentTag', 'tags'] as const;
 const KINDS = { schema: 'Complete Schema', core: 'Base', module: 'Module' } as const;
 
 function releaseHref({ identity, release }: SchemaCatalogItem, params: URLSearchParams) {
+  const project = params.has('studioTarget') ? undefined : templateProjectPath(identity);
+  if (project) return project;
   const pathname = identity.ownerProjectId
     ? undefined
     : exploreReleasePath(identity.canonicalName, release.version);

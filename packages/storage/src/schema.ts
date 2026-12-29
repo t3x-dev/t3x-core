@@ -261,10 +261,13 @@ export const projectOrigins = pgTable('project_origins', {
   projectId: text('project_id')
     .primaryKey()
     .references(() => projects.projectId, { onDelete: 'cascade' }),
-  templateName: text('template_name').notNull(),
-  templateVersion: text('template_version').notNull(),
-  templateTitle: text('template_title').notNull(),
-  templateHash: text('template_hash').notNull(),
+  sourceKind: text('source_kind').$type<'template' | 'project'>().notNull(),
+  /** `owner/name`, as it was when the copy was made. */
+  sourceName: text('source_name').notNull(),
+  /** A release version, or the commit of a project. */
+  sourceVersion: text('source_version').notNull(),
+  sourceTitle: text('source_title').notNull(),
+  sourceHash: text('source_hash').notNull(),
   withContent: boolean('with_content').notNull(),
   checkpointCommit: text('checkpoint_commit').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
