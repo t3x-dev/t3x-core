@@ -64,6 +64,7 @@ export { diffYSchemas } from './diff';
 export type {
   ContentKind,
   DiffValidationResultsInput,
+  FileReference,
   FixProposal,
   NodeSchema,
   PromptContract,
@@ -102,11 +103,14 @@ export type {
 } from './p0';
 export {
   diffValidationResults,
+  formatFileReference,
   generatePromptContract,
   ITEM_KEY_PATTERN,
   isItemKey,
   isSchemaKey,
+  looksLikeFileReference,
   normalizeYSchemaObject,
+  parseFileReference,
   parseYSchema,
   renderComposedYSchemaMarkdown,
   renderYSchemaMarkdown,

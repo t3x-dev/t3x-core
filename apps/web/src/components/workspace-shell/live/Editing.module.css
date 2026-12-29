@@ -99,6 +99,9 @@
   overflow: auto;
   max-height: 15rem;
 }
+.preview img {
+  max-height: 10rem;
+}
 .label {
   display: block;
   font-size: 13px;
@@ -121,4 +124,42 @@
 .ok svg {
   color: var(--status-success);
   flex: none;
+}
+.addPicture {
+  display: grid;
+  gap: 6px;
+  margin: 14px 0;
+}
+.addPicture label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  padding: 7px 12px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-control);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.addPicture label:hover {
+  background: var(--surface-hover);
+}
+.addPicture label:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.addPicture label[data-busy] {
+  opacity: 0.6;
+  cursor: progress;
+}
+.addPicture input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.addPicture small {
+  color: var(--text-secondary);
+  font-size: 12px;
 }

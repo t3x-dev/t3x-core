@@ -1,8 +1,10 @@
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
 import type { ReactNode } from 'react';
+import { StatePicture } from '@/components/project/StatePicture';
 import { StateValueReader } from '@/components/project/StateValueReader';
 import { type ChangeKind, listChanges } from '@/domain/changes/changePresentation';
 import { type ReviewSegment, reviewHighlight } from '@/domain/diff/reviewHighlight';
+import { pictureText, statePicture } from '@/domain/statePicture';
 import { previewDraftValue } from '@/domain/workspaces/draftStructure';
 import styles from './ChangeRow.module.css';
 
@@ -41,6 +43,7 @@ function Line({
 /** Text that could be mistaken for a number, null or a boolean keeps its quotes. */
 function plain(value: unknown) {
   if (typeof value !== 'string') return JSON.stringify(value);
+  if (statePicture(value)) return pictureText(value);
   return !value.trim() || /^(null|false|true|-?\d+(\.\d+)?([eE][+-]?\d+)?)$/.test(value)
     ? JSON.stringify(value)
     : value;
@@ -49,6 +52,7 @@ function plain(value: unknown) {
 const isObject = (value: unknown): value is object => !!value && typeof value === 'object';
 
 function Value({ value, expanded }: { value: unknown; expanded: boolean }) {
+  if (statePicture(value)) return <StatePicture value={value} />;
   if (!isObject(value)) return <span className={styles.text}>{plain(value)}</span>;
   if (expanded) return <StateValueReader compact value={value as TransitionProtocolValue} />;
   const entries = Object.entries(value);
@@ -100,7 +104,9 @@ function Marked({
 }
 
 const isShort = (value: unknown) =>
-  !isObject(value) && !/[\r\n]/.test(plain(value)) && plain(value).length <= short;
+  // Two pictures fit beside each other. A narrow screen puts them below each other.
+  statePicture(value) !== null ||
+  (!isObject(value) && !/[\r\n]/.test(plain(value)) && plain(value).length <= short);
 
 /**
  * An update is one change: the wave, the value before, an arrow, the value after.
@@ -146,7 +152,9 @@ function Update({
 }
 
 function Edited({ before, after, expanded }: { before: string; after: string; expanded: boolean }) {
-  const segments = reviewHighlight(before, after);
+  // Two pictures are seen beside each other. Marks inside their references would say nothing.
+  const segments =
+    statePicture(before) || statePicture(after) ? null : reviewHighlight(before, after);
   const shared = segments?.reduce(
     (total, { type, text }) => total + (type === 'unchanged' ? text.trim().length : 0),
     0

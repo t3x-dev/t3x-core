@@ -17,11 +17,11 @@
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/lifecycle.ts",
-      "lines": 928
+      "lines": 934
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/materialize.ts",
-      "lines": 124
+      "lines": 126
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/wire.ts",
@@ -29,9 +29,9 @@
     }
   ],
   "apiRouteAuthorization": {
-    "routeFiles": 84,
-    "filesUsingGetDB": 79,
-    "filesUsingAssertProjectAccess": 60,
+    "routeFiles": 85,
+    "filesUsingGetDB": 80,
+    "filesUsingAssertProjectAccess": 61,
     "filesUsingRequireTransitionAuthority": 7,
     "getDBWithoutProjectAccess": [
       "packages/api/src/routes/auth-local.openapi.ts",

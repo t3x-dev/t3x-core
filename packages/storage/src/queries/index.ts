@@ -520,6 +520,7 @@ export {
   type UpdateSourceTextRevisionInput,
   updateSourceTextRevision,
 } from './source-text-revisions';
+export { findStateFile, missingStateFiles, type StateFile, saveStateFile } from './state-files';
 export * from './state-presentations';
 export * from './stored-bytes';
 // Templates (reusable prompt templates)

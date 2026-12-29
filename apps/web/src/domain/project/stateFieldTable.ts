@@ -1,3 +1,4 @@
+import { pictureText, statePicture } from '../statePicture';
 import {
   type BuildStatePointRowsOptions,
   buildStatePointRows,
@@ -10,6 +11,7 @@ import {
 export function stateScalarLabel(value: unknown): string {
   if (value === undefined) return 'Absent';
   if (typeof value !== 'string') return String(value);
+  if (statePicture(value)) return pictureText(value);
   if (
     !value.trim() ||
     value.trim() !== value ||

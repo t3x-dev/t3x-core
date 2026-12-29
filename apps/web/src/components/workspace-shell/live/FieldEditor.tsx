@@ -1,4 +1,4 @@
-import { Check, FilePenLine } from 'lucide-react';
+import { Check, FilePenLine, ImagePlus } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, useContext, useId, useState } from 'react';
@@ -7,7 +7,9 @@ import { valueText } from '@/domain/format/valueText';
 import { getCanonicalRepositoryPath, getProjectIdRepoPath } from '@/domain/project/repoPath';
 import { stateValueType } from '@/domain/project/stateFieldTable';
 import { draftSchemaHref, fieldAtBinding } from '@/domain/schemas/schemaReading';
+import { FILE_FORMAT, statePicture } from '@/domain/statePicture';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
+import { useAddPicture } from '@/hooks/projects/useAddPicture';
 import type { ShellEdits } from '@/hooks/workspaces/useShellEdits';
 import type { ShellSave } from '@/hooks/workspaces/useShellSave';
 import { english } from '../copy';
@@ -140,6 +142,40 @@ function FieldDefinition({ path }: { path: string }) {
   );
 }
 
+/** Whether this field may hold a picture, and whether it may hold anything else. */
+function usePictureField(path: string): 'only' | 'also' | null {
+  const binding = useContext(LiveDraft)?.view.currentSchema;
+  const field = fieldAtBinding(binding, authoringSemanticPath(path) ?? path);
+  if (field?.definition.format === FILE_FORMAT) return 'only';
+  // A Schema that asks for text here would refuse the picture later.
+  return field?.definition.type ? null : 'also';
+}
+
+function AddPicture({ replace, onAdded }: { replace: boolean; onAdded: (value: string) => void }) {
+  const projectId = useContext(LiveDraft)?.candidate.projectId;
+  const { add, adding, error } = useAddPicture(projectId, onAdded);
+  return (
+    <div className={styles.addPicture}>
+      <label data-busy={adding || undefined}>
+        <ImagePlus size={15} aria-hidden="true" />
+        {adding ? 'Adding the picture…' : replace ? 'Choose another picture' : 'Add a picture'}
+        <input
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          disabled={adding}
+          onChange={(event) => {
+            void add(event.target.files?.[0]);
+            // The same file can be chosen again after a problem.
+            event.target.value = '';
+          }}
+        />
+      </label>
+      <small>PNG, JPEG or WebP, up to 2 MB. Location and camera details are removed.</small>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
+
 function EditField({ path }: { path: string }) {
   const edits = useContext(LiveEditing)!;
   const inputId = useId();
@@ -156,6 +192,12 @@ function EditField({ path }: { path: string }) {
     setApplied(false);
     edits.input(path, raw);
   };
+  const pictures = usePictureField(path);
+  const holdsText = typeof field.value === 'string' || field.value === null;
+  // An empty field reads its input as JSON, so the reference needs quotes there.
+  const chosen = field.value === null ? field.raw.replace(/^"|"$/g, '') : field.raw;
+  const picture = statePicture(chosen) !== null;
+  const onlyPicture = holdsText && (picture || pictures === 'only');
   const complex = typeof field.value === 'object';
   const format = complex ? 'JSON' : stateValueType(field.value);
   return (
@@ -206,10 +248,33 @@ function EditField({ path }: { path: string }) {
         <span>Current value</span>
         <StateValueReader value={field.value} compact />
       </div>
-      <label className={styles.label} htmlFor={inputId}>
-        New value · {format}
-      </label>
-      {typeof field.value === 'boolean' ? (
+      {holdsText && pictures && (
+        <AddPicture
+          replace={picture}
+          onAdded={(value) => change(field.value === null ? JSON.stringify(value) : value)}
+        />
+      )}
+      {picture && field.dirty && (
+        <div className={styles.preview}>
+          <span>New picture</span>
+          <StateValueReader value={chosen} compact />
+        </div>
+      )}
+      {picture && pictures === 'also' && (
+        <button
+          type="button"
+          className={ui.link}
+          onClick={() => change(field.value === null ? 'null' : '')}
+        >
+          Remove the picture
+        </button>
+      )}
+      {!onlyPicture && (
+        <label className={styles.label} htmlFor={inputId}>
+          New value · {format}
+        </label>
+      )}
+      {onlyPicture ? null : typeof field.value === 'boolean' ? (
         <select {...control} onChange={(e) => change(e.target.value)}>
           <option value="true">true</option>
           <option value="false">false</option>

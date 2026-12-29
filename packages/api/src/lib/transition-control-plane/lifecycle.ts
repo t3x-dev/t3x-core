@@ -60,10 +60,12 @@ import {
   type DecisionStatement,
   type ProtocolObject,
   type ProtocolValue,
+  STATE_SCHEMA,
   type StringClaim,
 } from '@t3x-dev/transition';
 import { enforceDelegatedDraftAuthorship } from '../delegated-draft-authorship';
 import { delegatedActorKey, delegatedRefPolicy } from '../repository-agent-delegation';
+import { assertStateFilesExist } from '../state-files';
 import {
   assertWorkspaceAuthoringReview,
   renewWorkspaceAuthoringState,
@@ -495,6 +497,10 @@ async function persistTransitionCommitGraph(
     yopsLogIds?: readonly string[];
   }
 ) {
+  // The last gate for every way to commit: a version never names a file that cannot be shown.
+  for (const object of input.objects)
+    if (object.schema === STATE_SCHEMA)
+      await assertStateFilesExist(db, input.projectId, object.value);
   return createTransitionCommit(db, {
     projectId: input.projectId,
     refName: input.refName,

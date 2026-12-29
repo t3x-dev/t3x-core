@@ -321,6 +321,19 @@ export async function saveProjectLogo(projectId: string, logo: Blob): Promise<Re
   return afterRepositoryWrite(handleResponse<RepositoryProfile>(res));
 }
 
+/** Keep a picture in the project. The reference it returns is the value that names it. */
+export async function addPicture(
+  projectId: string,
+  picture: Blob,
+  name: string
+): Promise<{ reference: string }> {
+  const res = await fetchWithTimeout(
+    `${API_V1}/projects/${encodeURIComponent(projectId)}/pictures?${new URLSearchParams({ name })}`,
+    { method: 'POST', headers: { 'Content-Type': picture.type }, body: picture }
+  );
+  return handleResponse<{ reference: string }>(res);
+}
+
 export type ChangeProjectVisibilityPayload = ChangeProjectVisibilityInput;
 export type ChangeProjectVisibilityResponse = ChangeProjectVisibilityResult;
 

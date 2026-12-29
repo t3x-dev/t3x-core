@@ -49,6 +49,7 @@ import {
 } from '@t3x-dev/storage';
 import { canonicalizeProtocolValue } from '@t3x-dev/transition';
 import { movedEditTarget, ReservedFileNameError, reservedFileName } from './recorded-moves';
+import { assertStateFilesExist } from './state-files';
 import {
   DELETION_AUTHORIZATIONS,
   deletionAuthorizations,
@@ -532,6 +533,7 @@ export async function publishWorkspaceAuthoringAction(
         operations: input.operations,
       });
       if (reserved) throw new ReservedFileNameError(reserved);
+      await assertStateFilesExist(tx, input.projectId, currentComposition(result.ledger));
       const replayStarted = performance.now();
       // Revalidate the complete ordered Effect against protocol Base. Never use effective Draft as Effect.base.
       const composed = buildAuthoringEffect(result.ledger);

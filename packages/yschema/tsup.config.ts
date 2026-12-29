@@ -5,6 +5,7 @@ export default defineConfig({
   entry: {
     index: 'src/index.ts',
     names: 'src/p0/names.ts',
+    files: 'src/p0/fileReference.ts',
   },
   format: ['cjs', 'esm'],
   dts: true,

@@ -1,4 +1,5 @@
 import { displayName, type NamedChange } from '@/domain/changes/changePresentation';
+import { pictureText } from '@/domain/statePicture';
 
 const LONGEST = 160;
 
@@ -22,7 +23,7 @@ function short(text: string) {
 
 function read(value: unknown, name?: string): string {
   if (value === undefined) return '';
-  if (typeof value === 'string') return value.trim() ? value : 'Empty text';
+  if (typeof value === 'string') return value.trim() ? pictureText(value) : 'Empty text';
   if (Array.isArray(value)) {
     if (!value.length) return 'Empty list';
     return value.some((item) => item !== null && typeof item === 'object')
