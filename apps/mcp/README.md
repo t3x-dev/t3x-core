@@ -54,8 +54,9 @@ Opening an empty Workspace previously saved by Web starts Draft activity in
 place. An existing Draft keeps its edits and pinned basis. If legacy edits
 require import, let the owner review them in T3X before retrying.
 
-A change can pass every check while the connected app has only **Propose
-changes** access. Check `t3x_context` for granted scopes and the fixed Review
+A change can pass every check while the connected app cannot approve it. By
+default a person approves, and then the app can call `commit_transition` with
+the Decision digest. Check `t3x_context` for granted scopes and the fixed Review
 for the caller's decision permissions. Share its `review_page` with the
 reviewer when a person must decide.
 
@@ -586,8 +587,8 @@ For Codex CLI, run `codex mcp add t3x-remote --url https://mcp.example.com/mcp`
 with the deployment URL. If already added, run `codex mcp login t3x-remote`
 using the saved server name. Keep the process running through the browser
 return. If it exits, start a new login. When a client requests multiple
-repository scopes, the broadest sets a ceiling. T3X defaults to **Propose
-changes** when Write is available. Confirm the granted access in `t3x_context`
+repository scopes, the broadest sets a ceiling. T3X defaults to
+**Write** for State, Schema and Review, up to that ceiling. Confirm the granted access in `t3x_context`
 and disconnect the test app under **Connected apps** when finished.
 
 ##### Checking the connection

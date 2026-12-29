@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { type ConnectedApp, delegationModes } from '@/domain/mcpDelegation';
+import { accessLabel, type ConnectedApp } from '@/domain/mcpDelegation';
 import { useConnectedApps } from '@/hooks/access/useMcpDelegations';
 import s from './AgentAccessDemo.module.css';
 
@@ -84,7 +84,7 @@ function AppRow({
           </p>
         )}
         <p className={s.statusText}>
-          {projectSummary(app)} · {delegationModes[app.mode]}
+          {projectSummary(app)} · {accessLabel(app)}
           {app.mode !== 'read' && app.writableBranch === null && ' · All branches'}
           {app.writableBranch && (
             <>

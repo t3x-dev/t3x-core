@@ -8,6 +8,7 @@ import type { Context } from 'hono';
 import { isAuthenticationDisabled } from '../lib/auth-config';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
+import { GuestPolicyDeniedError, getGuestPolicy, guestPolicyDenied } from '../lib/guest-policy';
 import { assertProjectAccess, getProjectAccessPrincipal } from '../lib/project-access';
 import {
   allowAllProjectVisibilityPolicy,
@@ -128,7 +129,8 @@ export function createProjectVisibilityRoutes(
     const db = await getDB();
     const project = await assertProjectAccess(c, db, id, 'project:visibility:manage');
     if (project instanceof Response) return project;
-    if (!project.namespaceId) {
+    const { namespaceId } = project;
+    if (!namespaceId) {
       return errorResponse(c, 'FORBIDDEN', 'Project visibility requires a canonical namespace');
     }
     if (project.visibility !== body.expected_visibility) {
@@ -139,15 +141,17 @@ export function createProjectVisibilityRoutes(
     if (!actor) return errorResponse(c, 'FORBIDDEN', 'A canonical actor is required');
 
     const mutate = () =>
-      changeProjectVisibility(db, {
-        projectId: project.projectId,
-        namespaceId: project.namespaceId as string,
-        expectedVisibility: body.expected_visibility,
-        visibility: body.visibility,
-        publicReading: body.public_reading,
-        actor,
-        publicationConfirmed: body.confirm_publication,
-      });
+      getGuestPolicy(c).execute(db, { namespaceId }, (guarded) =>
+        changeProjectVisibility(guarded, {
+          projectId: project.projectId,
+          namespaceId,
+          expectedVisibility: body.expected_visibility,
+          visibility: body.visibility,
+          publicReading: body.public_reading,
+          actor,
+          publicationConfirmed: body.confirm_publication,
+        })
+      );
 
     try {
       const result =
@@ -157,7 +161,7 @@ export function createProjectVisibilityRoutes(
               {
                 contractVersion: PROJECT_VISIBILITY_POLICY_VERSION,
                 projectId: project.projectId,
-                namespaceId: project.namespaceId,
+                namespaceId,
                 fromVisibility: project.visibility,
                 toVisibility: body.visibility,
                 actor,
@@ -178,6 +182,7 @@ export function createProjectVisibilityRoutes(
         200
       );
     } catch (error) {
+      if (error instanceof GuestPolicyDeniedError) return guestPolicyDenied(c, error);
       if (error instanceof ProjectVisibilityPolicyDeniedError) {
         return c.json(
           { success: false as const, error: { code: error.code, message: error.message } },

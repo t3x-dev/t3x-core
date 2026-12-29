@@ -3,6 +3,7 @@ import { API_KEY_VALUE_PREFIX, type ApiKey, type TransitionScope } from '@t3x-de
 import {
   type AnyDB,
   adjustAgentDelegation,
+  appsMayApprove,
   createApiKey,
   type DelegationOptions,
   findApiKeyById,
@@ -40,6 +41,7 @@ export interface RepositoryAgentGrant {
   branch: string;
   branchOnly: boolean;
   mode: DelegationOptions['mode'];
+  schemaWrite: boolean;
   expiresAt: string | null;
   revokedAt: string | null;
   legacy: boolean;
@@ -56,6 +58,7 @@ function asGrant(row: StoredDelegation): RepositoryAgentGrant {
     branch: row.branch,
     branchOnly: row.branchOnly,
     mode: row.mode,
+    schemaWrite: row.mode !== 'read' && row.schemaWrite,
     expiresAt: row.expiresAt?.toISOString() ?? null,
     revokedAt: row.revokedAt?.toISOString() ?? null,
   };
@@ -96,7 +99,8 @@ export async function previewRepositoryAgentDelegation(
   { projectId, options }: { projectId: string; options: DelegationOptions }
 ): Promise<{
   branch: string;
-  outcome: 'read' | 'review' | 'commit' | 'policy-restricted' | 'missing-policy';
+  /** `merge`: a person approves, then the app can merge. `commit`: the app can do both. */
+  outcome: 'read' | 'review' | 'merge' | 'commit' | 'policy-restricted';
 }> {
   if (
     !['read', 'prepare', 'commit'].includes(options.mode) ||
@@ -109,14 +113,16 @@ export async function previewRepositoryAgentDelegation(
     throw new RepositoryDelegationError(404, 'Branch not found');
   const branch = options.branch;
   if (options.mode === 'read') return { branch, outcome: 'read' };
+  if (options.mode === 'prepare') return { branch, outcome: 'review' };
   const binding = await getTransitionPolicyBinding(db, projectId, branch);
   if (binding) {
-    if (!binding.policy.authorization.allowSelfApproval || options.mode === 'prepare')
-      return { branch, outcome: 'review' };
     if (binding.policy.authorization.decide.actors.mode !== 'any')
       return { branch, outcome: 'policy-restricted' };
-  } else if (!(await personal(db, projectId))) return { branch, outcome: 'missing-policy' };
-  return { branch, outcome: options.mode === 'prepare' ? 'review' : 'commit' };
+  }
+  const mayApprove =
+    binding?.policy.authorization.allowSelfApproval !== false &&
+    (await appsMayApprove(db, projectId));
+  return { branch, outcome: mayApprove ? 'commit' : 'merge' };
 }
 export async function issueRepositoryAgentDelegation(
   db: AnyDB,
@@ -177,6 +183,7 @@ export async function listRepositoryAgentDelegations(
       clientId: legacyClient(key.id),
       branch,
       mode: legacyMode(key),
+      schemaWrite: legacyMode(key) !== 'read',
       branchOnly: false,
       expiresAt: key.expires_at ?? null,
       revokedAt: null,
@@ -236,7 +243,13 @@ export async function repairRepositoryAgentDelegation(
         409,
         'This branch already has its own policy or is ineligible for personal delegation'
       );
-    const options = { branch: input.branch, branchOnly: true, mode: legacyMode(key), days: 7 };
+    const options = {
+      branch: input.branch,
+      branchOnly: true,
+      mode: legacyMode(key),
+      schemaWrite: true,
+      days: 7,
+    };
     await previewRepositoryAgentDelegation(tx, { ...input, options });
     await recordAgentDelegation(tx, key.id, clientId, options);
     const grant = await readAgentDelegation(tx, key.id);
@@ -293,6 +306,7 @@ export async function updateRepositoryAgentDelegation(
     const existingScopes = delegationScopes(current.mode);
     if (
       delegationScopes(input.options.mode).some((scope) => !existingScopes.includes(scope)) ||
+      (input.options.schemaWrite && !current.schemaWrite) ||
       (current.branchOnly && (!input.options.branchOnly || input.options.branch !== current.branch))
     ) {
       throw new RepositoryDelegationError(
@@ -332,7 +346,7 @@ export function activeGrant(grant: StoredDelegation | null): grant is StoredDele
     (grant.expiresAt === null || grant.expiresAt.getTime() > Date.now())
   );
 }
-/** An authenticated delegation supplies a policy only to its recipient on eligible personal refs. */
+/** On a branch without rules, a delegated app follows the same policy as the person who connected it. */
 export async function delegatedRefPolicy(
   db: AnyDB,
   projectId: string,
@@ -355,7 +369,6 @@ export async function delegatedRefPolicy(
   )
     return null;
   if (binding) return binding;
-  if (!(await personal(db, projectId))) return null;
   return {
     ...UNPROTECTED_REF_POLICY,
     projectId,

@@ -1,4 +1,5 @@
-import { isAppConnectionKey } from '@t3x-dev/storage';
+import type { TransitionScope } from '@t3x-dev/core';
+import { appsMayApprove, isAppConnectionKey } from '@t3x-dev/storage';
 import type { Context, Next } from 'hono';
 import { getDB } from '../lib/db';
 import { createError } from '../lib/errors';
@@ -10,6 +11,11 @@ import {
   setRequestPrincipal,
 } from '../lib/request-principal';
 import type { AppEnv } from '../types';
+
+const APPROVAL: readonly TransitionScope[] = [
+  'transition:decide:accept',
+  'transition:decide:override',
+];
 
 /** Both hosted and built-in authentication supply the trusted principal before this gate. */
 export async function repositoryDelegationMiddleware(c: Context<AppEnv>, next: Next) {
@@ -43,5 +49,16 @@ export async function repositoryDelegationMiddleware(c: Context<AppEnv>, next: N
     c.set('apiKey', request.key);
     setRequestPrincipal(c, requestPrincipalFromApiKey(request.key, 'http'));
   }
+  // Every approval route asks for one of these scopes, so this is the only place with the rule.
+  const current = getRequestPrincipal(c)!;
+  const { projectId } = current.credential;
+  if (
+    current.scopes.some((scope) => APPROVAL.includes(scope)) &&
+    !(projectId && (await appsMayApprove(db, projectId)))
+  )
+    setRequestPrincipal(c, {
+      ...current,
+      scopes: current.scopes.filter((scope) => !APPROVAL.includes(scope)),
+    });
   return (await allowsRepositoryDelegationRequest(c, db, id)) ? next() : denied();
 }

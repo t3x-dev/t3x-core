@@ -923,6 +923,14 @@
     },
     {
       "source": "mcp-delegations.openapi.ts",
+      "method": "PUT",
+      "path": "/v1/mcp-delegations/approval",
+      "policy": "authenticated",
+      "rationale": "A human web session and current repository delegation management authority are required.",
+      "action": "project:guests:manage"
+    },
+    {
+      "source": "mcp-delegations.openapi.ts",
       "method": "DELETE",
       "path": "/v1/mcp-delegations/connections",
       "policy": "authenticated",

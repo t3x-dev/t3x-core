@@ -7,6 +7,7 @@ import {
   NAMESPACE_AUTHORIZATION_FIXTURES,
   NAMESPACE_ROLE_ACTIONS,
   namespaceRoleAllows,
+  namespaceRolesAllowing,
   PROJECT_GRANT_ACTIONS,
   projectGrantRoleAllows,
   resolveLegacyProjectOwnership,
@@ -23,6 +24,8 @@ describe('canonical namespace action matrix', () => {
     expect(NAMESPACE_ROLE_ACTIONS.owner).toEqual(NAMESPACE_ACTIONS);
     expect(namespaceRoleAllows('owner', 'namespace:ownership:transfer')).toBe(true);
     expect(namespaceRoleAllows('admin', 'namespace:ownership:transfer')).toBe(false);
+    expect(namespaceRolesAllowing('billing:read')).toEqual(['owner', 'admin']);
+    expect(namespaceRolesAllowing('billing:manage')).toEqual(['owner']);
     expect(namespaceRoleAllows('admin', 'namespace:members:manage')).toBe(true);
     expect(namespaceRoleAllows('admin', 'project:visibility:manage')).toBe(true);
     expect(namespaceRoleAllows('editor', 'project:create')).toBe(true);

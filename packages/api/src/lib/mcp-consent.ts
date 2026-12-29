@@ -98,6 +98,7 @@ export async function previewMcpConsent(c: Context, db: AnyDB, userId: string) {
     mode: request.mode,
     days: 7 as const,
     branchOnly: false,
+    schemaWrite: request.mode !== 'read',
     priorGrant: null,
     preselections: [],
     previewVersion: null,
@@ -159,6 +160,7 @@ const decisionBody = z.union([
     branch: z.string().min(1).max(255),
     branchOnly: z.boolean(),
     mode: z.enum(delegationModes),
+    schemaWrite: z.boolean(),
     days: delegationDays,
   }),
   z.object({
@@ -166,6 +168,7 @@ const decisionBody = z.union([
     previewVersion: z.string().max(128),
     projects: z.union([z.literal('all'), z.array(projectId).min(1)]),
     mode: z.enum(delegationModes),
+    schemaWrite: z.boolean(),
     days: delegationDays,
   }),
 ]);
@@ -253,6 +256,7 @@ export async function decideMcpConsent(c: Context, db: AnyDB, userId: string) {
       if (
         body.previewVersion !== signConsentPreview(attempt.id, userId, terms.hash, config.secret) ||
         body.mode !== terms.mode ||
+        body.schemaWrite !== terms.schemaWrite ||
         body.days !== terms.days ||
         !(await decideMcpAuthorizationAttempt(tx, attempt.id, 'approved', approvalHash))
       )
@@ -263,6 +267,7 @@ export async function decideMcpConsent(c: Context, db: AnyDB, userId: string) {
         agentName: request.client.client_name,
         projects: chosen,
         mode: body.mode,
+        schemaWrite: body.schemaWrite,
         days: body.days,
       });
       return saveCode(credential, grant.id);
@@ -285,6 +290,7 @@ export async function decideMcpConsent(c: Context, db: AnyDB, userId: string) {
     if (
       body.previewVersion !== signConsentPreview(attempt.id, userId, terms.hash, config.secret) ||
       body.mode !== terms.mode ||
+      body.schemaWrite !== terms.schemaWrite ||
       body.branchOnly !== terms.branchOnly ||
       body.days !== terms.days
     )
@@ -313,6 +319,7 @@ export async function decideMcpConsent(c: Context, db: AnyDB, userId: string) {
         branch: body.branch,
         branchOnly: body.branchOnly,
         mode: body.mode,
+        schemaWrite: body.schemaWrite,
         days: body.days,
       },
     });

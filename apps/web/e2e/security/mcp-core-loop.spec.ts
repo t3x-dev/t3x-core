@@ -14,6 +14,7 @@ import {
   initializeQualificationSchema,
   type Mcp,
   mcpClient,
+  letAppsApprove,
   mintBrowser,
   mintDirect,
   type PreparedReview,
@@ -867,7 +868,10 @@ test.describe('MCP core qualification', () => {
       operatorSession: person.session,
       namespace: owner.namespace,
       outsiderSession: outsider.session,
-      issue: (id) => mintBrowser(page, id, testInfo.outputPath('agent-token-form.png')),
+      issue: async (id) => {
+        await letAppsApprove(person.actor, id);
+        return mintBrowser(page, id, testInfo.outputPath('agent-token-form.png'));
+      },
       web: page,
     });
   });

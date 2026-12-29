@@ -1,15 +1,42 @@
-export const delegationModes = {
-  read: 'Read',
-  prepare: 'Propose changes',
-  commit: 'Write',
-} as const;
-export type DelegationMode = keyof typeof delegationModes;
+/** `prepare` proposes changes, and `commit` also merges the approved ones. */
+export type DelegationMode = 'read' | 'prepare' | 'commit';
 
-export const delegationModeDetails: Record<DelegationMode, string> = {
-  read: 'See content and history.',
-  prepare: 'Prepare changes. A person approves each one.',
-  commit: 'Save changes without asking, where the project rules allow it.',
-};
+/** What an app may do. The Schema needs its own permission on top of a writing mode. */
+export interface AppAccess {
+  mode: DelegationMode;
+  schemaWrite: boolean;
+}
+
+export const accessModules = [
+  { id: 'state', name: 'State', detail: 'Edit drafts and propose changes.' },
+  { id: 'schema', name: 'Schema', detail: 'Change the rules that content follows.' },
+  { id: 'review', name: 'Review', detail: 'Merge a change after a person approves it.' },
+] as const;
+export type AccessModule = (typeof accessModules)[number]['id'];
+
+export function canWrite({ mode, schemaWrite }: AppAccess, module: AccessModule) {
+  if (module === 'review') return mode === 'commit';
+  return mode !== 'read' && (module === 'state' || schemaWrite);
+}
+
+export const writableModules = (access: AppAccess) =>
+  accessModules.map(({ id }) => id).filter((id) => canWrite(access, id));
+
+/** Schema and Review work through drafts, so they need State, and end with it. */
+export function withModule(access: AppAccess, module: AccessModule, write: boolean): AppAccess {
+  const drafts = access.mode === 'read' ? 'prepare' : access.mode;
+  if (module === 'schema') return { mode: write ? drafts : access.mode, schemaWrite: write };
+  if (module === 'review')
+    return { ...access, mode: write ? 'commit' : drafts === 'commit' ? 'prepare' : access.mode };
+  return write ? { ...access, mode: drafts } : { mode: 'read', schemaWrite: false };
+}
+
+export function accessLabel(access: AppAccess) {
+  const names = accessModules.filter(({ id }) => canWrite(access, id)).map(({ name }) => name);
+  if (names.length === accessModules.length) return 'Write';
+  return names.length ? `Write ${names.join(' and ')}` : 'Read';
+}
+
 export type DelegationDays = 1 | 7 | 30;
 
 export const authorizationPage = '/settings/agent-access/authorize';
@@ -41,7 +68,7 @@ export type AttemptStatus =
   | 'code_expired'
   | 'closed';
 
-export interface DelegationConsent {
+export interface DelegationConsent extends AppAccess {
   status: AttemptStatus;
   previewVersion: string | null;
   account: { id: string; name: string };
@@ -56,12 +83,11 @@ export interface DelegationConsent {
     id: string;
     name: string;
     branch: string;
-    outcome: 'eligible' | 'protected' | 'policy' | 'read_only' | 'unknown' | 'draft_only';
+    outcome: 'eligible' | 'protected' | 'policy' | 'read_only' | 'unknown';
     detail: string;
     readinessDetail?: string;
   } | null;
   scope: DelegationMode;
-  mode: DelegationMode;
   days: DelegationDays;
   branchOnly: boolean;
   priorGrant: { id: string; clientName: string; wider: boolean } | null;
@@ -87,10 +113,9 @@ export interface SavedSelection {
   resourceUrl?: string;
 }
 
-export interface RepositoryDelegation {
+export interface RepositoryDelegation extends AppAccess {
   id: string;
   clientName: string;
-  mode: DelegationMode;
   branch: string | null;
   expiresAt: string | null;
   revoked: boolean;
@@ -98,11 +123,10 @@ export interface RepositoryDelegation {
   legacy?: boolean;
 }
 
-export interface ConnectedApp {
+export interface ConnectedApp extends AppAccess {
   id: string;
   clientId?: string;
   clientName: string;
-  mode: DelegationMode;
   allProjects: boolean;
   writableBranch?: string | null;
   projects: { id: string; name: string }[];
@@ -112,27 +136,17 @@ export interface ConnectedApp {
 /** The most projects one app connection can name. All projects has no limit. */
 export const maxSelectedProjects = 40;
 
-export interface ConsentDecision {
+export interface ConsentDecision extends AppAccess {
   decision: 'approve' | 'cancel';
   previewVersion: string;
   projectId?: string;
   branch?: string;
   projects?: 'all' | string[];
   branchOnly?: boolean;
-  mode: DelegationMode;
   days: DelegationDays;
 }
 
-export interface DelegationUpdate {
+export interface DelegationUpdate extends AppAccess {
   days: DelegationDays;
-  mode: DelegationMode;
   branch: string | null;
-}
-
-export function permittedModes(scope: DelegationMode): DelegationMode[] {
-  return scope === 'read'
-    ? ['read']
-    : scope === 'prepare'
-      ? ['read', 'prepare']
-      : ['read', 'prepare', 'commit'];
 }
