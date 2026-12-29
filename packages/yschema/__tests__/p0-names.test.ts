@@ -162,9 +162,25 @@ describe('names from real files', () => {
   });
 
   it('keeps names free of path syntax', () => {
-    for (const name of ['title', 'depends_on', 'apiVersion', 'my-app', 'A1'])
+    const files = ['compose.yaml', 'compose.prod.yaml', 'not-now.yml', 'package.json'];
+    for (const name of ['title', 'depends_on', 'apiVersion', 'my-app', 'A1', ...files])
       expect(isSchemaKey(name)).toBe(true);
-    for (const name of ['', '-a', '1a', '_a', 'a.b', 'a/b', 'a b', '[a]', '__proto__', 'a\n', 1])
+    for (const name of [
+      '',
+      '-a',
+      '1a',
+      '_a',
+      'a.b',
+      '.yaml',
+      'a..yaml',
+      'a.yaml.b',
+      'a/b',
+      'a b',
+      '[a]',
+      '__proto__',
+      'a\n',
+      1,
+    ])
       expect(isSchemaKey(name)).toBe(false);
   });
 

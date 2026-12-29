@@ -43,6 +43,15 @@ it('reads nested keys as folders and joins folders with a single child', () => {
   ]);
 });
 
+it('hides the name a schema keeps the document under, and never a folder of the person', () => {
+  const stored = rows({
+    weekly_meeting: { 'meeting.yaml': { when: 'Tuesday' }, weeks: { 'w01.yaml': { open: 1 } } },
+  });
+  const files = ['meeting.yaml', ['weeks/', ['w01.yaml']]];
+  expect(outline(buildStateDirectory(stored, 'weekly_meeting'))).toEqual(files);
+  expect(outline(buildStateDirectory(stored))).toEqual([['weekly_meeting/', files]]);
+});
+
 it('does not mistake file-like keys inside one document for files', () => {
   const directory = buildStateDirectory(
     rows({
