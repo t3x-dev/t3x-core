@@ -31,6 +31,7 @@ export const managedMcpCapabilities = [
   'decision:accept',
   'decision:reject',
   'commit',
+  'pages:propose',
 ] satisfies NonNullable<McpServerOptions['capabilities']>;
 
 function authority(host: string, port: number, defaultPort: number): string {

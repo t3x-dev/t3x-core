@@ -23,6 +23,7 @@ import { errorResponse, zodErrorHook } from '../lib/errors';
 import { fillDesign, fillSavedDesign, pagesWithOrigins } from '../lib/page-design';
 import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
 import { getRequestPrincipal } from '../lib/request-principal';
+import { sharePage } from '../lib/review-page';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
 export const pageDesignRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
@@ -173,10 +174,20 @@ pageDesignRoutes.openapi(proposeRoute, async (c) => {
       ...missing.map((path) => `This version has no field "${path}".`),
       ...copied.map((value) => `"${value.slice(0, 80)}" is typed into the design. Use its field.`),
     ];
+    // A caller that got one path wrong needs to see how the others are written.
+    if (missing.length && notShown.length)
+      problems.push(`Fields this design does not use: ${notShown.slice(0, 40).join(', ')}.`);
     if (problems.length) throw new PageDesignError(problems);
     const design = `sha256:${createHash('sha256').update(source, 'utf8').digest('hex')}`;
     await proposePageDesign(db, { projectId, digest: design, source, createdBy: actor.id });
-    return c.json({ success: true as const, data: { digest: design, not_shown: notShown } }, 200);
+    const address = (await getRepositoryAddresses(db, [projectId])).get(projectId);
+    return c.json(
+      {
+        success: true as const,
+        data: { digest: design, not_shown: notShown, ...sharePage(address?.canonical_path) },
+      },
+      200
+    );
   } catch (error) {
     if (!(error instanceof PageDesignError)) throw error;
     return errorResponse(c, 'INVALID_REQUEST', error.message, { problems: error.problems });

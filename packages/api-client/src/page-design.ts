@@ -29,5 +29,9 @@ export type PageDesigns = z.infer<typeof PageDesignsSchema>;
 export const ProposedPageDesignSchema = PageDesignViewSchema.pick({
   digest: true,
   not_shown: true,
+}).extend({
+  /** Where a person looks at the design. The URL needs a configured Web origin. */
+  share_path: z.string().optional(),
+  share_url: z.string().optional(),
 });
 export type ProposedPageDesign = z.infer<typeof ProposedPageDesignSchema>;
