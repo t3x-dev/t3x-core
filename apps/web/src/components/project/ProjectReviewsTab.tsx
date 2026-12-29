@@ -1,6 +1,5 @@
 'use client';
 
-import type { MergeDecision } from '@t3x-dev/core';
 import {
   ArrowLeft,
   ArrowRight,
@@ -26,7 +25,7 @@ import type { ItemStatus } from '@/domain/format/itemStatus';
 import { describePullRequestCheck, isUnverifiedPullRequestCheck } from '@/domain/project/checks';
 import { communityLocation } from '@/domain/project/community';
 import type { PullRequestActivity } from '@/domain/project/pullRequestActivity';
-import { decidableChanges } from '@/domain/project/pullRequestChanges';
+import type { MergeChoiceDecision } from '@/domain/project/pullRequestMergeReview';
 import {
   getProjectIdHistoryPath,
   getProjectIdRepoPath,
@@ -487,11 +486,11 @@ export function ProjectReviewsTab({
     targetBranch: 'main',
   });
   const [apiError, setApiError] = useState<string | null>(null);
-  const [conflictDecision, setConflictDecision] = useState<MergeDecision | null>(null);
+  const [conflictDecision, setConflictDecision] = useState<MergeChoiceDecision | null>(null);
   const [conflictProgress, setConflictProgress] = useState<MergeResolutionProgress | null>(null);
   const [resolutionError, setResolutionError] = useState<string | null>(null);
   const handleResolutionChange = useCallback(
-    (decision: MergeDecision | null, progress: MergeResolutionProgress) => {
+    (decision: MergeChoiceDecision | null, progress: MergeResolutionProgress) => {
       setConflictDecision(decision);
       setConflictProgress(progress);
     },
@@ -2233,10 +2232,7 @@ function PullRequestDetailView({
   };
   const busy = closing || merging || rerunning || detailLoading || saveState === 'saving';
   const unblocked = conflictResolved && decisionsCanUnblock(pullRequest);
-  const mustFinishChanges =
-    conflictProgress?.incompleteObject ||
-    conflictProgress?.requiresRecheck ||
-    saveState === 'error';
+  const mustFinishChanges = conflictProgress?.requiresRecheck || saveState === 'error';
   const ready =
     !comparisonBlocker &&
     !checksOutdated &&
@@ -2261,21 +2257,13 @@ function PullRequestDetailView({
       ? 'Blocked'
       : REVIEW_STATES[`pr_${readinessStatus}` as const].status;
   const checks = pullRequest.checks ?? [];
-  const pendingConflict = reviewState.review?.nodes.find((node) =>
-    conflictProgress?.unresolvedPaths?.includes(node.path)
-  );
-  const openDecisions = reviewState.review
-    ? decidableChanges(reviewState.review, reviewState.choices).filter(
-        (item) => item.decision === 'open'
-      ).length
-    : 0;
+  const pendingConflict = reviewState.review ? conflictProgress?.next : undefined;
   const openConflict = () => {
     const open = document.querySelector<HTMLElement>('[data-decision="open"] fieldset button');
     if (detailTab === 'overview' && open) {
       open.scrollIntoView?.({ block: 'center' });
       open.focus({ preventScroll: true });
-    } else if (pendingConflict)
-      openChange(pendingConflict.path, conflictProgress?.pendingFields?.[pendingConflict.path]);
+    } else if (pendingConflict) openChange(pendingConflict.path, pendingConflict.field);
   };
   // Decisions changed the result that was checked. The Changes tab has its own button for this.
   const checkResult =
@@ -2307,32 +2295,30 @@ function PullRequestDetailView({
         : progress?.schemaInvalid
           ? 'Fix the invalid Schema or content value in Changes to save.'
           : progress?.schemaAttention || progress?.requiresRecheck
-            ? progress.unresolvedPaths?.length
+            ? progress.open
               ? 'Resolve the remaining content conflicts, then recheck the combined result.'
               : progress.requiresRecheck
                 ? 'Check the result of your decisions, then merge.'
                 : 'Review the Schema and content issues in Changes.'
-            : progress?.incompleteObject
-              ? 'Finish all conflicting fields in this object to save its choices.'
-              : unblocked
-                ? saveState === 'saving'
-                  ? 'All conflicts decided. Saving decisions…'
-                  : 'All conflicts decided. Merge is ready.'
-                : progress && progress.unresolved > 0
-                  ? openDecisions === 1
-                    ? '1 change still needs a decision.'
-                    : `${openDecisions} changes still need a decision.`
-                  : pullRequest.status === 'blocked'
-                    ? 'Review the blocked checks and unresolved changes.'
-                    : ready
-                      ? unverified.length
-                        ? `The server reports this PR as ready. No verification was recorded for ${unverified.map((c) => c.label).join(', ')}.`
-                        : checks.length
-                          ? `${passedChecks} of ${checks.length} checks passed. Ready to merge.`
-                          : 'No checks were recorded.'
-                      : pullRequest.status === 'checking'
-                        ? 'Checks are running.'
-                        : 'Run checks to confirm merge readiness.';
+            : unblocked
+              ? saveState === 'saving'
+                ? 'All conflicts decided. Saving decisions…'
+                : 'All conflicts decided. Merge is ready.'
+              : progress && progress.unresolved > 0
+                ? progress.open === 1
+                  ? '1 change still needs a decision.'
+                  : `${progress.open} changes still need a decision.`
+                : pullRequest.status === 'blocked'
+                  ? 'Review the blocked checks and unresolved changes.'
+                  : ready
+                    ? unverified.length
+                      ? `The server reports this PR as ready. No verification was recorded for ${unverified.map((c) => c.label).join(', ')}.`
+                      : checks.length
+                        ? `${passedChecks} of ${checks.length} checks passed. Ready to merge.`
+                        : 'No checks were recorded.'
+                    : pullRequest.status === 'checking'
+                      ? 'Checks are running.'
+                      : 'Run checks to confirm merge readiness.';
   const error = readinessError ?? detailError ?? resolutionError;
   const revision =
     savedDecision?.key === reviewKey && savedDecision.state === 'saved'
@@ -2401,9 +2387,7 @@ function PullRequestDetailView({
               Boolean(ready) && !detailError && !mustFinishChanges && revision !== undefined
             }
             checkSummary={checkSummary}
-            localOnly={Boolean(
-              progress?.incompleteObject || progress?.schemaInvalid || saveState === 'error'
-            )}
+            localOnly={Boolean(progress?.schemaInvalid || saveState === 'error')}
             verify={verifyVersions}
             onMerge={() => onMerge(revision)}
             onClose={onClose}
@@ -2447,11 +2431,9 @@ function PullRequestDetailView({
                 {saveState === 'saving'
                   ? 'Saving decisions…'
                   : saveState === 'saved'
-                    ? progress?.incompleteObject
-                      ? 'Partial choices only on this page'
-                      : progress?.requiresRecheck
-                        ? 'Draft saved · recheck pending'
-                        : 'Decisions saved'
+                    ? progress?.requiresRecheck
+                      ? 'Draft saved · recheck pending'
+                      : 'Decisions saved'
                     : 'Save failed'}
                 {saveState === 'error' && detailTab !== 'structured-diff' ? (
                   <button onClick={() => onChangeTab('structured-diff')} type="button">
@@ -2541,6 +2523,8 @@ function PullRequestDetailView({
             ) : tab.id === 'overview' ? (
               detailTab === tab.id ? (
                 <PullRequestOverview
+                  projectId={projectId}
+                  repositoryPath={repositoryPath}
                   authorLabel={authorLabel}
                   canDecide={canEdit}
                   outdated={checksOutdated}
@@ -2588,6 +2572,7 @@ function PullRequestDetailView({
                 onReviewChange={onReviewChange}
                 onSaveStateChange={onSaveStateChange}
                 projectId={projectId}
+                repositoryPath={repositoryPath}
                 pullRequest={pullRequest}
                 readOnly={terminal || !canEdit}
                 finalizing={closing || merging}

@@ -3,42 +3,37 @@
 import type { MergeSchemaResolution } from '@t3x-dev/api-client';
 import { useState } from 'react';
 import { formatChangeValue } from '@/domain/diff/structuredStateDiff';
+import { pullRequestChanges } from '@/domain/project/pullRequestChanges';
 import {
   type ApiPullRequestMergeReview,
-  choicesFromDecision,
-  chosenSlotValue,
-  conflictSlots,
-  isPresenceConflict,
   type MergeChoices,
+  savedChoices,
 } from '@/domain/project/pullRequestMergeReview';
 import styles from './PullRequestMergeReview.module.css';
 
 type LocalChoices = { content: MergeChoices; schema: MergeSchemaResolution };
 
-function decisionRows(review: ApiPullRequestMergeReview, { content, schema }: LocalChoices) {
-  const rows: Array<[string, string]> = [];
-  for (const node of review.nodes) {
-    if (node.status !== 'conflict') continue;
-    const current = content[node.path];
-    if (isPresenceConflict(node)) {
-      rows.push([
-        node.path.replaceAll('/', '.'),
-        current?.node ? 'Use ' + current.node + ' object' : 'No decision',
-      ]);
-      continue;
-    }
-    for (const slot of conflictSlots(node)) {
-      const choice = chosenSlotValue(slot, current?.slots[slot.key]);
-      rows.push([
-        node.path.replaceAll('/', '.') + '.' + slot.key,
-        !choice.resolved
-          ? 'No decision'
-          : choice.value === undefined
-            ? 'Absent'
-            : formatChangeValue(choice.value),
-      ]);
-    }
-  }
+const shownValue = (value: unknown) => (value === undefined ? 'Absent' : formatChangeValue(value));
+
+/** The conflicts, and every other change that one of these reviews did not simply approve. */
+function decisionRows(
+  review: ApiPullRequestMergeReview,
+  { content, schema }: LocalChoices,
+  other: MergeChoices = {}
+) {
+  const refused = new Set(
+    [content, other].flatMap((choices) =>
+      pullRequestChanges(review, choices)
+        .filter(({ conflict, decision }) => conflict || decision !== 'approved')
+        .map(({ id }) => id)
+    )
+  );
+  const rows = pullRequestChanges(review, content)
+    .filter(({ id }) => refused.has(id))
+    .map(({ name, decision, before, after }): [string, string] => [
+      name,
+      decision === 'open' ? 'No decision' : shownValue(decision === 'kept' ? before : after),
+    ]);
   const conflicts = review.schema_merge?.conflicts ?? [];
   for (const field of conflicts) {
     const choice = schema.choices[field.path];
@@ -48,10 +43,7 @@ function decisionRows(review: ApiPullRequestMergeReview, { content, schema }: Lo
         : choice && 'value' in choice
           ? choice.value
           : undefined;
-    rows.push([
-      'Schema · ' + field.path,
-      !choice ? 'No decision' : resolved === undefined ? 'Absent' : formatChangeValue(resolved),
-    ]);
+    rows.push(['Schema · ' + field.path, !choice ? 'No decision' : shownValue(resolved)]);
   }
   if (review.schema_merge) rows.push(['Content changes', formatChangeValue(schema.commands)]);
   return rows;
@@ -73,12 +65,17 @@ export function MergeDecisionConflict({
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState('');
   const [latest, setLatest] = useState<ApiPullRequestMergeReview | null>(null);
-  const localValues = decisionRows(review, local);
+  const savedContent = latest ? savedChoices(latest) : undefined;
+  const localValues = decisionRows(review, local, savedContent);
   const saved = latest
-    ? decisionRows(review, {
-        content: choicesFromDecision(latest, latest.decisions),
-        schema: latest.decisions?.schemaResolution ?? { choices: {}, commands: [] },
-      })
+    ? decisionRows(
+        review,
+        {
+          content: savedContent!,
+          schema: latest.decisions?.schemaResolution ?? { choices: {}, commands: [] },
+        },
+        local.content
+      )
     : null;
   const compare = async () => {
     setLoading(true);

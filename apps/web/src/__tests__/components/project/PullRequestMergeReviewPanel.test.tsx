@@ -26,6 +26,8 @@ it.each([false, true])('shows Schema-only changes and respects readOnly=%s', asy
         target_commit_id: 'target',
         merge_base_commit_id: 'base',
         nodes: [],
+        changes: [],
+        choices: null,
         schema_merge: {
           schema_hash: `sha256:${'a'.repeat(64)}`,
           root_key: 'candidate',
@@ -82,6 +84,8 @@ it('keeps Schema choices editable and blocks publication until the exact edits a
         target_commit_id: 't',
         merge_base_commit_id: 'b',
         nodes: [],
+        changes: [],
+        choices: null,
         schema_merge: {
           schema_hash: 'hash',
           root_key: 'candidate',
@@ -163,6 +167,8 @@ it('restores concrete migration edits after reload and does not rerun when savin
           },
         },
         nodes: [],
+        changes: [],
+        choices: null,
         schema_merge: {
           schema_hash: 'hash',
           root_key: 'candidate',
@@ -205,6 +211,8 @@ it('shows both references and their verification status even without changed fie
         target_commit_id: 'target',
         merge_base_commit_id: 'base',
         nodes: [],
+        changes: [],
+        choices: null,
         relations: ['verified', 'unverified'].map((status, i) => ({
           origin: i ? 'target' : 'source',
           from: { path: 'a', project_id: null, status: 'local' },
