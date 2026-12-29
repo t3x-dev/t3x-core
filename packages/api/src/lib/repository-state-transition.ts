@@ -27,6 +27,7 @@ import {
   type MergeDecision,
   type MergeResult,
   type MergeSummaryData,
+  mergeValues,
   type ProposalStatement,
   type SemanticContent,
   type SlotValue,
@@ -688,6 +689,10 @@ function sameSlot(left: SlotValue | undefined, right: SlotValue | undefined): bo
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
+/** The review shows what the merge itself will write. */
+const mergeSlotValues = (base?: SlotValue, source?: SlotValue, target?: SlotValue) =>
+  mergeValues(base, source, target).value as SlotValue | undefined;
+
 function reviewSlots(
   base: FlatNode | undefined,
   source: FlatNode | undefined,
@@ -709,16 +714,14 @@ function reviewSlots(
     if (!includeUnchanged && sameSlot(baseValue, sourceValue) && sameSlot(baseValue, targetValue))
       return [];
     const conflict = conflictKeys.has(key);
-    const sourceChanged = !sameSlot(baseValue, sourceValue);
+    const merged = conflict ? undefined : mergeSlotValues(baseValue, sourceValue, targetValue);
     return [
       {
         key,
         ...(baseValue !== undefined ? { base: baseValue } : {}),
         ...(sourceValue !== undefined ? { source: sourceValue } : {}),
         ...(targetValue !== undefined ? { target: targetValue } : {}),
-        ...(!conflict && (sourceChanged ? sourceValue : targetValue) !== undefined
-          ? { merged: sourceChanged ? sourceValue : targetValue }
-          : {}),
+        ...(merged !== undefined ? { merged } : {}),
         conflict,
       },
     ];
