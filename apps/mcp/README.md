@@ -531,6 +531,59 @@ with an opaque `preselection` reference. The host starts a fresh OAuth request
 and returns the reference to T3X. Without a start URI the user opens the host
 and explicitly selects the saved repository on the consent page.
 
+##### Connecting ChatGPT and Codex
+
+In **Settings → Connect an Agent**, copy the server URL into the host's MCP
+settings and select OAuth. With a predefined public client, use the ID shown
+under **Advanced OAuth settings** and PKCE without a client secret. For a
+read-only test, request `repository:read` and confirm the project and **Read**
+in T3X. A display name or a local server alias does not identify the OAuth client.
+
+To enable automatic client selection, the API operator can pin reviewed public
+[client metadata](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration)
+in `T3X_MCP_OAUTH_CLIENTS`. Merge these entries into the existing array, keeping
+other hosts and any predefined IDs. Check the [Codex document](https://chatgpt.com/oauth/codex/client.json)
+and [ChatGPT document](https://chatgpt.com/oauth/client.json) before deployment
+and refresh the entries when the hosts change their metadata.
+
+```json
+[
+  {
+    "cimd": true,
+    "client_id": "https://chatgpt.com/oauth/codex/client.json",
+    "client_name": "Codex",
+    "application_type": "native",
+    "redirect_uris": ["http://127.0.0.1/callback", "http://localhost/callback"],
+    "token_endpoint_auth_method": "none"
+  },
+  {
+    "cimd": true,
+    "client_id": "https://chatgpt.com/oauth/client.json",
+    "client_name": "ChatGPT",
+    "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"],
+    "token_endpoint_auth_methods_supported": ["none", "private_key_jwt"]
+  }
+]
+```
+
+The issuer advertises `client_id_metadata_document_supported` only with a
+valid pinned entry. It accepts registered IDs only, never downloads a URL
+from a login request and supports public token exchange (`none`) with S256
+PKCE. It does not implement signed client assertions or open dynamic
+registration. Only a native client with a portless HTTP loopback callback
+can supply a port at login. The code is bound to the actual callback including
+that port. Web callbacks and fixed ports must match exactly.
+
+For Codex CLI, run `codex mcp add t3x-remote --url https://mcp.example.com/mcp`
+with the deployment URL. If already added, run `codex mcp login t3x-remote`
+using the saved server name. Keep the process running through the browser
+return. If it exits, start a new login. When a client requests multiple
+repository scopes, the broadest sets a ceiling. T3X defaults to **Propose
+changes** when Write is available. Confirm the granted access in `t3x_context`
+and disconnect the test app under **Connected apps** when finished.
+
+##### Checking the connection
+
 Connect the registered client to the canonical MCP URL. A request without a
 credential returns a Bearer challenge pointing to
 `/.well-known/oauth-protected-resource/mcp`. This document identifies the Web

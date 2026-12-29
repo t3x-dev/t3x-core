@@ -59,6 +59,9 @@ it('displays the resolved client and locked repository with one confirmation', a
   expect(screen.queryByText('Studio/Calendar')).toBeNull();
   expect(screen.queryByLabelText('Which project?')).toBeNull();
   expect(screen.getByRole('radio', { name: /^Write/ })).toBeChecked();
+  expect(screen.getByText(/All branches · Rules for/)).toHaveTextContent(
+    'All branches · Rules for main'
+  );
   expect(screen.getByText('7 days')).not.toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
   await waitFor(() =>
@@ -73,6 +76,14 @@ it('displays the resolved client and locked repository with one confirmation', a
     })
   );
   await waitFor(() => expect(window.location.hash).toBe('#registered-client'));
+});
+
+it('shows the branch restriction even while advanced settings are closed', async () => {
+  api.read.mockResolvedValue({ ...preview, branchOnly: true });
+  render(<AgentConsent />);
+  expect(await screen.findByText(/Changes only on/)).toHaveTextContent('Changes only on main');
+  expect(screen.queryByText(/All branches · Rules for/)).toBeNull();
+  expect(screen.getByText('7 days')).not.toBeVisible();
 });
 
 it('loads a picked repository and displays its independent reviewer before authorizing', async () => {

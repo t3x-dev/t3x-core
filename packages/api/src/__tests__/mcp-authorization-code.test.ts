@@ -109,14 +109,14 @@ describe('repository OAuth consent and code exchange', () => {
         branch: 'main',
         branchOnly: true,
       });
-    const exchange = (code: string, proof: string) =>
+    const exchange = (code: string, proof: string, redirect = callback, client = 'host') =>
       app.request('/mcp-oauth/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
-          client_id: 'host',
+          client_id: client,
           grant_type: 'authorization_code',
-          redirect_uri: callback,
+          redirect_uri: redirect,
           resource,
           code,
           code_verifier: proof,
@@ -149,6 +149,51 @@ describe('repository OAuth consent and code exchange', () => {
     }
     params.append('scope', 'repository:commit');
     expect(() => authorizationRequest(params, issuerConfig())).toThrow();
+  });
+  it('discovers pinned Codex, limits its scopes and binds exchange to the chosen port', async () => {
+    const { app, params, preview, approve, exchange, verifier, as } = fixture();
+    as(otherUserId);
+    const metadata = async () => (await app.request('/mcp-oauth/metadata')).json();
+    expect(await metadata()).not.toHaveProperty('client_id_metadata_document_supported');
+    const client = 'https://chatgpt.com/oauth/codex/client.json';
+    const redirect = 'http://127.0.0.1:54982/callback';
+    vi.stubEnv(
+      'T3X_MCP_OAUTH_CLIENTS',
+      JSON.stringify([
+        {
+          cimd: true,
+          client_id: client,
+          client_name: 'Codex',
+          application_type: 'native',
+          token_endpoint_auth_method: 'none',
+          redirect_uris: ['http://127.0.0.1/callback'],
+        },
+      ])
+    );
+    expect(await metadata()).toMatchObject({
+      client_id_metadata_document_supported: true,
+      authorization_response_iss_parameter_supported: true,
+    });
+    expect(await (await app.request('/v1/mcp-delegations/preselections')).json()).toMatchObject({
+      resourceUrl: resource,
+      clients: [{ id: client, name: 'Codex', nativeLoopback: true }],
+    });
+    params.set('client_id', client);
+    params.set('redirect_uri', redirect);
+    params.set('scope', 'repository:read repository:prepare repository:commit');
+    const terms = await (await preview()).json();
+    expect(terms).toMatchObject({ clientName: 'Codex', mode: 'read', scope: 'read' });
+    const result = new URL((await (await approve(terms.previewVersion)).json()).redirectTo);
+    expect(result.origin + result.pathname).toBe(redirect);
+    expect(result.searchParams.get('iss')).toBe(issuer);
+    const code = result.searchParams.get('code')!;
+    expect((await exchange(code, verifier, 'http://127.0.0.1:54983/callback', client)).status).toBe(
+      400
+    );
+    expect(await (await exchange(code, verifier, redirect, client)).json()).toMatchObject({
+      scope: 'repository:read',
+    });
+    expect((await exchange(code, verifier, redirect, client)).status).toBe(400);
   });
   it('requires a human session and explicit approval within the requested scope', async () => {
     expect((await fixture(false).preview()).status).toBe(401);
@@ -258,8 +303,10 @@ describe('repository OAuth consent and code exchange', () => {
       expect(apps).toHaveLength(1);
       expect(apps[0]).toMatchObject({
         id: key!.id,
+        clientId: 'host',
         clientName: 'Chat',
         mode: 'read',
+        writableBranch: null,
         allProjects: projects === 'all',
       });
       expect(apps[0].projects.map((item: { id: string }) => item.id).sort()).toEqual(
@@ -367,7 +414,7 @@ describe('repository OAuth consent and code exchange', () => {
       'decision:reject',
       'commit',
     ]);
-    hosted.params.set('scope', 'repository:commit');
+    hosted.params.set('scope', 'repository:commit repository:prepare repository:read');
     // The app may ask for Write, but a person has to choose it.
     expect(await (await hosted.preview()).json()).toMatchObject({
       scope: 'commit',

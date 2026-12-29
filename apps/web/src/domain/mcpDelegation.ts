@@ -69,8 +69,15 @@ export interface DelegationConsent {
 }
 
 export interface ConnectionChoices {
-  clients: { id: string; name: string }[];
+  resourceUrl?: string;
+  clients: { id: string; name: string; cimd?: boolean; nativeLoopback?: boolean }[];
   repositories: { id: string; name: string }[];
+}
+
+export function supportsCodex(client: ConnectionChoices['clients'][number]) {
+  return (
+    client.id === 'https://chatgpt.com/oauth/codex/client.json' && client.nativeLoopback === true
+  );
 }
 
 export interface SavedSelection {
@@ -93,9 +100,11 @@ export interface RepositoryDelegation {
 
 export interface ConnectedApp {
   id: string;
+  clientId?: string;
   clientName: string;
   mode: DelegationMode;
   allProjects: boolean;
+  writableBranch?: string | null;
   projects: { id: string; name: string }[];
   expiresAt: string | null;
 }

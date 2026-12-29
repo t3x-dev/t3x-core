@@ -137,7 +137,15 @@ const listChoices = createRoute({
   responses: {
     ...success(
       z.object({
-        clients: z.array(z.object({ id: registeredClientId, name: z.string() })),
+        resourceUrl: z.string().url(),
+        clients: z.array(
+          z.object({
+            id: registeredClientId,
+            name: z.string(),
+            cimd: z.boolean().optional(),
+            nativeLoopback: z.boolean().optional(),
+          })
+        ),
         repositories: z.array(repositorySchema),
       })
     ),
@@ -195,9 +203,11 @@ const editGrant = createRoute({
 });
 const connectedAppSchema = z.object({
   id,
+  clientId: registeredClientId,
   clientName: z.string(),
   mode: z.enum(delegationModes),
   allProjects: z.boolean(),
+  writableBranch: z.string().nullable(),
   projects: z.array(repositorySchema),
   expiresAt: z.string().nullable(),
 });
@@ -301,12 +311,20 @@ routes.openapi(decideConsent, async (c) =>
 
 routes.openapi(listChoices, async (c) => {
   sessionUser(c);
-  issuerConfig();
+  const { resource } = issuerConfig();
   const clients = registeredClients().map((entry) => ({
     id: entry.client_id,
     name: entry.client_name,
+    ...(entry.cimd && { cimd: true }),
+    ...(entry.cimd &&
+      entry.application_type === 'native' &&
+      entry.redirect_uris.includes('http://127.0.0.1/callback') && { nativeLoopback: true }),
   }));
-  return c.json({ clients, repositories: await repositoryChoices(c, await getDB()) });
+  return c.json({
+    resourceUrl: resource.href,
+    clients,
+    repositories: await repositoryChoices(c, await getDB()),
+  });
 });
 
 routes.openapi(saveSelection, async (c) => {
@@ -387,9 +405,11 @@ routes.openapi(listApps, async (c) => {
   return c.json({
     apps: apps.map((app) => ({
       id: app.id,
+      clientId: app.clientId,
       clientName: app.agentName,
       mode: app.mode,
       allProjects: app.allProjects,
+      writableBranch: app.mode !== 'read' && app.branchOnly ? app.branch : null,
       projects: app.allProjects ? [] : app.projects,
       expiresAt: app.expiresAt?.toISOString() ?? null,
     })),
@@ -414,6 +434,9 @@ routes.openapi(issuerMetadata, (c) => {
     code_challenge_methods_supported: ['S256'],
     scopes_supported: delegationModes.map(scopeFor),
     authorization_response_iss_parameter_supported: true,
+    ...(registeredClients().some((client) => client.cimd) && {
+      client_id_metadata_document_supported: true,
+    }),
   });
 });
 routes.openapi(exchangeCode, async (c) => {

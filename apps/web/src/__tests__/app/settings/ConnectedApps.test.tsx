@@ -29,6 +29,18 @@ const codex: ConnectedApp = {
 };
 beforeEach(() => vi.resetAllMocks());
 
+it('refreshes the list on return from OAuth and names the granted branch', async () => {
+  api.list.mockResolvedValueOnce({ apps: [] }).mockResolvedValue({
+    apps: [{ ...codex, mode: 'prepare', writableBranch: 'docs/v2', projects: [project('A')] }],
+  });
+  render(<ConnectedApps />);
+  await waitFor(() => expect(api.list).toHaveBeenCalledOnce());
+  fireEvent(document, new Event('visibilitychange'));
+  const row = await screen.findByRole('listitem');
+  expect(row).toHaveTextContent('A · Propose changes · Changes only on docs/v2');
+  expect(api.stop).not.toHaveBeenCalled();
+});
+
 it('shows what each app can reach and disconnects only the chosen one', async () => {
   api.list.mockResolvedValueOnce({ apps: [claude, codex] }).mockResolvedValue({ apps: [codex] });
   render(<ConnectedApps />);
@@ -48,4 +60,18 @@ it('keeps an app listed and explains when it could not be disconnected', async (
   fireEvent.click(await screen.findByRole('button', { name: 'Disconnect Claude' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Service unavailable.');
   expect(screen.getByRole('button', { name: 'Disconnect Claude' })).toBeEnabled();
+});
+
+it('distinguishes a predefined client and metadata client with the same app name', async () => {
+  const manual = { ...codex, id: 'grant-1', clientName: 'ChatGPT', clientId: 'codex' };
+  const automatic = { ...manual, id: 'grant-2', clientId: 'https://chatgpt.com/oauth/client.json' };
+  api.list
+    .mockResolvedValueOnce({ apps: [automatic, manual] })
+    .mockResolvedValue({ apps: [automatic] });
+  render(<ConnectedApps />);
+  expect(await screen.findByText(automatic.clientId)).toBeVisible();
+  expect(screen.getByText(manual.clientId)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Disconnect ChatGPT (codex)' }));
+  await waitFor(() => expect(api.stop.mock.calls).toEqual([['grant-1']]));
+  expect(await screen.findByRole('button', { name: 'Disconnect ChatGPT' })).toBeEnabled();
 });
