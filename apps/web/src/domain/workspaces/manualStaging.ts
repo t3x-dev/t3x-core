@@ -151,7 +151,11 @@ export function assertStagedEditsCurrent<T>(published: T, items: readonly Staged
 
 export function stagedManualReason(items: readonly StagedManualCard[]) {
   if (items.length === 1) return items[0]!.reason;
-  return `Manual edits (${items.length})`;
+  // Saving several edits together keeps every comment that was written.
+  const comments = new Set(
+    items.flatMap(({ reason }) => writtenReason({ channel: 'manual', reason }) ?? [])
+  );
+  return [...comments].join('\n').slice(0, 2000) || `Manual edits (${items.length})`;
 }
 
 /** The reason a person or model gave. Manual saves without one record an operation label. */
