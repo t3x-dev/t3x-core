@@ -93,12 +93,6 @@
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
 }
-.ai > p small {
-  color: var(--text-secondary);
-  font-size: 15px;
-  font-weight: 400;
-  letter-spacing: 0;
-}
 .ai > span {
   max-width: none;
 }

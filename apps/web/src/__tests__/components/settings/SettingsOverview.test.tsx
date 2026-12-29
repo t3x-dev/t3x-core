@@ -92,11 +92,11 @@ it('gives every page one line with what matters and a way in', () => {
   );
 });
 
-it('shows the plan and only shares of the AI limit', () => {
+it('shows the plan, and the AI limit without a number', () => {
   state.plan = PLAN;
   const view = render(<SettingsOverview />);
   expect(screen.getByRole('region', { name: 'Account' })).toHaveTextContent('Pro');
-  expect(screen.getByRole('region', { name: 'AI use' })).toHaveTextContent('34% of the limit');
+  expect(screen.getByRole('region', { name: 'AI use' })).toHaveTextContent('Plenty left');
   expect(row('Private repositories')).toHaveTextContent('12 of 100');
   expect(row('Storage')).toHaveTextContent('212 MB of 1 GB');
   expect(view.container).not.toHaveTextContent(/token|2\.4M/i);
@@ -113,7 +113,7 @@ it('never shows a number of tokens while the plan is still being read', () => {
 it('says so when the plan has no AI, and shows no limit where there is none', () => {
   state.plan = { ...PLAN, ai: undefined, privateRepositories: { used: 12, limit: null } };
   render(<SettingsOverview />);
-  expect(screen.getByRole('region', { name: 'AI use' })).toHaveTextContent('Not available');
+  expect(screen.getByRole('region', { name: 'AI use' })).toHaveTextContent('Not switched on yet');
   expect(row('Private repositories')).toHaveTextContent('12');
   expect(row('Private repositories')).not.toHaveTextContent('of');
 });

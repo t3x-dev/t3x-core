@@ -1,0 +1,105 @@
+.bar {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 3px;
+  height: 26px;
+  color: var(--action);
+}
+.bar[data-small] {
+  gap: 2px;
+  height: 14px;
+}
+.bar[data-level="near"] {
+  color: var(--status-warning);
+}
+.bar[data-level="full"] {
+  color: var(--status-error);
+}
+.bar > span {
+  position: relative;
+  border-radius: 3px;
+  background: var(--surface-panel);
+  box-shadow: inset 0 0 0 1px var(--stroke-default);
+  overflow: hidden;
+}
+.bar[data-small] > span {
+  border-radius: 2px;
+}
+.bar > [data-filled]::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  content: "";
+  transform-origin: 0 100%;
+  animation: fill 0.45s cubic-bezier(0.25, 1.25, 0.4, 1) calc(var(--place) * 22ms) backwards;
+}
+/* The newest block breathes, faster when little is left. It rests when nothing is left. */
+.bar > [data-newest]::before {
+  animation:
+    fill 0.45s cubic-bezier(0.25, 1.25, 0.4, 1) calc(var(--place) * 22ms) backwards,
+    breathe 2.4s ease-in-out 1s infinite;
+}
+.bar[data-level="near"] > [data-newest]::before {
+  animation-duration: 0.45s, 1.3s;
+}
+.bar[data-level="full"] > [data-newest]::before {
+  animation-iteration-count: 1, 0;
+}
+@keyframes fill {
+  from {
+    transform: scale(0);
+  }
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.row {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+}
+.head,
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.head strong {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+.head span {
+  text-align: right;
+}
+.foot button {
+  color: var(--text-primary);
+}
+.foot [data-level="near"] {
+  color: var(--status-warning);
+}
+.foot [data-level="full"] {
+  color: var(--status-error);
+}
+
+/* The same edge as the other rows on a phone. */
+@container (max-width: 560px) {
+  .row {
+    padding-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar > [data-filled]::before {
+    animation: none;
+  }
+}
+:global([data-reduced-motion="true"]) .bar > [data-filled]::before {
+  animation: none;
+}
