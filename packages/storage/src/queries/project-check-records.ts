@@ -138,6 +138,25 @@ const reviewOrigin = sql`jsonb_build_object('original_review', (
   HAVING count(*) = 1
 ))`;
 
+// The list shows the result of each check. The message says whether a pass was verified.
+// Results are out of date once a branch has moved past the commit that was checked.
+const pullRequestSummary = sql`jsonb_build_object(
+  'number', p.number, 'title', p.title, 'status', p.status,
+  'source_branch', p.source_branch, 'target_branch', p.target_branch,
+  'readiness_current', p.status IN ('merged', 'closed') OR 2 = (
+    SELECT count(*) FROM branches b WHERE b.project_id = p.project_id AND (
+      (b.name = p.source_branch AND b.head_commit_hash = p.source_commit_hash)
+      OR (b.name = p.target_branch AND b.head_commit_hash = p.target_base_commit_hash))
+  ),
+  'checks', (
+    SELECT coalesce(jsonb_agg(jsonb_build_object(
+      'checkId', c.check_id, 'kind', c.kind, 'title', c.title, 'status', c.status,
+      'message', left(c.message, 240)
+    ) ORDER BY c.kind, c.title, c.check_id), '[]'::jsonb)
+    FROM pull_request_checks c WHERE c.pull_request_id = p.pull_request_id
+  )
+)`;
+
 /** Read existing evidence without turning review snapshots or current PR checks into runs. */
 export async function listProjectCheckRecords(
   db: AnyDB,
@@ -240,14 +259,11 @@ export async function listProjectCheckRecords(
         }
         WHEN 'schema' THEN ${
           input.summary
-            ? sql`jsonb_build_object('schema_name', y.schema_name, 'commit_hash', y.commit_hash, 'status', y.status)`
+            ? sql`jsonb_build_object('schema_name', y.schema_name, 'commit_hash', y.commit_hash, 'status', y.status,
+                'error_count', y.error_count, 'gap_count', y.gap_count)`
             : sql`to_jsonb(y)`
         }
-        WHEN 'pull-request' THEN ${
-          input.summary
-            ? sql`jsonb_build_object('number', p.number, 'title', p.title, 'source_branch', p.source_branch, 'target_branch', p.target_branch)`
-            : sql`to_jsonb(p)`
-        }
+        WHEN 'pull-request' THEN ${input.summary ? pullRequestSummary : sql`to_jsonb(p)`}
       END AS payload
     FROM page records
     ${addressJoin}

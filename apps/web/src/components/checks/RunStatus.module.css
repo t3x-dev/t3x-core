@@ -1,25 +1,32 @@
+/* The same tinted label as every other status, with the exact result of a check. */
 .status {
+  --tone: var(--identity-slate);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 20px;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
+  gap: 5px;
+  padding: 2px 8px 2px 6px;
+  border-radius: var(--corner-pill);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  color: color-mix(in srgb, var(--tone) 55%, var(--text-primary));
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
 }
 .status svg {
-  flex-shrink: 0;
+  flex: none;
+  width: 14px;
+  height: 14px;
 }
 .status[data-result="passed"] {
-  color: color-mix(in srgb, var(--status-success) 65%, var(--text-primary));
+  --tone: var(--diff-added-accent);
 }
 .status[data-result="failed"] {
-  color: color-mix(in srgb, var(--status-error) 84%, var(--text-primary));
+  --tone: var(--diff-removed-accent);
 }
 .status[data-result="warning"] {
-  color: color-mix(in srgb, var(--status-warning) 60%, var(--text-primary));
+  --tone: var(--diff-modified-accent);
 }
 .status[data-result="active"] {
-  color: var(--status-info);
+  --tone: var(--action);
 }

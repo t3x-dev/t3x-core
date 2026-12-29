@@ -1,7 +1,15 @@
 import { operationCrumbs } from '@/domain/changes/changePresentation';
 import { shortHash } from '@/domain/format/formatters';
+import type { ItemStatus } from '@/domain/format/itemStatus';
 import { DRAFT_YOP_NAMES } from '@/domain/workspaces/draftStructure';
-import { CHECK_KIND_LABELS, type CheckRecord, checkRecordView, object, textValue } from './checks';
+import {
+  CHECK_KIND_LABELS,
+  type CheckRecord,
+  checkRecordView,
+  object,
+  passedCheckCount,
+  textValue,
+} from './checks';
 
 export const RUN_RESULTS = {
   passed: 'Passed',
@@ -13,7 +21,7 @@ export const RUN_RESULTS = {
   stale: 'Stale',
   timed_out: 'Timed out',
   environment_required: 'Environment required',
-  current_summary: 'Current PR summary',
+  not_verified: 'Not verified',
 } as const;
 
 export function resultLabel(status: string) {
@@ -141,7 +149,11 @@ function validationVersion(record: CheckRecord) {
 }
 
 export function isStaleRun(record: CheckRecord) {
-  return record.payload.status === 'stale' || record.payload.gate_status === 'stale';
+  return (
+    record.payload.status === 'stale' ||
+    record.payload.gate_status === 'stale' ||
+    record.payload.readiness_current === false
+  );
 }
 
 export function runSubject(record: CheckRecord, view: ReturnType<typeof checkRecordView>) {
@@ -164,6 +176,60 @@ export function runSubject(record: CheckRecord, view: ReturnType<typeof checkRec
       .filter(Boolean)
       .join(' · ') || 'Workspace version not recorded'
   );
+}
+
+/** What one row in the list says: the result in words, one block per check, and one status. */
+export function runResult(record: CheckRecord, view = checkRecordView(record)) {
+  const checks = view.items.filter((item) => item.status !== 'not_applicable');
+  const failed = checks.filter(({ status }) => status === 'failed' || status === 'blocked');
+  const problems = Number(record.payload.error_count ?? 0) + Number(record.payload.gap_count ?? 0);
+  const running = ['running', 'pending'].includes(view.status);
+  const decision = recordedDecision(record);
+  const outcome = running
+    ? resultLabel(view.status)
+    : checks.length > 1
+      ? [
+          passedCheckCount(checks),
+          failed.length <= 2 && failed.map((item) => item.title).join(', '),
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : record.kind === 'schema' && view.status === 'failed' && problems
+        ? `${problems} ${problems === 1 ? 'problem' : 'problems'}`
+        : record.kind === 'pull-request' && !checks.length
+          ? 'Not run yet'
+          : resultLabel(view.status);
+  const value = [
+    outcome,
+    decision && resultLabel(decision),
+    isStaleRun(record) && view.status !== 'stale' && checks.length > 0 && 'out of date',
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const pr = record.kind === 'pull-request';
+  const over = ['merged', 'closed'].includes(textValue(record.payload.status));
+  const status: ItemStatus | undefined =
+    (record.kind === 'review' && view.commit) || record.payload.status === 'merged'
+      ? 'Done'
+      : over || decision === 'rejected' || (isStaleRun(record) && !pr)
+        ? undefined
+        : failed.length ||
+            // A pull request cannot be merged on checks of an older version.
+            (isStaleRun(record) && checks.length > 0) ||
+            ['failed', 'blocked', 'timed_out', 'environment_required'].includes(view.status)
+          ? 'Blocked'
+          : view.status !== 'passed' || record.kind === 'review'
+            ? undefined
+            : record.kind === 'pull-request'
+              ? 'Ready'
+              : 'Done';
+  return { value, status, checks };
+}
+
+/** Where a record belongs, without the revision numbers. The record's own page has those. */
+export function runPlace(record: CheckRecord, view: ReturnType<typeof checkRecordView>) {
+  if (record.kind === 'pull-request' || record.kind === 'schema') return runSubject(record, view);
+  return reviewTarget(record)?.name ?? view.workspace.replace(/^workspace_branch:/, '');
 }
 
 function snapshotDecision(record: CheckRecord) {
@@ -198,10 +264,12 @@ export function runSearch(query: string) {
   if (content && !params.has('kind')) params.set('kind', 'validation');
   if (target) params.set('q', target);
   const match = (record: CheckRecord) => {
-    if (
-      result === 'stale' ? !isStaleRun(record) : result && checkRecordView(record).status !== result
-    )
-      return false;
+    if (result === 'stale' && !isStaleRun(record)) return false;
+    if (result && result !== 'stale') {
+      const { status } = checkRecordView(record);
+      // A blocked pull request check is a failure to the person who looks for one.
+      if (status !== result && !(result === 'failed' && status === 'blocked')) return false;
+    }
     if (address && record.address !== params.get('q')) return false;
     if (pr && (record.kind !== 'pull-request' || textValue(record.payload.number) !== pr))
       return false;

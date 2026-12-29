@@ -44,12 +44,10 @@
   font-size: 14px;
   line-height: 1.5;
 }
-
 .controls {
   display: flex;
   flex-direction: column;
 }
-
 .modes {
   display: flex;
   flex-wrap: wrap;
@@ -57,7 +55,6 @@
   gap: 22px;
   border-bottom: 1px solid var(--stroke-default);
 }
-
 .mode {
   display: inline-flex;
   align-items: center;
@@ -71,13 +68,11 @@
   font-weight: 500;
   cursor: pointer;
 }
-
 .modeActive {
   border-bottom-color: var(--accent-commit);
   color: var(--text-primary);
   font-weight: 600;
 }
-
 .modeCount {
   display: inline-flex;
   align-items: center;
@@ -91,7 +86,6 @@
   font-variant-numeric: tabular-nums;
   line-height: 20px;
 }
-
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -99,7 +93,6 @@
   gap: 10px;
   padding: 14px 0;
 }
-
 .search {
   display: flex;
   flex: 1;
@@ -114,13 +107,11 @@
   background: var(--surface-card);
   color: var(--text-secondary);
 }
-
 .search svg {
   flex: none;
   width: 16px;
   height: 16px;
 }
-
 .search input {
   width: 100%;
   min-width: 0;
@@ -129,11 +120,9 @@
   color: var(--text-primary);
   font-size: 13px;
 }
-
 .search input::placeholder {
   color: var(--text-secondary);
 }
-
 .statusSelect {
   position: relative;
   display: flex;
@@ -145,7 +134,6 @@
   color: var(--text-primary);
   font-size: 13px;
 }
-
 .statusSelect select {
   width: 100%;
   min-width: 0;
@@ -155,12 +143,10 @@
   background: transparent;
   cursor: pointer;
 }
-
 .statusSelect option {
   background: var(--surface-card);
   color: var(--text-primary);
 }
-
 .statusSelect svg {
   position: absolute;
   right: 10px;
@@ -168,25 +154,21 @@
   height: 14px;
   pointer-events: none;
 }
-
 .clearFilters {
   min-height: 36px;
   color: var(--accent-commit);
   font-size: 12px;
   cursor: pointer;
 }
-
 .resultCount {
   margin-left: auto;
   color: var(--text-secondary);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-
 .tableWrap {
   min-width: 0;
 }
-
 .listFrame,
 .empty,
 .loadingRow {
@@ -194,7 +176,6 @@
   border-radius: var(--radius-workbench-group);
   background: var(--surface-card);
 }
-
 .startLoading {
   display: block;
   padding: 20px 16px;
@@ -204,9 +185,7 @@
 .listFrame {
   overflow-x: auto;
 }
-
-.checkLink,
-.checkSummary {
+.checkLink {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -214,98 +193,43 @@
   min-height: 28px;
   font-size: 12px;
 }
-
-.checkSummary {
-  color: var(--text-secondary);
-  pointer-events: none;
-}
-
 .checkLink {
   color: var(--accent-commit);
 }
-
 .checkLink:hover {
   text-decoration: underline;
 }
-
 .checkLink:focus-visible,
 .mode:focus-visible,
 .clearFilters:focus-visible {
   outline: 2px solid var(--accent-commit);
   outline-offset: 2px;
 }
-
 .search:focus-within,
 .statusSelect:focus-within {
   border-color: var(--accent-commit);
   outline: 2px solid var(--accent-commit);
   outline-offset: -2px;
 }
-
 .search input:focus-visible,
 .statusSelect select:focus-visible {
   outline: none;
 }
-
 .search input:disabled,
 .statusSelect select:disabled {
   cursor: wait;
 }
-
 .author {
   min-width: 0;
   color: var(--text-secondary);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-
-.readiness {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 22px;
-  padding: 1px 7px;
-  border-radius: var(--radius-workbench-control);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.readiness svg {
-  flex: none;
-  width: 14px;
-  height: 14px;
-}
-
-.readinessSuccess {
-  color: color-mix(in srgb, var(--status-success) 75%, var(--text-primary));
-  background: var(--status-success-muted);
-}
-
-.readinessWarning {
-  color: color-mix(in srgb, var(--status-warning) 75%, var(--text-primary));
-  background: var(--status-warning-muted);
-}
-
-.readinessMerged {
-  color: var(--accent-commit);
-  background: var(--accent-commit-soft);
-}
-
-.readinessMuted {
-  color: var(--text-secondary);
-  background: var(--surface-panel);
-}
-
-.checking {
-  animation: checking-spin 1s linear infinite;
-}
-
 @keyframes checking-spin {
   to {
     transform: rotate(360deg);
   }
 }
-
 .empty {
   display: flex;
   flex-direction: column;
@@ -316,18 +240,15 @@
   padding: 48px 16px;
   text-align: center;
 }
-
 .empty > svg {
   width: 24px;
   height: 24px;
   color: var(--text-secondary);
 }
-
 .empty h2 {
   font-size: 16px;
   font-weight: 600;
 }
-
 .empty p {
   max-width: 420px;
   margin-bottom: 6px;
@@ -335,7 +256,6 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-
 .loadingRow {
   display: flex;
   flex-direction: column;
@@ -344,7 +264,6 @@
   padding: 24px 8px 24px 40px;
   border-bottom: 1px solid var(--stroke-default);
 }
-
 .skeletonTitle,
 .skeletonMeta {
   display: block;
@@ -352,29 +271,24 @@
   border-radius: var(--radius-workbench-inner);
   background: var(--surface-panel);
 }
-
 .skeletonTitle {
   width: 46%;
 }
-
 .skeletonMeta {
   width: 27%;
 }
-
 @media (max-width: 800px) {
   .page,
   .listPage {
     padding: 0 var(--design-panel-inset, 16px) 24px;
   }
 }
-
 @media (max-width: 720px) {
   .search {
     flex-basis: 100%;
     max-width: none;
   }
 }
-
 @media (pointer: coarse) {
   .clearFilters,
   .statusSelect select {
@@ -386,17 +300,14 @@
     font-size: 16px;
   }
 }
-
 @media (prefers-reduced-motion: reduce) {
   .checking {
     animation: none;
   }
 }
-
 .listPage {
   background: transparent;
 }
-
 :global(html[data-design="design2"]) .listPage {
   --design-banner: var(--repo-banner);
   padding-block: var(--repo-page-space);
@@ -410,7 +321,6 @@
   border-radius: var(--design-radius);
   background: var(--surface-card);
 }
-
 .details {
   display: grid;
   gap: 12px;

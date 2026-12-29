@@ -1,0 +1,105 @@
+/* Spacing uses 4, 8, 12, 16 and 24. See docs/design.md. */
+.name {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.facts li {
+  --tone: var(--identity-teal);
+  --tint: var(--identity-teal-muted);
+  /* All in one line, or below 560px each on its own. */
+  flex: 1 1 calc((560px - 100%) * 999);
+  min-width: 0;
+}
+
+.facts [data-fact="sources"] {
+  --tone: var(--identity-violet);
+  --tint: var(--identity-violet-muted);
+}
+
+.facts [data-fact="branch"] {
+  --tone: var(--identity-sky);
+  --tint: var(--identity-sky-muted);
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  gap: 0 12px;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-surface);
+  background: var(--surface-card);
+  text-align: start;
+}
+
+button.fact:hover {
+  border-color: var(--tone);
+}
+
+.icon {
+  display: grid;
+  grid-row: 1 / 3;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--corner-surface);
+  background: var(--tint);
+  color: var(--tone);
+}
+
+.icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.value {
+  grid-column: 2;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.status {
+  grid-column: 2;
+  margin-top: 8px;
+}
+
+.bar {
+  display: flex;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+.bar span {
+  flex: 1;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--diff-modified-accent);
+}
+
+.bar :is([data-check="not_verified"], [data-check="pending"], [data-check="running"]) {
+  background: var(--stroke-strong);
+}
+
+.bar [data-check="passed"] {
+  background: var(--diff-added-accent);
+}
+
+.bar :is([data-check="failed"], [data-check="blocked"]) {
+  background: var(--diff-removed-accent);
+}

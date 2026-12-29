@@ -95,12 +95,14 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await overview.click();
     await expect(page).toHaveURL(/prTab=overview/);
     await page.reload();
-    await expect(page.getByText('Last viewed', { exact: false })).toContainText('r.value');
+    const changes = page.getByRole('region', { name: 'Changes in this pull request' });
+    await expect(changes).toContainText('1 updated');
+    await expect(changes.getByRole('button', { name: 'Review r.value' })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('proverview-resume.png'),
       animations: 'disabled',
     });
-    await page.getByRole('button', { name: 'Continue review' }).click();
+    await changes.getByRole('button', { name: 'Review r.value' }).click();
     await expect(field).toBeFocused();
     await page.screenshot({
       path: testInfo.outputPath('prchanges-field.png'),
@@ -186,7 +188,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Previous checks' })).toBeVisible();
     await expect(page.getByTitle(advanced, { exact: true })).toBeVisible();
-    await expect(page.getByText(/was the head of review-checklist when checked\./)).toBeVisible();
+    await expect(page.getByText(/A branch moved after these checks ran/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
     await page.screenshot({
       path: testInfo.outputPath('prchecks-old.png'),
@@ -226,9 +228,8 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     );
     try {
       await page.getByRole('link', { name: 'Back to PR #' + number + ' checks' }).click();
-      await expect(page.getByText('Loading comparison', { exact: true })).toBeVisible();
-      await expect(page.getByText('Checks running', { exact: true })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
+      await expect(page.getByText('Checks running', { exact: true })).toHaveCount(0);
       await page.screenshot({
         path: testInfo.outputPath('prjourney-loading.png'),
         animations: 'disabled',
@@ -428,8 +429,8 @@ test('create from the inspected revisions only and reopen the existing PR', asyn
     await expect(page.getByText('Closed without merging.', { exact: true }).first()).toBeVisible();
     await expect(page.getByRole('link', { name: /Result commit/ })).toHaveCount(0);
     await expect(close).toHaveCount(0);
-    await expect(page.getByText(/Loading the merge comparison/)).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Checks before closure' })).toBeVisible();
+    await expect(page.getByText('Loading changes…')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Checks then/ })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('prfinish-closed.png'),
       animations: 'disabled',

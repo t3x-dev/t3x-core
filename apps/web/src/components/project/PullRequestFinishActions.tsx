@@ -26,6 +26,10 @@ type Props = {
   onClose: () => void;
   onMerge: () => void;
   recheck?: ReactNode;
+  /** Opens the first conflict. It takes the place of a merge that is not possible yet. */
+  onConflict?: () => void;
+  /** Another button is the next step, so the merge is not the main one. */
+  quiet: boolean;
   children: ReactNode;
 };
 
@@ -49,6 +53,8 @@ export function PullRequestFinishActions({
   onClose,
   onMerge,
   recheck,
+  onConflict,
+  quiet,
   children,
 }: Props) {
   const [pending, setPending] = useState<Action | null>(null);
@@ -180,7 +186,7 @@ export function PullRequestFinishActions({
       <div className={styles.footerActions} data-confirming={pending !== null}>
         <div className={styles.actionSlot}>
           <button
-            className={styles.secondaryAction}
+            className={styles.quietAction}
             type="button"
             aria-hidden={pending ? true : undefined}
             disabled={busy || !!pending}
@@ -195,20 +201,31 @@ export function PullRequestFinishActions({
             {recheck}
           </div>
         )}
-        <div className={styles.actionSlot}>
+        {onConflict ? (
           <button
-            aria-hidden={pending ? true : undefined}
-            aria-label="Merge PR"
             type="button"
             className={styles.mergeButton}
-            disabled={busy || !mergeAllowed || Boolean(pending || problem)}
-            onClick={(event) => void begin('merge', event.currentTarget)}
+            disabled={busy || !!pending}
+            onClick={onConflict}
           >
-            <GitMerge aria-hidden="true" />
-            {merging ? 'Merging…' : <span>Merge into {target}</span>}
+            Resolve conflicts
           </button>
-          {confirmation('merge')}
-        </div>
+        ) : (
+          <div className={styles.actionSlot}>
+            <button
+              aria-hidden={pending ? true : undefined}
+              aria-label="Merge PR"
+              type="button"
+              className={quiet ? styles.secondaryAction : styles.mergeButton}
+              disabled={busy || !mergeAllowed || Boolean(pending || problem)}
+              onClick={(event) => void begin('merge', event.currentTarget)}
+            >
+              <GitMerge aria-hidden="true" />
+              {merging ? 'Merging…' : <span>Merge into {target}</span>}
+            </button>
+            {confirmation('merge')}
+          </div>
+        )}
       </div>
     </>
   );

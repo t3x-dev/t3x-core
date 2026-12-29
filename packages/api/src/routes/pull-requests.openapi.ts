@@ -1073,7 +1073,7 @@ async function runPullRequestReadiness(
           message:
             unresolvedConflicts.length === 0
               ? 'No unresolved structural conflicts remain.'
-              : `${unresolvedConflicts.length} structural conflict(s) require a decision.`,
+              : `${unresolvedConflicts.length} ${unresolvedConflicts.length === 1 ? 'conflict needs' : 'conflicts need'} a decision.`,
           startedAt: now,
           completedAt: now,
         },

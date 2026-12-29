@@ -1,151 +1,48 @@
-'use client';
-
 import { useState } from 'react';
+import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
+import { ChangeTally } from '@/components/changes/ChangeTally';
+import { type ChangeKind, storedCrumbs } from '@/domain/changes/changePresentation';
 import type { StructuredDiffChange } from '@/domain/diff/structuredStateDiff';
-import {
-  type ChangePreviewField,
-  groupChangePreview,
-  type InlineDiffPart,
-  inlineTextDiff,
-} from '@/domain/project/pullRequestChangePreview';
 import styles from './ProjectReviewsCreate.module.css';
 
-const COLLAPSE_AFTER = 180;
+const page = 20;
+const kinds = { added: 'added', modified: 'edited', removed: 'removed' } satisfies Record<
+  StructuredDiffChange['kind'],
+  ChangeKind
+>;
 
+/** What the new pull request would propose, by its real values. */
 export function PullRequestChangePreview({
-  baseBranch,
   changes,
-  sourceBranch,
 }: {
-  baseBranch: string;
   changes: readonly StructuredDiffChange[];
-  sourceBranch: string;
 }) {
-  const nodes = groupChangePreview(changes);
-  if (nodes.length === 0) {
+  const [all, setAll] = useState(false);
+  if (!changes.length)
     return <p className={styles.previewEmpty}>No field changes between these revisions.</p>;
-  }
-  const counts = { added: 0, modified: 0, removed: 0 };
-  for (const node of nodes) {
-    for (const field of node.fields) counts[field.kind] += 1;
-  }
-
+  const rows = changes.map((change) => ({
+    id: change.id,
+    path: change.path,
+    kind: kinds[change.kind],
+    crumbs: storedCrumbs(change),
+    // Undefined says that the value is absent. Older comparisons keep only its text.
+    before: change.values ? change.values.before : change.beforeValue || undefined,
+    after: change.values ? change.values.after : change.afterValue || undefined,
+  }));
+  const shown = all ? rows : rows.slice(0, page);
   return (
-    <div className={styles.diffPreview}>
-      <div className={styles.diffSummary}>
-        <span>
-          {nodes.length} node{nodes.length === 1 ? '' : 's'}
-        </span>
-        {counts.modified > 0 ? (
-          <span data-kind="modified">
-            {counts.modified} updated field{counts.modified === 1 ? '' : 's'}
-          </span>
-        ) : null}
-        {counts.added > 0 ? (
-          <span data-kind="added">
-            {counts.added} added field{counts.added === 1 ? '' : 's'}
-          </span>
-        ) : null}
-        {counts.removed > 0 ? (
-          <span data-kind="removed">
-            {counts.removed} removed field{counts.removed === 1 ? '' : 's'}
-          </span>
-        ) : null}
-      </div>
-      {nodes.map((node) => (
-        <article className={styles.diffNode} key={node.path}>
-          <header>
-            <code title={node.path.replaceAll('/', '.')}>{node.path.replaceAll('/', '.')}</code>
-            <span data-kind={node.kind}>{nodeKindLabel(node.kind)}</span>
-          </header>
-          {node.fields.map((field) => (
-            <div className={styles.diffField} key={field.id}>
-              <b>{field.key}</b>
-              <FieldValues baseBranch={baseBranch} field={field} sourceBranch={sourceBranch} />
-            </div>
-          ))}
-        </article>
-      ))}
-    </div>
-  );
-}
-
-function nodeKindLabel(kind: ChangePreviewField['kind'] | 'changed') {
-  if (kind === 'added') return 'Added';
-  if (kind === 'removed') return 'Removed';
-  return 'Updated';
-}
-
-function FieldValues({
-  baseBranch,
-  field,
-  sourceBranch,
-}: {
-  baseBranch: string;
-  field: ChangePreviewField;
-  sourceBranch: string;
-}) {
-  if (field.kind === 'modified') {
-    const parts = inlineTextDiff(field.before, field.after);
-    return (
-      <div className={styles.diffPair}>
-        <PreviewValue label={baseBranch} parts={parts} side="base" text={field.before} />
-        <PreviewValue label={sourceBranch} parts={parts} side="source" text={field.after} />
-      </div>
-    );
-  }
-  const removed = field.kind === 'removed';
-  return (
-    <PreviewValue
-      label={removed ? `Removed from ${baseBranch}` : `Added in ${sourceBranch}`}
-      side={removed ? 'base' : 'source'}
-      text={removed ? field.before : field.after}
-    />
-  );
-}
-
-function DiffText({ parts }: { parts: InlineDiffPart[] }) {
-  let offset = 0;
-  return parts.map((part) => {
-    const key = `${part.kind}:${offset}`;
-    offset += part.text.length;
-    return part.kind === 'same' ? (
-      <span key={key}>{part.text}</span>
-    ) : (
-      <mark data-kind={part.kind} key={key}>
-        {part.text}
-      </mark>
-    );
-  });
-}
-
-function PreviewValue({
-  label,
-  parts,
-  side,
-  text,
-}: {
-  label: string;
-  parts?: InlineDiffPart[] | null;
-  side: 'base' | 'source';
-  text: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const long = text.length > COLLAPSE_AFTER;
-  const visible = parts?.filter((part) =>
-    side === 'base' ? part.kind !== 'added' : part.kind !== 'removed'
-  );
-  return (
-    <div className={styles.diffValue} data-open={open || undefined} data-side={side}>
-      <span>{label}</span>
-      <p data-clamped={long && !open ? true : undefined}>
-        {visible ? <DiffText parts={visible} /> : text}
-      </p>
-      {long ? (
-        <button onClick={() => setOpen((current) => !current)} type="button">
-          {open ? 'Show less' : 'Show full value'}
+    <div className={styles.changes}>
+      <ChangeTally rows={rows} />
+      <ChangeRows label="Changes">
+        {shown.map(({ id, path, ...row }) => (
+          <ChangeRow key={id} title={path} {...row} />
+        ))}
+      </ChangeRows>
+      {rows.length > shown.length && (
+        <button type="button" className={styles.backLink} onClick={() => setAll(true)}>
+          Show all {rows.length} changes
         </button>
-      ) : null}
+      )}
     </div>
   );
 }

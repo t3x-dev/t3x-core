@@ -1,3 +1,5 @@
+import { getProjectIdRepoPath } from './project/repoPath';
+
 export function evaluationCompareHref(
   projectId?: string | null,
   selection: Record<string, string> = {}
@@ -7,9 +9,11 @@ export function evaluationCompareHref(
   return params.size ? `/deploy/compare?${params}` : '/deploy/compare';
 }
 
-export function evaluationDeployHref(projectId?: string | null, prepare = false) {
-  const params = new URLSearchParams();
-  if (projectId) params.set('project', projectId);
-  if (prepare) params.set('prepare', '1');
-  return `/deploy${params.size ? `?${params}` : ''}${prepare ? '#comparison-preparation' : ''}`;
+/** The agents of one repository, and the runs that prepare a comparison with them. */
+export function runAgentsHref(base: string, prepare = false) {
+  return `${base}/checks?view=agents${prepare ? '&prepare=1' : ''}`;
+}
+
+export function evaluationDeployHref(projectId: string, prepare = false) {
+  return runAgentsHref(getProjectIdRepoPath(projectId), prepare);
 }

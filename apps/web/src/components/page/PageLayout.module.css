@@ -131,7 +131,7 @@ header.title h1 {
 .columns,
 .row {
   display: grid;
-  grid-template-columns: 190px minmax(0, 1fr) 150px 130px 80px;
+  grid-template-columns: minmax(190px, 3fr) minmax(0, 5fr) 150px 130px 80px;
   align-items: center;
   gap: 14px;
   width: 100%;
@@ -212,6 +212,34 @@ a.row:hover {
 .details {
   padding: 14px 16px 16px;
   border-top: 1px solid var(--stroke-divider);
+}
+.value > span {
+  max-width: 220px;
+  margin-top: 3px;
+}
+.list li[data-select] {
+  position: relative;
+}
+.list li[data-select] > label {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  z-index: 1;
+}
+.list li[data-select] .name {
+  padding-left: 30px;
+}
+/* The chosen rows also show A or B next to the box. */
+.list li[data-select]:has(> label > strong) .name {
+  padding-left: 46px;
+}
+.note {
+  grid-column: 1 / -1;
+  margin-top: -4px;
+  padding: 0 16px 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
 }
 .statusCell {
   display: flex;

@@ -1,9 +1,11 @@
-import { Check, ChevronRight, FileDiff, GitBranch, Link2, ListChecks } from 'lucide-react';
+import { Check, FileDiff, GitBranch, Link2, ListChecks } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { type ReactNode, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { stageLabel } from '@/components/changes/ChangeStatus';
+import { ChangesCard } from '@/components/changes/ChangesCard';
+import { CheckBlocks, Fact, Facts } from '@/components/page/Facts';
 import { StatusLabel } from '@/components/page/PageLayout';
 import { StateValueReader } from '@/components/project/StateValueReader';
 import { DraftRootDialog } from '@/components/workspaces/DraftRootDialog';
@@ -167,52 +169,6 @@ function SaveOutcome() {
   );
 }
 
-/** One fact about the draft. Its colour says which one, and its status whether to act. */
-function Fact({
-  name,
-  value,
-  icon,
-  tone,
-  status,
-  onOpen,
-  children,
-}: {
-  name: string;
-  value: string;
-  icon: ReactNode;
-  tone: 'checks' | 'sources' | 'branch';
-  status?: ItemStatus;
-  onOpen?: () => void;
-  children?: ReactNode;
-}) {
-  const content = (
-    <>
-      <span className={brief.icon}>{icon}</span>
-      <span className={brief.name}>{name}</span>{' '}
-      <span className={brief.value}>
-        {value}
-        {children}
-      </span>{' '}
-      {status && (
-        <span className={brief.status}>
-          <StatusLabel status={status} />
-        </span>
-      )}
-    </>
-  );
-  return (
-    <li data-fact={tone}>
-      {onOpen ? (
-        <button type="button" className={brief.fact} onClick={onOpen}>
-          {content}
-        </button>
-      ) : (
-        <div className={brief.fact}>{content}</div>
-      )}
-    </li>
-  );
-}
-
 /** What the draft changes, by its real values. Edits that are not saved come first. */
 function ChangesSummary({ saved, onOpen }: { saved: ProposalChanges; onOpen: () => void }) {
   const { inputs, items } = useContext(LiveEditing)!;
@@ -220,12 +176,11 @@ function ChangesSummary({ saved, onOpen }: { saved: ProposalChanges; onOpen: () 
   const waiting = items.length + inputs.size;
   const local = waiting > 0 && <span className={brief.local}>{waiting} not saved</span>;
   return (
-    <section className={brief.changes} aria-label="Changes in this draft">
-      <button type="button" className={brief.headline} onClick={onOpen}>
-        <span className={brief.name}>Changes</span>{' '}
-        <strong>{rows.length ? changePlaces(rows) : 'No changes yet'}</strong>
-        <ChevronRight size={18} aria-hidden="true" />
-      </button>
+    <ChangesCard
+      label="Changes in this draft"
+      title={rows.length ? changePlaces(rows) : 'No changes yet'}
+      onOpen={onOpen}
+    >
       {rows.length ? (
         <ChangeBrief rows={rows} onMore={onOpen}>
           {local}
@@ -233,7 +188,7 @@ function ChangesSummary({ saved, onOpen }: { saved: ProposalChanges; onOpen: () 
       ) : (
         local && <p className={brief.waiting}>{local}</p>
       )}
-    </section>
+    </ChangesCard>
   );
 }
 
@@ -271,11 +226,7 @@ function ReviewedChecks({
             : 'Needs decision'
       }
     >
-      <span className={brief.bar} aria-hidden="true">
-        {checks.map((check) => (
-          <span key={check.id} data-check={check.status} />
-        ))}
-      </span>
+      <CheckBlocks checks={checks} />
     </Fact>
   );
 }
@@ -716,7 +667,7 @@ function DraftCard() {
             >
               {notices}
               <ChangesSummary saved={saved} onOpen={() => show('changes')} />
-              <ul className={brief.facts} aria-label="Draft">
+              <Facts label="Draft">
                 {fixedReview ? (
                   <ReviewedChecks key={fixedReview} snapshotId={fixedReview} {...checks} />
                 ) : (
@@ -746,7 +697,7 @@ function DraftCard() {
                   status={branchChanged ? 'Needs decision' : undefined}
                   onOpen={() => open('sync')}
                 />
-              </ul>
+              </Facts>
               <div className={styles.links}>
                 {backToReview}
                 {browse && (

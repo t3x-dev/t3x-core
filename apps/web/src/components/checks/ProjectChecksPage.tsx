@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, ListChecks, RefreshCw, Search } from 'lucide-rea
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
+import { PageTitle } from '@/components/page/PageLayout';
 import { StartRow } from '@/components/project/RepositoryStart';
 import { Button } from '@/components/ui/button';
 import { shortHash } from '@/domain/format/formatters';
@@ -21,9 +22,11 @@ import { useRunPagination } from '@/hooks/projects/useRunPagination';
 import { useSchemaCheck } from '@/hooks/projects/useSchemaCheck';
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
-import { EvaluationRecords, RunSections } from './EvaluationRecords';
+import { EvaluationRecords } from './EvaluationRecords';
 import styles from './ProjectChecksPage.module.css';
+import { RunAgents } from './RunAgents';
 import { RunDetails } from './RunDetails';
+import { RunHeader, type RunView } from './RunHeader';
 import { RunRecords } from './RunRecords';
 import { SchemaCheckSummary } from './SchemaCheckSummary';
 
@@ -37,16 +40,18 @@ export function ProjectChecksPage(props: ProjectChecksProps) {
   const section = useViewPreference({
     key: 't3x.run.section',
     scope: { projectId: props.projectId },
-    options: ['checks', 'evaluations'],
+    options: ['checks', 'evaluations', 'agents'],
     defaultValue: 'checks',
   });
   const unqualified = !Array.from(search.keys()).some((key) => key !== 'tab');
-  if (
-    !props.recordId &&
-    (search.get('view') === 'evaluations' || (unqualified && section.value === 'evaluations'))
-  ) {
+  const view = props.recordId
+    ? 'checks'
+    : unqualified
+      ? section.value
+      : (search.get('view') ?? 'checks');
+  if (view === 'evaluations')
     return <EvaluationRecords projectId={props.projectId} onChoose={section.select} />;
-  }
+  if (view === 'agents') return <RunAgents projectId={props.projectId} onChoose={section.select} />;
   return <CheckRecordsPage {...props} onChoose={section.select} />;
 }
 
@@ -54,7 +59,7 @@ function CheckRecordsPage({
   projectId,
   recordId: routeRecordId,
   onChoose,
-}: ProjectChecksProps & { onChoose: (view: 'checks' | 'evaluations') => void }) {
+}: ProjectChecksProps & { onChoose: (view: RunView) => void }) {
   const recordId = decodeCheckRecordId(routeRecordId);
   const pathname = usePathname();
   const repositoryPath = getCanonicalRepositoryPath(pathname);
@@ -111,9 +116,7 @@ function CheckRecordsPage({
   const title = record && runTitle(record);
   const reviewLabel =
     record?.kind === 'review' && title !== recordLabel(record) ? recordLabel(record) : '';
-  const context = [reviewLabel, target && `${target.name} · r${target.revision}`]
-    .filter(Boolean)
-    .join(' · ');
+  const context = [reviewLabel, target?.name].filter(Boolean).join(' · ');
   const sourceHref = recordId ? (returnTo ?? listHref) : returnTo;
   function refreshPage() {
     refresh();
@@ -148,43 +151,50 @@ function CheckRecordsPage({
     const href = `${pathname}${next.size ? `?${next}` : ''}${window.location.hash}`;
     if (next.toString() !== query) window.history.pushState(null, '', href);
   }
+  const refreshButton = (
+    <Button variant="outline" size="sm" disabled={!current} onClick={refreshPage}>
+      <RefreshCw size={14} /> Refresh
+    </Button>
+  );
   return (
-    <div className={`${styles.page} ${styles.checks}`}>
-      <header className={`${styles.header} ${recordId ? styles.detailHeader : styles.listHeader}`}>
-        <div>
-          {sourceHref ? (
-            <Link
-              className={styles.back}
-              href={sourceHref}
-              onNavigate={(event) => {
-                if (!pagination.returnToPrevious) return;
-                event.preventDefault();
-                router.back();
-              }}
-            >
-              <ArrowLeft size={15} />{' '}
-              {returnTo
-                ? runReturnLabel(base, returnTo, recordId ? current?.records[0] : undefined)
-                : 'Run'}
-            </Link>
-          ) : null}
-          <h1>
-            {title ?? (recordId ? 'Run details' : 'Run')}
-            {context ? <span>{context}</span> : null}
-          </h1>
-          {!recordId ? <RunSections base={base} onChoose={onChoose} /> : null}
-        </div>
-        <div className={styles.headerActions}>
-          {showTools && (scoped || current?.error || current?.records.length) ? (
-            <Link href={workspaceHref} prefetch={false}>
-              Open Workspace <ArrowRight size={14} />
-            </Link>
-          ) : null}
-          <Button variant="outline" size="sm" disabled={!current} onClick={refreshPage}>
-            <RefreshCw size={14} /> Refresh
-          </Button>
-        </div>
-      </header>
+    <div className={styles.page}>
+      {sourceHref ? (
+        <Link
+          className={styles.back}
+          href={sourceHref}
+          onNavigate={(event) => {
+            if (!pagination.returnToPrevious) return;
+            event.preventDefault();
+            router.back();
+          }}
+        >
+          <ArrowLeft size={15} />{' '}
+          {returnTo
+            ? runReturnLabel(base, returnTo, recordId ? current?.records[0] : undefined)
+            : 'Run'}
+        </Link>
+      ) : null}
+      {recordId ? (
+        <PageTitle title={title ?? 'Run details'} action={refreshButton}>
+          {context ? <span className={styles.context}>{context}</span> : null}
+        </PageTitle>
+      ) : (
+        <RunHeader
+          base={base}
+          view="checks"
+          onChoose={onChoose}
+          action={
+            <>
+              {showTools && (scoped || current?.error || current?.records.length) ? (
+                <Link className={styles.back} href={workspaceHref} prefetch={false}>
+                  Open Workspace <ArrowRight size={14} />
+                </Link>
+              ) : null}
+              {refreshButton}
+            </>
+          }
+        />
+      )}
       {showSchemaCheck ? (
         <SchemaCheckSummary
           projectId={projectId}

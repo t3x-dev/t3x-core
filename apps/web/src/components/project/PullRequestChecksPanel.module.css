@@ -7,6 +7,7 @@
 }
 
 .heading {
+  flex-wrap: wrap;
   border-radius: var(--radius-workbench-group) var(--radius-workbench-group) 0 0;
   background: var(--surface-panel);
   color: var(--text-secondary);
@@ -19,6 +20,11 @@
   font-weight: 600;
 }
 
+.heading > span:last-child {
+  flex: none;
+  width: 100%;
+  margin-top: 0;
+}
 .heading strong,
 .guidance[data-outdated],
 .versions p[data-changed] {

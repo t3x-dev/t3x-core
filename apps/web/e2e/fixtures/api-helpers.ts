@@ -289,10 +289,11 @@ export async function createTestDeployAgent(
   request: APIRequestContext,
   id: string,
   name: string,
-  endpoint: string
+  endpoint: string,
+  projectId: string
 ): Promise<string> {
   const response = await request.post(`${API_BASE}/deploy-agents`, {
-    data: { id, name, endpoint, type: 'http' },
+    data: { id, name, endpoint, type: 'http', project_id: projectId },
   });
   const data = await response.json();
   if (!data.success) throw new Error(`Failed to create deploy agent: ${data.error?.message}`);

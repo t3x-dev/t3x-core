@@ -160,12 +160,19 @@ export interface ItemRowProps {
   status?: ItemStatus;
   time?: string;
   href?: string;
+  onNavigate?: () => void;
   onOpen?: () => void;
   /** Details open under the row that was pressed. */
   open?: boolean;
   current?: boolean;
   active?: boolean;
   id?: string;
+  /** A checkbox before the row, on a list whose rows can be picked. */
+  select?: ReactNode;
+  /** A small picture of the value, such as one block for each check. */
+  bar?: ReactNode;
+  /** One quiet line under the row, such as a link to an earlier version of it. */
+  note?: ReactNode;
   children?: ReactNode;
 }
 
@@ -180,11 +187,15 @@ export function ItemRow({
   status,
   time,
   href,
+  onNavigate,
   onOpen,
   open,
   current,
   active,
   id,
+  select,
+  bar,
+  note,
   children,
 }: ItemRowProps) {
   const when = time ? new Date(time) : undefined;
@@ -201,6 +212,7 @@ export function ItemRow({
       </span>{' '}
       <span className={`${styles.value} ${quiet ? styles.quiet : ''}`} title={value}>
         {value}
+        {bar}
       </span>{' '}
       <span className={styles.who} title={whoTitle ?? who}>
         {who}
@@ -222,9 +234,10 @@ export function ItemRow({
     'aria-current': current || undefined,
   };
   return (
-    <li>
+    <li data-select={select ? true : undefined}>
+      {select}
       {href ? (
-        <Link {...shared} href={href} prefetch={false} draggable={false}>
+        <Link {...shared} href={href} prefetch={false} draggable={false} onNavigate={onNavigate}>
           {cells}
         </Link>
       ) : onOpen ? (
@@ -234,6 +247,7 @@ export function ItemRow({
       ) : (
         <div {...shared}>{cells}</div>
       )}
+      {note ? <div className={styles.note}>{note}</div> : null}
       {open && children ? <div className={styles.details}>{children}</div> : null}
     </li>
   );

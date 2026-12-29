@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectChecksPage } from '@/components/checks/ProjectChecksPage';
 import type { CheckRecord } from '@/domain/project/checks';
@@ -199,8 +207,7 @@ describe('Repository Checks', () => {
     mocks.query = 'workspace=ws%3Amain&kind=review';
     render(<ProjectChecksPage projectId="p" />);
     const link = await screen.findByRole('link', { name: /Snapshot r12/ });
-    expect(link).toHaveProperty('draggable', true);
-    for (const name of ['Checks', 'Evaluations']) {
+    for (const name of ['Checks', 'Evaluations', 'Agents']) {
       expect(screen.getByRole('link', { name })).toHaveAttribute('draggable', 'false');
     }
     const url = new URL(link.getAttribute('href') ?? '', 'http://localhost');
@@ -368,15 +375,18 @@ describe('Repository Checks', () => {
     };
     mocks.list.mockResolvedValue({ records: [committed, other, record], next_cursor: 'older' });
     render(<ProjectChecksPage projectId="p" />);
-    const rows = (await screen.findAllByRole('row')).slice(1);
+    const rows = within(await screen.findByRole('list', { name: 'Check results' })).getAllByRole(
+      'listitem'
+    );
     expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveTextContent('Snapshot second');
-    expect(rows[0]).toHaveTextContent('Committed');
-    expect(rows[1]).toHaveTextContent('ws:other · r12');
+    expect(rows[0]).toHaveTextContent('Done');
+    expect(rows[1]).toHaveTextContent('ws:other');
     expect(rows[2]).toHaveTextContent('Snapshot r12');
-    expect(rows[2]).toHaveTextContent('No decision recorded');
-    expect(screen.getAllByText('ws:main · r12')).toHaveLength(2);
-    expect(screen.queryByText(/Earlier/)).not.toBeInTheDocument();
+    expect(rows[2]).not.toHaveTextContent('Done');
+    // Revision numbers stay out of the list. The title still has the exact version.
+    expect(screen.getAllByTitle('ws:main · r12')).toHaveLength(2);
+    expect(screen.queryByText(/Before the decision/)).not.toBeInTheDocument();
   });
   it('links both snapshots in one row and keeps a recorded override separate from the failure', async () => {
     const before = structuredClone(record);
@@ -403,10 +413,9 @@ describe('Repository Checks', () => {
     });
     mocks.list.mockResolvedValue({ records: [receipt, before], next_cursor: null });
     render(<ProjectChecksPage projectId="p" />);
-    const row = await screen.findByRole('row', { name: /Review #20/ });
-    expect(screen.getAllByRole('row')).toHaveLength(2);
+    const row = await screen.findByRole('listitem');
     expect(row).toHaveTextContent('Set Title in List');
-    expect(row).toHaveTextContent('Failed');
+    expect(row).toHaveTextContent('Blocked');
     expect(row).toHaveTextContent('Schema validation');
     expect(row).toHaveTextContent('Overridden');
     expect(screen.getByRole('link', { name: /Review #20/ })).toHaveAttribute(
@@ -456,11 +465,10 @@ describe('Repository Checks', () => {
       next_cursor: null,
     });
     render(<ProjectChecksPage projectId="p" />);
-    const row = await screen.findByRole('row', { name: /Checklist/ });
-    expect(row).toHaveTextContent('Failed');
-    expect(row).toHaveTextContent('Stale');
-    expect(row).toHaveTextContent('main · r30 · Content r12');
-    expect(screen.queryByRole('columnheader', { name: /Decision/ })).toBeNull();
+    const row = await screen.findByRole('link', { name: /Checklist/ });
+    expect(row).toHaveTextContent('Failed, out of date');
+    expect(row).toHaveTextContent('Validation #4, main');
+    expect(within(row).getByTitle('main · r30 · Content r12')).toBeVisible();
   });
   it('opens a passed snapshot directly on evidence even if the last log tab is unavailable', async () => {
     localStorage.setItem('t3x.run.panel:p', 'logs');
@@ -488,7 +496,7 @@ describe('Repository Checks', () => {
     render(<ProjectChecksPage projectId="p" recordId="review:r12" />);
     const detail = await screen.findByRole('region', { name: 'Selected check' });
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Set Title in List');
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Review #12');
+    expect(screen.getByRole('heading', { level: 1 }).parentElement).toHaveTextContent('Review #12');
     expect(detail).toHaveTextContent('Replayed State');
     expect(detail).toHaveTextContent('c0ffee1');
     expect(detail).toHaveTextContent('Replay tool');
@@ -689,6 +697,55 @@ describe('Repository Checks', () => {
     expect(screen.queryByRole('heading', { name: 'New check' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /New check/ })).not.toHaveAttribute('aria-current');
   });
+  it('shows the result of every pull request check in the list', async () => {
+    const pr = (number: number, checks: object[]) => ({
+      id: `pull-request:${number}`,
+      address: `pr-${number}`,
+      kind: 'pull-request',
+      created_at: record.created_at,
+      payload: {
+        number,
+        title: `Change ${number}`,
+        source_branch: 'dev',
+        target_branch: 'main',
+        checks,
+      },
+    });
+    const check = (checkId: string, status: string) => ({ checkId, title: checkId, status });
+    mocks.list.mockResolvedValue({
+      records: [
+        pr(1, [check('Conflict resolution', 'blocked'), check('Source commit', 'passed')]),
+        pr(2, [check('a', 'passed'), check('b', 'passed')]),
+        pr(3, []),
+        {
+          ...pr(4, []),
+          payload: {
+            ...pr(4, [check('a', 'passed'), check('b', 'passed')]).payload,
+            readiness_current: false,
+          },
+        },
+      ],
+      next_cursor: null,
+    });
+    render(<ProjectChecksPage projectId="p" />);
+    const [blocked, ready, none, moved] = within(
+      await screen.findByRole('list', { name: 'Check results' })
+    ).getAllByRole('listitem');
+    expect(blocked).toHaveTextContent('1 of 2 passed · Conflict resolution');
+    expect(blocked).toHaveTextContent('Blocked');
+    expect(
+      Array.from(blocked!.querySelectorAll('[data-check]'), (block) =>
+        block.getAttribute('data-check')
+      )
+    ).toEqual(['blocked', 'passed']);
+    expect(ready).toHaveTextContent('2 of 2 passed');
+    expect(ready).toHaveTextContent('Ready');
+    expect(none).toHaveTextContent('Not run yet');
+    // A branch moved, so the passes no longer count.
+    expect(moved).toHaveTextContent('2 of 2 passed, out of date');
+    expect(moved).toHaveTextContent('Blocked');
+  });
+
   it('labels PR data as replaceable current readiness', async () => {
     mocks.detail.mockResolvedValue({
       id: 'pull-request:pr1',

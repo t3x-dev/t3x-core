@@ -1,13 +1,17 @@
 'use client';
 
-import { CheckCircle as PhCheckCircle, Tilde as PhTilde } from '@phosphor-icons/react';
+import { Tilde as PhTilde } from '@phosphor-icons/react';
 import type { MergeSchemaResolution, MergeWorkspaceDecision } from '@t3x-dev/api-client';
 import type { MergeDecision } from '@t3x-dev/core';
 import { ChevronLeft, ChevronRight, Copy, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChangeTally } from '@/components/changes/ChangeTally';
 import { ChangeValue } from '@/components/changes/ChangeValue';
+import { StatusLabel } from '@/components/page/PageLayout';
+import { displayName } from '@/domain/changes/changePresentation';
 import { formatChangeValue } from '@/domain/diff/structuredStateDiff';
 import { shortHash } from '@/domain/format/formatters';
+import { nodeCrumbs, pullRequestChanges } from '@/domain/project/pullRequestChanges';
 import {
   type ApiPullRequestMergeReview,
   type ApiPullRequestMergeReviewNode,
@@ -24,7 +28,6 @@ import {
   type MergeNodeChoice,
   type MergeRelationEndpoint,
   type MergeSlotChoice,
-  summarizeMergeReview,
 } from '@/domain/project/pullRequestMergeReview';
 import type { PullRequestReading } from '@/hooks/projects/usePullRequestReading';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
@@ -47,6 +50,8 @@ export interface MergeResolutionProgress {
 
 export interface MergeReviewLoadState {
   review: ApiPullRequestMergeReview | null;
+  /** The values chosen so far, including those that are not saved yet. */
+  choices?: MergeChoices;
   loading: boolean;
   error: string | null;
   requiredAction?: { kind: 'schema_migration'; branch: string } | null;
@@ -275,11 +280,12 @@ export function PullRequestMergeReviewPanel({
   useEffect(() => {
     onReviewChange?.({
       review,
+      choices,
       loading: Boolean(draftId && !review && !loadError),
       error: loadError,
       requiredAction,
     });
-  }, [draftId, review, loadError, requiredAction, onReviewChange]);
+  }, [draftId, review, choices, loadError, requiredAction, onReviewChange]);
   useEffect(() => {
     onSaveStateChange?.(saveState, revision.current);
   }, [saveState, onSaveStateChange]);
@@ -554,7 +560,7 @@ export function PullRequestMergeReviewPanel({
     ? displayPath(selected.path) + (selectedField !== undefined ? `.${selectedField}` : '')
     : '';
   const conflictIndex = selected ? conflicts.findIndex((node) => node.path === selected.path) : -1;
-  const summary = summarizeMergeReview(review);
+  const rows = pullRequestChanges(review, choices);
 
   const goToConflict = (direction: 1 | -1) => {
     if (conflicts.length === 0) return;
@@ -571,12 +577,18 @@ export function PullRequestMergeReviewPanel({
       <section className={cn(detailStyles.diffPanel, styles.reviewPanel)}>
         <div className={cn(detailStyles.diffToolbar, styles.toolbar)}>
           <div>
-            <span className={detailStyles.addedCount}>＋ {summary.added} added</span>
-            <span className={detailStyles.modifiedCount}>∿ {summary.autoMerged} auto-merged</span>
-            <span className={detailStyles.conflictCount}>
-              ! {conflicts.length} conflict{conflicts.length === 1 ? '' : 's'}
-              {conflicts.length > 0 ? ` · ${unresolved.size} open` : ''}
-            </span>
+            <ChangeTally rows={rows}>
+              {conflicts.length > 0 && (
+                <span className={styles.conflictCount}>
+                  {conflicts.length} conflict{conflicts.length === 1 ? '' : 's'}
+                  {unresolved.size === 0
+                    ? ', all decided'
+                    : readOnly
+                      ? ''
+                      : `, ${unresolved.size} to decide`}
+                </span>
+              )}
+            </ChangeTally>
           </div>
           <div className={detailStyles.viewSwitch}>
             <button
@@ -772,16 +784,14 @@ export function PullRequestMergeReviewPanel({
                 {reading && (
                   <th title="Personal marks for these versions in this tab only">Read</th>
                 )}
-                <th>Path</th>
+                <th>Place</th>
                 <th>
-                  {pullRequest.targetBranch}
-                  <code>@ {shortHash(pullRequest.targetBaseCommitId)}</code>
+                  <span title={pullRequest.targetBaseCommitId}>{pullRequest.targetBranch}</span>
                 </th>
                 <th>
-                  {pullRequest.sourceBranch}
-                  <code>@ {shortHash(pullRequest.sourceCommitId)}</code>
+                  <span title={pullRequest.sourceCommitId}>{pullRequest.sourceBranch}</span>
                 </th>
-                <th>Merged result</th>
+                <th>After merge</th>
               </tr>
             </thead>
             <tbody>
@@ -792,6 +802,7 @@ export function PullRequestMergeReviewPanel({
                   choice={choices[node.path]}
                   key={node.path}
                   node={node}
+                  ended={readOnly}
                   onSelect={(field) => selectNode(node.path, field)}
                   position={lastRead?.path === node.path ? lastRead : null}
                   selected={node.path === selected?.path}
@@ -1005,6 +1016,7 @@ function MergeNodeRows({
   reading,
   position,
   choice,
+  ended,
   node,
   onSelect,
   selected,
@@ -1013,6 +1025,8 @@ function MergeNodeRows({
   unresolved,
 }: {
   choice: MergeNodeChoice | undefined;
+  /** Nobody can decide any more, or this reader cannot. */
+  ended: boolean;
   node: ApiPullRequestMergeReviewNode;
   onSelect: (field?: string) => void;
   position: PullRequestReading['position'];
@@ -1058,30 +1072,34 @@ function MergeNodeRows({
         {mark()}
         <td>
           <span className={detailStyles.treeField}>
-            <span className={detailStyles.typeIcon} data-type="object">
-              {'{ }'}
-            </span>
             <button
               aria-label={`Inspect ${displayPath(node.path)}`}
               aria-pressed={selected && position?.field === undefined}
               data-reading-position={position && position.field === undefined ? true : undefined}
               className={styles.nodeButton}
+              title={displayPath(node.path)}
               type="button"
             >
-              {displayPath(node.path)}
+              {nodeCrumbs(node).join(' › ')}
             </button>
           </span>
         </td>
         <td className={styles.muted}>{nodeValue(node.presence.target)}</td>
         <td className={styles.muted}>{nodeValue(node.presence.source)}</td>
         <td>
-          <span className={styles.statusTag} data-status={node.status}>
-            {node.status === 'conflict' && !unresolved
-              ? unsaved
-                ? 'Local choice'
-                : 'Decided'
-              : statusLabel(node.status, sourceBranch, targetBranch)}
-          </span>
+          {node.status === 'conflict' && unresolved ? (
+            ended ? null : (
+              <StatusLabel status="Needs decision" />
+            )
+          ) : node.status === 'auto' ? null : (
+            <span className={styles.statusTag} data-status={node.status}>
+              {node.status === 'conflict'
+                ? unsaved
+                  ? 'Local choice'
+                  : 'Decided'
+                : statusLabel(node.status, sourceBranch, targetBranch)}
+            </span>
+          )}
           {presence && choice?.node ? (
             <span className={styles.muted}>
               {' '}
@@ -1105,13 +1123,6 @@ function MergeNodeRows({
             {mark(slot.key)}
             <td>
               <span className={detailStyles.treeField} style={{ paddingLeft: 22 }}>
-                <span className={detailStyles.typeIcon} data-type={slotType(slot)}>
-                  {slotType(slot) === 'number'
-                    ? '123'
-                    : slotType(slot) === 'boolean'
-                      ? 'T/F'
-                      : 'abc'}
-                </span>
                 <button
                   type="button"
                   className={styles.fieldButton}
@@ -1119,7 +1130,7 @@ function MergeNodeRows({
                   aria-pressed={selected && position?.field === slot.key}
                   data-reading-position={position?.field === slot.key ? true : undefined}
                 >
-                  {slot.key}
+                  {displayName(slot.key)}
                 </button>
               </span>
             </td>
@@ -1127,23 +1138,12 @@ function MergeNodeRows({
             <ValueCell value={slot.source} />
             <td>
               {open ? (
-                <span className={styles.choosePill}>
-                  <PhTilde aria-hidden="true" weight="bold" />
-                  Choose value
-                </span>
+                <span className={styles.choosePill}>Choose value</span>
               ) : presence ? (
                 <span className={styles.muted}>whole node</span>
               ) : (
-                <span className={styles.mergedCell}>
-                  {slot.conflict && localOnly ? (
-                    <span className={styles.localTag}>Local</span>
-                  ) : (
-                    <PhCheckCircle
-                      aria-hidden="true"
-                      className={detailStyles.okIcon}
-                      weight="fill"
-                    />
-                  )}
+                <span className={styles.mergedCell} data-result={result(slot.target, merged.value)}>
+                  {slot.conflict && localOnly && <span className={styles.localTag}>Local</span>}
                   <ValueText value={merged.value} />
                 </span>
               )}
@@ -1155,15 +1155,23 @@ function MergeNodeRows({
   );
 }
 
-function slotType(slot: ApiPullRequestMergeReviewSlot) {
-  const value = slot.source ?? slot.target ?? slot.base;
-  return typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'boolean' : 'string';
+/** A list reads as lines, not as stored text. */
+function shownValue(value: unknown) {
+  return Array.isArray(value) && value.length && value.every((item) => typeof item !== 'object')
+    ? value.map((item) => `• ${item}`).join('\n')
+    : formatSlotValue(value);
+}
+
+/** What the merge does to the value on the target branch. */
+function result(before: unknown, after: unknown) {
+  if (JSON.stringify(before) === JSON.stringify(after)) return undefined;
+  return after === undefined ? 'removed' : 'changed';
 }
 
 function ValueText({ value }: { value: unknown }) {
   const [expanded, setExpanded] = useState(false);
   if (value === undefined) return <span className={styles.muted}>Absent</span>;
-  const text = value === '' ? '""' : formatSlotValue(value);
+  const text = value === '' ? '""' : shownValue(value);
   const long = text.length > 160 || text.split('\n').length > 3;
   const preview = text.split('\n').slice(0, 3).join('\n').slice(0, 160);
   return (

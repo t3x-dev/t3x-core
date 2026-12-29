@@ -8,7 +8,6 @@
   font-size: 14px;
   line-height: 1.5;
 }
-.header,
 .toolbar,
 .pagination {
   display: flex;
@@ -16,65 +15,9 @@
   gap: 12px;
   flex-wrap: wrap;
 }
-.header {
-  justify-content: space-between;
-  align-items: flex-start;
-  padding: var(--page-top-space) 0 var(--page-section-gap);
-}
-.header > div:first-child {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  flex: 1;
-  min-width: 0;
-}
-.header > div > p {
-  margin: 4px 0 0;
-  font-size: 13px;
-}
-.page h1 {
-  display: flex;
-  align-items: center;
-  min-height: 32px;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.5;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.checks .detailHeader {
-  padding-bottom: 6px;
-}
-.detailHeader > div:first-child {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-}
-.detailHeader .back {
-  min-height: 22px;
-}
-.detailHeader h1 {
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-.detailHeader h1 span {
-  font-size: 16px;
-  font-weight: 500;
+.context {
   color: var(--text-secondary);
-}
-.listHeader {
-  padding-block: 16px;
-}
-.detailHeader h1,
-.listHeader h1 {
-  font-size: 20px;
-  line-height: 32px;
-}
-.listHeader > div > p {
-  margin-top: 2px;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 14px;
 }
 .page h2 {
   font-size: 16px;
@@ -97,23 +40,22 @@
 .page a:hover {
   text-decoration: underline;
 }
-.back,
-.headerActions a {
+.back {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-size: 13px;
 }
-.back {
+.page > .back {
+  margin-top: 12px;
+}
+.page > .back + header {
+  padding-top: 4px;
+}
+.page .back {
   min-height: 32px;
   color: var(--accent-commit);
 }
-.headerActions {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.headerActions a,
 .page .clear {
   color: var(--accent-commit);
   font-size: 13px;
@@ -228,36 +170,6 @@
   .toolbar select {
     width: 100%;
   }
-  .checks .detailHeader {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 6px 12px;
-  }
-  .detailHeader > div:first-child {
-    display: contents;
-  }
-  .detailHeader .back {
-    justify-self: start;
-  }
-  .detailHeader .headerActions {
-    grid-area: 1 / 2;
-  }
-  .detailHeader h1 {
-    grid-column: 1 / -1;
-    font-size: 20px;
-    line-height: 28px;
-  }
-  .detailHeader h1 span {
-    font-size: 14px;
-    line-height: 22px;
-  }
-  .checks .listHeader > div:first-child {
-    flex: 1 1 auto;
-  }
-  .headerActions {
-    flex-wrap: wrap;
-  }
   .page {
     padding: 0 var(--design-panel-inset, 16px) 24px;
   }
@@ -265,13 +177,8 @@
 :global(html[data-design="design2"]) .page {
   padding-block: var(--repo-page-space);
 }
-:global(html[data-design="design2"]) .header,
 :global(html[data-design="design2"]) .empty {
   border: 1px solid var(--stroke-default);
   border-radius: var(--design-radius);
   background: var(--surface-card);
-}
-:global(html[data-design="design2"]) .header {
-  margin-bottom: 12px;
-  padding: 14px 18px;
 }

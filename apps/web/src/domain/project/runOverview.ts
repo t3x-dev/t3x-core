@@ -26,17 +26,6 @@ export function initialCheck(view: ReturnType<typeof checkRecordView>, selected:
   );
 }
 
-function prOutcome(items: ReturnType<typeof checkRecordView>['items']) {
-  if (!items.length) return 'not_observed';
-  if (items.some((item) => item.status === 'failed')) return 'failed';
-  if (items.some((item) => item.status === 'blocked')) return 'blocked';
-  if (items.some((item) => ['pending', 'running'].includes(item.status))) return 'pending';
-  if (items.every((item) => item.status === 'passed')) return 'passed';
-  if (items.some((item) => item.status === 'not_verified')) return 'not_verified';
-  if (items.some((item) => item.status === 'warning')) return 'warning';
-  return 'no_conclusion';
-}
-
 /** A saved snapshot, an execution and replaceable PR checks have different lifetimes. */
 export function runOverview(record: CheckRecord, view = checkRecordView(record)) {
   const p = record.payload;
@@ -63,9 +52,8 @@ export function runOverview(record: CheckRecord, view = checkRecordView(record))
               ? 'Finished'
               : 'Not recorded';
   const inProgress = ['running', 'pending'].includes(status);
-  const result = pr
-    ? prOutcome(view.items)
-    : review
+  const result =
+    pr || review
       ? view.status
       : ['passed', 'failed'].includes(status)
         ? status
