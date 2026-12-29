@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Copy, Download, Share2 } from 'lucide-react';
+import { Check, Copy, Download, Link2, Share2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,6 +15,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { shortHash } from '@/domain/format/formatters';
 import { type StateShareFormat, useStateShare } from '@/hooks/commits/useStateShare';
 import { useClipboard } from '@/hooks/shared/useClipboard';
+import { useVersionLink } from '@/hooks/shares/useVersionLink';
 
 const FORMATS: { value: StateShareFormat; label: string }[] = [
   { value: 'html', label: 'Page' },
@@ -26,10 +27,12 @@ export function StateShareButton({
   projectId,
   projectName,
   commitDigest,
+  canCreateLink,
 }: {
   projectId: string;
   projectName: string;
   commitDigest: string;
+  canCreateLink: boolean;
 }) {
   return (
     <Dialog>
@@ -45,7 +48,12 @@ export function StateShareButton({
             {projectName} · version <code title={commitDigest}>{shortHash(commitDigest)}</code>
           </DialogDescription>
         </DialogHeader>
-        <ShareFile projectId={projectId} projectName={projectName} commitDigest={commitDigest} />
+        <ShareFile
+          projectId={projectId}
+          projectName={projectName}
+          commitDigest={commitDigest}
+          canCreateLink={canCreateLink}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -55,10 +63,12 @@ function ShareFile({
   projectId,
   projectName,
   commitDigest,
+  canCreateLink,
 }: {
   projectId: string;
   projectName: string;
   commitDigest: string;
+  canCreateLink: boolean;
 }) {
   const [format, setFormat] = useState<StateShareFormat>('html');
   const [copied, setCopied] = useState<{ format: StateShareFormat; ok: boolean } | null>(null);
@@ -111,6 +121,9 @@ function ShareFile({
           This version has relations or repeated names, so this is the full file.
         </p>
       ) : null}
+      {format === 'html' && canCreateLink ? (
+        <VersionLink projectId={projectId} commitDigest={commitDigest} />
+      ) : null}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {copyState && !copyState.ok ? (
           <p role="alert" className="mr-auto text-sm">
@@ -136,5 +149,79 @@ function ShareFile({
         </Button>
       </div>
     </>
+  );
+}
+
+/** A public address for this one version. Nobody outside the project sees anything until it exists. */
+function VersionLink({ projectId, commitDigest }: { projectId: string; commitDigest: string }) {
+  const { status, link, error, busy, create, revoke, retry } = useVersionLink(
+    projectId,
+    commitDigest
+  );
+  const { copy } = useClipboard();
+  const [copied, setCopied] = useState<boolean | null>(null);
+  const address = link ? `${window.location.origin}/share/${link.token}` : '';
+
+  if (status === 'loading') return null;
+  if (status === 'failed') {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p role="alert" className="text-sm">
+          Could not check for a link.
+        </p>
+        <Button type="button" size="sm" variant="outline" onClick={retry}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <section aria-label="Public link" className="grid gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {link ? (
+          <>
+            <input
+              type="text"
+              readOnly
+              aria-label="Public link"
+              value={address}
+              onFocus={(event) => event.currentTarget.select()}
+              className="h-9 min-w-0 flex-1 basis-48 rounded-[var(--radius-md)] border border-[var(--stroke-default)] bg-transparent px-3 text-sm"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={async () => setCopied(await copy(address))}
+            >
+              {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+              {copied ? 'Link copied' : 'Copy link'}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                setCopied(null);
+                void revoke();
+              }}
+            >
+              Turn off
+            </Button>
+          </>
+        ) : (
+          <Button type="button" variant="outline" disabled={busy} onClick={() => void create()}>
+            <Link2 aria-hidden="true" /> Create public link
+          </Button>
+        )}
+      </div>
+      <p className="text-xs text-[var(--text-secondary)]">
+        Anyone with the link can read this version, without an account. Later changes stay private.
+      </p>
+      {error || copied === false ? (
+        <p role="alert" className="text-sm">
+          {error ?? 'Could not copy. Select the link to copy it.'}
+        </p>
+      ) : null}
+    </section>
   );
 }

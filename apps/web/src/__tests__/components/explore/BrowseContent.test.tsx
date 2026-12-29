@@ -252,7 +252,7 @@ it('reads and copies one fixed payload with its exact public links', async () =>
     body: { trees: [{ slots: { bird: 'heron' } }], relations: [{ type: 'follows' }] },
     schemaRelease: { version: '1.2.0' },
   });
-  expect(screen.getByText('Copied')).toBeVisible();
+  expect(await screen.findByText('Copied')).toBeVisible();
 });
 
 it.each([
