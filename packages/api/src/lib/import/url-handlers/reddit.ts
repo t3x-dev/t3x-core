@@ -6,6 +6,7 @@
  */
 
 import { sha256 } from '@t3x-dev/core';
+import { fetchOutgoingPage } from '../../outgoing-request';
 import { splitIntoParagraphs } from '../paragraph-splitter';
 import type { ParseResult } from '../types';
 
@@ -44,10 +45,14 @@ export async function parseRedditUrl(url: string): Promise<ParseResult> {
   const cleanUrl = url.replace(/\?.*$/, '').replace(/\/$/, '');
   const jsonUrl = `${cleanUrl}.json`;
 
-  const response = await fetch(jsonUrl, {
-    headers: { 'User-Agent': USER_AGENT },
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-  });
+  const response = await fetchOutgoingPage(
+    jsonUrl,
+    {
+      headers: { 'User-Agent': USER_AGENT },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    },
+    MAX_RESPONSE_BYTES + 1
+  );
 
   if (!response.ok) {
     throw new Error(`Reddit API returned ${response.status}`);

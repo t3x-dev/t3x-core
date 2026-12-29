@@ -20,8 +20,8 @@ import {
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
+import { BlockedAddressError, fetchOutgoing, isBlockedUrl } from '../lib/outgoing-request';
 import { assertResourceProjectAccess } from '../lib/project-access';
-import { isInternalUrlResolved } from '../lib/ssrf';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 import {
   CreateWebhookRequest,
@@ -29,6 +29,8 @@ import {
   UpdateWebhookRequest,
   WebhookResponse,
 } from '../schemas/webhook-contracts';
+
+const NOT_PUBLIC = 'Webhook URL is not a public web address';
 
 export const webhooksRoutes = new OpenAPIHono({
   defaultHook: zodErrorHook,
@@ -83,15 +85,15 @@ const createWebhookRoute = createRoute({
 webhooksRoutes.openapi(createWebhookRoute, async (c) => {
   const body = c.req.valid('json');
 
-  if (await isInternalUrlResolved(body.url)) {
-    return errorResponse(c, 'INVALID_REQUEST', 'Webhook URL targets a blocked internal address');
-  }
-
   try {
     const db = await getDB();
 
     const accessResult = await assertResourceProjectAccess(c, db, body.project_id);
     if (accessResult instanceof Response) return accessResult;
+
+    if (await isBlockedUrl(body.url)) {
+      return errorResponse(c, 'INVALID_REQUEST', NOT_PUBLIC);
+    }
 
     const webhook = await createWebhook(db, {
       url: body.url,
@@ -220,10 +222,6 @@ webhooksRoutes.openapi(updateWebhookRoute, async (c) => {
   const { id } = c.req.valid('param');
   const body = c.req.valid('json');
 
-  if (body.url && (await isInternalUrlResolved(body.url))) {
-    return errorResponse(c, 'INVALID_REQUEST', 'Webhook URL targets a blocked internal address');
-  }
-
   try {
     const db = await getDB();
 
@@ -234,6 +232,10 @@ webhooksRoutes.openapi(updateWebhookRoute, async (c) => {
 
     const accessResult = await assertResourceProjectAccess(c, db, existing.project_id);
     if (accessResult instanceof Response) return accessResult;
+
+    if (body.url && (await isBlockedUrl(body.url))) {
+      return errorResponse(c, 'INVALID_REQUEST', NOT_PUBLIC);
+    }
 
     const updated = await updateWebhook(db, id, body);
     if (!updated) {
@@ -360,11 +362,7 @@ webhooksRoutes.openapi(testWebhookRoute, async (c) => {
       headers['X-T3X-Signature'] = signature;
     }
 
-    if (await isInternalUrlResolved(webhook.url)) {
-      return errorResponse(c, 'INVALID_REQUEST', 'Webhook URL targets a blocked internal address');
-    }
-
-    const response = await fetch(webhook.url, {
+    const response = await fetchOutgoing(webhook.url, {
       method: 'POST',
       headers,
       body,
@@ -376,6 +374,9 @@ webhooksRoutes.openapi(testWebhookRoute, async (c) => {
       data: { status: response.status, ok: response.ok },
     });
   } catch (err) {
+    if (err instanceof BlockedAddressError) {
+      return errorResponse(c, 'INVALID_REQUEST', NOT_PUBLIC);
+    }
     const message = err instanceof Error ? err.message : 'Test failed';
     return errorResponse(c, 'INTERNAL_ERROR', message);
   }

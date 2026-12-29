@@ -10,8 +10,8 @@ import { createHmac } from 'node:crypto';
 import { findRecipesByEvent, findWebhooksByEvent } from '@t3x-dev/storage';
 import { pinoLogger } from '../middleware/logger';
 import { getDB } from './db';
+import { fetchOutgoing } from './outgoing-request';
 import { executeRecipe } from './recipe-executor';
-import { isInternalUrlResolved } from './ssrf';
 
 export interface WebhookEvent {
   event: string;
@@ -53,14 +53,6 @@ class WebhookDispatcher {
 
       const promises = matchingWebhooks.map(async (wh) => {
         try {
-          if (await isInternalUrlResolved(wh.url)) {
-            pinoLogger.warn(
-              { webhook_id: wh.webhook_id, url: wh.url, event: evt.event },
-              'Webhook delivery blocked: URL targets internal address'
-            );
-            return;
-          }
-
           const headers: Record<string, string> = {
             'Content-Type': 'application/json',
             'X-T3X-Event': evt.event,
@@ -72,7 +64,7 @@ class WebhookDispatcher {
             headers['X-T3X-Signature'] = signature;
           }
 
-          const response = await fetch(wh.url, {
+          const response = await fetchOutgoing(wh.url, {
             method: 'POST',
             headers,
             body,
@@ -126,15 +118,8 @@ class WebhookDispatcher {
       if (matchingRecipes.length === 0) return;
 
       const webhookDispatch = async (url: string, payload: unknown): Promise<void> => {
-        if (await isInternalUrlResolved(url)) {
-          pinoLogger.warn(
-            { url, event: evt.event },
-            'Recipe webhook dispatch blocked: URL targets internal address'
-          );
-          return;
-        }
         const body = JSON.stringify(payload);
-        await fetch(url, {
+        await fetchOutgoing(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-T3X-Event': evt.event },
           body,
@@ -147,7 +132,7 @@ class WebhookDispatcher {
           const results = await executeRecipe(
             { id: recipe.id, name: recipe.name, steps: recipe.steps },
             { projectId: evt.project_id, event: evt.event, payload: evt.payload },
-            { webhookDispatch }
+            { webhookDispatch, db }
           );
 
           pinoLogger.info(

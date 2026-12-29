@@ -1,6 +1,6 @@
 import { fetchAgentEndpoint } from '@t3x-dev/runner';
 import { getEffectiveApiCredential, getHttpOrigin, resolveLocalConfigState } from './local-config';
-import { isInternalUrlResolved } from './ssrf';
+import { isBlockedUrl } from './outgoing-request';
 
 export interface LocalAccessCheckResult {
   ok: boolean;
@@ -43,7 +43,7 @@ function isCurrentApiLoopbackOrigin(apiUrl: string): boolean {
 async function isUnsafeStatusTarget(apiUrl: string): Promise<boolean> {
   if (!getHttpOrigin(apiUrl)) return true;
   if (isCurrentApiLoopbackOrigin(apiUrl)) return false;
-  return isInternalUrlResolved(apiUrl);
+  return isBlockedUrl(apiUrl);
 }
 
 async function requestStatus(url: string, apiKey?: string): Promise<Response> {

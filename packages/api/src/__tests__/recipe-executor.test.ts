@@ -1,393 +1,117 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type AnyDB, getRun, insertProject, insertRun, updateRun } from '@t3x-dev/storage';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { executeRecipe } from '../lib/recipe-executor';
+import { setupTestDB, testData } from './setup';
 
-// Mock global fetch
-const mockFetch = vi.fn();
-vi.stubGlobal('fetch', mockFetch);
+type Steps = Parameters<typeof executeRecipe>[0]['steps'];
+type Deps = Parameters<typeof executeRecipe>[2];
+
+const hook: Steps[number] = {
+  action: 'send_webhook',
+  config: { url: 'https://example.com/hook' },
+};
+
+function execute(steps: Steps, deps: Deps = {}, projectId = 'proj_1') {
+  return executeRecipe(
+    { id: 'recipe_1', name: 'Test Recipe', steps },
+    { projectId, event: 'merge.completed', payload: { hash: 'abc' } },
+    deps
+  );
+}
 
 describe('Recipe Executor', () => {
-  beforeEach(() => {
-    mockFetch.mockReset();
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  describe('send_webhook', () => {
-    it('dispatches webhook with correct payload', async () => {
-      const webhookDispatch = vi.fn().mockResolvedValue(undefined);
-      const results = await executeRecipe(
-        {
-          id: 'recipe_1',
-          name: 'Test Recipe',
-          steps: [{ action: 'send_webhook', config: { url: 'https://example.com/hook' } }],
-        },
-        { projectId: 'proj_1', event: 'commit.created', payload: { hash: 'abc' } },
-        { webhookDispatch }
-      );
-
-      expect(results).toHaveLength(1);
-      expect(results[0]).toEqual({ action: 'send_webhook', success: true });
-      expect(webhookDispatch).toHaveBeenCalledWith('https://example.com/hook', {
-        recipe_id: 'recipe_1',
-        recipe_name: 'Test Recipe',
-        event: 'commit.created',
-        project_id: 'proj_1',
-        hash: 'abc',
-      });
-    });
-
-    it('succeeds without webhook dispatch function', async () => {
-      const results = await executeRecipe(
-        {
-          id: 'recipe_1',
-          name: 'Test Recipe',
-          steps: [{ action: 'send_webhook', config: { url: 'https://example.com/hook' } }],
-        },
-        { projectId: 'proj_1', event: 'commit.created', payload: {} },
-        {}
-      );
-
-      expect(results).toHaveLength(1);
-      expect(results[0]).toEqual({ action: 'send_webhook', success: true });
-    });
-
-    it('captures webhook dispatch error', async () => {
-      const webhookDispatch = vi.fn().mockRejectedValue(new Error('Network failure'));
-      const results = await executeRecipe(
-        {
-          id: 'recipe_1',
-          name: 'Test Recipe',
-          steps: [{ action: 'send_webhook', config: { url: 'https://example.com/hook' } }],
-        },
-        { projectId: 'proj_1', event: 'commit.created', payload: {} },
-        { webhookDispatch }
-      );
-
-      expect(results).toHaveLength(1);
-      expect(results[0]).toEqual({
-        action: 'send_webhook',
-        success: false,
-        error: 'Network failure',
-      });
+  it('sends the event with its recipe and project', async () => {
+    const webhookDispatch = vi.fn().mockResolvedValue(undefined);
+    expect(await execute([hook], { webhookDispatch })).toEqual([
+      { action: 'send_webhook', success: true },
+    ]);
+    expect(webhookDispatch).toHaveBeenCalledWith('https://example.com/hook', {
+      recipe_id: 'recipe_1',
+      recipe_name: 'Test Recipe',
+      event: 'merge.completed',
+      project_id: 'proj_1',
+      hash: 'abc',
     });
   });
 
-  describe('run_eval', () => {
-    it('creates a run with leaf_id from step config', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: { run_id: 'run_123' } }),
-      });
+  it('records a failed step and continues with the next one', async () => {
+    const webhookDispatch = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Network failure'))
+      .mockResolvedValueOnce(undefined);
+    expect(await execute([hook, hook], { webhookDispatch })).toEqual([
+      { action: 'send_webhook', success: false, error: 'Network failure' },
+      { action: 'send_webhook', success: true },
+    ]);
+  });
 
-      const results = await executeRecipe(
-        {
-          id: 'recipe_1',
-          name: 'Test Recipe',
-          steps: [{ action: 'run_eval', config: { leaf_id: 'leaf_abc' } }],
-        },
-        { projectId: 'proj_1', event: 'leaf.generated', payload: {} },
-        { apiBaseUrl: 'http://localhost:8000' }
-      );
-
-      expect(results).toHaveLength(1);
-      expect(results[0]).toEqual({
-        action: 'run_eval',
-        success: true,
-        data: { run_id: 'run_123' },
-      });
-      expect(mockFetch).toHaveBeenCalledWith('http://localhost:8000/v1/runs', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          leaf_id: 'leaf_abc',
-          project_id: 'proj_1',
-          source: 'recipe',
-          tags: ['recipe:recipe_1'],
-        }),
-      });
-    });
-
-    it('uses leaf_id from context payload when not in step config', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: { run_id: 'run_456' } }),
-      });
-
-      const results = await executeRecipe(
-        {
-          id: 'recipe_1',
-          name: 'Test Recipe',
-          steps: [{ action: 'run_eval', config: {} }],
-        },
-        { projectId: 'proj_1', event: 'leaf.generated', payload: { leaf_id: 'leaf_xyz' } },
-        { apiBaseUrl: 'http://localhost:8000' }
-      );
-
-      expect(results).toHaveLength(1);
-      expect(results[0].success).toBe(true);
-    });
-
-    it('fails without leaf_id', async () => {
-      const results = await executeRecipe(
-        {
-          id: 'recipe_1',
-          name: 'Test Recipe',
-          steps: [{ action: 'run_eval', config: {} }],
-        },
-        { projectId: 'proj_1', event: 'leaf.generated', payload: {} },
-        {}
-      );
-
-      expect(results).toHaveLength(1);
-      expect(results[0]).toEqual({
-        action: 'run_eval',
-        success: false,
-        error: 'Missing leaf_id in step config or context payload',
-      });
-    });
-
-    it('handles API error', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: false,
-        status: 500,
-      });
-
-      const results = await executeRecipe(
-        {
-          id: 'recipe_1',
-          name: 'Test Recipe',
-          steps: [{ action: 'run_eval', config: { leaf_id: 'leaf_abc' } }],
-        },
-        { projectId: 'proj_1', event: 'leaf.generated', payload: {} },
-        { apiBaseUrl: 'http://localhost:8000' }
-      );
-
-      expect(results).toHaveLength(1);
-      expect(results[0]).toEqual({
-        action: 'run_eval',
-        success: false,
-        error: 'POST /v1/runs failed: 500',
-      });
-    });
+  it('refuses retired and unknown steps without a request', async () => {
+    const request = vi.spyOn(globalThis, 'fetch');
+    const results = await execute([
+      { action: 'run_eval', config: { leaf_id: 'leaf_abc' } },
+      { action: 'auto_commit_draft', config: { draft_id: 'draft_xyz' } },
+      { action: 'unknown_action' as 'send_webhook', config: {} },
+    ]);
+    expect(results.map(({ success }) => success)).toEqual([false, false, false]);
+    expect(results.map(({ error }) => error)).toEqual([
+      expect.stringContaining('retired'),
+      expect.stringContaining('retired'),
+      'Unknown action',
+    ]);
+    expect(request).not.toHaveBeenCalled();
+    request.mockRestore();
   });
 
   describe('export_report', () => {
-    it('exports report using run_id from step config', async () => {
-      mockFetch
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({
-            data: {
-              run_id: 'run_123',
-              status: 'completed',
-              result: { passed: true, score: 0.9 },
-              created_at: '2026-01-01T00:00:00Z',
-            },
-          }),
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ success: true }),
-        });
+    let db: AnyDB;
+    let cleanup: () => Promise<void>;
+    let own: string;
+    const report = (run_id?: string): Steps => [
+      { action: 'export_report', config: run_id ? { run_id } : {} },
+    ];
 
-      const results = await executeRecipe(
-        {
-          id: 'recipe_1',
-          name: 'Test Recipe',
-          steps: [{ action: 'export_report', config: { run_id: 'run_123' } }],
-        },
-        { projectId: 'proj_1', event: 'run.completed', payload: {} },
-        { apiBaseUrl: 'http://localhost:8000' }
-      );
-
-      expect(results).toHaveLength(1);
-      expect(results[0].success).toBe(true);
-      expect(results[0].data?.report).toBeDefined();
-      const report = results[0].data?.report as Record<string, unknown>;
-      expect(report.run_id).toBe('run_123');
-      expect(report.project_id).toBe('proj_1');
-      expect(report.status).toBe('completed');
+    beforeAll(async () => {
+      const setup = await setupTestDB();
+      db = setup.db;
+      cleanup = setup.cleanup;
+      own = (await insertProject(db, testData.project({ name: 'Own' }))).projectId;
+      const other = (await insertProject(db, testData.project({ name: 'Other' }))).projectId;
+      await insertRun(db, { run_id: 'run_own', project_id: own, status: 'completed' });
+      await insertRun(db, { run_id: 'run_other', project_id: other, status: 'completed' });
+      await insertRun(db, { run_id: 'run_none', project_id: null, status: 'completed' });
     });
+    afterAll(() => cleanup());
 
-    it('uses run_id from prior run_eval result', async () => {
-      // First: run_eval
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: { run_id: 'run_auto_1' } }),
+    it('marks a run of its own project and keeps what a person wrote', async () => {
+      await updateRun(db, 'run_own', { description: 'My notes', tags: ['mine'] });
+      const [result] = await execute(report('run_own'), { db }, own);
+      expect(result).toMatchObject({
+        success: true,
+        data: { report: { run_id: 'run_own', project_id: own, status: 'completed' } },
       });
-      // Then: GET run data for export
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          data: {
-            run_id: 'run_auto_1',
-            status: 'completed',
-            result: null,
-            created_at: '2026-01-01T00:00:00Z',
-          },
-        }),
-      });
-      // Then: PATCH to store report
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ success: true }),
-      });
-
-      const results = await executeRecipe(
-        {
-          id: 'recipe_1',
-          name: 'Test Recipe',
-          steps: [
-            { action: 'run_eval', config: { leaf_id: 'leaf_abc' } },
-            { action: 'export_report', config: {} },
-          ],
-        },
-        { projectId: 'proj_1', event: 'leaf.generated', payload: {} },
-        { apiBaseUrl: 'http://localhost:8000' }
-      );
-
-      expect(results).toHaveLength(2);
-      expect(results[0].success).toBe(true);
-      expect(results[1].success).toBe(true);
-    });
-
-    it('fails without run_id', async () => {
-      const results = await executeRecipe(
-        {
-          id: 'recipe_1',
-          name: 'Test Recipe',
-          steps: [{ action: 'export_report', config: {} }],
-        },
-        { projectId: 'proj_1', event: 'run.completed', payload: {} },
-        {}
-      );
-
-      expect(results).toHaveLength(1);
-      expect(results[0]).toEqual({
-        action: 'export_report',
-        success: false,
-        error: 'Missing run_id in step config or prior run_eval result',
+      await execute(report('run_own'), { db }, own);
+      expect(await getRun(db, 'run_own')).toMatchObject({
+        description: 'My notes',
+        tags: ['mine', 'recipe:recipe_1', 'exported'],
       });
     });
 
-    it('handles GET failure', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: false,
-        status: 404,
-      });
-
-      const results = await executeRecipe(
-        {
-          id: 'recipe_1',
-          name: 'Test Recipe',
-          steps: [{ action: 'export_report', config: { run_id: 'run_notfound' } }],
-        },
-        { projectId: 'proj_1', event: 'run.completed', payload: {} },
-        { apiBaseUrl: 'http://localhost:8000' }
-      );
-
-      expect(results).toHaveLength(1);
-      expect(results[0].success).toBe(false);
-      expect(results[0].error).toContain('GET /v1/runs/run_notfound failed');
-    });
-  });
-
-  describe('auto_commit_draft', () => {
-    it('fails closed without invoking the retired writer route', async () => {
-      const results = await executeRecipe(
-        {
-          id: 'recipe_1',
-          name: 'Historical Recipe',
-          steps: [{ action: 'auto_commit_draft', config: { draft_id: 'draft_xyz' } }],
-        },
-        { projectId: 'proj_1', event: 'draft.ready', payload: {} },
-        { apiBaseUrl: 'http://localhost:8000' }
-      );
-
-      expect(results).toEqual([
-        {
-          action: 'auto_commit_draft',
-          success: false,
-          error:
-            'auto_commit_draft is retired; create, review, decide, and commit a Transition instead',
-        },
+    it.each([
+      'run_other',
+      'run_none',
+      'run_missing',
+    ])('finds no run %s in its project and changes nothing', async (id) => {
+      const before = await getRun(db, id);
+      expect(await execute(report(id), { db }, own)).toEqual([
+        { action: 'export_report', success: false, error: `Run not found in this project: ${id}` },
       ]);
-      expect(mockFetch).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('sequential execution', () => {
-    it('executes steps in order', async () => {
-      const webhookDispatch = vi.fn().mockResolvedValue(undefined);
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: { run_id: 'run_seq' } }),
-      });
-
-      const results = await executeRecipe(
-        {
-          id: 'recipe_seq',
-          name: 'Sequential Recipe',
-          steps: [
-            { action: 'send_webhook', config: { url: 'https://example.com/hook' } },
-            { action: 'run_eval', config: { leaf_id: 'leaf_1' } },
-          ],
-        },
-        { projectId: 'proj_1', event: 'commit.created', payload: {} },
-        { webhookDispatch, apiBaseUrl: 'http://localhost:8000' }
-      );
-
-      expect(results).toHaveLength(2);
-      expect(results[0]).toEqual({ action: 'send_webhook', success: true });
-      expect(results[1].success).toBe(true);
+      expect(await getRun(db, id)).toEqual(before);
     });
 
-    it('continues after step failure', async () => {
-      const webhookDispatch = vi.fn().mockRejectedValue(new Error('fail'));
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: { run_id: 'run_after_fail' } }),
-      });
-
-      const results = await executeRecipe(
-        {
-          id: 'recipe_1',
-          name: 'Test',
-          steps: [
-            { action: 'send_webhook', config: { url: 'https://example.com' } },
-            { action: 'run_eval', config: { leaf_id: 'leaf_1' } },
-          ],
-        },
-        { projectId: 'proj_1', event: 'test', payload: {} },
-        { webhookDispatch, apiBaseUrl: 'http://localhost:8000' }
-      );
-
-      expect(results).toHaveLength(2);
-      expect(results[0].success).toBe(false);
-      expect(results[1].success).toBe(true);
-    });
-  });
-
-  describe('error handling', () => {
-    it('handles unknown action', async () => {
-      const results = await executeRecipe(
-        {
-          id: 'recipe_1',
-          name: 'Test',
-          steps: [{ action: 'unknown_action' as 'send_webhook', config: {} }],
-        },
-        { projectId: 'proj_1', event: 'test', payload: {} },
-        {}
-      );
-
-      expect(results).toHaveLength(1);
-      expect(results[0]).toEqual({
-        action: 'unknown_action',
-        success: false,
-        error: 'Unknown action',
-      });
+    it('needs a run id', async () => {
+      expect(await execute(report(), { db }, own)).toEqual([
+        { action: 'export_report', success: false, error: 'Missing run_id in step config' },
+      ]);
     });
   });
 });
