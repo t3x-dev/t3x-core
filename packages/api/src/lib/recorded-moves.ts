@@ -1,5 +1,12 @@
 import { isDeepStrictEqual } from 'node:util';
-import { applyNativeYOps, type NativeYValue, parseNativeYOpsPath } from '@t3x-dev/core';
+import { documentFields } from '@t3x-dev/application';
+import {
+  applyNativeYOps,
+  decodeRepositorySemanticState,
+  type NativeYValue,
+  parseNativeYOpsPath,
+  REPOSITORY_SEMANTIC_CONTENT_DOMAIN,
+} from '@t3x-dev/core';
 import {
   type AnyDB,
   DraftAuthoringConflictError,
@@ -388,6 +395,15 @@ export class ReservedFileNameError extends DraftAuthoringConflictError {
   }
 }
 
+/** The document as State shows it. A project with a schema stores the same content as trees. */
+function shownDocument(state: Parameters<typeof decodeRepositorySemanticState>[0] | undefined) {
+  const value = state?.value as { domain?: unknown } | null | undefined;
+  if (!state || value?.domain !== REPOSITORY_SEMANTIC_CONTENT_DOMAIN) return state?.value;
+  return Object.fromEntries(
+    decodeRepositorySemanticState(state).trees.map((tree) => [tree.key, documentFields(tree)])
+  );
+}
+
 type Located = { keys: string[]; value: unknown };
 
 /** The entry at a written path. An entry name may itself contain a slash. */
@@ -491,7 +507,7 @@ export async function locateEntry(
 ): Promise<LocatedEntry | null> {
   const { projectId, refHead } = input;
   const read = async (digest: string) =>
-    (await getVerifiedTransitionCommitGraph(db, projectId, digest))?.state.value;
+    shownDocument((await getVerifiedTransitionCommitGraph(db, projectId, digest))?.state);
   const document = await read(refHead);
   const at = (keys: readonly string[], from: readonly string[]): LocatedEntry => {
     const value = valueAtKeys(document, keys);

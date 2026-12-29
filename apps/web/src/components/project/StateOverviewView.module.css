@@ -299,6 +299,11 @@
   justify-items: start;
   gap: 12px;
 }
+.sectionActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .values {
   display: grid;
   gap: 6px;
