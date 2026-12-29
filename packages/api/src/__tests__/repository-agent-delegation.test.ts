@@ -49,7 +49,13 @@ describe('Repository delegation', () => {
   afterAll(async () => {
     await setup?.cleanup();
   });
-  const options = { branch: 'main', branchOnly: true, mode: 'commit' as const, days: 7 };
+  const options = {
+    branch: 'main',
+    branchOnly: true,
+    mode: 'commit' as const,
+    schemaWrite: true,
+    days: 7,
+  };
   const actor = (id: string) => ({ kind: 'agent', id: `agent:api-key:${id}` });
   it('requires a managing human, rotates atomically, honors narrowing, and preserves existing branch policy', async () => {
     const input = { projectId, userId, agentName: 'Editorial agent', clientId: 'editor', options };
@@ -125,7 +131,7 @@ describe('Repository delegation', () => {
     await updateRepositoryAgentDelegation(setup.db, {
       ...input,
       id: fresh.grant.id,
-      options: { ...options, mode: 'read' },
+      options: { ...options, mode: 'read', schemaWrite: false },
     });
     expect((await open('main')).status).toBe(403);
     await expect(

@@ -10,6 +10,7 @@ export interface DelegationOptions {
   branch: string;
   branchOnly: boolean;
   mode: DelegationMode;
+  schemaWrite: boolean;
   days: number;
 }
 
@@ -23,6 +24,7 @@ const columns = {
   branch: repositoryAgentDelegations.branch,
   branchOnly: repositoryAgentDelegations.branchOnly,
   mode: repositoryAgentDelegations.mode,
+  schemaWrite: repositoryAgentDelegations.schemaWrite,
   expiresAt: apiKeys.expiresAt,
   revokedAt: apiKeys.revokedAt,
   createdAt: apiKeys.createdAt,
@@ -116,6 +118,22 @@ export async function findConnectionProjectAccess(
   return row ?? null;
 }
 
+/** Whether a connected app may approve changes in this project, or only a person. */
+export async function appsMayApprove(db: AnyDB, projectId: string) {
+  const [project] = await db
+    .select({ allowed: projects.appsMayApprove })
+    .from(projects)
+    .where(and(eq(projects.projectId, projectId), isNull(projects.deletedAt)));
+  return project?.allowed ?? false;
+}
+
+export async function setAppsMayApprove(db: AnyDB, projectId: string, allowed: boolean) {
+  await db
+    .update(projects)
+    .set({ appsMayApprove: allowed })
+    .where(and(eq(projects.projectId, projectId), isNull(projects.deletedAt)));
+}
+
 /** Names for recorded agents and services. Revoked keys still name their past work. */
 export async function listProjectMachineActors(db: AnyDB, projectId: string, keyIds: string[]) {
   if (!keyIds.length) return [];
@@ -166,6 +184,7 @@ export async function recordAgentDelegation(
     branch: options.branch,
     branchOnly: options.branchOnly,
     mode: options.mode,
+    schemaWrite: options.schemaWrite,
     ...connection,
   });
 }
@@ -187,6 +206,7 @@ export async function adjustAgentDelegation(
     .update(repositoryAgentDelegations)
     .set({
       mode: options.mode,
+      schemaWrite: options.schemaWrite,
       branch: options.branch,
       branchOnly: options.branchOnly,
       revision: sql`${repositoryAgentDelegations.revision} + 1`,

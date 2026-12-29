@@ -15,6 +15,7 @@ const claude: ConnectedApp = {
   id: 'claude',
   clientName: 'Claude',
   mode: 'prepare',
+  schemaWrite: true,
   allProjects: true,
   projects: [],
   expiresAt: '2027-01-05T00:00:00.000Z',
@@ -24,6 +25,7 @@ const codex: ConnectedApp = {
   id: 'codex',
   clientName: 'Codex',
   mode: 'read',
+  schemaWrite: false,
   allProjects: false,
   projects: ['A', 'B', 'C', 'D', 'E'].map(project),
 };
@@ -31,13 +33,21 @@ beforeEach(() => vi.resetAllMocks());
 
 it('refreshes the list on return from OAuth and names the granted branch', async () => {
   api.list.mockResolvedValueOnce({ apps: [] }).mockResolvedValue({
-    apps: [{ ...codex, mode: 'prepare', writableBranch: 'docs/v2', projects: [project('A')] }],
+    apps: [
+      {
+        ...codex,
+        mode: 'prepare',
+        schemaWrite: false,
+        writableBranch: 'docs/v2',
+        projects: [project('A')],
+      },
+    ],
   });
   render(<ConnectedApps />);
   await waitFor(() => expect(api.list).toHaveBeenCalledOnce());
   fireEvent(document, new Event('visibilitychange'));
   const row = await screen.findByRole('listitem');
-  expect(row).toHaveTextContent('A · Propose changes · Changes only on docs/v2');
+  expect(row).toHaveTextContent('A · Write State · Changes only on docs/v2');
   expect(api.stop).not.toHaveBeenCalled();
 });
 
@@ -45,7 +55,7 @@ it('shows what each app can reach and disconnects only the chosen one', async ()
   api.list.mockResolvedValueOnce({ apps: [claude, codex] }).mockResolvedValue({ apps: [codex] });
   render(<ConnectedApps />);
   const rows = await screen.findAllByRole('listitem');
-  expect(within(rows[0]).getByText(/All my projects · Propose changes/)).toBeVisible();
+  expect(within(rows[0]).getByText(/All my projects · Write State and Schema/)).toBeVisible();
   expect(within(rows[1]).getByText(/A, B, C and 2 more · Read/)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Disconnect Claude' }));
   await waitFor(() => expect(screen.queryByText('Claude')).toBeNull());

@@ -124,7 +124,7 @@ When a chat needs authorization, open the T3X consent view for the selected repo
 >
 > Project: Editorial Calendar
 >
-> What can Codex do? **Read** · **Propose changes** (recommended) · **Write**
+> What can Codex change? State: **Write** · Schema: **Write** · Review: **Write**
 >
 > **Connect** · Cancel · Advanced settings
 
@@ -133,9 +133,19 @@ When the app does not name a repository or branch, the page also asks which proj
 - **All my projects** covers every project the person manages, including ones they add later.
 - **Selected projects** covers up to 40 chosen projects. Choosing one keeps its own branch settings.
 
-The choice of action applies to every project of the connection, and each branch keeps its own rules. A new approval for several projects replaces all access that app had for this person. **Settings → Connect an Agent** lists the connected apps and can disconnect each one. Repository Settings can narrow or remove a connection for that project only, and a removed project stays removed.
+The choice of access applies to every project of the connection, and each branch keeps its own rules. A new approval for several projects replaces all access that app had for this person. **Settings → Connect an Agent** lists the connected apps and can disconnect each one. Repository Settings can narrow or remove a connection for that project only, and a removed project stays removed.
 
-The page starts on **Propose changes** even when the app asks for more, so a person decides on each change unless they choose **Write**. It shows the project name alone and adds the owner only when two projects share a name.
+The page starts on **Write** for every module, up to what the app asked for. A person can set each one to **Read**:
+
+| Module | Write lets the app |
+| --- | --- |
+| State | Edit drafts and propose changes. |
+| Schema | Change the rules that content follows. It needs State. |
+| Review | Merge a change after a person approved it, and reject one. It needs State. |
+
+**A person approves every change by default.** The owner or an administrator can turn on **Let apps approve** in repository **Settings → Agent access**. Any connected app with Review access can then approve its own content changes in that repository, within the branch rules. Schema changes, generated Proposals and changes by other authors still need a person. History names the app that approved and the person who connected it. The setting is off for new repositories. It stays on where an app could already approve before this setting existed. T3X removes the approval scopes from an app's credential at the start of each request when the setting is off, so it covers every route.
+
+The page shows the project name alone and adds the owner only when two projects share a name.
 
 When `main` requires independent review, replace the outcome before confirmation with “Codex can prepare and check changes. An eligible reviewer must approve them before they reach `main`.” Use the actual branch name. Keep token fields and tool names out of the default view.
 
@@ -143,23 +153,23 @@ When `main` requires independent review, replace the outcome before confirmation
 | --- | --- | --- |
 | Set a time limit | Seven days, with a reminder before expiry | Change the expiry, renew or end access early |
 | Limit where the Agent works | This repository, subject to the rules on each branch | Restrict writable branches for one repository. Choose more repositories on the main page |
-| Limit what the Agent does | Propose changes for a person to approve | Choose Read or Write on the main page. Enable changes to a shared preview separately |
-| Review each change personally | A person decides on each change | Choose Write to let the Agent decide its own eligible changes on a personal branch. Changing an existing branch protection is a separate action for a person authorized to manage it |
+| Limit what the Agent does | Propose changes for a person to approve | Set State, Schema or Review to Read on the main page. Enable changes to a shared preview separately |
+| Review each change personally | A person decides on each change | Turn on **Let apps approve** in repository Settings to let the Agent decide its own eligible changes. Changing an existing branch protection is a separate action for a person authorized to manage it |
 
 ### When the Agent is ready
 
-One confirmation coordinates three existing boundaries. The API resolves the human's authority, issues or updates a repository-bound Agent grant and credential, and enforces the selected actions and writable branches on each relevant API entry point. For the default workflow the credential covers inspection, proposal, verification, acceptance or rejection, Commit creation and ref advancement.
+One confirmation coordinates three existing boundaries. The API resolves the human's authority, issues or updates a repository-bound Agent grant and credential, and enforces the selected actions and writable branches on each relevant API entry point. For the default workflow the credential covers inspection, proposal, verification, rejection, Commit creation and ref advancement. Acceptance also needs the repository's **Let apps approve** setting.
 
-The server resolves an applicable AcceptancePolicy for the specific Agent and ref. On an ordinary personal branch the delegation must permit this Agent to prepare a fixed Review and accept its own eligible change. An existing actor restriction, independent-review rule or required check still applies. A delegation applies only to its recipient and cannot relax rules for another principal. An authorized human can complete an existing grant that lacks a machine policy, keep the saved Draft and prepare a fresh Review.
+The server resolves an applicable AcceptancePolicy for the specific Agent and ref. On a branch without rules of its own, the Agent follows the same policy as the person who connected it. The delegation must permit it to prepare a fixed Review, and the repository setting decides whether it may accept its own eligible change. An existing actor restriction, independent-review rule or required check still applies. A delegation applies only to its recipient and cannot relax rules for another principal. An authorized human can complete an existing grant that lacks a machine policy, keep the saved Draft and prepare a fresh Review.
 
 A managed MCP connection exposes the actions for the selected workflow within the deployment's tool allowlist. Check the actual connection, authenticated Agent, repository, effective ref policy and required actions. For a first Content Commit, also check whether the target Workspace can resolve its Schema. Readiness checks leave repository history untouched. The API checks authority and preconditions again when the Agent executes the change.
 
 | Observed result | What the user sees |
 | --- | --- |
 | Access granted, client has yet to connect | “Authorized. Waiting for Codex to connect.” Offer **Connect Codex** for a client that needs pairing. |
-| Connected, ordinary changes eligible on the target | “Codex can commit to `main`. Returning to your chat.” The host continues the task already given. |
+| Connected, ordinary changes eligible on the target | “Codex can prepare changes. After a person approves one, Codex can merge it.” The host continues the task already given. |
 | The ref requires independent approval | Let the Agent prepare an eligible Review. Show the branch rule and the exact Review to a reviewer allowed by that rule. |
-| The ordinary ref lacks an applicable machine policy | Show “This branch needs an acceptance policy for Codex before it can prepare a Review.” A person authorized to complete the delegation can repair it and the Agent can resume from any saved Draft. |
+| An older pre-issued token has no policy for the ordinary ref | Show “This branch needs an acceptance policy for Codex before it can prepare a Review.” A person authorized to complete the delegation can repair it and the Agent can resume from any saved Draft. |
 | Connected, empty repository awaiting its first Schema | “Codex can collect sources now. Choose a structure before the first content commit.” Show the suggested definition when available. |
 | Connected, deployment exposes only reads | “This connection can read the repository. Its MCP service has disabled editing.” Provide the connection details for its operator. |
 | Provisioning or readiness check failed | Show the last confirmed step, the missing condition and a retry or repair action for the same grant. |
@@ -172,7 +182,7 @@ A managed MCP connection exposes the actions for the selected workflow within th
 - **Existing personal Draft.** A fixed Review covers the entire saved Draft. Keep the assigned edit separate from unrelated work where possible. If the Agent would also commit the person's pending edits, show the combined diff and obtain a decision on those edits before proceeding. [Review scope](../../web/docs/business.md#b-03-the-version-being-reviewed)
 - **Revocation.** Stop subsequent access through this delegation, including calls from an already connected client. Keep the user's saved Draft, fixed Reviews, Decisions and committed history available under their existing access rules. If a write was in flight, the Web uses the person's access to establish its outcome before showing the last saved Draft or Commit. Other delegations retain their own permissions. [Write recovery](operability.md#timeouts-and-recovery)
 
-**End-to-end acceptance.** Start a chat task against an authenticated personal repository on an ordinary `main` with a selected Schema and no preinstalled machine policy. Grant access in the Web and resume that task in its originating chat. Have the same Agent save an ordinary content edit, prepare and read its fixed Review by ID, accept against its exact preconditions, then commit with the recorded Decision digest and expected head. Read back the exact Commit and check the edited field in its resulting State. The OAuth qualification also covers repository selection, reuse for a second chat task, a protected branch and revocation through an already connected client followed by fresh consent. Run `node tools/mcp-qualification.mjs --run oauth-delegation` for this flow. The core qualification exercises a separately configured policy where a human prepares the Review the Agent accepts. [OAuth qualification](../../web/e2e/security/mcp-oauth-delegation.spec.ts) · [Core qualification](../../web/e2e/security/mcp-core-loop.spec.ts)
+**End-to-end acceptance.** Start a chat task against an authenticated personal repository on an ordinary `main` with a selected Schema and no preinstalled machine policy. Grant access in the Web and resume that task in its originating chat. Have the same Agent save an ordinary content edit and prepare and read its fixed Review by ID. A person accepts against its exact preconditions, then the Agent commits with the recorded Decision digest and expected head. Read back the exact Commit and check the edited field in its resulting State. The OAuth qualification also covers repository selection, reuse for a second chat task, a protected branch and revocation through an already connected client followed by fresh consent. Run `node tools/mcp-qualification.mjs --run oauth-delegation` for this flow. The core qualification exercises a separately configured policy where a human prepares the Review the Agent accepts. [OAuth qualification](../../web/e2e/security/mcp-oauth-delegation.spec.ts) · [Core qualification](../../web/e2e/security/mcp-core-loop.spec.ts)
 
 ### Remote MCP authorization
 
@@ -180,7 +190,7 @@ For a remote HTTP MCP client, the recommended integration uses standard MCP OAut
 
 **Current implementation.** An OAuth-enabled HTTP deployment advertises its resource, issuer and enabled tool groups. T3X Web opens consent for a registered client using the signed-in person's current repository authority. The app of a several-project connection holds one key with no project grant. T3X keeps a separate key for each project it reaches and hands each request to the key of the project it names, so every single-project check applies unchanged. The person's current access is checked on each request. [Connections](../../../packages/api/src/lib/mcp-connections.ts) A confirmed grant and a five-minute single-use code are recorded together. Exchange checks the registered client, exact callback, resource and S256 verifier. The MCP service accepts the resulting resource-bound token and checks the delegation's underlying credential with the API on each request. The host owns conversation state, task resumption and credential reuse. A host can include `repository=owner/name` and `branch` on its authorization request. Omitting the repository opens the picker. [HTTP deployment and client registration](../README.md#repository-delegation-with-oauth) · [Consent and exchange API](../../../packages/api/src/routes/mcp-delegations.openapi.ts)
 
-A managed personal delegation supplies an applicable policy for its own eligible changes on an ordinary ref. Existing branch rules and the operator's explicit MCP tool selection take precedence. A pre-issued Bearer keeps its existing API-token workflow. When an eligible older personal Agent credential reaches `REVIEW_SNAPSHOT_POLICY_REQUIRED`, the delegating person can choose **Complete authorization** in repository Settings. The Agent retries with the same credential and saved Draft revision. The repair applies to that Agent on the chosen branch and preserves the existing credential expiry and scopes. The development Chat remains available for an isolated walkthrough with sample data. [Repository access settings](../../web/src/components/project/agent-access/RepositoryAgentAccess.tsx) · [Policy resolution and repair](../../../packages/api/src/lib/repository-agent-delegation.ts) · [Fixed Review preparation](../../../packages/mcp/src/tools/draft-review.ts)
+A managed delegation supplies an applicable policy for its own eligible changes on an ordinary ref. Existing branch rules and the operator's explicit MCP tool selection take precedence. A pre-issued Bearer keeps its existing API-token workflow. When an eligible older personal Agent credential reaches `REVIEW_SNAPSHOT_POLICY_REQUIRED`, the delegating person can choose **Complete authorization** in repository Settings. The Agent retries with the same credential and saved Draft revision. The repair applies to that Agent on the chosen branch and preserves the existing credential expiry and scopes. The development Chat remains available for an isolated walkthrough with sample data. [Repository access settings](../../web/src/components/project/agent-access/RepositoryAgentAccess.tsx) · [Policy resolution and repair](../../../packages/api/src/lib/repository-agent-delegation.ts) · [Fixed Review preparation](../../../packages/mcp/src/tools/draft-review.ts)
 
 ## Single-user workflow after Web authorization
 

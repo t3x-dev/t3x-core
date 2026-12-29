@@ -7,21 +7,20 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { T3XArt } from '@/components/art/T3XArt';
 import { T3XLogo } from '@/components/layout/T3XMark';
 import {
+  type AppAccess,
   type AttemptStatus,
   authorizationPage,
   type ConsentDecision,
   connectAgentPage,
   type DelegationConsent,
   type DelegationMode,
-  delegationModeDetails,
-  delegationModes,
   maxSelectedProjects,
-  permittedModes,
   projectLabel,
   selectionLabel,
 } from '@/domain/mcpDelegation';
 import { getProjectIdRepoPath, repositoryAgentAccessHref } from '@/domain/project/repoPath';
 import { useDelegationConsent } from '@/hooks/access/useMcpDelegations';
+import { AccessModules } from './AccessModules';
 import s from './AgentAccessDemo.module.css';
 
 const outcomes: Record<Exclude<AttemptStatus, 'pending'>, string> = {
@@ -44,6 +43,7 @@ export function AgentConsent() {
     'projects',
     'useSelection',
     'requestedMode',
+    'schemaWrite',
     'days',
     'branchOnly',
   ])
@@ -176,12 +176,16 @@ function ConsentCard({
   toggle: () => void;
   refresh: (message: string) => void;
 }) {
-  const { clientName, selected, several, mode, branchOnly, days, previewVersion } = consent;
+  const { clientName, selected, several, mode, schemaWrite, branchOnly, days, previewVersion } =
+    consent;
   const target = selected ?? several;
   const selectedSuggestion = choices.useSelection || '';
   const shownMode = checking ? ((choices.requestedMode as DelegationMode) ?? mode) : mode;
+  const shown: AppAccess = {
+    mode: shownMode,
+    schemaWrite: checking && choices.schemaWrite ? choices.schemaWrite === 'true' : schemaWrite,
+  };
   const shownProject = checking ? (choices.projectId ?? selected?.id) : selected?.id;
-  const actionName = useId();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
@@ -208,6 +212,7 @@ function ConsentCard({
         }),
         days,
         mode,
+        schemaWrite,
       });
       if (!active.current) return;
       const destination = new URL(result.redirectTo);
@@ -299,24 +304,16 @@ function ConsentCard({
               <p className={s.statusText}>You have no projects you can connect yet.</p>
             )}
           </div>
-          <fieldset className={s.actions} disabled={busy}>
-            <legend>What can {clientName} do?</legend>
-            {permittedModes(consent.scope).map((action) => (
-              <label key={action} className={s.action}>
-                <input
-                  type="radio"
-                  name={actionName}
-                  value={action}
-                  checked={shownMode === action}
-                  aria-describedby={`${actionName}-${action}`}
-                  onChange={() => change('requestedMode', action)}
-                />
-                <span>{delegationModes[action]}</span>
-                {action === 'prepare' && <span className={s.recommended}>Recommended</span>}
-                <small id={`${actionName}-${action}`}>{delegationModeDetails[action]}</small>
-              </label>
-            ))}
-          </fieldset>
+          <AccessModules
+            legend={`What can ${clientName} change?`}
+            access={shown}
+            most={{ mode: consent.scope, schemaWrite: true }}
+            disabled={busy}
+            onChange={(next) => {
+              change('requestedMode', next.mode);
+              change('schemaWrite', String(next.schemaWrite));
+            }}
+          />
           {target && (
             <>
               <div className={s.scope}>

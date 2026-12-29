@@ -158,9 +158,9 @@ export async function projectAccessForRequest(
 
 const severalProjectsDetail: Record<WorkMode, string> = {
   read: 'The Agent can read content and history. It cannot change anything.',
-  prepare: 'The Agent can prepare changes for your review. A person must decide before commit.',
+  prepare: 'The Agent can prepare changes. A person approves and merges them.',
   commit:
-    'The Agent can save changes where the rules of each project allow it. Where a person must approve, it prepares the change for review.',
+    'The Agent can prepare changes and merge the ones a person approved. It can approve only in projects that let apps approve.',
 };
 
 async function describeTarget(
@@ -170,7 +170,7 @@ async function describeTarget(
   branch: string,
   mode: WorkMode,
   deployment: WorkMode,
-  options: { branchOnly: boolean; days: number }
+  options: { branchOnly: boolean; schemaWrite: boolean; days: number }
 ) {
   const target = await findBranchByName(db, project.projectId, branch);
   if (!target) throw new AuthorizationError(404, 'Branch not found.');
@@ -187,20 +187,18 @@ async function describeTarget(
       deployment === 'read'
         ? 'This MCP connection can read repository content and history. Its editing tools are unavailable.'
         : 'The requested access covers reading content and history.';
-  } else if (effective.outcome === 'missing-policy') {
-    outcome = 'draft_only';
-    detail =
-      'The Agent can save a draft. A repository administrator must configure a branch acceptance policy before the Agent can prepare a fixed Review.';
-  } else if (effective.outcome === 'commit' && mode === 'commit') {
+  } else if (effective.outcome === 'commit') {
     outcome = 'eligible';
     detail =
-      'The Agent can prepare a fixed Review and commit its eligible changes after checks pass.';
+      'This project lets apps approve. The Agent can approve and merge its own changes after checks pass.';
   } else {
     outcome = 'protected';
     detail =
-      mode === 'prepare'
-        ? 'The Agent can prepare changes for your review. A person must decide before commit.'
-        : 'This branch keeps its existing acceptance rules. The Agent can prepare a Review. An eligible reviewer must approve before commit.';
+      effective.outcome === 'review'
+        ? 'The Agent can prepare changes. A person approves and merges them.'
+        : effective.outcome === 'merge'
+          ? 'The Agent can prepare changes. After a person approves one, the Agent can merge it.'
+          : 'This branch keeps its own rules about who can approve. The Agent can prepare changes.';
   }
   let readinessDetail: string | undefined;
   if (mode !== 'read') {
@@ -240,16 +238,21 @@ export async function consentTerms(
   access: ProjectAccess | null
 ) {
   const scope = scopeAllows(deployment, request.mode) ? request.mode : deployment;
-  // An app states the most it may need. A person must choose Write before it can commit alone.
-  const initial = scope === 'commit' ? 'prepare' : scope;
-  const requested = z.enum(delegationModes).parse(params.get('requestedMode') ?? initial);
+  // Write is the default. A person still approves each change, unless the project lets apps approve.
+  const requested = z.enum(delegationModes).parse(params.get('requestedMode') ?? scope);
   const mode = scopeAllows(scope, requested) ? requested : scope;
+  const flag = (name: string, initial: boolean) =>
+    z.enum(['true', 'false']).parse(params.get(name) ?? String(initial)) === 'true';
+  const schemaWrite = flag('schemaWrite', true) && mode !== 'read';
   const days = delegationDays.parse(Number(params.get('days') ?? 7));
-  const branchOnly =
-    z.enum(['true', 'false']).parse(params.get('branchOnly') ?? 'false') === 'true';
+  const branchOnly = flag('branchOnly', false);
   const { project, branch, saved } = selection;
   const selected = project
-    ? await describeTarget(db, userId, project, branch, mode, deployment, { branchOnly, days })
+    ? await describeTarget(db, userId, project, branch, mode, deployment, {
+        branchOnly,
+        schemaWrite,
+        days,
+      })
     : null;
   // One project replaces this app's access to it and any wider connection. A wider choice replaces all.
   const existing =
@@ -272,6 +275,7 @@ export async function consentTerms(
       selected,
       scope,
       mode,
+      schemaWrite,
       days,
       branchOnly,
       saved?.id ?? null,
@@ -280,5 +284,5 @@ export async function consentTerms(
       several,
     ])
   );
-  return { selected, several, scope, mode, days, branchOnly, priorGrant, hash };
+  return { selected, several, scope, mode, schemaWrite, days, branchOnly, priorGrant, hash };
 }

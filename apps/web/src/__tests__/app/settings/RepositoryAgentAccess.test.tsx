@@ -24,8 +24,14 @@ vi.mock('@/hooks/projects/useProjectSettings', () => ({
   useProjectSettings: () => ({ project: repository, loading: false, error: null }),
 }));
 
-const grants = vi.hoisted(() => ({ list: vi.fn(), revoke: vi.fn(), update: vi.fn() }));
+const grants = vi.hoisted(() => ({
+  list: vi.fn(),
+  revoke: vi.fn(),
+  update: vi.fn(),
+  approve: vi.fn(),
+}));
 vi.mock('@/infrastructure/mcpDelegations', () => ({
+  letAppsApprove: grants.approve,
   readRepositoryDelegations: grants.list,
   updateRepositoryDelegation: grants.update,
   revokeRepositoryDelegation: grants.revoke,
@@ -35,6 +41,7 @@ const grant = {
   id: 'grant-1',
   clientName: 'Calendar agent',
   mode: 'commit',
+  schemaWrite: true,
   branch: 'release/v2',
   expiresAt: '2030-11-26T10:00:00Z',
   revoked: false,
@@ -44,7 +51,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   repository.can_edit = true;
   repository.can_manage_agent_access = true;
-  grants.list.mockResolvedValue({ grants: [grant] });
+  grants.list.mockResolvedValue({ grants: [grant], appsMayApprove: false });
   window.history.replaceState(
     null,
     '',
@@ -77,11 +84,12 @@ it('preserves access after a failed edit and offers its error for recovery', asy
   grants.update.mockRejectedValue(new Error('This branch no longer exists.'));
   render(<ProjectSettingsPage />);
   fireEvent.click(await screen.findByText('Edit or renew access'));
-  fireEvent.change(screen.getByLabelText('Agent actions'), { target: { value: 'prepare' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Review' }), { target: { value: 'read' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save access' }));
   await waitFor(() =>
     expect(grants.update).toHaveBeenCalledWith('repo-1', 'grant-1', {
       mode: 'prepare',
+      schemaWrite: true,
       days: 7,
       branch: 'release/v2',
     })
@@ -125,11 +133,29 @@ it('offers renewal within a day of expiry and keeps the existing branch when nar
   fireEvent.click(screen.getByText('Renew access'));
   expect(screen.getByLabelText('Writable branches')).toBeDisabled();
   expect(screen.getByLabelText('Branch name')).toBeDisabled();
-  fireEvent.change(screen.getByLabelText('Agent actions'), { target: { value: 'read' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'State' }), { target: { value: 'read' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save access' }));
   expect(grants.update).toHaveBeenCalledWith('repo-1', grant.id, {
     mode: 'read',
+    schemaWrite: false,
     days: 7,
     branch: 'release/v2',
   });
+});
+
+it('lets the owner choose whether apps may approve', async () => {
+  grants.list
+    .mockResolvedValueOnce({ grants: [], appsMayApprove: false })
+    .mockResolvedValue({ grants: [], appsMayApprove: true });
+  render(<ProjectSettingsPage />);
+  const allow = await screen.findByRole('checkbox', { name: /^Let apps approve/ });
+  expect(allow).not.toBeChecked();
+  expect(screen.getByText(/A person approves every change/)).toBeVisible();
+  grants.approve.mockRejectedValueOnce(new Error('Try again.'));
+  fireEvent.click(allow);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Try again.');
+  fireEvent.click(allow);
+  expect(grants.approve).toHaveBeenLastCalledWith('repo-1', true);
+  await waitFor(() => expect(allow).toBeChecked());
+  expect(screen.getByText(/History shows which app/)).toBeVisible();
 });

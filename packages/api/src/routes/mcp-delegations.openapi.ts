@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import {
+  appsMayApprove,
   createMcpPreselection,
   findApiKeyByValue,
   findBranchByName,
@@ -9,6 +10,7 @@ import {
   readMcpPreselectionStatus,
   recordMcpExchangeOutcome,
   redeemMcpAuthorizationCode,
+  setAppsMayApprove,
 } from '@t3x-dev/storage';
 import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -33,6 +35,7 @@ import { decideMcpConsent, previewMcpConsent } from '../lib/mcp-consent';
 import { canDelegate, delegationDays, repositoryChoices } from '../lib/mcp-consent-preview';
 import { openMcpAccessToken, sealMcpAccessToken } from '../lib/mcp-oauth';
 import {
+  assertCanDelegate,
   listRepositoryAgentDelegations,
   type RepositoryAgentGrant,
   RepositoryDelegationError,
@@ -54,6 +57,7 @@ const updateSchema = z.object({
   id,
   branch: id.nullable(),
   mode: z.enum(delegationModes),
+  schemaWrite: z.boolean(),
   days: delegationDays,
 });
 
@@ -61,6 +65,7 @@ const grantSchema = z.object({
   id,
   clientName: z.string(),
   mode: z.enum(delegationModes),
+  schemaWrite: z.boolean(),
   branch: z.string().nullable(),
   expiresAt: z.string().nullable(),
   revoked: z.boolean(),
@@ -90,6 +95,7 @@ const consentResponse = z.object({
     .object({ all: z.boolean(), projects: z.array(repositorySchema), detail: z.string() })
     .nullable(),
   mode: z.enum(delegationModes),
+  schemaWrite: z.boolean(),
   days: delegationDays,
   branchOnly: z.boolean(),
   previewVersion: z.string().nullable(),
@@ -185,7 +191,10 @@ const listGrants = createRoute({
   path: '/v1/mcp-delegations',
   tags: ['MCP authorization'],
   summary: 'List repository Agent delegations',
-  responses: { ...success(z.object({ grants: z.array(grantSchema) })), ...failures },
+  responses: {
+    ...success(z.object({ grants: z.array(grantSchema), appsMayApprove: z.boolean() })),
+    ...failures,
+  },
 });
 const revokeGrant = createRoute({
   method: 'delete',
@@ -201,11 +210,19 @@ const editGrant = createRoute({
   summary: 'Update or complete an existing repository delegation',
   responses: { ...success(z.object({ grant: grantSchema })), ...failures },
 });
+const letAppsApprove = createRoute({
+  method: 'put',
+  path: '/v1/mcp-delegations/approval',
+  tags: ['MCP authorization'],
+  summary: 'Choose whether connected apps may approve changes in one repository',
+  responses: { ...success(z.object({ appsMayApprove: z.boolean() })), ...failures },
+});
 const connectedAppSchema = z.object({
   id,
   clientId: registeredClientId,
   clientName: z.string(),
   mode: z.enum(delegationModes),
+  schemaWrite: z.boolean(),
   allProjects: z.boolean(),
   writableBranch: z.string().nullable(),
   projects: z.array(repositorySchema),
@@ -255,6 +272,7 @@ const invalid = (message: string) => new AuthorizationError(400, message);
 for (const path of [
   base,
   consent,
+  base + '/approval',
   base + '/connections',
   base + '/preselections',
   base + '/preselections/*',
@@ -294,6 +312,7 @@ function presentGrant(grant: RepositoryAgentGrant) {
     id: grant.id,
     clientName: grant.agentName,
     mode: grant.mode,
+    schemaWrite: grant.schemaWrite,
     branch: grant.branchOnly ? grant.branch : null,
     expiresAt: grant.expiresAt,
     revoked: Boolean(grant.revokedAt),
@@ -369,7 +388,18 @@ routes.openapi(listGrants, async (c) => {
   const db = await getDB();
   await showAllProjectConnections(db, userId, projectId);
   const grants = await listRepositoryAgentDelegations(db, { userId, projectId, branch });
-  return c.json({ grants: grants.map(presentGrant) });
+  return c.json({
+    grants: grants.map(presentGrant),
+    appsMayApprove: await appsMayApprove(db, projectId),
+  });
+});
+routes.openapi(letAppsApprove, async (c) => {
+  const userId = sessionUser(c);
+  const input = z.object({ projectId: id, allowed: z.boolean() }).parse(await c.req.json());
+  const db = await getDB();
+  await assertCanDelegate(db, { userId, projectId: input.projectId });
+  await setAppsMayApprove(db, input.projectId, input.allowed);
+  return c.json({ appsMayApprove: input.allowed });
 });
 routes.openapi(revokeGrant, async (c) => {
   const userId = sessionUser(c);
@@ -385,7 +415,7 @@ routes.openapi(editGrant, async (c) => {
     const repaired = await repairRepositoryAgentDelegation(await getDB(), { userId, ...input });
     return c.json({ grant: presentGrant(repaired) });
   }
-  const { id: grantId, projectId, branch, mode, days } = updateSchema.parse(body);
+  const { id: grantId, projectId, branch, mode, schemaWrite, days } = updateSchema.parse(body);
   const db = await getDB();
   const existing = (await listRepositoryAgentDelegations(db, { projectId, userId })).find(
     (g) => g.id === grantId
@@ -395,7 +425,13 @@ routes.openapi(editGrant, async (c) => {
     userId,
     id: grantId,
     projectId,
-    options: { branch: branch ?? existing.branch, branchOnly: branch !== null, mode, days },
+    options: {
+      branch: branch ?? existing.branch,
+      branchOnly: branch !== null,
+      mode,
+      schemaWrite,
+      days,
+    },
   });
   return c.json({ grant: presentGrant(updated) });
 });
@@ -408,6 +444,7 @@ routes.openapi(listApps, async (c) => {
       clientId: app.clientId,
       clientName: app.agentName,
       mode: app.mode,
+      schemaWrite: app.mode !== 'read' && app.schemaWrite,
       allProjects: app.allProjects,
       writableBranch: app.mode !== 'read' && app.branchOnly ? app.branch : null,
       projects: app.allProjects ? [] : app.projects,

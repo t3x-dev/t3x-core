@@ -4,14 +4,14 @@ import { ArrowLeft, ChevronDown, SquareTerminal } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import {
+  type AppAccess,
+  accessLabel,
   connectAgentPage,
   type DelegationDays,
-  type DelegationMode,
-  delegationModes,
-  permittedModes,
   type RepositoryDelegation,
 } from '@/domain/mcpDelegation';
 import { useRepositoryDelegations } from '@/hooks/access/useMcpDelegations';
+import { AccessModules } from './AccessModules';
 import s from './AgentAccessDemo.module.css';
 
 export function RepositoryAgentAccess({
@@ -47,6 +47,7 @@ export function RepositoryAgentAccess({
             Connect an Agent
           </Link>
         )}
+        {grants.data && <LetAppsApprove allowed={grants.data.appsMayApprove} access={grants} />}
         {grants.error ? (
           <div className={s.scope}>
             <p role="alert">{grants.error}</p>
@@ -72,6 +73,52 @@ export function RepositoryAgentAccess({
   );
 }
 
+function LetAppsApprove({
+  allowed,
+  access,
+}: {
+  allowed: boolean;
+  access: ReturnType<typeof useRepositoryDelegations>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function change(next: boolean) {
+    setBusy(true);
+    setError('');
+    try {
+      await access.letAppsApprove(next);
+      access.refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to change this setting.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className={s.actions}>
+      <label className={s.action}>
+        <input
+          type="checkbox"
+          checked={allowed}
+          disabled={busy}
+          onChange={(event) => void change(event.target.checked)}
+        />
+        <span>Let apps approve</span>
+        <small>
+          {allowed
+            ? 'Any connected app with Review access can approve and merge its own content changes. History shows which app did it, and for whom.'
+            : 'A person approves every change. After that, an app can merge it.'}
+        </small>
+      </label>
+      {error && (
+        <p className={s.statusText} role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function GrantRow({
   grant,
   branch,
@@ -81,7 +128,11 @@ function GrantRow({
   branch: string;
   access: ReturnType<typeof useRepositoryDelegations>;
 }) {
-  const [mode, setMode] = useState<DelegationMode>(grant.mode);
+  const [permissions, setPermissions] = useState<AppAccess>({
+    mode: grant.mode,
+    schemaWrite: grant.schemaWrite,
+  });
+  const { mode } = permissions;
   const [days, setDays] = useState<DelegationDays>(7);
   const [restricted, setRestricted] = useState(grant.branch !== null);
   const [target, setTarget] = useState(grant.branch || branch);
@@ -120,7 +171,7 @@ function GrantRow({
         await access.update(grant.id, { repair: true, branch: grant.branch || branch });
       else
         await access.update(grant.id, {
-          mode,
+          ...permissions,
           days,
           branch: grant.branch ?? (mode !== 'read' && restricted ? target.trim() : null),
         });
@@ -139,7 +190,7 @@ function GrantRow({
           {grant.clientName}
         </h2>
         <p className={s.statusText}>
-          {status} · {delegationModes[grant.mode]}
+          {status} · {accessLabel(grant)}
         </p>
         <p className={s.statusText}>
           {grant.branch ? `Branch: ${grant.branch}` : 'All branches, subject to their rules'} ·{' '}
@@ -170,20 +221,13 @@ function GrantRow({
               <ChevronDown size={15} aria-hidden="true" />
             </summary>
             <div className={s.fields}>
-              <label>
-                Agent actions
-                <select
-                  disabled={busy}
-                  value={mode}
-                  onChange={(e) => setMode(e.target.value as DelegationMode)}
-                >
-                  {permittedModes(grant.mode).map((value) => (
-                    <option key={value} value={value}>
-                      {delegationModes[value]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <AccessModules
+                legend={`What can ${grant.clientName} change?`}
+                access={permissions}
+                most={grant}
+                disabled={busy}
+                onChange={setPermissions}
+              />
               <p className={s.statusText}>
                 Renewal extends the grant. Reconnect from your Agent chat when its current token
                 expires.

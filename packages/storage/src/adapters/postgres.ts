@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 99;
+export const POSTGRES_SCHEMA_VERSION = 100;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -3026,6 +3026,27 @@ async function recordSchemaVersion(
     ALTER TABLE sessions ADD CONSTRAINT sessions_auth_method_check CHECK (
       auth_method IN ('local_password', 'email', 'google', 'github')
     );
+  `);
+  // v100. An app writes by default, but a person approves unless the project lets apps approve.
+  // Projects where an app can approve today keep that. This part runs once, with the new column.
+  await sql.unsafe(`
+    ALTER TABLE repository_agent_delegations
+      ADD COLUMN IF NOT EXISTS schema_write BOOLEAN NOT NULL DEFAULT TRUE;
+    DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'projects'
+          AND column_name = 'apps_may_approve'
+      ) THEN
+        ALTER TABLE projects ADD COLUMN apps_may_approve BOOLEAN NOT NULL DEFAULT FALSE;
+        UPDATE projects SET apps_may_approve = TRUE WHERE project_id IN (
+          SELECT project_id FROM api_keys
+          WHERE principal_kind = 'agent' AND project_id IS NOT NULL AND revoked_at IS NULL
+            AND (expires_at IS NULL OR expires_at > NOW())
+            AND transition_scopes ?| ARRAY['transition:decide:accept', 'transition:decide:override']
+        );
+      END IF;
+    END $$;
   `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)

@@ -29,7 +29,12 @@ export class TransitionScopeDeniedError extends Error {
   readonly code = 'TRANSITION_SCOPE_DENIED';
 
   constructor(readonly scope: TransitionScope) {
-    super(`Credential does not grant ${scope}`);
+    super(
+      scope === 'transition:decide:accept' || scope === 'transition:decide:override'
+        ? 'A person must approve this change in T3X first. Then it can be merged. ' +
+            'To allow this without a person, the repository owner can turn on "Let apps approve".'
+        : `Credential does not grant ${scope}`
+    );
     this.name = 'TransitionScopeDeniedError';
   }
 }

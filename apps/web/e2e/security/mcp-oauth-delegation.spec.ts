@@ -92,11 +92,13 @@ async function acceptAndCommit(
   client: ToolClient,
   project_id: string,
   prepared: PreparedReview,
-  expected_head: string | null
+  expected_head: string | null,
+  /** Who approves. The client itself, unless a person does it. */
+  approver = client
 ) {
   const transition_id = prepared.view.transition_id;
   const { decision_digest } = await invoke<{ decision_digest: string }>(
-    client,
+    approver,
     'decide_transition',
     {
       project_id,
@@ -234,8 +236,9 @@ async function authorize(
       if (host.count() === 1)
         await page.locator('article').screenshot({ path: test.info().outputPath('consent.png') });
     }
-    // These tasks save their own changes, so the person chooses Write.
-    await page.getByRole('radio', { name: /^Write/ }).check();
+    // An app can write to every module by default. The person can lower each one.
+    for (const name of ['State', 'Schema', 'Review'])
+      await expect(page.getByRole('combobox', { name, exact: true })).toHaveValue('write');
     if (options.expectedDetail) await expect(page.getByText(options.expectedDetail)).toBeVisible();
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
     await expect(page).toHaveURL(chatUrl, { timeout: 40_000 });
@@ -377,14 +380,15 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
       async run(token) {
         const agent = await connectBearer(token);
         try {
-          expect(await invoke(agent, 't3x_context', {})).toMatchObject({
+          const context = await invoke<{ transition_scopes: string[] }>(agent, 't3x_context', {});
+          expect(context.transition_scopes).not.toContain('transition:decide:accept');
+          expect(context).toMatchObject({
             actor_kind: 'agent',
             credential_kind: 'mcp',
             project_id,
             transition_scopes: expect.arrayContaining([
               'transition:propose',
               'transition:verify',
-              'transition:decide:accept',
               'transition:commit:create',
               'transition:ref:advance',
             ]),
@@ -425,7 +429,17 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
               snapshot_id: review.review.snapshot_id,
             })
           ).toMatchObject({ snapshot_digest: review.review.snapshot_digest });
-          const commit = await acceptAndCommit(agent, project_id, review, base);
+          const refused = await agent.call('decide_transition', {
+            project_id,
+            transition_id: review.view.transition_id,
+            request_id: randomUUID(),
+            outcome: 'accepted',
+            precondition: review.view.precondition,
+          });
+          expect(refused.isError).toBe(true);
+          expect(refused.content[0]?.text).toContain('A person must approve this change');
+          // The person approves, and the Agent merges.
+          const commit = await acceptAndCommit(agent, project_id, review, base, human);
           expect(await invoke(agent, 't3x_diff', { project_id, base, target: commit })).toMatchObject({
             base: { digest: base },
             target: { digest: commit },
@@ -544,7 +558,7 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
     await waitForRequestBudget(request, 90, owner.session);
     const otherGrant = await authorize(page, host, 'List the repository branches.', {
       chooseId: other.project_id,
-      expectedDetail: /reviewer must approve/i,
+      expectedDetail: /After a person approves one, the Agent can merge it/,
     });
     const second = await connectBearer(otherGrant.token);
     clients.push(second);
@@ -631,6 +645,19 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
     const management = page.getByRole('region', { name: 'Agent access' });
     await expect(management.getByRole('button', { name: 'Revoke access' })).toBeVisible();
     await management.screenshot({ path: test.info().outputPath('repository-agent-access.png') });
+    const allow = page.getByRole('checkbox', { name: /^Let apps approve/ });
+    const mayApprove = async () =>
+      (
+        await invoke<{ transition_scopes: string[] }>(agent, 't3x_context', {})
+      ).transition_scopes.includes('transition:decide:accept');
+    await expect(allow).not.toBeChecked();
+    await allow.click();
+    await expect(allow).toBeChecked();
+    expect(await mayApprove()).toBe(true);
+    await management.screenshot({ path: test.info().outputPath('let-apps-approve.png') });
+    await allow.click();
+    await expect(allow).not.toBeChecked();
+    expect(await mayApprove()).toBe(false);
     await page.getByRole('button', { name: 'Revoke access' }).click();
     await expect(page.getByText(/^Revoked ·/)).toBeVisible();
     await expect(agent.call('t3x_context', {})).rejects.toMatchObject({ code: 401 });
@@ -958,11 +985,12 @@ test('Web preselection and Chat consent share one guarded repository approval', 
   const savedPicker = consentPage.getByRole('combobox', { name: 'Use this saved selection' });
   await expect(savedPicker).toHaveValue('');
   await savedPicker.selectOption(selection.id);
-  await expect(consentPage.getByRole('radio', { name: /^Propose changes/ })).toBeChecked();
+  const access = consentPage.getByRole('combobox', { name: 'State', exact: true });
+  await expect(access).toHaveValue('write');
   await consentPage.getByText('Advanced settings', { exact: true }).click();
   await consentPage.getByRole('combobox', { name: 'Writable branches' }).selectOption('current');
   await expect(consentPage.getByRole('button', { name: 'Connect', exact: true })).toBeEnabled();
-  await consentPage.getByRole('radio', { name: /^Read/ }).check();
+  await access.selectOption('read');
   await expect(consentPage.getByRole('button', { name: 'Connect', exact: true })).toBeEnabled();
   await consentPage.setViewportSize({ width: 390, height: 844 });
   await consentPage.locator('article').screenshot({ path: test.info().outputPath('narrow-consent.png') });
@@ -1011,6 +1039,7 @@ test('Web preselection and Chat consent share one guarded repository approval', 
       branch: 'main',
       branchOnly: false,
       mode: 'commit',
+      schemaWrite: true,
       days: 7,
     };
     const cancel = { decision: 'cancel', previewVersion: preview.previewVersion };
@@ -1215,10 +1244,11 @@ test('native Codex registration keeps read-only access through exchange and disc
   });
   await page.goto(metadata.authorization_endpoint + '?' + query);
   await expect(page.getByRole('heading', { name: 'Connect Codex to T3X' })).toBeVisible();
-  await expect(page.getByRole('radio', { name: /^Propose changes/ })).toBeChecked();
+  const access = page.getByRole('combobox', { name: 'State', exact: true });
+  await expect(access).toHaveValue('write');
   await expect(page.getByRole('radio', { name: /^Selected projects/ })).toBeChecked();
   await page.getByRole('checkbox', { name: 'native-project' }).check();
-  await page.getByRole('radio', { name: /^Read/ }).check();
+  await access.selectOption('read');
   const connect = page.getByRole('button', { name: 'Connect', exact: true });
   await expect(connect).toBeEnabled();
   await page.screenshot({ path: test.info().outputPath('codex-consent.png'), fullPage: true });
