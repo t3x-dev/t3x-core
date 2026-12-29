@@ -6,6 +6,7 @@ import {
   findSessionById,
   listActiveSessions,
   revokeSession,
+  revokeUserSessions,
   touchSessionLastSeen,
 } from '../queries/sessions';
 import { createUser } from '../queries/users';
@@ -99,6 +100,66 @@ describe('Web Sessions Storage', () => {
 
     expect(stored?.last_seen_at).toBe(LATER.toISOString());
     expect(stored?.expires_at).toBe(EXPIRES.toISOString());
+  });
+
+  it('records activity at most once every five minutes', async () => {
+    const created = await createSession(db, {
+      rawToken: 't3xs_quiet_touch_session',
+      userId,
+      authMethod: 'local_password',
+      createdAt: NOW,
+      expiresAt: EXPIRES,
+    });
+
+    await touchSessionLastSeen(db, created.id, new Date(NOW.getTime() + 60_000));
+
+    expect((await findSessionById(db, created.id))?.last_seen_at).toBe(NOW.toISOString());
+  });
+
+  it.each([
+    'local_password',
+    'email',
+    'google',
+    'github',
+  ] as const)('accepts a session that began with %s', async (authMethod) => {
+    const rawToken = `t3xs_method_${authMethod}`;
+    await createSession(db, {
+      rawToken,
+      userId,
+      authMethod,
+      createdAt: NOW,
+      expiresAt: EXPIRES,
+    });
+    await expect(findActiveSessionByToken(db, rawToken, LATER)).resolves.toMatchObject({
+      auth_method: authMethod,
+    });
+  });
+
+  it('ends every session of one user and can keep the current one', async () => {
+    const owner = (await createUser(db, { name: 'Many browsers' })).id;
+    const other = (await createUser(db, { name: 'Somebody else' })).id;
+    const start = (rawToken: string, id: string) =>
+      createSession(db, {
+        rawToken,
+        userId: id,
+        authMethod: 'google',
+        createdAt: NOW,
+        expiresAt: EXPIRES,
+      });
+    const current = await start('t3xs_everywhere_1', owner);
+    const second = await start('t3xs_everywhere_2', owner);
+    await start('t3xs_everywhere_other', other);
+
+    await expect(
+      revokeUserSessions(db, owner, { keepSessionId: current.id, now: LATER })
+    ).resolves.toEqual([second.id]);
+    await expect(findActiveSessionByToken(db, 't3xs_everywhere_1', LATER)).resolves.not.toBeNull();
+    await expect(findActiveSessionByToken(db, 't3xs_everywhere_2', LATER)).resolves.toBeNull();
+
+    await expect(revokeUserSessions(db, owner, { now: LATER })).resolves.toEqual([current.id]);
+    await expect(
+      findActiveSessionByToken(db, 't3xs_everywhere_other', LATER)
+    ).resolves.not.toBeNull();
   });
 
   it('lists only active sessions owned by the user', async () => {

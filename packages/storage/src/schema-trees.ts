@@ -121,7 +121,7 @@ export const sessions = pgTable(
     userActiveIdx: index('idx_sessions_user_active').on(table.userId, table.expiresAt),
     authMethodCheck: check(
       'sessions_auth_method_check',
-      sql`${table.authMethod} IN ('local_password')`
+      sql`${table.authMethod} IN ('local_password', 'email', 'google', 'github')`
     ),
     expiryCheck: check('sessions_expiry_check', sql`${table.expiresAt} > ${table.createdAt}`),
   })

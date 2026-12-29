@@ -1136,7 +1136,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY,
   token_hash TEXT NOT NULL UNIQUE,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  auth_method TEXT NOT NULL CHECK (auth_method IN ('local_password')),
+  auth_method TEXT NOT NULL CHECK (auth_method IN ('local_password', 'email', 'google', 'github')),
   user_agent TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

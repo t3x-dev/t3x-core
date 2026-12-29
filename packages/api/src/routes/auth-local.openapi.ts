@@ -10,19 +10,14 @@
  * - POST /v1/auth/logout   — Revoke the current browser Session
  */
 
-import { randomBytes } from 'node:crypto';
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
-import {
-  createLocalUser,
-  createSession,
-  findUserByUsername,
-  revokeSession,
-} from '@t3x-dev/storage';
+import { createLocalUser, findUserByUsername, revokeSession } from '@t3x-dev/storage';
 import bcrypt from 'bcryptjs';
 import { getDB } from '../lib/db';
 import { createError, errorResponse, zodErrorHook } from '../lib/errors';
-import { getRequestPrincipal, WEB_SESSION_TOKEN_PREFIX } from '../lib/request-principal';
+import { getRequestPrincipal } from '../lib/request-principal';
 import { roomManager } from '../lib/room-manager';
+import { issueWebSession } from '../lib/web-session';
 import { pinoLogger } from '../middleware/logger';
 import {
   applyRateLimitHeaders,
@@ -39,7 +34,6 @@ export const authLocalRoutes = new OpenAPIHono<AppEnv>({
 });
 
 const BCRYPT_ROUNDS = 10;
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 // ============================================================
 // Schemas
@@ -138,13 +132,10 @@ authLocalRoutes.openapi(registerRoute, async (c) => {
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
     const user = await createLocalUser(db, { username, passwordHash, name });
 
-    const rawKey = `${WEB_SESSION_TOKEN_PREFIX}${randomBytes(24).toString('base64url')}`;
-    await createSession(db, {
-      rawToken: rawKey,
+    const { token: rawKey } = await issueWebSession(db, {
       userId: user.id,
       authMethod: 'local_password',
-      userAgent: c.req.header('user-agent') ?? null,
-      expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+      userAgent: c.req.header('user-agent'),
     });
 
     return c.json({
@@ -231,13 +222,10 @@ authLocalRoutes.openapi(loginRoute, async (c) => {
       return c.json(createError('UNAUTHORIZED', 'Invalid username or password'), 401);
     }
 
-    const rawKey = `${WEB_SESSION_TOKEN_PREFIX}${randomBytes(24).toString('base64url')}`;
-    await createSession(db, {
-      rawToken: rawKey,
+    const { token: rawKey } = await issueWebSession(db, {
       userId: userRecord.id,
       authMethod: 'local_password',
-      userAgent: c.req.header('user-agent') ?? null,
-      expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+      userAgent: c.req.header('user-agent'),
     });
 
     return c.json({

@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 98;
+export const POSTGRES_SCHEMA_VERSION = 99;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -1065,7 +1065,7 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
       id TEXT PRIMARY KEY,
       token_hash TEXT NOT NULL UNIQUE,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      auth_method TEXT NOT NULL CHECK (auth_method IN ('local_password')),
+      auth_method TEXT NOT NULL CHECK (auth_method IN ('local_password', 'email', 'google', 'github')),
       user_agent TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -3019,6 +3019,13 @@ async function recordSchemaVersion(
         from_visibility <> to_visibility
         OR (to_visibility = 'public' AND public_reading IS NOT NULL)
       );
+  `);
+  // v99. Every way to sign in uses the same Session record.
+  await sql.unsafe(`
+    ALTER TABLE sessions DROP CONSTRAINT IF EXISTS sessions_auth_method_check;
+    ALTER TABLE sessions ADD CONSTRAINT sessions_auth_method_check CHECK (
+      auth_method IN ('local_password', 'email', 'google', 'github')
+    );
   `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)

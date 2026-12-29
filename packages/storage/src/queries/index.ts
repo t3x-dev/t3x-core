@@ -471,6 +471,7 @@ export {
   findSessionById,
   listActiveSessions,
   revokeSession,
+  revokeUserSessions,
   type SessionAuthMethod,
   touchSessionLastSeen,
   type WebSession,

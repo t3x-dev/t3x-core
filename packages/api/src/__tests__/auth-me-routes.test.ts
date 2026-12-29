@@ -8,7 +8,13 @@
  * - PATCH /v1/auth/me  — Update profile (name, avatar_url)
  */
 
-import { type AnyDB, createAccount, createSession, createUser } from '@t3x-dev/storage';
+import {
+  type AnyDB,
+  createAccount,
+  createSession,
+  createUser,
+  listActiveSessions,
+} from '@t3x-dev/storage';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setupTestDB } from './setup';
@@ -80,7 +86,7 @@ describe('Auth Me Routes', () => {
   let githubAccountId: string;
 
   // App with fake auth middleware that injects the server-derived Session principal.
-  function createAppWithAuth(userId: string | null, sessionId = 'sess_test') {
+  function createAppWithAuth(userId: string | null, sessionId: string | null = 'sess_test') {
     const app = new Hono();
     app.use('*', async (c, next) => {
       if (userId) {
@@ -93,7 +99,12 @@ describe('Auth Me Routes', () => {
           userId,
           accountId: null,
           sessionId,
-          credential: { kind: 'session', id: sessionId, projectId: null, namespaceId: null },
+          credential: {
+            kind: sessionId ? 'session' : 'api_key',
+            id: sessionId ?? 'ak_test',
+            projectId: null,
+            namespaceId: null,
+          },
           scopes: [],
           ingress: 'http',
         });
@@ -482,6 +493,39 @@ describe('Auth Me Routes', () => {
       expect(
         getJson.data.sessions.some((session: ApiResponse) => session.id === otherSession.id)
       ).toBe(false);
+    });
+
+    it('signs out everywhere except the current browser', async () => {
+      const user = await createUser(mockDB, { name: 'Several browsers' });
+      const start = (rawToken: string) =>
+        createSession(mockDB, {
+          rawToken,
+          userId: user.id,
+          authMethod: 'google',
+          expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        });
+      const current = await start('t3xs-everywhere-current');
+      const other = await start('t3xs-everywhere-other');
+      const disconnect = vi.spyOn(roomManager, 'disconnectSession');
+
+      const response = await createAppWithAuth(user.id, current.id).request(
+        '/v1/auth/me/profile-settings/sessions',
+        { method: 'DELETE' }
+      );
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ success: true, data: { revoked: 1 } });
+      expect(disconnect.mock.calls).toEqual([[other.id]]);
+      disconnect.mockRestore();
+      expect((await listActiveSessions(mockDB, user.id)).map(({ id }) => id)).toEqual([current.id]);
+    });
+
+    it('needs a browser session to sign out everywhere else', async () => {
+      const response = await createAppWithAuth(testUserId, null).request(
+        '/v1/auth/me/profile-settings/sessions',
+        { method: 'DELETE' }
+      );
+      expect(response.status).toBe(400);
     });
 
     it('does not revoke a session owned by another user', async () => {

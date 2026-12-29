@@ -171,6 +171,7 @@ export type {
   TransitionNativeProviderResult,
   TransitionNativeStatementProvider,
 } from './lib/transition-control-plane';
+export { issueWebSession, WEB_SESSION_TTL_SECONDS } from './lib/web-session';
 export type {
   WorkspaceSourceRunnerCapability,
   WorkspaceSourceSecretResolver,

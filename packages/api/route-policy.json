@@ -124,6 +124,13 @@
     {
       "source": "auth-me.openapi.ts",
       "method": "DELETE",
+      "path": "/v1/auth/me/profile-settings/sessions",
+      "policy": "authenticated",
+      "rationale": "Revokes only other sessions belonging to the authenticated user."
+    },
+    {
+      "source": "auth-me.openapi.ts",
+      "method": "DELETE",
       "path": "/v1/auth/me/profile-settings/sessions/{id}",
       "policy": "authenticated",
       "rationale": "Revokes only a session belonging to the authenticated user."
