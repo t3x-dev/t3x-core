@@ -18,7 +18,8 @@
   --identity-fg: var(--identity-rose);
   --identity-bg: var(--identity-rose-muted);
 }
-.identity[data-tone="slate"] {
+.identity[data-tone="slate"],
+.identity[data-tone="stone"] {
   --identity-fg: var(--identity-slate);
   --identity-bg: var(--identity-slate-muted);
 }
@@ -38,11 +39,24 @@
   border: 1px solid color-mix(in srgb, var(--identity-fg) 12%, transparent);
 }
 
+/* Fills the space it is given, such as the preview of the picture picker. */
+.mark.fill {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
 /* White, so a dark logo can be seen in the dark theme too. */
 .mark[data-logo] {
   overflow: hidden;
   background: #fff;
 }
+/* An edge, so a graphite logo stands out from a dark page. */
+.mark[data-logo="ready"] {
+  border: 0;
+  box-shadow: 0 0 0 1px var(--border-subtle);
+}
+.mark[data-logo="ready"] > svg,
 .mark > img {
   width: 100%;
   height: 100%;

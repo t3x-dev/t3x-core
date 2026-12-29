@@ -1,12 +1,12 @@
 'use client';
 
 import { KeyRound, Laptop, Smartphone } from 'lucide-react';
-import { type ChangeEvent, useRef, useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Input } from '@/components/ui/input';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { relativeTime } from '@/domain/format/formatters';
-import { deviceName } from '@/domain/format/person';
-import { squarePhoto } from '@/domain/photo';
+import { deviceName, initials } from '@/domain/format/person';
+import { drawnPicture, squarePhoto } from '@/domain/photo';
 import { useAccountIdentity } from '@/hooks/accounts/useAccountIdentity';
 import {
   type ProfileSession,
@@ -20,6 +20,7 @@ import { resolveLocalWorkspaceName, useSettingsStore } from '@/store/settingsSto
 import { AccountAvatar } from './AccountAvatar';
 import { useAccountPlan } from './accountPlan';
 import { BrandMark } from './BrandMark';
+import { PicturePicker } from './PicturePicker';
 import {
   IconTile,
   RowButton,
@@ -53,8 +54,7 @@ export function ProfileSettingsPanel() {
   const user = useSessionUser();
   const { setUser } = useSession();
   const { busy, run } = useRowAction();
-  const [editing, setEditing] = useState<Field | null>(null);
-  const file = useRef<HTMLInputElement>(null);
+  const [editing, setEditing] = useState<Field | 'photo' | null>(null);
 
   if (!local && !data)
     return (
@@ -83,18 +83,6 @@ export function ProfileSettingsPanel() {
     if (user) setUser({ ...user, name: next.name, avatar_url: next.avatar_url });
   }
 
-  function choosePhoto(event: ChangeEvent<HTMLInputElement>) {
-    const chosen = event.target.files?.[0];
-    event.target.value = '';
-    if (chosen)
-      void run(
-        'photo',
-        async () => change({ avatar_url: await squarePhoto(chosen) }),
-        'Photo changed',
-        'Could not use this picture. Try another one.'
-      );
-  }
-
   return (
     <>
       <SettingsGroup title="Profile" main>
@@ -106,23 +94,9 @@ export function ProfileSettingsPanel() {
             }
             action={
               !local && (
-                <>
-                  <input
-                    ref={file}
-                    type="file"
-                    accept="image/*"
-                    hidden
-                    aria-label="Choose a photo"
-                    onChange={choosePhoto}
-                  />
-                  <RowButton
-                    aria-label="Change photo"
-                    disabled={busy === 'photo'}
-                    onClick={() => file.current?.click()}
-                  >
-                    Change
-                  </RowButton>
-                </>
+                <RowButton aria-label="Change photo" onClick={() => setEditing('photo')}>
+                  Change
+                </RowButton>
               )
             }
           />
@@ -233,7 +207,27 @@ export function ProfileSettingsPanel() {
         </SettingsGroup>
       )}
 
-      {editing && (
+      {editing === 'photo' && (
+        <PicturePicker
+          title="Your photo"
+          round
+          letters={{ shown: initials(shown), action: 'Use initials' }}
+          current={data?.avatar_url ? <PhotoNow src={data.avatar_url} /> : null}
+          onSave={async (choice) => {
+            // An empty picture keeps the initials, also after signing in with a photo from Google.
+            if (!choice) return change({ avatar_url: '' });
+            const picture =
+              'file' in choice ? squarePhoto(choice.file) : drawnPicture(choice.drawing);
+            await change({
+              avatar_url: await picture.catch(() => {
+                throw new Error('Could not use this picture. Try another one.');
+              }),
+            });
+          }}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {editing && editing !== 'photo' && (
         <EditDialog
           field={editing}
           value={editing === 'name' ? shown : (data?.timezone ?? 'UTC')}
@@ -247,6 +241,11 @@ export function ProfileSettingsPanel() {
     </>
   );
 }
+
+const PhotoNow = ({ src }: { src: string }) => (
+  // biome-ignore lint/performance/noImgElement: a photo from any sign-in service, already small
+  <img src={src} alt="" referrerPolicy="no-referrer" />
+);
 
 function DeviceRow({
   session,

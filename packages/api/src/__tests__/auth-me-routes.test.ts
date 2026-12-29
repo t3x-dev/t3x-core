@@ -242,6 +242,24 @@ describe('Auth Me Routes', () => {
       expect(data.data.avatar_url).toBe('https://example.com/new-avatar.png');
     });
 
+    it('accepts a small picture, and nothing that could hold a script', async () => {
+      const save = (avatar_url: string) =>
+        createAppWithAuth(testUserId).request('/v1/auth/me', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ avatar_url }),
+        });
+      for (const picture of [
+        'data:image/svg+xml;base64,AAAA',
+        'javascript:alert(1)',
+        `data:image/png;base64,${'A'.repeat(400_000)}`,
+      ])
+        expect((await save(picture)).status).toBe(400);
+      expect((await save('data:image/webp;base64,AAAA')).status).toBe(200);
+      const initials = await save('');
+      expect((await initials.json()).data.avatar_url).toBeNull();
+    });
+
     it('updates both name and avatar_url', async () => {
       const app = createAppWithAuth(testUserId);
       const res = await app.request('/v1/auth/me', {

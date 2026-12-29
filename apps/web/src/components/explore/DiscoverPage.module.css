@@ -2,6 +2,8 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  /* The picture at the top reaches both edges, so no space is kept for a scrollbar. */
+  scrollbar-gutter: auto;
   background: var(--surface-card);
   color: var(--text-primary);
   font-size: 14px;
