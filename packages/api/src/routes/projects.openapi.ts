@@ -122,7 +122,7 @@ function toApiProject(project: {
     name: project.name,
     visibility: project.visibility,
     created_at: project.createdAt.toISOString(),
-    ...projectMetadataFields(project.metadataJson),
+    ...projectMetadataFields(project),
   };
 }
 
@@ -263,7 +263,7 @@ projectRoutes.openapi(listProjectsRoute, async (c) => {
         name: p.name,
         visibility: p.visibility,
         created_at: p.createdAt.toISOString(),
-        ...projectMetadataFields(p.metadataJson),
+        ...projectMetadataFields(p),
         ...(includeCounts && {
           conversations_count: counts?.conversationsCount ?? 0,
           commits_count: counts?.commitsCount ?? 0,
@@ -843,7 +843,7 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
       visibility: project.visibility,
       public_reading: project.publicReading,
       created_at: project.createdAt.toISOString(),
-      ...projectMetadataFields(project.metadataJson),
+      ...projectMetadataFields(project),
     };
 
     return c.json({ success: true as const, data: apiProject }, 201);
@@ -943,7 +943,7 @@ projectRoutes.openapi(getProjectRoute, async (c) => {
       visibility: project.visibility,
       public_reading: project.publicReading,
       created_at: project.createdAt.toISOString(),
-      ...projectMetadataFields(project.metadataJson),
+      ...projectMetadataFields(project),
       provider_config: project.providerConfig ? JSON.parse(project.providerConfig) : null,
       ...(stats && {
         conversations_count: stats.conversationsCount,
@@ -1087,7 +1087,7 @@ projectRoutes.openapi(updateProjectRoute, async (c) => {
       visibility: project.visibility,
       public_reading: project.publicReading,
       created_at: project.createdAt.toISOString(),
-      ...projectMetadataFields(project.metadataJson),
+      ...projectMetadataFields(project),
       provider_config: project.providerConfig ? JSON.parse(project.providerConfig) : null,
       default_provider: project.defaultProvider ?? null,
       default_model: project.defaultModel ?? null,
@@ -1331,7 +1331,7 @@ projectRoutes.openapi(restoreProjectRoute, async (c) => {
       name: restored.name,
       visibility: restored.visibility,
       created_at: restored.createdAt.toISOString(),
-      ...projectMetadataFields(restored.metadataJson),
+      ...projectMetadataFields(restored),
     };
 
     return c.json({ success: true as const, data: apiProject }, 200);

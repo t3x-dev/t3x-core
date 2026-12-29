@@ -1,5 +1,6 @@
 import { type RepositoryProfilePatch, RepositoryProfilePatchSchema } from '@t3x-dev/api-client';
 import { useCallback } from 'react';
+import { saveProjectLogo } from '@/commands/projects/saveProjectLogo';
 import { updateProject } from '@/commands/projects/updateProject';
 import { useProjectStore } from '@/store/projectStore';
 
@@ -40,6 +41,23 @@ export function useRepositoryProfile(projectId: string) {
           ...(profile.readme !== undefined ? { readme: updated.repository_profile.readme } : {}),
           ...(profile.tags !== undefined ? { tags: updated.repository_profile.tags } : {}),
           ...(profile.icon !== undefined ? { icon: updated.repository_profile.icon } : {}),
+        },
+      });
+    },
+    [projectId]
+  );
+}
+
+export function useProjectLogo(projectId: string) {
+  return useCallback(
+    async (picture: File) => {
+      const { icon } = await saveProjectLogo(projectId, picture);
+      const store = useProjectStore.getState();
+      const current = store.details[projectId] ?? store.getProject(projectId);
+      store.updateProject(projectId, {
+        repositoryProfile: {
+          ...(current?.repositoryProfile ?? { readme: '', tags: [] }),
+          icon,
         },
       });
     },

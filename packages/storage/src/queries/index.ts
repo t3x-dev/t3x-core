@@ -330,6 +330,7 @@ export {
   updatePinAssertions,
 } from './pins';
 export * from './project-check-records';
+export { findProjectLogo, type ProjectLogo, saveProjectLogo } from './project-logos';
 export * from './project-reviews';
 export {
   type ChangeProjectVisibilityInput,

@@ -9,7 +9,10 @@ export function publicCard(
   canRead: boolean,
   main?: { fields: number; updatedAt: string }
 ) {
-  const { metadata, repository_profile } = projectMetadataFields(project.metadataJson);
+  const { metadata, repository_profile } = projectMetadataFields(
+    project,
+    'public/explore/projects'
+  );
   return {
     projectId: project.projectId,
     name: project.name,
