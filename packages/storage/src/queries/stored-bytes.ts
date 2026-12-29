@@ -4,7 +4,7 @@ import { projects } from '../schema';
 
 export interface StoredBytes {
   project_id: string;
-  /** Uploaded files and the text read from them. */
+  /** Uploaded files, the text read from them, and the project's logo. */
   files: number;
   /** Chat messages, with edits made to them. */
   chats: number;
@@ -33,6 +33,7 @@ export async function getStoredBytes(
   const parts = [
     part('files', 'materials', size('t.content_text', 't.metadata')),
     sql`SELECT p.project_id, 'files', f.byte_length FROM picked p JOIN materials m ON m.project_id = p.project_id JOIN material_files f ON f.material_id = m.id`,
+    part('files', 'project_logos', sql.raw('t.byte_length')),
     part('chats', 'turns', size('t.content', 't.content_blocks', 't.rings_json')),
     part('chats', 'source_text_revisions', size('t.base_content', 't.content', 't.spans')),
     part('history', 'drafts', size('t.nodes_json', 't.workspace_state_json')),

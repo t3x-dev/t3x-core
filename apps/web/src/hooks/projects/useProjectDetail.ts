@@ -54,7 +54,9 @@ export function useProjectDetail(
         const detail =
           saved.current?.key === key ? { ...response, ...saved.current.patch } : response;
         const project = apiProjectToSummary(detail);
-        if (includeStats) useProjectStore.getState().cacheProject(project);
+        // Without counts it only fills a gap, so pages opened directly also show later changes.
+        const { details, cacheProject } = useProjectStore.getState();
+        if (includeStats || !details[projectId]) cacheProject(project);
         setResult({ key, project, detail, hasStats: includeStats });
       })
       .catch((cause: unknown) => {

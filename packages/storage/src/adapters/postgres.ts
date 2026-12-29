@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 101;
+export const POSTGRES_SCHEMA_VERSION = 102;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -3060,6 +3060,16 @@ async function recordSchemaVersion(
       with_content BOOLEAN NOT NULL,
       checkpoint_commit TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  // v102. A project can show its own logo. The project's icon names the picture by its SHA-256.
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS project_logos (
+      project_id TEXT PRIMARY KEY REFERENCES projects(project_id) ON DELETE CASCADE,
+      sha256 TEXT NOT NULL,
+      media_type TEXT NOT NULL CHECK (media_type IN ('image/png', 'image/jpeg', 'image/webp')),
+      byte_length INTEGER NOT NULL,
+      bytes BYTEA NOT NULL
     );
   `);
   await sql.unsafe(`

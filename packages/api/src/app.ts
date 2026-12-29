@@ -100,6 +100,7 @@ import {
   namespaceRoutes,
   pinsRoutes,
   projectChecksRoutes,
+  projectLogoRoutes,
   projectReviewsRoutes,
   projectRoutes,
   promptCompileRoutes,
@@ -327,6 +328,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   }
   api.route('/', autopilotRoutes);
   api.route('/', projectChecksRoutes);
+  api.route('/', projectLogoRoutes);
   api.route('/', projectReviewsRoutes);
   api.route('/', contextRoutes);
   api.route('/', relationsRoutes);

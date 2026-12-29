@@ -89,7 +89,7 @@ function rejectIdentityOverride(c: Context): Response | null {
 function isPublicPath(path: string, method?: string): boolean {
   if (
     method === 'GET' &&
-    /^\/api\/v1\/public\/explore\/(?:catalog|collections|schema-release|picks|tags|(?:projects|content)(?:\/[^/]+)?|repositories\/[^/]+\/[^/]+)$/.test(
+    /^\/api\/v1\/public\/explore\/(?:catalog|collections|schema-release|picks|tags|(?:projects|content)(?:\/[^/]+)?|projects\/[^/]+\/logo\/[0-9a-f]{64}|repositories\/[^/]+\/[^/]+)$/.test(
       path
     )
   )

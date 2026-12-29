@@ -7,6 +7,7 @@ import type {
   ChangeProjectVisibilityInput,
   ChangeProjectVisibilityResult,
   CreateProjectInput,
+  RepositoryProfile,
   RepositoryProfilePatch,
 } from '@t3x-dev/api-client';
 import { API_V1, ApiError, buildQueryString, fetchWithTimeout, handleResponse } from './core';
@@ -309,6 +310,15 @@ export async function updateProject(
     body: JSON.stringify(payload),
   });
   return afterRepositoryWrite(handleResponse<Project>(res));
+}
+
+export async function saveProjectLogo(projectId: string, logo: Blob): Promise<RepositoryProfile> {
+  const res = await fetchWithTimeout(`${API_V1}/projects/${encodeURIComponent(projectId)}/logo`, {
+    method: 'PUT',
+    headers: { 'Content-Type': logo.type },
+    body: logo,
+  });
+  return afterRepositoryWrite(handleResponse<RepositoryProfile>(res));
 }
 
 export type ChangeProjectVisibilityPayload = ChangeProjectVisibilityInput;

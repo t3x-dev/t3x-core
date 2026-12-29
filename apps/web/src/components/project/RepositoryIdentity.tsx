@@ -35,6 +35,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { useState } from 'react';
 import { cn } from '@/utils/cn';
 import styles from './RepositoryIdentity.module.css';
 
@@ -65,7 +66,7 @@ export const repositoryGlyphs = {
   checklist: ListChecks,
 } satisfies Record<RepositoryIconSelection['key'], LucideIcon>;
 
-/** The icon its owner picked, or the first letter of its name until then. */
+/** The logo or icon its owner picked, or the first letter of its name until then. */
 export function RepositoryMark({
   icon,
   name,
@@ -75,17 +76,25 @@ export function RepositoryMark({
   name?: string;
   className?: string;
 }) {
+  const [broken, setBroken] = useState<string>();
+  const logo = icon?.image === broken ? undefined : icon?.image;
   const selection = icon ? RepositoryIconSelectionSchema.safeParse(icon).data : undefined;
   const Icon = selection ? repositoryGlyphs[selection.key] : FolderGit2;
-  const letter = !selection && name ? [...name.trim()][0]?.toLocaleUpperCase() : undefined;
+  const letter = !logo && !selection && name ? [...name.trim()][0]?.toLocaleUpperCase() : undefined;
   return (
     <span
       aria-hidden="true"
       data-letter={letter}
       data-tone={selection?.color ?? 'slate'}
+      data-logo={logo ? '' : undefined}
       className={cn(styles.identity, styles.mark, className)}
     >
-      {!letter && <Icon size={19} strokeWidth={1.7} />}
+      {logo ? (
+        // biome-ignore lint/performance/noImgElement: already small, and only its readers may load it
+        <img src={`/api/v1/${logo}`} alt="" onError={() => setBroken(logo)} />
+      ) : (
+        !letter && <Icon size={19} strokeWidth={1.7} />
+      )}
     </span>
   );
 }

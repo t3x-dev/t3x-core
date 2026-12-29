@@ -8,7 +8,7 @@ import {
   RepositoryIconSelectionSchema,
 } from '@t3x-dev/api-client';
 import { Shapes } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -27,17 +27,34 @@ export function RepositoryIconSettings({
   icon,
   canEdit,
   onSave,
+  onUpload,
 }: {
   name: string;
   icon?: RepositoryIcon | null;
   canEdit: boolean;
   onSave: (icon: RepositoryIconSelection | null) => Promise<void>;
+  onUpload: (logo: File) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<RepositoryIconSelection | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState('');
+  const file = useRef<HTMLInputElement>(null);
+
+  async function changeLogo(change: () => Promise<void>, done: string) {
+    setBusy(true);
+    setSaved('');
+    setError('');
+    try {
+      await change();
+      setSaved(done);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save the logo.');
+    } finally {
+      setBusy(false);
+    }
+  }
   const dirty = draft?.key !== icon?.key || draft?.color !== icon?.color;
 
   return (
@@ -45,18 +62,54 @@ export function RepositoryIconSettings({
       id="appearance"
       icon={Shapes}
       title="Appearance"
-      description="Set the icon shown in the repository header and your repository list."
+      description="Show your logo, or pick an icon. People see it wherever this repository is listed."
     >
       <div className="flex flex-wrap items-center gap-3">
         <RepositoryMark icon={icon} name={name} />
         <span className="text-sm font-semibold">Repository icon</span>
+        {canEdit && (
+          <>
+            <input
+              ref={file}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              hidden
+              aria-label="Choose a logo"
+              onChange={(event) => {
+                const logo = event.target.files?.[0];
+                event.target.value = '';
+                if (logo) void changeLogo(() => onUpload(logo), 'Logo saved.');
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => file.current?.click()}
+            >
+              {icon?.image ? 'Change logo' : 'Upload logo'}
+            </Button>
+            {icon?.image && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => void changeLogo(() => onSave(null), 'Logo removed.')}
+              >
+                Remove logo
+              </Button>
+            )}
+          </>
+        )}
         {canEdit && (
           <Dialog
             open={open}
             onOpenChange={(next) => {
               if (busy) return;
               if (next) {
-                setSaved(false);
+                setSaved('');
                 setDraft(
                   icon ? (RepositoryIconSelectionSchema.safeParse(icon).data ?? null) : null
                 );
@@ -86,7 +139,7 @@ export function RepositoryIconSettings({
                   setError('');
                   try {
                     await onSave(draft);
-                    setSaved(true);
+                    setSaved('Repository icon saved.');
                     setOpen(false);
                   } catch (cause) {
                     setError(cause instanceof Error ? cause.message : 'Could not save the icon.');
@@ -171,8 +224,11 @@ export function RepositoryIconSettings({
             </DialogContent>
           </Dialog>
         )}
-        {saved && (
-          <output className="text-xs text-[var(--status-success)]">Repository icon saved.</output>
+        {saved && <output className="text-xs text-[var(--status-success)]">{saved}</output>}
+        {error && !open && (
+          <p role="alert" className="text-sm text-[var(--status-error)]">
+            {error}
+          </p>
         )}
       </div>
     </SettingsSection>

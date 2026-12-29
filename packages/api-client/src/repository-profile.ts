@@ -77,7 +77,11 @@ export const RepositoryIconColorSchema = z.enum([
 ]);
 
 // Readers accept new catalog identifiers so older clients can still display the repository.
-export const RepositoryIconSchema = z.object({ key: z.string(), color: z.string() });
+export const RepositoryIconSchema = z.object({
+  key: z.string(),
+  color: z.string(),
+  image: z.string().optional().describe('API path of the uploaded logo, below /v1.'),
+});
 export const RepositoryIconSelectionSchema = z.strictObject({
   key: RepositoryIconKeySchema,
   color: RepositoryIconColorSchema,

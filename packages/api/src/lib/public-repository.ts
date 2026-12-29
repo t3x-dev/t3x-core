@@ -149,7 +149,7 @@ export async function readPublicRepository(
     : [undefined, null];
   return PublicRepositorySchema.parse({
     project: publicCard(project, address, false, counts?.get(project.projectId)),
-    readme: projectMetadataFields(project.metadataJson).repository_profile.readme,
+    readme: projectMetadataFields(project).repository_profile.readme,
     values,
     use:
       values?.content && !values.content.rootValues
