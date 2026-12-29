@@ -8,6 +8,24 @@ import type { Context } from 'hono';
 import { evaluateProjectAccess } from './project-access';
 import { activeGrant, isRepositoryDelegationKey } from './repository-agent-delegation';
 
+/** The two-way diff is a read whose project is in the POST body. An invalid diff
+ * must not fall back to the query string when choosing a connection's key. */
+export async function delegatedDiffProject(c: Context, path: string) {
+  if (c.req.method !== 'POST' || path !== 'diff/two-way') return undefined;
+  const body = await c.req.json<Record<string, unknown>>().catch(() => null);
+  const project = body?.project_id;
+  if (
+    typeof project !== 'string' ||
+    !project.trim() ||
+    c.req.queries('project_id')?.some((id) => id !== project) ||
+    ![body?.base_commit_hash, body?.target_commit_hash].every(
+      (hash) => typeof hash === 'string' && /^sha256:[0-9a-f]{64}$/.test(hash)
+    )
+  )
+    return null;
+  return project;
+}
+
 // A delegated credential represents ordinary repository work. In particular it cannot
 // manage accounts, other credentials, branch protection, shared delivery or repository setup.
 export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, id: string) {
@@ -17,6 +35,8 @@ export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, i
   c.set('managedRepositoryDelegation', true);
   const path = c.req.path.replace(/^\/(?:api\/)?v1\//, '');
   const method = c.req.method;
+  const diffProject = await delegatedDiffProject(c, path);
+  if (diffProject !== undefined && diffProject !== grant.projectId) return false;
   const read = method === 'GET' || method === 'HEAD';
   const project = path.match(/^projects\/([^/]+)(?:\/(.*))?$/);
   const target = project?.[2] ?? '';
@@ -24,9 +44,11 @@ export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, i
     db,
     grant.projectId,
     { userId: grant.userId, projectId: null, principalKind: 'human' },
-    read ? 'project:read' : 'project:edit'
+    read || diffProject ? 'project:read' : 'project:edit'
   );
   if (!humanAccess.allowed) return false;
+  // The route verifies the membership of both commits in this exact project.
+  if (diffProject) return true;
   if (
     read &&
     (path === 'auth/me/credential' ||

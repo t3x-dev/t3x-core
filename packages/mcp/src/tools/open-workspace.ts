@@ -6,8 +6,10 @@ const digest = /^sha256:[0-9a-f]{64}$/;
 
 export const openWorkspaceDef: ToolDef = {
   name: 't3x_open_workspace',
-  description:
-    'Open the caller’s private Workspace at an explicit branch head. An existing open Workspace is returned with its own basis and is preserved.',
+  description: [
+    'Open the caller’s private Workspace at an explicit branch head. An existing Draft keeps its own basis and edits.',
+    'Read t3x_query target=workspace_activity with the returned workspace_id as id before editing. If legacy edits require import, ask the owner to review them in T3X.',
+  ].join('\n'),
   inputSchema: {
     type: 'object',
     properties: {
