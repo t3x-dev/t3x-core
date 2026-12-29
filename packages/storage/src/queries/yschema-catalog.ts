@@ -18,6 +18,7 @@ import type { AnyDB } from '../adapters';
 import {
   namespaces,
   projects,
+  repositoryPaths,
   yschemaArtifactCapabilities,
   yschemaArtifacts,
   yschemaArtifactVersions,
@@ -70,6 +71,8 @@ export interface YSchemaCatalogRelease {
     status: string;
     publishedAt: string;
   };
+  /** Where the public project that published this version is. Null when it is not public. */
+  projectPath: string | null;
   presentationRef: {
     projectId: string;
     commitDigest: string;
@@ -277,6 +280,21 @@ export async function listYSchemaCatalogReleases(
             else '{}'::jsonb end) order by key limit 3
         ) section
       ), '[]'::jsonb)`,
+      projectPath: sql<string | null>`case
+        when ${v.manifestJson}#>>'{registry,publisherNamespaceId}' = ${a.publisherNamespaceId} then (
+          select '/' || source_space.slug || '/' || source_project.name
+          from ${projects} as source_project
+          join ${namespaces} as source_space
+            on source_space.namespace_id = source_project.namespace_id
+          join ${repositoryPaths} as source_path
+            on source_path.namespace_id = source_project.namespace_id
+            and source_path.name_key = lower(source_project.name)
+            and source_path.project_id = source_project.project_id
+            and source_path.resolvable
+          where source_project.project_id = ${v.manifestJson}#>>'{registry,sourceProjectId}'
+            and source_project.visibility = 'public'
+            and source_project.deleted_at is null
+        ) else null end`,
       // A catalog request never exposes another project's introduction reference.
       presentationRef: options.project_id
         ? sql<YSchemaCatalogRelease['presentationRef']>`case
@@ -326,6 +344,7 @@ export async function listYSchemaCatalogReleases(
         status: row.status,
         publishedAt: row.createdAt.toISOString(),
       },
+      projectPath: row.projectPath,
       presentationRef: row.presentationRef,
       contentKind: 'definition' as const,
       definition: {

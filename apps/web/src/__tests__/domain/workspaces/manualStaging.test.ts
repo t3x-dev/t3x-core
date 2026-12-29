@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyDraftOpsToCurrent,
   cardFromDraftOp,
+  stageDraftOp,
   stageDraftOps,
   stagedManualReason,
   stagedObjectGroups,
@@ -117,4 +118,16 @@ describe('manualStaging', () => {
     expect(canceledGroups[0].items).toHaveLength(2);
     expect(canceledGroups[0].card.before).toEqual(canceledGroups[0].card.after);
   });
+});
+
+it('keeps every written comment when several edits are saved together', () => {
+  const edits = (reasons: (string | undefined)[]) =>
+    reasons.map(
+      (reason, index) =>
+        stageDraftOp({}, { set: { path: `field${index}`, value: 'x' } }, reason).item
+    );
+  expect(stagedManualReason(edits(['Agreed on Monday', undefined, 'Shorter name']))).toBe(
+    'Agreed on Monday\nShorter name'
+  );
+  expect(stagedManualReason(edits([undefined, undefined]))).toBe('Manual edits (2)');
 });

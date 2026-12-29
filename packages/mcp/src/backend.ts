@@ -12,6 +12,9 @@ type FileConfig = {
 
 export type McpBackend = 'storage' | 'api';
 
+/** Tells T3X that an AI tool sent the edit, since a local T3X asks for no key. */
+const CLIENT = { 'X-T3X-Client': 'mcp' };
+
 const requestApiClients = new AsyncLocalStorage<T3xClient>();
 
 export async function runWithMcpApiCredential(
@@ -21,7 +24,7 @@ export async function runWithMcpApiCredential(
 ): Promise<'handled' | 'unauthorized' | 'rate-limited'> {
   const client = createClient({
     baseUrl: apiUrl,
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${token}`, ...CLIENT },
     fetch: mcpHttpFetch,
   });
   try {
@@ -80,7 +83,7 @@ export function getApiClient(): T3xClient {
   const fileConfig = readFileConfig();
   const apiUrl = process.env.T3X_API_URL || fileConfig.api_url || 'http://localhost:8000/api';
   const apiKey = process.env.T3X_API_KEY || fileConfig.api_key;
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...CLIENT };
 
   if (apiKey) {
     headers.Authorization = `Bearer ${apiKey}`;
