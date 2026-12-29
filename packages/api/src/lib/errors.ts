@@ -20,6 +20,9 @@
  */
 
 import type { Context } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import { pinoLogger } from '../middleware/logger';
+import { hasDbErrorCode } from './db-errors';
 
 /**
  * Standardized error codes
@@ -33,6 +36,7 @@ export const ErrorCodes = {
   NAME_INVALID: 'NAME_INVALID',
   // Validation errors
   INVALID_REQUEST: 'INVALID_REQUEST',
+  INVALID_JSON: 'INVALID_JSON',
   VALIDATION_FAILED: 'VALIDATION_FAILED',
   VALIDATION_INPUT_NOT_SUPPORTED: 'VALIDATION_INPUT_NOT_SUPPORTED',
   SCHEMA_UNAVAILABLE: 'SCHEMA_UNAVAILABLE',
@@ -188,6 +192,7 @@ export const ErrorStatusCodes: Record<ErrorCode, number> = {
   // 400 Bad Request
   COMMIT_VERSION_UNSUPPORTED: 400,
   INVALID_REQUEST: 400,
+  INVALID_JSON: 400,
   UNSUPPORTED_OP: 400,
   VALIDATION_FAILED: 400,
   VALIDATION_INPUT_NOT_SUPPORTED: 400,
@@ -302,6 +307,40 @@ export const ErrorStatusCodes: Record<ErrorCode, number> = {
   MISSING_AUTHOR: 400,
 };
 
+const UNEXPECTED = 'Something went wrong on the server. Try again.';
+
+/** The database driver puts the whole SQL statement and its values in the message. */
+function withoutDatabaseText(message: string): string {
+  return message.startsWith('Failed query:') ? UNEXPECTED : message;
+}
+
+/**
+ * The last stop for errors that no route has answered. The log gets the full error; the caller
+ * gets what they can act on, or a reference that finds the log entry.
+ */
+export function unexpectedErrorResponse(err: Error, c: Context): Response {
+  if (err instanceof HTTPException) {
+    if (err.res) return err.getResponse();
+    if (err.status === 400) return errorResponse(c, 'INVALID_JSON', 'Invalid JSON body');
+    return c.json(
+      { success: false as const, error: { code: 'REQUEST_FAILED', message: err.message } },
+      err.status
+    );
+  }
+  if (err instanceof SyntaxError && err.message.includes('JSON'))
+    return errorResponse(c, 'INVALID_JSON', 'Invalid JSON body');
+  // Text the database cannot store, such as a zero byte.
+  if (hasDbErrorCode(err, '22021') || hasDbErrorCode(err, '22P05'))
+    return errorResponse(c, 'INVALID_REQUEST', 'The request contains characters T3X cannot store.');
+  const reference = c.get('requestId') as string | undefined;
+  pinoLogger.error({ err, reference }, 'Unhandled error');
+  return errorResponse(
+    c,
+    'INTERNAL_ERROR',
+    reference ? `${UNEXPECTED} If it happens again, report reference ${reference}.` : UNEXPECTED
+  );
+}
+
 /**
  * Create a standardized error response object
  *
@@ -322,7 +361,7 @@ export function createError(
     success: false as const,
     error: {
       code: ErrorCodes[code],
-      message,
+      message: withoutDatabaseText(message),
       ...(details && { details }),
     },
   };

@@ -9,8 +9,8 @@ import {
 } from '../lib/errors';
 
 describe('ErrorCodes', () => {
-  it('has 87 error codes', () => {
-    expect(Object.keys(ErrorCodes)).toHaveLength(87);
+  it('has 88 error codes', () => {
+    expect(Object.keys(ErrorCodes)).toHaveLength(88);
   });
 
   it('key equals value for every code', () => {
@@ -57,6 +57,7 @@ describe('ErrorCodes', () => {
         "HISTORY_MISMATCH": "HISTORY_MISMATCH",
         "HISTORY_NOT_FOUND": "HISTORY_NOT_FOUND",
         "INTERNAL_ERROR": "INTERNAL_ERROR",
+        "INVALID_JSON": "INVALID_JSON",
         "INVALID_REQUEST": "INVALID_REQUEST",
         "INVALID_STATUS": "INVALID_STATUS",
         "LEAF_NOT_FOUND": "LEAF_NOT_FOUND",

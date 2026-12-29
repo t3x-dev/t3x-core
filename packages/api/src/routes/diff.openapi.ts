@@ -190,31 +190,6 @@ const frameRoute = createRoute({
 
 export const diffRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
-// Handle JSON parse errors (invalid JSON body) and other errors
-diffRoutes.onError((err, c) => {
-  // Hono throws HTTPException or wraps SyntaxError for bad JSON
-  const message = err.message || '';
-  if (
-    err instanceof SyntaxError ||
-    message.includes('JSON') ||
-    message.includes('json') ||
-    message.includes('Unexpected token') ||
-    message.includes('not valid JSON')
-  ) {
-    return c.json(
-      { success: false as const, error: { code: 'INVALID_JSON', message: 'Invalid JSON body' } },
-      400
-    );
-  }
-  return c.json(
-    {
-      success: false as const,
-      error: { code: 'INTERNAL_ERROR', message: message || 'Internal server error' },
-    },
-    500
-  );
-});
-
 /**
  * POST /v1/diff/two-way - Calculate two-way structured diff
  */

@@ -1,9 +1,10 @@
 import { createRoute, OpenAPIHono } from '@hono/zod-openapi';
 import { DeploymentCapabilitiesSchema } from '@t3x-dev/api-client';
 import { getDeploymentCapabilities } from '../lib/deployment-capabilities';
+import { zodErrorHook } from '../lib/errors';
 import { SuccessResponseSchema } from '../schemas/common';
 
-export const deploymentCapabilitiesRoutes = new OpenAPIHono();
+export const deploymentCapabilitiesRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
 const getDeploymentCapabilitiesRoute = createRoute({
   method: 'get',

@@ -7,7 +7,7 @@ import {
 } from '@t3x-dev/storage';
 import { isAuthenticationDisabled } from '../lib/auth-config';
 import { getDB } from '../lib/db';
-import { createError } from '../lib/errors';
+import { createError, zodErrorHook } from '../lib/errors';
 import { assertNamespaceAccess } from '../lib/namespace-access';
 import { assertProjectAccess, getProjectListAuthority } from '../lib/project-access';
 import { reviewListChange } from '../lib/review-list-change';
@@ -120,7 +120,7 @@ const listProjectReviewsRoute = createRoute({
   },
 });
 
-export const projectReviewsRoutes = new OpenAPIHono();
+export const projectReviewsRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
 projectReviewsRoutes.openapi(listProjectReviewsRoute, async (c) => {
   const { projectId } = c.req.valid('param');

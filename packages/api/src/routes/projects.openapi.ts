@@ -43,7 +43,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { Context } from 'hono';
 import { isAuthenticationDisabled } from '../lib/auth-config';
 import { getDB } from '../lib/db';
-import { errorResponse } from '../lib/errors';
+import { errorResponse, zodErrorHook } from '../lib/errors';
 import { GuestPolicyDeniedError, getGuestPolicy, guestPolicyDenied } from '../lib/guest-policy';
 import { assertNamespaceAccess } from '../lib/namespace-access';
 import { hasOperatorAccess } from '../lib/operator-access';
@@ -96,7 +96,7 @@ import {
 } from '../schemas/projects';
 import type { AppEnv } from '../types';
 
-export const projectRoutes = new OpenAPIHono();
+export const projectRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
 function requireProjectOperator(c: Context): Response | null {
   if (!hasOperatorAccess(c)) {
