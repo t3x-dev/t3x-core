@@ -190,12 +190,6 @@ export async function postRegister(credentials: RegisterCredentials): Promise<Au
   return handleResponse<AuthSessionResponse>(res);
 }
 
-export async function postLogout(): Promise<void> {
-  const res = await fetchWithTimeout(`${API_V1}/auth/logout`, { method: 'POST' });
-  if (res.status === 401) return;
-  await handleResponse<{ logged_out: true }>(res);
-}
-
 export async function getAuthCapabilities(): Promise<{ operator: boolean }> {
   return handleResponse(
     await fetchWithTimeout(`${API_V1}/auth/me/capabilities`, { cache: 'no-store' })

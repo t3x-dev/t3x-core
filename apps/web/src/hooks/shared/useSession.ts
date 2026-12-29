@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import { postLogout } from '@/infrastructure/auth';
+import { postLogout } from '@/infrastructure/logout';
 import {
   clearSession as clearSessionInfra,
   getSessionReadEpoch,

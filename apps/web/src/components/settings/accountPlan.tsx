@@ -1,32 +1,40 @@
 import type { ReactNode } from 'react';
-
-export interface PlanLimit {
-  used: number;
-  limit: number;
-}
+import type { PlanLimit } from '@/domain/usage';
 
 export interface AccountPlan {
   /** What the person sees, such as "Pro". */
   name: string;
   /** A paid plan gets the amber ring and the lit picture. */
   paid: boolean;
-  /** How much of the AI limit is used, from 0 to 1. Pages show it as a share, never a number. */
-  ai: number;
-  /** The same for one day, only for a plan that also has a limit for each day. */
-  aiToday?: number;
+}
+
+export interface PlanUse {
+  /** Left out while the plan has no AI. */
+  ai?: {
+    /** How much of the limit is used, from 0 to 1. Pages show it as a share, never a number. */
+    month: number;
+    /** The same for one day, only for a plan that also has a limit for each day. */
+    today?: number;
+    /** When the month starts again, as an ISO time. */
+    resets: string;
+  };
   privateRepositories: PlanLimit;
   /** In bytes. */
   storage: PlanLimit;
-  /** When the AI limit starts again, as an ISO time. */
-  resets: string;
 }
 
 /*
  * The place for a plan. A server that people run themselves has none, so everything here is
  * empty. A hosted T3X replaces this one file, and Settings and the account menu show its plan.
+ * `null` means that there are no plans, and `undefined` that the plan is not known yet.
  */
 
-export function useAccountPlan(): AccountPlan | null {
+export function useAccountPlan(): AccountPlan | null | undefined {
+  return null;
+}
+
+/** What is used of the plan. */
+export function usePlanUse(): PlanUse | null | undefined {
   return null;
 }
 
@@ -35,12 +43,12 @@ export function PlanAction(): ReactNode {
   return null;
 }
 
-/** The plan itself, above what the account uses. */
+/** The plan itself, above what the account uses. It also says when the plan cannot be read. */
 export function PlanCard(): ReactNode {
   return null;
 }
 
-/** What was paid, under what the account uses. */
+/** What else belongs to the plan, such as payments, under what the account uses. */
 export function PlanPayments(): ReactNode {
   return null;
 }

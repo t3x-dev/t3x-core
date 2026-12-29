@@ -1,11 +1,19 @@
 'use client';
 
 import Link from 'next/link';
-import { useSyncExternalStore } from 'react';
+import { type ReactNode, useSyncExternalStore } from 'react';
 import { T3XArt } from '@/components/art/T3XArt';
 import { endsSoon } from '@/domain/apiKeys';
 import { settingsModelLabel } from '@/domain/generationModels';
-import { formatBytes, formatCount, formatShare, plural, share, tokensPerDay } from '@/domain/usage';
+import {
+  formatBytes,
+  formatCount,
+  formatShare,
+  ofLimit,
+  plural,
+  share,
+  tokensPerDay,
+} from '@/domain/usage';
 import { useApiKeys } from '@/hooks/access/useApiKeys';
 import { useConnectedApps } from '@/hooks/access/useMcpDelegations';
 import { useAccountIdentity } from '@/hooks/accounts/useAccountIdentity';
@@ -15,7 +23,7 @@ import { useAutomations } from '@/hooks/settings/useAutomations';
 import { useDefaultModel } from '@/hooks/settings/useDefaultModel';
 import { useSettingsNamespace } from '@/hooks/settings/useSettingsNamespace';
 import { AccountAvatar } from './AccountAvatar';
-import { type AccountPlan, PlanAction, useAccountPlan } from './accountPlan';
+import { PlanAction, type PlanUse, useAccountPlan, usePlanUse } from './accountPlan';
 import { NamespaceSettingsRecovery } from './NamespaceSettingsRecovery';
 import { Meter, RowButton, SettingsList, SettingsRow, type Tone } from './SettingsList';
 import styles from './SettingsOverview.module.css';
@@ -26,13 +34,13 @@ const noSubscription = () => () => {};
 /** The first page of Settings: who this is, what AI used, and one line for every other page. */
 export function SettingsOverview() {
   const context = useSettingsNamespace();
-  const plan = useAccountPlan();
+  const plan = usePlanUse();
   const usage = useAccountUsage(DAYS);
   return (
     <>
       <h1 className="sr-only">Settings</h1>
       <div className={styles.top}>
-        <MemberCard slug={context.account?.namespace.slug} plan={plan} />
+        <MemberCard slug={context.account?.namespace.slug} />
         <AiCard usage={usage.data} failed={Boolean(usage.error)} plan={plan} />
       </div>
       {(context.requested || context.error) && !context.account && (
@@ -43,7 +51,8 @@ export function SettingsOverview() {
   );
 }
 
-function MemberCard({ slug, plan }: { slug?: string; plan: AccountPlan | null }) {
+function MemberCard({ slug }: { slug?: string }) {
+  const plan = useAccountPlan();
   const { name, photo, local } = useAccountIdentity();
   const host = useSyncExternalStore(
     noSubscription,
@@ -54,7 +63,7 @@ function MemberCard({ slug, plan }: { slug?: string; plan: AccountPlan | null })
   return (
     <section className={styles.member} aria-label="Account" data-paid={paid || undefined}>
       <div className={styles.art}>
-        <T3XArt wide complete={plan ? paid : true} />
+        <T3XArt wide complete={plan === null || paid} />
       </div>
       <div className={styles.person}>
         <AccountAvatar name={name} photo={photo} paid={paid} size={68} />
@@ -78,35 +87,31 @@ function AiCard({
 }: {
   usage: AccountUsage | null;
   failed: boolean;
-  plan: AccountPlan | null;
+  plan: PlanUse | null | undefined;
 }) {
   const days = usage ? tokensPerDay(usage.ai.summary, DAYS) : [];
   const most = Math.max(1, ...days);
   const sum = days.reduce((all, day) => all + day, 0) || 1;
   // With a plan, a day is a share of the use shown here, not a count.
-  const shown = (day: number) => (plan ? formatShare(day / sum) : formatCount(day));
+  const shown = (day: number) => (plan !== null ? formatShare(day / sum) : formatCount(day));
   const total = usage ? usage.ai.total.input_tokens + usage.ai.total.output_tokens : null;
+  let value: ReactNode = '…';
+  if (plan?.ai) {
+    value = (
+      <>
+        {formatShare(plan.ai.month)} <small>of the limit</small>
+      </>
+    );
+  } else if (plan) value = 'Not available';
+  else if (plan === null && total !== null) value = formatCount(total);
+  else if (plan === null && failed) value = 'Not available';
   return (
     <section className={styles.ai} aria-label="AI use">
       <h2>
-        {plan ? 'AI this month' : 'AI tokens'}
+        {plan === null ? 'AI tokens' : 'AI this month'}
         <span>{DAYS} days</span>
       </h2>
-      <p>
-        {plan ? (
-          <>
-            {formatShare(plan.ai)} <small>of the limit</small>
-          </>
-        ) : total === null ? (
-          failed ? (
-            'Not available'
-          ) : (
-            '…'
-          )
-        ) : (
-          formatCount(total)
-        )}
-      </p>
+      <p>{value}</p>
       <div
         className={styles.days}
         role="img"
@@ -121,7 +126,7 @@ function AiCard({
           />
         ))}
       </div>
-      {plan && <Meter used={plan.ai} />}
+      {plan?.ai && <Meter used={plan.ai.month} />}
     </section>
   );
 }
@@ -132,7 +137,7 @@ function Summary({
   usage,
 }: {
   context: ReturnType<typeof useSettingsNamespace>;
-  plan: AccountPlan | null;
+  plan: PlanUse | null | undefined;
   usage: AccountUsage | null;
 }) {
   const { account, requested, returnTo } = context;
@@ -183,21 +188,18 @@ function Summary({
 
   return (
     <SettingsList label="Settings pages" columns="summary">
-      {plan
-        ? row(
+      {plan === null
+        ? row('Repositories', '/settings/usage', repositories?.toLocaleString('en'))
+        : row(
             'Private repositories',
             '/settings/usage',
-            `${plan.privateRepositories.used} of ${plan.privateRepositories.limit}`,
-            { used: share(plan.privateRepositories) }
-          )
-        : row('Repositories', '/settings/usage', repositories?.toLocaleString('en'))}
+            plan && ofLimit(plan.privateRepositories, String),
+            { used: plan && share(plan.privateRepositories) }
+          )}
       {plan
-        ? row(
-            'Storage',
-            '/settings/usage',
-            `${formatBytes(plan.storage.used)} of ${formatBytes(plan.storage.limit)}`,
-            { used: share(plan.storage) }
-          )
+        ? row('Storage', '/settings/usage', ofLimit(plan.storage, formatBytes), {
+            used: share(plan.storage),
+          })
         : row('Storage', '/settings/usage', usage && formatBytes(usage.storage.total))}
       {row(
         'AI models',

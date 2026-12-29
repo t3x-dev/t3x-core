@@ -3,16 +3,18 @@
 import { type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { settingsModelLabel } from '@/domain/generationModels';
-import { formatBytes, formatCount, formatShare, plural, share, tokensPerDay } from '@/domain/usage';
+import {
+  formatBytes,
+  formatCount,
+  formatShare,
+  ofLimit,
+  plural,
+  share,
+  tokensPerDay,
+} from '@/domain/usage';
 import { type AccountUsage, useAccountUsage } from '@/hooks/settings/useAccountUsage';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
-import {
-  type AccountPlan,
-  PlanCard,
-  type PlanLimit,
-  PlanPayments,
-  useAccountPlan,
-} from './accountPlan';
+import { PlanCard, PlanPayments, type PlanUse, useAccountPlan, usePlanUse } from './accountPlan';
 import { RowButton, SettingsGroup, SettingsList, SettingsNote, SettingsRow } from './SettingsList';
 import styles from './UsageSettingsDashboard.module.css';
 
@@ -26,13 +28,16 @@ export function UsageSettingsDashboard() {
     options: RANGES,
     defaultValue: 30,
   });
-  const plan = useAccountPlan();
+  const plan = usePlanUse();
+  const account = useAccountPlan();
   const { data, error, refetch } = useAccountUsage(days);
+  // Without the limits, the card says what is wrong. Numbers alone would mislead.
+  if (plan === undefined) return <PlanCard />;
   return (
     <>
       <PlanCard />
       <SettingsGroup
-        title={plan ? 'Your use' : 'Usage'}
+        title={!account ? 'Usage' : account.paid ? 'Your use' : `Your use on ${account.name}`}
         main
         action={
           <select
@@ -74,7 +79,7 @@ function UsageRows({
 }: {
   usage: AccountUsage;
   days: number;
-  plan: AccountPlan | null;
+  plan: PlanUse | null;
 }) {
   const [open, setOpen] = useState<string>();
   const { ai, storage, connected_apps: apps, checks } = usage;
@@ -116,22 +121,24 @@ function UsageRows({
       {open === name && details && <div className={styles.details}>{details}</div>}
     </SettingsRow>
   );
-  const of = ({ used, limit }: PlanLimit, show: (value: number) => string) =>
-    `${show(used)} of ${show(limit)}`;
 
   return (
     <SettingsList label="Usage" columns="summary">
-      {plan?.aiToday !== undefined &&
+      {plan?.ai?.today !== undefined &&
         row(
           'AI today',
-          `${formatShare(plan.aiToday)} of the limit`,
+          `${formatShare(plan.ai.today)} of the limit`,
           null,
-          plan.aiToday,
+          plan.ai.today,
           'Resets every day'
         )}
       {row(
         plan ? 'AI this month' : 'AI tokens',
-        plan ? `${formatShare(plan.ai)} of the limit` : formatCount(tokens),
+        plan
+          ? plan.ai
+            ? `${formatShare(plan.ai.month)} of the limit`
+            : 'Not available right now'
+          : formatCount(tokens),
         ai.total.requests > 0 && (
           <>
             <Days
@@ -162,13 +169,13 @@ function UsageRows({
             />
           </>
         ),
-        plan?.ai,
-        plan ? `Resets ${resetDay.format(new Date(plan.resets))}` : undefined
+        plan?.ai?.month,
+        plan?.ai && `Resets ${resetDay.format(new Date(plan.ai.resets))}`
       )}
       {plan
         ? row(
             'Private repositories',
-            of(plan.privateRepositories, (value) => value.toLocaleString('en')),
+            ofLimit(plan.privateRepositories, (value) => value.toLocaleString('en')),
             null,
             share(plan.privateRepositories)
           )
@@ -181,7 +188,7 @@ function UsageRows({
           )}
       {row(
         'Storage',
-        plan ? of(plan.storage, formatBytes) : formatBytes(storage.total),
+        plan ? ofLimit(plan.storage, formatBytes) : formatBytes(storage.total),
         storage.total > 0 && (
           <>
             <Bars
@@ -276,6 +283,7 @@ function Bars({ title, bars }: { title: string; bars: readonly Bar[] }) {
   const [all, setAll] = useState(false);
   const sorted = [...bars].sort((a, b) => b.amount - a.amount);
   const most = Math.max(1, sorted[0]?.amount ?? 0);
+  if (bars.length === 0) return null;
   return (
     <section>
       <h2>{title}</h2>

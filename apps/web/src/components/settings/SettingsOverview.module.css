@@ -37,6 +37,10 @@
 }
 .person > div {
   min-width: 0;
+  /* A long name reaches the picture. This keeps it readable there, and cannot be seen elsewhere. */
+  border-radius: 12px;
+  background: rgb(24 28 32 / 0.8);
+  box-shadow: 0 0 12px 8px rgb(24 28 32 / 0.8);
 }
 .person strong {
   display: block;

@@ -6,7 +6,7 @@ import { AccountMenu } from '@/components/layout/AccountMenu';
 import { SettingsOverview } from '@/components/settings/SettingsOverview';
 
 const state = vi.hoisted(() => ({
-  plan: null as null | object,
+  plan: null as null | undefined | object,
   identity: { name: 'Dana Reed', photo: null, local: false },
   clear: vi.fn(),
   setTheme: vi.fn(),
@@ -17,6 +17,7 @@ vi.mock('next-themes', () => ({
 vi.mock('@/components/settings/accountPlan', async (original) => ({
   ...(await original<object>()),
   useAccountPlan: () => state.plan,
+  usePlanUse: () => state.plan,
 }));
 vi.mock('@/hooks/shared/useSession', () => ({ useSession: () => ({ clear: state.clear }) }));
 vi.mock('@/hooks/accounts/useAccountIdentity', () => ({
@@ -64,10 +65,9 @@ vi.mock('@/hooks/accounts/useNamespaceCollaboration', () => ({
 const PLAN = {
   name: 'Pro',
   paid: true,
-  ai: 0.348,
+  ai: { month: 0.348, resets: '2027-01-01T00:00:00Z' },
   privateRepositories: { used: 12, limit: 100 },
   storage: { used: 212e6, limit: 1e9 },
-  resets: '2027-01-01T00:00:00Z',
 };
 const row = (name: string) => screen.getByRole('link', { name: `Open ${name}` }).closest('li')!;
 
@@ -100,6 +100,22 @@ it('shows the plan and only shares of the AI limit', () => {
   expect(row('Private repositories')).toHaveTextContent('12 of 100');
   expect(row('Storage')).toHaveTextContent('212 MB of 1 GB');
   expect(view.container).not.toHaveTextContent(/token|2\.4M/i);
+});
+
+it('never shows a number of tokens while the plan is still being read', () => {
+  state.plan = undefined;
+  const view = render(<SettingsOverview />);
+  expect(screen.getByRole('region', { name: 'AI use' })).toHaveTextContent('AI this month');
+  expect(row('Private repositories')).toHaveTextContent('…');
+  expect(view.container).not.toHaveTextContent(/token|2\.4M/i);
+});
+
+it('says so when the plan has no AI, and shows no limit where there is none', () => {
+  state.plan = { ...PLAN, ai: undefined, privateRepositories: { used: 12, limit: null } };
+  render(<SettingsOverview />);
+  expect(screen.getByRole('region', { name: 'AI use' })).toHaveTextContent('Not available');
+  expect(row('Private repositories')).toHaveTextContent('12');
+  expect(row('Private repositories')).not.toHaveTextContent('of');
 });
 
 it('has no members on a server without accounts', () => {

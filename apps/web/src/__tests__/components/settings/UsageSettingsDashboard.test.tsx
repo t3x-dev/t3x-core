@@ -7,10 +7,15 @@ import { clearQueryCache } from '@/hooks/shared/useQuery';
 import type { AccountUsage } from '@/infrastructure/usage';
 
 const getAccountUsage = vi.hoisted(() => vi.fn());
-const plan = vi.hoisted(() => ({ current: null as null | object }));
+const plan = vi.hoisted(() => ({
+  current: null as null | undefined | object,
+  account: null as null | object,
+}));
 vi.mock('@/components/settings/accountPlan', async (original) => ({
   ...(await original<object>()),
-  useAccountPlan: () => plan.current,
+  usePlanUse: () => plan.current,
+  useAccountPlan: () => plan.account,
+  PlanCard: () => <p>Plan card</p>,
 }));
 vi.mock('@/infrastructure/usage', () => ({ getAccountUsage }));
 
@@ -63,6 +68,7 @@ const usage: AccountUsage = {
 beforeEach(() => {
   clearQueryCache();
   plan.current = null;
+  plan.account = null;
   getAccountUsage.mockReset().mockResolvedValue(usage);
 });
 
@@ -91,16 +97,14 @@ it('shows every kind of use in one list, and the parts in place', async () => {
 
 it('shows AI as a share of the limit when there is a plan, and never a number of tokens', async () => {
   plan.current = {
-    name: 'Pro',
-    paid: true,
-    ai: 0.348,
-    aiToday: 0.004,
+    ai: { month: 0.348, today: 0.004, resets: '2027-01-01T12:00:00Z' },
     privateRepositories: { used: 12, limit: 100 },
     storage: { used: 212e6, limit: 1e9 },
-    resets: '2027-01-01T12:00:00Z',
   };
+  plan.account = { name: 'Free', paid: false };
   const view = render(<UsageSettingsDashboard />);
   await screen.findByText('AI this month');
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Your use on Free');
   expect(row('AI today')).toHaveTextContent('<1% of the limit');
   expect(row('AI this month')).toHaveTextContent('34% of the limit');
   expect(row('AI this month')).toHaveTextContent('Resets 1 January');
@@ -109,6 +113,13 @@ it('shows AI as a share of the limit when there is a plan, and never a number of
   open('AI this month');
   expect(screen.getByText('95%')).toBeVisible();
   expect(view.container).not.toHaveTextContent(/token|2\.[34]M/i);
+});
+
+it('leaves everything to the plan card while the plan is not known', async () => {
+  plan.current = undefined;
+  const view = render(<UsageSettingsDashboard />);
+  await waitFor(() => expect(getAccountUsage).toHaveBeenCalled());
+  expect(view.container).toHaveTextContent(/^Plan card$/);
 });
 
 it('asks for the chosen period, and can retry after a failure', async () => {
