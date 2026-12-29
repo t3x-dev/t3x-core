@@ -138,7 +138,12 @@ it('merges one choice per change, saved first', async () => {
   expect((await pr.save(choices)).status).toBe(200);
   expect(await pr.review()).toMatchObject({ choices });
   expect((await pr.rerun()).data.status).toBe('ready');
-  expect((await pr.merge()).status).toBe(200);
+  const merged = await pr.merge();
+  expect(merged.status).toBe(200);
+  // Activity can tell which single changes were left out.
+  expect(merged.data.activity.find((event: any) => event.type === 'merged').details).toMatchObject({
+    choices,
+  });
   expect((await pr.main()).trees[0].slots).toEqual({
     hotel: 'Gojo Guesthouse',
     price: 95,

@@ -2118,6 +2118,7 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
           merge_draft_id: draft.draftId,
           decision_revision: draft.decisionRevision,
           decisions,
+          ...(choices && { choices }),
           merge_commit_id: result.commit.hash,
           outcome: 'merged',
         },
