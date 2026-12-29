@@ -198,7 +198,9 @@ export async function consentTerms(
   selection: Selection
 ) {
   const scope = scopeAllows(deployment, request.mode) ? request.mode : deployment;
-  const requested = z.enum(delegationModes).parse(params.get('requestedMode') ?? scope);
+  // An app states the most it may need. A person must choose Write before it can commit alone.
+  const initial = scope === 'commit' ? 'prepare' : scope;
+  const requested = z.enum(delegationModes).parse(params.get('requestedMode') ?? initial);
   const mode = scopeAllows(scope, requested) ? requested : scope;
   const days = delegationDays.parse(Number(params.get('days') ?? 7));
   const branchOnly =

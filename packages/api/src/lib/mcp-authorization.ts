@@ -68,7 +68,10 @@ export function registeredClients() {
 export function registeredClient(clientId: string | null, redirect: string | null) {
   const client = registeredClients().find((entry) => entry.client_id === clientId);
   if (!client || !redirect || !client.redirect_uris.includes(redirect) || !validRedirect(redirect))
-    throw new AuthorizationError(400, 'Unknown OAuth client or unregistered callback.');
+    throw new AuthorizationError(
+      400,
+      'T3X does not recognize this app or its return address. An administrator needs to add it to this T3X server before it can connect.'
+    );
   return client;
 }
 

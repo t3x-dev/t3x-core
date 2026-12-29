@@ -28,6 +28,7 @@ function useDelegationRead<T>(key: string, load: (key: string, signal: AbortSign
   const [refreshIndex, setRefreshIndex] = useState(0);
   const [state, setState] = useState<{
     key: string;
+    userId: string | null;
     data?: T;
     error?: string;
     loginRequired?: boolean;
@@ -36,24 +37,30 @@ function useDelegationRead<T>(key: string, load: (key: string, signal: AbortSign
     const controller = new AbortController();
     load(key, controller.signal).then(
       (data) => {
-        if (!controller.signal.aborted) setState({ key: identity, data });
+        if (!controller.signal.aborted) setState({ key: identity, userId, data });
       },
       (cause) => {
         if (!controller.signal.aborted)
           setState({
             key: identity,
+            userId,
             loginRequired: cause?.code === 'UNAUTHENTICATED',
             error: cause instanceof Error ? cause.message : 'T3X could not load access.',
           });
       }
     );
     return () => controller.abort();
-  }, [key, identity, load, refreshIndex]);
+  }, [key, identity, userId, load, refreshIndex]);
   const reload = useCallback(() => {
     setState(undefined);
     setRefreshIndex((index) => index + 1);
   }, []);
-  return { ...(state?.key === identity ? state : undefined), reload };
+  return {
+    ...(state?.key === identity ? state : undefined),
+    // The last answer for the same person, kept on screen while a changed choice loads.
+    previous: state?.userId === userId ? state.data : undefined,
+    reload,
+  };
 }
 
 export function useDelegationConsent(query: string) {

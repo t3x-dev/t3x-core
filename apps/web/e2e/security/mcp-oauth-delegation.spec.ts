@@ -206,20 +206,24 @@ async function authorize(
       await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     }
     if (options.chooseId) {
-      const picker = page.getByRole('combobox', { name: 'Repository' });
+      const picker = page.getByRole('combobox', { name: 'Which project?' });
       await expect(picker).toBeVisible();
       await page
         .locator('article')
         .screenshot({ path: test.info().outputPath('choose-repository.png') });
       await picker.selectOption(options.chooseId);
     } else {
-      await expect(page.getByText(options.repository!, { exact: true })).toBeVisible();
-      await expect(page.getByRole('combobox', { name: 'Repository' })).toHaveCount(0);
+      await expect(
+        page.getByText(options.repository!.split('/').at(-1)!, { exact: true })
+      ).toBeVisible();
+      await expect(page.getByRole('combobox', { name: 'Which project?' })).toHaveCount(0);
       if (host.count() === 1)
         await page.locator('article').screenshot({ path: test.info().outputPath('consent.png') });
     }
+    // These tasks save their own changes, so the person chooses Write.
+    await page.getByRole('radio', { name: /^Write/ }).check();
     if (options.expectedDetail) await expect(page.getByText(options.expectedDetail)).toBeVisible();
-    await page.getByRole('button', { name: /Authorize and start|Complete authorization/ }).click();
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
     await expect(page).toHaveURL(chatUrl, { timeout: 40_000 });
     await expect(page.getByText(task, { exact: true })).toBeVisible();
     const finished = host.tasks.find(job.state);
@@ -257,11 +261,11 @@ async function previewSchemaReadiness(
   expect(response.status()).toBe(200);
   expect(await response.json()).toMatchObject({
     repositoryLocked: true,
-    selected: { name: repository, branch: 'main', outcome: 'eligible', readinessDetail: expected },
+    selected: { name: repository, branch: 'main', outcome: 'protected', readinessDetail: expected },
   });
   const card = page.locator('article');
   await expect(card.getByText(expected, { exact: false })).toBeVisible();
-  await expect(card.getByRole('button', { name: 'Authorize and start' })).toBeEnabled();
+  await expect(card.getByRole('button', { name: 'Connect', exact: true })).toBeEnabled();
   await card.screenshot({ path: test.info().outputPath(screenshotName) });
 }
 
@@ -839,12 +843,12 @@ test('Web preselection and Chat consent share one guarded repository approval', 
   const savedPicker = consentPage.getByRole('combobox', { name: 'Use this saved selection' });
   await expect(savedPicker).toHaveValue('');
   await savedPicker.selectOption(selection.id);
-  await expect(consentPage.getByText(/Edit content on all branches/)).toBeVisible();
+  await expect(consentPage.getByRole('radio', { name: /^Propose changes/ })).toBeChecked();
   await consentPage.getByText('Advanced settings', { exact: true }).click();
   await consentPage.getByRole('combobox', { name: 'Writable branches' }).selectOption('current');
-  await expect(consentPage.getByText('Read this repository. Edit content only on main.')).toBeVisible();
-  await consentPage.getByRole('combobox', { name: 'Agent actions' }).selectOption('read');
-  await expect(consentPage.getByText('Read this repository.', { exact: true })).toBeVisible();
+  await expect(consentPage.getByRole('button', { name: 'Connect', exact: true })).toBeEnabled();
+  await consentPage.getByRole('radio', { name: /^Read/ }).check();
+  await expect(consentPage.getByRole('button', { name: 'Connect', exact: true })).toBeEnabled();
   await consentPage.setViewportSize({ width: 390, height: 844 });
   await consentPage.locator('article').screenshot({ path: test.info().outputPath('narrow-consent.png') });
   expect(await consentPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
@@ -855,7 +859,7 @@ test('Web preselection and Chat consent share one guarded repository approval', 
   await consentPage.route(callback.origin + '/**', (request) =>
     request.fulfill({ status: 200, body: 'Returned to client' })
   );
-  await consentPage.getByRole('button', { name: 'Authorize and start' }).click();
+  await consentPage.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(consentPage.getByText('Returned to client')).toBeVisible();
   await consentPage.close();
   await page.bringToFront();
@@ -882,6 +886,7 @@ test('Web preselection and Chat consent share one guarded repository approval', 
       expires_at: null,
     });
     const attempt = oauthQuery(repository).query;
+    attempt.set('requestedMode', 'commit');
     const endpoint = consent(attempt);
     const preview = await (await page.request.get(endpoint)).json();
     const approve = {
@@ -906,13 +911,14 @@ test('Web preselection and Chat consent share one guarded repository approval', 
     );
     await page.goto(screen(attempt));
     await expect(page.getByText(/cancelled/i).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Authorize and start' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Connect', exact: true })).toHaveCount(0);
     expect((await listGrants()).filter((g: { revoked: boolean }) => !g.revoked)[0].id).toBe(
       active[0].id
     );
 
     const earlier = oauthQuery(repository).query;
     const later = oauthQuery(repository).query;
+    for (const params of [earlier, later]) params.set('requestedMode', 'commit');
     const old = await (await page.request.get(consent(earlier))).json();
     const fresh = await (await page.request.get(consent(later))).json();
     const decision = (params: URLSearchParams, version: string) =>
@@ -969,9 +975,9 @@ test('a registered Web launcher carries its preselection through PKCE to the sel
   await page.getByRole('combobox', { name: 'Repository' }).selectOption(project_id);
   await page.getByRole('combobox', { name: 'Agent', exact: true }).selectOption(launcher);
   await page.getByRole('button', { name: 'Continue in client' }).click();
-  await expect(page.getByRole('heading', { name: /Let Qualification Launcher/ })).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Repository' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Authorize and start' }).click();
+  await expect(page.getByRole('heading', { name: /Connect Qualification Launcher/ })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Which project?' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(page.getByText('Returned to launcher')).toBeVisible();
   const exchange = await request.post(issuer + '/api/mcp-oauth/token', {
     form: {
