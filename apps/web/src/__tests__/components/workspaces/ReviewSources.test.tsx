@@ -190,6 +190,26 @@ it('shows a T3X conversation in the same box, without asking a person to verify 
   expect(screen.queryByRole('button', { name: 'Mark as verified' })).toBeNull();
 });
 
+it('counts a T3X conversation beside the other sources of one change', () => {
+  render(
+    <Review
+      after={{ plan: { date: '12 March', price: '3900' } }}
+      actions={[
+        edit(1, {
+          paths: ['plan/date'],
+          channel: 'assistant',
+          source: { conversation_id: 'c', turn_hash: 'sha256:abc', quotes: ['on 12 March'] },
+        }),
+        edit(2, { paths: ['plan/price'], reported_source: { quote: 'The hall costs 3900' } }),
+      ]}
+    />
+  );
+  expect(screen.getAllByRole('figure')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: /plan/i }));
+  expect(screen.getByText('2 sources')).toBeVisible();
+  expect(screen.getByText('A person needs to check 1')).toBeVisible();
+});
+
 it('keeps replaced edits in one closed list and leaves out generated manual descriptions', () => {
   const manual = {
     channel: 'manual' as const,

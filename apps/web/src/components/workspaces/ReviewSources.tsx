@@ -113,13 +113,13 @@ export function useReviewSources({
     const inside = held.get(id) ?? [];
     const [edit] = inside;
     if (!edit) return null;
-    const sourced = inside.filter((item) => item.reported_source);
+    const sourced = inside.filter((item) => item.reported_source || item.source);
     if (sourced.length > 1) {
-      const left = sourced.filter((item) => !verifier(item)).length;
+      const left = sourced.filter((item) => item.reported_source && !verifier(item)).length;
       return (
         <span className={boxStyles.line}>
           <span>{sourced.length} sources</span>
-          <span>{left ? `A person needs to check ${left}` : 'All verified'}</span>
+          <span>{left ? `A person needs to check ${left}` : 'All checked'}</span>
         </span>
       );
     }
