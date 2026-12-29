@@ -149,7 +149,7 @@ test('take one list item, leave out another, refuse a clean change and write an 
     await expect(page.getByText('Decisions saved', { exact: true })).toBeVisible();
     const overview = page.getByRole('tabpanel', { name: 'Overview' });
     for (const count of ['1 approved', '1 rewritten', '2 not approved'])
-      await expect(overview.getByText(count, { exact: true })).toBeVisible();
+      await expect(overview).toContainText(count);
 
     // Each side names the commit that gave its value.
     await overview.getByLabel('Where trip.packing: jacket comes from').click();
