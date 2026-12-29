@@ -28,7 +28,7 @@ import {
   getTransitionCommit,
   getTransitionRefHead,
   getTransitionViewForCommit,
-  listWorkspaceDrafts,
+  listOpenWorkspaceDrafts,
   NotFoundError,
   transactWorkspaceReconciliation,
 } from '@t3x-dev/storage';
@@ -981,15 +981,9 @@ export async function synchronizeCleanBranchWorkspaces(
     excludeWorkspaceId?: string;
   }
 ) {
-  const workspaces = await listWorkspaceDrafts(db, input.projectId);
+  const workspaces = await listOpenWorkspaceDrafts(db, input.projectId, input.refName);
   for (const draft of workspaces) {
-    if (
-      draft.workspace_id === input.excludeWorkspaceId ||
-      draft.status !== 'editing' ||
-      draft.target_branch !== input.refName ||
-      !draft.workspace_state
-    )
-      continue;
+    if (draft.workspace_id === input.excludeWorkspaceId || !draft.workspace_state) continue;
     if (!draft.workspace_state.authoringLedger) {
       await synchronizeUninitializedWorkspace(db, {
         projectId: input.projectId,

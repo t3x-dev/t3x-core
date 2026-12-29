@@ -176,6 +176,7 @@ export {
   insertDraft,
   type ListDraftOptions,
   listDraftsByProject,
+  listOpenWorkspaceDrafts,
   listWorkspaceDrafts,
   listWorkspaceDraftsForOwner,
   NotFoundError,
@@ -588,6 +589,8 @@ export {
   TransitionYOpsLogMembershipError,
   type VerifiedTransitionCommitGraph,
 } from './transition-commits';
+// Transition history pages
+export { TransitionHistoryReader, type TransitionHistoryRow } from './transition-history';
 // Transition Proposal and Statement project memberships
 export * from './transition-memberships';
 // Transition AcceptancePolicy bindings

@@ -52,7 +52,7 @@ function principalView(profile: StoredPrincipalProfile): CollaborationPrincipalV
         principal_id: profile.principalId,
         display_name: profile.displayName,
         email: profile.email,
-        avatar_url: profile.avatarUrl,
+        avatar_url: profile.avatarUrl || null,
       }
     : {
         kind: profile.kind,
@@ -182,7 +182,7 @@ collaborationReadRoutes.openapi(searchUsersRoute, async (c) => {
         user_id: user.id,
         username: user.username,
         display_name: user.name,
-        avatar_url: user.avatarUrl,
+        avatar_url: user.avatarUrl || null,
       })),
     },
   });
@@ -233,7 +233,7 @@ collaborationReadRoutes.openapi(resolveUsersRoute, async (c) => {
         user_id: user.id,
         username: user.username,
         display_name: user.name,
-        avatar_url: user.avatarUrl,
+        avatar_url: user.avatarUrl || null,
       })),
     },
   });

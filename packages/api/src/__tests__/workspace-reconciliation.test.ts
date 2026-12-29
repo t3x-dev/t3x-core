@@ -271,6 +271,35 @@ describe('Workspace branch reconciliation', () => {
     ).toBe(next.commitDigest);
   });
 
+  it('leaves a finished Workspace as it was when the branch moves on', async () => {
+    const f = await fixture();
+    const workspaceId = 'workspace_finished';
+    await upsertWorkspaceDraft(setup.db, {
+      project_id: f.projectId,
+      workspace_id: workspaceId,
+      title: 'Finished',
+      target_branch: 'main',
+      parent_commit_hash: f.base.commitDigest,
+      workspace_state: {
+        targetBranch: 'main',
+        schemaBindings: [],
+        status: 'committed',
+        lastCommitHash: f.base.commitDigest,
+      },
+    });
+    const before = await findWorkspaceDraft(setup.db, f.projectId, workspaceId);
+    const next = await f.advance({ product: { title: 'later', status: 'live' }, keep: 3 });
+
+    await synchronizeCleanBranchWorkspaces(setup.db, {
+      projectId: f.projectId,
+      refName: 'main',
+      refHead: next.commitDigest,
+      actor,
+    });
+
+    expect(await findWorkspaceDraft(setup.db, f.projectId, workspaceId)).toEqual(before);
+  });
+
   it('initializes an untouched Workspace from the latest committed Content and Schema', async () => {
     const f = await fixture();
     const workspaceId = 'workspace_branch:main:human:other';

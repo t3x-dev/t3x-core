@@ -465,6 +465,28 @@ export async function listWorkspaceDrafts(
   return rows.map(rowToDraft);
 }
 
+/** List the Workspaces on a branch that people can still edit. Finished ones stay as they were. */
+export async function listOpenWorkspaceDrafts(
+  db: AnyDB,
+  projectId: string,
+  branch: string
+): Promise<Draft[]> {
+  const rows = await db
+    .select()
+    .from(drafts)
+    .where(
+      and(
+        eq(drafts.projectId, projectId),
+        eq(drafts.targetBranch, branch),
+        eq(drafts.status, 'editing'),
+        isNotNull(drafts.workspaceId),
+        sql`COALESCE(${drafts.workspaceStateJson}->>'status', 'draft') <> 'committed'`
+      )
+    )
+    .orderBy(desc(drafts.updatedAt));
+  return rows.map(rowToDraft);
+}
+
 /** List only private Workspaces owned by the trusted principal. */
 export async function listWorkspaceDraftsForOwner(
   db: AnyDB,
