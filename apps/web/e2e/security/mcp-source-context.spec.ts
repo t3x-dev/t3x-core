@@ -48,7 +48,6 @@ test('read exact Source excerpts and the server model catalog through authentica
     conversation_id,
     role: 'assistant',
     content: 'Generated reply.',
-    parent_turn_hash: userTurn.turn_hash,
     rings: {},
   });
   const key = await mintDirect(actor, project_id, authoringScopes);

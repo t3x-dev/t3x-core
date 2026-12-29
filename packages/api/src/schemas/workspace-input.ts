@@ -43,6 +43,8 @@ export const WorkspaceInputSchema = z
     outputTargets: z.array(JsonObject),
     sourceArtifact: JsonObject.nullable(),
     extractionProposal: JsonObject.nullable(),
+    // The ESPHome check reads this on a workspace without authoring.
+    device: JsonObject,
   })
   .partial()
   .catchall(z.unknown());
