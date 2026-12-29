@@ -60,8 +60,13 @@ const schemaFilters = [
 const tagKeys = ['tag', 'projectTag', 'contentTag', 'tags'] as const;
 const KINDS = { schema: 'Complete Schema', core: 'Base', module: 'Module' } as const;
 
-function releaseHref({ identity, release }: SchemaCatalogItem, params: URLSearchParams) {
-  const project = params.has('studioTarget') ? undefined : templateProjectPath(identity);
+function releaseHref(
+  { identity, release, projectPath }: SchemaCatalogItem,
+  params: URLSearchParams
+) {
+  const project = params.has('studioTarget')
+    ? undefined
+    : (templateProjectPath(identity) ?? projectPath);
   if (project) return project;
   const pathname = identity.ownerProjectId
     ? undefined

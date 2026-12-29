@@ -35,6 +35,8 @@ export const SchemaCatalogItemSchema = z.object({
     status: z.enum(['active', 'published']),
     publishedAt: z.string(),
   }),
+  /** The public project that published this version. Null when there is none to open. */
+  projectPath: z.string().nullable().default(null),
   presentationRef: SchemaReleasePresentationReferenceSchema.nullable().default(null),
   editorial: z
     .object({ reason: z.string().max(240), editor: z.string().max(80), selectedAt: z.string() })

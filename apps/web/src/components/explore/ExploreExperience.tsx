@@ -138,6 +138,7 @@ function ExactRelease({
     item && !params.has('studioTarget') ? templateProjectPath(item.identity) : undefined;
   const latest = available?.[0]?.release.hash === item?.release.hash;
   const projectPath = latest ? template : undefined;
+  const source = params.has('studioTarget') ? null : item?.projectPath;
   const opening = !!template && (versions.loading || latest);
   useEffect(() => {
     if (projectPath) replace(projectPath);
@@ -165,8 +166,9 @@ function ExactRelease({
         workspaceId={params.get('workspace') ?? undefined}
         branch={params.get('branch') ?? undefined}
         returnTo={canonicalHref ?? returnTo}
-        onBack={onBack}
-        backLabel={backLabel}
+        // The project lists its versions, so a version leads back to it.
+        onBack={source ? () => router.push(source) : onBack}
+        backLabel={source ? 'Back to project' : backLabel}
         versions={available?.map((version) => ({
           version: version.release.version,
           hash: version.release.hash,
