@@ -1,4 +1,5 @@
 import type { YValue } from '@t3x-dev/yops';
+import { FILE_FORMAT, parseFileReference } from './fileReference';
 import {
   CONTENT_PATH_RE,
   ITEM_KEY_PATTERN,
@@ -595,6 +596,20 @@ function validateSlotValue(
         pattern: slot.pattern,
         actual: value,
       });
+      valid = false;
+    }
+    // A file is not checked inside, so it never counts as the text that a Schema asks for.
+    const isFile = parseFileReference(value) !== null;
+    if (slot.format === FILE_FORMAT ? !isFile : slot.type === 'string' && isFile) {
+      pushError(
+        state,
+        'INVALID_PATTERN',
+        slotPath,
+        slot.format === FILE_FORMAT
+          ? `${slotKey} must be a picture added to this project.`
+          : `${slotKey} must be text. A picture needs a field made for pictures.`,
+        { pattern: slot.format === FILE_FORMAT ? FILE_FORMAT : 'text', actual: value }
+      );
       valid = false;
     }
   }

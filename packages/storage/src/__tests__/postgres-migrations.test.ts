@@ -207,6 +207,30 @@ describe('PostgreSQL schema migrations', () => {
     await expect(add('proposed', null)).rejects.toThrow('page_designs_pkey');
   });
 
+  it('adds pictures to a v104 database and removes them with their project', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      INSERT INTO projects(project_id, name, namespace_id, created_at)
+      VALUES ('seen', 'Seen', 'ns_t3x_dev', NOW());
+      DROP TABLE state_files;
+      UPDATE _schema_version SET version = 104;
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    const add = (type: string) => setup.sql`INSERT INTO state_files
+      (project_id, sha256, media_type, byte_length, bytes)
+      VALUES ('seen', ${type}, ${type}, 1, ${Buffer.from([1])})`;
+    await add('image/png');
+    await expect(add('image/svg+xml')).rejects.toThrow('media_type');
+    await migratePostgresStorage(config);
+    expect(await setup.sql`SELECT media_type FROM state_files`).toEqual([
+      { media_type: 'image/png' },
+    ]);
+    await setup.sql`DELETE FROM projects WHERE project_id = 'seen'`;
+    expect(await setup.sql`SELECT 1 FROM state_files`).toHaveLength(0);
+  });
+
   it('adds last seen versions to a v100 database, one per person and branch', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;

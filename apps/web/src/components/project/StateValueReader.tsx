@@ -1,6 +1,8 @@
 'use client';
 
 import { stateScalarLabel, stateValueType } from '@/domain/project/stateFieldTable';
+import { statePicture } from '@/domain/statePicture';
+import { StatePicture } from './StatePicture';
 import styles from './StateValueReader.module.css';
 
 /** A deterministic reading layout for JSON values; never infers a domain or executes content. */
@@ -13,6 +15,7 @@ export function StateValueReader({
   depth?: number;
   compact?: boolean;
 }) {
+  if (statePicture(value)) return <StatePicture value={value} />;
   if (value === null || typeof value !== 'object') {
     return (
       <span className={styles.scalar} data-type={stateValueType(value)}>

@@ -17,6 +17,7 @@ import { readSharedMain, sharesValues } from './public-repository';
 import { resolveStudioSource } from './schema-studio';
 import { studioSchemaBinding } from './schema-studio-binding';
 import { compileStudioSelection, StudioError } from './schema-studio-preview';
+import { namedStateFiles } from './state-files';
 import {
   resolveCompatibilityTransitionWriteAuthority,
   transitionApiKey,
@@ -122,6 +123,12 @@ async function prepareProject(
     throw new StudioError(
       'INVALID_REQUEST',
       'This project keeps values that cannot be copied yet.'
+    );
+  // Visitors cannot open these pictures yet, so a copy must not hand them over.
+  if (namedStateFiles(trees).size)
+    throw new StudioError(
+      'INVALID_REQUEST',
+      'This project has pictures, which cannot be copied yet.'
     );
   let binding: Prepared['binding'] = null;
   if (shared.definition) {

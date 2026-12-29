@@ -1,3 +1,9 @@
+export {
+  type FileReference,
+  formatFileReference,
+  looksLikeFileReference,
+  parseFileReference,
+} from './fileReference';
 export { ITEM_KEY_PATTERN, isItemKey, isSchemaKey, SCHEMA_KEY_PATTERN } from './names';
 export { normalizeYSchemaObject, parseYSchema } from './normalize';
 export { generatePromptContract } from './promptContract';

@@ -19,10 +19,12 @@ import {
   type StatePointRow,
   type StateTreeContent,
 } from '@/domain/project/stateViewModel';
+import { statePicture } from '@/domain/statePicture';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
 import type { ApiCommit } from '@/types/api';
 import { downloadConfigFile } from '@/utils/downloadConfigFile';
 import styles from './StateOverviewView.module.css';
+import { StatePicture } from './StatePicture';
 
 /** Keep the README within reach. Longer lists open on request. */
 const FIRST_ROWS = 20;
@@ -32,6 +34,7 @@ const FIRST_VALUES = 8;
 const filesLabel = (count: number) => `${count} file${count === 1 ? '' : 's'}`;
 
 function Values({ value }: { value: unknown }) {
+  if (statePicture(value)) return <StatePicture value={value} />;
   if (value === null || typeof value !== 'object')
     return <p className={styles.fullValue}>{String(value)}</p>;
   const entries = Object.entries(value);
@@ -42,7 +45,7 @@ function Values({ value }: { value: unknown }) {
         return (
           <div key={key}>
             <dt>{name}</dt>
-            <dd>{valueText(item, name)}</dd>
+            <dd>{statePicture(item) ? <StatePicture value={item} /> : valueText(item, name)}</dd>
           </div>
         );
       })}

@@ -648,6 +648,22 @@ export const projectLogos = pgTable('project_logos', {
   bytes: bytea('bytes').notNull(),
 });
 
+/** Files that the content of a project holds as values. A value names its file by SHA-256. */
+export const stateFiles = pgTable(
+  'state_files',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    sha256: text('sha256').notNull(),
+    mediaType: text('media_type', { enum: ['image/png', 'image/jpeg', 'image/webp'] }).notNull(),
+    byteLength: integer('byte_length').notNull(),
+    bytes: bytea('bytes').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.projectId, table.sha256] })]
+);
+
 // ═══════════════════════════════════════════════════════════════════════════
 // pins: Source Selection Mechanism
 // ═══════════════════════════════════════════════════════════════════════════

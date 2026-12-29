@@ -46,6 +46,7 @@ import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib
 import { ReservedFileNameError } from '../lib/recorded-moves';
 import { getRequestPrincipal } from '../lib/request-principal';
 import { reviewedDraftActions, reviewPage } from '../lib/review-page';
+import { UnknownStateFileError } from '../lib/state-files';
 import {
   requireTransitionAuthority,
   TransitionPolicyBindingRequiredError,
@@ -1506,7 +1507,8 @@ function workspaceTransitionErrorResponse(c: Parameters<typeof errorResponse>[0]
   if (error instanceof WorkspaceTransitionLegacyHeadError) {
     return errorResponse(c, 'LEGACY_HEAD_READ_ONLY', error.message, { head: error.head });
   }
-  if (error instanceof ReservedFileNameError) return errorResponse(c, 'CONFLICT', error.message);
+  if (error instanceof ReservedFileNameError || error instanceof UnknownStateFileError)
+    return errorResponse(c, 'CONFLICT', error.message);
   if (
     error instanceof ConflictError ||
     error instanceof DraftAuthoringConflictError ||

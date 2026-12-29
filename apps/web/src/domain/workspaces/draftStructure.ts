@@ -1,3 +1,5 @@
+import { pictureText } from '@/domain/statePicture';
+
 export type DraftYValue =
   | string
   | number
@@ -111,7 +113,7 @@ export function formatDraftValue(value: unknown): string {
 
 export function previewDraftValue(value: unknown): string {
   if (value === undefined) return '';
-  if (typeof value === 'string') return value;
+  if (typeof value === 'string') return pictureText(value);
   if (typeof value === 'number' || typeof value === 'boolean' || value === null)
     return String(value);
   if (Array.isArray(value)) return `${value.length} ${value.length === 1 ? 'item' : 'items'}`;

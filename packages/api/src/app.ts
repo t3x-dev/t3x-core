@@ -119,6 +119,7 @@ import {
   sourceEvidenceRoutes,
   sourceIngestionRoutes,
   sourceTextRevisionRoutes,
+  stateFileRoutes,
   stateSinceRoutes,
   statusRoutes,
   templatesRoutes,
@@ -332,6 +333,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', autopilotRoutes);
   api.route('/', projectChecksRoutes);
   api.route('/', projectLogoRoutes);
+  api.route('/', stateFileRoutes);
   api.route('/', pageDesignRoutes);
   api.route('/', projectReviewsRoutes);
   api.route('/', stateSinceRoutes);
@@ -380,6 +382,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
       { name: 'Deployment', description: 'Public deployment capability discovery' },
       { name: 'Health', description: 'Health check endpoints' },
       { name: 'Projects', description: 'Project management' },
+      { name: 'Pictures', description: 'Pictures that content holds as values' },
       { name: 'Repositories', description: 'Repository object addresses' },
       { name: 'Checks', description: 'Project checks and verification records' },
       { name: 'Explore', description: 'Public project, schema, and content discovery' },

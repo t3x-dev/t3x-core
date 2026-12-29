@@ -15,6 +15,7 @@ import {
   type Statement,
 } from '@t3x-dev/transition';
 import { authoredOperations, ReservedFileNameError, reservedFileName } from '../recorded-moves';
+import { assertStateFilesExist } from '../state-files';
 
 type ActorRef = ProposalStatement['actor'];
 
@@ -71,6 +72,7 @@ export async function materializeTransitionProposal(input: {
           operations: authoredOperations(input.preparationFacts),
         });
   if (reserved) throw new ReservedFileNameError(reserved);
+  await assertStateFilesExist(input.db, input.projectId, input.result.value);
   const request = canonicalTransitionRequest(input.requestFacts);
   const preparation =
     input.preparationFacts === undefined

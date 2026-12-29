@@ -49,6 +49,7 @@ import {
   RepositoryStateDomainUnsupportedError,
   TransitionReviewStaleError,
 } from '../lib/repository-state-transition';
+import { UnknownStateFileError } from '../lib/state-files';
 import {
   requireTransitionAuthority,
   resolveCompatibilityTransitionWriteAuthority,
@@ -563,6 +564,7 @@ commitRoutes.openapi(createCommitRoute, async (c) => {
     ) {
       return errorResponse(c, 'CONFLICT', err.message, { protocol_code: err.code });
     }
+    if (err instanceof UnknownStateFileError) return errorResponse(c, 'CONFLICT', err.message);
     if (err instanceof RepositoryStateDecisionDeniedError) {
       return errorResponse(c, 'DECISION_NOT_PERMITTED', err.message, {
         failures: err.failures,
