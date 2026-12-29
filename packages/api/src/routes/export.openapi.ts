@@ -16,6 +16,7 @@ import { getDB } from '../lib/db';
 import { zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
 import { replayActiveDraftOnBaseline } from '../lib/yops-log-utils';
+import { conversationReader } from '../middleware/conversation-access';
 import { ErrorResponseSchema } from '../schemas/common';
 import { ExportQuery } from '../schemas/export-contracts';
 
@@ -176,7 +177,11 @@ exportRoutes.openapi(exportCfpackRoute, async (c) => {
     if (accessResult instanceof Response) return accessResult;
     const project = accessResult;
 
-    const turnRows = await findTurnsByProject(db, { projectId, limit: 10000 });
+    const turnRows = await findTurnsByProject(db, {
+      projectId,
+      limit: 10000,
+      reader: conversationReader(c),
+    });
 
     const turns: CfpackTurn[] = [];
     const allKeywords: Map<string, { count: number; polarity: string }> = new Map();
@@ -231,7 +236,11 @@ exportRoutes.openapi(exportCfpackRoute, async (c) => {
 
     // Build state snapshots from yops logs
     const semanticSnapshots: Record<string, unknown> = {};
-    for (const conv of await findConversationsByProject(db, { projectId, limit: 10000 })) {
+    for (const conv of await findConversationsByProject(db, {
+      projectId,
+      limit: 10000,
+      reader: conversationReader(c),
+    })) {
       const yopsLogs = await listActiveYOpsLogByConversation(db, conv.conversationId);
       if (yopsLogs.length > 0 || conv.parentCommitHash) {
         const snapshot = await replayActiveDraftOnBaseline(db, conv.conversationId);
@@ -344,7 +353,11 @@ exportRoutes.openapi(exportLedgerRoute, async (c) => {
       })
     );
 
-    const conversations = await findConversationsByProject(db, { projectId, limit: 10000 });
+    const conversations = await findConversationsByProject(db, {
+      projectId,
+      limit: 10000,
+      reader: conversationReader(c),
+    });
     for (const conv of conversations) {
       lines.push(
         JSON.stringify({
@@ -357,7 +370,11 @@ exportRoutes.openapi(exportLedgerRoute, async (c) => {
       );
     }
 
-    const turns = await findTurnsByProject(db, { projectId, limit: 10000 });
+    const turns = await findTurnsByProject(db, {
+      projectId,
+      limit: 10000,
+      reader: conversationReader(c),
+    });
     for (const turn of turns) {
       const rings = turn.ringsJson ? JSON.parse(turn.ringsJson) : null;
       lines.push(

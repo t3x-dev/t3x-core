@@ -438,6 +438,9 @@ export const conversations = pgTable(
     positionY: real('position_y'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
     metadataJson: text('metadata_json'),
+    // Who started it. Only they can read it. NULL means nobody knows, so nobody signed in can.
+    ownerPrincipalKind: text('owner_principal_kind'),
+    ownerPrincipalId: text('owner_principal_id'),
     provider: text('provider'), // override, null = inherit project default
     model: text('model'), // override, null = inherit project default
   },

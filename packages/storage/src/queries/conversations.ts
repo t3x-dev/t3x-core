@@ -5,7 +5,7 @@
  */
 
 import { generateConversationId } from '@t3x-dev/core';
-import { and, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { type Conversation, conversations, type NewConversation, turns } from '../schema';
 import { drafts } from '../schema-trees';
@@ -29,10 +29,17 @@ export interface CreateConversationInput {
   positionX?: number;
   positionY?: number;
   metadata?: Record<string, unknown>;
+  /** The person who starts it. Without one, nobody signed in can read it. */
+  owner?: WorkspaceOwner | null;
 }
+
+/** Left out, a list holds every conversation. With null, nobody is asking, so it holds none. */
+export type ConversationReader = WorkspaceOwner | null;
 
 export interface ListConversationsOptions {
   projectId: string;
+  /** Lists only what this person started. */
+  reader?: ConversationReader;
   limit?: number;
   offset?: number;
   /** Opaque cursor for keyset pagination. Empty string = first page in cursor mode. */
@@ -72,10 +79,58 @@ export async function insertConversation(
       createdAt,
       commitTrackingStartedAt: createdAt,
       metadataJson,
+      ownerPrincipalKind: input.owner?.kind ?? null,
+      ownerPrincipalId: input.owner?.id ?? null,
     })
     .returning();
 
   return conversation;
+}
+
+/** Whether this person may read a conversation. */
+export function canReadConversation(conversation: Conversation, reader: ConversationReader) {
+  return (
+    reader !== null &&
+    conversation.ownerPrincipalKind === reader.kind &&
+    conversation.ownerPrincipalId === reader.id
+  );
+}
+
+export function readableConversations(reader: ConversationReader | undefined): SQL | undefined {
+  if (reader === undefined) return undefined;
+  if (reader === null) return sql`FALSE`;
+  return and(
+    eq(conversations.ownerPrincipalKind, reader.kind),
+    eq(conversations.ownerPrincipalId, reader.id)
+  );
+}
+
+/** Of the named conversations and turns, the first conversation this person may not read. */
+export async function findUnreadableConversation(
+  db: AnyDB,
+  reader: ConversationReader,
+  named: { conversationIds: string[]; turnHashes: string[] }
+): Promise<Conversation | null> {
+  const { conversationIds, turnHashes } = named;
+  if (!conversationIds.length && !turnHashes.length) return null;
+  const rows = await db
+    .select()
+    .from(conversations)
+    .where(
+      or(
+        conversationIds.length ? inArray(conversations.conversationId, conversationIds) : undefined,
+        turnHashes.length
+          ? inArray(
+              conversations.conversationId,
+              db
+                .select({ id: turns.conversationId })
+                .from(turns)
+                .where(inArray(turns.turnHash, turnHashes))
+            )
+          : undefined
+      )
+    );
+  return rows.find((row) => !canReadConversation(row, reader)) ?? null;
 }
 
 /**
@@ -278,7 +333,10 @@ export async function findConversationsByProject(
 
   if (options.cursor !== undefined) {
     // Cursor pagination mode
-    const conditions = [eq(conversations.projectId, options.projectId)];
+    const conditions = [
+      eq(conversations.projectId, options.projectId),
+      readableConversations(options.reader),
+    ];
 
     if (options.cursor !== '') {
       const { t, k } = decodeCursor(options.cursor);
@@ -311,7 +369,9 @@ export async function findConversationsByProject(
   return db
     .select()
     .from(conversations)
-    .where(eq(conversations.projectId, options.projectId))
+    .where(
+      and(eq(conversations.projectId, options.projectId), readableConversations(options.reader))
+    )
     .orderBy(desc(conversations.createdAt))
     .limit(limit)
     .offset(offset);

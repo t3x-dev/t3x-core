@@ -43,6 +43,28 @@ describe('roomManager', () => {
     roomManager.leave('conv:conv_rm_a', 'c1');
   });
 
+  it('tells only its author about a conversation', () => {
+    const [author, other, local] = [fakeWs(), fakeWs(), fakeWs()];
+    const join = (id: string, ws: WebSocket, more: object) =>
+      roomManager.join('project:proj_rm_c', { id, ws, joinedAt: 0, ...more } as never);
+    join('author', author, { workspaceOwner: { kind: 'human', id: 'ann' } });
+    join('other', other, { workspaceOwner: { kind: 'human', id: 'bo' } });
+    join('local', local, { authenticationDisabled: true });
+    const event = (conversation_owner: unknown): RealtimeEvent => ({
+      type: 'conversation.renamed',
+      conversationId: 'conv_rm_c',
+      projectId: 'proj_rm_c',
+      payload: { alias: 'secret', conversation_owner },
+      timestamp: 0,
+    });
+    eventBus.broadcast(event({ kind: 'human', id: 'ann' }));
+    eventBus.broadcast(event(null));
+    const heard = (ws: WebSocket) =>
+      (ws as unknown as { sent: string[] }).sent.filter((text) => text.includes('secret')).length;
+    expect([heard(author), heard(other), heard(local)]).toEqual([1, 0, 2]);
+    for (const id of ['author', 'other', 'local']) roomManager.leave('project:proj_rm_c', id);
+  });
+
   it('joins a project room and receives broadcasts via project channel', () => {
     const ws = fakeWs();
     roomManager.join('project:proj_rm_b', {

@@ -5,7 +5,7 @@
  */
 
 import { sha256 } from '@t3x-dev/core';
-import type { AnyDB } from '@t3x-dev/storage';
+import type { AnyDB, ConversationReader } from '@t3x-dev/storage';
 import { findConversationsByProject } from '@t3x-dev/storage';
 
 /**
@@ -16,9 +16,10 @@ export async function checkDuplicate(
   db: AnyDB,
   projectId: string,
   contentHash: string,
+  reader: ConversationReader | undefined,
   sourceUrl?: string
 ): Promise<string | undefined> {
-  const conversations = await findConversationsByProject(db, { projectId, limit: 500 });
+  const conversations = await findConversationsByProject(db, { projectId, limit: 500, reader });
 
   for (const conv of conversations) {
     if (!conv.metadataJson) continue;

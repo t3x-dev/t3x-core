@@ -33,6 +33,7 @@ import { getDB } from '../lib/db';
 import { hasDbErrorCode } from '../lib/db-errors';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
+import { conversationReader } from '../middleware/conversation-access';
 import { workspaceOwnerFromContext } from '../middleware/workspace-access';
 import {
   CursorPageResponseSchema,
@@ -275,7 +276,12 @@ conversationRoutes.openapi(listConversationsRoute, async (c) => {
 
     // Cursor-based pagination mode
     if (cursor !== undefined) {
-      const result = await findConversationsByProject(db, { projectId, cursor, limit });
+      const result = await findConversationsByProject(db, {
+        projectId,
+        cursor,
+        limit,
+        reader: conversationReader(c),
+      });
       const turnCounts = await getConversationTurnCounts(
         db,
         result.items.map((conversation) => conversation.conversationId)
@@ -296,7 +302,12 @@ conversationRoutes.openapi(listConversationsRoute, async (c) => {
     }
 
     // Legacy offset/limit mode
-    const convs = await findConversationsByProject(db, { projectId, limit, offset });
+    const convs = await findConversationsByProject(db, {
+      projectId,
+      limit,
+      offset,
+      reader: conversationReader(c),
+    });
     const turnCounts = await getConversationTurnCounts(
       db,
       convs.map((conversation) => conversation.conversationId)
@@ -374,6 +385,7 @@ conversationRoutes.openapi(createConversationRoute, async (c) => {
       positionX: body.position_x,
       positionY: body.position_y,
       metadata: body.metadata,
+      owner: workspaceOwnerFromContext(c),
     });
 
     const apiConversation = {

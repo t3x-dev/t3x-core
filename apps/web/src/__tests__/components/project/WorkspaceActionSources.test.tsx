@@ -65,6 +65,16 @@ it('separates evidence from reasoning and locates the recorded occurrence on dem
   );
   expect(excerptOffset('only once ' + quote, { name: 'chat', quote, occurrence: 1 })).toBe(-1);
 });
+it('keeps the quoted words when the conversation belongs to someone else', async () => {
+  read.mockReturnValue({ error: Object.assign(new Error('Not found'), { code: 'NOT_FOUND' }) });
+  render(<ActionSources action={data} projectId="p" expanded />);
+  fireEvent.click(screen.getByText('Original message'));
+  expect(screen.getByText(quote)).toBeVisible();
+  expect(
+    await screen.findByText(/Only the person who started this conversation can open it/)
+  ).toBeVisible();
+  expect(screen.queryByText('Retry lookup')).toBeNull();
+});
 it('never exposes another conversation or interprets a related turn as a citation', async () => {
   read.mockReturnValue({
     data: {
