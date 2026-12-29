@@ -5,11 +5,7 @@ import { UsersRound } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useMemo } from 'react';
-import {
-  PublicProjectWorks,
-  publicReleaseHref,
-  usePublishedSchemas,
-} from '@/components/explore/PublicProjectWorks';
+import { PublicProjectWorks } from '@/components/explore/PublicProjectWorks';
 import { ErrorMessage, LoadingSpinner } from '@/components/layout/ApiStatus';
 import { AppHeader } from '@/components/layout/AppHeader';
 import headerStyles from '@/components/layout/AppHeader.module.css';
@@ -20,7 +16,7 @@ import {
 } from '@/components/layout/AppHeaderControls';
 import { NavigationFeedback } from '@/components/layout/NavigationFeedback';
 import { ItemList, ItemRow, PageNumbers, PageTitle } from '@/components/page/PageLayout';
-import { Button } from '@/components/ui/button';
+import { accountAccessHref } from '@/domain/authCallback';
 import { displayName } from '@/domain/changes/changePresentation';
 import type { ExploreViewer } from '@/domain/exploreViewer';
 import { commitTitle, perDay } from '@/domain/format/formatters';
@@ -37,6 +33,7 @@ import styles from './PublicRepositoryPage.module.css';
 import { tabIcons } from './projectTabIcons';
 import { RepositoryMark } from './RepositoryIdentity';
 import { StateOverviewView } from './StateOverviewView';
+import { UseThis } from './UseThis';
 
 const TABS: { view: PublicRepositoryView; label: string; suffix: string }[] = [
   { view: 'state', label: 'State', suffix: '' },
@@ -93,7 +90,10 @@ function StateTab({ data }: { data: PublicRepository }) {
         times: values?.commits.map(({ at }) => at) ?? [],
         moreTimes: values?.moreCommits ?? false,
         empty: values ? 'Nothing here yet' : 'The owner shares only the introduction',
-        works: <PublicProjectWorks projectId={project.projectId} />,
+        works:
+          data.use?.kind === 'template' ? null : (
+            <PublicProjectWorks projectId={project.projectId} />
+          ),
       }}
     />
   );
@@ -101,25 +101,13 @@ function StateTab({ data }: { data: PublicRepository }) {
 
 function SchemaTab({ data }: { data: PublicRepository }) {
   const schema = data.values?.schema;
-  const published = usePublishedSchemas(data.project.projectId).data?.items[0];
   const rows = useMemo(() => (schema ? schemaFieldRows(schema.definition) : []), [schema]);
   const fields = rows.filter((row) => row.kind === 'slot');
   const type = (definition: Record<string, unknown>) =>
     typeof definition.type === 'string' ? displayName(definition.type) : 'Any value';
   return (
     <Page label="Schema">
-      <PageTitle
-        title="Schema"
-        action={
-          published && (
-            <Button asChild>
-              <Link href={publicReleaseHref(published)} prefetch={false} draggable={false}>
-                Use this Schema
-              </Link>
-            </Button>
-          )
-        }
-      />
+      <PageTitle title="Schema" />
       {schema && rows.length > 0 ? (
         <>
           <PageNumbers
@@ -276,11 +264,23 @@ function PublicRepositoryContent({
           </>
         }
         end={
-          viewer === 'guest' ? (
-            <GuestHeaderControls callbackUrl={`${base}${suffix}`} />
-          ) : (
-            <AppHeaderControls />
-          )
+          <>
+            {data?.use && (
+              <UseThis
+                key={data.project.projectId}
+                source={data.use}
+                title={data.use.kind === 'template' ? data.use.title : data.project.name}
+                signInHref={
+                  viewer === 'guest' ? accountAccessHref('login', `${base}${suffix}`) : undefined
+                }
+              />
+            )}
+            {viewer === 'guest' ? (
+              <GuestHeaderControls callbackUrl={`${base}${suffix}`} />
+            ) : (
+              <AppHeaderControls />
+            )}
+          </>
         }
         secondaryNavigation={
           <nav className={headerStyles.tabs} aria-label="Project views">

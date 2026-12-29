@@ -28,7 +28,7 @@ function countValues(value: unknown): number {
 }
 
 type Content = ReturnType<typeof semanticContentFromTransitionState>;
-function countContent(content: Content): number {
+export function countContent(content: Content): number {
   const inTree = (node: Content['trees'][number]): number =>
     countValues(node.slots) + node.children.reduce((sum, child) => sum + inTree(child), 0);
   return (
@@ -64,26 +64,44 @@ export function sharesValues(project: Pick<Project, 'visibility' | 'publicReadin
 
 type Values = NonNullable<PublicRepository['values']>;
 
-async function readSharedValues(db: AnyDB, projectId: string): Promise<Values> {
-  const empty: Values = { content: null, schema: null, commits: [], moreCommits: false };
+/** What visitors may read of main at one commit. Null before the first commit. */
+export async function readSharedMain(db: AnyDB, projectId: string) {
   let head: string | null;
   try {
     ({ head } = await getTransitionRefHead(db, { projectId, refName: 'main' }));
   } catch (error) {
-    if (error instanceof TransitionRefNotFoundError) return empty;
+    if (error instanceof TransitionRefNotFoundError) return null;
     throw error;
   }
-  if (!head) return empty;
-  const [graph, history, binding] = await Promise.all([
+  if (!head) return null;
+  const [graph, binding] = await Promise.all([
     getVerifiedTransitionCommitGraph(db, projectId, head),
+    readCommittedSchemaBinding(db, projectId, head),
+  ]);
+  if (!graph) return null;
+  const { trees, rootValues } = semanticContentFromTransitionState(graph.state);
+  const definition =
+    binding?.status === 'bound' ? visitorDefinition.safeParse(binding.definition) : null;
+  return {
+    head,
+    // Relations can name other projects, so they stay with the people who have access.
+    content: { trees, ...(rootValues ? { rootValues } : {}) },
+    definition: definition?.success ? definition.data : null,
+    identity: binding?.bindings[0],
+  };
+}
+
+async function readSharedValues(db: AnyDB, projectId: string): Promise<Values> {
+  const [main, history] = await Promise.all([
+    readSharedMain(db, projectId),
     listCommitHistoryForRef(db, projectId, 'main', {
       limit: COMMITS_SHOWN + 1,
       offset: 0,
       summary: true,
     }),
-    readCommittedSchemaBinding(db, projectId, head),
   ]);
-  if (!graph) return empty;
+  if (!main) return { content: null, schema: null, commits: [], moreCommits: false };
+  const { content, definition, identity } = main;
   const commits = history.slice(0, COMMITS_SHOWN);
   const actors = commits.map((commit) => commit.committed_by ?? commit.decided_by);
   const people = await findUserProfilesByIds(db, [
@@ -92,21 +110,14 @@ async function readSharedValues(db: AnyDB, projectId: string): Promise<Values> {
     ),
   ]);
   const names = new Map(people.map((user) => [`user:${user.id}`, `@${user.username}`]));
-  const { trees, rootValues } = semanticContentFromTransitionState(graph.state);
-  const definition =
-    binding?.status === 'bound' ? visitorDefinition.safeParse(binding.definition) : null;
-  const [identity] = binding?.bindings ?? [];
   const text = (value: unknown) => (typeof value === 'string' ? value : null);
   return {
-    // Relations can name other projects, so they stay with the people who have access.
-    content: { trees, ...(rootValues ? { rootValues } : {}) },
-    schema: definition?.success
-      ? {
-          name: definition.data.name ?? text(identity?.canonicalName),
-          version: text(identity?.version),
-          definition: definition.data,
-        }
-      : null,
+    content,
+    schema: definition && {
+      name: definition.name ?? text(identity?.canonicalName),
+      version: text(identity?.version),
+      definition,
+    },
     commits: commits.map((commit, index) => {
       const actor = actors[index];
       return {
@@ -140,5 +151,14 @@ export async function readPublicRepository(
     project: publicCard(project, address, false, counts?.get(project.projectId)),
     readme: projectMetadataFields(project).repository_profile.readme,
     values,
+    use:
+      values?.content && !values.content.rootValues
+        ? {
+            kind: 'project',
+            projectId: project.projectId,
+            content: true,
+            structure: !!values.schema,
+          }
+        : null,
   });
 }

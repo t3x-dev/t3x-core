@@ -83,6 +83,26 @@ export const PublicRepositorySchema = z.strictObject({
       moreCommits: z.boolean(),
     })
     .nullable(),
+  /** What someone gets when they use this for a project of their own. Null when nothing is shared. */
+  use: z
+    .discriminatedUnion('kind', [
+      z.strictObject({
+        kind: z.literal('project'),
+        projectId: z.string(),
+        content: z.boolean(),
+        structure: z.boolean(),
+      }),
+      z.strictObject({
+        kind: z.literal('template'),
+        name: z.string(),
+        version: z.string(),
+        hash: z.string(),
+        title: z.string(),
+        content: z.boolean(),
+        structure: z.boolean(),
+      }),
+    ])
+    .nullable(),
 });
 export type PublicRepository = z.infer<typeof PublicRepositorySchema>;
 export const PublicProjectPageSchema = z.object({

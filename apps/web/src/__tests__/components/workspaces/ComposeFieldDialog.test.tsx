@@ -28,7 +28,7 @@ function draftActivity() {
 describe('Compose field editing', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('requires a reason and publishes a typed change through the existing Draft action', async () => {
+  it('publishes a typed change through the existing Draft action', async () => {
     const activity = draftActivity();
     render(
       <ComposeFieldDialog
@@ -43,10 +43,7 @@ describe('Compose field editing', () => {
     expect(screen.queryByRole('button', { name: 'Edit domain' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Edit allocation' }));
     fireEvent.change(screen.getByLabelText('New value'), { target: { value: '25' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save change' }));
-    expect(activity.publish).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent('Explain why');
-    fireEvent.change(screen.getByLabelText('Reason'), {
+    fireEvent.change(screen.getByLabelText('Comment (optional)'), {
       target: { value: 'Raise canary allocation' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save change' }));
@@ -75,7 +72,9 @@ describe('Compose field editing', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Edit a/b' }));
     fireEvent.change(screen.getByLabelText('New value'), { target: { value: 'false' } });
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Disable flag' } });
+    fireEvent.change(screen.getByLabelText('Comment (optional)'), {
+      target: { value: 'Disable flag' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Save change' }));
     await waitFor(() =>
       expect(activity.publish).toHaveBeenCalledWith(
@@ -96,7 +95,9 @@ describe('Compose field editing', () => {
     };
     const { rerender } = render(<ComposeFieldDialog activity={activity} {...props} />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit allocation' }));
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Raise allocation' } });
+    fireEvent.change(screen.getByLabelText('Comment (optional)'), {
+      target: { value: 'Raise allocation' },
+    });
     rerender(<ComposeFieldDialog activity={{ ...activity, compositionRevision: 5 }} {...props} />);
     expect(screen.getByRole('button', { name: 'Save change' })).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent('The draft changed');
@@ -129,7 +130,9 @@ describe('Compose field editing', () => {
     rerender(<ComposeFieldDialog {...props} current={{ settings: { enabled: true } }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit enabled' }));
     fireEvent.change(screen.getByLabelText('New value'), { target: { value: 'false' } });
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Disable rollout' } });
+    fireEvent.change(screen.getByLabelText('Comment (optional)'), {
+      target: { value: 'Disable rollout' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Save change' }));
     await waitFor(() =>
       expect(onSubmit).toHaveBeenLastCalledWith(

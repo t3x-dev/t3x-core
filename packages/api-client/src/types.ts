@@ -56,6 +56,17 @@ export interface Project {
   visibility: ProjectVisibility;
   /** What a public project shows without access. */
   public_reading?: ProjectPublicReading;
+  /** What this project was copied from. Only on a single project. */
+  started_from?: {
+    kind: 'template' | 'project';
+    /** The address of the source, as `owner/name`. */
+    name: string;
+    /** A release version, or the commit of a project. */
+    version: string;
+    title: string;
+    with_content: boolean;
+    checkpoint_commit: string;
+  };
   created_at: string;
   metadata: Record<string, unknown> | null;
   /** The newest commit on any branch, on lists that include counts. */
@@ -78,6 +89,10 @@ export interface CreateProjectInput {
   namespace?: string;
   /** Initialize a private repository with a deterministic, editable PRD; no AI call. */
   starter?: 'prd-v1';
+  /** Start from one published Schema, with its finished example or only its structure. */
+  template?: { name: string; version: string; hash?: string; with_content: boolean };
+  /** Start from a public project that shares its values. */
+  copy?: { project_id: string; with_content: boolean };
   name: string;
   metadata?: Record<string, unknown>;
 }

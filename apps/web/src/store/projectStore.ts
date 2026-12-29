@@ -19,6 +19,7 @@ export interface ProjectSummary {
   repositoryProfile?: RepositoryProfile;
   canEdit?: boolean;
   canManageAgentAccess?: boolean;
+  startedFrom?: Project['started_from'];
   canDelete?: boolean;
   namespace?: string | null;
   namespaceId?: string | null;
@@ -103,6 +104,7 @@ export const apiProjectToSummary = (project: Project): ProjectSummary => ({
   repositoryProfile: project.repository_profile,
   canEdit: project.can_edit,
   canManageAgentAccess: project.can_manage_agent_access,
+  startedFrom: project.started_from,
   canDelete: project.can_delete,
   id: project.project_id,
   namespace: project.namespace,

@@ -7,6 +7,7 @@ import {
   exploreContentPath,
   exploreListHref,
   exploreReleasePath,
+  templateProjectPath,
 } from '@/domain/project/exploreLocation';
 import { useContentCatalog } from '@/hooks/explore/useContentSnapshot';
 import { useSchemaCatalog } from '@/hooks/schemas/useSchemaCatalog';
@@ -14,6 +15,7 @@ import styles from './PublicProjectWorks.module.css';
 
 export function publicReleaseHref(item: SchemaCatalogItem) {
   return (
+    templateProjectPath(item.identity) ??
     exploreReleasePath(item.identity.canonicalName, item.release.version) ??
     exploreListHref(
       new URLSearchParams({

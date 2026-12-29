@@ -30,7 +30,9 @@ function fixture() {
 
 function changeGoal() {
   fireEvent.change(screen.getByLabelText('goal'), { target: { value: '学习开飞机' } });
-  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Adjust weekly goal' } });
+  fireEvent.change(screen.getByLabelText('Comment (optional)'), {
+    target: { value: 'Adjust weekly goal' },
+  });
 }
 
 describe('Compose object value editor', () => {
@@ -72,7 +74,9 @@ describe('Compose object value editor', () => {
     fireEvent.change(screen.getByLabelText('acceptance'), {
       target: { value: 'First step\nSecond step' },
     });
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Clarify steps' } });
+    fireEvent.change(screen.getByLabelText('Comment (optional)'), {
+      target: { value: 'Clarify steps' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Save change' }));
     await waitFor(() =>
       expect(props.onSubmit).toHaveBeenCalledExactlyOnceWith(
@@ -82,23 +86,20 @@ describe('Compose object value editor', () => {
     );
   });
 
-  it('requires a reason, reports invalid JSON, and keeps the form open after a failed staging request', async () => {
+  it('needs no comment, reports invalid JSON, and keeps the form open after a failed staging request', async () => {
     const props = fixture();
     props.onSubmit.mockRejectedValue(new Error('Draft changed; try again'));
     render(<ComposeDraftObjectEditor {...props} />);
     fireEvent.change(screen.getByLabelText('goal'), { target: { value: 'Learn' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save change' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Explain why');
-    expect(props.onSubmit).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText('config'), { target: { value: '{' } });
     expect(screen.getByLabelText('config')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('button', { name: 'Save change' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('config'), { target: { value: '{"mode":"pilot"}' } });
-    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Learn first' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save change' }));
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent('Draft changed; try again')
     );
+    expect(props.onSubmit).toHaveBeenCalledWith(expect.anything(), undefined);
     expect(screen.getByLabelText('goal')).toHaveValue('Learn');
     expect(props.onSaved).not.toHaveBeenCalled();
     expect(props.onBusyChange).toHaveBeenLastCalledWith(false);

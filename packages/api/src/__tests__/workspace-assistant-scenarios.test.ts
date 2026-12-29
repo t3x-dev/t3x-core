@@ -209,7 +209,7 @@ describe('Workspace conversation', () => {
       await publishWorkspaceAuthoringAction(db, {
         ...scope,
         actor,
-        channel: 'manual',
+        channel: 'mcp',
         actionId: 'fixture',
         reason: 'Initial document before this conversation',
         expectedRevision: 0,
@@ -1019,7 +1019,7 @@ describe('Workspace conversation', () => {
     const both = [set(path, '新的背景'), set(abstract, '新的摘要')];
     const request = proposal('Update both paragraphs', [path, abstract]);
 
-    it('accepts values a person asked for and applied, until someone edits them by hand', async () => {
+    it('accepts values a person asked for or typed, until an AI tool changes them', async () => {
       const ask = await fixture('sourced');
       const first = await ask('改写背景', [proposal('Rewrite it', [path])], [both[0]]);
       expect(await unsupported(first.scope)).toEqual(['thesis/abstract']);
@@ -1034,6 +1034,18 @@ describe('Workspace conversation', () => {
         expectedWorkspaceRevision: second.after.workspaceRevision,
         expectedRefHead: null,
         operations: [{ set: { path, value: '手动修改' } }],
+      });
+      expect(await unsupported(second.scope)).toEqual([]);
+      const typed = await readWorkspaceAuthoring(setup.db, second.scope);
+      await publishWorkspaceAuthoringAction(setup.db, {
+        ...second.scope,
+        actor,
+        channel: 'mcp',
+        actionId: 'sent-by-a-tool',
+        expectedRevision: typed.compositionRevision,
+        expectedWorkspaceRevision: typed.workspaceRevision,
+        expectedRefHead: null,
+        operations: [{ set: { path, value: 'AI 修改' } }],
       });
       expect(await unsupported(second.scope)).toEqual(['thesis/background']);
     });
