@@ -46,6 +46,11 @@ async function send(method: string, path: string, body?: unknown) {
 }
 const base = () => `/v1/projects/${projectId}/page-designs`;
 const read = async (commit = first) => (await send('GET', `${base()}?commit=${commit}`)).body.data;
+/** The page as a reader sees it, before pointing at anything. */
+const plain = (html: string) =>
+  html
+    .replace(/<span class="t3x-note".*?<\/span><\/span><\/span>/g, '')
+    .replace(/<span class="t3x-fact"[^>]*>/g, '');
 const propose = (source: string, commit = first) =>
   send('PUT', `${base()}/proposed`, { source, commit });
 
@@ -93,7 +98,9 @@ it('lets an app propose and only a person approve the exact design', async () =>
   principal = person;
   const waiting = await read();
   expect(waiting).toMatchObject({ approved: null, proposed: { digest, created_by: 'agent:app' } });
-  expect(waiting.proposed.page).toContain('<h1>19</h1>');
+  expect(plain(waiting.proposed.page)).toContain('<h1>19</h1>');
+  expect(waiting.proposed.page).toContain('Approved by a person');
+  expect(waiting.proposed.page).not.toContain('See the change');
   await propose('<h2>{{price}}</h2>');
   expect((await send('POST', `${base()}/approve`, { digest })).status).toBe(409);
   const newer = (await read()).proposed.digest;
@@ -102,9 +109,10 @@ it('lets an app propose and only a person approve the exact design', async () =>
 });
 
 it('fills the approved design for each version and behind its public link', async () => {
-  expect((await read(second)).approved.page).toContain('<h2>24</h2>');
+  expect(plain((await read(second)).approved.page)).toContain('<h2>24</h2>');
   const link = await send('POST', '/v1/share', { entity_type: 'commit', entity_id: first });
-  const open = async () => (await send('GET', `/v1/share/${link.body.data.token}`)).body.data.page;
+  const open = async () =>
+    plain((await send('GET', `/v1/share/${link.body.data.token}`)).body.data.page);
   expect(await open()).toContain('<h2>19</h2>');
 
   // A design that waits is never public.

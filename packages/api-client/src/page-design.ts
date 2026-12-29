@@ -10,6 +10,8 @@ export const PageDesignViewSchema = z.object({
   approved_at: z.string().nullable(),
   /** One HTML file without scripts. Null when this version cannot be drawn with the design. */
   page: z.string().nullable(),
+  /** The same page with names, words and links behind each value, for people in the project only. */
+  checked_page: z.string().nullable(),
   /** Fields the design asks for that this version does not have. */
   missing: z.array(z.string()),
   /** Fields of this version that the design leaves out. */

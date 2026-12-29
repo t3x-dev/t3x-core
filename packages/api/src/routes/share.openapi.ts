@@ -24,7 +24,7 @@ import {
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
-import { fillSavedDesign } from '../lib/page-design';
+import { fillSavedDesign, pagesWithOrigins } from '../lib/page-design';
 import {
   assertProjectAccess,
   assertRepositoryCommitAccess,
@@ -215,8 +215,18 @@ shareRoutes.openapi(resolveShareRoute, async (c) => {
           ({ status }) => status === 'approved'
         );
         const filled = design && fillSavedDesign(design, digest, graph, project.name);
+        const pages =
+          filled &&
+          (await pagesWithOrigins(db, {
+            projectId: project.projectId,
+            source: design.source,
+            commitDigest: digest,
+            graph,
+            title: project.name,
+            filled,
+          }));
         page =
-          filled?.html ??
+          pages?.page ??
           exportCommittedState({
             commitDigest: digest,
             commit: graph.commit,

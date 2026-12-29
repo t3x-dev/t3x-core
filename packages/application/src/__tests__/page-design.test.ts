@@ -8,7 +8,12 @@ import {
 import { expect, it } from 'vitest';
 import { fillPageDesign, PageDesignError, readPageDesign } from '../repository/pageDesign';
 
-function fill(source: string, value: ProtocolValue | State, title = 'Kyoto trip') {
+function fill(
+  source: string,
+  value: ProtocolValue | State,
+  title = 'Kyoto trip',
+  notes?: Parameters<typeof fillPageDesign>[0]['notes']
+) {
   const state =
     value && typeof value === 'object' && 'codec' in value
       ? (value as State)
@@ -25,6 +30,7 @@ function fill(source: string, value: ProtocolValue | State, title = 'Kyoto trip'
     commitDigest,
     state,
     title,
+    notes,
     design: readPageDesign(source),
   });
   return { ...page, body: page.html.split('<body>\n')[1]!.split('\n<footer')[0]!, commitDigest };
@@ -113,7 +119,7 @@ it.each([
   ['math', '<math><mi>x</mi></math>', '<math>'],
   ['a hidden template', '<template><b>x</b></template>', '<template>'],
   ['an event', '<p onclick="x()">x</p>', '"onclick"'],
-  ['a link', '<a href="https://a.test">x</a>', '"href"'],
+  ['a link', '<a href="https://a.test">x</a>', '<a>'],
   ['a drawing that links out', '<svg><use href="https://a.test#x"/></svg>', '<use>'],
   ['a drawing filled from outside', '<svg><rect fill="url(https://a.test)"/></svg>', 'url()'],
   ['a value in an attribute', '<p class="{{a}}">x</p>', '"class" attribute'],
@@ -178,4 +184,66 @@ it('keeps the full path of a field when another group is added', () => {
     const page = fill('<p>{{trip/people}}</p>', createRepositorySemanticState(content));
     expect(page.body).toBe('<p>5</p>');
   }
+});
+
+it('repeats over named entries in the order of a field, and writes readable numbers', () => {
+  const page = fill(
+    '<p data-each="steps" data-sort="order">{{#}} {{./title}} {{./cost | number}};</p>',
+    {
+      steps: {
+        beta: { title: 'Beta', order: 2, cost: 195000 },
+        launch: { title: 'Launch', order: 10, cost: 1234.5 },
+        prototype: { title: 'Prototype', order: 1, cost: 20 },
+      },
+    }
+  );
+  expect(page.body).toBe('<p>1 Prototype 20;</p><p>2 Beta 195,000;</p><p>3 Launch 1,234.5;</p>');
+  expect(page.text).toBe('1 Prototype 20; 2 Beta 195,000; 3 Launch 1,234.5;');
+  expect(page.facts[0]).toEqual(['steps', 'prototype', 'title']);
+  expect(page.notShown).toEqual([]);
+});
+
+it('draws a bar from two values and keeps it inside its box', () => {
+  const bar = (part: ProtocolValue) =>
+    fill('<i style="height:8px" data-bar="part of whole"></i>{{whole}}', { part, whole: 200 }).body;
+  expect(bar(119)).toBe('<i style="height:8px;width:59.5%"></i>200');
+  expect(bar(900)).toContain('width:100%');
+  expect(bar('many')).toContain('width:0%');
+  expect(problems('<i data-bar="part"></i>{{whole}}')).toContain('data-bar needs two fields');
+  expect(problems('{{whole | money}}')).toContain('unknown format');
+});
+
+it('writes a note for a value, safely, and never inside a drawing', () => {
+  const notes = new Map([
+    [
+      '["people"]',
+      {
+        lines: ['people', 'Approved by <Mia>'],
+        quote: 'Make it <b>7</b>',
+        link: { href: '/mia/trip/history?commit="x"', text: 'See the change' },
+      },
+    ],
+  ]);
+  const page = fill(
+    '<h1>{{people}}</h1><svg><g>{{people}}</g></svg>',
+    { people: 7 },
+    'Trip',
+    notes
+  );
+  expect(page.body.match(/class="t3x-fact"/g)).toHaveLength(1);
+  expect(page.body).toContain('Approved by &lt;Mia&gt;');
+  expect(page.body).toContain('“Make it &lt;b&gt;7&lt;/b&gt;”');
+  expect(page.body).toContain('commit=&quot;x&quot;"');
+  expect(page.body).toContain('<svg><g>7</g></svg>');
+  expect(page.html).not.toContain('<script');
+  expect(fill('{{people}}', { people: 7 }).html).not.toContain('t3x-');
+});
+
+it('keeps the names of the notes for T3X', () => {
+  for (const design of [
+    '<style>.t3x-note{display:none}</style>{{people}}',
+    '<p class="t3x-fact">{{people}}</p>',
+    '<p id="t3x">{{people}}</p>',
+  ])
+    expect(problems(design)).toContain('kept for the notes');
 });

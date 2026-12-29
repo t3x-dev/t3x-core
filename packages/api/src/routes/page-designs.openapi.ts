@@ -9,6 +9,7 @@ import {
 import { PageDesignError } from '@t3x-dev/application';
 import {
   approvePageDesign,
+  getRepositoryAddresses,
   getVerifiedTransitionCommitGraph,
   listPageDesigns,
   type PageDesignRecord,
@@ -19,7 +20,7 @@ import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
-import { fillDesign, fillSavedDesign } from '../lib/page-design';
+import { fillDesign, fillSavedDesign, pagesWithOrigins } from '../lib/page-design';
 import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
 import { getRequestPrincipal } from '../lib/request-principal';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
@@ -83,24 +84,41 @@ pageDesignRoutes.openapi(readRoute, async (c) => {
   );
   const graph = await getVerifiedTransitionCommitGraph(db, projectId, commit);
   if (!graph) return errorResponse(c, 'COMMIT_NOT_FOUND', 'Commit not found in project');
-  const view = (status: PageDesignRecord['status']): PageDesignView | null => {
+  const address = (await getRepositoryAddresses(db, [projectId])).get(projectId);
+  const repositoryPath = address?.canonical_path ?? undefined;
+  const view = async (status: PageDesignRecord['status']): Promise<PageDesignView | null> => {
     const design = designs.find((item) => item.status === status);
     if (!design) return null;
-    const filled = fillSavedDesign(design, commit, graph, access.project.name);
+    const title = access.project.name;
+    const filled = fillSavedDesign(design, commit, graph, title);
+    const pages =
+      filled &&
+      (await pagesWithOrigins(db, {
+        projectId,
+        source: design.source,
+        commitDigest: commit,
+        graph,
+        title,
+        filled,
+        // A visitor of a public project reads it like someone with the link.
+        ...(access.canEdit ? { member: { repositoryPath } } : {}),
+      }));
     return {
       digest: design.digest,
       created_by: design.createdBy,
       created_at: design.createdAt.toISOString(),
       approved_at: design.approvedAt?.toISOString() ?? null,
-      page: filled?.html ?? null,
+      page: pages?.page ?? null,
+      checked_page: pages?.checked ?? null,
       missing: filled?.missing ?? [],
       not_shown: filled?.notShown ?? [],
     };
   };
+  const [approved, proposed] = await Promise.all([view('approved'), view('proposed')]);
   return c.json(
     {
       success: true as const,
-      data: { approved: view('approved'), proposed: view('proposed') },
+      data: { approved, proposed },
     },
     200
   );
