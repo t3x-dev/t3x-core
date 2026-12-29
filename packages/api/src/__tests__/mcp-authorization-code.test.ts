@@ -287,6 +287,13 @@ describe('repository OAuth consent and code exchange', () => {
       'commit',
     ]);
     hosted.params.set('scope', 'repository:commit');
+    // The app may ask for Write, but a person has to choose it.
+    expect(await (await hosted.preview()).json()).toMatchObject({
+      scope: 'commit',
+      mode: 'prepare',
+      selected: { outcome: 'protected' },
+    });
+    hosted.params.set('requestedMode', 'commit');
     const commitDecision = (previewVersion: string) =>
       hosted.send({
         previewVersion,

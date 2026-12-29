@@ -118,11 +118,17 @@ Repository **Settings → Agent access** manages existing grants and offers **Co
 
 When a chat needs authorization, open the T3X consent view for the selected repository. Resolve the Agent, repository and target branch before describing what the Agent can do. For a personal repository with an eligible `main`, use copy like the following.
 
-> **Let Codex work on Editorial Calendar?**
+> **Connect Codex to T3X**
 >
-> Codex can organize sources, edit content and commit its own changes to `main` after checks pass. Other branches follow their review rules. You can revoke access at any time.
+> Signed in as @maya
 >
-> **Authorize and start** · Advanced settings
+> Project: Editorial Calendar
+>
+> What can Codex do? **Read** · **Propose changes** (recommended) · **Write**
+>
+> **Connect** · Cancel · Advanced settings
+
+The page starts on **Propose changes** even when the app asks for more, so a person decides on each change unless they choose **Write**. It shows the project name alone and adds the owner only when two projects share a name.
 
 When `main` requires independent review, replace the outcome before confirmation with “Codex can prepare and check changes. An eligible reviewer must approve them before they reach `main`.” Use the actual branch name. Keep token fields and tool names out of the default view.
 
@@ -130,8 +136,8 @@ When `main` requires independent review, replace the outcome before confirmation
 | --- | --- | --- |
 | Set a time limit | Seven days, with a reminder before expiry | Change the expiry, renew or end access early |
 | Limit where the Agent works | This repository, subject to the rules on each branch | Restrict writable branches. Authorize each additional repository separately |
-| Limit what the Agent does | Complete ordinary content work through Commit | Choose read-only access or preparation for human review. Enable changes to a shared preview separately |
-| Review each change personally | The Agent can decide its own eligible changes on a personal branch | Require a human Decision before Commit. Changing an existing branch protection is a separate action for a person authorized to manage it |
+| Limit what the Agent does | Propose changes for a person to approve | Choose Read or Write on the main page. Enable changes to a shared preview separately |
+| Review each change personally | A person decides on each change | Choose Write to let the Agent decide its own eligible changes on a personal branch. Changing an existing branch protection is a separate action for a person authorized to manage it |
 
 ### When the Agent is ready
 

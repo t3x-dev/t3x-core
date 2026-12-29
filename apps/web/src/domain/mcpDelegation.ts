@@ -1,9 +1,15 @@
 export const delegationModes = {
-  read: 'Read only',
-  prepare: 'Prepare changes for human review',
-  commit: 'Submit eligible changes',
+  read: 'Read',
+  prepare: 'Propose changes',
+  commit: 'Write',
 } as const;
 export type DelegationMode = keyof typeof delegationModes;
+
+export const delegationModeDetails: Record<DelegationMode, string> = {
+  read: 'See content and history.',
+  prepare: 'Prepare changes. A person approves each one.',
+  commit: 'Save changes without asking, where the project rules allow it.',
+};
 export type DelegationDays = 1 | 7 | 30;
 
 export const authorizationPage = '/settings/agent-access/authorize';
@@ -11,6 +17,13 @@ export const connectAgentPage = '/settings/agent-access';
 
 export function isAgentEntry(pathname: string) {
   return pathname === authorizationPage || pathname === connectAgentPage;
+}
+
+/** Show only the project name, and add its owner when two projects share that name. */
+export function projectLabel(name: string, all: readonly { name: string }[]) {
+  const short = (value: string) => value.split('/').at(-1) ?? value;
+  const same = all.filter((item) => short(item.name).toLowerCase() === short(name).toLowerCase());
+  return same.length > 1 ? name : short(name);
 }
 
 /** Display suffix for matching two saved selections of the same repository and branch. */
