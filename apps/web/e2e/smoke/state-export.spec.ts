@@ -14,6 +14,13 @@ test('State and historical Commit expose the selected exact export value', async
     const currentResponse = await request.get(`${API_BASE}/commits/${encodeURIComponent(latest)}/export?project_id=${projectId}&format=yaml`);
     const currentBytes = (await currentResponse.json()).data.content as string;
     expect(currentBytes).toContain('app:v2');
+    await page.getByRole('button', { name: 'Share', exact: true }).click();
+    const share = page.getByRole('dialog', { name: 'Share' });
+    await expect(share.frameLocator('iframe').getByText('app:v2', { exact: true })).toBeVisible();
+    await share.getByRole('tab', { name: 'Markdown' }).click();
+    await expect(share.getByText('- **image:** app:v2')).toBeVisible();
+    const [download] = await Promise.all([page.waitForEvent('download'), share.getByRole('button', { name: 'Download' }).click()]);
+    expect(download.suggestedFilename()).toMatch(/^document-[0-9a-f]{12}\.md$/);
     await page.goto(`/project/${projectId}/history`);
     await page.getByRole('button').filter({ hasText: 'Original configuration' }).click();
     await expect(page.getByRole('heading', { name: 'Original configuration', exact: true })).toBeVisible();

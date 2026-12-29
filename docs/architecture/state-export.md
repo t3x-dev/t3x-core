@@ -2,7 +2,7 @@
 
 Implements the first YAML/JSON delivery slice of #1503 and #1504 under #1499.
 
-`GET /v1/commits/{digest}/export?project_id=…&format=json|yaml` requires an exact
+`GET /v1/commits/{digest}/export?project_id=…&format=json|yaml|markdown|html` requires an exact
 CommitV2 digest and project read access. Optional `state_digest` is an additional
 caller expectation. The server reads the verified project-bound commit graph;
 it never resolves HEAD or uses the semantic tree projection to reconstruct the
@@ -25,8 +25,16 @@ the browser checks the returned revision, format, byte length and artifact hash.
 It reports “Download started,” which does not imply deployment or validation.
 Requests do not mutate commits, create Leaves or append historical delivery rows.
 
-Only full State values and YAML/JSON are supported in this slice. No renderer
-format is advertised until #1316 provides a qualified renderer export capability.
+`format=markdown` and `format=html` are files for people to read, titled with the
+project's current name. They hold every name, value and relation of the document
+and the short version they came from, but they cannot be read back as a State, and
+asking for the full State value in them is refused. The HTML page is one plain
+file: no script, no outside request, every name and value escaped. State's Share
+dialog shows the page in a frame with an empty sandbox, so it never runs with the
+app's session. The page stays deliberately simple.
+
+Schema renderers are not used in any export. No renderer format is advertised
+until #1316 provides a qualified renderer export capability.
 Presentation resources are not fetched or appended. If a business State itself
 contains a field named `readme`, that field remains part of its full value; field
 names are not guessed to be presentation resources. Exports are not full project
