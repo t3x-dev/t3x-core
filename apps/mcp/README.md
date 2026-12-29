@@ -58,6 +58,15 @@ Opening an empty Workspace previously saved by Web starts Draft activity in
 place. An existing Draft keeps its edits and pinned basis. If legacy edits
 require import, let the owner review them in T3X before retrying.
 
+Use `t3x_propose_change` to do all of this in one call when a person settles or
+changes something. It takes the `owner/name` address, a request ID, YOps and the
+person's exact words. It saves the change to the private Draft, prepares the
+Review and returns one line for each change with the Review link. A reason is
+optional. It needs the `workspace:write` and `transitions:prepare` capabilities;
+the connected app is then told to propose without being asked. The branch does
+not change. If the Draft holds the person's own unfinished edits, the call saves
+nothing and asks first. To retry, send the same request ID and values.
+
 A change can pass every check while the connected app cannot approve it. By
 default a person approves, and then the app can call `commit_transition` with
 the Decision digest. Check `t3x_context` for granted scopes and the fixed Review

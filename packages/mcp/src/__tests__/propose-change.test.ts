@@ -1,0 +1,234 @@
+import { T3xApiError } from '@t3x-dev/api-client';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { api, isApiBackend } = vi.hoisted(() => ({
+  isApiBackend: vi.fn(),
+  api: {
+    resolveRepository: vi.fn(),
+    listBranches: vi.fn(),
+    getLatestReviewSnapshot: vi.fn(),
+    getReviewSnapshot: vi.fn(),
+    open: vi.fn(),
+    read: vi.fn(),
+    publish: vi.fn(),
+    reconcile: vi.fn(),
+    prepareReview: vi.fn(),
+  },
+}));
+
+vi.mock('../backend.js', () => ({
+  getApiClient: () => ({
+    resolveRepository: api.resolveRepository,
+    workspaces: {
+      open: api.open,
+      getLatestReviewSnapshot: api.getLatestReviewSnapshot,
+      getReviewSnapshot: api.getReviewSnapshot,
+      authoring: {
+        read: api.read,
+        publish: api.publish,
+        reconcile: api.reconcile,
+        prepareReview: api.prepareReview,
+      },
+    },
+  }),
+  isApiBackend,
+}));
+vi.mock('../tools/repository-location.js', () => ({ findApiBranch: api.listBranches }));
+
+import { changeLine, proposeChangeHandler } from '../tools/propose-change.js';
+
+const head = `sha256:${'a'.repeat(64)}`;
+const operations = [{ set: { path: 'trip/budget', value: 3900 } }];
+const input = {
+  repository: 'dana/japan',
+  request_id: 'budget-1',
+  operations,
+  quote: "Let's go with 3,900.",
+};
+const card = { nodeId: 'n', path: 'trip/budget', before: 3200, after: 3900 };
+const clean = {
+  workspaceRevision: 4,
+  compositionRevision: 1,
+  basis: { refHead: head },
+  synchronization: { required: false, currentRefHead: head },
+  hasChanges: false,
+  actions: [] as unknown[],
+  nextBeforeSequence: null as number | null,
+  netDiff: [] as unknown[],
+};
+const own = { actionId: 'propose:budget-1', channel: 'mcp', operations };
+const edited = {
+  ...clean,
+  workspaceRevision: 5,
+  compositionRevision: 2,
+  hasChanges: true,
+  actions: [own],
+  netDiff: [card],
+};
+const manual = { actionId: 'typed', channel: 'manual', operations: [] };
+const review = {
+  snapshot_id: 'rvs_1',
+  snapshot_digest: 'snapshot',
+  transition_id: 't-1',
+  review_digest: 'review',
+  review_path: '/dana/japan/reviews/3',
+  review_url: 'https://t3x.example.test/dana/japan/reviews/3',
+};
+
+async function run(args: Record<string, unknown> = {}) {
+  const result = await proposeChangeHandler({ ...input, ...args });
+  return { isError: result.isError, ...JSON.parse(result.content[0]!.text) };
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  isApiBackend.mockReturnValue(true);
+  api.resolveRepository.mockResolvedValue({ project_id: 'p-1' });
+  api.listBranches.mockResolvedValue({ name: 'main', head_commit_hash: head });
+  api.open.mockResolvedValue({ workspace_id: 'w-1' });
+  api.read.mockResolvedValueOnce(clean).mockResolvedValue(edited);
+  api.publish.mockResolvedValue({ kind: 'published' });
+  api.prepareReview.mockResolvedValue({
+    view: {
+      transition_id: 't-1',
+      precondition: { policy_digest: 'policy', review_digest: 'review', ref_name: 'main' },
+      transition: { checks: { replay: { status: 'pass' } } },
+    },
+  });
+  api.getLatestReviewSnapshot.mockResolvedValue(review);
+  api.getReviewSnapshot.mockResolvedValue(review);
+});
+
+describe('t3x_propose_change', () => {
+  it('saves one change with the exact revisions and returns lines and the Review link', async () => {
+    const result = await run({ why: 'Hotels cost more' });
+    expect(api.publish).toHaveBeenCalledWith('p-1', 'w-1', {
+      request_id: 'propose:budget-1',
+      expected_workspace_revision: 4,
+      expected_revision: 1,
+      expected_ref_head: head,
+      operations,
+      source: { quote: input.quote },
+      reason: 'Hotels cost more',
+    });
+    expect(api.prepareReview).toHaveBeenCalledWith('p-1', 'w-1', {
+      request_id: 'propose:budget-1:review:5',
+      expected_workspace_revision: 5,
+      expected_revision: 2,
+      expected_ref_head: head,
+      reason: 'Hotels cost more',
+    });
+    expect(result).toMatchObject({
+      status: 'needs_decision',
+      review_page: review.review_url,
+      changes: ['~ trip/budget: 3200 → 3900'],
+      checks: { replay: { status: 'pass' } },
+    });
+    expect(result.includes_earlier_changes).toBeUndefined();
+  });
+
+  it('does not need a reason', async () => {
+    expect((await run()).status).toBe('needs_decision');
+    expect(api.publish.mock.calls[0]![2]).not.toHaveProperty('reason');
+  });
+
+  it('continues to the Review when a retry finds its own saved change', async () => {
+    const operationsWithObject = [{ set: { path: 'trip/hotel', value: { name: 'A', nights: 2 } } }];
+    const stored = [{ set: { value: { nights: 2, name: 'A' }, path: 'trip/hotel' } }];
+    api.read.mockReset().mockResolvedValue({
+      ...edited,
+      actions: [{ ...own, operations: stored }],
+    });
+    expect((await run({ operations: operationsWithObject })).status).toBe('needs_decision');
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+
+  it('refuses a request_id that already saved something else', async () => {
+    api.read.mockReset().mockResolvedValue(edited);
+    const result = await run({ operations: [{ unset: { path: 'trip/budget' } }] });
+    expect(result.error.code).toBe('IDEMPOTENCY_CONFLICT');
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+
+  it("asks before it puts a person's own edits in the Review, on any page of activity", async () => {
+    const firstPage = { ...edited, actions: [], nextBeforeSequence: 7 };
+    api.read
+      .mockReset()
+      .mockImplementation(async (_project, _workspace, query) =>
+        query?.before_sequence === 7 ? { ...edited, actions: [manual] } : firstPage
+      );
+    const refused = await run();
+    expect(refused.error.code).toBe('DRAFT_HAS_OTHER_EDITS');
+    expect(api.publish).not.toHaveBeenCalled();
+
+    const agreed = await run({ include_existing_edits: true });
+    expect(agreed).toMatchObject({ status: 'needs_decision', includes_earlier_changes: true });
+  });
+
+  it('adds to earlier app proposals and says so', async () => {
+    api.read.mockReset().mockResolvedValue({
+      ...edited,
+      actions: [{ ...own, actionId: 'propose:other' }],
+    });
+    expect(await run()).toMatchObject({ includes_earlier_changes: true });
+  });
+
+  it('moves an unchanged Draft to the new head, but never one that holds edits', async () => {
+    const synchronization = { required: true, currentRefHead: head };
+    api.read
+      .mockReset()
+      .mockResolvedValueOnce({ ...clean, synchronization })
+      .mockResolvedValueOnce({ ...clean, workspaceRevision: 5 })
+      .mockResolvedValue(edited);
+    expect((await run()).status).toBe('needs_decision');
+    expect(api.reconcile).toHaveBeenCalledWith('p-1', 'w-1', {
+      request_id: 'propose:budget-1:sync:4',
+      expected_workspace_revision: 4,
+      expected_ref_head: head,
+    });
+
+    vi.clearAllMocks();
+    api.read.mockReset().mockResolvedValue({ ...edited, actions: [], synchronization });
+    expect((await run()).error.code).toBe('DRAFT_BEHIND_BRANCH');
+    expect(api.reconcile).not.toHaveBeenCalled();
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+
+  it('makes no Review when nothing changes', async () => {
+    api.publish.mockResolvedValue({ kind: 'no_change' });
+    expect((await run()).status).toBe('no_change');
+    expect(api.prepareReview).not.toHaveBeenCalled();
+  });
+
+  it('says that the change is saved when only the Review fails', async () => {
+    api.prepareReview.mockRejectedValue(
+      new T3xApiError('INVALID_REQUEST', 'A schema is required.', 400)
+    );
+    const { error } = await run();
+    expect(error.code).toBe('INVALID_REQUEST');
+    expect(error.message).toContain('saved in the private Draft');
+    expect(error.message).toContain('A schema is required.');
+  });
+
+  it.each([
+    [{ repository: 'japan' }],
+    [{ repository: 'dana/..' }],
+    [{ request_id: 'x'.repeat(151) }],
+    [{ operations: [] }],
+    [{ quote: ' ' }],
+    [{ why: '' }],
+  ])('refuses %j before any request', async (args) => {
+    expect((await run(args)).error.code).toBe('INVALID_ARGUMENT');
+    expect(api.resolveRepository).not.toHaveBeenCalled();
+  });
+});
+
+describe('changeLine', () => {
+  it('uses the three signs of the web app', () => {
+    const at = { nodeId: 'n', path: 'trip/rail' };
+    expect(changeLine({ ...at, after: 'JR Pass' })).toBe('+ trip/rail: JR Pass');
+    expect(changeLine({ ...at, before: 'JR Pass' })).toBe('- trip/rail: JR Pass');
+    expect(changeLine({ ...at, before: null, after: false })).toBe('~ trip/rail: null → false');
+    expect(changeLine({ ...at, after: 'a\n'.repeat(400) }).length).toBeLessThan(180);
+  });
+});
