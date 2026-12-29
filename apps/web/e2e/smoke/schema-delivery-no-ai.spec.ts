@@ -37,7 +37,7 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     await confirmAdoption(page);
     await expectFixedSchemaReview(page);
     await expect(page.getByRole('region', { name: 'Workspace Review', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Approve and commit', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Commit', exact: true })).toBeEnabled();
     const applied = (await (await request.get(endpoint)).json()).data.workspace;
     expect(applied.schemaBindings[0].rootKey).toBe('candidate');
     expect(applied.schemaReview.verdict).toBe('ready');
@@ -106,10 +106,10 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     expect(stale.status(), await stale.text()).toBe(409);
     const repaired = await browserReview();
     expect(repaired.precondition.effect_digest).not.toBe(incomplete.precondition.effect_digest);
-    await expect(page.getByRole('button', { name: 'Approve and commit', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Commit', exact: true })).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath('delivery-review.png'), fullPage: true, animations: 'disabled' });
     const decisionResponse = page.waitForResponse((response) => response.url().endsWith(`/workspaces/${workspaceId}/transition/decide`) && response.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Approve and commit', exact: true }).click();
+    await page.getByRole('button', { name: 'Commit', exact: true }).click();
     const decision = await decisionResponse;
     expect(decision.ok(), await decision.text()).toBe(true);
     const result = (await decision.json()).data;

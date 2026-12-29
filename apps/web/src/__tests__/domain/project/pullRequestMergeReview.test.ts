@@ -4,6 +4,7 @@ import {
   buildMergeReviewDecision,
   choicesFromDecision,
   chooseSideForRemaining,
+  decideChange,
 } from '@/domain/project/pullRequestMergeReview';
 
 const product: ApiPullRequestMergeReviewNode = {
@@ -100,5 +101,27 @@ describe('pull request merge review decisions', () => {
       },
       'candidate/legacy': { node: 'target', slots: { note: { kind: 'target' } } },
     });
+  });
+});
+
+describe('leaving out a new section', () => {
+  const section = (path: string) => ({
+    path,
+    status: 'source_only' as const,
+    presence: { base: false, source: true, target: false },
+    slots: [],
+  });
+  const review = {
+    nodes: [section('a/new'), section('a/new/child'), section('a/newer')],
+  } as unknown as Parameters<typeof buildMergeReviewDecision>[0];
+
+  it('leaves out everything inside it, saves that and restores it', () => {
+    const choices = decideChange(review, {}, { path: 'a/new' }, 'target');
+    const { decision } = buildMergeReviewDecision(review, choices);
+    expect(decision?.keepFromSource).toEqual(['a/newer']);
+    expect(choicesFromDecision(review, decision)).toEqual(choices);
+
+    const back = decideChange(review, choices, { path: 'a/new' }, 'source');
+    expect(buildMergeReviewDecision(review, back).decision?.keepFromSource).toHaveLength(3);
   });
 });

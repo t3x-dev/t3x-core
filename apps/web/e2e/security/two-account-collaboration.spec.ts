@@ -123,7 +123,7 @@ test.describe('two-account browser collaboration', () => {
           /\/workspaces\/[^/]+\/transition\/decide$/.test(new URL(response.url()).pathname) &&
           response.request().method() === 'POST'
       );
-      await pageA.getByRole('button', { name: 'Approve and commit', exact: true }).click();
+      await pageA.getByRole('button', { name: 'Commit', exact: true }).click();
       expect((await commitInitialReview).ok()).toBe(true);
       await expect(pageA.getByRole('link', { name: 'View in History' })).toBeVisible();
 
@@ -243,7 +243,7 @@ test.describe('two-account browser collaboration', () => {
       await prepareButton.click();
       expect((await prepareReview).ok()).toBe(true);
       const approveAndCommit = pageB.getByRole('button', {
-        name: 'Approve and commit',
+        name: 'Commit',
         exact: true,
       });
       await expect(approveAndCommit).toBeEnabled();

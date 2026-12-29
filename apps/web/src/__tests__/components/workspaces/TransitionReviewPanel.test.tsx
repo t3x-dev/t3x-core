@@ -329,20 +329,20 @@ describe('Workspace Review decision layout', () => {
     const rendered = render(
       <ChangeDecisionPanel {...props} commitBlocker="Draft changed. Prepare a new Review." />
     );
-    expect(screen.getByRole('button', { name: 'Approve and commit' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Commit' })).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent('Draft changed');
-    expect(screen.getByRole('button', { name: 'Approve and commit' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Commit' })).toHaveAttribute(
       'data-variant',
       'canvas-outline'
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Approve and commit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Commit' }));
     expect(props.onDecide).not.toHaveBeenCalled();
     rendered.rerender(<ChangeDecisionPanel {...props} busy />);
-    expect(screen.getByRole('button', { name: 'Approve and commit' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Commit' })).toBeDisabled();
     rendered.rerender(<ChangeDecisionPanel {...props} historical />);
-    expect(screen.queryByRole('button', { name: 'Approve and commit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Commit' })).toBeNull();
     rendered.rerender(<ChangeDecisionPanel {...props} />);
-    const approve = screen.getByRole('button', { name: 'Approve and commit' });
+    const approve = screen.getByRole('button', { name: 'Commit' });
     expect(approve).toHaveAttribute('data-variant', 'commit');
     expect(approve).toHaveClass('bg-[var(--commit)]', 'text-[var(--on-accent)]');
     fireEvent.click(approve);
@@ -366,7 +366,7 @@ describe('Workspace Review decision layout', () => {
     const rendered = render(<ChangeDecisionPanel {...props} readOnly />);
     expect(screen.getByText('Read-only review')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Approve and commit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Commit' })).toBeNull();
     rendered.rerender(<ChangeDecisionPanel {...props} />);
     expect(screen.queryByText('Reject change')).toBeNull();
     fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' });

@@ -69,7 +69,7 @@ export type MergeSlotChoice =
   | { kind: 'custom'; text: string };
 
 export interface MergeNodeChoice {
-  /** Whole-node choice, used when one side deleted the node. */
+  /** Whole-node choice, used when one side deleted the node or only the PR branch has it. */
   node?: 'target' | 'source';
   slots: Record<string, MergeSlotChoice>;
 }
@@ -164,6 +164,43 @@ export function resolveMergeFields(
   return { edit: { key: path.split('/').at(-1)!, slots: slots as never, children: [] } };
 }
 
+/** The topmost new item around a path. It is approved or left out as one. */
+export function newItemPath(
+  review: Pick<ApiPullRequestMergeReview, 'nodes'>,
+  path: string
+): string | undefined {
+  const added = new Set(
+    review.nodes.filter((node) => node.status === 'source_only').map((node) => node.path)
+  );
+  const parts = path.split('/');
+  return parts.map((_, index) => parts.slice(0, index + 1).join('/')).find((at) => added.has(at));
+}
+
+/** Only the PR branch has this item, and a person left it, or the item around it, out. */
+export function isLeftOut(path: string, choices: MergeChoices): boolean {
+  const parts = path.split('/');
+  return parts.some((_, index) => choices[parts.slice(0, index + 1).join('/')]?.node === 'target');
+}
+
+/** Approve one change (`source`) or keep what the target branch has (`target`). */
+export function decideChange(
+  review: Pick<ApiPullRequestMergeReview, 'nodes'>,
+  choices: MergeChoices,
+  { path, field }: { path: string; field?: string },
+  side: 'source' | 'target'
+): MergeChoices {
+  const node = review.nodes.find((item) => item.path === path);
+  if (!node || (node.status !== 'conflict' && node.status !== 'source_only')) return choices;
+  const current = choices[path] ?? { slots: {} };
+  if (node.status === 'source_only' || isPresenceConflict(node))
+    return { ...choices, [path]: { ...current, node: side } };
+  if (!node.slots.some((slot) => slot.key === field && slot.conflict)) return choices;
+  return {
+    ...choices,
+    [path]: { ...current, slots: { ...current.slots, [field!]: { kind: side } } },
+  };
+}
+
 export function buildMergeReviewDecision(
   review: Pick<ApiPullRequestMergeReview, 'nodes'> &
     Partial<Pick<ApiPullRequestMergeReview, 'decisions'>>,
@@ -184,7 +221,7 @@ export function buildMergeReviewDecision(
     decision: {
       conflictResolutions,
       keepFromSource: review.nodes
-        .filter((node) => node.status === 'source_only')
+        .filter((node) => node.status === 'source_only' && !isLeftOut(node.path, choices))
         .map((node) => node.path),
       keepFromTarget: review.nodes
         .filter((node) => node.status === 'target_only')
@@ -203,7 +240,13 @@ export function choicesFromDecision(
 ): MergeChoices {
   const choices: MergeChoices = {};
   if (!decision) return choices;
+  const kept = new Set(decision.keepFromSource);
   for (const node of review.nodes) {
+    if (node.status === 'source_only') {
+      if (!kept.has(node.path) && !isLeftOut(node.path, choices))
+        choices[node.path] = { node: 'target', slots: {} };
+      continue;
+    }
     const resolution = decision.conflictResolutions[node.path];
     if (node.status !== 'conflict' || !resolution || resolution === 'both') continue;
     if (resolution === 'source' || resolution === 'target') {

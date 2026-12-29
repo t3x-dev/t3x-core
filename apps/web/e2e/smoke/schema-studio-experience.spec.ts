@@ -59,7 +59,7 @@ test('Studio combines exact sources, reviews apply, and returns to active diagno
     await expect(page.getByRole('region', { name: 'Workspace Review' })).toBeVisible();
     await page.getByRole('navigation', { name: 'Review subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Schema review' })).toContainText('system_architecture');
-    await expect(page.getByRole('button', { name: 'Approve and commit' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Commit', exact: true })).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath('studio-review.png'), animations: 'disabled' });
     await page.getByRole('link', { name: 'Edit in Classic workspace', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Workspace detail' })).toBeVisible();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pullRequestChanges } from '@/domain/project/pullRequestChanges';
+import { decidableChanges, pullRequestChanges } from '@/domain/project/pullRequestChanges';
 import type { ApiPullRequestMergeReview } from '@/domain/project/pullRequestMergeReview';
 
 const both = { base: true, source: true, target: true };
@@ -68,5 +68,65 @@ describe('pullRequestChanges', () => {
         }
       ).map(({ path }) => path)
     ).toEqual(['plan/hotel']);
+  });
+});
+
+describe('decidableChanges', () => {
+  const added = (path: string, slots: Record<string, unknown>) => ({
+    path,
+    status: 'source_only' as const,
+    presence: { base: false, source: true, target: false },
+    slots: Object.entries(slots).map(([key, source]) => ({
+      key,
+      source,
+      merged: source,
+      conflict: false,
+    })),
+  });
+  const all = [
+    ...nodes,
+    added('plan/food', { budget: 40 }),
+    added('plan/food/lunch', { place: 'Nishiki' }),
+  ];
+
+  it('offers a choice only where the merge can refuse, and a new section as one', () => {
+    expect(
+      decidableChanges({ nodes: all }).map(({ path, field, conflict, decision, after }) => [
+        path,
+        field,
+        conflict,
+        decision,
+        after,
+      ])
+    ).toEqual([
+      ['plan/budget', 'body', true, 'open', '1090'],
+      ['plan/old', undefined, true, 'open', undefined],
+      ['plan/food', undefined, false, 'approved', { budget: 40, lunch: { place: 'Nishiki' } }],
+      ['plan/hotel', 'price', false, undefined, 310],
+    ]);
+  });
+
+  it('keeps the order and still shows what was refused', () => {
+    const choices = {
+      'plan/budget': { slots: { body: { kind: 'target' as const } } },
+      'plan/old': { node: 'source' as const, slots: {} },
+      'plan/food': { node: 'target' as const, slots: {} },
+    };
+    const decided = decidableChanges({ nodes: all }, choices);
+    expect(decided.map(({ key }) => key)).toEqual(
+      decidableChanges({ nodes: all }).map(({ key }) => key)
+    );
+    expect(decided.map(({ decision }) => decision)).toEqual([
+      'kept',
+      'approved',
+      'kept',
+      undefined,
+    ]);
+    expect(decided[0].after).toBe('1090');
+    // The summary counts only what the merge will do.
+    expect(pullRequestChanges({ nodes: all }, choices).map(({ path }) => path)).toEqual([
+      'plan/hotel',
+      'plan/old',
+    ]);
   });
 });

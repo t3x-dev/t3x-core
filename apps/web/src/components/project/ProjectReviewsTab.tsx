@@ -26,6 +26,7 @@ import type { ItemStatus } from '@/domain/format/itemStatus';
 import { describePullRequestCheck, isUnverifiedPullRequestCheck } from '@/domain/project/checks';
 import { communityLocation } from '@/domain/project/community';
 import type { PullRequestActivity } from '@/domain/project/pullRequestActivity';
+import { decidableChanges } from '@/domain/project/pullRequestChanges';
 import {
   getProjectIdHistoryPath,
   getProjectIdRepoPath,
@@ -521,7 +522,6 @@ export function ProjectReviewsTab({
           ...items.filter((item) => item.number !== mapped.number),
         ]);
         setSelectedId(mapped.id);
-        if (mapped.status === 'blocked' && !requestedTab) setDetailTab('structured-diff');
       })
       .catch((err) => {
         if (!cancelled)
@@ -1003,8 +1003,6 @@ export function ProjectReviewsTab({
         setPullRequests((items) => items.map((item) => (item.id === mapped.id ? mapped : item)));
         setConflictDecision(null);
         setConflictProgress(null);
-        if (mapped.status === 'blocked')
-          setDetailTab((tab) => (tab === 'checks' ? tab : 'structured-diff'));
       })
       .catch((err) => {
         setReadinessError(
@@ -2179,7 +2177,7 @@ function PullRequestDetailView({
     },
     [reviewKey]
   );
-  const reviewState =
+  const reviewState: MergeReviewLoadState =
     loadedReview?.key === reviewKey
       ? loadedReview
       : {
@@ -2266,12 +2264,31 @@ function PullRequestDetailView({
   const pendingConflict = reviewState.review?.nodes.find((node) =>
     conflictProgress?.unresolvedPaths?.includes(node.path)
   );
-  const openConflict = () =>
-    pendingConflict &&
-    openChange(pendingConflict.path, conflictProgress?.pendingFields?.[pendingConflict.path]);
+  const openDecisions = reviewState.review
+    ? decidableChanges(reviewState.review, reviewState.choices).filter(
+        (item) => item.decision === 'open'
+      ).length
+    : 0;
+  const openConflict = () => {
+    const open = document.querySelector<HTMLElement>('[data-decision="open"] fieldset button');
+    if (detailTab === 'overview' && open) {
+      open.scrollIntoView?.({ block: 'center' });
+      open.focus({ preventScroll: true });
+    } else if (pendingConflict)
+      openChange(pendingConflict.path, conflictProgress?.pendingFields?.[pendingConflict.path]);
+  };
+  // Decisions changed the result that was checked. The Changes tab has its own button for this.
+  const checkResult =
+    detailTab !== 'structured-diff' &&
+    conflictProgress?.requiresRecheck &&
+    !conflictProgress.schemaAttention &&
+    !conflictProgress.schemaInvalid &&
+    !pendingConflict
+      ? reviewState.checkResult
+      : undefined;
   // The one main button is the next step. Until the PR can merge, that is not the merge.
   const next =
-    checksOutdated || draft || firstCheck
+    checksOutdated || draft || firstCheck || checkResult
       ? 'check'
       : pendingConflict && detailTab !== 'structured-diff'
         ? 'conflict'
@@ -2286,14 +2303,14 @@ function PullRequestDetailView({
     : comparisonBlocker
       ? comparisonBlocker
       : saveState === 'error'
-        ? 'Local decisions have not been saved. Review the problem in Changes.'
+        ? (reviewState.saveError ?? 'Your decisions were not saved. Review the problem in Changes.')
         : progress?.schemaInvalid
           ? 'Fix the invalid Schema or content value in Changes to save.'
           : progress?.schemaAttention || progress?.requiresRecheck
             ? progress.unresolvedPaths?.length
               ? 'Resolve the remaining content conflicts, then recheck the combined result.'
               : progress.requiresRecheck
-                ? 'Recheck the combined Schema and content in Changes.'
+                ? 'Check the result of your decisions, then merge.'
                 : 'Review the Schema and content issues in Changes.'
             : progress?.incompleteObject
               ? 'Finish all conflicting fields in this object to save its choices.'
@@ -2302,9 +2319,9 @@ function PullRequestDetailView({
                   ? 'All conflicts decided. Saving decisions…'
                   : 'All conflicts decided. Merge is ready.'
                 : progress && progress.unresolved > 0
-                  ? progress.total === 1
-                    ? 'One conflict still needs a decision.'
-                    : `${progress.unresolved} of ${progress.total} conflicts still need a decision.`
+                  ? openDecisions === 1
+                    ? '1 change still needs a decision.'
+                    : `${openDecisions} changes still need a decision.`
                   : pullRequest.status === 'blocked'
                     ? 'Review the blocked checks and unresolved changes.'
                     : ready
@@ -2395,19 +2412,25 @@ function PullRequestDetailView({
             recheck={
               canRecheck ? (
                 <button
-                  aria-label={draft || firstCheck ? checkAction : 'Rerun readiness'}
+                  aria-label={
+                    checkResult
+                      ? 'Check result'
+                      : draft || firstCheck
+                        ? checkAction
+                        : 'Rerun readiness'
+                  }
                   className={
                     next === 'check' ? detailStyles.mergeButton : detailStyles.secondaryAction
                   }
-                  disabled={busy || mustFinishChanges}
-                  onClick={onRerun}
+                  disabled={busy || (mustFinishChanges && !checkResult)}
+                  onClick={checkResult ?? onRerun}
                   type="button"
                 >
                   <RefreshCw
                     aria-hidden="true"
                     className={rerunning ? 'animate-spin' : undefined}
                   />
-                  {rerunning ? 'Checking…' : checkAction}
+                  {rerunning ? 'Checking…' : checkResult ? 'Check result' : checkAction}
                 </button>
               ) : null
             }
@@ -2437,7 +2460,9 @@ function PullRequestDetailView({
                 ) : null}
               </small>
             ) : null}
-            {!terminal && conflictProgress?.requiresRecheck && detailTab !== 'structured-diff' ? (
+            {!terminal &&
+            (conflictProgress?.schemaAttention || conflictProgress?.schemaInvalid) &&
+            detailTab !== 'structured-diff' ? (
               <button type="button" onClick={() => onChangeTab('structured-diff')}>
                 Review Schema and content
               </button>
@@ -2517,6 +2542,7 @@ function PullRequestDetailView({
               detailTab === tab.id ? (
                 <PullRequestOverview
                   authorLabel={authorLabel}
+                  canDecide={canEdit}
                   outdated={checksOutdated}
                   resultHref={resultCommitHref(pullRequest, projectId, repositoryPath)}
                   onOpenChange={openChange}

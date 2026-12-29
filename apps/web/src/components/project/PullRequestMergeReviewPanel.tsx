@@ -21,17 +21,21 @@ import {
   choicesFromDecision,
   chooseSideForRemaining,
   chosenSlotValue,
+  decideChange,
   formatSlotValue,
+  isLeftOut,
   isNodeResolved,
   isPresenceConflict,
   type MergeChoices,
   type MergeNodeChoice,
   type MergeRelationEndpoint,
   type MergeSlotChoice,
+  newItemPath,
 } from '@/domain/project/pullRequestMergeReview';
 import type { PullRequestReading } from '@/hooks/projects/usePullRequestReading';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { cn } from '@/utils/cn';
+import { ChangeDecisionButtons } from './ChangeDecisionButtons';
 import { MergeDecisionConflict, PreviousChoices } from './MergeDecisionConflict';
 import { MergeSchemaEditor } from './MergeSchemaEditor';
 import detailStyles from './ProjectReviewsDetail.module.css';
@@ -55,6 +59,12 @@ export interface MergeReviewLoadState {
   loading: boolean;
   error: string | null;
   requiredAction?: { kind: 'schema_migration'; branch: string } | null;
+  /** Left out while nobody can decide: read-only, finishing or being checked. */
+  decide?: (change: { path: string; field?: string }, side: 'source' | 'target') => void;
+  /** Saves the decisions, then checks the content they produce. */
+  checkResult?: () => void;
+  /** Why the last decision was not saved. */
+  saveError?: string | null;
 }
 export type MergeDecisionSaveState = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -277,15 +287,36 @@ export function PullRequestMergeReviewPanel({
     loadAttempt,
   ]);
 
+  const locked = readOnly || finalizing || checking || rerunning || Boolean(conflictReason);
+  // The Overview decides through this session, so both tabs share one saved revision.
+  const commands = useRef<Required<Pick<MergeReviewLoadState, 'decide' | 'checkResult'>>>(null);
+  const decide = useCallback<NonNullable<MergeReviewLoadState['decide']>>(
+    (change, side) => commands.current?.decide(change, side),
+    []
+  );
+  const checkResult = useCallback(() => commands.current?.checkResult(), []);
   useEffect(() => {
     onReviewChange?.({
+      ...(review && !locked ? { decide, checkResult } : {}),
       review,
       choices,
       loading: Boolean(draftId && !review && !loadError),
       error: loadError,
+      saveError,
       requiredAction,
     });
-  }, [draftId, review, choices, loadError, requiredAction, onReviewChange]);
+  }, [
+    draftId,
+    review,
+    choices,
+    loadError,
+    saveError,
+    requiredAction,
+    locked,
+    decide,
+    checkResult,
+    onReviewChange,
+  ]);
   useEffect(() => {
     onSaveStateChange?.(saveState, revision.current);
   }, [saveState, onSaveStateChange]);
@@ -504,6 +535,14 @@ export function PullRequestMergeReviewPanel({
       setChecking(false);
     }
   }
+  useEffect(() => {
+    commands.current = {
+      decide: (change, side) => {
+        if (review) updateChoices(decideChange(review, choices, change, side));
+      },
+      checkResult: () => void saveAndRecheck(),
+    };
+  });
   const updateNode = (path: string, update: (current: MergeNodeChoice) => MergeNodeChoice) =>
     updateChoices({ ...choices, [path]: update(choices[path] ?? { slots: {} }) });
 
@@ -547,7 +586,6 @@ export function PullRequestMergeReviewPanel({
 
   const conflictsOnly = preferConflicts && conflicts.length > 0;
   const visibleNodes = conflictsOnly ? conflicts : review.nodes;
-  const locked = readOnly || finalizing || checking || rerunning || Boolean(conflictReason);
   const unsaved = saveState === 'error' || saveState === 'saving' || !schemaInputValid;
   const selected = visibleNodes.find((node) => node.path === selectedPath) ?? visibleNodes[0];
   const unresolved = new Set(outcome.unresolved);
@@ -556,6 +594,8 @@ export function PullRequestMergeReviewPanel({
   const fieldDetail =
     selected && slot && !slot.conflict && !isPresenceConflict(selected) ? slot : undefined;
   const showConflict = selected?.status === 'conflict' && !fieldDetail;
+  const newItem =
+    selected?.status === 'source_only' ? newItemPath(review, selected.path) : undefined;
   const selectedLabel = selected
     ? displayPath(selected.path) + (selectedField !== undefined ? `.${selectedField}` : '')
     : '';
@@ -631,7 +671,7 @@ export function PullRequestMergeReviewPanel({
               onClick={() => updateChoices(chooseSideForRemaining(review, choices, 'source'))}
               type="button"
             >
-              Use {pullRequest.sourceBranch}
+              Approve all
             </button>
             <button
               disabled={locked || Object.keys(choices).length === 0}
@@ -800,6 +840,7 @@ export function PullRequestMergeReviewPanel({
                   reading={reading}
                   unsaved={unsaved}
                   choice={choices[node.path]}
+                  leftOut={node.status === 'source_only' && isLeftOut(node.path, choices)}
                   key={node.path}
                   node={node}
                   ended={readOnly}
@@ -898,12 +939,23 @@ export function PullRequestMergeReviewPanel({
                       : unsaved
                         ? 'Local choice'
                         : 'Decided'
-                  : statusLabel(
-                      fieldDetail && selected.status === 'conflict' ? 'auto' : selected.status,
-                      pullRequest.sourceBranch,
-                      pullRequest.targetBranch
-                    )}
+                  : selected.status === 'source_only' && isLeftOut(selected.path, choices)
+                    ? 'Left out'
+                    : statusLabel(
+                        fieldDetail && selected.status === 'conflict' ? 'auto' : selected.status,
+                        pullRequest.sourceBranch,
+                        pullRequest.targetBranch
+                      )}
               </span>
+              {newItem && !readOnly && (
+                <ChangeDecisionButtons
+                  name={displayPath(newItem)}
+                  refuse="Leave out"
+                  decision={isLeftOut(newItem, choices) ? 'kept' : 'approved'}
+                  disabled={locked}
+                  onDecide={(side) => decide({ path: newItem }, side)}
+                />
+              )}
               {fieldDetail ? (
                 <FieldChange
                   key={selectedLabel}
@@ -1023,8 +1075,11 @@ function MergeNodeRows({
   sourceBranch,
   targetBranch,
   unresolved,
+  leftOut,
 }: {
   choice: MergeNodeChoice | undefined;
+  /** A new item that the merge will not add. */
+  leftOut: boolean;
   /** Nobody can decide any more, or this reader cannot. */
   ended: boolean;
   node: ApiPullRequestMergeReviewNode;
@@ -1097,7 +1152,9 @@ function MergeNodeRows({
                 ? unsaved
                   ? 'Local choice'
                   : 'Decided'
-                : statusLabel(node.status, sourceBranch, targetBranch)}
+                : leftOut
+                  ? 'Left out'
+                  : statusLabel(node.status, sourceBranch, targetBranch)}
             </span>
           )}
           {presence && choice?.node ? (
@@ -1109,7 +1166,9 @@ function MergeNodeRows({
         </td>
       </tr>
       {slots.map((slot) => {
-        const merged = chosenSlotValue(slot, choice?.slots[slot.key]);
+        const merged = leftOut
+          ? { resolved: true, value: undefined }
+          : chosenSlotValue(slot, choice?.slots[slot.key]);
         const open = slot.conflict && !merged.resolved && !presence;
         return (
           <tr
@@ -1238,7 +1297,7 @@ function ConflictEditor({
                 type="radio"
               />
               <span>
-                {side === 'target' ? `Keep ${targetBranch}` : `Use ${sourceBranch}`}
+                {side === 'target' ? `Keep ${targetBranch}` : 'Approve'}
                 <small>
                   {(side === 'target' ? node.presence.target : node.presence.source)
                     ? 'Keep the node with this branch’s values.'
@@ -1274,7 +1333,7 @@ function ConflictEditor({
             </div>
             <div className={styles.options} role="radiogroup" aria-label={`Resolve ${slot.key}`}>
               {(['target', 'source'] as const).map((side) => {
-                const caption = side === 'target' ? `Keep ${targetBranch}` : `Use ${sourceBranch}`;
+                const caption = side === 'target' ? `Keep ${targetBranch}` : 'Approve';
                 return (
                   <div
                     className={cn(styles.sideOption, current?.kind === side && styles.optionActive)}
@@ -1284,7 +1343,9 @@ function ConflictEditor({
                       <input
                         type="radio"
                         name={JSON.stringify([node.path, slot.key])}
-                        aria-label={`${caption} for ${slot.key}`}
+                        aria-label={
+                          side === 'target' ? `${caption} for ${slot.key}` : `Approve ${slot.key}`
+                        }
                         disabled={readOnly}
                         checked={current?.kind === side}
                         onChange={() => setSlot(slot.key, { kind: side })}

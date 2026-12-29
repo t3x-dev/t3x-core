@@ -237,7 +237,7 @@ for (const outcome of ['accepted', 'rejected'] as const) {
       await expect(changedField).toContainText(title);
       await expect(change).toBeInViewport({ ratio: 1 });
       await expect(page.getByRole('textbox', { name: 'Workspace instruction' })).toBeVisible();
-      const approve = page.getByRole('button', { name: 'Approve and commit', exact: true });
+      const approve = page.getByRole('button', { name: 'Commit', exact: true });
       await expect(approve).toBeEnabled();
       if (outcome === 'accepted') {
         await page.setViewportSize({ width: 390, height: 844 });
@@ -504,7 +504,7 @@ for (const order of ['commit before State', 'State before commit'] as const) {
       await page.getByRole('link', { name: 'Open review', exact: true }).click();
       await expect(page).toHaveURL(/\/reviews\/\d+(?:\?|$)/);
       const fixedReviewUrl = page.url();
-      const approve = page.getByRole('button', { name: 'Approve and commit', exact: true });
+      const approve = page.getByRole('button', { name: 'Commit', exact: true });
       await expect(approve).toBeEnabled();
       let writes = 0;
       const documentRequests: string[] = [];
