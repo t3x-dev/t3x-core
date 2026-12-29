@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { endsSoon, type T3xApiKey } from '@/domain/apiKeys';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { relativeTime } from '@/domain/format/formatters';
-import { type ConnectedApp, delegationModes } from '@/domain/mcpDelegation';
+import { accessLabel, type ConnectedApp } from '@/domain/mcpDelegation';
 import { useApiKeys } from '@/hooks/access/useApiKeys';
 import { useConnectedApps } from '@/hooks/access/useMcpDelegations';
 import { useAccountIdentity } from '@/hooks/accounts/useAccountIdentity';
@@ -87,7 +87,7 @@ function Apps() {
                   ? `${repositories}. Changes only on ${app.writableBranch}.`
                   : repositories
               }
-              status={ending?.label ?? delegationModes[app.mode]}
+              status={ending?.label ?? accessLabel(app)}
               tone={ending ? (ending.ended ? 'bad' : 'wait') : 'good'}
               action={
                 <RowButton

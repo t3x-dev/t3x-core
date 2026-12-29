@@ -896,6 +896,8 @@ export const repositoryAgentDelegations = pgTable('repository_agent_delegations'
   branch: text('branch').notNull(),
   branchOnly: boolean('branch_only').notNull(),
   mode: text('mode').$type<'read' | 'prepare' | 'commit'>().notNull(),
+  /** Whether the app may also change the Schema. It has no meaning in read mode. */
+  schemaWrite: boolean('schema_write').notNull().default(true),
   /** The app connection this project access belongs to. Null for a connection or a single grant. */
   connectionId: text('connection_id').references(() => apiKeys.id, { onDelete: 'cascade' }),
   /** On a connection: every project its owner manages, including later ones. */

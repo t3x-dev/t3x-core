@@ -16,6 +16,7 @@ import {
   account,
   type DraftVersion,
   invoke,
+  letAppsApprove,
   mcpClient,
   mintBrowser,
   type PreparedReview,
@@ -50,6 +51,7 @@ test('Web-authorized MCP Source to Commit and preview rollback', async ({ page }
       project_id: string;
       canonical_path: string;
     }>(human, 't3x_admin', { action: 'create_project', name: 'MCP-Journey' });
+    await letAppsApprove(actor, project_id);
     const credential = await mintBrowser(
       page,
       project_id,

@@ -19,6 +19,8 @@ export interface PlanUse {
     resets: string;
   };
   privateRepositories: PlanLimit;
+  /** Different people with access to private repositories. */
+  people?: PlanLimit;
   /** In bytes. */
   storage: PlanLimit;
 }

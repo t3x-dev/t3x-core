@@ -27,8 +27,15 @@ import {
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
 import { errorResponse } from '../lib/errors';
+import { GuestPolicyDeniedError, getGuestPolicy, guestPolicyDenied } from '../lib/guest-policy';
 import { assertNamespaceAccess, getNamespacePrincipal } from '../lib/namespace-access';
 import { assertProjectAccess } from '../lib/project-access';
+import {
+  getProjectLifecyclePolicy,
+  PROJECT_LIFECYCLE_POLICY_VERSION,
+  ProjectLifecyclePolicyDeniedError,
+  resolveProjectLifecycleActor,
+} from '../lib/project-lifecycle-policy';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
 export const collaborationCommandRoutes = new OpenAPIHono();
@@ -89,6 +96,13 @@ function mutation(
 }
 
 function commandError(c: Parameters<typeof errorResponse>[0], error: unknown) {
+  if (error instanceof GuestPolicyDeniedError) return guestPolicyDenied(c, error);
+  if (error instanceof ProjectLifecyclePolicyDeniedError) {
+    return c.json(
+      { success: false as const, error: { code: error.code, message: error.message } },
+      error.status === 403 ? 403 : 409
+    );
+  }
   const pathError = repositoryPathError(error);
   if (pathError) return errorResponse(c, pathError.code, pathError.message);
   if (error instanceof CollaborationCommandRouteError) {
@@ -147,15 +161,15 @@ collaborationCommandRoutes.openapi(upsertMemberRoute, async (c) => {
 
   try {
     const input = c.req.valid('json');
-    const member = await createPostgresCollaborationLifecycleUnitOfWork(db).transaction(
-      async (transaction) => {
+    const member = await getGuestPolicy(c).execute(db, { namespaceId: id }, (guarded) =>
+      createPostgresCollaborationLifecycleUnitOfWork(guarded).transaction(async (transaction) => {
         await transaction.lockNamespace(id);
         return transaction.upsertNamespaceMembership({
           namespaceId: id,
           principal: input.principal,
           role: input.role,
         });
-      }
+      })
     );
     return c.json({
       success: true as const,
@@ -275,17 +289,18 @@ collaborationCommandRoutes.openapi(upsertGuestRoute, async (c) => {
   try {
     const input = c.req.valid('json');
     assertProjectGrantExpiry({ expires_at: input.expires_at, evaluated_at: evaluatedAt });
-    const guest = await createPostgresCollaborationLifecycleUnitOfWork(db).transaction(
-      async (transaction) => {
-        await transaction.lockNamespace(project.namespaceId as string);
+    const namespaceId = project.namespaceId;
+    const guest = await getGuestPolicy(c).execute(db, { namespaceId }, (guarded) =>
+      createPostgresCollaborationLifecycleUnitOfWork(guarded).transaction(async (transaction) => {
+        await transaction.lockNamespace(namespaceId);
         return transaction.upsertProjectGrant({
-          namespaceId: project.namespaceId as string,
+          namespaceId,
           projectId: id,
           principal: input.principal,
           role: input.role,
           expiresAt: input.expires_at,
         });
-      }
+      })
     );
     return c.json({
       success: true as const,
@@ -478,6 +493,8 @@ collaborationCommandRoutes.openapi(transferProjectRoute, async (c) => {
   if (!targetNamespace) return errorResponse(c, 'NOT_FOUND', 'Target namespace not found');
   const targetDenied = await assertNamespaceAccess(c, db, targetNamespace, 'project:create');
   if (targetDenied) return targetDenied;
+  const actor = resolveProjectLifecycleActor(c);
+  if (!actor) return errorResponse(c, 'FORBIDDEN', 'A canonical actor is required');
 
   const evaluatedAt = new Date().toISOString();
   try {
@@ -486,8 +503,25 @@ collaborationCommandRoutes.openapi(transferProjectRoute, async (c) => {
       source_namespace_id: project.namespaceId,
       target_namespace_id: targetNamespaceId,
     });
-    await createPostgresCollaborationLifecycleUnitOfWork(db).transaction((transaction) =>
-      transaction.applyProjectTransfer(plan)
+    await getProjectLifecyclePolicy(c).execute(
+      {
+        contractVersion: PROJECT_LIFECYCLE_POLICY_VERSION,
+        operation: 'transfer',
+        namespaceId: targetNamespaceId,
+        projects: [
+          {
+            projectId: id,
+            fromNamespaceId: project.namespaceId,
+            fromVisibility: project.visibility,
+            toVisibility: project.visibility,
+          },
+        ],
+        actor,
+      },
+      () =>
+        createPostgresCollaborationLifecycleUnitOfWork(db).transaction((transaction) =>
+          transaction.applyProjectTransfer(plan)
+        )
     );
     return c.json({
       success: true as const,

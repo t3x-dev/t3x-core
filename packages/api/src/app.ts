@@ -23,6 +23,7 @@ import {
   createDeploymentCapabilitiesMiddleware,
   type DeploymentCapabilitiesSource,
 } from './lib/deployment-capabilities';
+import type { GuestPolicy } from './lib/guest-policy';
 import {
   createInferenceRuntime,
   createInferenceRuntimeMiddleware,
@@ -169,6 +170,8 @@ export interface CreateAppOptions {
   projectVisibilityPolicy?: ProjectVisibilityPolicy;
   /** Host-owned admission policy for create, import, restore, transfer, and clone operations. */
   projectLifecyclePolicy?: ProjectLifecyclePolicy;
+  /** Host-owned limit on the people whom a namespace shares private repositories with. */
+  guestPolicy?: GuestPolicy;
 }
 
 export interface CreateAppResult {
@@ -250,9 +253,11 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
     },
   });
 
-  if (options?.projectLifecyclePolicy) {
+  if (options?.projectLifecyclePolicy || options?.guestPolicy) {
     api.use('*', async (c, next) => {
-      (c as Context<AppEnv>).set('projectLifecyclePolicy', options.projectLifecyclePolicy);
+      const context = c as Context<AppEnv>;
+      context.set('projectLifecyclePolicy', options.projectLifecyclePolicy);
+      context.set('guestPolicy', options.guestPolicy);
       return next();
     });
   }

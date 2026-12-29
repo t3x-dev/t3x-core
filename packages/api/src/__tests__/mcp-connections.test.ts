@@ -1,6 +1,7 @@
 import { createYOpsState } from '@t3x-dev/core';
 import {
   type AnyDB,
+  createSession,
   createUser,
   ensureMainBranch,
   findApiKeyByValue,
@@ -13,7 +14,11 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
 import { commitRepositoryYOpsState } from '../lib/repository-state-transition';
-import { requestPrincipalFromApiKey, setRequestPrincipal } from '../lib/request-principal';
+import {
+  requestPrincipalFromApiKey,
+  requestPrincipalFromSession,
+  setRequestPrincipal,
+} from '../lib/request-principal';
 
 const runtime = vi.hoisted(() => ({ db: null as unknown as AnyDB }));
 vi.mock('../lib/db', () => ({ getDB: async () => runtime.db, closeDB: async () => {} }));
@@ -69,7 +74,8 @@ describe('App connections to several projects', () => {
   const connect = (
     projects: 'all' | string[],
     mode: 'read' | 'prepare' | 'commit' = 'prepare',
-    clientId = 'claude'
+    clientId = 'claude',
+    schemaWrite = true
   ) =>
     issueAppConnection(setup.db, {
       userId,
@@ -77,6 +83,7 @@ describe('App connections to several projects', () => {
       agentName: 'Claude',
       projects,
       mode,
+      schemaWrite,
       days: 7,
     });
   /** Requests go through the real app. Only the sign-in step is replaced, as a host may do. */
@@ -113,6 +120,26 @@ describe('App connections to several projects', () => {
       }[];
     };
     return { app, get, open, list };
+  }
+  /** The same person in the browser. */
+  async function person() {
+    const session = await createSession(setup.db, {
+      rawToken: `t3xs_${crypto.randomUUID()}`,
+      authMethod: 'local_password',
+      expiresAt: new Date(Date.now() + 86_400_000),
+      userId,
+    });
+    return createApp({
+      skipBuiltinAuth: true,
+      rateLimitStore: createTestRateLimitStore(),
+      middleware: [
+        async (c, next) => {
+          c.set('userId', userId);
+          setRequestPrincipal(c, requestPrincipalFromSession(session, 'http'));
+          await next();
+        },
+      ],
+    }).app;
   }
   const ids = (projects: { project_id: string }[]) => projects.map((p) => p.project_id).sort();
 
@@ -171,7 +198,7 @@ describe('App connections to several projects', () => {
       userId,
       clientId: 'single',
       agentName: 'Single',
-      options: { branch: ref, branchOnly: true, mode: 'prepare', days: 7 },
+      options: { branch: ref, branchOnly: true, mode: 'prepare', schemaWrite: true, days: 7 },
     });
     const multiple = await connect([one, two], 'read');
     for (const { credential, grant } of [single, multiple]) {
@@ -207,6 +234,65 @@ describe('App connections to several projects', () => {
       await disconnectApp(setup.db, userId, grant.id);
       expect((await compare(body)).status).toBe(403);
     }
+  });
+
+  it('lets an app approve only where the owner allows it', async () => {
+    const projectId = await project('Approval', userId);
+    const { app } = await using((await connect('all', 'commit')).credential);
+    const human = await person();
+    const send = (client: typeof human, path: string, body: unknown, method = 'POST') =>
+      client.request(`/api/v1/${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const scopes = async () =>
+      (await (await app.request(`/api/v1/auth/me/credential?project_id=${projectId}`)).json()).data
+        .transition_scopes;
+    expect(await scopes()).toContain('transition:commit:create');
+    expect(await scopes()).not.toContain('transition:decide:accept');
+    const allow = (client: typeof human, id: string, allowed = true) =>
+      send(client, 'mcp-delegations/approval', { projectId: id, allowed }, 'PUT');
+    expect((await allow(app, projectId)).status).toBe(403);
+    expect((await allow(human, foreign)).status).toBe(403);
+    expect(await scopes()).not.toContain('transition:decide:accept');
+    expect(await (await allow(human, projectId)).json()).toEqual({ appsMayApprove: true });
+    expect(await scopes()).toContain('transition:decide:accept');
+    // The permission is for this repository only, and ends as soon as the owner says so.
+    await allow(human, projectId, false);
+    expect(await scopes()).not.toContain('transition:decide:accept');
+    await permanentDeleteProject(setup.db, projectId);
+  });
+
+  it('keeps the Schema read-only for an app without that permission', async () => {
+    const projectId = await project('Schema access', userId);
+    for (const allowed of [true, false]) {
+      const { app } = await using((await connect('all', 'commit', 'claude', allowed)).credential);
+      const opened = await app.request(`/api/v1/projects/${projectId}/workspaces`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          request_id: crypto.randomUUID(),
+          ref: 'main',
+          expected_head: null,
+        }),
+      });
+      const { data } = await opened.json();
+      const workspace = data.workspace_id ?? data.workspace.workspace_id;
+      for (const [method, path] of [
+        ['PUT', `schema-studio/edit-candidates/${workspace}`],
+        ['POST', `workspaces/${workspace}/authoring/schema-actions`],
+      ]) {
+        const response = await app.request(`/api/v1/projects/${projectId}/${path}`, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        });
+        // With the permission, an empty body reaches the route and fails there.
+        expect(response.status).toBe(allowed ? 400 : 403);
+      }
+    }
+    await permanentDeleteProject(setup.db, projectId);
   });
 
   it('includes later projects, and keeps a removed project removed', async () => {
@@ -296,7 +382,7 @@ describe('App connections to several projects', () => {
         projectId: one,
         userId,
         id: grant.id,
-        options: { branch: 'main', branchOnly: false, mode, days: 30 },
+        options: { branch: 'main', branchOnly: false, mode, schemaWrite: false, days: 30 },
       });
     await expect(change('commit')).rejects.toMatchObject({ status: 409 });
     expect((await change('read')).expiresAt).toBe(grant.expiresAt);
@@ -311,7 +397,7 @@ describe('App connections to several projects', () => {
       userId,
       clientId: 'claude',
       agentName: 'Claude',
-      options: { branch: 'main', branchOnly: false, mode: 'commit', days: 7 },
+      options: { branch: 'main', branchOnly: false, mode: 'commit', schemaWrite: true, days: 7 },
     });
     const other = await connect([one], 'read', 'codex');
     const wide = await connect('all');

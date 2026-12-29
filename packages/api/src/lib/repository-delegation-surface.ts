@@ -117,8 +117,12 @@ export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, i
   const draft = target.match(
     /^workspaces\/([^/]+)\/(authoring(?:\/(?:actions|schema-actions|reviews|content-restores|candidates\/[^/]+\/publication|reconciliation(?:\/preparations)?))?|validation-runs|extraction-proposals|transition\/review)$/
   );
-  if (method === 'POST' && draft) return workspace(decodeURIComponent(draft[1]!));
+  if (method === 'POST' && draft)
+    return (
+      (grant.schemaWrite || draft[2] !== 'authoring/schema-actions') &&
+      workspace(decodeURIComponent(draft[1]!))
+    );
   const edit = target.match(/^schema-studio\/edit-candidates\/([^/]+)$/);
-  if (method === 'PUT' && edit) return workspace(decodeURIComponent(edit[1]!));
+  if (method === 'PUT' && edit && grant.schemaWrite) return workspace(decodeURIComponent(edit[1]!));
   return false;
 }

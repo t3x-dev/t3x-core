@@ -319,6 +319,31 @@
   line-height: 1.5;
 }
 
+.module {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-control);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.module > small {
+  grid-column: 1;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.module > select {
+  grid-area: 1 / 2 / span 2;
+}
+
 .projects {
   display: grid;
   gap: 8px;
