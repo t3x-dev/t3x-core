@@ -532,7 +532,8 @@ async function prepareWorkspaceTransition(
     db,
     input.projectId,
     context.workspace,
-    repositorySemanticYSchemaTree(result, rootKey) as ProtocolValue
+    repositorySemanticYSchemaTree(result, rootKey) as ProtocolValue,
+    { workspaceId: input.workspaceId }
   );
   const contextResource = createYSchemaContextDescriptor(
     `t3x://projects/${encodeURIComponent(input.projectId)}/workspaces/${encodeURIComponent(input.workspaceId)}/revisions/${context.workspaceRevision}/yschema-context`,

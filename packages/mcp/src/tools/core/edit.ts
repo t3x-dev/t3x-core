@@ -81,7 +81,7 @@ export const editDef: ToolDef = {
       source: {
         type: 'object',
         description:
-          'For mode=draft: what led to this edit. Send it with every edit. Reviews warn when it is missing.',
+          'Required for mode=draft: what led to this edit. A person checks it in Review and marks it as verified.',
         properties: {
           quote: {
             type: 'string',
@@ -247,13 +247,18 @@ export const editHandler: ToolHandler = async (args) => {
     !Array.isArray(args.operations)
   )
     return fail('Draft save requires expected_revision and operations');
+  const { quote } = (args.source ?? {}) as { quote?: unknown };
+  if (typeof quote !== 'string' || !quote.trim())
+    return fail(
+      'Draft save requires source.quote: the exact words that led to this edit. Copy them from the person’s message, the web page or the file. Add source.url for a page or conversation, or source.file for a saved file.'
+    );
   return withTransitionApi((client) =>
     client.workspaces.authoring.publish(args.project_id as string, args.workspace_id as string, {
       ...common,
       expected_revision: Number(args.expected_revision),
       operations: args.operations as TransitionProtocolValue[],
       ...(typeof args.why === 'string' ? { reason: args.why } : {}),
-      ...(args.source === undefined ? {} : { source: args.source as ReportedChangeSourceInput }),
+      source: args.source as ReportedChangeSourceInput,
     })
   );
 };

@@ -263,6 +263,7 @@ async function qualifyCore(input: {
     const write = async (content: Record<string, unknown>) =>
       invoke(machine, 't3x_edit', {
         mode: 'draft',
+        source: { quote: 'Make this change' },
         project_id,
         workspace_id: one.workspace_id,
         request_id: randomUUID(),

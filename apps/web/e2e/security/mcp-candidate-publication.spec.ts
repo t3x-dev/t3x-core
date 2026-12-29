@@ -143,6 +143,7 @@ test('MCP applies a governed candidate and a signed-in Web reviewer confirms its
     const draft = await activity();
     await invoke(human, 't3x_edit', {
       mode: 'draft',
+      source: { quote: 'Make this change' },
       project_id,
       workspace_id,
       request_id: randomUUID(),

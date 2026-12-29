@@ -9,7 +9,7 @@ import { activityChannelLabel } from '@/domain/composeActivity';
 import { delegatedActorLabel } from '@/domain/composePresentation';
 import { formatDate } from '@/domain/format/formatters';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
-import { type ChangedPlace, editsByChange, typedByPerson } from '@/domain/workspaces/changeEdits';
+import { type ChangedPlace, editsByChange, editsInPlace } from '@/domain/workspaces/changeEdits';
 import { writtenReason } from '@/domain/workspaces/manualStaging';
 import {
   describeReportedSource,
@@ -37,6 +37,7 @@ export function useReviewSources({
   workspaceId,
   returnTo,
   newTab,
+  onVerified: afterVerified,
 }: {
   actions?: ReviewedDraftAction[];
   fields?: readonly (string | ChangedPlace)[];
@@ -45,6 +46,7 @@ export function useReviewSources({
   returnTo: string;
   /** Beside the chat, a link must not replace the Workspace. */
   newTab?: boolean;
+  onVerified?: () => void;
 }): ReviewSources {
   const { confirm, confirmed, failed, pending } = useConfirmChangeSource(projectId, workspaceId);
   const verifier = ({ action_id, reported_source }: ReviewedDraftAction) =>
@@ -54,7 +56,16 @@ export function useReviewSources({
     projectId
   );
   const edits = editsByChange(fields, actions);
-  const shown = new Set(edits.values());
+  /** The newest edit comes first. A moved row belongs only to the edit that moved it. */
+  const held = new Map(
+    fields.map((field) => {
+      const place = typeof field === 'string' ? { id: field, path: field } : field;
+      const newest = edits.get(place.id);
+      const inside = 'move' in place && place.move ? [] : editsInPlace(place.path, actions);
+      return [place.id, [...new Set(newest ? [newest, ...inside] : inside)]] as const;
+    })
+  );
+  const shown = new Set([...held.values()].flat());
   const reported = [...shown].filter((edit) => edit.reported_source);
   const others = actions
     .filter((edit) => !shown.has(edit) && (writtenReason(edit) || edit.channel !== 'manual'))
@@ -84,14 +95,23 @@ export function useReviewSources({
     );
 
   const line = (id: string): ReactNode => {
-    const edit = edits.get(id);
+    const inside = held.get(id) ?? [];
+    const [edit] = inside;
     if (!edit) return null;
+    const sourced = inside.filter((item) => item.reported_source);
+    if (sourced.length > 1) {
+      const left = sourced.filter((item) => !verifier(item)).length;
+      return (
+        <span className={boxStyles.line}>
+          <span>{sourced.length} sources</span>
+          <span>{left ? `A person needs to check ${left}` : 'All verified'}</span>
+        </span>
+      );
+    }
     const source = reportedBy(edit);
     if (!source) {
       if (edit.source) return <>Source: {conversation(edit, 'Conversation in T3X')}</>;
-      const place = fields.find((field) => (typeof field === 'string' ? field : field.id) === id);
-      const path = typeof place === 'object' ? place.path : id;
-      if (edit.channel === 'manual' && edit.actor.kind === 'human' && typedByPerson(path, actions))
+      if (inside.every(({ channel, actor }) => channel === 'manual' && actor.kind === 'human'))
         return `From ${label(edit.actor.id).replace(/^You$/, 'you')}`;
       return lacksSource(edit, source) ? 'No source given' : null;
     }
@@ -125,7 +145,9 @@ export function useReviewSources({
             type="button"
             disabled={pending !== null}
             onClick={async () => {
-              if (await confirm(edit.action_id)) onVerified?.();
+              if (!(await confirm(edit.action_id))) return;
+              onVerified?.();
+              afterVerified?.();
             }}
           >
             Mark as verified
@@ -147,12 +169,27 @@ export function useReviewSources({
   return {
     verified: reported.filter(verifier).length,
     total: reported.length,
-    needsPerson: (path) => {
-      const edit = edits.get(path);
-      return !!edit?.reported_source && !verifier(edit);
-    },
+    needsPerson: (path) =>
+      !!held.get(path)?.some((edit) => edit.reported_source && !verifier(edit)),
     line,
-    details: (path, onVerified) => details(edits.get(path), onVerified),
+    details: (path, onVerified) => {
+      const inside = held.get(path) ?? [];
+      if (inside.length < 2) return details(inside[0], onVerified);
+      const left = inside.filter((edit) => edit.reported_source && !verifier(edit)).length;
+      return (
+        <ul className="space-y-4">
+          {inside.map((edit) => (
+            <li key={edit.action_id} className="space-y-2">
+              <p className="text-sm font-medium text-[var(--text-primary)]">
+                {changedFields(edit.paths)}
+              </p>
+              {/* Stay on this change until its last source is checked. */}
+              {details(edit, left > 1 ? undefined : onVerified)}
+            </li>
+          ))}
+        </ul>
+      );
+    },
     others: others.length > 0 && (
       <details className="text-xs text-[var(--text-secondary)]">
         <summary className="cursor-pointer">Other edits · {others.length}</summary>

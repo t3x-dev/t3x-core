@@ -64,6 +64,7 @@ test('reconcile concurrent Draft edits against exact advancing branch heads', as
     value: TransitionProtocolValue
   ) => ({
     mode: 'draft',
+    source: { quote: 'Make this change' },
     project_id,
     workspace_id,
     request_id: randomUUID(),
@@ -406,6 +407,7 @@ test('edit and remove a relation in a saved semantic Draft through stdio', async
         project_id,
         workspace_id,
         mode: 'draft',
+        source: { quote: 'Make this change' },
         request_id: randomUUID(),
         expected_workspace_revision: version.workspaceRevision,
         expected_revision: version.compositionRevision,

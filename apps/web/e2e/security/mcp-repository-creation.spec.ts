@@ -140,6 +140,7 @@ test('MCP creates a repository, pins a branch Workspace and validates against an
     const commit = async (title: string, expectedHead: string | null) => {
       await invoke(human, 't3x_edit', {
         mode: 'draft',
+        source: { quote: 'Make this change' },
         project_id,
         workspace_id,
         request_id: randomUUID(),

@@ -13,7 +13,7 @@ import {
   REPOSITORY_SEMANTIC_CONTENT_DOMAIN,
   repositorySemanticYSchemaTree,
 } from '@t3x-dev/core';
-import { type AnyDB, findMaterialsByIds } from '@t3x-dev/storage';
+import { type AnyDB, findMaterialsByIds, listChangeSources } from '@t3x-dev/storage';
 import { canonicalizeProtocolValue, type ProtocolValue } from '@t3x-dev/transition';
 import type { ProvenanceIndex, ProvenanceRef } from '@t3x-dev/yschema';
 import { isMachineIngestedMaterial } from './source-attachments';
@@ -84,7 +84,11 @@ const WRITES = ['set', 'populate', 'append'];
 const FROM_PERSON: ProvenanceRef = { origin: 'user_evidence', approved: true };
 
 /** The last action to change a value decides its evidence, so later edits never inherit it. */
-function ledgerEvidence(ledger: DraftActionLedger, rootKey: string) {
+function ledgerEvidence(
+  ledger: DraftActionLedger,
+  rootKey: string,
+  verified: ReadonlyMap<string, ProvenanceRef>
+) {
   const owners = new Map<string, ProvenanceRef | null>();
   /** Who gave each value that a path has held, so undoing an edit cannot change its source. */
   const held = new Map<string, ProvenanceRef | null | undefined>();
@@ -140,7 +144,7 @@ function ledgerEvidence(ledger: DraftActionLedger, rootKey: string) {
         else record(current, next, generatedEvidence(action, index));
         current = next;
       }
-    } else record(before, after, generatedEvidence(action));
+    } else record(before, after, verified.get(action.actionId) ?? generatedEvidence(action));
     before = after;
   }
   return owners;
@@ -149,17 +153,17 @@ function ledgerEvidence(ledger: DraftActionLedger, rootKey: string) {
 function draftEvidence(
   workspace: Record<string, unknown>,
   tree: ProtocolValue,
-  committedHead: string | null
+  committedHead: string | null,
+  ledger: DraftActionLedger,
+  verified: ReadonlyMap<string, ProvenanceRef>
 ): ProvenanceIndex {
-  if (!workspace.authoringLedger) return {};
-  const ledger = parseDraftActionLedger(workspace.authoringLedger);
   const rootKey = schemaRootKeyFromBinding(
     Array.isArray(workspace.schemaBindings) ? workspace.schemaBindings[0] : undefined
   );
   let owners: ReturnType<typeof ledgerEvidence>;
   let committed: Leaves;
   try {
-    owners = ledgerEvidence(ledger, rootKey);
+    owners = ledgerEvidence(ledger, rootKey, verified);
     committed = committedHead ? documentLeaves(ledger.base, rootKey) : new Map();
   } catch {
     // An unreadable intermediate Draft cannot prove who supplied a value. Require evidence.
@@ -180,8 +184,30 @@ function draftEvidence(
   return provenance;
 }
 
+/** Sources that an AI tool reported and a person then checked. Reporting one proves nothing. */
+async function verifiedSources(
+  db: AnyDB,
+  projectId: string,
+  workspaceId: string | undefined,
+  ledger: DraftActionLedger
+): Promise<Map<string, ProvenanceRef>> {
+  const actionIds = ledger.actions
+    .filter((action) => action.channel === 'mcp')
+    .map((action) => action.actionId);
+  if (!actionIds.length || !workspaceId) return new Map();
+  const reported = await listChangeSources(db, { projectId, workspaceId }, actionIds);
+  return new Map(
+    [...reported].flatMap(([actionId, { quote, confirmation }]) =>
+      confirmation
+        ? [[actionId, { origin: 'user_evidence', approved: true, quote } as const] as const]
+        : []
+    )
+  );
+}
+
 /**
  * Shared Review/preparation resolver. Client-provided provenance never grants evidence authority.
+ * `workspaceId` finds the sources people verified; content without a Draft has none.
  * `committedHead` accepts values this Draft leaves as already decided in that commit. Pass it only
  * while the Schema is unchanged, since a new Schema can require evidence nobody has reviewed.
  */
@@ -190,10 +216,18 @@ export async function workspaceProvenance(
   projectId: string,
   workspace: Record<string, unknown>,
   tree: ProtocolValue,
-  options: { committedHead?: string | null } = {}
+  options: { workspaceId: string | undefined; committedHead?: string | null }
 ): Promise<ProvenanceIndex> {
   const attached = await attachedEvidence(db, projectId, workspace, tree);
-  const drafted = draftEvidence(workspace, tree, options.committedHead ?? null);
+  if (!workspace.authoringLedger) return attached;
+  const ledger = parseDraftActionLedger(workspace.authoringLedger);
+  const drafted = draftEvidence(
+    workspace,
+    tree,
+    options.committedHead ?? null,
+    ledger,
+    await verifiedSources(db, projectId, options.workspaceId, ledger)
+  );
   const provenance = { ...attached };
   for (const [path, refs] of Object.entries(drafted))
     provenance[path] = [...(provenance[path] ?? []), ...refs];

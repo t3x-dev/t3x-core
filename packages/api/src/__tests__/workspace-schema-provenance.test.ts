@@ -1,12 +1,13 @@
 import { createDraftActionLedger, type DraftYOp, publishDraftAction } from '@t3x-dev/application';
 import type { AnyDB } from '@t3x-dev/storage';
 import { normalizeYSchemaObject, validateTree } from '@t3x-dev/yschema';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ materials: vi.fn() }));
+const mocks = vi.hoisted(() => ({ materials: vi.fn(), sources: vi.fn() }));
 vi.mock('@t3x-dev/storage', async (original) => ({
   ...(await original<typeof import('@t3x-dev/storage')>()),
   findMaterialsByIds: mocks.materials,
+  listChangeSources: mocks.sources,
 }));
 
 import { workspaceProvenance } from '../lib/workspace-provenance';
@@ -20,14 +21,18 @@ const schema = normalizeYSchemaObject({
 it('uses the same server-resolved evidence for preparation and complete Review, rejecting foreign or stale materials', async () => {
   const workspace = { sourceBundle: [{ materialId: 'source', contentHash: 'hash' }] };
   mocks.materials.mockResolvedValue([{ id: 'source', project_id: 'target', content_hash: 'hash' }]);
-  const evidence = await workspaceProvenance({} as AnyDB, 'target', workspace, tree);
+  const evidence = await workspaceProvenance({} as AnyDB, 'target', workspace, tree, {
+    workspaceId: 'ws',
+  });
   expect(validateTree({ schema, tree, provenanceByPath: evidence }).ready).toBe(true);
   for (const material of [
     { id: 'source', project_id: 'foreign', content_hash: 'hash' },
     { id: 'source', project_id: 'target', content_hash: 'different' },
   ]) {
     mocks.materials.mockResolvedValue([material]);
-    const denied = await workspaceProvenance({} as AnyDB, 'target', workspace, tree);
+    const denied = await workspaceProvenance({} as AnyDB, 'target', workspace, tree, {
+      workspaceId: 'ws',
+    });
     expect(denied).toEqual({});
     expect(validateTree({ schema, tree, provenanceByPath: denied })).toMatchObject({
       ready: false,
@@ -36,6 +41,7 @@ it('uses the same server-resolved evidence for preparation and complete Review, 
   }
 });
 
+beforeEach(() => mocks.sources.mockResolvedValue(new Map()));
 const person = { kind: 'human' as const, id: 'user:dana' };
 type Edit = [channel: 'manual' | 'mcp' | 'import', operation: DraftYOp];
 /** Which values still need a source after these edits, on the values given. */
@@ -58,7 +64,8 @@ async function unsupported(edits: Edit[], final: Record<string, unknown>) {
     {} as AnyDB,
     'target',
     { authoringLedger: ledger, schemaBindings: [{ rootKey }] },
-    final as never
+    final as never,
+    { workspaceId: 'ws' }
   );
   return Object.keys(final).filter((path) => !evidence[path]);
 }
@@ -111,4 +118,16 @@ it('keeps a typed value typed when it is renamed, and drops it when an AI tool c
   expect(
     await unsupported([typed, ['mcp', set('product/title', 'Sent')]], { title: 'Sent' })
   ).toEqual(['title']);
+});
+
+it('accepts what an AI tool sent once a person verified its source, until the value changes again', async () => {
+  const edits: Edit[] = [['mcp', set('product/title', 'Sent')]];
+  const source = { quote: 'Call it Sent', createdAt: '' };
+  mocks.sources.mockResolvedValue(new Map([['edit-0', source]]));
+  expect(await unsupported(edits, { title: 'Sent' })).toEqual(['title']);
+  const confirmation = { actorId: 'user:dana', confirmedAt: '' };
+  mocks.sources.mockResolvedValue(new Map([['edit-0', { ...source, confirmation }]]));
+  expect(await unsupported(edits, { title: 'Sent' })).toEqual([]);
+  edits.push(['mcp', set('product/title', 'Changed')]);
+  expect(await unsupported(edits, { title: 'Changed' })).toEqual(['title']);
 });

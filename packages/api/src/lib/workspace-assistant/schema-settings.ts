@@ -319,6 +319,7 @@ export function createAssistantSchemaSettingsService(
       impact: await assessWorkspaceSchemaImpact(
         db,
         projectId,
+        workspaceId,
         live.draft.workspace_state!,
         applied.schema,
         true,
@@ -711,6 +712,7 @@ export function createAssistantSchemaSettingsService(
           const impact = await assessWorkspaceSchemaImpact(
             db,
             projectId,
+            workspaceId,
             live.draft.workspace_state!,
             applied.schema,
             true,

@@ -19,6 +19,7 @@ import { draftReviewHref, isBranchDraft } from '@/domain/project/workspaceEntry'
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import {
   changeCheckRows,
+  missingEvidence,
   workspaceCommitBlocker,
   workspaceDecisionView,
 } from '@/domain/workspaces/changeDecision';
@@ -174,6 +175,7 @@ export function WorkspaceSnapshotReview({
     snapshotId,
     snapshotNumber,
   });
+  const refreshAfterVerifying = tool?.target && tool.refreshDraft;
   const reviewSources = useReviewSources({
     projectId,
     workspaceId,
@@ -181,6 +183,14 @@ export function WorkspaceSnapshotReview({
     fields: changes?.rows.map(changedPlace),
     returnTo: reviewHref,
     newTab: !!tool,
+    // A verified source can let the checks pass, so offer to review the same draft again.
+    onVerified:
+      refreshAfterVerifying && view && missingEvidence(view)
+        ? () =>
+            void refreshAfterVerifying(true).catch(() => {
+              // The Workspace owns its refresh error and keeps local edits intact.
+            })
+        : undefined,
   });
   useEffect(() => {
     if (tool && !tool.hidden && history?.inline?.target.snapshotId === snapshotId && snapshotNumber)

@@ -249,3 +249,26 @@ it('does not name the person for a group that still holds a value an AI tool sen
   );
   expect(screen.getByText('From @dana')).toBeVisible();
 });
+
+it('shows every source that one new section holds, and counts each of them', async () => {
+  confirmSource.mockResolvedValue({ confirmation: { actorId: 'user:dana', confirmedAt: '' } });
+  render(
+    <Review
+      after={{ plan: { date: '12 March', price: '3900' } }}
+      actions={[
+        edit(1, { paths: ['plan/date'], reported_source: { quote: 'An older date' } }),
+        edit(2, { paths: ['plan/date'], reported_source: { quote: 'Launch on 12 March' } }),
+        edit(3, { paths: ['plan/price'], reported_source: { quote: 'The hall costs 3900' } }),
+      ]}
+    />
+  );
+  expect(screen.getByText('0 of 2 sources verified')).toBeVisible();
+  expect(screen.getByText('Launch on 12 March')).toBeVisible();
+  expect(screen.getByText('The hall costs 3900')).toBeVisible();
+  // A value that a later edit replaced stays under the other edits.
+  expect(screen.getByText('Other edits · 1')).toBeVisible();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Mark as verified' })[0]!);
+  expect(await screen.findByText('1 of 2 sources verified')).toBeVisible();
+  expect(confirmSource).toHaveBeenCalledWith('p', 'ws', 'a3');
+  expect(screen.getByText('Launch on 12 March')).toBeVisible();
+});

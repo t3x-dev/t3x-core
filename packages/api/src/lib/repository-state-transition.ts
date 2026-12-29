@@ -629,7 +629,8 @@ export async function inspectRepositoryYOpsMergeSchema(
         input.db,
         input.projectId,
         { sourceBundle: context.schema.contentSources },
-        mergedSchemaContent(result, context.schema.rootKey).tree as ProtocolValue
+        mergedSchemaContent(result, context.schema.rootKey).tree as ProtocolValue,
+        { workspaceId: undefined }
       )
     ),
   };
@@ -875,7 +876,8 @@ async function commitRepositoryYOpsMergeInTransaction(
             input.db,
             input.projectId,
             { sourceBundle: context.schema.contentSources },
-            mergedSchemaContent(mergedState, context.schema.rootKey).tree as ProtocolValue
+            mergedSchemaContent(mergedState, context.schema.rootKey).tree as ProtocolValue,
+            { workspaceId: undefined }
           )
         )
       : null;

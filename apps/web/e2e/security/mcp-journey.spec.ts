@@ -166,6 +166,7 @@ test('Web-authorized MCP Source to Commit and preview rollback', async ({ page }
       invoke(agent, 't3x_edit', {
         ...scope,
         mode: 'draft',
+        source: { quote: 'Make this change' },
         request_id: randomUUID(),
         ...exact(await activity()),
         operations: [{ set: { path, value } }],
