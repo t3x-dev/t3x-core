@@ -27,14 +27,30 @@ export function reviewPage(
 
 const TURN_URI = /^t3x:\/\/projects\/([^/]+)\/conversations\/([^/]+)\/turns\/([^/]+)$/;
 
+/** Words T3X found in that turn before it accepted the edit. Generation refuses any other quote. */
+function quotedFrom(uri: string, action: DraftActionLedger['actions'][number]): string[] {
+  const quotes = (action.generation?.preparation.bindings ?? [])
+    .flatMap((binding) => binding.evidence ?? [])
+    .flatMap(({ resource, locator }) => {
+      if (resource.uri !== uri || locator?.scheme !== 't3x.text-quote/v1') return [];
+      const { value } = locator;
+      return value && typeof value === 'object' && !Array.isArray(value) && value.quote
+        ? [value.quote]
+        : [];
+    });
+  return [...new Set(quotes.filter((quote) => typeof quote === 'string'))];
+}
+
 /** The user turn that asked for a generated edit, from the Sources frozen with it. */
 function requestedIn(projectId: string, action: DraftActionLedger['actions'][number]) {
   for (const { uri } of action.generation?.preparation.context.sources ?? []) {
     const [, project, conversation, turn] = TURN_URI.exec(uri) ?? [];
     if (!conversation || !turn || project !== encodeURIComponent(projectId)) continue;
+    const quotes = quotedFrom(uri, action);
     return {
       conversation_id: decodeURIComponent(conversation),
       turn_hash: decodeURIComponent(turn),
+      ...(quotes.length ? { quotes } : {}),
     };
   }
 }

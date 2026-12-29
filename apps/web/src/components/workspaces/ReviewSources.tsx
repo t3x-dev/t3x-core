@@ -2,7 +2,7 @@ import type { ReviewedDraftAction } from '@t3x-dev/api-client';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ReportedSource } from '@/components/changes/ReportedSource';
-import { SourceLink } from '@/components/changes/SourceBox';
+import { SourceBox, SourceLink } from '@/components/changes/SourceBox';
 import boxStyles from '@/components/changes/SourceBox.module.css';
 import { operationCrumbs } from '@/domain/changes/changePresentation';
 import { activityChannelLabel } from '@/domain/composeActivity';
@@ -94,6 +94,21 @@ export function useReviewSources({
       </Link>
     );
 
+  /** T3X holds this conversation, so it checks the words itself and no person has to. */
+  const chatBoxes = (edit: ReviewedDraftAction, note?: string) =>
+    edit.source?.quotes?.map((quote, index) => (
+      <SourceBox
+        key={quote}
+        kind="chat"
+        name="Conversation in T3X"
+        quote={quote}
+        note={index === 0 ? note : undefined}
+      >
+        <p>T3X found these exact words in the conversation.</p>
+        {conversation(edit, 'Open message')}
+      </SourceBox>
+    ));
+
   const line = (id: string): ReactNode => {
     const inside = held.get(id) ?? [];
     const [edit] = inside;
@@ -131,9 +146,10 @@ export function useReviewSources({
     const reason = writtenReason(edit);
     return (
       <>
-        {!edit.reported_source && reason && (
+        {!edit.reported_source && !edit.source?.quotes?.length && reason && (
           <p className="text-sm text-[var(--text-primary)]">{reason}</p>
         )}
+        {chatBoxes(edit, reason)}
         <ReportedSource
           action={edit}
           projectId={projectId}
@@ -160,7 +176,9 @@ export function useReviewSources({
           <time dateTime={edit.published_at} title={edit.published_at}>
             {formatDate(edit.published_at)}
           </time>
-          {edit.source && <> · {conversation(edit, 'Open conversation')}</>}
+          {edit.source && !edit.source.quotes?.length && (
+            <> · {conversation(edit, 'Open conversation')}</>
+          )}
         </p>
       </>
     );

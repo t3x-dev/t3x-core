@@ -166,6 +166,30 @@ it('links a generated edit to the exact turn that asked for it', () => {
   );
 });
 
+it('shows a T3X conversation in the same box, without asking a person to verify it', () => {
+  render(
+    <Review
+      after={{ date: '12 March' }}
+      actions={[
+        edit(1, {
+          paths: ['date'],
+          channel: 'assistant',
+          source: { conversation_id: 'c', turn_hash: 'sha256:abc', quotes: ['on 12 March'] },
+        }),
+      ]}
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: /date/i }));
+  const box = screen.getByRole('figure');
+  expect(within(box).getByText('on 12 March')).toBeVisible();
+  expect(within(box).getByText('Reason 1')).toBeVisible();
+  expect(within(box).getByRole('link', { name: 'Open message' })).toHaveAttribute(
+    'href',
+    expect.stringContaining('/conversations/c?turn=sha256%3Aabc')
+  );
+  expect(screen.queryByRole('button', { name: 'Mark as verified' })).toBeNull();
+});
+
 it('keeps replaced edits in one closed list and leaves out generated manual descriptions', () => {
   const manual = {
     channel: 'manual' as const,
