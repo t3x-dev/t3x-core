@@ -75,7 +75,7 @@ import {
   selectSkillRenderModel,
   workspaceDraftOperationsToStateOperations,
 } from '@/domain/project/stateViewModel';
-import { stateWorkspaceHref } from '@/domain/project/workspaceEntry';
+import { draftReviewHref, stateWorkspaceHref } from '@/domain/project/workspaceEntry';
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
 import { commitSchemaHref, fieldAtBinding } from '@/domain/schemas/schemaReading';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
@@ -1003,6 +1003,7 @@ export function ProjectStateTab({
                 navigation={null}
                 historyHref={historyHref}
                 historyReturnTo={currentStateReturnTo}
+                reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
                 workspaceHref={workspaceHref}
                 branchWorkspace={
                   !headCommit && !projectWorkspaces.error && !projectWorkspaces.loading

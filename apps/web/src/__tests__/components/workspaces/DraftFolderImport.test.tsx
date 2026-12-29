@@ -48,4 +48,37 @@ describe('adding a folder to a Draft', () => {
       )
     );
   });
+
+  it('puts files at the root of a new project and saves its README on the side', async () => {
+    const onAdd = vi.fn().mockResolvedValue(undefined);
+    const onReadme = vi.fn().mockResolvedValue(undefined);
+    render(
+      <DraftFolderImport
+        document={{}}
+        pending={false}
+        onAdd={onAdd}
+        onReadme={onReadme}
+        onSelectionChange={vi.fn()}
+      />
+    );
+    fireEvent.change(screen.getByLabelText('Folder'), {
+      target: {
+        files: [
+          chosen('shop/README.md', '# Shop'),
+          chosen('shop/docs/README.md', '# Not this one'),
+          chosen('shop/workflow.yaml', 'checks: [tests]'),
+          chosen('shop/app/web.yaml', 'port: 80'),
+        ],
+      },
+    });
+    expect(await screen.findByText('The README of the project')).toBeInTheDocument();
+    expect(screen.getByText(/1 other file skipped/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Draft' }));
+    await waitFor(() => expect(onAdd).toHaveBeenCalled());
+    expect(onReadme).toHaveBeenCalledExactlyOnceWith('# Shop');
+    expect(onAdd.mock.calls[0]![0]).toEqual([
+      { set: { path: 'workflow.yaml', value: { checks: ['tests'] } } },
+      { set: { path: 'app', value: { 'web.yaml': { port: 80 } } } },
+    ]);
+  });
 });

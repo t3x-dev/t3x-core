@@ -293,7 +293,7 @@ it('gives a guest only public destinations', async () => {
   expect(header.getByRole('link', { name: 'Create account' })).toBeVisible();
   expect(header.getByRole('link', { name: 'Sign in' })).toBeVisible();
   expect(header.queryByRole('link', { name: 'Browse' })).toBeNull();
-  expect(screen.queryByRole('link', { name: /Your repositories|New repository/i })).toBeNull();
+  expect(screen.queryByRole('link', { name: /Your repositories|New project/i })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Account menu' })).toBeNull();
 });
 

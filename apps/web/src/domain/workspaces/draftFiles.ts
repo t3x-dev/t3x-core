@@ -166,6 +166,13 @@ function lookMoved(added: readonly ProjectFile[], missing: readonly ProjectFile[
     });
 }
 
+/** The README at the top of what was dropped, not one inside a folder below it. */
+export function findReadme<T extends { path: string }>(found: readonly T[]): T | undefined {
+  const paths = found.map((file) => pathNames(file.path));
+  const top = paths.every((names) => names.length > 1 && names[0] === paths[0]![0]) ? 1 : 0;
+  return found.find((_, index) => /^readme\.md$/i.test(paths[index]!.slice(top).join('/')));
+}
+
 /** Where a dropped folder belongs: its own place when the project has one, else the top. */
 export function defaultFolder(files: readonly DroppedFile[], document: unknown, rootKey = '') {
   const names = new Set(files.map((file) => pathNames(file.path)[0]));
@@ -261,6 +268,26 @@ export function planFolder(input: {
     untouched: missing.length - confirmed.length,
     operations,
   };
+}
+
+/** The server keeps the files of a project without a chosen Schema under this name. */
+export const FILES_ROOT = 'files';
+
+/** The same changes, inside the name that holds the files. */
+export function insideFilesRoot(operations: readonly DraftYOp[]): DraftYOp[] {
+  const inside = (path: string) => `${FILES_ROOT}/${path}`;
+  return operations.map((operation) => {
+    const [[name, fields]] = Object.entries(operation) as [[string, Record<string, unknown>]];
+    const moved = Object.fromEntries(
+      Object.entries(fields).map(([key, value]) => [
+        key,
+        (key === 'path' || key === 'from' || key === 'to') && typeof value === 'string'
+          ? inside(value)
+          : value,
+      ])
+    );
+    return { [name]: moved } as DraftYOp;
+  });
 }
 
 export const tooManyFileChanges = (plan: FolderPlan) => plan.operations.length > OPERATION_LIMIT;

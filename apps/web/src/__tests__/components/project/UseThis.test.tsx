@@ -11,12 +11,15 @@ vi.mock('@/commands/projects', () => ({ createProject: mocks.create }));
 vi.mock('@/hooks/accounts/useNamespaceAccounts', () => ({
   useNamespaceAccounts: () => ({ activeAccount: { namespace: { slug: 'ana' } }, accounts: [] }),
 }));
-vi.mock('@/hooks/projects/useRepositoryName', () => ({
-  useRepositoryName: (_owner: string, name: string) => {
+vi.mock('@/queries/projects', () => ({
+  checkRepositoryName: async (_owner: string, name: string) => {
     const available = !mocks.taken.has(name);
     return {
-      result: { name: name.replaceAll(' ', '-'), available, message: 'This name is taken.' },
-      canSubmit: available,
+      name: name.replaceAll(' ', '-'),
+      changed: name.includes(' '),
+      valid: true,
+      available,
+      message: available ? null : 'This name is taken.',
     };
   },
 }));
@@ -32,16 +35,20 @@ const show = (content = true) => {
   fireEvent.click(screen.getByRole('button', { name: 'Use this' }));
   return view;
 };
-const use = () => fireEvent.click(screen.getByRole('button', { name: 'Create project' }));
+const use = async () => {
+  const button = screen.getByRole('button', { name: 'Create project' });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.taken.clear();
   mocks.create.mockResolvedValue({
     project_id: 'p1',
-    name: 'Care-checklist',
+    name: 'care-checklist',
     namespace: 'ana',
-    canonical_path: '/ana/Care-checklist',
+    canonical_path: '/ana/care-checklist',
     created_at: '2026-12-29T00:00:00.000Z',
     visibility: 'private',
     metadata: null,
@@ -50,9 +57,9 @@ beforeEach(() => {
 
 it('copies the finished example ', async () => {
   show();
-  use();
+  await use();
   await waitFor(() => expect(mocks.push).toHaveBeenCalledWith(expect.stringMatching(/^\/ana\//)));
-  expect(mocks.create).toHaveBeenCalledWith('Care-checklist', undefined, 'ana', undefined, {
+  expect(mocks.create).toHaveBeenCalledWith('care-checklist', undefined, 'ana', undefined, {
     template: { ...template, with_content: true },
   });
 });
@@ -60,31 +67,37 @@ it('copies the finished example ', async () => {
 it('keeps only the structure when asked, or when there is no example', async () => {
   const { unmount } = show();
   fireEvent.click(screen.getByLabelText('Start empty, keep only the structure'));
-  use();
+  await use();
   await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
   unmount();
   show(false);
   expect(screen.queryByRole('checkbox')).toBeNull();
-  use();
+  await use();
   await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
   for (const [, , , , options] of mocks.create.mock.calls)
     expect(options.template.with_content).toBe(false);
 });
 
-it('finds a free name by itself, but never changes a name the person typed', () => {
-  mocks.taken.add('Care checklist').add('Care checklist 2').add('Mine');
+it('finds a free name by itself, but never changes a name the person typed', async () => {
+  mocks.taken.add('care-checklist').add('care-checklist-2').add('Mine');
   show();
-  expect(screen.getByLabelText('Project name')).toHaveValue('Care checklist 3');
-  fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Mine' } });
-  expect(screen.getByLabelText('Project name')).toHaveValue('Mine');
-  expect(screen.getByRole('alert')).toHaveTextContent('This name is taken.');
+  const name = screen.getByLabelText('Project name');
+  await waitFor(() => expect(name).toHaveValue('care-checklist-3'));
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.change(name, { target: { value: 'Mine' } });
+  expect(await screen.findByRole('alert')).toHaveTextContent('This name is taken.');
+  expect(name).toHaveValue('Mine');
   expect(screen.getByRole('button', { name: 'Create project' })).toBeDisabled();
+  fireEvent.click(await screen.findByRole('button', { name: 'Use Mine-2' }));
+  await use();
+  await waitFor(() => expect(mocks.create).toHaveBeenCalled());
+  expect(mocks.create.mock.calls[0]![0]).toBe('Mine-2');
 });
 
 it('says why nothing was created and lets the person try again', async () => {
   mocks.create.mockRejectedValueOnce(new Error('This template is not available.'));
   show();
-  use();
+  await use();
   expect(await screen.findByRole('alert')).toHaveTextContent('This template is not available.');
   expect(screen.getByRole('button', { name: 'Create project' })).toBeEnabled();
   expect(mocks.push).not.toHaveBeenCalled();
@@ -99,8 +112,8 @@ it('copies a public project, and has no Schema to add elsewhere', async () => {
   );
   fireEvent.click(screen.getByRole('button', { name: 'Use this' }));
   expect(screen.queryByRole('checkbox')).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Add to a project you have' })).toBeNull();
-  use();
+  expect(screen.queryByRole('tab', { name: 'A project you have' })).toBeNull();
+  await use();
   await waitFor(() =>
     expect(mocks.create).toHaveBeenCalledWith('kyoto', undefined, 'ana', undefined, {
       copy: { project_id: 'p9', with_content: true },
@@ -110,7 +123,7 @@ it('copies a public project, and has no Schema to add elsewhere', async () => {
 
 it('adds a template to a project the person has', () => {
   show();
-  fireEvent.click(screen.getByRole('button', { name: 'Add to a project you have' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'A project you have' }));
   expect(screen.getByText('Choose a project')).toBeVisible();
 });
 

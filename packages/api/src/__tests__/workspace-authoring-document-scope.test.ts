@@ -29,7 +29,8 @@ afterAll(async () => {
   await setup?.cleanup();
 });
 
-async function openWorkspace(workspaceId: string) {
+const starter = [{ canonicalName: 't3x/document', version: 'v1', mode: 'pinned' }];
+async function openWorkspace(workspaceId: string, schemaBindings: unknown[] = starter) {
   await insertBranch(setup.db, { projectId, name: workspaceId });
   const draft = await upsertWorkspaceDraft(setup.db, {
     project_id: projectId,
@@ -39,7 +40,7 @@ async function openWorkspace(workspaceId: string) {
     workspace_state: {
       targetBranch: workspaceId,
       yopsDraft: { operations: [] },
-      schemaBindings: [{ canonicalName: 't3x/document', version: 'v1', mode: 'pinned' }],
+      schemaBindings,
     },
   });
   await initializeWorkspaceAuthoring(setup.db, {
@@ -182,5 +183,35 @@ it('commits only the content a review showed, never a later edit', async () => {
   const committed = await getTransitionRefHead(setup.db, { projectId, refName: workspaceId });
   expect(committed.format === 'empty' ? null : committed.state.value).toMatchObject({
     document: { overview: { title: 'Not reviewed' } },
+  });
+});
+
+describe('a project that starts from files', () => {
+  const files = { 'workflow.yaml': { checks: ['tests'] }, app: { 'web.yaml': { port: 80 } } };
+  const schemaOf = async (workspaceId: string) =>
+    (await readWorkspaceAuthoring(setup.db, { projectId, workspaceId })).currentSchema;
+
+  it('accepts any file and commits it without a Schema choice', async () => {
+    await openWorkspace('from_files', []);
+    await edit('from_files', { files });
+    expect(await schemaOf('from_files')).toMatchObject({
+      status: 'bound',
+      bindings: [{ canonicalName: 't3x/files', version: 'v1' }],
+    });
+    expect((await decide('from_files', 'accepted')).commit).toBeTruthy();
+    await edit('from_files', { 'files/app/db.yaml': { port: 5432 } });
+    expect((await decide('from_files', 'accepted')).commit).toBeTruthy();
+  });
+
+  it('never guesses a Schema for other content or replaces a chosen one', async () => {
+    await openWorkspace('other_content', []);
+    await edit('other_content', { notes: { text: 'hello' } });
+    await edit('other_content', { files });
+    expect((await schemaOf('other_content')).status).toBe('unbound');
+    await openWorkspace('chosen');
+    await edit('chosen', { files });
+    expect(await schemaOf('chosen')).toMatchObject({
+      bindings: [{ canonicalName: 't3x/document' }],
+    });
   });
 });

@@ -108,7 +108,7 @@ describe('ProjectShell', () => {
         <div>State content</div>
       </ProjectShell>
     );
-    expect(screen.getByRole('link', { name: 'New repository' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'New project' })).toHaveAttribute(
       'href',
       '/orbit-labs/new'
     );
