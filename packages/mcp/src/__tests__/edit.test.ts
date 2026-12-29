@@ -80,6 +80,7 @@ describe('immutable Draft commands', () => {
     expected_ref_head: null,
     operations: [{ set: { path: 'name', value: 'New' } }],
     why: 'Exact requested correction',
+    source: { quote: 'Call it New' },
   };
   it('uses the common guarded save with both revisions and never proposes or commits', async () => {
     mockApiClient.workspaces.authoring.publish.mockResolvedValue({
@@ -96,6 +97,7 @@ describe('immutable Draft commands', () => {
       expected_ref_head: null,
       operations: request.operations,
       reason: request.why,
+      source: request.source,
     });
     expect(mockApiClient.proposeTransition).not.toHaveBeenCalled();
   });
@@ -108,6 +110,14 @@ describe('immutable Draft commands', () => {
       'ws',
       expect.objectContaining({ source })
     );
+  });
+  it('asks an AI tool for the exact words when it sends no source', async () => {
+    for (const source of [undefined, {}, { quote: ' ' }, { url: 'https://example.com' }]) {
+      const result = await editHandler({ ...request, source });
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toContain('source.quote');
+    }
+    expect(mockApiClient.workspaces.authoring.publish).not.toHaveBeenCalled();
   });
   it('refuses unguarded saves and storage-only mutation', async () => {
     expect((await editHandler({ ...request, expected_revision: undefined })).isError).toBe(true);

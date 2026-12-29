@@ -28,7 +28,7 @@ import {
   getTransitionCommit,
   getTransitionRefHead,
   getTransitionViewForCommit,
-  listWorkspaceDrafts,
+  listOpenWorkspaceDrafts,
   NotFoundError,
   transactWorkspaceReconciliation,
 } from '@t3x-dev/storage';
@@ -309,6 +309,7 @@ function resolvePreparation(
 export async function validateResolvedDocument(
   db: AnyDB,
   projectId: string,
+  workspaceId: string,
   workspace: Record<string, unknown>,
   document: DraftDocument,
   snapshot: WorkspaceSchemaDefinitionSnapshot
@@ -352,7 +353,8 @@ export async function validateResolvedDocument(
       db,
       projectId,
       workspace,
-      content.tree as DraftDocument
+      content.tree as DraftDocument,
+      { workspaceId }
     ),
   });
   if (!report.valid || !report.ready)
@@ -689,6 +691,7 @@ export async function decideWorkspaceReconciliation(
       await validateResolvedDocument(
         tx,
         input.projectId,
+        input.workspaceId,
         workspace,
         resolved.document,
         resolved.schema
@@ -911,6 +914,7 @@ export async function reconcileWorkspaceAuthoring(
     await validateResolvedDocument(
       tx,
       input.projectId,
+      input.workspaceId,
       workspace,
       preparation.merged,
       preparation.schemaMerged
@@ -981,15 +985,9 @@ export async function synchronizeCleanBranchWorkspaces(
     excludeWorkspaceId?: string;
   }
 ) {
-  const workspaces = await listWorkspaceDrafts(db, input.projectId);
+  const workspaces = await listOpenWorkspaceDrafts(db, input.projectId, input.refName);
   for (const draft of workspaces) {
-    if (
-      draft.workspace_id === input.excludeWorkspaceId ||
-      draft.status !== 'editing' ||
-      draft.target_branch !== input.refName ||
-      !draft.workspace_state
-    )
-      continue;
+    if (draft.workspace_id === input.excludeWorkspaceId || !draft.workspace_state) continue;
     if (!draft.workspace_state.authoringLedger) {
       await synchronizeUninitializedWorkspace(db, {
         projectId: input.projectId,

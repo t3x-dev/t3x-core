@@ -2,6 +2,7 @@ import { currentComposition, REPOSITORY_STATE_POLICY } from '@t3x-dev/applicatio
 import { compileProposalDraft, createHumanProposalDraft, createYOpsState } from '@t3x-dev/core';
 import {
   bindTransitionPolicy,
+  confirmChangeSource,
   createMaterial,
   deleteDraft,
   findDraftReviewSnapshot,
@@ -468,6 +469,62 @@ describe('durable Draft authoring commands', () => {
     expect(graph.result.value).toEqual({ prd: { audience: 'operators' } });
     expect(JSON.parse(graph.preparation!.canonicalJson).ledger.actions).toHaveLength(1);
     expect(reviewed.view.precondition.workspaceRevision).toBe(saved.draft.revision);
+  });
+  it('lets a verified source pass the check, and stops offering the Review that failed without it', async () => {
+    const workspaceId = 'review-verified-source';
+    const init = await initialize(workspaceId);
+    const command = (actionId: string, revision: number, workspaceRevision: number) => ({
+      projectId,
+      workspaceId,
+      actionId,
+      actor,
+      channel: 'mcp' as const,
+      expectedRevision: revision,
+      expectedWorkspaceRevision: workspaceRevision,
+      expectedRefHead: null,
+    });
+    const problem = await publishWorkspaceAuthoringAction(setup.db, {
+      ...command('problem', 0, init.draft.revision),
+      operations: [{ set: { path: 'prd', value: { summary: { problem: 'Slow reviews' } } } }],
+      source: { quote: 'Reviews take us too long.' },
+    });
+    const saved = await publishWorkspaceAuthoringAction(setup.db, {
+      ...command('outcome', 1, problem.draft.revision),
+      operations: [{ set: { path: 'prd/summary/outcome', value: 'Fast reviews' } }],
+      source: { quote: 'We want them done in a day.' },
+    });
+    const review = async (requestId: string) => {
+      const reviewed = await prepareWorkspaceAuthoringReview({
+        db: setup.db,
+        projectId,
+        workspaceId,
+        requestId,
+        actor,
+        expectedRevision: 2,
+        expectedWorkspaceRevision: saved.draft.revision,
+        expectedRefHead: null,
+        reason: 'Review the same Draft',
+      });
+      return schemaGaps(reviewed)
+        .filter(({ code }) => code === 'REQUIRED_EVIDENCE_MISSING')
+        .map(({ path }) => path);
+    };
+    const scope = { projectId, workspaceId };
+    const offered = async () => (await readWorkspaceAuthoring(setup.db, scope)).fixedReview;
+
+    expect(await review('before')).toEqual(
+      expect.arrayContaining(['summary/problem', 'summary/outcome'])
+    );
+    const failed = await offered();
+    expect(failed).toBeDefined();
+
+    await confirmChangeSource(setup.db, { ...scope, actionId: 'problem' }, actor.id);
+    expect(await offered()).toBeUndefined();
+
+    const after = await review('after');
+    expect(after).not.toContain('summary/problem');
+    expect(after).toContain('summary/outcome');
+    expect((await offered())?.snapshotId).not.toBe(failed?.snapshotId);
   });
   it('accepts provenance-required slots when a document source resolves inside the project', async () => {
     const workspaceId = 'review-evidence';

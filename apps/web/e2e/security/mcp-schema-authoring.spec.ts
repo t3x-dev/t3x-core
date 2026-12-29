@@ -173,6 +173,7 @@ test('saved Schema candidate, read-only stdio preview, explicit Web adoption, an
     await invoke(human, 't3x_edit', {
       ...scope,
       mode: 'draft',
+      source: { quote: 'Make this change' },
       request_id: randomUUID(),
       expected_workspace_revision: adopted.workspaceRevision,
       expected_revision: adopted.compositionRevision,

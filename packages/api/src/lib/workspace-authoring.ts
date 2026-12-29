@@ -22,6 +22,7 @@ import {
   type PublishDraftActionResult,
   parseDraftActionLedger,
   publishDraftAction,
+  type ReviewSnapshotV1,
   replayToRevision,
   selectedActionView,
 } from '@t3x-dev/application';
@@ -37,6 +38,7 @@ import {
   findWorkspaceDraft,
   getTransitionProposalPreparation,
   getTransitionRefHead,
+  getTransitionReviewSnapshot,
   insertChangeSource,
   listChangeSources,
   listTransitionProposalsForWorkspace,
@@ -642,6 +644,40 @@ export async function confirmWorkspaceDeletion(
   });
 }
 
+/**
+ * Whether a Review failed for missing evidence and a person has verified a source since. The Draft
+ * is the same, but its checks can now pass, so that Review must not be opened again as current.
+ */
+async function sourceVerifiedSince(
+  db: AnyDB,
+  key: { projectId: string; workspaceId: string },
+  ledger: DraftActionLedger,
+  snapshotId: string
+): Promise<boolean> {
+  const sources = await listChangeSources(
+    db,
+    key,
+    ledger.actions.map((action) => action.actionId)
+  );
+  const verified = [...sources.values()].flatMap(({ confirmation }) =>
+    confirmation ? [Date.parse(confirmation.confirmedAt)] : []
+  );
+  if (!verified.length) return false;
+  const saved = await getTransitionReviewSnapshot(db, { projectId: key.projectId, snapshotId });
+  if (!saved || Math.max(...verified) < Date.parse(saved.createdAt)) return false;
+  const { transition } = saved.snapshot as unknown as ReviewSnapshotV1;
+  return (
+    transition.mode === 'transition' &&
+    transition.checks.validation.runs.some(
+      ({ predicate }) =>
+        predicate.outcome === 'failed' &&
+        [...predicate.errors, ...predicate.gaps].some(
+          ({ code }) => code === 'REQUIRED_EVIDENCE_MISSING'
+        )
+    )
+  );
+}
+
 export async function readWorkspaceAuthoring(
   db: AnyDB,
   input: {
@@ -694,7 +730,7 @@ export async function readWorkspaceAuthoring(
       }
     ));
   // Action and node pages enrich activity details only; look up Review for the Draft itself.
-  const fixedReviewId =
+  const savedReviewId =
     !input.actionId &&
     !input.nodeId &&
     input.beforeSequence === undefined &&
@@ -705,6 +741,10 @@ export async function readWorkspaceAuthoring(
           compositionRevision: ledger.compositionRevision,
           basis,
         })
+      : null;
+  const fixedReviewId =
+    savedReviewId && !(await sourceVerifiedSince(db, input, ledger, savedReviewId))
+      ? savedReviewId
       : null;
   const fixedReview = fixedReviewId
     ? {

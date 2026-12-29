@@ -67,6 +67,7 @@ describe('Schema evolution impact', () => {
     const impact = await assessWorkspaceSchemaImpact(
       db,
       'project',
+      'ws',
       workspace(),
       normalizeYSchemaObject(next)
     );
@@ -78,7 +79,7 @@ describe('Schema evolution impact', () => {
       delete schema.nodes.product;
       schema.nodes.requirements!.slots!.title = { type: 'number' };
     });
-    const impact = await assessWorkspaceSchemaImpact(db, 'project', current, next);
+    const impact = await assessWorkspaceSchemaImpact(db, 'project', 'ws', current, next);
     expect(impact.canAdopt).toBe(true);
     expect(impact.items.some((item) => item.kind === 'needs_mapping')).toBe(false);
   });
@@ -102,7 +103,15 @@ describe('Schema evolution impact', () => {
     });
     const current = workspace();
     const before = structuredClone(current);
-    const impact = await assessWorkspaceSchemaImpact(db, 'project', current, next, true, settings);
+    const impact = await assessWorkspaceSchemaImpact(
+      db,
+      'project',
+      'ws',
+      current,
+      next,
+      true,
+      settings
+    );
     expect(impact).toMatchObject({ status: 'safe', canAdopt: true, content: { valid: true } });
     expect(current).toEqual(before);
   });
@@ -112,7 +121,7 @@ describe('Schema evolution impact', () => {
       schema.nodes.overview = schema.nodes.product!;
       delete schema.nodes.product;
     });
-    const impact = await assessWorkspaceSchemaImpact(db, 'project', workspace(), next, true, {
+    const impact = await assessWorkspaceSchemaImpact(db, 'project', 'ws', workspace(), next, true, {
       action: 'remove_node',
       nodePath: '',
       name: 'product',
@@ -132,7 +141,7 @@ describe('Schema evolution impact', () => {
       ...strict,
       nodes: { requirements: strict.nodes.requirements! },
     });
-    const impact = await assessWorkspaceSchemaImpact(db, 'project', workspace(), next, true, {
+    const impact = await assessWorkspaceSchemaImpact(db, 'project', 'ws', workspace(), next, true, {
       action: 'remove_node',
       nodePath: '',
       name: 'product',
@@ -150,7 +159,7 @@ describe('Schema evolution impact', () => {
       schema.nodes.product!.contentKind = 'structured';
       schema.nodes.requirements!.slots!.advantage = { type: 'string' };
     });
-    const impact = await assessWorkspaceSchemaImpact(db, 'project', current, next);
+    const impact = await assessWorkspaceSchemaImpact(db, 'project', 'ws', current, next);
     expect(impact).toMatchObject({
       status: 'safe',
       canAdopt: true,
@@ -163,7 +172,7 @@ describe('Schema evolution impact', () => {
     ]);
     expect(impact.items.some((item) => item.kind === 'needs_mapping')).toBe(false);
     expect(impact.content.hash).toBe(
-      (await assessWorkspaceSchemaImpact(db, 'project', current, base)).content.hash
+      (await assessWorkspaceSchemaImpact(db, 'project', 'ws', current, base)).content.hash
     );
     expect(current).toEqual(before);
   });
@@ -176,7 +185,7 @@ describe('Schema evolution impact', () => {
       canonicalName: 'team/product',
       schema: explicit,
     });
-    const impact = await assessWorkspaceSchemaImpact(db, 'project', workspace(), base);
+    const impact = await assessWorkspaceSchemaImpact(db, 'project', 'ws', workspace(), base);
     expect(impact).toMatchObject({ status: 'safe', changes: [], canAdopt: true, canPublish: true });
   });
 
@@ -184,7 +193,7 @@ describe('Schema evolution impact', () => {
     const next = target((schema) => {
       schema.nodes.product!.repeated = true;
     });
-    const impact = await assessWorkspaceSchemaImpact(db, 'project', workspace(), next);
+    const impact = await assessWorkspaceSchemaImpact(db, 'project', 'ws', workspace(), next);
     expect(impact).toMatchObject({ status: 'needs_mapping', canAdopt: false });
     expect(impact.items).toContainEqual(
       expect.objectContaining({
@@ -201,12 +210,12 @@ describe('Schema evolution impact', () => {
     });
     const current = workspace();
     const before = structuredClone(current);
-    const first = await assessWorkspaceSchemaImpact(db, 'project', current, next);
+    const first = await assessWorkspaceSchemaImpact(db, 'project', 'ws', current, next);
     expect(first).toMatchObject({ status: 'safe', canAdopt: true, canPublish: true });
     expect(first.items).toContainEqual(
       expect.objectContaining({ kind: 'safe_addition', path: 'nodes.advantage' })
     );
-    expect(await assessWorkspaceSchemaImpact(db, 'project', current, next)).toEqual(first);
+    expect(await assessWorkspaceSchemaImpact(db, 'project', 'ws', current, next)).toEqual(first);
     expect(current).toEqual(before);
   });
 
@@ -218,7 +227,7 @@ describe('Schema evolution impact', () => {
         requiredSlots: ['title'],
       };
     });
-    const impact = await assessWorkspaceSchemaImpact(db, 'project', workspace(), next);
+    const impact = await assessWorkspaceSchemaImpact(db, 'project', 'ws', workspace(), next);
     expect(impact).toMatchObject({ status: 'needs_input', canAdopt: true, canPublish: false });
     expect(impact.items).toContainEqual(
       expect.objectContaining({
@@ -244,7 +253,7 @@ describe('Schema evolution impact', () => {
       if (edit === 'type') schema.nodes.product!.slots!.title = { type: 'number' };
       if (edit === 'repeated') schema.nodes.requirements!.repeated = false;
     });
-    const impact = await assessWorkspaceSchemaImpact(db, 'project', workspace(), next);
+    const impact = await assessWorkspaceSchemaImpact(db, 'project', 'ws', workspace(), next);
     expect(impact).toMatchObject({ status: 'needs_mapping', canAdopt: false, canPublish: false });
     expect(
       impact.items.some((item) => item.kind === 'needs_mapping' && item.affectedPaths.length > 0)
@@ -255,7 +264,7 @@ describe('Schema evolution impact', () => {
     const next = target((schema) => {
       schema.nodes.product!.slots!.title.maxLength = 2;
     });
-    const impact = await assessWorkspaceSchemaImpact(db, 'project', workspace(), next);
+    const impact = await assessWorkspaceSchemaImpact(db, 'project', 'ws', workspace(), next);
     expect(impact.canAdopt).toBe(false);
     expect(impact.items).toContainEqual(
       expect.objectContaining({
@@ -313,7 +322,7 @@ describe('Schema evolution impact', () => {
     const next = target((schema) => {
       schema.nodes.product!.slots!.title.maxLength = 5;
     });
-    const impact = await assessWorkspaceSchemaImpact(db, 'project', current, next);
+    const impact = await assessWorkspaceSchemaImpact(db, 'project', 'ws', current, next);
     expect(impact.content.source).toBe('authoring_ledger');
     expect(impact.status).toBe('needs_mapping');
     expect(impact.items).toContainEqual(
@@ -322,6 +331,7 @@ describe('Schema evolution impact', () => {
     const again = await assessWorkspaceSchemaImpact(
       db,
       'project',
+      'ws',
       { ...current, authoringLedger: {} },
       next
     );
@@ -338,14 +348,16 @@ describe('Schema evolution impact', () => {
       canonicalName: 'missing',
       schema: null,
     });
-    expect(await assessWorkspaceSchemaImpact(db, 'project', workspace(), base)).toMatchObject({
-      status: 'blocked',
-    });
+    expect(await assessWorkspaceSchemaImpact(db, 'project', 'ws', workspace(), base)).toMatchObject(
+      {
+        status: 'blocked',
+      }
+    );
     const malformed = {
       ...workspace(),
       schemaCandidate: { fields: [{ path: '__proto__.polluted', value: true }] },
     };
-    expect(await assessWorkspaceSchemaImpact(db, 'project', malformed, base)).toMatchObject({
+    expect(await assessWorkspaceSchemaImpact(db, 'project', 'ws', malformed, base)).toMatchObject({
       status: 'blocked',
     });
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();

@@ -20,7 +20,6 @@ import type { SemanticContent } from '@t3x-dev/core';
 import { validateTree } from '@t3x-dev/core';
 import {
   ensureMainBranch,
-  findBranchesByProject,
   findConversationById,
   findRepositoryObjectAddress,
   findTransitionCommitReceipt,
@@ -36,9 +35,7 @@ import {
 import { readCommitChanges } from '../lib/commit-changes';
 import {
   commitReadFields,
-  type HistoryCommit,
-  type HistoryPage,
-  type HistoryReads,
+  listCommitHistoryForAllRefs,
   listCommitHistoryForRef,
 } from '../lib/commit-reading';
 import { getDB } from '../lib/db';
@@ -398,8 +395,6 @@ const CommitHistoryProjectionSchema = z.object({
   }),
 });
 
-type RepositoryDB = Parameters<typeof getVerifiedTransitionCommitGraph>[0];
-
 // ============================================================
 // POST /v1/commits — Commit an exact structured State through Transition
 // ============================================================
@@ -674,31 +669,6 @@ commitRoutes.openapi(getCommitRoute, async (c) => {
     return errorResponse(c, 'GET_FAILED', message);
   }
 });
-
-async function listCommitHistoryForAllRefs(
-  db: RepositoryDB,
-  projectId: string,
-  options: HistoryPage
-) {
-  const branches = await findBranchesByProject(db, { projectId, limit: 1000, offset: 0 });
-  const byDigest = new Map<string, HistoryCommit>();
-  const reads: HistoryReads = new Map();
-  for (const branch of branches) {
-    const entries = await listCommitHistoryForRef(
-      db,
-      projectId,
-      branch.name,
-      { limit: options.limit + options.offset, offset: 0, summary: options.summary },
-      reads
-    );
-    for (const entry of entries) {
-      if (!byDigest.has(entry.id)) byDigest.set(entry.id, entry);
-    }
-  }
-  return Array.from(byDigest.values())
-    .sort((left, right) => Date.parse(right.recordedAt) - Date.parse(left.recordedAt))
-    .slice(options.offset, options.offset + options.limit);
-}
 
 // ============================================================
 // GET /v1/projects/:projectId/commits — List commits for a project

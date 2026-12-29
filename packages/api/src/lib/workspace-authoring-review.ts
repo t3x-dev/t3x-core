@@ -176,7 +176,10 @@ export async function prepareWorkspaceAuthoringReview(input: {
                     input.projectId,
                     context.workspace,
                     validationTree(verification.result, rootKey, semantic),
-                    { committedHead: schemaUnchanged ? basis.refHead : null }
+                    {
+                      workspaceId: input.workspaceId,
+                      committedHead: schemaUnchanged ? basis.refHead : null,
+                    }
                   );
                   const inheritedRoots = yschemaSiblingRoots(context.base, rootKey);
                   const options = {

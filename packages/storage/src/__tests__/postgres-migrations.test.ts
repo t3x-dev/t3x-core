@@ -188,6 +188,24 @@ describe('PostgreSQL schema migrations', () => {
     ).rejects.toThrow('change_sources_file');
   });
 
+  it('adds last seen versions to a v100 database, one per person and branch', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      INSERT INTO projects(project_id, name, namespace_id, created_at)
+      VALUES ('seen', 'Seen', 'ns_t3x_dev', NOW());
+      DROP TABLE last_seen_versions;
+      UPDATE _schema_version SET version = 100;
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    const add = () => setup.sql`INSERT INTO last_seen_versions
+      (project_id, person_id, ref_name, commit_digest) VALUES ('seen', 'human:a', 'main', 'd')`;
+    await add();
+    await migratePostgresStorage(config);
+    await expect(add()).rejects.toThrow('last_seen_versions_pkey');
+  });
+
   it('adds connected app counts to a v95 database and keeps recorded AI calls', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;

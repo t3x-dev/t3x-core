@@ -127,6 +127,7 @@ import inspectionStyles from './StateInspection.module.css';
 import { StatePageFrame } from './StatePageFrame';
 import frameStyles from './StatePageFrame.module.css';
 import { StatePageToolbar } from './StatePageToolbar';
+import { StateSince } from './StateSince';
 
 export type ProjectStateView = 'overview' | 'structure' | 'code';
 type BranchFocus = string;
@@ -1048,6 +1049,17 @@ export function ProjectStateTab({
                 onSaveRepositoryProfile={saveRepositoryProfile}
                 onSaveDescription={saveRepositoryDescription}
                 introductionSource={focusedCommitHash ? 'version' : 'repository'}
+                lead={
+                  headCommit && !focusedCommitHash && !snapshot.loading ? (
+                    <StateSince
+                      key={`${projectId}:${inspectedBranch}`}
+                      projectId={projectId}
+                      branch={inspectedBranch || 'main'}
+                      head={headCommit}
+                      commitHref={(digest) => historyCommitHref(historyHref, { hash: digest })}
+                    />
+                  ) : null
+                }
                 startedFrom={startedFrom}
                 schemaName={schemaName}
                 schemaHref={schemaFromState}

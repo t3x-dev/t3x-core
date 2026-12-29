@@ -142,6 +142,7 @@ export async function readPendingWorkspaceSchema(
       impact = await assessWorkspaceSchemaImpact(
         db,
         projectId,
+        pending.workspaceId,
         draft.workspace_state!,
         preview.schema,
         preview.report.valid

@@ -124,10 +124,20 @@ const AuthMeResponse = z.object({
   linked_accounts: z.array(LinkedAccountSchema),
 });
 
+/** A web address, a small PNG, JPEG or WebP inside the text, or '' to show initials. */
+const PictureSchema = z
+  .string()
+  .max(350_000, 'A picture can be at most 256 KB.')
+  .refine(
+    (value) =>
+      !value || /^(https?:\/\/|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$)/.test(value),
+    'Use a PNG, JPEG or WebP picture.'
+  );
+
 const UpdateMeBody = z
   .object({
     name: z.string().optional(),
-    avatar_url: z.string().optional(),
+    avatar_url: PictureSchema.optional(),
     default_provider: z.string().nullable().optional(),
     default_model: z.string().nullable().optional(),
     default_extraction_style: ExtractionStyleSchema.nullable().optional(),
@@ -192,7 +202,7 @@ const ProfileSettingsSchema = z.object({
 
 const UpdateProfileSettingsSchema = z.object({
   name: z.string().trim().min(1).max(200),
-  avatar_url: z.string().nullable().optional(),
+  avatar_url: PictureSchema.nullable().optional(),
   timezone: z.string().min(1).max(100),
 });
 
@@ -724,7 +734,8 @@ authMeRoutes.openapi(updateProfileSettingsRoute, async (c) => {
   const db = await getDB();
   const updated = await updateUser(db, userId, {
     name: body.name,
-    ...(body.avatar_url ? { avatar_url: body.avatar_url } : {}),
+    // Null leaves the picture as it is; an empty one shows initials.
+    avatar_url: body.avatar_url ?? undefined,
   });
   if (!updated) return c.json(createError('UNAUTHORIZED', 'User not found'), 401);
   await setGlobalSetting(db, profileTimezoneKey(userId), { timezone: body.timezone });

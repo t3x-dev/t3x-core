@@ -124,6 +124,7 @@ test('generate a governed candidate through stdio and apply it independently to 
     await invoke(human, 't3x_edit', {
       ...scope,
       mode: 'draft',
+      source: { quote: 'Make this change' },
       request_id: randomUUID(),
       ...exact(await activity()),
       operations: [{ set: { path: 'prd', value: prd } }],

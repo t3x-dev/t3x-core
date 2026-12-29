@@ -492,7 +492,7 @@ workspaceAuthoringRoutes.openapi(restoreContent, async (c) => {
         { code: 'SCHEMA_UNBOUND', path: '$', message: 'Bind a Schema before preparing Review.' },
       ];
     } else {
-      await validateResolvedDocument(db, projectId, workspace, document, snapshot);
+      await validateResolvedDocument(db, projectId, workspaceId, workspace, document, snapshot);
     }
   } catch (error) {
     if (error instanceof WorkspaceReconciliationValidationError) issues = error.issues;
@@ -793,8 +793,9 @@ workspaceAuthoringRoutes.openapi(confirmSource, async (c) => {
     projectId: params.projectId,
     scope: 'transition:propose',
   });
-  if (actor.kind !== 'human')
-    return errorResponse(c, 'FORBIDDEN', 'Only a person can confirm a source');
+  // An AI tool can hold a personal key, and it must not confirm what it reported itself.
+  if (editChannel(c) !== 'manual')
+    return errorResponse(c, 'FORBIDDEN', 'Only a person can confirm a source, in T3X');
   const source = await confirmChangeSource(db, params, actor.id);
   if (!source) return errorResponse(c, 'NOT_FOUND', 'This edit has no reported source');
   return c.json({ success: true as const, data: source }, 200);

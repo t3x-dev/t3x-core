@@ -11,6 +11,7 @@ import { AlertDialog } from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
 import { buildInvitationUrl } from '@/domain/collaboration/invitationLink';
 import { formatUserFacingError } from '@/domain/format/errors';
+import { memberPhoto } from '@/domain/photo';
 import { useNamespaceCollaboration } from '@/hooks/accounts/useNamespaceCollaboration';
 import { copyText, useRowAction } from '@/hooks/settings/useRowAction';
 import { useSettingsNamespace } from '@/hooks/settings/useSettingsNamespace';
@@ -143,7 +144,17 @@ function Members({
             return (
               <SettingsRow
                 key={id}
-                icon={<AccountAvatar name={name} size={44} />}
+                icon={
+                  <AccountAvatar
+                    name={name}
+                    photo={
+                      member.principal.kind === 'human'
+                        ? memberPhoto(member.principal.avatar_url)
+                        : null
+                    }
+                    size={44}
+                  />
+                }
                 name={name}
                 detail={capital(member.role)}
                 title={memberEmail(member) ?? undefined}

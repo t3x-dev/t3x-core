@@ -2,6 +2,7 @@ import type { ApiKey } from '@t3x-dev/core';
 import { insertBranch, insertProject, upsertWorkspaceDraft } from '@t3x-dev/storage';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { localDevelopmentRequestPrincipal, setRequestPrincipal } from '../lib/request-principal';
 import { materialsRoutes } from '../routes/materials.openapi';
 import { workspaceAuthoringRoutes } from '../routes/workspace-authoring.openapi';
 import { pdfWithPages } from './fixtures/pdf';
@@ -200,10 +201,24 @@ describe('Workspace authoring HTTP boundary', () => {
 
     const confirmation = `${url}/actions/sourced/source-confirmation`;
     expect((await send(confirmation)).status).toBe(403);
-    expect((await app.request(confirmation, { method: 'POST' })).status).toBe(200);
+    // An AI tool can hold a person's own key, so the key alone does not make it that person.
+    const personalKey = await authenticated({
+      ...credential(['transition:inspect', 'transition:propose']),
+      id: 'personal_key',
+      user_id: 'dana',
+      principal_kind: 'human',
+    });
+    expect((await personalKey.request(confirmation, { method: 'POST' })).status).toBe(403);
+    const person = new Hono();
+    person.use('*', async (c, next) => {
+      setRequestPrincipal(c as never, localDevelopmentRequestPrincipal());
+      await next();
+    });
+    person.route('/', workspaceAuthoringRoutes);
+    expect((await person.request(confirmation, { method: 'POST' })).status).toBe(200);
     expect((await reported()).confirmation.actorId).toBe('human:local-user');
     expect(
-      (await app.request(`${url}/actions/edit/source-confirmation`, { method: 'POST' })).status
+      (await person.request(`${url}/actions/edit/source-confirmation`, { method: 'POST' })).status
     ).toBe(404);
   });
   it('checks words quoted from a saved PDF before it saves the edit', async () => {

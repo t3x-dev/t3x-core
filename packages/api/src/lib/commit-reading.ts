@@ -6,11 +6,14 @@ import {
   yvalueToTrees,
 } from '@t3x-dev/core';
 import {
-  findTransitionCommitReceipt,
-  getCommitHistoryEntry,
+  findBranchesByProject,
+  type findTransitionCommitReceipt,
   getRepositoryDecisionAuditByDigest,
   getTransitionRefHead,
-  getVerifiedTransitionCommitGraph,
+  type getVerifiedTransitionCommitGraph,
+  TransitionHistoryReader,
+  type TransitionHistoryRow,
+  TransitionRefHeadIntegrityError,
 } from '@t3x-dev/storage';
 import { commitMoves, writtenMovePath } from './recorded-moves';
 import {
@@ -21,10 +24,10 @@ import {
 type VerifiedCommitGraph = NonNullable<
   Awaited<ReturnType<typeof getVerifiedTransitionCommitGraph>>
 >;
-type CommitHistoryEntry = NonNullable<Awaited<ReturnType<typeof getCommitHistoryEntry>>>;
+type CommitRecord = Pick<TransitionHistoryRow, 'commit' | 'proposal' | 'effect' | 'state'>;
 type RepositoryDB = Parameters<typeof getVerifiedTransitionCommitGraph>[0];
 
-function proposalMessage(graph: VerifiedCommitGraph): string | null {
+function proposalMessage(graph: Pick<CommitRecord, 'proposal'>): string | null {
   const intent = graph.proposal.predicate.intent;
   if (intent.mode !== 'unspecified') return intent.value;
   const rationale = graph.proposal.predicate.rationale;
@@ -60,33 +63,31 @@ export function semanticContentFromTransitionState(
   }
 }
 
-export async function commitReadFields(
+/** What every commit read says about one checked commit, in lists and on its own. */
+async function commitFields(
   db: RepositoryDB,
   projectId: string,
-  graph: VerifiedCommitGraph,
-  receipt: Awaited<ReturnType<typeof findTransitionCommitReceipt>>,
-  summary = false
+  graph: CommitRecord,
+  audit: TransitionHistoryRow['audit'],
+  receipt: TransitionHistoryRow['receipt']
 ) {
-  const audit = await getRepositoryDecisionAuditByDigest(
-    db,
-    projectId,
-    graph.commit.decision.digest
-  );
-  const moves = summary
-    ? []
-    : await commitMoves(
+  // Without its State, a row is a summary.
+  const { state } = graph;
+  const moves = state
+    ? await commitMoves(
         db,
         projectId,
         describeCommitV2(graph.commit).digest,
         graph.commit.parents.map((parent) => parent.digest)
-      );
+      )
+    : [];
   return {
     project_id: projectId,
     branch: audit?.refName ?? 'unknown',
     committed_by: receipt?.actor ?? null,
     decided_by: audit?.actor ?? null,
     operation_count: graph.effect.operations.length,
-    ...(summary ? {} : { content: semanticContentFromTransitionState(graph.state) }),
+    ...(state ? { content: semanticContentFromTransitionState(state) } : {}),
     message: proposalMessage(graph),
     ...(moves.length
       ? {
@@ -99,55 +100,73 @@ export async function commitReadFields(
   };
 }
 
-export type HistoryPage = { limit: number; offset: number; summary: boolean };
-
-async function withCommitFields(
+export async function commitReadFields(
   db: RepositoryDB,
   projectId: string,
-  entry: CommitHistoryEntry,
-  summary: boolean
+  graph: VerifiedCommitGraph,
+  receipt: Awaited<ReturnType<typeof findTransitionCommitReceipt>>
 ) {
-  const [graph, receipt] = await Promise.all([
-    getVerifiedTransitionCommitGraph(db, projectId, entry.id),
-    findTransitionCommitReceipt(db, projectId, entry.id),
-  ]);
-  if (!graph) throw new Error(`Missing Commit graph for ${entry.id}`);
-  return { ...entry, ...(await commitReadFields(db, projectId, graph, receipt, summary)) };
+  const audit = await getRepositoryDecisionAuditByDigest(
+    db,
+    projectId,
+    graph.commit.decision.digest
+  );
+  return commitFields(db, projectId, graph, audit, receipt);
 }
 
-export type HistoryCommit = Awaited<ReturnType<typeof withCommitFields>>;
-/** Branches share most of their history, so one request reads each commit once. */
-export type HistoryReads = Map<string, Promise<HistoryCommit | undefined>>;
+export type HistoryPage = { limit: number; offset: number; summary: boolean };
+
+async function historyRows(
+  db: RepositoryDB,
+  projectId: string,
+  reader: TransitionHistoryReader,
+  digests: string[],
+  summary: boolean
+) {
+  return Promise.all(
+    (await reader.rows(digests, summary)).map(async (row) => ({
+      ...projectCommitV2(row.commit, row.recordedAt),
+      ...(await commitFields(db, projectId, row, row.audit, row.receipt)),
+    }))
+  );
+}
 
 export async function listCommitHistoryForRef(
   db: RepositoryDB,
   projectId: string,
   refName: string,
-  options: HistoryPage,
-  reads: HistoryReads = new Map()
+  { limit, offset, summary }: HistoryPage
 ) {
   const head = await getTransitionRefHead(db, { projectId, refName });
   if (head.format === 'empty') return [];
-  const read = async (digest: string) => {
-    const entry =
-      digest === head.head
-        ? projectCommitV2(head.commit, head.recordedAt)
-        : await getCommitHistoryEntry(db, projectId, digest);
-    return entry ? withCommitFields(db, projectId, entry, options.summary) : undefined;
-  };
-  const commits: HistoryCommit[] = [];
-  const seen = new Set<string>();
-  const stack = [head.head];
-  while (stack.length > 0 && commits.length < options.limit + options.offset) {
-    const digest = stack.shift()!;
-    if (seen.has(digest)) continue;
-    seen.add(digest);
-    const known = reads.get(digest) ?? read(digest);
-    reads.set(digest, known);
-    const commit = await known;
-    if (!commit) continue;
-    commits.push(commit);
-    stack.push(...commit.parents);
+  const reader = new TransitionHistoryReader(db, projectId);
+  const digests = await reader.walk(head.head, limit + offset);
+  return historyRows(db, projectId, reader, digests.slice(offset), summary);
+}
+
+/** The newest commits on any branch. Branches share most of their history, so each is read once. */
+export async function listCommitHistoryForAllRefs(
+  db: RepositoryDB,
+  projectId: string,
+  { limit, offset, summary }: HistoryPage
+) {
+  const branches = await findBranchesByProject(db, { projectId, limit: 1000, offset: 0 });
+  const reader = new TransitionHistoryReader(db, projectId);
+  await reader.loadCommits(branches.flatMap(({ headCommitHash }) => headCommitHash ?? []));
+  const found = new Map<string, number>();
+  for (const { name, headCommitHash: head } of branches) {
+    if (!head) continue;
+    if (!(await reader.commit(head)))
+      throw new TransitionRefHeadIntegrityError(projectId, name, head);
+    if (found.has(head)) continue;
+    for (const digest of await reader.walk(head, limit + offset)) {
+      const commit = await reader.commit(digest);
+      if (commit) found.set(digest, Date.parse(commit.recordedAt));
+    }
   }
-  return commits.slice(options.offset, options.offset + options.limit);
+  const digests = [...found]
+    .sort(([, left], [, right]) => right - left)
+    .slice(offset, offset + limit)
+    .map(([digest]) => digest);
+  return historyRows(db, projectId, reader, digests, summary);
 }

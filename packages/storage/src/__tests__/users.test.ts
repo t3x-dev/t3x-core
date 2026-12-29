@@ -35,6 +35,32 @@ describe('Users Storage', () => {
     await cleanup();
   });
 
+  it('keeps a picture and name the person chose when they sign in with a service again', async () => {
+    const signIn = (avatar_url: string, name = 'Service name') =>
+      findOrCreateUser(db, {
+        provider: 'github',
+        provider_id: 'picture-1',
+        email: 'picture@test.com',
+        email_verified: true,
+        name,
+        avatar_url,
+      });
+    const { id } = await signIn('https://avatars.githubusercontent.com/u/1?v=1');
+    // The service's own photo follows the service.
+    expect((await signIn('https://avatars.githubusercontent.com/u/1?v=2')).avatar_url).toMatch(
+      /v=2$/
+    );
+
+    await updateUser(db, id, { name: 'Chosen name', avatar_url: 'data:image/webp;base64,AAAA' });
+    expect(await signIn('https://avatars.githubusercontent.com/u/1?v=3')).toMatchObject({
+      name: 'Chosen name',
+      avatar_url: 'data:image/webp;base64,AAAA',
+    });
+    await updateUser(db, id, { avatar_url: '' });
+    expect((await signIn('https://avatars.githubusercontent.com/u/1?v=4')).avatar_url).toBeNull();
+    expect((await findUserById(db, id))?.avatar_url).toBeNull();
+  });
+
   describe('updateUser', () => {
     it('updates name only', async () => {
       const user = await createUser(db, { name: 'Original', email: 'name@test.com' });

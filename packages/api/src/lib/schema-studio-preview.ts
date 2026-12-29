@@ -676,6 +676,7 @@ export async function previewStudio(
     impact = await assessWorkspaceSchemaImpact(
       db,
       projectId,
+      input.workspaceId,
       draft.workspace_state,
       selected.schema,
       selected.report.valid,

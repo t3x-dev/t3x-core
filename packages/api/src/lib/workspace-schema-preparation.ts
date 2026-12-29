@@ -125,7 +125,13 @@ async function resolveSource(
         });
   if (!preview.report.valid || preview.compositionHash !== source.compositionHash)
     throw new StudioError('CONFLICT', 'The Composition sources or definition changed.');
-  const impact = await assessWorkspaceSchemaImpact(db, projectId, workspace, preview.schema);
+  const impact = await assessWorkspaceSchemaImpact(
+    db,
+    projectId,
+    workspaceId,
+    workspace,
+    preview.schema
+  );
   if (impact.status === 'blocked')
     throw new StudioError('REVIEW_REQUIRED', 'Current content is unavailable.');
   return {
@@ -229,7 +235,8 @@ export async function previewWorkspaceSchemaPreparation(
           db,
           projectId,
           workspace,
-          afterContent.tree as never
+          afterContent.tree as never,
+          { workspaceId }
         ),
       });
   const issues: Array<{ code: string; path: string; message: string }> = [
