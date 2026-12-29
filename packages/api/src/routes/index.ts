@@ -60,6 +60,7 @@ export { sourceChatDraftReplyRoutes } from './source-chat-draft-replies.openapi'
 export { sourceEvidenceRoutes } from './source-evidence.openapi';
 export { sourceIngestionRoutes } from './source-ingestion.openapi';
 export { sourceTextRevisionRoutes } from './source-text-revisions.openapi';
+export { stateSinceRoutes } from './state-since.openapi';
 export { statusRoutes } from './status.openapi';
 export { templatesRoutes } from './templates.openapi';
 export { createTransitionControlPlaneRoutes } from './transition-control-plane.openapi';

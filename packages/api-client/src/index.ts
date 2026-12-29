@@ -59,6 +59,7 @@ export {
 } from './state-export.js';
 export * from './state-overview';
 export * from './state-presentation.js';
+export * from './state-since';
 export type * from './types.js';
 export * from './workspace-assistant.js';
 export type * from './workspace-authoring';

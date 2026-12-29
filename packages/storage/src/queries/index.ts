@@ -215,6 +215,7 @@ export {
   listGlobalSettings,
   setGlobalSetting,
 } from './global-settings';
+export * from './last-seen-versions';
 // Leaf History (generation history for leaves)
 export {
   type CreateLeafHistoryInputExtended,
