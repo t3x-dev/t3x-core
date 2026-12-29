@@ -175,8 +175,6 @@ export interface CreateTurnInput {
   conversation_id: string;
   role: TurnRole;
   content: string;
-  parent_turn_hash?: string;
-  metadata?: Record<string, unknown>;
 }
 
 export interface ListTurnsResponse {

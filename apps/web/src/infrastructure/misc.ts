@@ -215,14 +215,12 @@ export interface CreateWebhookInput {
   events: string[];
   secret?: string;
   project_id?: string;
-  active?: boolean;
 }
 
 export interface UpdateWebhookInput {
   url?: string;
   events?: string[];
   secret?: string;
-  project_id?: string | null;
   active?: boolean;
 }
 

@@ -19,6 +19,15 @@ export const CreateShareLinkRequest = z
       .string()
       .optional()
       .openapi({ description: 'Project membership required when a commit hash is ambiguous' }),
+    expires_in_hours: z
+      .number()
+      .int()
+      .min(1)
+      .max(24 * 365)
+      .optional()
+      .openapi({
+        description: 'Hours until the link stops working. Without it, it never expires.',
+      }),
   })
   .openapi('CreateShareLinkRequest');
 

@@ -129,6 +129,9 @@ shareRoutes.openapi(createShareRoute, async (c) => {
       entity_id: body.entity_id,
       project_id: projectId,
       created_by: getUserId(c),
+      expires_at: body.expires_in_hours
+        ? new Date(Date.now() + body.expires_in_hours * 3_600_000)
+        : undefined,
     });
 
     return c.json(

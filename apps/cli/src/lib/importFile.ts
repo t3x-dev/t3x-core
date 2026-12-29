@@ -133,17 +133,14 @@ export async function importFile(
     title,
   });
 
-  // Create turns sequentially (each needs the previous turn's hash as parent)
-  let parentTurnHash: string | undefined;
+  // Create turns one after another. T3X links each one to the turn before it.
   for (const paragraph of paragraphs) {
-    const turn = await client.createTurn({
+    await client.createTurn({
       project_id: projectId,
       conversation_id: conversation.conversation_id,
       role: 'user',
       content: paragraph,
-      parent_turn_hash: parentTurnHash,
     });
-    parentTurnHash = turn.turn_hash;
   }
 
   return {

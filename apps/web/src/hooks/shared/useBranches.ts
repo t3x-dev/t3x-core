@@ -197,14 +197,7 @@ export function useBranches(
       const readAtStart = scope.read;
       scope.creates.set(name, request);
       try {
-        const branch = await createBranch(
-          projectId,
-          name,
-          parentBranch,
-          undefined,
-          false,
-          headCommitHash
-        );
+        const branch = await createBranch(projectId, name, parentBranch, undefined, headCommitHash);
         if (branch.name !== name || (branch.project_id && branch.project_id !== projectId))
           throw new Error('Could not verify the new branch. Refresh the branch list.');
         if (!scope.active || activeScope.current !== scope || scope.creates.get(name) !== request)
