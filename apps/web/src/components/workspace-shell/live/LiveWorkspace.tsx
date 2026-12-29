@@ -14,6 +14,7 @@ import { useWorkspaceContentNavigation } from '@/components/workspaces/useWorksp
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import { selectWorkspaceForBranch } from '@/domain/workspaces/navigation';
+import { hasAuthoring } from '@/domain/workspaces/selectors';
 import type { ChatFolder } from '@/domain/workspaces/shellConversations';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
@@ -129,7 +130,7 @@ function BranchWorkspace(props: LiveProps) {
         <output>Opening chat…</output>
       </ChatStart>
     );
-  if ((inventory.error || list.error) && !(known && candidate?.authoringLedger))
+  if ((inventory.error || list.error) && !(known && hasAuthoring(candidate)))
     return (
       <ChatStart controls={controls} chooseBranch>
         <p role="alert">{inventory.error ?? list.error}</p>
@@ -293,7 +294,7 @@ function Connected({
           blocked: first.preparing ? 'Wait for the draft to finish loading.' : undefined,
         }}
         session={session}
-        onLayoutChange={candidate.authoringLedger ? undefined : setOpening}
+        onLayoutChange={hasAuthoring(candidate) ? undefined : setOpening}
         opening={{
           draft,
           activity,

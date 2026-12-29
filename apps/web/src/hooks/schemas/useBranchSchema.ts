@@ -1,5 +1,6 @@
 'use client';
 
+import { hasAuthoring } from '@/domain/workspaces/selectors';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { useSchemaDraftStatus } from './useSchemaDraftStatus';
 import { useStudioSchemaEditCandidate } from './useStudioSchemaEditCandidate';
@@ -10,7 +11,7 @@ export function useBranchSchema(workspace: WorkspaceCandidate | undefined, readC
     workspace?.projectId ?? '',
     workspace?.id ?? '',
     workspace?.revision,
-    !!workspace?.authoringLedger
+    hasAuthoring(workspace)
   );
   const target = readCandidate ? workspace : undefined;
   const edit = useStudioSchemaEditCandidate(

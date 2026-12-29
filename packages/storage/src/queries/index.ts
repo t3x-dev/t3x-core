@@ -179,6 +179,7 @@ export {
   listOpenWorkspaceDrafts,
   listWorkspaceDrafts,
   listWorkspaceDraftsForOwner,
+  listWorkspaceSummaries,
   NotFoundError,
   promoteDraft,
   renewWorkspaceAuthoring,

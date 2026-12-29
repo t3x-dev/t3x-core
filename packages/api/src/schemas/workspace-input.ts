@@ -12,6 +12,7 @@ const SERVER_FIELDS = [
   'authoringReconciliations',
   'backendCandidateId',
   'commitOverride',
+  'hasAuthoring',
   'lastCommitHash',
   'revision',
   'schemaActivity',

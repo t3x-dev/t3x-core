@@ -84,6 +84,8 @@ export interface WorkspaceSchemaBinding {
 export interface WorkspaceCandidate {
   authoringLedger?: unknown;
   authoringBasis?: unknown;
+  /** Set in the workspace list, which leaves out the change records themselves. */
+  hasAuthoring?: boolean;
   id: string;
   revision?: number;
   projectId: string;

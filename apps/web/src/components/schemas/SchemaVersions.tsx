@@ -20,6 +20,7 @@ import {
   workspaceRelease,
 } from '@/domain/schemas/schemaComparison';
 import { schemaSourceReleaseHref } from '@/domain/schemas/schemaProvenance';
+import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { useProjectYSchemaVersions } from '@/hooks/schemas/useProjectYSchemaVersions';
 import { useSessionReadEpoch } from '@/hooks/shared/useSession';
 import type { SchemaComparisonChoice } from './SchemaComparison';
@@ -74,7 +75,7 @@ function WorkspaceVersion({
       {emptyBranch && !pending && !error && !adopted ? (
         <StartRow
           icon={Braces}
-          title={workspace?.authoringLedger || hasCandidate ? 'No schema yet' : 'No draft yet'}
+          title={hasAuthoring(workspace) || hasCandidate ? 'No schema yet' : 'No draft yet'}
         />
       ) : (
         workspace &&

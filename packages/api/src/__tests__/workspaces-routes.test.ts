@@ -78,22 +78,18 @@ const storageMock = vi.hoisted(() => {
     getLatestTransitionReviewSnapshot: vi.fn(),
     getTransitionProposalPreparation: vi.fn().mockResolvedValue(null),
     getTransitionReviewSnapshot: vi.fn(),
-    listWorkspaceDrafts: vi.fn((_db, projectId: string) =>
+    listWorkspaceSummaries: vi.fn(() =>
       Promise.resolve(
         workspaceDraft
           ? [
               {
                 id: 'draft_workspace',
-                project_id: projectId,
                 workspace_id: 'workspace_prd_handoff',
-                workspace_state: workspaceDraft,
-                title: 'PRD audience handoff',
-                status: 'editing',
                 revision: 1,
-                nodes: [],
-                constraints: [],
-                created_at: '2026-07-03T00:00:00.000Z',
-                updated_at: '2026-07-03T00:00:00.000Z',
+                workspace_state: workspaceDraft,
+                has_authoring: false,
+                has_schema_edit: false,
+                has_schema_task: false,
               },
             ]
           : []
@@ -177,7 +173,7 @@ vi.mock('@t3x-dev/storage', async (importOriginal) => {
     insertYOpsLogEntry: storageMock.insertYOpsLogEntry,
     listTransitionCommandResults: storageMock.listTransitionCommandResults,
     listTransitionReviewSnapshots: storageMock.listTransitionReviewSnapshots,
-    listWorkspaceDrafts: storageMock.listWorkspaceDrafts,
+    listWorkspaceSummaries: storageMock.listWorkspaceSummaries,
     upsertWorkspaceDraft: storageMock.upsertWorkspaceDraft,
   };
 });
@@ -350,7 +346,7 @@ describe('Workspace routes', () => {
     storageMock.getTransitionReviewSnapshot.mockReset();
     storageMock.insertYOpsLogEntry.mockClear();
     storageMock.listTransitionReviewSnapshots.mockReset();
-    storageMock.listWorkspaceDrafts.mockClear();
+    storageMock.listWorkspaceSummaries.mockClear();
     storageMock.upsertWorkspaceDraft.mockClear();
     transitionMock.reviewWorkspaceTransition.mockReset();
     transitionMock.reviewWorkspaceTransition.mockResolvedValue({
@@ -794,6 +790,7 @@ describe('Workspace routes', () => {
       hasEditCandidate: false,
       hasPendingTask: false,
     });
+    expect(listBody.data.workspaces[0].hasAuthoring).toBe(false);
 
     const getRes = await app.request('/v1/projects/proj_sources/workspaces/workspace_prd_handoff');
     expect(getRes.status).toBe(200);

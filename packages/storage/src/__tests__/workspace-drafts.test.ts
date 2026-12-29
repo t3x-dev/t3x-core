@@ -1,3 +1,4 @@
+import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AnyDB } from '../adapters';
 import {
@@ -7,10 +8,12 @@ import {
   findWorkspaceDraftOwner,
   listWorkspaceDrafts,
   listWorkspaceDraftsForOwner,
+  listWorkspaceSummaries,
   NotFoundError,
   upsertWorkspaceDraft,
 } from '../queries/drafts';
 import { insertProject } from '../queries/projects';
+import { drafts } from '../schema-trees';
 import { createTestDB, testData } from './setup';
 
 function workspaceState(status: string, projectId: string): Record<string, unknown> {
@@ -32,6 +35,9 @@ function workspaceState(status: string, projectId: string): Record<string, unkno
   };
 }
 
+const ownerA = { kind: 'human' as const, id: 'test-a' };
+const ownerB = { kind: 'human' as const, id: 'test-b' };
+
 describe('workspace drafts', () => {
   let db: AnyDB;
   let cleanup: () => Promise<void>;
@@ -50,8 +56,6 @@ describe('workspace drafts', () => {
   });
 
   it('upserts, lists, and finds persisted workspace staged state', async () => {
-    const ownerA = { kind: 'human' as const, id: 'test-a' };
-    const ownerB = { kind: 'human' as const, id: 'test-b' };
     const first = await upsertWorkspaceDraft(db, {
       project_id: projectId,
       workspace_id: 'workspace_prd_handoff',
@@ -184,5 +188,54 @@ describe('workspace drafts', () => {
     });
 
     expect(openWorkspace.workspace_id).toBe('workspace_next');
+  });
+
+  it('lists Workspaces without the records that grow with every change', async () => {
+    const save = (id: string, branch: string, state: Record<string, unknown>) =>
+      upsertWorkspaceDraft(db, {
+        project_id: projectId,
+        workspace_id: id,
+        title: id,
+        target_branch: branch,
+        owner: ownerA,
+        workspace_state: { ...workspaceState('draft', projectId), id, ...state },
+      });
+    await save('workspace_long', 'summary/long', {
+      authoringReconciliations: ['x'.repeat(500_000)],
+      schemaPreparations: { old: 'x'.repeat(500_000) },
+      schemaEditCandidate: { candidateId: 'edit' },
+      schemaPending: null,
+    });
+    await db
+      .update(drafts)
+      .set({
+        workspaceStateJson: sql`jsonb_set(${drafts.workspaceStateJson}, '{authoringLedger}', '{"actions":[]}')`,
+      })
+      .where(eq(drafts.workspaceId, 'workspace_long'));
+    await save('workspace_new', 'summary/new', {});
+
+    const [long] = await listWorkspaceSummaries(db, projectId, { branch: 'summary/long' });
+    expect(long).toMatchObject({
+      workspace_id: 'workspace_long',
+      workspace_state: { id: 'workspace_long', status: 'draft' },
+      has_authoring: true,
+      has_schema_edit: true,
+      has_schema_task: true,
+    });
+    expect(JSON.stringify(long).length).toBeLessThan(5_000);
+
+    const [fresh] = await listWorkspaceSummaries(db, projectId, {
+      owner: ownerA,
+      branch: 'summary/new',
+    });
+    expect(fresh).toMatchObject({
+      workspace_id: 'workspace_new',
+      has_authoring: false,
+      has_schema_edit: false,
+      has_schema_task: false,
+    });
+    await expect(
+      listWorkspaceSummaries(db, projectId, { owner: ownerB, branch: 'summary/new' })
+    ).resolves.toEqual([]);
   });
 });
