@@ -1,5 +1,5 @@
 import type { SchemaPreparationPreview, TransitionProtocolValue } from '@t3x-dev/api-client';
-import { isItemKey } from '@t3x-dev/yschema';
+import { isItemKey } from '@t3x-dev/yschema/names';
 import { draftPathSegment, isSemanticEnvelope } from '@/domain/workspaces/draftStructure';
 import { editablePreparationCommand, type PreparationChange } from './SchemaPreparationFields';
 

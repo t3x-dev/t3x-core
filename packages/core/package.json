@@ -5,6 +5,22 @@
   "license": "Apache-2.0",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./provider-identity": {
+      "types": "./dist/provider-identity.d.ts",
+      "default": "./dist/provider-identity.js"
+    },
+    "./semantic-content-domain": {
+      "types": "./dist/semantic-content-domain.d.ts",
+      "default": "./dist/semantic-content-domain.js"
+    },
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
+  },
   "files": [
     "dist"
   ],

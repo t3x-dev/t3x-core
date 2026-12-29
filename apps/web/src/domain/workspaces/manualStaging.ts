@@ -1,5 +1,6 @@
 import type { TransitionProtocolValue, WorkspaceAuthoringCard } from '@t3x-dev/api-client';
-import { applyYOps, resolvePath, type YOp, type YValue } from '@t3x-dev/yops';
+import { applyYOps, type YOp, type YValue } from '@t3x-dev/yops';
+import { resolvePath } from '@t3x-dev/yops/paths';
 import { activityOperation } from '@/domain/composeActivity';
 import type { WorkspaceYOpsDraftOperation } from '@/types/workspaces';
 import {

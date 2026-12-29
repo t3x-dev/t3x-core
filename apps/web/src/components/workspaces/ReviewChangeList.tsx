@@ -7,7 +7,7 @@ import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { JsonBlock } from '@/components/shared/JsonView';
 import { Button } from '@/components/ui/button';
 import { type ChangeKind, changeCrumbs } from '@/domain/changes/changePresentation';
-import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import type { ChangedPlace } from '@/domain/workspaces/changeEdits';
 import { operationsAtReviewPath } from '@/domain/workspaces/reviewComparison';
 import type { ReviewSources } from './ReviewSources';

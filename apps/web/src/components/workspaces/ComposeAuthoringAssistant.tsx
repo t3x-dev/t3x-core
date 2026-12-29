@@ -39,7 +39,7 @@ import { GenerationModelSelector } from '@/components/generation/GenerationModel
 import { InferenceAvailabilityNotice } from '@/components/generation/InferenceAvailabilityNotice';
 import { unsupportedChatMaterialSourceMessage } from '@/components/import/documentAcceptTypes';
 import { providerSupports } from '@/domain/providerCapabilities';
-import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import type { OpenChatTarget } from '@/domain/workspaces/chatReferences';
 import { useChatModelSelection } from '@/hooks/shared/useChatModelSelection';
 import {

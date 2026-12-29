@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { DownloadArtifactSchema } from './state-export.js';
 export const WorkspaceDeliveryInputSchema = z
   .object({

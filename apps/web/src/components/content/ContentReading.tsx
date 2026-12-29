@@ -1,7 +1,8 @@
 'use client';
 
 import type { ContentSnapshotPublication } from '@t3x-dev/api-client';
-import { canonicalJson, type YValue } from '@t3x-dev/yops';
+import type { YValue } from '@t3x-dev/yops';
+import { canonicalJson } from '@t3x-dev/yops/canonical';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { StateSemanticReader, StateValueReader } from '@/components/project/StateValueReader';

@@ -5,7 +5,7 @@ import { ChevronDown, ChevronRight, Copy } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { JsonBlock } from '@/components/shared/JsonView';
 import { Button } from '@/components/ui/button';
-import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import type { DraftStructureNode } from '@/domain/workspaces/draftStructure';
 import { operationsAtReviewPath, reviewComparisonRows } from '@/domain/workspaces/reviewComparison';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';

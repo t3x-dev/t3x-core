@@ -1,5 +1,6 @@
 import type { WorkspaceMove } from '@t3x-dev/api-client';
-import { applyYOps, type YOp, type YValue } from '@t3x-dev/yops';
+import type { YValue } from '@t3x-dev/yops';
+import { moveInDocument } from '@t3x-dev/yops/move';
 import { changeCrumbs, pathSteps } from './changePresentation';
 
 /** Put moved items at their new places in the earlier content, so only real edits are left to
@@ -8,9 +9,9 @@ export function placeMoves<Value>(before: Value, moves: readonly WorkspaceMove[]
   let document = before;
   const placed: WorkspaceMove[] = [];
   for (const { from, to } of moves) {
-    const result = applyYOps(document as YValue, [{ move: { from, to } } as YOp]);
-    if (!result.ok) continue;
-    document = result.doc as Value;
+    const moved = moveInDocument(document as YValue, from, to);
+    if (moved === null) continue;
+    document = moved as Value;
     placed.push({ from, to });
   }
   return { before: document, moves: placed };

@@ -5,6 +5,27 @@
   "license": "Apache-2.0",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./canonical": {
+      "types": "./dist/canonical.d.ts",
+      "default": "./dist/canonical.js"
+    },
+    "./move": {
+      "types": "./dist/move.d.ts",
+      "default": "./dist/move.js"
+    },
+    "./paths": {
+      "types": "./dist/paths.d.ts",
+      "default": "./dist/paths.js"
+    },
+    "./yops.yaml": "./yops.yaml",
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
+  },
   "files": [
     "dist",
     "yops.yaml"
@@ -12,7 +33,8 @@
   "scripts": {
     "generate:spec": "tsx scripts/generate-spec-data.ts",
     "generate:schema": "tsx scripts/generate-json-schema.ts",
-    "build": "tsx scripts/generate-spec-data.ts && tsup && tsx scripts/generate-json-schema.ts",
+    "build": "tsx scripts/generate-spec-data.ts && tsup && pnpm build:helpers && tsx scripts/generate-json-schema.ts",
+    "build:helpers": "tsup src/canonical.ts src/move.ts src/paths.ts --no-config --format cjs --dts",
     "api-extract": "node ../../tools/api-surface/extract.mjs --package @t3x-dev/yops --write",
     "api-extract:verify": "node ../../tools/api-surface/extract.mjs --package @t3x-dev/yops --verify",
     "pretest": "tsx scripts/generate-spec-data.ts && tsx scripts/generate-json-schema.ts",

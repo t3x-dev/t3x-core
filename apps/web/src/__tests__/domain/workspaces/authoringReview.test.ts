@@ -3,10 +3,10 @@ import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates'
 import {
   authoringReviewDocuments,
   authoringReviewOperations,
-  authoringSemanticPath,
   authoringVisibleCards,
   buildAuthoringReviewProjection,
 } from '@/domain/workspaces/authoringReview';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 
 const current = {
   domain: 't3x.dev/semantic-content',

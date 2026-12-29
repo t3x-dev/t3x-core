@@ -6,7 +6,7 @@ import {
   excerptOffset,
   type SourceExcerpt,
 } from '@/domain/workspaces/actionSources';
-import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import { describeQuoteLocation } from '@/domain/workspaces/reportedSource';
 import { useQuoteLocation } from '@/hooks/materials/useQuoteLocation';
 import { useTurn } from '@/hooks/shared/useApi';
