@@ -1,7 +1,7 @@
 /* Spacing uses 4, 8, 12, 16 and 24. See docs/design.md. */
 .since {
   overflow: hidden;
-  margin-bottom: var(--page-section-gap, 24px);
+  margin-top: 16px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-surface);
   background: var(--surface-card);
