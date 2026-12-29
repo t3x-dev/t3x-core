@@ -1390,12 +1390,12 @@ it.each([
   }
   if (scenario === 'content changes') {
     const migration = await screen.findByRole('region', { name: 'Update your content' });
-    expect(
-      within(migration).getByRole('button', { name: 'Continue to review' })
-    ).toHaveAccessibleDescription('Nothing is committed yet.');
+    const next = within(migration).getByRole('button', { name: 'Continue to review' });
+    expect(next).toHaveAccessibleDescription('Nothing is committed yet.');
+    await waitFor(() => expect(next).toBeEnabled());
     expect(mocks.prepareContent).not.toHaveBeenCalled();
     expect(mocks.fullReview).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to review' }));
+    fireEvent.click(next);
   } else {
     await confirmAdoption();
   }
@@ -1983,7 +1983,9 @@ async function confirmAdoption() {
   const confirm = await screen.findByRole('region', { name: 'Check your schema changes' });
   expect(mocks.prepareContent).not.toHaveBeenCalled();
   expect(mocks.fullReview).not.toHaveBeenCalled();
-  fireEvent.click(within(confirm).getByRole('button', { name: 'Continue to review' }));
+  const next = within(confirm).getByRole('button', { name: 'Continue to review' });
+  await waitFor(() => expect(next).toBeEnabled());
+  fireEvent.click(next);
 }
 
 function studioReviewAction() {
