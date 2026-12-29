@@ -20,7 +20,7 @@ import { useActorLabel } from '@/hooks/accounts/useActorLabel';
 import { useConfirmChangeSource } from '@/hooks/workspaces/useConfirmChangeSource';
 
 export interface ReviewSources {
-  verified: number;
+  checked: number;
   total: number;
   needsPerson: (path: string) => boolean;
   line: (path: string) => ReactNode;
@@ -66,7 +66,8 @@ export function useReviewSources({
     })
   );
   const shown = new Set([...held.values()].flat());
-  const reported = [...shown].filter((edit) => edit.reported_source);
+  // T3X checked the words of its own conversations; every other source needs a person.
+  const sourced = [...shown].filter((edit) => edit.reported_source || edit.source?.quotes?.length);
   const others = actions
     .filter((edit) => !shown.has(edit) && (writtenReason(edit) || edit.channel !== 'manual'))
     .reverse();
@@ -185,8 +186,8 @@ export function useReviewSources({
   };
 
   return {
-    verified: reported.filter(verifier).length,
-    total: reported.length,
+    checked: sourced.filter((edit) => !edit.reported_source || verifier(edit)).length,
+    total: sourced.length,
     needsPerson: (path) =>
       !!held.get(path)?.some((edit) => edit.reported_source && !verifier(edit)),
     line,
