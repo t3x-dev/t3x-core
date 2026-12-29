@@ -9,7 +9,11 @@ import { setupTestDB, testData } from './setup';
 
 let db: AnyDB;
 vi.mock('../lib/db', () => ({ getDB: vi.fn(() => Promise.resolve(db)) }));
-vi.mock('../lib/ssrf', () => ({ isInternalUrlResolved: vi.fn(async () => false) }));
+// The receiver below listens on this computer, which the real address check refuses.
+vi.mock('../lib/outgoing-request', () => ({
+  isBlockedUrl: vi.fn(async () => false),
+  fetchOutgoing: (url: string, init: RequestInit) => fetch(url, init),
+}));
 
 const webhookStep = {
   action: 'send_webhook' as const,

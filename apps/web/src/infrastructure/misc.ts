@@ -54,9 +54,38 @@ export interface ShareLink {
   revoked_at: string | null;
 }
 
+export interface SharedRun {
+  title: string | null;
+  description: string | null;
+  tags: string[];
+  passed: boolean;
+  score: number | null;
+  latency_ms: number | null;
+  total_tokens: number | null;
+  model: string | null;
+  assertions: Array<{ passed: boolean; message: string }>;
+}
+
+interface SharedComparisonSide {
+  model: string;
+  prompt_version: string;
+  run_count: number;
+  pass_rate: number;
+  avg_score: number;
+  avg_latency_ms: number;
+  avg_tokens: number;
+}
+
+export interface SharedComparison {
+  title: string;
+  winner: string | null;
+  control: SharedComparisonSide | null;
+  treatment: SharedComparisonSide | null;
+}
+
 export interface ShareResolveResult {
   token_info: ShareLink;
-  entity: unknown;
+  entity: SharedRun | SharedComparison | { digest: string };
   /** A shared version, as one page without scripts. */
   page?: string;
 }
