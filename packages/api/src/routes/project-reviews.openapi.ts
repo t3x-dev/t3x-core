@@ -202,6 +202,7 @@ const listOpenReviewsRoute = createRoute({
   },
 });
 
+// @ts-expect-error - OpenAPI handler return type
 projectReviewsRoutes.openapi(listOpenReviewsRoute, async (c) => {
   const { namespace: slug } = c.req.valid('query');
   const authority = getProjectListAuthority(c);
