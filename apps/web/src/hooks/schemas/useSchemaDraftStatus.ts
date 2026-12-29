@@ -31,7 +31,11 @@ export function useSchemaDraftStatus(
     const token = ++request.current;
     const isCurrent = () =>
       mounted.current && activeKey.current === key && token === request.current;
-    setResult({ key, loading: true });
+    // Keep the current Draft during a reread. Dropping it turns buttons off under the click that
+    // brings the window back. Every action checks the revision again on the server.
+    setResult((previous) =>
+      previous?.key === key && previous.view ? previous : { key, loading: true }
+    );
     try {
       const view = await getSharedApiClient().workspaces.authoring.read(projectId, workspaceId);
       if (!isCurrent()) return;

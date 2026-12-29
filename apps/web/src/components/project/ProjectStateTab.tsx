@@ -93,7 +93,7 @@ import { stateWorkspaceHref } from '@/domain/project/workspaceEntry';
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
 import { commitSchemaHref, fieldAtBinding } from '@/domain/schemas/schemaReading';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
-import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';

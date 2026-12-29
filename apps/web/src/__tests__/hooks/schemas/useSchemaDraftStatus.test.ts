@@ -154,3 +154,28 @@ it('drops an in-flight read when authoring is disabled and never queries missing
   expect(result.current.loading).toBe(false);
   expect(mocks.read).toHaveBeenCalledTimes(1);
 });
+
+it('keeps the draft while it is read again on focus, so a click that brings the window back works', async () => {
+  mocks.read.mockResolvedValueOnce(draft(4));
+  const { result } = renderHook(() => useSchemaDraftStatus('project', 'workspace', 4));
+  await waitFor(() => expect(result.current.view?.hasChanges).toBe(true));
+
+  let finish!: (value: WorkspaceAuthoringView) => void;
+  mocks.read.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+  );
+  act(() => window.dispatchEvent(new Event('focus')));
+  expect(mocks.read).toHaveBeenCalledTimes(2);
+  expect(result.current.loading).toBe(false);
+  expect(result.current.view?.hasChanges).toBe(true);
+  await act(async () => finish(draft(4, false)));
+  expect(result.current.view?.hasChanges).toBe(false);
+
+  mocks.read.mockRejectedValueOnce(new Error('Draft status unavailable'));
+  act(() => window.dispatchEvent(new Event('focus')));
+  await waitFor(() => expect(result.current.error).toBe('Draft status unavailable'));
+  expect(result.current.view).toBeUndefined();
+});

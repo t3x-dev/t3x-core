@@ -1,7 +1,12 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: ['src/index.ts'],
+  // Small entries let web pages use one helper without loading the whole package.
+  entry: {
+    index: 'src/index.ts',
+    'provider-identity': 'src/llm/providerIdentity.ts',
+    'semantic-content-domain': 'src/transition-adapters/semanticContentDomain.ts',
+  },
   format: ['cjs'],
   dts: true,
   clean: true,

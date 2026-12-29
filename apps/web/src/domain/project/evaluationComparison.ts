@@ -1,4 +1,5 @@
-import { canonicalJson, type YValue } from '@t3x-dev/yops';
+import type { YValue } from '@t3x-dev/yops';
+import { canonicalJson } from '@t3x-dev/yops/canonical';
 import { evaluationCompareHref } from '../evaluationLocation';
 import { object } from './checks';
 import {

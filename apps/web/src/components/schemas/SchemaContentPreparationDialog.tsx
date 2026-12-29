@@ -5,7 +5,8 @@ import {
   type SchemaPreparationPreview,
   type SchemaPreparationTarget,
 } from '@t3x-dev/api-client';
-import { canonicalJson, type YValue } from '@t3x-dev/yops';
+import type { YValue } from '@t3x-dev/yops';
+import { canonicalJson } from '@t3x-dev/yops/canonical';
 import {
   ChevronRight,
   CircleAlert,

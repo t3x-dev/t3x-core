@@ -1,7 +1,7 @@
 import type { WorkspaceReconciliationPreparation as Preview } from '@t3x-dev/api-client';
 import { RotateCcw } from 'lucide-react';
 import { useContext, useState } from 'react';
-import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
 import type { ShellEdits } from '@/hooks/workspaces/useShellEdits';

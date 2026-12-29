@@ -1,5 +1,5 @@
 import type { MergeDecision } from '@t3x-dev/core';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   SchemaContentMigrationCommandSchema,
   SchemaJsonValueSchema,

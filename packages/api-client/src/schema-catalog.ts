@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { SchemaNodeProvenanceSchema } from './schema-provenance';
 
 export const SchemaReleasePresentationReferenceSchema = z

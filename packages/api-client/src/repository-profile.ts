@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const REPOSITORY_README_MAX_BYTES = 128 * 1024;
 export const REPOSITORY_TAGS_MAX_COUNT = 32;

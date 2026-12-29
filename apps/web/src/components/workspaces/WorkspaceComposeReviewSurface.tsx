@@ -113,10 +113,8 @@ import {
 import { isBranchDraft } from '@/domain/project/workspaceEntry';
 import { mergePublishedSchemaVersions } from '@/domain/schemas/publishedSchemaVersions';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
-import {
-  authoringSemanticPath,
-  buildAuthoringReviewProjection,
-} from '@/domain/workspaces/authoringReview';
+import { buildAuthoringReviewProjection } from '@/domain/workspaces/authoringReview';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import { changeCheckRows, EMPTY_WORKSPACE_REVIEW } from '@/domain/workspaces/changeDecision';
 import type { OpenChatTarget, ReplyTarget } from '@/domain/workspaces/chatReferences';
 import {

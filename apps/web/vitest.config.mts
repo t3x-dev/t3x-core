@@ -44,6 +44,17 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': resolve(__dirname, './src'),
+      '@t3x-dev/core/provider-identity': resolve(
+        __dirname,
+        '../../packages/core/src/llm/providerIdentity.ts'
+      ),
+      '@t3x-dev/core/semantic-content-domain': resolve(
+        __dirname,
+        '../../packages/core/src/transition-adapters/semanticContentDomain.ts'
+      ),
+      '@t3x-dev/yops/canonical': resolve(__dirname, '../../packages/yops/src/canonical.ts'),
+      '@t3x-dev/yops/move': resolve(__dirname, '../../packages/yops/src/move.ts'),
+      '@t3x-dev/yops/paths': resolve(__dirname, '../../packages/yops/src/paths.ts'),
       '@t3x-dev/core': resolve(__dirname, '../../packages/core/src/index.ts'),
       '@t3x-dev/yops': resolve(__dirname, '../../packages/yops/src/index.ts'),
     },

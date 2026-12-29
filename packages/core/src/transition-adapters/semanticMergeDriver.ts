@@ -33,12 +33,13 @@ import type {
   SemanticContent,
   TreeNode,
 } from '../semantic/types';
+import { REPOSITORY_SEMANTIC_CONTENT_DOMAIN } from './semanticContentDomain';
 import { createYOpsState, yopsStateCodec } from './stateCodec';
 
 export const SEMANTIC_MERGE_DRIVER_PROTOCOL = 't3x.dev/yops-semantic-merge' as const;
 export const SEMANTIC_MERGE_DRIVER_PROTOCOL_VERSION = '1' as const;
 export const SEMANTIC_MERGE_OPERATION_SCHEMA = 't3x.dev/yops-semantic-merge-operation/v1' as const;
-export const REPOSITORY_SEMANTIC_CONTENT_DOMAIN = 't3x.dev/semantic-content' as const;
+export { REPOSITORY_SEMANTIC_CONTENT_DOMAIN };
 export const REPOSITORY_SEMANTIC_CONTENT_VERSION = 1 as const;
 
 const SEMANTIC_MERGE_SPEC_DIGEST_DOMAIN = 't3x-yops-semantic-merge-driver-spec-v1' as const;

@@ -1,5 +1,5 @@
 import type { TransitionProtocolValue, WorkspaceAuthoringCard } from '@t3x-dev/api-client';
-import { parsePath } from '@t3x-dev/yops';
+import { parsePath } from '@t3x-dev/yops/paths';
 
 type Value = TransitionProtocolValue | undefined;
 type ObjectNode = Record<string, TransitionProtocolValue> & {

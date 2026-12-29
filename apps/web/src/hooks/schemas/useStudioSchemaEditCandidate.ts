@@ -4,7 +4,7 @@ import type {
   SaveStudioSchemaEditCandidateInput,
   StudioSchemaEditCandidateRead,
 } from '@t3x-dev/api-client';
-import { canonicalJson } from '@t3x-dev/yops';
+import { canonicalJson } from '@t3x-dev/yops/canonical';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useSessionReadEpoch } from '@/hooks/shared/useSession';
 import { ApiError } from '@/infrastructure/core';

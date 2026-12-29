@@ -4,15 +4,12 @@ import type {
   WorkspaceAuthoringCard,
   WorkspaceAuthoringView,
 } from '@t3x-dev/api-client';
-import {
-  REPOSITORY_SEMANTIC_CONTENT_DOMAIN,
-  type SemanticContent,
-  SemanticContentSchema,
-  yamlToTree,
-} from '@t3x-dev/core';
+import { type SemanticContent, SemanticContentSchema, yamlToTree } from '@t3x-dev/core';
+import { REPOSITORY_SEMANTIC_CONTENT_DOMAIN } from '@t3x-dev/core/semantic-content-domain';
 import { expandAuthoringCards } from '@/domain/composeActivity';
 import type { WorkspaceCandidate, WorkspaceYOpsDraftOperation } from '@/types/workspaces';
 import type { WorkspaceYOpsValidationResult, WorkspaceYOpsValue } from '@/types/workspaceYops';
+import { authoringSemanticPath } from './authoringSemanticPath';
 import { composeValuesEqual } from './composeObjectChanges';
 
 export type InspectedReviewDraft = Pick<
@@ -90,16 +87,6 @@ function reviewSemanticContent(value: TransitionProtocolValue | undefined): Sema
   if (!parsed.success || !composeValuesEqual(normalized, parsed.data as TransitionProtocolValue))
     return null;
   return parsed.data as SemanticContent;
-}
-
-export function authoringSemanticPath(path: string): string | null {
-  if (!path.startsWith('content/trees/')) return null;
-  const keys = [...path.matchAll(/\[key=(?:"([^"]+)"|([^\]]+))\]/g)].map(
-    (match) => match[1] ?? match[2]
-  );
-  const slot = path.match(/\/slots\/(.+)$/)?.[1];
-  if (slot) keys.push(slot.replace(/^"([^"]+)"$/, '$1'));
-  return keys.length ? keys.join('/') : null;
 }
 
 export function isAuthoringEnvelopePath(path: string): boolean {

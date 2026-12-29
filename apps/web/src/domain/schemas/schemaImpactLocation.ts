@@ -1,5 +1,5 @@
 import { workspaceShellLocation } from '@/domain/project/repoPath';
-import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import { draftStructureRows } from '@/domain/workspaces/draftStructure';
 import { withReturnTo } from '@/utils/navigationReturn';
 import { compareCandidate, type SchemaComparisonData, workspaceVersion } from './schemaComparison';

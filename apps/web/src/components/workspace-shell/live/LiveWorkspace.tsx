@@ -12,7 +12,7 @@ import {
 import { useRepositoryViewData } from '@/components/project/RepositoryRouteContext';
 import { useWorkspaceContentNavigation } from '@/components/workspaces/useWorkspaceContentNavigation';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
-import { authoringSemanticPath } from '@/domain/workspaces/authoringReview';
+import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import { selectWorkspaceForBranch } from '@/domain/workspaces/navigation';
 import type { ChatFolder } from '@/domain/workspaces/shellConversations';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';

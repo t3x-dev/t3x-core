@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const COLLABORATION_CONTRACT_VERSION = 1 as const;
 export const COLLABORATION_INVITATION_TOKEN_PREFIX = 't3xi_v1_' as const;

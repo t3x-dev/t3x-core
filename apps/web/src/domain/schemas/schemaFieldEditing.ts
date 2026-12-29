@@ -1,4 +1,4 @@
-import { isSchemaKey } from '@t3x-dev/yschema';
+import { isSchemaKey } from '@t3x-dev/yschema/names';
 
 export type SchemaDefinition = Record<string, unknown>;
 export type SchemaFieldRow = {
