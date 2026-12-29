@@ -1,132 +1,127 @@
 import { describe, expect, it } from 'vitest';
-import { decidableChanges, pullRequestChanges } from '@/domain/project/pullRequestChanges';
+import { changesAt, pullRequestChanges, refusal } from '@/domain/project/pullRequestChanges';
 import type { ApiPullRequestMergeReview } from '@/domain/project/pullRequestMergeReview';
+import { changeId, withChanges } from '../../fixtures/mergeReview';
 
 const both = { base: true, source: true, target: true };
-const nodes: ApiPullRequestMergeReview['nodes'] = [
-  {
-    path: 'plan/hotel',
-    status: 'auto',
-    presence: both,
-    slots: [
-      { key: 'price', base: 420, target: 420, source: 310, merged: 310, conflict: false },
-      {
-        key: 'title',
-        base: 'Hotel',
-        target: 'Hotel',
-        source: 'Hotel',
-        merged: 'Hotel',
-        conflict: false,
-      },
-    ],
-  },
-  {
-    path: 'plan/budget',
-    status: 'conflict',
-    presence: both,
-    slots: [{ key: 'body', base: '1200', target: '1300', source: '1090', conflict: true }],
-  },
-  {
-    path: 'plan/friday',
-    status: 'target_only',
-    presence: { base: false, source: false, target: true },
-    slots: [{ key: 'body', target: 'Fly in', merged: 'Fly in', conflict: false }],
-  },
-  {
-    path: 'plan/old',
-    status: 'conflict',
-    presence: { base: true, source: false, target: true },
-    slots: [{ key: 'body', base: 'a', target: 'b', conflict: true }],
-  },
-];
+const onlyIn = (side: 'source' | 'target') => ({
+  base: false,
+  source: side === 'source',
+  target: side === 'target',
+});
+const review = withChanges({
+  nodes: [
+    {
+      path: 'plan/hotel',
+      status: 'auto',
+      presence: both,
+      slots: [
+        { key: 'price', base: 420, target: 420, source: 310, merged: 310, conflict: false },
+        {
+          key: 'packing',
+          base: ['map'],
+          target: ['map', 'camera'],
+          source: ['map', 'jacket', 'suitcase'],
+          merged: ['map', 'jacket', 'suitcase', 'camera'],
+          conflict: false,
+        },
+        {
+          key: 'rooms',
+          base: [{ key: 'twin_room', beds: 2 }],
+          target: [{ key: 'twin_room', beds: 2 }],
+          source: [{ key: 'twin_room', beds: 1 }],
+          conflict: false,
+        },
+        { key: 'stars', base: 3, target: 4, source: 3, merged: 4, conflict: false },
+        { key: 'title', base: 'Hotel', target: 'Hotel', source: 'Hotel', conflict: false },
+      ],
+    },
+    {
+      path: 'plan/budget',
+      status: 'conflict',
+      presence: both,
+      slots: [{ key: 'body', base: '1200', target: '1300', source: '1090', conflict: true }],
+    },
+    {
+      path: 'plan/friday',
+      status: 'target_only',
+      presence: onlyIn('target'),
+      slots: [{ key: 'body', target: 'Fly in', merged: 'Fly in', conflict: false }],
+    },
+    {
+      path: 'plan/old',
+      status: 'conflict',
+      presence: { base: true, source: false, target: true },
+      slots: [{ key: 'body', base: 'a', target: 'b', conflict: true }],
+    },
+    {
+      path: 'plan/food',
+      status: 'source_only',
+      presence: onlyIn('source'),
+      slots: [{ key: 'budget', source: 40, merged: 40, conflict: false }],
+    },
+    {
+      path: 'plan/food/lunch',
+      status: 'source_only',
+      presence: onlyIn('source'),
+      slots: [{ key: 'place', source: 'Nishiki', merged: 'Nishiki', conflict: false }],
+    },
+  ],
+}) as unknown as ApiPullRequestMergeReview;
 
 describe('pullRequestChanges', () => {
-  it('lists what the merge does to the target, with open decisions first', () => {
-    expect(
-      pullRequestChanges({ nodes }).map(({ path, field, kind, before, after, undecided }) => [
-        path,
-        field,
-        kind,
-        before,
-        after,
-        undecided,
-      ])
-    ).toEqual([
-      ['plan/budget', 'body', 'edited', '1300', '1090', true],
-      ['plan/old', undefined, 'removed', { body: 'b' }, undefined, true],
-      ['plan/hotel', 'price', 'edited', 420, 310, false],
+  it('lists each change once, conflicts first, and not what only the target changed', () => {
+    const rows = pullRequestChanges(review).map(({ name, kind, before, after, decision }) => [
+      name,
+      kind,
+      before,
+      after,
+      decision,
     ]);
-  });
-
-  it('leaves out a place where the target value was kept', () => {
-    expect(
-      pullRequestChanges(
-        { nodes },
-        {
-          'plan/budget': { slots: { body: { kind: 'target' } } },
-          'plan/old': { node: 'target', slots: {} },
-        }
-      ).map(({ path }) => path)
-    ).toEqual(['plan/hotel']);
-  });
-});
-
-describe('decidableChanges', () => {
-  const added = (path: string, slots: Record<string, unknown>) => ({
-    path,
-    status: 'source_only' as const,
-    presence: { base: false, source: true, target: false },
-    slots: Object.entries(slots).map(([key, source]) => ({
-      key,
-      source,
-      merged: source,
-      conflict: false,
-    })),
-  });
-  const all = [
-    ...nodes,
-    added('plan/food', { budget: 40 }),
-    added('plan/food/lunch', { place: 'Nishiki' }),
-  ];
-
-  it('offers a choice only where the merge can refuse, and a new section as one', () => {
-    expect(
-      decidableChanges({ nodes: all }).map(({ path, field, conflict, decision, after }) => [
-        path,
-        field,
-        conflict,
-        decision,
-        after,
-      ])
-    ).toEqual([
-      ['plan/budget', 'body', true, 'open', '1090'],
-      ['plan/old', undefined, true, 'open', undefined],
-      ['plan/food', undefined, false, 'approved', { budget: 40, lunch: { place: 'Nishiki' } }],
-      ['plan/hotel', 'price', false, undefined, 310],
+    expect(rows.slice(0, 2)).toEqual([
+      ['plan.budget.body', 'edited', '1300', '1090', 'open'],
+      ['plan.old', 'removed', { body: 'b' }, undefined, 'open'],
     ]);
+    expect(rows.slice(2)).toHaveLength(5);
+    expect(rows.slice(2)).toEqual(
+      expect.arrayContaining([
+        ['plan.hotel.price', 'edited', 420, 310, 'approved'],
+        ['plan.hotel.packing: jacket', 'added', undefined, 'jacket', 'approved'],
+        ['plan.hotel.packing: suitcase', 'added', undefined, 'suitcase', 'approved'],
+        ['plan.hotel.rooms.0.beds', 'edited', 2, 1, 'approved'],
+        ['plan.food', 'added', undefined, { budget: 40, lunch: { place: 'Nishiki' } }, 'approved'],
+      ])
+    );
+  });
+
+  it('names a place inside a list by its key', () => {
+    const beds = pullRequestChanges(review).find(({ name }) => name.endsWith('beds'));
+    expect(beds?.crumbs).toEqual(['Plan', 'Hotel', 'Rooms', 'Twin room', 'Beds']);
   });
 
   it('keeps the order and still shows what was refused', () => {
     const choices = {
-      'plan/budget': { slots: { body: { kind: 'target' as const } } },
-      'plan/old': { node: 'source' as const, slots: {} },
-      'plan/food': { node: 'target' as const, slots: {} },
+      [changeId('plan/budget', '/body')]: { value: '1150' },
+      [changeId('plan/old')]: 'source' as const,
+      [changeId('plan/food')]: 'target' as const,
     };
-    const decided = decidableChanges({ nodes: all }, choices);
-    expect(decided.map(({ key }) => key)).toEqual(
-      decidableChanges({ nodes: all }).map(({ key }) => key)
-    );
-    expect(decided.map(({ decision }) => decision)).toEqual([
-      'kept',
-      'approved',
-      'kept',
-      undefined,
-    ]);
-    expect(decided[0].after).toBe('1090');
-    // The summary counts only what the merge will do.
-    expect(pullRequestChanges({ nodes: all }, choices).map(({ path }) => path)).toEqual([
-      'plan/hotel',
-      'plan/old',
-    ]);
+    const decided = pullRequestChanges(review, choices);
+    expect(decided.map(({ id }) => id)).toEqual(pullRequestChanges(review).map(({ id }) => id));
+    const find = (name: string) => decided.find((change) => change.name === name);
+    expect(find('plan.budget.body')).toMatchObject({ decision: 'own', after: '1150' });
+    expect(find('plan.old')).toMatchObject({ decision: 'approved' });
+    expect(find('plan.food')).toMatchObject({ decision: 'kept', after: { budget: 40 } });
+    expect(refusal(find('plan.food')!, 'main')).toBe('Leave out');
+    expect(refusal(find('plan.old')!, 'main')).toBe('Keep main');
+  });
+
+  it('finds the changes of a place, also when a section around it is the change', () => {
+    const changes = pullRequestChanges(review);
+    const names = (path: string, field?: string) =>
+      changesAt(changes, path, field).map(({ name }) => name);
+    expect(names('plan/food/lunch', 'place')).toEqual(['plan.food']);
+    expect(names('plan/hotel', 'price')).toEqual(['plan.hotel.price']);
+    expect(names('plan/hotel', 'packing')).toHaveLength(2);
+    expect(names('plan/hotel', 'stars')).toEqual([]);
   });
 });

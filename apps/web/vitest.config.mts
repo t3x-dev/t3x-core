@@ -44,6 +44,10 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': resolve(__dirname, './src'),
+      '@t3x-dev/core/merge-choices': resolve(
+        __dirname,
+        '../../packages/core/src/semantic/merge-choices.ts'
+      ),
       '@t3x-dev/core/provider-identity': resolve(
         __dirname,
         '../../packages/core/src/llm/providerIdentity.ts'
