@@ -60,12 +60,15 @@ export function ChangeDecisionPanel({
   historical = false,
   working = false,
   readOnly = false,
+  showReject = false,
   outOfDate,
   renderLayout,
   onLocate,
 }: {
   working?: boolean;
   readOnly?: boolean;
+  /** Offer Reject beside Approve, for a change that someone else sent. */
+  showReject?: boolean;
   /** Why this Review can no longer be decided. */
   outOfDate?: string;
   /** The page decides where the reasons, the buttons and the checks go. */
@@ -170,7 +173,17 @@ export function ChangeDecisionPanel({
     )
   ) : null;
   const more =
-    canDecide && rejectAllowed ? (
+    canDecide && rejectAllowed && showReject ? (
+      <Button
+        type="button"
+        size="sm"
+        variant="canvas-outline"
+        disabled={busy}
+        onClick={() => onDecide('rejected')}
+      >
+        Reject
+      </Button>
+    ) : canDecide && rejectAllowed ? (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button

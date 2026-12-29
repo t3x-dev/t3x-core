@@ -789,6 +789,8 @@ export interface WorkspaceTransitionReviewSnapshotEnvelope {
   can_request_accept?: boolean;
   can_request_reject?: boolean;
   can_request_override?: boolean;
+  /** The Workspace belongs to someone else, so only this fixed Review is readable. */
+  shared?: boolean;
   recorded_outcome?: {
     decision_digest: string;
     outcome: 'accepted' | 'rejected' | 'overridden';

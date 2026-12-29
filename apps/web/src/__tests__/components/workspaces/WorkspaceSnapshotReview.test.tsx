@@ -901,3 +901,41 @@ it.each([
   expect(screen.getByRole('heading', { level: 1, name: 'Trip' })).toBeVisible();
   expect(screen.queryAllByText(value)).toHaveLength(shown ? 1 : 0);
 });
+
+it.each([
+  undefined,
+  'draft',
+] as const)("leads nowhere into someone else's draft (outdated: %s)", (outdated) => {
+  route.pathname = '/owner/repo/reviews/23';
+  route.query = '';
+  vi.mocked(useWorkspaceReviewSnapshot).mockReturnValue({
+    decide: vi.fn(),
+    load: vi.fn(),
+    overrideReason: '',
+    setOverrideReason: vi.fn(),
+    state: {
+      data: { ...snapshotResponse(), shared: true, outdated } as never,
+      deciding: false,
+      error: null,
+      loading: false,
+    },
+  });
+  render(
+    <WorkspaceSnapshotReview
+      projectId="proj_1"
+      workspaceId="workspace_prd_handoff"
+      snapshotId="rvs_88888888888888888888888888888888"
+      reviewNumber="23"
+    />
+  );
+  expect(
+    screen.queryByRole('link', {
+      name: /Open Workspace|Classic workspace|current draft|check history|Delivery/,
+    })
+  ).toBeNull();
+  const approve = screen.queryByRole('button', { name: 'Approve and commit' });
+  if (outdated) {
+    expect(approve).toBeNull();
+    expect(screen.getByText(/Its author needs to send a new review/)).toBeVisible();
+  } else expect(approve).toBeEnabled();
+});

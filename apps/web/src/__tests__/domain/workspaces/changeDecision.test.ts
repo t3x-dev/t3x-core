@@ -5,6 +5,7 @@ import {
   changeCheckRows,
   changeDecisionBlockers,
   workspaceCommitBlocker,
+  workspaceDecisionView,
   workspaceSchemaCommitBlocker,
 } from '@/domain/workspaces/changeDecision';
 
@@ -403,4 +404,26 @@ describe('changeDecisionBlockers', () => {
       changeDecisionBlockers(view({ accept: { disposition: 'allowed', reasons: [] } }))
     ).toEqual([]);
   });
+});
+
+it("lets another person decide where the branch forbids approving one's own change", () => {
+  const forbidden = {
+    disposition: 'denied',
+    reasons: [{ code: 'SELF_APPROVAL_FORBIDDEN', message: '' }],
+  };
+  const transition = {
+    ...view({ accept: forbidden as never }),
+    mode: 'transition',
+    claims: { actor: { kind: 'human', id: 'user:sam' } },
+  };
+  const accept = (facts: object, viewer?: string) =>
+    workspaceDecisionView(
+      { snapshot: { transition }, can_request_accept: true, ...facts } as never,
+      viewer
+    )?.capabilities.accept.disposition;
+  expect(accept({ shared: true }, 'user:maya')).toBe('allowed');
+  expect(accept({ shared: true }, 'user:sam')).toBe('denied');
+  expect(accept({ shared: true })).toBe('denied');
+  expect(accept({}, 'user:maya')).toBe('denied');
+  expect(accept({ shared: true, can_request_accept: false }, 'user:maya')).toBe('denied');
 });

@@ -6,9 +6,22 @@ import type { ProjectionCapabilityReason, TransitionGraphViewV1 } from '@t3x-dev
 import { composeValuesEqual } from './composeObjectChanges';
 
 /** Capabilities frozen at preparation are an upper bound. Session permissions can narrow them. */
-export function workspaceDecisionView(data: WorkspaceTransitionReviewSnapshotEnvelope | null) {
+export function workspaceDecisionView(
+  data: WorkspaceTransitionReviewSnapshotEnvelope | null,
+  viewerId?: string
+) {
   const view = data?.snapshot.transition;
   if (!data || view?.mode !== 'transition') return null;
+  // The branch rule was checked for whoever prepared the Review. Someone else is who it asks for.
+  function forReviewer(capability: TransitionGraphViewV1['capabilities']['accept']) {
+    const reviewer =
+      data?.shared && viewerId && view?.mode === 'transition' && view.claims.actor.id !== viewerId;
+    return reviewer &&
+      capability.reasons.length > 0 &&
+      capability.reasons.every((reason) => reason.code === 'SELF_APPROVAL_FORBIDDEN')
+      ? { disposition: 'allowed' as const, reasons: [] }
+      : capability;
+  }
   function restrict(
     capability: TransitionGraphViewV1['capabilities']['accept'],
     allowed?: boolean
@@ -28,9 +41,9 @@ export function workspaceDecisionView(data: WorkspaceTransitionReviewSnapshotEnv
     ...view,
     capabilities: {
       ...view.capabilities,
-      accept: restrict(view.capabilities.accept, data.can_request_accept),
+      accept: restrict(forReviewer(view.capabilities.accept), data.can_request_accept),
       reject: restrict(view.capabilities.reject, data.can_request_reject),
-      override: restrict(view.capabilities.override, data.can_request_override),
+      override: restrict(forReviewer(view.capabilities.override), data.can_request_override),
     },
   };
 }

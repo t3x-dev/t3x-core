@@ -45,5 +45,7 @@ export type AppEnv = {
       project?: Project;
     };
     pendingSchemaWorkspace?: Draft;
+    /** The Workspace belongs to someone else. Only its fixed Review may be read or decided. */
+    sharedReview?: true;
   };
 };

@@ -612,7 +612,8 @@ function decisionBlocker(
   outcome: WorkspaceTransitionOutcome,
   reason?: string
 ) {
-  const view = workspaceDecisionView(data);
+  const viewer = getSessionUserId();
+  const view = workspaceDecisionView(data, viewer ? `user:${viewer}` : undefined);
   if (!view) return 'This Review has no decision authority.';
   if (outcome !== 'rejected') {
     const blocker = workspaceCommitBlocker(data.schema_review, view);

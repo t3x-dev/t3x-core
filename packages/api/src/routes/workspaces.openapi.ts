@@ -1,3 +1,4 @@
+import type { Context } from 'hono';
 /**
  * Workspace flow routes.
  *
@@ -46,7 +47,7 @@ import { openWorkspace } from '../lib/open-workspace';
 import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
 import { ReservedFileNameError } from '../lib/recorded-moves';
 import { getRequestPrincipal } from '../lib/request-principal';
-import { reviewedDraftActions, reviewPage } from '../lib/review-page';
+import { reviewedDraftActions, reviewPage, sharedDraftActions } from '../lib/review-page';
 import {
   requireTransitionAuthority,
   TransitionPolicyBindingRequiredError,
@@ -72,8 +73,9 @@ import {
   canRequestWorkspaceDecision,
   resolveWorkspaceTransitionAuthority,
 } from '../lib/workspace-transition-authority';
-import { workspaceOwnerFromContext } from '../middleware/workspace-access';
+import { denyForeignWorkspace, workspaceOwnerFromContext } from '../middleware/workspace-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
+import type { AppEnv } from '../types';
 import { workspaceDeliveryRoutes } from './workspace-deliveries.openapi';
 
 const SaveWorkspaceRequestSchema = z.object({
@@ -257,6 +259,10 @@ const WorkspaceTransitionReviewSnapshotResponseSchema = z.object({
   can_request_accept: z.boolean().optional(),
   can_request_reject: z.boolean().optional(),
   can_request_override: z.boolean().optional(),
+  shared: z.boolean().optional().openapi({
+    description:
+      'The Workspace belongs to someone else. This is the fixed Review only, without its conversations and sources.',
+  }),
   recorded_outcome: z
     .object({
       decision_digest: TransitionDigestSchema,
@@ -747,7 +753,10 @@ workspaceRoutes.openapi(decideWorkspaceTransitionRoute, async (c) => {
         review_snapshot: decided.reviewSnapshot,
         change_projection: decided.changeProjection,
         ...(decided.commit === undefined ? {} : { commit: decided.commit }),
-        ...(decided.workspace === undefined ? {} : { workspace: decided.workspace }),
+        // A reviewer commits the fixed change and still cannot read the Draft it came from.
+        ...(decided.workspace === undefined || isSharedReview(c)
+          ? {}
+          : { workspace: decided.workspace }),
       },
     });
   } catch (error) {
@@ -786,8 +795,10 @@ workspaceRoutes.openapi(getLatestWorkspaceTransitionReviewSnapshotRoute, async (
   const { projectId, workspaceId } = c.req.valid('param');
   const { transition_id: transitionId } = c.req.valid('query');
   const db = await getDB();
-  const access = await assertProjectAccess(c, db, projectId);
+  const access = await assertProjectReadWithEditPermission(c, db, projectId);
   if (access instanceof Response) return access;
+  if (isSharedReview(c) && !access.canEdit)
+    return denyForeignWorkspace(c, { projectId, workspaceId });
 
   const snapshot = await getLatestTransitionReviewSnapshot(db, {
     projectId,
@@ -803,7 +814,7 @@ workspaceRoutes.openapi(getLatestWorkspaceTransitionReviewSnapshotRoute, async (
     {
       success: true as const,
       data: {
-        ...(await transitionReviewSnapshotToWire(db, snapshot)),
+        ...forReader(c, await transitionReviewSnapshotToWire(db, snapshot)),
         ...(await currentReviewFacts(db, snapshot)),
       },
     },
@@ -816,6 +827,8 @@ workspaceRoutes.openapi(getWorkspaceTransitionReviewSnapshotRoute, async (c) => 
   const db = await getDB();
   const access = await assertProjectReadWithEditPermission(c, db, projectId);
   if (access instanceof Response) return access;
+  if (isSharedReview(c) && !access.canEdit)
+    return denyForeignWorkspace(c, { projectId, workspaceId });
 
   // These request permissions belong to the current principal, never to the immutable snapshot.
   // The command still verifies Workspace access, branch policy and exact preconditions.
@@ -831,7 +844,7 @@ workspaceRoutes.openapi(getWorkspaceTransitionReviewSnapshotRoute, async (c) => 
     {
       success: true as const,
       data: {
-        ...(await transitionReviewSnapshotToWire(db, snapshot)),
+        ...forReader(c, await transitionReviewSnapshotToWire(db, snapshot)),
         ...(await currentReviewFacts(db, snapshot)),
         can_request_accept: canRequest('accepted'),
         can_request_reject: canRequest('rejected'),
@@ -1459,6 +1472,19 @@ async function transitionReviewSnapshotToWire(db: AnyDB, record: StoredTransitio
       : null,
     created_at: record.createdAt,
   };
+}
+
+function isSharedReview(c: Context): boolean {
+  return (c as Context<AppEnv>).get('sharedReview') === true;
+}
+
+/** Someone else's Review names who made each edit and why, but not where they said it. */
+function forReader<Review extends { draft_actions?: ReturnType<typeof reviewedDraftActions> }>(
+  c: Context,
+  review: Review
+) {
+  if (!isSharedReview(c)) return review;
+  return { ...review, shared: true, draft_actions: sharedDraftActions(review.draft_actions) };
 }
 
 function transitionPreconditionFromWire(

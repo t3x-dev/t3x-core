@@ -26,6 +26,7 @@ import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
 import { documentChanges } from '@/domain/workspaces/proposalChanges';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { changeMessage } from '@/domain/workspaces/reviewTitle';
+import { useActorLabel } from '@/hooks/accounts/useActorLabel';
 import { useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceReviewSnapshot';
@@ -88,6 +89,7 @@ export function WorkspaceSnapshotReview({
   workspaceId: string;
 }) {
   const router = useRouter();
+  const userId = useSessionUserId();
   const pathname = usePathname();
   const repositoryPath = getCanonicalRepositoryPath(pathname);
   const params = useSearchParams();
@@ -108,7 +110,9 @@ export function WorkspaceSnapshotReview({
     useWorkspaceReviewSnapshot(projectId, workspaceId, snapshotId, tool ? 'workspace' : 'link');
   const snapshot = state.data?.snapshot ?? null;
   const view = snapshot?.transition?.mode === 'transition' ? snapshot.transition : null;
-  const decisionView = workspaceDecisionView(state.data);
+  // Someone else prepared this Review. Their Draft stays private, so nothing here may lead to it.
+  const shared = !!state.data?.shared;
+  const decisionView = workspaceDecisionView(state.data, userId ? `user:${userId}` : undefined);
   const schemaReview = state.data?.schema_review;
   const subjectChanges = workspaceReviewSubjectChanges(schemaReview);
   if (state.projectEvidenceOnly) subjectChanges.content = true;
@@ -156,7 +160,6 @@ export function WorkspaceSnapshotReview({
     decision && !rejected && !commit && (state.staleReview || (tool?.target && tool.syncRequired));
   const snapshotNumber = reviewNumber ?? state.data?.address_number;
   const branch = snapshot?.review.precondition.refName;
-  const userId = useSessionUserId();
   const shell = isBranchDraft(workspaceId, branch, userId);
   const base = repositoryPath ?? getProjectIdRepoPath(projectId);
   const workspaceHref =
@@ -174,6 +177,10 @@ export function WorkspaceSnapshotReview({
     snapshotId,
     snapshotNumber,
   });
+  const lastEdit = shared ? state.data?.draft_actions?.at(-1)?.actor : undefined;
+  const authorId = lastEdit?.delegator?.id ?? lastEdit?.id;
+  const actorLabel = useActorLabel([authorId], projectId);
+  const author = authorId && actorLabel(authorId);
   const reviewSources = useReviewSources({
     projectId,
     workspaceId,
@@ -181,6 +188,7 @@ export function WorkspaceSnapshotReview({
     fields: changes?.rows.map(changedPlace),
     returnTo: reviewHref,
     newTab: !!tool,
+    shared,
   });
   useEffect(() => {
     if (tool && !tool.hidden && history?.inline?.target.snapshotId === snapshotId && snapshotNumber)
@@ -264,11 +272,17 @@ export function WorkspaceSnapshotReview({
         </p>
       ) : !readOnly ? (
         <p className="mt-2 text-xs text-[var(--text-secondary)]">
-          If the Draft or branch has changed,{' '}
-          <Link prefetch={false} className="underline" href={workspaceHref}>
-            open the current draft and prepare a new review
-          </Link>
-          . This snapshot stays available in Run.
+          {shared ? (
+            'If the draft or branch has changed, its author needs to send a new review.'
+          ) : (
+            <>
+              If the Draft or branch has changed,{' '}
+              <Link prefetch={false} className="underline" href={workspaceHref}>
+                open the current draft and prepare a new review
+              </Link>
+              . This snapshot stays available in Run.
+            </>
+          )}
         </p>
       ) : null}
     </section>
@@ -404,7 +418,7 @@ export function WorkspaceSnapshotReview({
               <ReviewChangeList
                 label="Content changes"
                 changes={changes.rows}
-                operations={view.change.operations}
+                operations={shared ? undefined : view.change.operations}
                 sources={reviewSources}
               />
               {schemaChanges}
@@ -501,7 +515,7 @@ export function WorkspaceSnapshotReview({
                     <dd>{schemaReview.draft.schemaHash ?? schemaReview.draft.status}</dd>
                   </>
                 ) : null}
-                {!readOnly && (
+                {!readOnly && !shared && (
                   <dd>
                     <Link
                       href={checksHref(projectId, {
@@ -514,7 +528,7 @@ export function WorkspaceSnapshotReview({
                     </Link>
                   </dd>
                 )}
-                {commit && !readOnly ? (
+                {commit && !readOnly && !shared ? (
                   <dd>
                     <Link
                       prefetch={false}
@@ -586,17 +600,19 @@ export function WorkspaceSnapshotReview({
                 subject="Content"
                 versionLabel="This review"
               />
-              <details className="mt-4 text-xs">
-                <summary>Recorded operations · {view.change.operations.length}</summary>
-                <ChangeReviewChanges groups={null} operations={view.change.operations} />
-              </details>
+              {!shared && (
+                <details className="mt-4 text-xs">
+                  <summary>Recorded operations · {view.change.operations.length}</summary>
+                  <ChangeReviewChanges groups={null} operations={view.change.operations} />
+                </details>
+              )}
             </>
           )
         ) : null}
       </WorkspaceReviewWorkbench>
     );
     const main =
-      commit || readOnly ? null : outOfDate && !tool ? (
+      commit || readOnly || (outOfDate && shared) ? null : outOfDate && !tool ? (
         <Button asChild size="sm" className="text-[var(--on-accent)]!">
           <Link prefetch={false} href={workspaceHref}>
             Open current draft
@@ -626,8 +642,8 @@ export function WorkspaceSnapshotReview({
               action={
                 <>
                   {!state.recovery && refresh}
-                  {!readOnly && more}
-                  {!readOnly && view && !outOfDate && (
+                  {!readOnly && !(shared && outOfDate) && more}
+                  {!readOnly && !shared && view && !outOfDate && (
                     <Button asChild size="sm" variant="canvas-outline">
                       <Link prefetch={false} href={composeHref}>
                         {shell
@@ -645,13 +661,16 @@ export function WorkspaceSnapshotReview({
             {view && (
               <PageNumbers
                 items={[
+                  ...(shared && author ? [{ label: 'From', value: author }] : []),
                   {
                     label: 'Review',
                     value: snapshotNumber ? '#' + snapshotNumber : 'Not numbered',
                   },
                   { label: 'Branch', value: branch ?? 'main' },
                   { label: 'Changes', value: changeCount ?? 'Not shown' },
-                  { label: 'Checks passed', value: `${passed} of ${checks.length}` },
+                  ...(shared && author
+                    ? []
+                    : [{ label: 'Checks passed', value: `${passed} of ${checks.length}` }]),
                 ]}
               />
             )}
@@ -711,6 +730,7 @@ export function WorkspaceSnapshotReview({
       renderLayout={renderReview}
       working={state.deciding}
       readOnly={readOnly}
+      showReject={shared}
       onLocate={tool?.onLocate}
       contentValidation={contentValidation}
       historical={Boolean(laterSnapshot || recorded || (decision && !commit))}
@@ -730,7 +750,11 @@ export function WorkspaceSnapshotReview({
       view={decisionView}
       outOfDate={
         outOfDate && !tool
-          ? `${stale} It can no longer be approved. Prepare a new review from the current draft.`
+          ? `${stale} It can no longer be approved. ${
+              shared
+                ? 'Its author needs to send a new review.'
+                : 'Prepare a new review from the current draft.'
+            }`
           : undefined
       }
       commitBlocker={commitBlocker}

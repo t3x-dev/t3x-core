@@ -39,11 +39,13 @@ function Review({
   after,
   moves,
   actions,
+  shared,
 }: {
   before?: TransitionProtocolValue;
   after: TransitionProtocolValue;
   moves?: WorkspaceMove[];
   actions: ReviewedDraftAction[];
+  shared?: boolean;
 }) {
   const changes = documentChanges(before, after, moves).rows;
   const reviewSources = useReviewSources({
@@ -52,6 +54,7 @@ function Review({
     workspaceId: 'ws',
     returnTo: '/team/repo/reviews/7',
     projectId: 'p',
+    shared,
   });
   return (
     <>
@@ -206,4 +209,22 @@ it('shows a moved value as one row, and its own edit as another', () => {
   fireEvent.click(value!);
   expect(move).toHaveAttribute('aria-expanded', 'false');
   expect(value!.closest('li')).toHaveTextContent('The fee is $20');
+});
+
+it("shows only the sentence behind someone else's edit", () => {
+  render(
+    <Review
+      shared
+      after={{ fee: 'None' }}
+      actions={[edit(1, { paths: ['fee'], reported_source: { quote: 'No fee, please' } })]}
+    />
+  );
+  expect(screen.getByText('No fee, please')).toBeVisible();
+  // The link and file are held back, so the page must not say that none was given.
+  expect(screen.queryByText(/No link|verified|needs to check|outside T3X/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Inspect fee' }));
+  expect(screen.getByText('Reason 1')).toBeVisible();
+  expect(screen.getByText('No fee, please')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Mark as verified' })).toBeNull();
+  expect(screen.queryByText(/No link|verified|needs to check|outside T3X/)).toBeNull();
 });

@@ -37,6 +37,7 @@ export function useReviewSources({
   workspaceId,
   returnTo,
   newTab,
+  shared,
 }: {
   actions?: ReviewedDraftAction[];
   fields?: readonly (string | ChangedPlace)[];
@@ -45,6 +46,8 @@ export function useReviewSources({
   returnTo: string;
   /** Beside the chat, a link must not replace the Workspace. */
   newTab?: boolean;
+  /** Someone else's Review. Only its author can verify a source. */
+  shared?: boolean;
 }): ReviewSources {
   const { confirm, confirmed, failed, pending } = useConfirmChangeSource(projectId, workspaceId);
   const verifier = ({ action_id, reported_source }: ReviewedDraftAction) =>
@@ -85,6 +88,7 @@ export function useReviewSources({
 
   const line = (edit: ReviewedDraftAction | undefined): ReactNode => {
     if (!edit) return null;
+    if (shared) return edit.reported_source && <SharedSentence text={edit.reported_source.quote} />;
     const source = reportedBy(edit);
     if (!source) {
       if (edit.source) return <>Source: {conversation(edit, 'Conversation in T3X')}</>;
@@ -106,26 +110,34 @@ export function useReviewSources({
     const reason = writtenReason(edit);
     return (
       <>
-        {!edit.reported_source && reason && (
+        {(shared || !edit.reported_source) && reason && (
           <p className="text-sm text-[var(--text-primary)]">{reason}</p>
         )}
-        <ReportedSource
-          action={edit}
-          projectId={projectId}
-          source={reportedBy(edit)}
-          note={reason}
-          verifiedBy={person && label(person)}
-        >
-          <button
-            type="button"
-            disabled={pending !== null}
-            onClick={async () => {
-              if (await confirm(edit.action_id)) onVerified?.();
-            }}
+        {shared ? (
+          edit.reported_source && (
+            <p className="text-sm">
+              <SharedSentence text={edit.reported_source.quote} />
+            </p>
+          )
+        ) : (
+          <ReportedSource
+            action={edit}
+            projectId={projectId}
+            source={reportedBy(edit)}
+            note={reason}
+            verifiedBy={person && label(person)}
           >
-            Mark as verified
-          </button>
-        </ReportedSource>
+            <button
+              type="button"
+              disabled={pending !== null}
+              onClick={async () => {
+                if (await confirm(edit.action_id)) onVerified?.();
+              }}
+            >
+              Mark as verified
+            </button>
+          </ReportedSource>
+        )}
         {failed === edit.action_id && <p role="alert">Could not save this. Try again.</p>}
         <p>
           <span title={edit.actor.id}>{delegatedActorLabel(edit.actor, label)}</span> ·{' '}
@@ -141,10 +153,10 @@ export function useReviewSources({
 
   return {
     verified: reported.filter(verifier).length,
-    total: reported.length,
+    total: shared ? 0 : reported.length,
     needsPerson: (path) => {
       const edit = edits.get(path);
-      return !!edit?.reported_source && !verifier(edit);
+      return !shared && !!edit?.reported_source && !verifier(edit);
     },
     line: (path) => line(edits.get(path)),
     details: (path, onVerified) => details(edits.get(path), onVerified),
@@ -164,6 +176,11 @@ export function useReviewSources({
       </details>
     ),
   };
+}
+
+/** All that another project editor sees of a source. The rest belongs to the author's conversation. */
+function SharedSentence({ text }: { text: string }) {
+  return <q>{text}</q>;
 }
 
 const NAMED_FIELDS = 2;

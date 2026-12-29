@@ -63,10 +63,45 @@ async function workspaceRouteIdentity(
   }
 }
 
+/** The routes that address one fixed Review and never the live Draft behind it. */
+async function addressesFixedReview(c: Context): Promise<boolean> {
+  const route = c.req.path.match(
+    /^\/(?:api\/)?v1\/projects\/[^/]+\/workspaces\/[^/]+\/transition\/(.+)$/
+  )?.[1];
+  if (c.req.method === 'GET')
+    return (
+      /^review-snapshots\/rvs_[0-9a-f]{32}$/.test(route ?? '') ||
+      (route === 'review-snapshots/latest' && Boolean(c.req.query('transition_id')))
+    );
+  if (c.req.method !== 'POST' || route !== 'decide') return false;
+  try {
+    const body = (await c.req.raw.clone().json()) as Record<string, unknown>;
+    // Without a Transition, the command would build a Review from the caller's content.
+    return typeof body.transition_id === 'string' && body.content === undefined;
+  } catch {
+    return false;
+  }
+}
+
+export function denyForeignWorkspace(
+  c: Context,
+  identity: { projectId: string; workspaceId: string }
+) {
+  logAuthorizationDenial({
+    principal: getRequestPrincipal(c),
+    action: projectActionForRequest(c),
+    resource: { kind: 'workspace', id: identity.workspaceId, project_id: identity.projectId },
+    reason: 'workspace_owner_mismatch',
+  });
+  return c.json(createError('NOT_FOUND', 'Workspace not found'), 404);
+}
+
 /**
  * Fail closed before any exact Workspace route can project private metadata.
  * Missing Workspaces continue to the route so the canonical save/create path
- * can create a principal-bound Workspace.
+ * can create a principal-bound Workspace. A fixed Review of someone else's
+ * Workspace continues too: its route admits only project editors and leaves
+ * everything private out of the answer.
  */
 export async function workspaceAccessMiddleware(c: Context<AppEnv>, next: Next) {
   if (isAuthenticationDisabled()) return next();
@@ -99,13 +134,9 @@ export async function workspaceAccessMiddleware(c: Context<AppEnv>, next: Next) 
     storedOwner !== undefined &&
     (storedOwner === null || storedOwner.kind !== owner.kind || storedOwner.id !== owner.id)
   ) {
-    logAuthorizationDenial({
-      principal: getRequestPrincipal(c),
-      action: projectActionForRequest(c),
-      resource: { kind: 'workspace', id: identity.workspaceId, project_id: identity.projectId },
-      reason: 'workspace_owner_mismatch',
-    });
-    return c.json(createError('NOT_FOUND', 'Workspace not found'), 404);
+    if (storedOwner === null || !(await addressesFixedReview(c)))
+      return denyForeignWorkspace(c, identity);
+    c.set('sharedReview', true);
   }
   return next();
 }

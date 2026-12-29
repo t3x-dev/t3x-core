@@ -54,6 +54,33 @@ function editedPaths(operation: DraftActionLedger['actions'][number]['operations
   return operationPaths([operation]);
 }
 
+type ReviewedAction = NonNullable<ReturnType<typeof reviewedDraftActions>>[number];
+
+/** The one sentence that led to an edit. Other project editors read it with the Review. */
+function sharedSentence({ reported_source: source }: ReviewedAction) {
+  return source && { reported_source: { quote: source.quote } };
+}
+
+const covers = (path: string, inner: string) => inner === path || inner.startsWith(`${path}/`);
+
+/** What another project editor may read: the edits that still stand, not what the author tried first. */
+export function sharedDraftActions(actions: ReviewedAction[] | undefined) {
+  const later: string[] = [];
+  const standing: ReviewedAction[] = [];
+  for (const action of [...(actions ?? [])].reverse()) {
+    if (action.paths.some((path) => !later.some((next) => covers(next, path))))
+      standing.unshift(sharedDraftAction(action));
+    later.push(...action.paths);
+  }
+  return actions && standing;
+}
+
+/** An edit without its conversation, link, file or nearby text. */
+function sharedDraftAction(action: ReviewedAction): ReviewedAction {
+  const { source: _conversation, reported_source: _reported, ...edit } = action;
+  return { ...edit, ...sharedSentence(action) };
+}
+
 /** Who changed the reviewed Draft and why, read from the ledger frozen with the Review. */
 export function reviewedDraftActions(
   projectId: string,
