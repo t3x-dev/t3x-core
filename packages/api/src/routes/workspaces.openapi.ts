@@ -30,8 +30,7 @@ import {
   insertYOpsLogEntry,
   listChangeSources,
   listTransitionReviewSnapshots,
-  listWorkspaceDrafts,
-  listWorkspaceDraftsForOwner,
+  listWorkspaceSummaries,
   NotFoundError,
   type StoredTransitionReviewSnapshot,
   TransitionHeadConflictError,
@@ -317,6 +316,8 @@ const listWorkspacesRoute = createRoute({
   path: '/v1/projects/{projectId}/workspaces',
   tags: ['Workspaces'],
   summary: 'List persisted workspace staged states',
+  description:
+    'Lists each workspace without its change records. Read one workspace to get them. `hasAuthoring` says whether it has any.',
   request: {
     params: projectWorkspacesParams,
     query: z.object({ branch: z.string().min(1).optional() }),
@@ -856,23 +857,19 @@ workspaceRoutes.openapi(listWorkspacesRoute, async (c) => {
   const access = await assertProjectAccess(c, db, projectId);
   if (access instanceof Response) return access;
   const owner = workspaceOwnerFromContext(c);
-  const drafts =
-    isAuthenticationDisabled() || !owner
-      ? await listWorkspaceDrafts(db, projectId, branch)
-      : await listWorkspaceDraftsForOwner(db, projectId, owner, branch);
-  const workspaces = drafts.flatMap((draft) => {
-    const state = draft.workspace_state;
-    if (!state) return [];
-    return [
-      {
-        ...workspaceFromDraft(draft, draft.workspace_id ?? draft.id),
-        schemaActivity: {
-          hasEditCandidate: Boolean(state.schemaEditCandidate),
-          hasPendingTask: state.schemaPending !== undefined,
-        },
-      },
-    ];
+  const summaries = await listWorkspaceSummaries(db, projectId, {
+    owner: isAuthenticationDisabled() ? undefined : (owner ?? undefined),
+    branch,
   });
+  const workspaces = summaries.map((summary) => ({
+    ...summary.workspace_state,
+    revision: summary.revision,
+    hasAuthoring: summary.has_authoring,
+    schemaActivity: {
+      hasEditCandidate: summary.has_schema_edit,
+      hasPendingTask: summary.has_schema_task,
+    },
+  }));
 
   return c.json({
     success: true as const,
@@ -1359,7 +1356,12 @@ function workspaceFromDraft(draft: Draft, workspaceId: string): Record<string, u
 }
 
 function workspaceStateForPersistence(workspace: Record<string, unknown>): Record<string, unknown> {
-  const { revision: _revision, schemaActivity: _schemaActivity, ...persistedWorkspace } = workspace;
+  const {
+    revision: _revision,
+    schemaActivity: _schemaActivity,
+    hasAuthoring: _hasAuthoring,
+    ...persistedWorkspace
+  } = workspace;
   return persistedWorkspace;
 }
 

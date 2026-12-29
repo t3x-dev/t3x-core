@@ -138,7 +138,12 @@ export interface WorkspaceSourceTransitionDecisionResponse
 }
 
 export function workspaceWritePayload(workspace: WorkspaceCandidate) {
-  const { revision, schemaActivity: _schemaActivity, ...workspaceState } = workspace;
+  const {
+    revision,
+    schemaActivity: _schemaActivity,
+    hasAuthoring: _hasAuthoring,
+    ...workspaceState
+  } = workspace;
   return {
     workspace: workspaceState,
     ...(revision === undefined ? {} : { if_revision: revision }),

@@ -465,6 +465,81 @@ export async function listWorkspaceDrafts(
   return rows.map(rowToDraft);
 }
 
+/** What the server keeps to replay and check a Workspace. It grows with every change. */
+const WORKSPACE_RECORD_FIELDS = [
+  'assistantSchemaSettings',
+  'authoringBasis',
+  'authoringDeletionAuthorizations',
+  'authoringHistory',
+  'authoringLedger',
+  'authoringReconciliations',
+  'schemaEditCandidate',
+  'schemaPending',
+  'schemaPreparations',
+  'workspaceSchemaBase',
+];
+
+export interface WorkspaceSummary {
+  id: string;
+  workspace_id: string;
+  revision: number;
+  /** The Workspace as people see it, without the server's own records. */
+  workspace_state: Record<string, unknown>;
+  has_authoring: boolean;
+  has_schema_edit: boolean;
+  has_schema_task: boolean;
+}
+
+/**
+ * List Workspaces for a screen. The database leaves the records out, so the list stays small however
+ * long a Workspace has been edited. Without an owner it lists every Workspace of the project.
+ */
+export async function listWorkspaceSummaries(
+  db: AnyDB,
+  projectId: string,
+  { owner, branch }: { owner?: WorkspaceOwner; branch?: string } = {}
+): Promise<WorkspaceSummary[]> {
+  const state = drafts.workspaceStateJson;
+  const has = (field: string) =>
+    sql<boolean>`COALESCE(jsonb_typeof(${state}->${field}::text), 'null') <> 'null'`;
+  const records = sql.join(
+    WORKSPACE_RECORD_FIELDS.map((field) => sql`${field}`),
+    sql`, `
+  );
+  const rows = await db
+    .select({
+      id: drafts.id,
+      workspaceId: drafts.workspaceId,
+      revision: drafts.revision,
+      state: sql<Record<string, unknown>>`${state} - ARRAY[${records}]::text[]`,
+      hasAuthoring: has('authoringLedger'),
+      hasSchemaEdit: has('schemaEditCandidate'),
+      hasSchemaTask: sql<boolean>`${state}->'schemaPending' IS NOT NULL`,
+    })
+    .from(drafts)
+    .where(
+      and(
+        eq(drafts.projectId, projectId),
+        isNotNull(drafts.workspaceId),
+        isNotNull(state),
+        ne(drafts.status, 'abandoned'),
+        owner && eq(drafts.ownerPrincipalKind, owner.kind),
+        owner && eq(drafts.ownerPrincipalId, owner.id),
+        branch === undefined ? undefined : eq(drafts.targetBranch, branch)
+      )
+    )
+    .orderBy(desc(drafts.updatedAt));
+  return rows.map((row) => ({
+    id: row.id,
+    workspace_id: row.workspaceId!,
+    revision: row.revision,
+    workspace_state: row.state,
+    has_authoring: row.hasAuthoring,
+    has_schema_edit: row.hasSchemaEdit,
+    has_schema_task: row.hasSchemaTask,
+  }));
+}
+
 /** List the Workspaces on a branch that people can still edit. Finished ones stay as they were. */
 export async function listOpenWorkspaceDrafts(
   db: AnyDB,

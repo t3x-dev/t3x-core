@@ -63,6 +63,7 @@ import {
 } from '@/domain/schemas/schemaWorkflowStatus';
 import { matchesReviewDraft } from '@/domain/workspaces/authoringReview';
 import { type DraftRootPlacement, missingDraftRoot } from '@/domain/workspaces/draftRoot';
+import { hasAuthoring } from '@/domain/workspaces/selectors';
 import {
   listStudioDraftWorkspaces,
   listStudioWorkspacesForBranches,
@@ -468,7 +469,7 @@ export function SchemaStudioExperience({
     projectId,
     persistedTarget?.id ?? '',
     persistedTarget?.revision,
-    Boolean(persistedTarget?.authoringLedger)
+    hasAuthoring(persistedTarget)
   );
   const draftView = draftState.view;
   const savedEditIsApplied =

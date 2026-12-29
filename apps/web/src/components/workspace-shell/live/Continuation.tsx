@@ -19,6 +19,7 @@ import {
   workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
+import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import type { Tool } from '../shell';
@@ -79,7 +80,7 @@ export function ContinueDraft({
   useEffect(() => () => request.current?.abort(), []);
   async function start() {
     if (!canEdit || !head || request.current) return;
-    if (candidate.authoringLedger) return onContinue(candidate);
+    if (hasAuthoring(candidate)) return onContinue(candidate);
     const ticket = new AbortController();
     request.current = ticket;
     setBusy(true);

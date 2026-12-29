@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { createBranch, listBranches } from '@/infrastructure/branches';
 import { fetchProjectWorkspaces, saveWorkspaceDraft } from '@/queries/workspaces';
 import type { WorkspaceCandidate } from '@/types/workspaces';
@@ -78,7 +79,7 @@ export function useWorkspaceFlow() {
       !original ||
       original.status !== 'committed' ||
       original.revision === undefined ||
-      original.authoringLedger ||
+      hasAuthoring(original) ||
       original.revision !== candidate.revision ||
       original.lastCommitHash !== candidate.lastCommitHash ||
       workspaces.some(
