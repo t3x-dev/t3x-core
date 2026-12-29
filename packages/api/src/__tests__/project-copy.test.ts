@@ -24,6 +24,7 @@ import { prepareWorkspaceAuthoringReview } from '../lib/workspace-authoring-revi
 import { readCommittedSchemaBinding } from '../lib/workspace-schema-review';
 import { ensureBuiltInYSchemaArtifacts } from '../lib/yschema-artifact-registry';
 import { exploreRoutes } from '../routes/explore.openapi';
+import { projectFileRoutes } from '../routes/project-files.openapi';
 import { projectRoutes } from '../routes/projects.openapi';
 import { setupTestDB } from './setup';
 
@@ -53,6 +54,7 @@ describe('starting a project from something public', () => {
     return next();
   });
   app.route('/', projectRoutes);
+  app.route('/', projectFileRoutes);
   app.route('/', exploreRoutes);
 
   async function create(name: string, template: Record<string, unknown>, more = {}) {
@@ -80,6 +82,26 @@ describe('starting a project from something public', () => {
     if (originalAuth === undefined) delete process.env.AUTH_DISABLED;
     else process.env.AUTH_DISABLED = originalAuth;
     await cleanup?.();
+  });
+
+  it('gives every part of a project with a schema its own lasting address', async () => {
+    const { data } = await create('Our-addresses', {
+      name: checklist.canonicalName,
+      version: checklist.version,
+      with_content: true,
+    });
+    const { head } = await committed(data.project_id);
+    const read = async (path: string) => {
+      const query = new URLSearchParams({ path, commit: head! });
+      const response = await app.request(`/v1/projects/${data.project_id}/file?${query}`);
+      return { status: response.status, data: (await response.json()).data };
+    };
+    const path = 'care_checklist/items';
+    expect(await read(path)).toEqual({
+      status: 200,
+      data: { path, moved: false, commit: head, value: checklist.starter.items },
+    });
+    expect((await read('care_checklist/missing')).status).toBe(404);
   });
 
   it('starts with the finished example, its rules and a checkpoint', async () => {

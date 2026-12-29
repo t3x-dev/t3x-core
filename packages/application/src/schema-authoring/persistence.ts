@@ -26,7 +26,7 @@ export function parseSchemaSourceMappings(value: unknown): WorkspaceSchemaSource
         (part, i) =>
           typeof part !== 'string' ||
           (i % 2
-            ? !/^[A-Za-z][A-Za-z0-9_-]*$/.test(part)
+            ? !/^[A-Za-z][A-Za-z0-9_-]*(?:(?:\.[A-Za-z0-9_-]+)*\.(?:ya?ml|json))?$/.test(part)
             : i === 0
               ? part !== 'nodes'
               : part !== 'children' && !(part === 'slots' && i === raw.length - 2))

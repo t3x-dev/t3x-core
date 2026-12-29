@@ -29,14 +29,14 @@ export const AssistantSchemaSettingsProposalInputSchema = z
     nodePath: z.string().max(1000),
     name: z
       .string()
-      .regex(/^[A-Za-z][A-Za-z0-9_-]*$/)
+      .regex(/^[A-Za-z][A-Za-z0-9_-]*(?:(?:\.[A-Za-z0-9_-]+)*\.(?:ya?ml|json))?$/)
       .max(100),
     definition: StudioSchemaEditLocalContributionSchema,
     definitionMode: z.enum(['patch', 'replace']).optional(),
     required: z.boolean().optional(),
     newName: z
       .string()
-      .regex(/^[A-Za-z][A-Za-z0-9_-]*$/)
+      .regex(/^[A-Za-z][A-Za-z0-9_-]*(?:(?:\.[A-Za-z0-9_-]+)*\.(?:ya?ml|json))?$/)
       .max(100)
       .optional(),
     targetNodePath: z.string().max(1000).optional(),

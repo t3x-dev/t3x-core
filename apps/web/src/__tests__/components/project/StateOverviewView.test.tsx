@@ -36,6 +36,9 @@ vi.mock('@/hooks/projects/useProjects', () => ({
   }),
 }));
 
+const download = vi.hoisted(() => vi.fn());
+vi.mock('@/utils/downloadTextFile', () => ({ downloadTextFile: download }));
+
 function renderIntroduction(ui: Parameters<typeof render>[0]) {
   return render(ui);
 }
@@ -775,6 +778,28 @@ it('opens folders, finds a file by path and shows long lists in steps', () => {
   expect(inspect).toHaveBeenCalledExactlyOnceWith('cluster/prod/s29/yaml');
   fireEvent.change(search, { target: { value: 'missing' } });
   expect(index.getByText('No file path matches “missing”.')).toBeVisible();
+});
+
+it('shows the files of a project with a schema at the top, and downloads one', async () => {
+  const files = { key: 'app.yaml', slots: { kind: 'Service', port: '80' }, children: [] };
+  const trees = [{ key: 'my_app', slots: {}, children: [files] }];
+  render(
+    <StateOverviewView
+      {...props}
+      commit={{ ...commit, content: { trees, relations: [], schemaRoot: 'my_app' } }}
+    />
+  );
+  const index = within(screen.getByRole('region', { name: 'Committed State' }));
+  expect(index.queryByText(/my_app/)).toBeNull();
+  fireEvent.click(index.getByRole('button', { name: /^app\.yaml/ }));
+  fireEvent.click(index.getByRole('button', { name: 'Download app.yaml' }));
+  await waitFor(() =>
+    expect(download).toHaveBeenCalledExactlyOnceWith(
+      'app.yaml',
+      "kind: Service\nport: '80'\n",
+      'application/yaml'
+    )
+  );
 });
 
 it('lists the values of content that has no sections', () => {

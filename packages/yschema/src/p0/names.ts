@@ -1,4 +1,5 @@
-const NAME = '[A-Za-z][A-Za-z0-9_-]*';
+/** A plain name, or a file name such as `compose.yaml`. Other dots stay out. */
+const NAME = '[A-Za-z][A-Za-z0-9_-]*(?:(?:\\.[A-Za-z0-9_-]+)*\\.(?:ya?ml|json))?';
 const ITEM = '[A-Za-z0-9][A-Za-z0-9_.-]*';
 
 /** Names a schema declares for nodes and slots. Case matters, and `/` stays the path separator. */
