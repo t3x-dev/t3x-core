@@ -87,7 +87,7 @@ it('preserves access after a failed edit and offers its error for recovery', asy
     })
   );
   expect(await screen.findByRole('alert')).toHaveTextContent('This branch no longer exists.');
-  expect(screen.getByText('Active · Submit eligible changes')).toBeVisible();
+  expect(screen.getByText('Active · Write')).toBeVisible();
 });
 
 it('keeps an editor without delegation authority out of agent management through a direct link', async () => {

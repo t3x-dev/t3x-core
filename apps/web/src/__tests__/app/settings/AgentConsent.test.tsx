@@ -51,12 +51,14 @@ beforeEach(() => {
 it('displays the resolved client and locked repository with one confirmation', async () => {
   render(<AgentConsent />);
   expect(
-    await screen.findByRole('heading', { name: 'Let Editorial agent work on Calendar?' })
+    await screen.findByRole('heading', { name: 'Connect Editorial agent to T3X' })
   ).toBeVisible();
-  expect(screen.getByText('Studio/Calendar')).toBeVisible();
-  expect(screen.queryByLabelText('Repository')).toBeNull();
+  expect(screen.getByText('Calendar')).toBeVisible();
+  expect(screen.queryByText('Studio/Calendar')).toBeNull();
+  expect(screen.queryByLabelText('Which project?')).toBeNull();
+  expect(screen.getByRole('radio', { name: /^Write/ })).toBeChecked();
   expect(screen.getByText('7 days')).not.toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Authorize and start' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
   await waitFor(() =>
     expect(api.decide).toHaveBeenCalledWith('client_id=one&state=pending', {
       decision: 'approve',
@@ -94,17 +96,20 @@ it('loads a picked repository and displays its independent reviewer before autho
       selected: { ...selected, detail: 'The requested access covers reading content and history.' },
     });
   render(<AgentConsent />);
-  expect(await screen.findByRole('heading', { name: 'Choose a repository' })).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Authorize and start' })).toBeNull();
-  fireEvent.change(screen.getByLabelText('Repository'), { target: { value: repo.id } });
+  const picker = await screen.findByLabelText('Which project?');
+  expect(screen.getByRole('option', { name: 'Calendar' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Connect' })).toBeDisabled();
+  fireEvent.change(picker, { target: { value: repo.id } });
   expect(
     await screen.findByText('An independent reviewer must approve each change.')
   ).toBeVisible();
-  fireEvent.click(screen.getByText('Advanced settings'));
-  expect(screen.queryByRole('option', { name: 'Submit eligible changes' })).toBeNull();
-  fireEvent.change(screen.getByLabelText('Agent actions'), { target: { value: 'read' } });
-  expect(await screen.findByText('Read this repository.')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Authorize and start' }));
+  expect(screen.queryByRole('radio', { name: /^Write/ })).toBeNull();
+  expect(screen.getByRole('radio', { name: /^Propose changes/ })).toBeChecked();
+  fireEvent.click(screen.getByRole('radio', { name: /^Read/ }));
+  expect(
+    await screen.findByText('The requested access covers reading content and history.')
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
   await waitFor(() =>
     expect(api.decide).toHaveBeenCalledWith(
       'client_id=one&state=pending&projectId=project-one&requestedMode=read',
@@ -132,7 +137,7 @@ it('keeps a refused request on the page, without trusting an incoming redirect',
   api.read.mockRejectedValue(new Error('Unknown client.'));
   render(<AgentConsent />);
   expect(await screen.findByRole('alert')).toHaveTextContent('Unknown client.');
-  expect(screen.queryByRole('button', { name: 'Authorize and start' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
   expect(api.decide).not.toHaveBeenCalled();
 });
 
@@ -165,7 +170,7 @@ it('shows the missing-policy limit for an organization and the first-Schema cond
   expect(
     await screen.findByText(/administrator must configure a branch acceptance policy/)
   ).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Authorize and start' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled();
   org.unmount();
   api.read.mockResolvedValueOnce({
     ...preview,
@@ -193,8 +198,7 @@ it('keeps the Schema prerequisite visible when a user narrows eligible changes t
       },
     });
   render(<AgentConsent />);
-  fireEvent.click(await screen.findByText('Advanced settings'));
-  fireEvent.change(screen.getByLabelText('Agent actions'), { target: { value: 'prepare' } });
+  fireEvent.click(await screen.findByRole('radio', { name: /^Propose changes/ }));
   expect(await screen.findByText(/first Schema needs your approval/)).toHaveTextContent(
     'You decide which changes to commit.'
   );
@@ -212,9 +216,9 @@ it('reloads a conflicting preview and stops decisions on the cancelled attempt',
     Object.assign(new Error('Changed.'), { code: 'PREVIEW_CONFLICT' })
   );
   render(<AgentConsent />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Authorize and start' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect' }));
   expect(await screen.findByText(/Authorization cancelled/)).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Authorize and start' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
   expect(api.decide).toHaveBeenCalledOnce();
 });
 
@@ -227,12 +231,15 @@ it('withdraws the old preview while a changed writable scope is awaiting the ser
   render(<AgentConsent />);
   fireEvent.click(await screen.findByText('Advanced settings'));
   fireEvent.change(screen.getByLabelText('Writable branches'), { target: { value: 'current' } });
-  expect(screen.queryByRole('button', { name: 'Authorize and start' })).toBeNull();
+  expect(screen.getByText('Checking this access…')).toBeVisible();
+  expect(screen.queryByText(selected.detail)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Connect' })).toBeDisabled();
   await act(async () =>
     resolvePreview({ ...preview, branchOnly: true, previewVersion: 'single-branch' })
   );
-  expect(await screen.findByText('Read this repository. Edit content only on main.')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Authorize and start' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled());
+  expect(screen.getByLabelText('Writable branches')).toHaveValue('current');
+  fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
   await waitFor(() =>
     expect(api.decide.mock.lastCall?.[1]).toMatchObject({
       previewVersion: 'single-branch',
@@ -251,10 +258,31 @@ it('shows the receiving account and replacement and requires a deliberate choice
   render(<AgentConsent />);
   const saved = await screen.findByLabelText('Use this saved selection');
   expect(saved).toHaveValue('');
-  expect(screen.getByText('Maya')).toBeVisible();
-  expect(screen.getByText(/replaces Editorial agent/)).toBeVisible();
+  expect(screen.getByText('Signed in as Maya')).toBeVisible();
+  expect(screen.getByText(/replaces Editorial agent’s existing access to Calendar/)).toBeVisible();
   expect(screen.queryByText('private-instruction')).toBeNull();
   expect(api.read.mock.calls[0][0]).toBe('client_id=one');
   fireEvent.change(saved, { target: { value: 'sel' } });
   await waitFor(() => expect(api.read.mock.lastCall?.[0]).toBe('client_id=one&useSelection=sel'));
+});
+
+it('keeps the chosen action when the project changes and names an owner only for duplicates', async () => {
+  const other = { id: 'project-two', name: 'user-1a2b/Notes' };
+  const twin = { id: 'project-three', name: 'Archive/Calendar' };
+  api.read.mockResolvedValue({
+    ...preview,
+    repositoryLocked: false,
+    repositories: [repo, other, twin],
+  });
+  render(<AgentConsent />);
+  const names = (await screen.findAllByRole('option')).map((option) => option.textContent);
+  expect(names).toEqual(expect.arrayContaining(['Notes', 'Studio/Calendar', 'Archive/Calendar']));
+  fireEvent.click(screen.getByRole('radio', { name: /^Read/ }));
+  await waitFor(() => expect(api.read.mock.lastCall?.[0]).toContain('requestedMode=read'));
+  fireEvent.change(screen.getByLabelText('Which project?'), { target: { value: other.id } });
+  await waitFor(() =>
+    expect(api.read.mock.lastCall?.[0]).toBe(
+      'client_id=one&state=pending&requestedMode=read&projectId=project-two'
+    )
+  );
 });

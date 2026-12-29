@@ -1,17 +1,20 @@
 'use client';
 
-import { ArrowRight, ChevronDown, GitBranch, ShieldCheck } from 'lucide-react';
+import { ChevronDown, GitBranch, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { T3XLogo } from '@/components/layout/T3XMark';
 import {
   type AttemptStatus,
   authorizationPage,
   type ConsentDecision,
   type DelegationConsent,
+  type DelegationMode,
+  delegationModeDetails,
   delegationModes,
   permittedModes,
+  projectLabel,
   selectionLabel,
 } from '@/domain/mcpDelegation';
 import { getProjectIdRepoPath, repositoryAgentAccessHref } from '@/domain/project/repoPath';
@@ -46,11 +49,21 @@ function ConsentRequest({ request }: { request: string }) {
   for (const [key, value] of Object.entries(choices)) if (value) params.set(key, value);
   const query = params.toString();
   const consent = useDelegationConsent(query);
+  // Keep the form in place while a changed choice is checked. It cannot be approved until then.
+  const shown =
+    consent.data ??
+    (!consent.error && consent.previous?.status === 'pending' ? consent.previous : undefined);
   const loginHref = `/login?${new URLSearchParams({ callbackUrl: `${authorizationPage}?${request}` })}`;
   function choose(key: string, value: string) {
     setNotice('');
-    if (key === 'projectId' || key === 'useSelection') setChoices({ [key]: value });
-    else setChoices((previous) => ({ ...previous, [key]: value }));
+    setChoices((previous) => {
+      const next: Record<string, string> = { ...previous, [key]: value };
+      // A new project or saved selection replaces the other one and any single-branch limit.
+      if (key === 'projectId') delete next.useSelection;
+      if (key === 'useSelection') delete next.projectId;
+      if (key === 'projectId' || key === 'useSelection') delete next.branchOnly;
+      return next;
+    });
   }
   return (
     <section aria-label="Agent authorization" className={s.page}>
@@ -61,14 +74,14 @@ function ConsentRequest({ request }: { request: string }) {
       </header>
       <div className={s.body}>
         {notice && <output className={s.scope}>{notice}</output>}
-        {consent.data ? (
-          consent.data.status === 'pending' ? (
+        {shown ? (
+          shown.status === 'pending' ? (
             <ConsentCard
-              key={query}
-              consent={consent.data}
+              consent={shown}
+              checking={!consent.data}
+              choices={choices}
               decide={consent.decide}
               choose={choose}
-              selectedSuggestion={choices.useSelection || ''}
               hasReference={params.has('preselection')}
               advanced={advanced}
               toggle={() => setAdvanced(!advanced)}
@@ -81,7 +94,7 @@ function ConsentRequest({ request }: { request: string }) {
             <article className={s.card}>
               <div className={s.content}>
                 <h1 className={s.title}>Authorization status</h1>
-                <output className={s.description}>{outcomes[consent.data.status]}</output>
+                <output className={s.description}>{outcomes[shown.status]}</output>
               </div>
             </article>
           )
@@ -116,24 +129,30 @@ function ConsentRequest({ request }: { request: string }) {
 
 function ConsentCard({
   consent,
+  checking,
+  choices,
   decide,
   choose,
-  selectedSuggestion,
   hasReference,
   advanced,
   toggle,
   refresh,
 }: {
   consent: DelegationConsent;
+  checking: boolean;
+  choices: Record<string, string>;
   decide: ReturnType<typeof useDelegationConsent>['decide'];
   choose: (key: string, value: string) => void;
-  selectedSuggestion: string;
   hasReference: boolean;
   advanced: boolean;
   toggle: () => void;
   refresh: (message: string) => void;
 }) {
   const { clientName, selected, mode, branchOnly, days, previewVersion } = consent;
+  const selectedSuggestion = choices.useSelection || '';
+  const shownMode = checking ? ((choices.requestedMode as DelegationMode) ?? mode) : mode;
+  const shownProject = checking ? (choices.projectId ?? selected?.id) : selected?.id;
+  const actionName = useId();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
@@ -145,7 +164,8 @@ function ConsentCard({
     };
   }, []);
   async function finish(decision: ConsentDecision['decision']) {
-    if (!previewVersion || sending.current || (decision === 'approve' && !selected)) return;
+    if (checking || !previewVersion || sending.current || (decision === 'approve' && !selected))
+      return;
     sending.current = true;
     setBusy(true);
     setError('');
@@ -179,37 +199,18 @@ function ConsentCard({
       setBusy(false);
     }
   }
-  const singleBranch = mode !== 'read' && branchOnly;
-  const subject = selected?.name.split('/').at(-1);
-  const scope =
-    mode === 'read'
-      ? 'Read this repository.'
-      : singleBranch
-        ? `Read this repository. Edit content only on ${selected?.branch}.`
-        : 'Read this repository. Edit content on all branches, subject to their rules.';
+  const projectName = selected && projectLabel(selected.name, consent.repositories);
+  function change(key: string, value: string) {
+    setError('');
+    choose(key, value);
+  }
   return (
     <>
-      <article className={s.card}>
+      <article className={s.card} aria-busy={checking}>
         <div className={s.content}>
-          <h1 className={s.title}>
-            {selected ? `Let ${clientName} work on ${subject}?` : 'Choose a repository'}
-          </h1>
-          <p className={s.description}>
-            {selected ? scope : `Select the repository ${clientName} should use.`}
-          </p>
+          <h1 className={s.title}>Connect {clientName} to T3X</h1>
+          <p className={s.description}>Signed in as {consent.account.name || consent.account.id}</p>
           <div className={s.requestContext}>
-            <dl>
-              <div>
-                <dt>T3X account</dt>
-                <dd>{consent.account.name || consent.account.id}</dd>
-              </div>
-              {consent.repositoryLocked && selected && (
-                <div>
-                  <dt>Repository</dt>
-                  <dd>{selected.name}</dd>
-                </div>
-              )}
-            </dl>
             {!hasReference && (consent.preselections.length > 0 || selectedSuggestion) && (
               <label className={s.field}>
                 Use this saved selection
@@ -217,57 +218,89 @@ function ConsentCard({
                   className={s.select}
                   disabled={busy}
                   value={selectedSuggestion}
-                  onChange={(e) => choose('useSelection', e.target.value)}
+                  onChange={(e) => change('useSelection', e.target.value)}
                 >
                   <option value="">Continue without a saved selection</option>
                   {consent.preselections.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.repository} · {item.branch} · {selectionLabel(item.id)}
+                      {projectLabel(item.repository, consent.repositories)} · {item.branch} ·{' '}
+                      {selectionLabel(item.id)}
                     </option>
                   ))}
                 </select>
               </label>
             )}
-            {!consent.repositoryLocked && (
-              <label className={s.field}>
-                Repository
+            {consent.repositoryLocked && selected ? (
+              <dl>
+                <div>
+                  <dt>Project</dt>
+                  <dd>{projectName}</dd>
+                </div>
+              </dl>
+            ) : (
+              <label className={s.question}>
+                Which project?
                 <select
                   className={s.select}
                   disabled={busy}
-                  value={selected?.id ?? ''}
-                  onChange={(e) => choose('projectId', e.target.value)}
+                  value={shownProject ?? ''}
+                  onChange={(e) => change('projectId', e.target.value)}
                 >
-                  <option value="">Choose a repository…</option>
+                  <option value="">Choose a project…</option>
                   {consent.repositories.map((repo) => (
                     <option key={repo.id} value={repo.id}>
-                      {repo.name}
+                      {projectLabel(repo.name, consent.repositories)}
                     </option>
                   ))}
                 </select>
               </label>
             )}
             {!selected && consent.repositories.length === 0 && (
-              <p className={s.statusText}>
-                Your account has no repositories available for this request.
-              </p>
+              <p className={s.statusText}>You have no projects you can connect yet.</p>
             )}
           </div>
+          <fieldset className={s.actions} disabled={busy}>
+            <legend>What can {clientName} do?</legend>
+            {permittedModes(consent.scope).map((action) => (
+              <label key={action} className={s.action}>
+                <input
+                  type="radio"
+                  name={actionName}
+                  value={action}
+                  checked={shownMode === action}
+                  aria-describedby={`${actionName}-${action}`}
+                  onChange={() => change('requestedMode', action)}
+                />
+                <span>{delegationModes[action]}</span>
+                {action === 'prepare' && <span className={s.recommended}>Recommended</span>}
+                <small id={`${actionName}-${action}`}>{delegationModeDetails[action]}</small>
+              </label>
+            ))}
+          </fieldset>
           {selected && (
             <>
               <div className={s.scope}>
-                <span className={s.branch}>
-                  <GitBranch size={16} aria-hidden="true" />
-                  <code>{selected.branch}</code>
-                </span>
-                <span>
-                  {selected.detail}
-                  {mode !== 'read' && selected.readinessDetail && <> {selected.readinessDetail}</>}
-                </span>
+                {checking ? (
+                  <output>Checking this access…</output>
+                ) : (
+                  <>
+                    <span className={s.branch}>
+                      <GitBranch size={16} aria-hidden="true" />
+                      <code>{selected.branch}</code>
+                    </span>
+                    <span>
+                      {selected.detail}
+                      {mode !== 'read' && selected.readinessDetail && (
+                        <> {selected.readinessDetail}</>
+                      )}
+                    </span>
+                  </>
+                )}
               </div>
-              {consent.priorGrant && (
+              {consent.priorGrant && !checking && (
                 <p role="note" className={s.description}>
-                  This approval replaces {consent.priorGrant.clientName}’s existing access to{' '}
-                  {selected.name}. Other devices using that grant will need to reconnect.
+                  This replaces {consent.priorGrant.clientName}’s existing access to {projectName}.
+                  Other devices using that access will need to reconnect.
                 </p>
               )}
               <details className={s.advanced} open={advanced}>
@@ -284,8 +317,8 @@ function ConsentCard({
                     Access duration
                     <select
                       disabled={busy}
-                      value={days}
-                      onChange={(e) => choose('days', e.target.value)}
+                      value={(checking && choices.days) || days}
+                      onChange={(e) => change('days', e.target.value)}
                     >
                       {[1, 7, 30].map((day) => (
                         <option key={day} value={day}>
@@ -297,27 +330,23 @@ function ConsentCard({
                   <label>
                     Writable branches
                     <select
-                      disabled={busy || mode === 'read'}
-                      value={mode === 'read' ? 'none' : branchOnly ? 'current' : 'all'}
-                      onChange={(e) => choose('branchOnly', String(e.target.value === 'current'))}
+                      disabled={busy || shownMode === 'read'}
+                      value={
+                        shownMode === 'read'
+                          ? 'none'
+                          : (
+                                checking && choices.branchOnly
+                                  ? choices.branchOnly === 'true'
+                                  : branchOnly
+                              )
+                            ? 'current'
+                            : 'all'
+                      }
+                      onChange={(e) => change('branchOnly', String(e.target.value === 'current'))}
                     >
-                      {mode === 'read' && <option value="none">No writable branches</option>}
+                      {shownMode === 'read' && <option value="none">No writable branches</option>}
                       <option value="all">All branches, subject to their rules</option>
                       <option value="current">Only {selected.branch}</option>
-                    </select>
-                  </label>
-                  <label>
-                    Agent actions
-                    <select
-                      disabled={busy || consent.scope === 'read'}
-                      value={mode}
-                      onChange={(e) => choose('requestedMode', e.target.value)}
-                    >
-                      {permittedModes(consent.scope).map((action) => (
-                        <option key={action} value={action}>
-                          {delegationModes[action]}
-                        </option>
-                      ))}
                     </select>
                   </label>
                 </div>
@@ -331,25 +360,27 @@ function ConsentCard({
           )}
         </div>
         <div className={s.footer}>
+          <span className={s.duration}>
+            Access lasts {days} {days === 1 ? 'day' : 'days'}
+          </span>
           <button
             type="button"
             className={s.secondary}
-            disabled={busy || !previewVersion}
+            disabled={busy || checking || !previewVersion}
             onClick={() => void finish('cancel')}
           >
             Cancel
           </button>
-          {selected && (
-            <button
-              type="button"
-              className={s.primary}
-              disabled={busy || !previewVersion || selected.outcome === 'unknown'}
-              onClick={() => void finish('approve')}
-            >
-              {busy ? 'Returning to client…' : 'Authorize and start'}{' '}
-              <ArrowRight size={16} aria-hidden="true" />
-            </button>
-          )}
+          <button
+            type="button"
+            className={s.primary}
+            disabled={
+              busy || checking || !previewVersion || !selected || selected.outcome === 'unknown'
+            }
+            onClick={() => void finish('approve')}
+          >
+            {busy ? 'Connecting…' : 'Connect'}
+          </button>
         </div>
       </article>
       {selected && (
@@ -358,7 +389,7 @@ function ConsentCard({
           <Link
             href={repositoryAgentAccessHref(getProjectIdRepoPath(selected.id), selected.branch)}
           >
-            Manage or revoke access in repository settings
+            You can change or remove this access in project settings
           </Link>
         </p>
       )}
