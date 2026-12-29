@@ -27,9 +27,9 @@ test('import a release into this Workspace, then combine another release with ex
   try {
     await page.setViewportSize({ width: 1326, height: 900 });
     await page.goto(`/${owner}/new`);
-    await page.getByLabel('Repository name', { exact: true }).fill(name);
+    await page.getByLabel('Project name', { exact: true }).fill(name);
     const created = page.waitForResponse((r) => r.url().endsWith('/api/v1/projects') && r.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Create repository', exact: true }).click();
+    await page.getByRole('button', { name: 'Create project', exact: true }).click();
     const project = await data(await created);
     projectId = project.project_id;
     await expect(page).toHaveURL((url) => url.pathname === project.canonical_path);
@@ -164,7 +164,7 @@ test('import a release into this Workspace, then combine another release with ex
     await expect(page).toHaveURL((url) => url.pathname === '/t3x/weekly-goals');
     await page.getByRole('button', { name: 'Use this', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'Use Weekly goals' });
-    await picker.getByRole('button', { name: 'Add to a project you have' }).click();
+    await picker.getByRole('tab', { name: 'A project you have', exact: true }).click();
     await picker.getByRole('textbox', { name: 'Find destination project' }).fill(name);
     await picker.getByRole('button', { name: 'Find', exact: true }).click();
     await picker.getByLabel('Destination project', { exact: true }).selectOption(project.project_id);

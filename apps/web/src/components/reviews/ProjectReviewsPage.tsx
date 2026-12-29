@@ -9,7 +9,6 @@ import page from '@/components/checks/ProjectChecksPage.module.css';
 import { ItemList, ItemRow, PageNumbers, PageTitle } from '@/components/page/PageLayout';
 import { StartRow } from '@/components/project/RepositoryStart';
 import { Button } from '@/components/ui/button';
-import { delegatedActorLabel } from '@/domain/composePresentation';
 import { perDay } from '@/domain/format/formatters';
 import {
   getCanonicalRepositoryPath,
@@ -22,6 +21,7 @@ import {
   type ProjectReviewState,
   projectReviewHref,
   REVIEW_NEEDS,
+  reviewActor,
   reviewChanges,
   reviewReference,
   reviewState,
@@ -129,19 +129,7 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
               key={review.id}
               review={review}
               href={projectReviewHref(projectId, review, repositoryPath, href(state, cursor, need))}
-              actor={
-                review.actor_id === 'service:t3x-proposal-generator' && review.delegator_id
-                  ? `T3X for ${label(review.delegator_id)}`
-                  : review.actor_id
-                    ? delegatedActorLabel(
-                        {
-                          id: review.actor_id,
-                          delegator: review.delegator_id ? { id: review.delegator_id } : undefined,
-                        },
-                        label
-                      )
-                    : undefined
-              }
+              actor={reviewActor(review, label)}
             />
           ))}
         </ItemList>

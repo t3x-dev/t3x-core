@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { AnyDB } from '../adapters';
-import { listProjectReviews, listProjectsWithOpenReviews } from '../queries/project-reviews';
+import {
+  listProjectReviews,
+  listProjectsWithOpenReviews,
+  listWaitingReviews,
+} from '../queries/project-reviews';
 import { createPullRequest } from '../queries/pull-requests';
 import { createTestDB } from './setup';
 
@@ -267,5 +271,32 @@ it('counts the open reviews of each listed project like its own review page does
   expect(await listProjectsWithOpenReviews(db, { authority: stranger })).toEqual({
     total: 0,
     projects: [],
+  });
+});
+
+it('lists what a person can finish now across projects, newest first', async () => {
+  const read = async (need: 'needs_decision' | 'ready') =>
+    (await listProjectReviews(db, { projectId: PROJECT, state: 'open', need, limit: 50 })).reviews;
+  const expected = [...(await read('needs_decision')), ...(await read('ready'))].sort((a, b) =>
+    b.updated_at.localeCompare(a.updated_at)
+  );
+  expect(expected.length).toBeGreaterThan(1);
+  const all = await listWaitingReviews(db, { limit: 50 });
+  expect(all).toEqual({
+    total: expected.length,
+    reviews: expected.map((entry) => ({
+      project_id: PROJECT,
+      project_name: 'Reviews',
+      ...entry,
+    })),
+  });
+  expect(await listWaitingReviews(db, { limit: 1 })).toEqual({
+    total: expected.length,
+    reviews: all.reviews.slice(0, 1),
+  });
+  const stranger = { principal_kind: 'human' as const, principal_id: 'user:stranger' };
+  expect(await listWaitingReviews(db, { authority: stranger, limit: 5 })).toEqual({
+    total: 0,
+    reviews: [],
   });
 });

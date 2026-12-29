@@ -1,4 +1,5 @@
 import type { TransitionProtocolValue, WorkspaceMove } from '@t3x-dev/api-client';
+import { delegatedActorLabel } from '@/domain/composePresentation';
 import type { ItemStatus } from '@/domain/format/itemStatus';
 import { changePlaces, changeValues } from '@/domain/format/valueText';
 import { documentChanges } from '@/domain/workspaces/proposalChanges';
@@ -64,6 +65,18 @@ export interface OpenReviews {
   total: number;
   /** Only the repositories where something is open. */
   projects: ({ project_id: string } & OpenReviewCounts)[];
+}
+
+export type WaitingReview = ProjectReview & {
+  project_id: string;
+  project_name: string;
+  /** Such as `/owner/name`. */
+  project_path: string | null;
+};
+export interface WaitingReviews {
+  /** Every review that waits, also those not listed. */
+  total: number;
+  reviews: WaitingReview[];
 }
 
 /** A repository shows the first of these that it has. What waits for a person comes first. */
@@ -164,4 +177,18 @@ export function projectReviewHref(
     snapshotNumber: review.number ?? undefined,
     returnTo,
   });
+}
+
+/** Who made the change, given the names of people. */
+export function reviewActor(review: ProjectReview, label: (id: string) => string) {
+  if (!review.actor_id) return undefined;
+  if (review.actor_id === 'service:t3x-proposal-generator' && review.delegator_id)
+    return `T3X for ${label(review.delegator_id)}`;
+  return delegatedActorLabel(
+    {
+      id: review.actor_id,
+      delegator: review.delegator_id ? { id: review.delegator_id } : undefined,
+    },
+    label
+  );
 }

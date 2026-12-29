@@ -253,7 +253,7 @@ describe('Application header navigation', () => {
       '/settings/provider-credentials?owner=orbit-labs'
     );
     expect(tabs.getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: 'New repository' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'New project' })).toHaveAttribute(
       'href',
       '/orbit-labs/new'
     );

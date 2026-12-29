@@ -8,7 +8,7 @@ import { ProjectDirectoryPage } from '@/components/project/ProjectDirectoryPage'
 import type { OpenReviews } from '@/domain/project/reviews';
 import { dispatchCommitCreated } from '@/hooks/commits/commitEvents';
 import { checkRepositoryName, fetchDeletedProjects, resolveRepository } from '@/queries/projects';
-import { fetchOpenReviews } from '@/queries/reviews';
+import { fetchOpenReviews, fetchWaitingReviews } from '@/queries/reviews';
 import { useProjectStore } from '@/store/projectStore';
 import type { Project } from '@/types/api';
 
@@ -21,17 +21,26 @@ vi.mock('@/queries/projects', () => ({
 const nothingOpen: OpenReviews = { total: 0, projects: [] };
 let openReviews = nothingOpen;
 let session = 0;
-vi.mock('@/queries/reviews', () => ({ fetchOpenReviews: vi.fn() }));
+vi.mock('@/queries/reviews', () => ({
+  fetchOpenReviews: vi.fn(),
+  fetchWaitingReviews: vi.fn(),
+}));
 // A new account for each test, so that no answer is remembered from the test before.
 vi.mock('@/hooks/projects/useOpenReviews', async () => {
   const { useQuery } = await import('@/hooks/shared/useQuery');
-  const { fetchOpenReviews } = await import('@/queries/reviews');
+  const { fetchOpenReviews, fetchWaitingReviews } = await import('@/queries/reviews');
   return {
     useOpenReviews: (namespace: string | undefined, enabled: boolean) =>
       useQuery({
         queryKey: ['open-reviews', session, namespace],
         enabled,
         queryFn: () => fetchOpenReviews(namespace),
+      }),
+    useWaitingReviews: (namespace: string | undefined, enabled: boolean) =>
+      useQuery({
+        queryKey: ['waiting-reviews', session, namespace],
+        enabled,
+        queryFn: () => fetchWaitingReviews(namespace),
       }),
   };
 });
@@ -195,6 +204,7 @@ describe('ProjectDirectoryPage', () => {
     vi.mocked(fetchOpenReviews)
       .mockReset()
       .mockImplementation(async () => openReviews);
+    vi.mocked(fetchWaitingReviews).mockReset().mockResolvedValue({ total: 0, reviews: [] });
     currentPath = '/';
     currentQuery = '';
     routerPush.mockReset();
@@ -335,8 +345,8 @@ describe('ProjectDirectoryPage', () => {
     expect(screen.queryByRole('link', { name: 'Docs' })).not.toBeInTheDocument();
     const header = within(screen.getByRole('link', { name: 'T3X home' }).closest('header')!);
     expect(header.getByRole('link', { name: 'Discover' })).toHaveAttribute('href', '/explore');
-    expect(header.queryByRole('link', { name: 'New repository' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'New repository' })).toHaveAttribute(
+    expect(header.queryByRole('link', { name: 'New project' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'New project' })).toHaveAttribute(
       'href',
       '/t3x-dev/new'
     );
@@ -368,7 +378,7 @@ describe('ProjectDirectoryPage', () => {
       'href',
       '/lqw905/prd-workflow'
     );
-    for (const link of screen.getAllByRole('link', { name: /new repository/i })) {
+    for (const link of screen.getAllByRole('link', { name: /new project/i })) {
       expect(link).toHaveAttribute('href', '/lqw905/new');
     }
   });
@@ -404,7 +414,7 @@ describe('ProjectDirectoryPage', () => {
       'href',
       '/test-a3/t3x-core'
     );
-    expect(screen.getByRole('link', { name: 'New repository' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'New project' })).toHaveAttribute(
       'href',
       '/test-b3/new'
     );
@@ -491,6 +501,48 @@ describe('ProjectDirectoryPage', () => {
     expect(screen.queryByRole('link', { name: 'Needs decision' })).toBeNull();
   });
 
+  it('puts what waits for a decision first and opens it directly', async () => {
+    const review = {
+      kind: 'draft' as const,
+      title: null,
+      operation: null,
+      blocked: false,
+      branch: 'main',
+      source_branch: null,
+      actor_id: 'human:local-user',
+      delegator_id: null,
+      updated_at: '2026-12-30T00:00:00Z',
+    };
+    vi.mocked(fetchWaitingReviews).mockResolvedValue({
+      total: 7,
+      reviews: [
+        {
+          ...review,
+          id: 'draft:1',
+          number: '4',
+          status: 'waiting',
+          change: { before: { shop: { port: 80 } }, after: { shop: { port: 90 } } },
+          workspace_id: 'one',
+          project_id: 'proj_other',
+          project_name: 'shop',
+          project_path: '/acme/shop',
+        },
+      ],
+    });
+    hookProjects = projects;
+    render(<ProjectDirectoryPage />);
+    const list = await screen.findByRole('region', { name: 'Waiting for your decision' });
+    const row = within(list).getByRole('link');
+    expect(row).toHaveTextContent('acme/shop');
+    expect(row).toHaveTextContent('90');
+    expect(row).toHaveTextContent('You');
+    expect(row).toHaveTextContent('Needs decision');
+    expect(row).toHaveAttribute('href', expect.stringContaining('/acme/shop/'));
+    expect(list).toHaveTextContent('6 more in the repositories below');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'demo' } });
+    expect(screen.queryByRole('region', { name: 'Waiting for your decision' })).toBeNull();
+  });
+
   it('says where a search matched when the row does not show it', () => {
     hookProjects = [projects[0], { ...projects[1], repository_profile: { tags: ['yschema-kit'] } }];
     render(<ProjectDirectoryPage />);
@@ -514,7 +566,7 @@ describe('ProjectDirectoryPage', () => {
   it('links repository creation to the organization-scoped creation page', () => {
     render(<ProjectDirectoryPage />);
 
-    const createLinks = screen.getAllByRole('link', { name: /new repository/i });
+    const createLinks = screen.getAllByRole('link', { name: /new project/i });
 
     expect(createLinks.length).toBeGreaterThan(0);
     for (const link of createLinks) {
@@ -705,10 +757,7 @@ describe('ProjectDirectoryPage', () => {
     expect(routerPush).toHaveBeenCalledWith('/alice');
     rerender(<ProjectDirectoryPage ownerSlug="alice" />);
     expect(selectNamespace).toHaveBeenCalledWith('alice-id');
-    expect(screen.getByRole('link', { name: 'New repository' })).toHaveAttribute(
-      'href',
-      '/alice/new'
-    );
+    expect(screen.getByRole('link', { name: 'New project' })).toHaveAttribute('href', '/alice/new');
   });
 
   it('renders a recoverable load failure without claiming the organization is empty', () => {

@@ -1,5 +1,6 @@
 'use client';
 
+import { RepositoryReadmeSchema } from '@t3x-dev/api-client';
 import { FolderUp } from 'lucide-react';
 import { type DragEvent, useMemo, useRef, useState } from 'react';
 import { isConfigFileName } from '@/domain/project/stateDirectory';
@@ -7,6 +8,7 @@ import {
   type DroppedFile,
   defaultFolder,
   type FileMoveQuestion,
+  findReadme,
   planFolder,
   tooManyFileChanges,
 } from '@/domain/workspaces/draftFiles';
@@ -24,6 +26,7 @@ export function DraftFolderImport({
   blocked,
   pending,
   onAdd,
+  onReadme,
   onSelectionChange,
 }: {
   document: unknown;
@@ -31,10 +34,13 @@ export function DraftFolderImport({
   blocked?: string;
   pending: boolean;
   onAdd: (operations: DraftYOp[], reason: string) => Promise<void>;
+  /** Saves the README.md at the top of the folder as the README of the project. */
+  onReadme?: (text: string) => Promise<void>;
   onSelectionChange: (selected: boolean) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<DroppedFile[] | null>(null);
+  const [readme, setReadme] = useState<string>();
   const [skipped, setSkipped] = useState(0);
   const [folder, setFolder] = useState('');
   const [answers, setAnswers] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -59,8 +65,12 @@ export function DraftFolderImport({
       const next = await Promise.all(
         config.map(async ({ path, file }) => ({ path, text: await file.text() }))
       );
+      const introduction = onReadme && findReadme(found);
+      const text = introduction && RepositoryReadmeSchema.safeParse(await introduction.file.text());
+      const usable = text?.success && text.data.trim() ? text.data : undefined;
       setFiles(next);
-      setSkipped(found.length - config.length);
+      setReadme(usable);
+      setSkipped(found.length - config.length - (usable ? 1 : 0));
       setFolder(defaultFolder(next, document, rootKey));
       setAnswers(new Map());
       onSelectionChange(true);
@@ -150,6 +160,7 @@ export function DraftFolderImport({
   const add = async () => {
     setError('');
     try {
+      if (readme) await onReadme?.(readme);
       await onAdd(plan.operations, `${summary[0]!.toUpperCase()}${summary.slice(1)}`);
       clear();
     } catch (cause) {
@@ -161,6 +172,7 @@ export function DraftFolderImport({
     plan.changed.map(({ path, values }) => [path, `${count(values, 'value')} changed`])
   );
   const rows = [
+    ...(readme ? [{ path: 'README.md', tone: 'added', label: 'The README of the project' }] : []),
     ...plan.problems.map(({ path, reason }) => ({ path, tone: 'problem', label: reason })),
     ...plan.moved.map(({ from, to }) => ({
       path: to,

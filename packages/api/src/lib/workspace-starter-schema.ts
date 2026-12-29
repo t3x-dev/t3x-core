@@ -42,12 +42,23 @@ export const starterYSchema = normalizeYSchemaObject({
   },
 });
 
-/**
- * Bind the general starter Schema to a Draft that has never held content, a commit or a Schema.
- * Generation reads through this view; only publishing the generated change stores the binding.
- * Every other Draft is returned as is, so an existing choice is never replaced or guessed.
- */
-export function withStarterSchema(workspace: Record<string, unknown>): Record<string, unknown> {
+/** General structure for a repository that starts from a person's own files. */
+export const FILES_SCHEMA_NAME = 't3x/files';
+
+/** The name the document keeps those files under. It is not one of the person's folders. */
+export const FILES_ROOT_KEY = 'files';
+
+/** Accepts every file as it is. Someone can choose a stricter Schema later. */
+export const filesYSchema = normalizeYSchemaObject({
+  yschema: '0.1',
+  name: FILES_SCHEMA_NAME,
+  version: 'v1',
+  mode: 'free',
+  nodes: {},
+});
+
+/** A Draft that has never held content, a commit or a Schema. */
+function isUntouched(workspace: Record<string, unknown>): boolean {
   const bindings = workspace.schemaBindings;
   const basis = workspace.authoringBasis as { refHead?: unknown } | undefined;
   if (
@@ -57,13 +68,44 @@ export function withStarterSchema(workspace: Record<string, unknown>): Record<st
     !workspace.authoringLedger ||
     basis?.refHead !== null
   )
-    return workspace;
+    return false;
   const { base, actions } = parseDraftActionLedger(workspace.authoringLedger);
-  if (actions.length || JSON.stringify(base) !== '{}') return workspace;
+  return actions.length === 0 && JSON.stringify(base) === '{}';
+}
+
+/**
+ * Bind the general starter Schema to an untouched Draft.
+ * Generation reads through this view; only publishing the generated change stores the binding.
+ * Every other Draft is returned as is, so an existing choice is never replaced or guessed.
+ */
+export function withStarterSchema(workspace: Record<string, unknown>): Record<string, unknown> {
+  if (!isUntouched(workspace)) return workspace;
   return {
     ...workspace,
     schemaBindings: [
       { canonicalName: STARTER_SCHEMA_NAME, version: starterYSchema.version, mode: 'pinned' },
+    ],
+  };
+}
+
+/** A document that holds nothing but a person's files. */
+export function isFilesDocument(document: unknown): boolean {
+  if (document === null || typeof document !== 'object' || Array.isArray(document)) return false;
+  const [root, ...others] = Object.entries(document);
+  if (!root || others.length || root[0] !== FILES_ROOT_KEY) return false;
+  return root[1] !== null && typeof root[1] === 'object' && !Array.isArray(root[1]);
+}
+
+/** Bind the files Schema when the first change to an untouched Draft adds only files. */
+export function withFilesSchema(
+  workspace: Record<string, unknown>,
+  document: unknown
+): Record<string, unknown> {
+  if (!isFilesDocument(document) || !isUntouched(workspace)) return workspace;
+  return {
+    ...workspace,
+    schemaBindings: [
+      { canonicalName: FILES_SCHEMA_NAME, version: filesYSchema.version, mode: 'pinned' },
     ],
   };
 }

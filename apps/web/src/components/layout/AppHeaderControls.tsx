@@ -23,7 +23,7 @@ export function appHomeHref() {
 
 export function RepositoryShortcut({ owner }: { owner?: string | null }) {
   const href = owner ? `/${encodeURIComponent(owner)}/new` : '/';
-  const label = owner ? 'New repository' : 'Browse repositories';
+  const label = owner ? 'New project' : 'Browse repositories';
   const Icon = owner ? Plus : FolderGit2;
   return (
     <Button asChild variant="outline" size="sm" className={styles.create}>

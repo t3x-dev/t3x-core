@@ -1,0 +1,14 @@
+.dialog {
+  display: flex;
+  flex-direction: column;
+  height: min(560px, calc(100dvh - 32px));
+  overflow: hidden;
+}
+.message {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.message[role="alert"] {
+  color: var(--status-error);
+}
