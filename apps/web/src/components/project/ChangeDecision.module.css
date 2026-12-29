@@ -9,6 +9,9 @@
 }
 
 .decision button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   min-height: 32px;
   padding: 4px 12px;
   border: 1px solid var(--stroke-strong);
@@ -28,6 +31,19 @@
   border-color: var(--action);
   background: var(--action);
   color: var(--on-accent);
+}
+
+/* An answer has the color of its piece of ribbon. */
+.decision [data-side="source"][aria-pressed="true"] {
+  border-color: var(--diff-added-accent);
+  background: var(--diff-added-bg);
+  color: var(--diff-added-text);
+}
+
+.decision [data-side="target"][aria-pressed="true"] {
+  border-color: var(--diff-removed-accent);
+  background: var(--diff-removed-bg);
+  color: var(--diff-removed-text);
 }
 
 .decision .own:not([aria-pressed="true"]) {

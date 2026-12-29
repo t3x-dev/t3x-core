@@ -357,15 +357,6 @@
   text-underline-offset: 3px;
   font: 12px / 1.5 var(--font-sans);
 }
-.conflictCount {
-  padding: 2px 8px;
-  border-radius: var(--corner-pill);
-  background: var(--diff-modified-bg);
-  color: var(--diff-modified-text);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 16px;
-}
 .mergedCell[data-result] {
   margin: -4px -8px;
   padding: 4px 8px;

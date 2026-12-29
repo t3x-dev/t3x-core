@@ -1,3 +1,4 @@
+import { Check, X } from 'lucide-react';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { type PullRequestChange, refusal } from '@/domain/project/pullRequestChanges';
 import {
@@ -38,10 +39,17 @@ export function ChangeDecision({
         <button
           key={side}
           type="button"
+          data-side={side}
           aria-label={label}
           aria-pressed={active}
           onClick={() => active || onChoose(side)}
         >
+          {active &&
+            (side === 'source' ? (
+              <Check aria-hidden="true" size={14} />
+            ) : (
+              <X aria-hidden="true" size={14} />
+            ))}
           {word}
         </button>
       ))}

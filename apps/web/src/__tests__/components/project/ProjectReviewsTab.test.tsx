@@ -1570,9 +1570,8 @@ describe('ProjectReviewsTab', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     const overview = screen.getByRole('tabpanel', { name: 'Overview' });
     // The counts come from the comparison, not from the stored summary.
-    expect(within(overview).getByText('4 updated')).toBeVisible();
-    expect(within(overview).getByText('1 added')).toBeVisible();
-    expect(within(overview).getByText('3 conflicts')).toBeVisible();
+    expect(within(overview).getByText('2 approved')).toBeVisible();
+    expect(within(overview).getByText('3 to decide')).toBeVisible();
     expect(within(overview).getByText('0 of 4 passed, 1 not verified')).toBeVisible();
 
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Overview' }), { key: 'End' });
@@ -1868,7 +1867,7 @@ describe('ProjectReviewsTab', () => {
     await openChanges();
     await screen.findByRole('heading', { name: 'Resolve conflict' });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
-    await screen.findByText('3 conflicts');
+    await within(screen.getByRole('tabpanel', { name: 'Overview' })).findByText('3 to decide');
     fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Keep main' }));
     expect(screen.getByText('Saving decisions…')).toBeVisible();
@@ -1911,7 +1910,7 @@ describe('ProjectReviewsTab', () => {
     await openChanges();
     await screen.findByRole('heading', { name: 'Resolve conflict' });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
-    await screen.findByText('3 conflicts');
+    await within(screen.getByRole('tabpanel', { name: 'Overview' })).findByText('3 to decide');
     fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Keep main' }));
     await waitFor(() => expect(pullRequestApi.saveMergeDecision).toHaveBeenCalledTimes(1));
@@ -2147,7 +2146,9 @@ describe('ProjectReviewsTab', () => {
     expect(await screen.findByRole('heading', { name: 'Resolve conflict' })).toBeInTheDocument();
     expect(pullRequestApi.fetchMergeReview).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
-    expect(screen.getByText('3 conflicts')).toBeVisible();
+    expect(
+      within(screen.getByRole('tabpanel', { name: 'Overview' })).getByText('3 to decide')
+    ).toBeVisible();
   });
 
   it('brings the selected change into reach on a narrow screen and shows long values in full', async () => {
@@ -2184,7 +2185,7 @@ describe('ProjectReviewsTab', () => {
     await openChanges();
     await screen.findByRole('heading', { name: 'Resolve conflict' });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
-    within(await screen.findByRole('tabpanel', { name: 'Overview' })).getByText('5 updated');
+    within(await screen.findByRole('tabpanel', { name: 'Overview' })).getByText('3 approved');
     fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Inspect candidate.long' }));
     const inspector = screen.getByRole('complementary', { name: 'Change inspector' });

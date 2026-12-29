@@ -2523,6 +2523,8 @@ function PullRequestDetailView({
             ) : tab.id === 'overview' ? (
               detailTab === tab.id ? (
                 <PullRequestOverview
+                  projectId={projectId}
+                  repositoryPath={repositoryPath}
                   authorLabel={authorLabel}
                   canDecide={canEdit}
                   outdated={checksOutdated}
@@ -2570,6 +2572,7 @@ function PullRequestDetailView({
                 onReviewChange={onReviewChange}
                 onSaveStateChange={onSaveStateChange}
                 projectId={projectId}
+                repositoryPath={repositoryPath}
                 pullRequest={pullRequest}
                 readOnly={terminal || !canEdit}
                 finalizing={closing || merging}

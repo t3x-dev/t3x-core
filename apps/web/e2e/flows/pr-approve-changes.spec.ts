@@ -147,8 +147,19 @@ test('take one list item, leave out another, refuse a clean change and write an 
     await page.getByRole('button', { name: 'Leave out: trip.packing: suitcase' }).click();
     await page.getByRole('button', { name: 'Keep main: trip.price' }).click();
     await expect(page.getByText('Decisions saved', { exact: true })).toBeVisible();
+    const overview = page.getByRole('tabpanel', { name: 'Overview' });
+    for (const count of ['1 approved', '1 rewritten', '2 not approved'])
+      await expect(overview.getByText(count, { exact: true })).toBeVisible();
 
-    await page.reload();
+    // Each side names the commit that gave its value.
+    await overview.getByLabel('Where trip.packing: jacket comes from').click();
+    await expect(overview.getByRole('region', { name: 'On main' })).toContainText('Not there yet');
+    const proposed = overview.getByRole('region', { name: 'On ideas' });
+    await expect(proposed.getByRole('link', { name: 'ideas' })).toBeVisible();
+    await proposed.getByRole('link', { name: 'ideas' }).click();
+    await expect(page).toHaveURL(/history/);
+
+    await page.goBack();
     await expect(own).toHaveValue('Gojo, two nights');
     await page.getByRole('button', { name: 'Merge PR' }).click();
     await page.getByRole('button', { name: 'Confirm merge' }).click();

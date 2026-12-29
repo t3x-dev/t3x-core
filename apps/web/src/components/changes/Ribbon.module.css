@@ -1,0 +1,31 @@
+.ribbon {
+  display: flex;
+  gap: 4px;
+  height: 8px;
+}
+
+.ribbon span {
+  flex: 0 1 24px;
+  min-width: 2px;
+  border-radius: var(--corner-pill);
+  background: var(--diff-modified-accent);
+  transition: background-color 160ms ease-out;
+}
+
+.ribbon [data-tone="added"] {
+  background: var(--diff-added-accent);
+}
+
+.ribbon [data-tone="removed"] {
+  background: var(--diff-removed-accent);
+}
+
+.ribbon [data-tone="own"] {
+  background: var(--action);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ribbon span {
+    transition: none;
+  }
+}

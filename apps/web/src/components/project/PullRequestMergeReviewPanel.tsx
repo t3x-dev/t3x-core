@@ -4,7 +4,6 @@ import { Tilde as PhTilde } from '@phosphor-icons/react';
 import type { MergeSchemaResolution } from '@t3x-dev/api-client';
 import { ChevronLeft, ChevronRight, Copy, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChangeTally } from '@/components/changes/ChangeTally';
 import { ChangeValue } from '@/components/changes/ChangeValue';
 import { StatusLabel } from '@/components/page/PageLayout';
 import { displayName } from '@/domain/changes/changePresentation';
@@ -37,6 +36,8 @@ import type { PullRequestReading } from '@/hooks/projects/usePullRequestReading'
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { cn } from '@/utils/cn';
 import { ChangeDecision } from './ChangeDecision';
+import { ChangeStory } from './ChangeStory';
+import { DecisionTally } from './DecisionTally';
 import { MergeDecisionConflict, PreviousChoices } from './MergeDecisionConflict';
 import { MergeSchemaEditor } from './MergeSchemaEditor';
 import detailStyles from './ProjectReviewsDetail.module.css';
@@ -74,6 +75,7 @@ export interface PullRequestMergeReviewPanelProps {
   reading?: PullRequestReading;
   active?: boolean;
   projectId: string;
+  repositoryPath?: string;
   pullRequest: {
     number: number;
     mergeDraftId?: string;
@@ -130,6 +132,7 @@ export function PullRequestMergeReviewPanel({
   reading,
   active = true,
   projectId,
+  repositoryPath,
   pullRequest,
   fetchMergeReview,
   saveMergeDecision,
@@ -589,18 +592,7 @@ export function PullRequestMergeReviewPanel({
       <section className={cn(detailStyles.diffPanel, styles.reviewPanel)}>
         <div className={cn(detailStyles.diffToolbar, styles.toolbar)}>
           <div>
-            <ChangeTally rows={changes.filter((change) => change.decision !== 'kept')}>
-              {conflicts.length > 0 && (
-                <span className={styles.conflictCount}>
-                  {conflicts.length} conflict{conflicts.length === 1 ? '' : 's'}
-                  {open.length === 0
-                    ? ', all decided'
-                    : readOnly
-                      ? ''
-                      : `, ${open.length} to decide`}
-                </span>
-              )}
-            </ChangeTally>
+            <DecisionTally changes={changes} />
           </div>
           <div className={detailStyles.viewSwitch}>
             <button
@@ -921,17 +913,18 @@ export function PullRequestMergeReviewPanel({
                     before={change.before}
                     after={change.after}
                   />
-                  {change.conflict && change.base !== undefined && (
-                    <details>
-                      <summary>Before both changes</summary>
-                      <ValueText value={change.base} />
-                    </details>
-                  )}
                   <ChangeDecision
                     change={change}
                     targetBranch={pullRequest.targetBranch}
                     disabled={locked}
                     onChoose={(choice) => decide(change.id, choice)}
+                  />
+                  <ChangeStory
+                    projectId={projectId}
+                    repositoryPath={repositoryPath}
+                    review={review}
+                    change={change}
+                    branches={pullRequest}
                   />
                 </section>
               ))}

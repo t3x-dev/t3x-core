@@ -2,7 +2,6 @@ import { ArrowRight, GitBranch, ListChecks, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { useId, useMemo } from 'react';
 import { ChangesCard } from '@/components/changes/ChangesCard';
-import { ChangeTally } from '@/components/changes/ChangeTally';
 import { ChangeValue } from '@/components/changes/ChangeValue';
 import { CheckBlocks, Fact, Facts } from '@/components/page/Facts';
 import { StatusLabel } from '@/components/page/PageLayout';
@@ -12,6 +11,8 @@ import { changePlaces } from '@/domain/format/valueText';
 import { passedCheckCount } from '@/domain/project/checks';
 import { pullRequestChanges, refusal } from '@/domain/project/pullRequestChanges';
 import { ChangeDecision } from './ChangeDecision';
+import { ChangeStory } from './ChangeStory';
+import { DecisionTally } from './DecisionTally';
 import type { PullRequestCheck } from './PullRequestChecksPanel';
 import type { MergeReviewLoadState } from './PullRequestMergeReviewPanel';
 import styles from './PullRequestOverview.module.css';
@@ -36,6 +37,8 @@ function checksValue(checks: readonly PullRequestCheck[]) {
 }
 
 export function PullRequestOverview({
+  projectId,
+  repositoryPath,
   pullRequest,
   authorLabel,
   reviewState,
@@ -45,6 +48,8 @@ export function PullRequestOverview({
   onOpenChange,
   onOpenTab,
 }: {
+  projectId: string;
+  repositoryPath?: string;
   pullRequest: {
     status: string;
     description: string;
@@ -74,7 +79,6 @@ export function PullRequestOverview({
   const terminal = pullRequest.status === 'merged' || pullRequest.status === 'closed';
   const checks = pullRequest.checks ?? [];
   const schema = review?.schema_merge?.changes.length ?? 0;
-  const undecided = rows.filter(({ decision }) => decision === 'open').length;
   const deciding = canDecide && !terminal;
   const visible = items.slice(0, deciding ? mostDecisions : shown);
   const title = review
@@ -97,20 +101,15 @@ export function PullRequestOverview({
         title={title}
         onOpen={review || !terminal ? openChanges : undefined}
       >
-        {(rows.length > 0 || schema > 0) && (
+        {(items.length > 0 || schema > 0) && (
           <div className={styles.tally}>
-            <ChangeTally rows={rows}>
-              {undecided > 0 && (
-                <span className={styles.conflicts}>
-                  {undecided} {undecided === 1 ? 'conflict' : 'conflicts'}
-                </span>
-              )}
+            <DecisionTally changes={items}>
               {schema > 0 && (
                 <span className={styles.schema}>
                   {schema} schema {schema === 1 ? 'change' : 'changes'}
                 </span>
               )}
-            </ChangeTally>
+            </DecisionTally>
           </div>
         )}
         {items.length > 0 && (
@@ -152,6 +151,17 @@ export function PullRequestOverview({
                       targetBranch={pullRequest.targetBranch}
                       disabled={!decide}
                       onChoose={(choice) => decide?.(row.id, choice)}
+                    />
+                  </div>
+                )}
+                {review && (
+                  <div className={styles.decide}>
+                    <ChangeStory
+                      projectId={projectId}
+                      repositoryPath={repositoryPath}
+                      review={review}
+                      change={row}
+                      branches={pullRequest}
                     />
                   </div>
                 )}

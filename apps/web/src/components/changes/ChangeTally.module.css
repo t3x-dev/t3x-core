@@ -11,27 +11,6 @@
   margin: 0;
 }
 
-.bar {
-  display: flex;
-  gap: 2px;
-  height: 6px;
-  overflow: hidden;
-  border-radius: var(--corner-pill);
-}
-
-.bar span {
-  min-width: 6px;
-  background: var(--diff-modified-accent);
-}
-
-.bar [data-kind="added"] {
-  background: var(--diff-added-accent);
-}
-
-.bar [data-kind="removed"] {
-  background: var(--diff-removed-accent);
-}
-
 .count {
   display: inline-flex;
   align-items: center;
@@ -54,4 +33,9 @@
 .count[data-kind="removed"] {
   background: var(--diff-removed-bg);
   color: var(--diff-removed-text);
+}
+
+.count[data-kind="own"] {
+  background: var(--action-soft);
+  color: var(--text-primary);
 }
