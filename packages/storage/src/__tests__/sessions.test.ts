@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AnyDB } from '../adapters';
 import {
   createSession,
+  deleteExpiredSessions,
   findActiveSessionByToken,
   findSessionById,
   listActiveSessions,
@@ -200,5 +201,22 @@ describe('Web Sessions Storage', () => {
       id: created.id,
       revoked_at: LATER.toISOString(),
     });
+  });
+
+  it('deletes sessions only after their time is over', async () => {
+    const ended = await createSession(db, {
+      rawToken: 't3xs_expired_cleanup_session',
+      userId,
+      authMethod: 'email',
+      createdAt: NOW,
+      expiresAt: LATER,
+    });
+
+    await deleteExpiredSessions(db, LATER);
+    expect(await findSessionById(db, ended.id)).not.toBeNull();
+
+    await deleteExpiredSessions(db, new Date(LATER.getTime() + 1));
+    expect(await findSessionById(db, ended.id)).toBeNull();
+    expect((await listActiveSessions(db, userId, LATER)).length).toBeGreaterThan(0);
   });
 });

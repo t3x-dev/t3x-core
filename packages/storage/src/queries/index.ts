@@ -467,6 +467,7 @@ export {
 export {
   type CreateSessionInput,
   createSession,
+  deleteExpiredSessions,
   findActiveSessionByToken,
   findSessionById,
   listActiveSessions,

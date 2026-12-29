@@ -162,3 +162,12 @@ export async function touchSessionLastSeen(db: AnyDB, id: string, now = new Date
       )
     );
 }
+
+/** Remove Sessions whose time is over. Ended ones stay until then. */
+export async function deleteExpiredSessions(db: AnyDB, now = new Date()): Promise<number> {
+  const rows = await db
+    .delete(sessions)
+    .where(lt(sessions.expiresAt, now))
+    .returning({ id: sessions.id });
+  return rows.length;
+}
