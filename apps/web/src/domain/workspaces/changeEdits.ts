@@ -59,3 +59,19 @@ export function editsByChange<Edit extends { paths?: readonly string[] }>(
     })
   );
 }
+
+/** Whether a person typed everything that a changed place now holds. `edits` are oldest first. */
+export function typedByPerson(
+  path: string,
+  edits: readonly { paths?: readonly string[]; channel: string; actor: { kind: string } }[]
+): boolean {
+  const place = steps(path);
+  for (const { paths = [], channel, actor } of [...edits].reverse()) {
+    const written = paths.map(steps).filter((step) => overlap(step, place));
+    if (!written.length) continue;
+    if (channel !== 'manual' || actor.kind !== 'human') return false;
+    // This edit wrote the whole place, so nothing older is left in it.
+    if (written.some((step) => step.length <= place.length)) return true;
+  }
+  return true;
+}

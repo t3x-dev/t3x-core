@@ -229,3 +229,23 @@ it('names the person as the source of a value they typed, and never of one an AI
   expect(within(row('Fee')).getByText('From @dana')).toBeVisible();
   expect(within(row('Period')).getByText('No source given')).toBeVisible();
 });
+
+it('does not name the person for a group that still holds a value an AI tool sent', () => {
+  const person = { channel: 'manual', actor: { kind: 'human', id: 'user:dana' } } as const;
+  const sent = edit(1, { paths: ['plan'] });
+  const { unmount } = render(
+    <Review
+      after={{ plan: { title: 'Spring', owner: 'Someone' } }}
+      actions={[sent, edit(2, { ...person, paths: ['plan/title'] })]}
+    />
+  );
+  expect(screen.queryByText('From @dana')).toBeNull();
+  unmount();
+  render(
+    <Review
+      after={{ plan: { title: 'Spring', owner: 'Dana' } }}
+      actions={[sent, edit(2, { ...person, paths: ['plan'] })]}
+    />
+  );
+  expect(screen.getByText('From @dana')).toBeVisible();
+});
