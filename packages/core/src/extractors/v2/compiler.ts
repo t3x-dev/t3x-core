@@ -197,12 +197,32 @@ export function normalizePath(
   return { kind: 'ok', path: segments.join('/') };
 }
 
-function slugifyCreatePathSegment(segment: string): string {
-  const slug = segment
-    .trim()
+/** Letters that Unicode does not split into a base letter and an accent. */
+const PLAIN_LETTERS: Record<string, string> = {
+  ß: 'ss',
+  æ: 'ae',
+  œ: 'oe',
+  ø: 'o',
+  đ: 'd',
+  ð: 'd',
+  ł: 'l',
+  þ: 'th',
+  ı: 'i',
+};
+
+/** Keeps accented letters readable: "Café menu" is `cafe_menu`, not `caf_menu`. */
+function slugify(text: string): string {
+  return text
     .toLowerCase()
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .replace(/[ßæœøđðłþı]/g, (letter) => PLAIN_LETTERS[letter] ?? letter)
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
+}
+
+function slugifyCreatePathSegment(segment: string): string {
+  const slug = slugify(segment);
   if (slug.length === 0) return '';
   return /^\d/.test(slug) ? `item_${slug}` : slug;
 }
@@ -472,11 +492,8 @@ function synthesizeAddPath(item: ExtractionDraftItem): string {
     ? pickString(item.candidate.values as Record<string, unknown>)
     : null;
   const raw = candidate ?? item.id;
-  const slug = raw
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 64);
+  // A value written only in another script has no slug. The item id keeps two of them apart.
+  const slug = (slugify(raw) || slugify(item.id)).slice(0, 64);
   return slug.length > 0 ? slug : 'item';
 }
 

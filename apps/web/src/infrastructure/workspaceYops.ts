@@ -1,7 +1,7 @@
 import {
   getWorkspaceYOpsRootKey,
   normalizeYOpsPath,
-  toSnakeKey,
+  toPathKey,
 } from '@/domain/workspaces/yopsPaths';
 
 export { getWorkspaceYOpsRootKey } from '@/domain/workspaces/yopsPaths';
@@ -155,7 +155,7 @@ function cloneWorkspaceTree(tree: WorkspaceYOpsTreeNode): WorkspaceYOpsTreeNode 
 }
 
 function addFieldToTree(root: WorkspaceYOpsTreeNode, field: WorkspaceSchemaCandidateField) {
-  const segments = field.path.split('.').filter(Boolean).map(toSnakeKey);
+  const segments = field.path.split('.').filter(Boolean).map(toPathKey);
   if (segments.length === 0) return;
 
   const parentSegments = field.children?.length ? segments : segments.slice(0, -1);
