@@ -34,7 +34,14 @@ export function ConnectedApps() {
       <ul className={s.grants}>
         {data.apps.map((app) => (
           <li key={app.id}>
-            <AppRow app={app} disconnect={disconnect} reload={reload} />
+            <AppRow
+              app={app}
+              distinguishClient={data.apps.some(
+                (other) => other.clientName === app.clientName && other.clientId !== app.clientId
+              )}
+              disconnect={disconnect}
+              reload={reload}
+            />
           </li>
         ))}
       </ul>
@@ -44,15 +51,18 @@ export function ConnectedApps() {
 
 function AppRow({
   app,
+  distinguishClient,
   disconnect,
   reload,
 }: {
   app: ConnectedApp;
+  distinguishClient: boolean;
   disconnect: (id: string) => Promise<void>;
   reload: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const clientId = distinguishClient && app.clientId;
   async function stop() {
     setBusy(true);
     setError('');
@@ -68,8 +78,20 @@ function AppRow({
     <div className={`${s.card} ${s.appRow}`}>
       <div>
         <h3 className={s.grantTitle}>{app.clientName}</h3>
+        {clientId && (
+          <p className={s.statusText}>
+            Client ID <code>{clientId}</code>
+          </p>
+        )}
         <p className={s.statusText}>
           {projectSummary(app)} · {delegationModes[app.mode]}
+          {app.mode !== 'read' && app.writableBranch === null && ' · All branches'}
+          {app.writableBranch && (
+            <>
+              {' '}
+              · Changes only on <code>{app.writableBranch}</code>
+            </>
+          )}
           {app.expiresAt && <> · Until {new Date(app.expiresAt).toLocaleDateString()}</>}
         </p>
         {error && (
@@ -82,7 +104,7 @@ function AppRow({
         type="button"
         className={s.secondary}
         disabled={busy}
-        aria-label={`Disconnect ${app.clientName}`}
+        aria-label={`Disconnect ${app.clientName}${clientId ? ` (${clientId})` : ''}`}
         onClick={() => void stop()}
       >
         {busy ? 'Disconnecting…' : 'Disconnect'}

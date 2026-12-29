@@ -15,6 +15,7 @@ it('reads the three parts of a project that everyone may open', () => {
 });
 
 it.each([
+  '/.well-known/oauth-authorization-server',
   '/dana',
   '/dana/kyoto/settings',
   '/dana/kyoto/branches/draft/schemas',
