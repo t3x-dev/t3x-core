@@ -34,7 +34,7 @@
   margin: 0;
 }
 
-.story :is(p, a) {
+.story p {
   overflow-wrap: anywhere;
 }
 
@@ -127,33 +127,9 @@
   -webkit-line-clamp: 4;
 }
 
-.value[data-absent],
-.quiet {
+.value[data-absent] {
   color: var(--text-secondary);
   font-weight: 400;
-}
-
-.author {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-secondary);
-}
-
-.author strong {
-  color: var(--text-primary);
-  font-weight: 500;
-}
-
-.author time::before {
-  content: " · ";
-}
-
-.commit {
-  justify-self: start;
-  color: var(--action);
-  text-decoration: var(--link-line);
-  text-underline-offset: 3px;
 }
 
 @media (pointer: coarse) {

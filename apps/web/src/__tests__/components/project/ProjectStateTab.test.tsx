@@ -8,6 +8,7 @@ import { ProjectStateTab } from '@/components/project/ProjectStateTab';
 import { RepositoryAddressContext } from '@/components/project/RepositoryRouteContext';
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
 import type { CommittedSchemaState } from '@/hooks/commits/useCommittedSchema';
+import { clearQueryCache } from '@/hooks/shared/useQuery';
 import type { ProjectSummary } from '@/store/projectStore';
 import type { ApiCommit, SkillArtifact } from '@/types/api';
 import type { SchemaArtifactPreview } from '@/types/schemaModules';
@@ -168,6 +169,13 @@ vi.mock('@/hooks/schemas/useSchemaArtifactRegistry', () => ({
     pending: false,
   }),
 }));
+
+const SUMMARY_SCHEMA: CommittedSchemaState['snapshot'] = {
+  status: 'bound',
+  schemaHash: 'sha256:summary',
+  bindings: [{ canonicalName: 't3x/prd', schemaName: 'PRD Schema' }],
+  definition: { nodes: { summary: { required: true, slots: { outcome: { type: 'string' } } } } },
+};
 
 const PRD_COMMIT: ApiCommit = {
   author: { type: 'agent', name: 'T3X' },
@@ -1495,6 +1503,7 @@ describe('ProjectStateTab', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    clearQueryCache();
     window.history.replaceState(null, '', '/');
     vi.clearAllMocks();
     navigationMocks.pathname = '/t3x-dev/test-project';
@@ -1592,7 +1601,9 @@ describe('ProjectStateTab', () => {
     expect(listUrl.searchParams.get('returnTo')).not.toContain('returnTo=');
     expect(screen.getByRole('link', { name: 'Back to History' })).toHaveAttribute('href', returnTo);
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Details', exact: true }));
-    const traceLink = await screen.findByRole('link', { name: /View selected commit/ });
+    const traceLink = await within(
+      await screen.findByRole('region', { name: /^Where .+ comes from$/ })
+    ).findByRole('link', { name: PRD_COMMIT.message! });
     const destination = new URL(traceLink.getAttribute('href')!, 'http://localhost');
     expect(destination.searchParams.get('commit')).toBe(PRD_COMMIT.hash);
     expect(destination.searchParams.get('returnTo')).toBe(
@@ -1713,8 +1724,10 @@ describe('ProjectStateTab', () => {
     );
     fireEvent.click(field);
     const details = tree.getByRole('complementary', { name: 'Field trace' });
-    const button = within(details).getByRole('button', { name: /Field history/ });
-    expect(button.querySelector('time')).toHaveAttribute('datetime', original.committed_at);
+    const button = await within(details).findByRole('button', { name: 'Field history' });
+    await waitFor(() =>
+      expect(details.querySelector('time')).toHaveAttribute('datetime', original.committed_at)
+    );
     const calls = hookMocks.loadCommit.mock.calls.length;
     fireEvent.click(button);
     const timeline = within(await tree.findByRole('region', { name: 'Field history' }));
@@ -1846,12 +1859,9 @@ describe('ProjectStateTab', () => {
     expect(details).toHaveTextContent('Value at this Commit');
     expect(details).toHaveTextContent('Users need food and drink');
     expect(details).toHaveTextContent('You: i need food and drink');
-    const action = within(details).getByRole('region', { name: 'Action details' });
-    expect(action).toHaveTextContent('Clarify the problem.');
-    expect(action).toHaveTextContent('Published by');
-    expect(action).toHaveTextContent('You');
-    fireEvent.click(within(action).getByText('View exact YOps · 1 operation'));
-    expect(await within(action).findByText('"prd/summary/problem"')).toBeVisible();
+    const story = within(details).getByRole('region', { name: 'Where problem comes from' });
+    await waitFor(() => expect(story).toHaveTextContent('with the T3X assistant'));
+    expect(within(story).getByRole('link', { name: PRD_COMMIT.message! })).toBeVisible();
   });
 
   it('traces the selected parent and leaf with their stored values', async () => {
@@ -1890,6 +1900,7 @@ describe('ProjectStateTab', () => {
   it('opens a directory at its field without using search and keeps the exact version on return', async () => {
     const head = { ...PRD_COMMIT, address_number: '45' };
     hookMocks.loadCommits.mockResolvedValue([head]);
+    hookMocks.committedSchema.snapshot = SUMMARY_SCHEMA;
     navigationMocks.search = 'view=overview';
     const view = renderStateTab();
     fireEvent.click(await screen.findByRole('button', { name: 'Open summary in Structure' }));
@@ -1907,7 +1918,8 @@ describe('ProjectStateTab', () => {
     );
     expect(tree.getByTitle('prd/title')).toBeVisible();
     const trace = within(tree.getByRole('complementary', { name: 'Field trace' }));
-    const links = [/View selected commit/, /^View Schema at /].map(
+    await trace.findByText(/One item, required/);
+    const links = [PRD_COMMIT.message!, 'Rule'].map(
       (name) => new URL(trace.getByRole('link', { name }).getAttribute('href')!, 'http://localhost')
     );
     expect(links[0].pathname).toBe('/t3x-dev/test-project/history/45');
@@ -1965,15 +1977,16 @@ describe('ProjectStateTab', () => {
   });
 
   it('uses history state for re-entry and reports unknown field links without guessing', async () => {
+    hookMocks.committedSchema.snapshot = SUMMARY_SCHEMA;
     const view = renderStateTab();
     await screen.findByRole('region', { name: 'State structure' });
     fireEvent.click(screen.getByTitle('prd/summary/outcome').closest('tr')!);
     fireEvent.change(screen.getByRole('textbox', { name: 'Find a field or value' }), {
       target: { value: 'outcome' },
     });
-    expect(
-      screen.getByRole('link', { name: /^View Schema at / }).getAttribute('href')
-    ).not.toContain('query=');
+    expect((await screen.findByRole('link', { name: 'Rule' })).getAttribute('href')).not.toContain(
+      'query='
+    );
     view.unmount();
     const reopened = renderStateTab();
     expect(await screen.findByRole('complementary', { name: 'Field trace' })).toHaveTextContent(

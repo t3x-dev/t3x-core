@@ -3,10 +3,12 @@ import {
   type ChangePlace,
   changePlace,
   findChangeOrigin,
+  findStateOrigin,
 } from '@/domain/project/changeOrigin';
 import type { PullRequestChange } from '@/domain/project/pullRequestChanges';
 import type { ApiPullRequestMergeReview } from '@/domain/project/pullRequestMergeReview';
 import { useQuery } from '@/hooks/shared/useQuery';
+import { listProjectPullRequests } from '@/infrastructure/pullRequests';
 import { fetchCommitByHash } from '@/queries/commitByHash';
 import type { ApiCommit } from '@/types/api';
 
@@ -15,6 +17,34 @@ export interface ChangeOrigins {
   /** Left out when the branch never had a value here. */
   target?: ChangeOrigin;
   source?: ChangeOrigin;
+}
+
+/** The commit behind a value that State shows. */
+export function useStateOrigin(
+  head: ApiCommit,
+  path: string,
+  read: (hash: string, projectId: string) => Promise<ApiCommit>
+) {
+  return useQuery<ChangeOrigin>({
+    queryKey: ['state-origin', head.project_id, head.hash, path],
+    queryFn: () => findStateOrigin(head, path, (hash) => read(hash, head.project_id)),
+    staleTime: 600_000,
+  });
+}
+
+/** The pull request whose merge brought a value in, when it is among the latest 100. */
+export function useApproval(projectId: string, merges: string[]) {
+  const { data } = useQuery({
+    queryKey: ['merged-pull-requests', projectId, merges[0]],
+    queryFn: async (signal) =>
+      (await listProjectPullRequests(projectId, { status: 'merged', limit: 100, signal }))
+        .pull_requests,
+    enabled: merges.length > 0,
+    staleTime: 600_000,
+  });
+  return merges
+    .toReversed()
+    .flatMap((hash) => data?.find(({ merge_commit_id }) => merge_commit_id === hash) ?? [])[0];
 }
 
 /** Finds the commit behind the value on each branch of a pull request. */

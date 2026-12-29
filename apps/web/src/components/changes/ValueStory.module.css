@@ -1,0 +1,68 @@
+/* Spacing uses 4, 8, 12 and 16. See docs/design.md. */
+.story {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.story p {
+  margin: 0;
+}
+
+.story :is(p, a) {
+  overflow-wrap: anywhere;
+}
+
+.author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+.author strong {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.author time::before {
+  content: " · ";
+}
+
+.quiet {
+  color: var(--text-secondary);
+}
+
+.facts {
+  display: grid;
+  gap: 4px;
+}
+
+.facts > * {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.facts svg {
+  flex: none;
+  align-self: start;
+  margin-top: 3px;
+  color: var(--text-secondary);
+}
+
+.story .facts a,
+.story button {
+  color: var(--action);
+  text-align: start;
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
+}
+
+@media (pointer: coarse) {
+  .facts > * {
+    min-height: 32px;
+  }
+}
