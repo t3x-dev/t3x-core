@@ -73,7 +73,7 @@ vi.mock('@t3x-dev/core', async (importOriginal) => ({
   generateLeafOutput: vi.fn(),
 }));
 
-import { createMcpServer, type McpToolset } from '../server.js';
+import { createMcpServer, type McpServerOptions, type McpToolset } from '../server.js';
 
 type CallToolHandler = (request: {
   method: 'tools/call';
@@ -127,6 +127,21 @@ describe('createMcpServer', () => {
     expect(names).not.toContain('t3x_diff');
     expect(names).not.toContain('t3x_merge');
     expect(names).not.toContain('t3x_admin');
+  });
+
+  it('tells an app to propose only when it can write a Draft and prepare its Review', () => {
+    vi.stubEnv('T3X_MCP_BACKEND', 'api');
+    const inspect = (capabilities: McpServerOptions['capabilities']) => {
+      const { server, tools } = createMcpServer({ capabilities });
+      return {
+        tool: tools.some(({ name }) => name === 't3x_propose_change'),
+        told: String(Reflect.get(server, '_instructions')).includes('t3x_propose_change'),
+      };
+    };
+    expect(inspect(['workspace:write', 'transitions:prepare'])).toEqual({ tool: true, told: true });
+    for (const partial of [['workspace:write'], ['transitions:prepare'], ['read-only']] as const)
+      expect(inspect([...partial])).toEqual({ tool: false, told: false });
+    vi.unstubAllEnvs();
   });
 
   it('core + advanced toolsets provide exactly 9 tools', () => {

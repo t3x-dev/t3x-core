@@ -53,6 +53,7 @@ import { queryDef, queryHandler } from './tools/core/query.js';
 import { draftReviewDef, draftReviewHandler } from './tools/draft-review.js';
 import { openWorkspaceDef, openWorkspaceHandler } from './tools/open-workspace.js';
 import { proposalGenerationDef, proposalGenerationHandler } from './tools/proposal-generation.js';
+import { proposeChangeDef, proposeChangeHandler } from './tools/propose-change.js';
 import { repositoryLocationDef, repositoryLocationHandler } from './tools/repository-location.js';
 import {
   repositoryRunsDef,
@@ -122,6 +123,7 @@ const ADVANCED_TOOLS: ToolEntry[] = [
 const BUSINESS_TOOLS: ToolEntry[] = [
   { def: commitValidationDef, handler: commitValidationHandler },
   { def: contextDef, handler: contextHandler },
+  { def: proposeChangeDef, handler: proposeChangeHandler },
   { def: proposalGenerationDef, handler: proposalGenerationHandler },
   { def: triggerRepositoryRunDef, handler: triggerRepositoryRunHandler },
   { def: repositoryRunsDef, handler: repositoryRunsHandler },
@@ -188,6 +190,10 @@ t3x_committed_state reads and exports a committed State.`;
 const BUSINESS_INSTRUCTIONS = `Use the advertised T3X tools and their enabled actions. The API authorizes each request.
 When a tool returns isError, read the message, diagnostic reference, and any next action in its text response. Tell the user when an unexpected error blocks the task, a write's outcome is unconfirmed, or an authorized person must act. Include the failed operation, what is known, and the next action. Use the existing authorized reads to confirm an interrupted write before retrying. Read Run and Delivery statuses and Review findings even when the tool call succeeds.`;
 
+/** Sent only when the app can propose, so it never points at a tool the app does not have. */
+const PROPOSE_INSTRUCTIONS = `When the person settles something a connected repository records, or changes it, call t3x_propose_change in the same turn. They should not have to ask for it or fill in anything. A decision is a value, a choice, an addition or a removal they state as settled. Do not propose ideas they are still weighing, your own suggestions they have not accepted, or facts the repository does not cover. If you do not know which repository they mean, ask once.
+Then show the returned changes line by line and the review link, in a sentence or two. The person decides on that page. Never say a change is approved or saved to the branch until a tool confirms it.`;
+
 // ── Factory ──
 
 export interface McpServerOptions {
@@ -239,7 +245,11 @@ export function createMcpServer(options: McpServerOptions) {
     { name: 't3x-mcp', version: packageJson.version ?? '0.0.0' },
     {
       capabilities: { tools: {}, resources: {}, prompts: {} },
-      instructions: exposure ? BUSINESS_INSTRUCTIONS : SERVER_INSTRUCTIONS,
+      instructions: !exposure
+        ? SERVER_INSTRUCTIONS
+        : entries.has(proposeChangeDef.name)
+          ? `${BUSINESS_INSTRUCTIONS}\n${PROPOSE_INSTRUCTIONS}`
+          : BUSINESS_INSTRUCTIONS,
     }
   );
 
