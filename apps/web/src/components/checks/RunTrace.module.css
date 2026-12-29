@@ -146,6 +146,8 @@
   justify-self: start;
   font-weight: 500;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 .log:hover {

@@ -228,6 +228,8 @@
 
 .textAction {
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }
 
 .textAction:hover {
@@ -387,6 +389,8 @@
 .pullRequests a,
 .pullRequests button {
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }
 .rangeList a:hover,
 .pullRequests a:hover,

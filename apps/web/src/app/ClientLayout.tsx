@@ -49,7 +49,6 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
   const setPinsNotify = usePinsStore((state) => state.setNotifyCallback);
   const design = useSettingsStore((s) => s.designVariant);
   const density = useSettingsStore((s) => s.density);
-  const accentColor = useSettingsStore((s) => s.accentColor);
   const reducedMotion = useSettingsStore((s) => s.reducedMotion);
   const cleanupLegacyKeys = useSessionStore((s) => s.cleanupLegacyKeys);
 
@@ -66,10 +65,6 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
   useEffect(() => {
     document.documentElement.setAttribute('data-density', density);
   }, [density]);
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-accent-color', accentColor);
-  }, [accentColor]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-reduced-motion', String(reducedMotion));

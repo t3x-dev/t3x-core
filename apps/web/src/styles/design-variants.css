@@ -1,27 +1,27 @@
-/* Preferences select the interaction color independently of the design material.
-   Recompute all derived roles in the component preview as well as on the page. */
+/* Graphite is the one T3X color. Red, green and amber are kept for what a change does
+   and for what needs a person, so nothing else may use them. */
 :root,
 [data-theme-preview] {
-  --swatch-blue: light-dark(#0759ba, #8fc3ff);
-  --swatch-purple: light-dark(#653aa6, #d4b5ff);
-  --swatch-teal: light-dark(#086960, #8ee0ce);
-  --action: var(--swatch-blue);
+  --graphite: light-dark(#17191c, #f4f5f7);
+  --action: var(--graphite);
   --action-soft: color-mix(in srgb, var(--action) 11%, var(--surface-card));
-  --action-hover: color-mix(in srgb, var(--action) 88%, var(--text-primary));
-  --action-pressed: color-mix(in srgb, var(--action) 76%, var(--text-primary));
-  --on-accent: light-dark(#fff, #151a21);
+  --action-hover: color-mix(in srgb, var(--action) 86%, light-dark(#fff, #000));
+  --action-pressed: color-mix(in srgb, var(--action) 74%, #000);
+  /* Links share the color of the text, so a fine line marks them. */
+  --link-line: underline 1px color-mix(in srgb, currentColor 38%, transparent);
+  --on-accent: light-dark(#fff, #17191c);
   --ring: var(--action);
   accent-color: var(--action);
 
   /* Protocol actions, result labels and identities keep their meaning. */
-  --commit: var(--swatch-blue);
-  --commit-soft: color-mix(in srgb, var(--commit) 11%, var(--surface-card));
-  --commit-hover: color-mix(in srgb, var(--commit) 88%, var(--text-primary));
-  --commit-pressed: color-mix(in srgb, var(--commit) 76%, var(--text-primary));
+  --commit: var(--action);
+  --commit-soft: var(--action-soft);
+  --commit-hover: var(--action-hover);
+  --commit-pressed: var(--action-pressed);
   --status-success: light-dark(#116239, #81d5a3);
   --status-error: light-dark(#ac2639, #ff9da6);
   --status-warning: light-dark(#8a4b08, #f6c370);
-  --status-info: var(--swatch-blue);
+  --status-info: light-dark(#4d535c, #c5cad2);
   --status-success-muted: color-mix(in srgb, var(--status-success) 10%, var(--surface-card));
   --status-error-muted: color-mix(in srgb, var(--status-error) 10%, var(--surface-card));
   --status-warning-muted: color-mix(in srgb, var(--status-warning) 10%, var(--surface-card));
@@ -43,13 +43,6 @@
   --sidebar-ring: var(--ring);
 }
 
-[data-accent-color="purple"] {
-  --action: var(--swatch-purple);
-}
-[data-accent-color="teal"] {
-  --action: var(--swatch-teal);
-}
-
 /* Shared by the default design and the standalone Workspace Shell preview. */
 :root,
 [data-theme-preview] {
@@ -57,7 +50,7 @@
   --workbench-paper: light-dark(#fff, #1d2025);
   --workbench-panel: light-dark(#f6f7f9, #252930);
   --workbench-line: light-dark(#d7dce2, #414852);
-  --workbench-ink: light-dark(#1d232b, #f1f3f6);
+  --workbench-ink: var(--graphite);
   --workbench-muted: light-dark(#515b68, #c2c9d1);
 }
 

@@ -3,6 +3,8 @@
   align-items: center;
   gap: 5px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   font-size: 13px;
   font-weight: 500;
 }

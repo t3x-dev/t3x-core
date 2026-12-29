@@ -1104,7 +1104,7 @@ function ProjectCard({
           </span>
         )}
         <div className={styles.cardHead}>
-          <RepositoryMark id={item.projectId} icon={item.icon} className={styles.projectIcon} />
+          <RepositoryMark icon={item.icon} className={styles.projectIcon} />
           <div className={styles.titleBlock}>
             <button
               type="button"
@@ -1388,7 +1388,7 @@ function PublicProjectReading({
           <>
             <header className={styles.projectHero} id="overview">
               <div className={styles.projectHeroHeading}>
-                <RepositoryMark id={project.projectId} icon={project.icon} />
+                <RepositoryMark icon={project.icon} />
                 <h1>{project.name}</h1>
               </div>
               <p>{project.description}</p>

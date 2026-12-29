@@ -217,6 +217,8 @@
   gap: 5px;
   font-size: 13px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }
 .showAll:hover {
   text-decoration: underline;

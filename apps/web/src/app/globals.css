@@ -48,7 +48,7 @@ html[data-reduced-motion="true"] *::after {
    (See: frontend-art-template.md §1.0)
 
    Priority 1 (Final truth):  globals.css CSS Variables — runtime values, dark mode overrides
-   Priority 2 (Mapping layer): utils/theme.ts TypeScript — glass/toneAccent/toneGlow helpers
+   Priority 2 (Mapping layer): utils/theme.ts TypeScript — glass helpers
                                 MUST only reference CSS variables or Tailwind tokens
    Priority 3 (Consumer layer): Component Tailwind classes — use token classes
 
@@ -76,8 +76,8 @@ html[data-reduced-motion="true"] *::after {
   --identity-amber-muted: #fbf1dc;
   --identity-rose: #a13d61;
   --identity-rose-muted: #f9eaf0;
-  --identity-slate: #52647b;
-  --identity-slate-muted: #eaf0f6;
+  --identity-slate: #4d535c;
+  --identity-slate-muted: #eceef1;
   /* Typography — Geist Sans + Geist Mono */
   font-family:
     var(--font-geist-sans, "Geist"), -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui,
@@ -259,22 +259,22 @@ html[data-reduced-motion="true"] *::after {
   --diff-mod-bg: var(--diff-modified-bg);
   --diff-mod-accent: var(--diff-modified-accent);
   /* Merge colors — light mode (source=blue, target=green) */
-  --merge-src-bg: rgba(29, 78, 216, 0.08);
-  --merge-src-accent: #1d4ed8;
-  --merge-src-word: rgba(29, 78, 216, 0.28);
-  --merge-tgt-bg: rgba(21, 128, 61, 0.08);
-  --merge-tgt-accent: #15803d;
-  --merge-tgt-word: rgba(21, 128, 61, 0.28);
+  --merge-src-bg: rgba(23, 25, 28, 0.07);
+  --merge-src-accent: #17191c;
+  --merge-src-word: rgba(23, 25, 28, 0.2);
+  --merge-tgt-bg: rgba(138, 145, 155, 0.1);
+  --merge-tgt-accent: #8a919b;
+  --merge-tgt-word: rgba(138, 145, 155, 0.3);
 
   /* ===== YAML Syntax Tokens — light mode (deeper for white bg contrast) ===== */
-  --yaml-key: #1d4ed8;
-  --yaml-string: #15803d;
-  --yaml-number: #b45309;
-  --yaml-ref: #6d28d9;
-  --yaml-comment: #6b7280;
-  --yaml-punctuation: #6b7280;
-  --yaml-bracket: #0e7490;
-  --yaml-type: #1e3a8a;
+  --yaml-key: #17191c;
+  --yaml-string: #4d535c;
+  --yaml-number: #4d535c;
+  --yaml-ref: #4d535c;
+  --yaml-comment: #6b727c;
+  --yaml-punctuation: #6b727c;
+  --yaml-bracket: #6b727c;
+  --yaml-type: #17191c;
   /* Shorthand aliases used by component CSS */
   --yaml-str: var(--yaml-string);
   --yaml-num: var(--yaml-number);
@@ -292,16 +292,16 @@ html[data-reduced-motion="true"] *::after {
   --highlight-deep-red-bg: #ef4444;
 
   /* ===== Accent Colors (light mode) ===== */
-  --accent-extract: #7034bb;
+  --accent-extract: #4d535c;
   --accent-pending: #994511;
-  --accent-leaf: #086860;
-  --accent-branch: #875109;
-  --accent-conversation: #5242b5;
+  --accent-leaf: #4d535c;
+  --accent-branch: #4d535c;
+  --accent-conversation: #4d535c;
   /* Soft accent backgrounds */
   --accent-pending-soft: rgba(249, 115, 22, 0.1);
-  --accent-leaf-soft: rgba(13, 148, 136, 0.1);
-  --accent-branch-soft: rgba(245, 158, 11, 0.1);
-  --accent-conversation-soft: rgba(99, 102, 241, 0.1);
+  --accent-leaf-soft: rgba(77, 83, 92, 0.1);
+  --accent-branch-soft: rgba(77, 83, 92, 0.1);
+  --accent-conversation-soft: rgba(77, 83, 92, 0.1);
   --overlay-scrim: rgba(15, 23, 42, 0.28);
 
   /* ===== Unified Design v2 Aliases (light mode) ===== */
@@ -368,16 +368,16 @@ html[data-reduced-motion="true"] *::after {
   --panel-alt: var(--surface-panel);
   --editor-bg: var(--surface-panel);
   --editor-gutter: var(--surface-app);
-  --slot: #0ea5e9;
-  --slot-dim: rgba(14, 165, 233, 0.08);
-  --source: #7c3aed;
-  --source-dim: rgba(124, 58, 237, 0.06);
-  --syn-key: #7c3aed;
-  --syn-string: #059669;
-  --syn-op: #c026d3;
-  --syn-path: #2563eb;
-  --syn-tag: #0d9488;
-  --syn-comment: #9ca3af;
+  --slot: #4d535c;
+  --slot-dim: rgba(77, 83, 92, 0.08);
+  --source: #4d535c;
+  --source-dim: rgba(77, 83, 92, 0.08);
+  --syn-key: #17191c;
+  --syn-string: #4d535c;
+  --syn-op: #17191c;
+  --syn-path: #4d535c;
+  --syn-tag: #4d535c;
+  --syn-comment: #6b727c;
 
   /* ===== Interaction — light mode: darken on hover ===== */
   --hover-bg: oklch(0 0 0 / 5%);
@@ -392,7 +392,7 @@ html[data-reduced-motion="true"] *::after {
   --text-primary: oklch(0.15 0.01 260);
   --text-secondary: oklch(0.4 0.01 260);
   --text-tertiary: oklch(0.55 0.01 260);
-  --text-code: #dbeafe;
+  --text-code: #e8eaed;
 
   /* ===== Scrollbar ===== */
   --scrollbar-width: 4px;
@@ -454,8 +454,8 @@ html[data-reduced-motion="true"] *::after {
   --identity-amber-muted: #403522;
   --identity-rose: #edb0c6;
   --identity-rose-muted: #432c37;
-  --identity-slate: #bbcddd;
-  --identity-slate-muted: #303b47;
+  --identity-slate: #c5cad2;
+  --identity-slate-muted: #2c3138;
   --color-text: #f0f4fa;
   --color-text-secondary: #b5becd;
   --color-text-muted: #8490a3;
@@ -516,16 +516,16 @@ html[data-reduced-motion="true"] *::after {
   --panel-alt: var(--surface-elevated);
   --editor-bg: #121923;
   --editor-gutter: #151d28;
-  --slot: #8299dc;
-  --slot-dim: rgba(130, 153, 220, 0.1);
-  --source: #9b8fd8;
-  --source-dim: rgba(155, 143, 216, 0.1);
-  --syn-key: #9b8fd8;
-  --syn-string: #7bc99f;
-  --syn-op: #c89b54;
-  --syn-path: #8299dc;
-  --syn-tag: #55b7ad;
-  --syn-comment: #637087;
+  --slot: #c5cad2;
+  --slot-dim: rgba(197, 202, 210, 0.1);
+  --source: #c5cad2;
+  --source-dim: rgba(197, 202, 210, 0.1);
+  --syn-key: #f4f5f7;
+  --syn-string: #c5cad2;
+  --syn-op: #f4f5f7;
+  --syn-path: #c5cad2;
+  --syn-tag: #c5cad2;
+  --syn-comment: #98a0aa;
 
   /* ===== Interaction ===== */
   --hover-bg: rgba(226, 234, 248, 0.055);
@@ -537,23 +537,23 @@ html[data-reduced-motion="true"] *::after {
   --ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
 
   /* ===== Accent — Unified Design v2 (dark only) ===== */
-  --accent-extract: #c9a7fb;
+  --accent-extract: #c5cad2;
   --accent-pending: #f6b27e;
-  --accent-leaf: #81d8c6;
-  --accent-branch: #ebbd77;
-  --accent-conversation: #b6b8ff;
+  --accent-leaf: #c5cad2;
+  --accent-branch: #c5cad2;
+  --accent-conversation: #c5cad2;
   /* Soft accent backgrounds */
   --accent-pending-soft: rgba(189, 124, 69, 0.13);
-  --accent-leaf-soft: rgba(85, 183, 173, 0.15);
-  --accent-branch-soft: rgba(200, 155, 84, 0.13);
-  --accent-conversation-soft: rgba(140, 144, 232, 0.12);
+  --accent-leaf-soft: rgba(197, 202, 210, 0.13);
+  --accent-branch-soft: rgba(197, 202, 210, 0.13);
+  --accent-conversation-soft: rgba(197, 202, 210, 0.13);
   --overlay-scrim: rgba(0, 0, 0, 0.45);
 
   /* ===== Text Hierarchy — cool workbench contrast ===== */
   --text-primary: #f0f4fa;
   --text-secondary: #b5becd;
   --text-tertiary: #8490a3;
-  --text-code: #dbeafe;
+  --text-code: #e8eaed;
   /* Aliases */
   --text-1: var(--text-primary);
   --text-2: var(--text-secondary);
@@ -598,22 +598,22 @@ html[data-reduced-motion="true"] *::after {
   --diff-mod-bg: var(--diff-modified-bg);
   --diff-mod-accent: var(--diff-modified-accent);
   /* Merge colors — dark mode (source=blue, target=green) */
-  --merge-src-bg: rgba(130, 153, 220, 0.11);
-  --merge-src-accent: #8299dc;
-  --merge-src-word: rgba(130, 153, 220, 0.3);
-  --merge-tgt-bg: rgba(123, 201, 159, 0.11);
-  --merge-tgt-accent: #7bc99f;
-  --merge-tgt-word: rgba(123, 201, 159, 0.28);
+  --merge-src-bg: rgba(244, 245, 247, 0.1);
+  --merge-src-accent: #f4f5f7;
+  --merge-src-word: rgba(244, 245, 247, 0.26);
+  --merge-tgt-bg: rgba(138, 146, 157, 0.12);
+  --merge-tgt-accent: #8a929d;
+  --merge-tgt-word: rgba(138, 146, 157, 0.32);
 
   /* ===== YAML Syntax Tokens — Tokyo Night (slightly desaturated) ===== */
-  --yaml-key: #7aa2f7;
-  --yaml-string: #9ece6a;
-  --yaml-number: #ff9e64;
-  --yaml-ref: #bb9af7;
-  --yaml-comment: #565f89;
-  --yaml-punctuation: #7dcfee;
-  --yaml-bracket: #7dcfee;
-  --yaml-type: #c0caf5;
+  --yaml-key: #f4f5f7;
+  --yaml-string: #c5cad2;
+  --yaml-number: #c5cad2;
+  --yaml-ref: #c5cad2;
+  --yaml-comment: #98a0aa;
+  --yaml-punctuation: #98a0aa;
+  --yaml-bracket: #98a0aa;
+  --yaml-type: #f4f5f7;
   --yaml-str: var(--yaml-string);
   --yaml-num: var(--yaml-number);
 
@@ -1239,12 +1239,12 @@ h3,
 }
 /* Force light-mode palette inside the paper document even in dark mode */
 .dark .commit-yaml-doc {
-  --cyd-key: #2563eb;
-  --cyd-str: #16a34a;
-  --cyd-num: #d97706;
-  --cyd-ref: #7c3aed;
-  --cyd-comment: #9ca3af;
-  --cyd-type: #1e40af;
+  --cyd-key: #17191c;
+  --cyd-str: #4d535c;
+  --cyd-num: #4d535c;
+  --cyd-ref: #4d535c;
+  --cyd-comment: #6b727c;
+  --cyd-type: #17191c;
   --cyd-text: #1a1a2e;
   --cyd-gutter: #b0b0b5;
   --cyd-head-text: #3a3a5a;
@@ -1758,7 +1758,7 @@ h3,
 
 /* ═══ Light Mode Overrides (scoped via :not(.dark) for specificity safety) ═══ */
 :root:not(.dark) .leaf-slot[data-slot]:hover {
-  background: rgba(29, 78, 216, 0.04);
+  background: rgba(23, 25, 28, 0.04);
 }
 :root:not(.dark) .leaf-highlight-pass {
   background: rgba(21, 128, 61, 0.1);

@@ -781,7 +781,7 @@ function ValidationReviewView({
                     <div className="col-span-3 flex items-center gap-3 border-t border-[var(--stroke-divider)] px-4 py-2 text-[10px] text-[var(--text-tertiary)]">
                       <span className="min-w-0 flex-1 truncate font-mono">{operation.path}</span>
                       <button
-                        className="font-semibold text-[var(--accent-commit)] hover:underline"
+                        className="font-semibold text-[var(--accent-commit)] underline decoration-1 underline-offset-[3px]"
                         onClick={() => onViewChange?.('ops')}
                         type="button"
                       >

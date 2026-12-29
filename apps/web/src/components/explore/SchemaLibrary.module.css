@@ -21,6 +21,8 @@
 .heading a {
   font-size: 13px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }
 .heading a:hover {
   text-decoration: underline;

@@ -66,7 +66,7 @@ export function RepositoryIconSettings({
       description="Set the icon shown in the repository header, directory, and Explore."
     >
       <div className="flex flex-wrap items-center gap-3">
-        <RepositoryMark id={projectId} icon={icon} />
+        <RepositoryMark icon={icon} />
         <span className="text-sm font-semibold">Repository icon</span>
         {canEdit && (
           <Dialog
@@ -114,7 +114,7 @@ export function RepositoryIconSettings({
                 }}
               >
                 <div className="flex flex-wrap items-center gap-3 rounded-md border p-3">
-                  <RepositoryMark id={projectId} icon={draft} />
+                  <RepositoryMark icon={draft} />
                   <div className="min-w-0 break-words text-sm font-medium">{name}</div>
                 </div>
                 <fieldset className="min-w-0" disabled={busy}>
@@ -140,7 +140,7 @@ export function RepositoryIconSettings({
                           variant={selected ? 'secondary' : 'outline'}
                           aria-pressed={selected}
                           className="min-h-11 flex-col gap-0 px-1 text-xs capitalize aria-pressed:border aria-pressed:border-ring"
-                          onClick={() => setDraft({ key, color: draft?.color ?? 'violet' })}
+                          onClick={() => setDraft({ key, color: draft?.color ?? 'slate' })}
                         >
                           <Glyph aria-hidden="true" />
                           {label}
@@ -154,7 +154,7 @@ export function RepositoryIconSettings({
                   <select
                     className="min-h-10 rounded-md border bg-background px-3 font-normal capitalize focus-visible:outline-2 focus-visible:outline-ring"
                     disabled={busy || !draft}
-                    value={draft?.color ?? 'violet'}
+                    value={draft?.color ?? 'slate'}
                     onChange={(event) => {
                       const color = RepositoryIconColorSchema.parse(event.target.value);
                       setDraft((current) => current && { ...current, color });

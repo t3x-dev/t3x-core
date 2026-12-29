@@ -37,10 +37,10 @@
 }
 
 .scope [data-tone="blue"] {
-  color: var(--identity-sky);
+  color: var(--identity-slate);
 }
 .scope [data-tone="purple"] {
-  color: var(--identity-violet);
+  color: var(--identity-slate);
 }
 .scope [data-tone="teal"] {
   color: var(--teal);

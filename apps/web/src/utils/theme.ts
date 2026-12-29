@@ -2,66 +2,12 @@
  * T3X Design System - Theme Tokens
  *
  * Token Authority: This file is Priority 2 (Mapping Layer).
- * It MUST only reference CSS variables, Tailwind tokens, or the `brand` palette below.
+ * It MUST only reference CSS variables or Tailwind tokens.
  * Final truth for runtime values lives in globals.css (Priority 1).
  * See: frontend-art-template.md §1.0
  *
- * Brand Philosophy:
- * - Orange (Pending/Draft) → Blue (Committed) represents the flow from WIP to stable
- * - Matches the T3X bowtie logo gradient
- * - Clean, professional, Linear/Vercel-inspired aesthetics
+ * Graphite is the one T3X color. See docs/design.md, Color and tokens.
  */
-
-// =============================================================================
-// BRAND COLORS
-// =============================================================================
-
-export const brand = {
-  // Primary Blue - Represents committed/stable state
-  blue: {
-    50: '#eff6ff',
-    100: '#dbeafe',
-    200: '#bfdbfe',
-    300: '#93c5fd',
-    400: '#60a5fa',
-    500: '#3b82f6',
-    600: '#2563eb', // Logo blue
-    700: '#1d4ed8',
-    800: '#1e40af',
-    900: '#1e3a8a',
-    950: '#172554',
-  },
-
-  // Accent Orange - Represents pending/draft state
-  orange: {
-    50: '#fff7ed',
-    100: '#ffedd5',
-    200: '#fed7aa',
-    300: '#fdba74',
-    400: '#fb923c',
-    500: '#f97316',
-    600: '#ea580c',
-    700: '#c2410c',
-    800: '#9a3412',
-    900: '#7c2d12',
-    950: '#431407',
-  },
-
-  // Neutral - For text, backgrounds, borders
-  slate: {
-    50: '#f8fafc',
-    100: '#f1f5f9',
-    200: '#e2e8f0',
-    300: '#cbd5e1',
-    400: '#94a3b8',
-    500: '#64748b',
-    600: '#475569',
-    700: '#334155',
-    800: '#1e293b',
-    900: '#0f172a',
-    950: '#020617', // Logo background
-  },
-} as const;
 
 // =============================================================================
 // GLASS COMPOSABLE CLASSES (Adaptive: Light + Dark)
@@ -96,38 +42,6 @@ export const glass = {
   /** Reading surface soft — slightly more transparent, for secondary text areas */
   readingSoft:
     'bg-[var(--glass-bg-reading-soft)] backdrop-blur-[var(--glass-blur-reading)] border border-[var(--stroke-default)] shadow-[var(--shadow-reading)]',
-} as const;
-
-// =============================================================================
-// TONE ACCENT CLASSES (Dark Mode — text / border / ring only, never bg)
-// =============================================================================
-
-export const toneAccent = {
-  commit: {
-    text: 'text-[var(--commit)]',
-    border: 'border-[var(--commit)]/40',
-    ring: 'ring-[var(--accent-commit)]/30',
-  },
-  pending: {
-    text: 'text-[var(--accent-pending)]',
-    border: 'border-[var(--accent-pending)]/40',
-    ring: 'ring-[var(--accent-pending)]/30',
-  },
-  branch: {
-    text: 'text-[var(--accent-branch)]',
-    border: 'border-[var(--accent-branch)]/40',
-    ring: 'ring-[var(--accent-branch)]/30',
-  },
-  leaf: {
-    text: 'text-[var(--accent-leaf)]',
-    border: 'border-[var(--accent-leaf)]/40',
-    ring: 'ring-[var(--accent-leaf)]/30',
-  },
-  conversation: {
-    text: 'text-[var(--accent-conversation)]',
-    border: 'border-[var(--accent-conversation)]/40',
-    ring: 'ring-[var(--accent-conversation)]/30',
-  },
 } as const;
 
 // =============================================================================

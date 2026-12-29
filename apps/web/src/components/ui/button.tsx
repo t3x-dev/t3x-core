@@ -6,12 +6,12 @@ import { cn } from '@/utils/cn';
 import { buttonTap } from '@/utils/motion';
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all duration-100 active:scale-[0.98] motion-reduce:active:scale-100 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
   {
     variants: {
       variant: {
         default:
-          'bg-[var(--action)] text-[var(--on-accent)] shadow-sm hover:bg-[var(--action-hover)] active:bg-[var(--action-pressed)]',
+          'bg-[var(--action)] text-[var(--on-accent)] shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_1px_2px_rgb(0_0_0/0.18)] hover:bg-[var(--action-hover)] active:bg-[var(--action-pressed)] active:shadow-none',
         destructive:
           'bg-destructive text-[var(--on-status)] hover:bg-[var(--destructive-hover)] focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40',
         outline:
@@ -24,19 +24,19 @@ const buttonVariants = cva(
         // T3X Semantic Variants - Canvas Actions
         // =============================================================================
 
-        // Commit action - Blue (stable/committed state)
+        // Saves a commit. Graphite, like every other main action.
         commit:
-          'bg-[var(--commit)] text-[var(--on-accent)] shadow-sm hover:bg-[var(--commit-hover)] active:bg-[var(--commit-pressed)]',
+          'bg-[var(--commit)] text-[var(--on-accent)] shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_1px_2px_rgb(0_0_0/0.18)] hover:bg-[var(--commit-hover)] active:bg-[var(--commit-pressed)] active:shadow-none',
 
-        // Pending/Draft action - Orange (work in progress)
+        // Pending or draft work - Amber
         pending:
           'bg-[var(--accent-pending)] text-[var(--on-accent)] shadow-sm hover:bg-[var(--accent-pending)]/90 focus-visible:ring-[var(--accent-pending)]/30 active:bg-[var(--accent-pending)]/95',
 
-        // Branch action - Amber
+        // Branch action - Graphite
         branch:
           'bg-[var(--accent-branch)] text-[var(--on-accent)] shadow-sm hover:bg-[var(--accent-branch)]/90 focus-visible:ring-[var(--accent-branch)]/30 active:bg-[var(--accent-branch)]/95',
 
-        // Leaf/output action - Teal (constraint-backed deliverables)
+        // Output action - Graphite
         leaf: 'bg-[var(--accent-leaf)] text-[var(--on-accent)] shadow-sm hover:bg-[var(--accent-leaf)]/90 focus-visible:ring-[var(--accent-leaf)]/30 active:bg-[var(--accent-leaf)]/95',
 
         // Canvas ghost - Subtle for toolbar actions

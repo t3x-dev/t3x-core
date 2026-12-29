@@ -96,5 +96,7 @@
 .start > [role="alert"] button {
   margin-left: auto;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   cursor: pointer;
 }

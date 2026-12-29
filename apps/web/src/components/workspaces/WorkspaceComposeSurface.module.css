@@ -162,6 +162,8 @@
   gap: 5px;
   font-size: 10px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }
 .chevron {
   margin-left: auto;
@@ -334,6 +336,8 @@
 .activitySetup p button {
   margin-left: 8px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }
 .activitySetup output {
   color: var(--status-error);
@@ -341,6 +345,8 @@
 .newActivity button {
   flex: none;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   font-weight: 650;
 }
 .composeMain::-webkit-scrollbar {
@@ -1232,6 +1238,8 @@
   align-items: center;
   gap: 6px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   font-size: 12px;
 }
 .currentNodeValue > button {
@@ -1330,6 +1338,8 @@
   margin-top: 2px;
   min-height: 30px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   font-size: 12px;
 }
 .nodeHistoryHeading {
@@ -2074,6 +2084,8 @@
   border: 0;
   background: transparent;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   font-size: 10px;
   cursor: pointer;
   padding: 0;
@@ -2085,7 +2097,7 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: var(--swatch-blue);
+  background: var(--action);
   color: var(--on-accent);
   font-size: 10px;
 }
@@ -3065,6 +3077,8 @@
   display: inline-block;
   margin-top: 8px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }
 .currentDraftTree {
   min-width: 0;

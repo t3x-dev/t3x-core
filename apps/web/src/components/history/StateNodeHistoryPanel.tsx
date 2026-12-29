@@ -249,7 +249,7 @@ function HistoryEntry({
             href={href}
             prefetch={false}
             title={entry.commit.hash}
-            className="text-[13px] font-medium text-[var(--accent-commit)] hover:underline"
+            className="text-[13px] font-medium text-[var(--accent-commit)] underline decoration-1 underline-offset-[3px]"
             onNavigate={() => remember(entry.commit.hash)}
           >
             View commit <code>{revisionLabel(entry.commit)}</code>

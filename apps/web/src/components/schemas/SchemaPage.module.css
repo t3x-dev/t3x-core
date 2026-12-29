@@ -66,6 +66,8 @@
 }
 .notice button {
   color: var(--action);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   font-weight: 500;
   cursor: pointer;
 }

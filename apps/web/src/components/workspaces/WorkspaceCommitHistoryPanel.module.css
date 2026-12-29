@@ -17,6 +17,8 @@
   align-items: center;
   gap: 6px;
   color: var(--action);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   font-size: 12px;
 }
 .header > span,
@@ -56,8 +58,8 @@
   font-weight: 600;
 }
 .schema {
-  border-left: 2px solid var(--identity-violet);
-  background: var(--identity-violet-muted);
+  border-left: 2px solid var(--identity-slate);
+  background: var(--identity-slate-muted);
 }
 .schema h3 > span {
   font-size: 10px;

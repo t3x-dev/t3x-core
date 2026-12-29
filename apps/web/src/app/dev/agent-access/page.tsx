@@ -20,7 +20,7 @@ function RepositoryPreview() {
         <header className={`${inspection.surface} border-b border-[var(--stroke-divider)] pb-3`}>
           <p className="text-sm text-[var(--text-secondary)]">Repository preview · Sample data</p>
           <h1 className={inspection.repositoryTitle}>
-            <RepositoryMark id={repository} />
+            <RepositoryMark />
             <span>{repository}</span>
           </h1>
           <div className={inspection.sub2}>

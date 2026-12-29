@@ -24,7 +24,6 @@ describe('PreferencesSettingsPanel', () => {
       useSettingsStore.setState({
         designVariant: 'design1',
         density: 'comfortable',
-        accentColor: 'blue',
         reducedMotion: false,
       });
     });
@@ -44,22 +43,10 @@ describe('PreferencesSettingsPanel', () => {
       'false'
     );
     expect(screen.getByRole('heading', { name: 'Density' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Accent color' })).toBeInTheDocument();
+    // T3X has one color, so there is nothing to choose.
+    expect(screen.queryByRole('heading', { name: 'Accent color' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Reduced motion' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true');
-  });
-
-  it('keeps the saved accent while previewing another named swatch', () => {
-    useSettingsStore.setState({ accentColor: 'teal' });
-    render(<PreferencesSettingsPanel />);
-    const blue = screen.getByRole('button', { name: 'Blue' });
-    expect(screen.getByRole('button', { name: 'Teal' })).toHaveAttribute('aria-pressed', 'true');
-    expect(blue.querySelector('[data-color]')).toHaveAttribute('data-color', 'blue');
-    fireEvent.click(blue);
-    expect(blue).toHaveAttribute('aria-pressed', 'true');
-    expect(useSettingsStore.getState().accentColor).toBe('teal');
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(useSettingsStore.getState().accentColor).toBe('blue');
   });
 
   it('saves the selected appearance preferences together', () => {
@@ -70,7 +57,6 @@ describe('PreferencesSettingsPanel', () => {
     expect(design3).toHaveAttribute('aria-pressed', 'true');
     expect(useSettingsStore.getState().designVariant).toBe('design1');
     fireEvent.click(screen.getByRole('button', { name: 'Compact' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Purple' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Reduced motion' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
@@ -78,7 +64,6 @@ describe('PreferencesSettingsPanel', () => {
     expect(useSettingsStore.getState()).toMatchObject({
       designVariant: 'design3',
       density: 'compact',
-      accentColor: 'purple',
       reducedMotion: true,
     });
   });

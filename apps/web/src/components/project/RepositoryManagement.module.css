@@ -2,8 +2,12 @@
    their portals. Existing management neutrals and dark tokens remain intact. */
 
 .scope :global([data-slot="button"]) {
-  box-shadow: none;
   font-size: 14px;
+}
+
+/* Only the main button is raised. */
+.scope :global([data-slot="button"]:not([data-variant="default"])) {
+  box-shadow: none;
 }
 
 .scope :global([data-slot="button"]:focus-visible) {
@@ -107,24 +111,6 @@
   background: var(--status-success-muted);
   border-color: transparent;
   color: var(--status-success);
-}
-
-.scope :global([data-slot="button"]).createAction {
-  background: var(--status-success);
-  border: 1px solid var(--status-success);
-  color: var(--on-accent);
-}
-
-.scope :global([data-slot="button"]).createAction:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--status-success) 88%, var(--text-primary));
-  border-color: var(--status-success);
-}
-
-.scope :global([data-slot="button"]).createAction:disabled {
-  background: var(--status-success-muted);
-  border-color: var(--status-success-muted);
-  color: var(--text-secondary);
-  opacity: 1;
 }
 
 .error {

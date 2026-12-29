@@ -99,7 +99,7 @@ export function T3XDiff({
         {onOpenChange ? (
           <button
             aria-expanded={open}
-            className="ml-auto text-xs font-semibold text-[var(--accent-commit)] hover:underline"
+            className="ml-auto text-xs font-semibold text-[var(--accent-commit)] underline decoration-1 underline-offset-[3px]"
             onClick={onOpenChange}
             type="button"
           >

@@ -670,7 +670,7 @@ function ProjectDirectoryContent({
                 <div className={styles.empty}>Loading repositories…</div>
               ) : empty ? (
                 <div className={styles.empty}>
-                  <RepositoryMark id="empty-repository" />
+                  <RepositoryMark />
                   <h2>No repositories yet</h2>
                   {createLink}
                 </div>

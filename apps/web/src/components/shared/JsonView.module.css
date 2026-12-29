@@ -126,6 +126,8 @@ details > .block .row[data-line="0"] .fold {
   padding: 4px 8px;
   font: 12px / 1.5 var(--font-mono);
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   white-space: normal;
 }
 .block button:hover,

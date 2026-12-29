@@ -6,13 +6,8 @@ import Link from 'next/link';
 import { useTheme } from 'next-themes';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import {
-  type AccentColor,
-  type Density,
-  type DesignVariant,
-  useSettingsStore,
-} from '@/store/settingsStore';
-import { ACCENTS, DESIGNS } from './appearanceOptions';
+import { type Density, type DesignVariant, useSettingsStore } from '@/store/settingsStore';
+import { DESIGNS } from './appearanceOptions';
 import styles from './PreferencesSettingsPanel.module.css';
 
 type ThemeChoice = 'light' | 'system' | 'dark';
@@ -40,17 +35,14 @@ export function PreferencesSettingsPanel() {
   const { theme, setTheme } = useTheme();
   const designVariant = useSettingsStore((state) => state.designVariant);
   const density = useSettingsStore((state) => state.density);
-  const accentColor = useSettingsStore((state) => state.accentColor);
   const reducedMotion = useSettingsStore((state) => state.reducedMotion);
   const setDesignVariant = useSettingsStore((state) => state.setDesignVariant);
   const setDensity = useSettingsStore((state) => state.setDensity);
-  const setAccentColor = useSettingsStore((state) => state.setAccentColor);
   const setReducedMotion = useSettingsStore((state) => state.setReducedMotion);
   const [mounted, setMounted] = useState(false);
   const [draftTheme, setDraftTheme] = useState<ThemeChoice>('system');
   const [draftDesign, setDraftDesign] = useState(designVariant);
   const [draftDensity, setDraftDensity] = useState<Density>(density);
-  const [draftAccent, setDraftAccent] = useState<AccentColor>(accentColor);
   const [draftReducedMotion, setDraftReducedMotion] = useState(reducedMotion);
 
   useEffect(() => {
@@ -61,15 +53,13 @@ export function PreferencesSettingsPanel() {
   useEffect(() => {
     setDraftDesign(designVariant);
     setDraftDensity(density);
-    setDraftAccent(accentColor);
     setDraftReducedMotion(reducedMotion);
-  }, [accentColor, density, designVariant, reducedMotion]);
+  }, [density, designVariant, reducedMotion]);
 
   function saveChanges() {
     setTheme(draftTheme);
     setDesignVariant(draftDesign);
     setDensity(draftDensity);
-    setAccentColor(draftAccent);
     setReducedMotion(draftReducedMotion);
     toast.success('Appearance preferences saved in this browser');
   }
@@ -156,24 +146,6 @@ export function PreferencesSettingsPanel() {
                   <Image src={option.preview} alt="" width={106} height={66} unoptimized />
                   <strong>{option.label}</strong>
                   <i />
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <section className={styles.accentCard}>
-            <h2>Accent color</h2>
-            <div className={styles.accentOptions}>
-              {ACCENTS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={draftAccent === option.value}
-                  className={styles.accentOption}
-                  onClick={() => setDraftAccent(option.value)}
-                >
-                  <i data-color={option.value} />
-                  <span>{option.label}</span>
                 </button>
               ))}
             </div>

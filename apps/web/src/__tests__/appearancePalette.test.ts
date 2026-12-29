@@ -53,26 +53,14 @@ describe('Appearance palette', () => {
     expect(value('--primary-foreground')).toBe('var(--on-accent)');
   });
 
-  it('keeps named samples independent of the saved accent and Commit blue', () => {
-    for (const name of ['blue', 'purple', 'teal']) {
-      expect(value(`--swatch-${name}`)).toMatch(/^light-dark\(/);
-      expect(value('--action', name === 'blue' ? ':root' : `[data-accent-color="${name}"]`)).toBe(
-        `var(--swatch-${name})`
-      );
-    }
-    expect(value('--commit')).toBe('var(--swatch-blue)');
+  it('has one color, and commits with it too', () => {
+    expect(value('--action')).toBe('var(--graphite)');
+    expect(value('--commit')).toBe('var(--action)');
   });
 
   it('keeps the foreground legible on solid actions in both modes', () => {
     const text = lightAndDark('--on-accent');
-    for (const role of [
-      'swatch-blue',
-      'swatch-purple',
-      'swatch-teal',
-      'status-error',
-      'status-success',
-      'status-warning',
-    ]) {
+    for (const role of ['graphite', 'status-error', 'status-success', 'status-warning']) {
       lightAndDark(`--${role}`).forEach((background, mode) => {
         const contrast =
           (Math.max(background, text[mode]) + 0.05) / (Math.min(background, text[mode]) + 0.05);
@@ -95,7 +83,7 @@ describe('Appearance palette', () => {
     expect(shadows).toEqual([]);
   });
 
-  it('resolves color roles and keeps native controls on the selected accent', () => {
+  it('resolves color roles and keeps native controls on the same color', () => {
     const defined = new Set<string>();
     const nativeOverrides: string[] = [];
     const references = new Map<string, string>();

@@ -190,6 +190,8 @@
   align-items: center;
   gap: 4px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 .stats > div {
@@ -236,7 +238,9 @@
   ) {
   border-radius: var(--radius-workbench-control);
 }
-:global([data-design="design1"]) .layout :is([data-slot="button"], [data-slot="select-trigger"]) {
+:global([data-design="design1"])
+  .layout
+  :is([data-slot="button"]:not([data-variant="default"]), [data-slot="select-trigger"]) {
   box-shadow: none;
 }
 :global([data-design="design1"])

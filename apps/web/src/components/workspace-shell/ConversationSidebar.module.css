@@ -248,6 +248,8 @@
 .rename button {
   padding: 0 7px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }
 
 .menu[role="menu"] {

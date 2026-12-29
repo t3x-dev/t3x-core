@@ -17,13 +17,6 @@ import { resourceUrl } from '@/components/project/StateAuthorReadme';
 import { useSchemaIntroduction } from '@/hooks/schemas/useSchemaCatalog';
 import { cn } from '@/utils/cn';
 
-const logoTones = [
-  'bg-[var(--status-info)]',
-  'bg-[var(--accent-branch)]',
-  'bg-[var(--status-success)]',
-  'bg-[var(--accent-pending)]',
-  'bg-[var(--accent-conversation)]',
-];
 const starterLogos = new Set(['t3x/product-brief', 't3x/care-checklist', 't3x/compose-services']);
 
 const sizes = {
@@ -78,7 +71,6 @@ export function CatalogLogo({
       />
     );
   }
-  const hash = Array.from(name).reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) >>> 0, 0);
   const Icon = /power|energy/.test(name)
     ? Zap
     : /network|api/.test(name)
@@ -106,7 +98,7 @@ export function CatalogLogo({
         dim.box,
         size === 'library'
           ? 'bg-[var(--accent-commit-soft)] text-[var(--accent-commit)] shadow-none'
-          : logoTones[hash % logoTones.length]
+          : 'bg-[var(--action)]'
       )}
     >
       <Icon className={dim.icon} strokeWidth={1.8} />

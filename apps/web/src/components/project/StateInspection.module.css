@@ -468,7 +468,7 @@
   color: var(--state-accent-text, var(--accent-commit));
 }
 .page .containerRow .ti {
-  color: var(--identity-sky);
+  color: var(--identity-slate);
 }
 .page .rw:not(.containerRow) .nm {
   font-family: var(--font-mono);
@@ -594,6 +594,8 @@
 }
 .timeline article a {
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }
 .timeline article[data-returned] a {
   text-decoration: underline;
@@ -726,6 +728,8 @@
   margin-top: 8px;
   font-size: 13px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }
 .surface summary:focus-visible,
 .surface button:focus-visible,
@@ -851,6 +855,8 @@
 .emptyActions a,
 .emptyContent p button {
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }
 .emptyActions a:hover,
 .emptyContent p button:hover {
@@ -869,7 +875,7 @@
   font-weight: 600;
   text-align: left;
   min-height: 32px;
-  color: var(--identity-sky);
+  color: var(--identity-slate);
 }
 .expectedToggle svg {
   width: 16px;
@@ -942,6 +948,8 @@
 }
 .emptyContent output button {
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
 }
 
 .emptyStored {

@@ -149,6 +149,8 @@ article.finding .reason {
   gap: 5px;
   font-size: 12px;
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 .logLink:hover {

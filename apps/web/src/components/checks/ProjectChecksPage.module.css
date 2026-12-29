@@ -58,6 +58,8 @@
 }
 .page .clear {
   color: var(--accent-commit);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
   font-size: 13px;
 }
 .clear {
