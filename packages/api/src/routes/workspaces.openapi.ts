@@ -660,8 +660,7 @@ workspaceRoutes.onError((error, c) => {
   if (isWorkspaceBranchConflict(error)) {
     return errorResponse(c, 'CONFLICT', 'Another open workspace already owns this branch.');
   }
-  console.error(error);
-  return c.text('Internal Server Error', 500);
+  throw error;
 });
 
 workspaceRoutes.openapi(reviewWorkspaceTransitionRoute, async (c) => {
@@ -1522,7 +1521,7 @@ function workspaceTransitionErrorResponse(c: Parameters<typeof errorResponse>[0]
 }
 
 function isWorkspaceBranchConflict(error: unknown): boolean {
-  return hasWorkspaceUniqueConstraint(error, 'idx_drafts_open_workspace_branch');
+  return hasWorkspaceUniqueConstraint(error, 'idx_drafts_open_workspace_branch_owner');
 }
 
 function isWorkspaceIdConflict(error: unknown): boolean {

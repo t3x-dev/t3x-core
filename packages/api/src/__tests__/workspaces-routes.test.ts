@@ -911,7 +911,7 @@ describe('Workspace routes', () => {
       {
         error: Object.assign(new Error('duplicate open workspace'), {
           code: '23505',
-          constraint: 'idx_drafts_open_workspace_branch',
+          constraint: 'idx_drafts_open_workspace_branch_owner',
         }),
         code: 'CONFLICT',
       },

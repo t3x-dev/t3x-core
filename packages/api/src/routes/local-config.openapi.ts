@@ -1,4 +1,5 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
+import { zodErrorHook } from '../lib/errors';
 import { clearStoredApiKey, resolveLocalConfigState, updateLocalConfig } from '../lib/local-config';
 import { checkLocalAccess } from '../lib/local-config-check';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
@@ -41,7 +42,7 @@ const UpdateLocalConfigBody = z
     message: 'At least one field must be provided',
   });
 
-export const localConfigRoutes = new OpenAPIHono();
+export const localConfigRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
 const getRoute = createRoute({
   method: 'get',

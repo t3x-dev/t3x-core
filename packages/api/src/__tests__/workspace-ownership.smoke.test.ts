@@ -548,4 +548,23 @@ describe('principal-private Workspace boundary', () => {
     process.env.AUTH_DISABLED = 'true';
     expect((await app.request(credentialPath)).status).toBe(401);
   });
+
+  it('explains that a branch already has an open Workspace', async () => {
+    await insertBranch(testDb, { projectId, name: 'one-open' });
+    const save = (id: string) =>
+      request(`/api/v1/projects/${projectId}/workspaces/${id}`, keyA, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          workspace: { id, title: id, targetBranch: 'one-open', status: 'draft' },
+        }),
+      });
+    expect((await save('one-open-first')).status).toBe(200);
+    const second = await save('one-open-second');
+    expect(second.status).toBe(409);
+    expect((await second.json()).error).toEqual({
+      code: 'CONFLICT',
+      message: 'Another open workspace already owns this branch.',
+    });
+  });
 });

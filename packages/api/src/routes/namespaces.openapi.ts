@@ -6,12 +6,12 @@ import {
   type Namespace,
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
-import { errorResponse } from '../lib/errors';
+import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectCreationAccess, getUserId } from '../lib/project-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 import { CreateNamespaceSchema, NamespaceSchema, NamespaceSlugSchema } from '../schemas/namespaces';
 
-export const namespaceRoutes = new OpenAPIHono();
+export const namespaceRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
 const RESERVED_SLUGS = new Set([
   'api',

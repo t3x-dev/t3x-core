@@ -6,7 +6,7 @@ import {
   listPullRequestChecks,
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
-import { createError } from '../lib/errors';
+import { createError, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
 import { timeRepositoryRead } from '../lib/repository-read-timing';
 import {
@@ -50,7 +50,7 @@ const errorResponses = {
     content: { 'application/json': { schema: ErrorResponseSchema } },
   },
 };
-export const projectChecksRoutes = new OpenAPIHono();
+export const projectChecksRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
 const listProjectChecksRoute = createRoute({
   method: 'get',
