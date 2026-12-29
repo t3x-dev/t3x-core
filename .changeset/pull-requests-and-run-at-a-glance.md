@@ -1,5 +1,4 @@
 ---
-"t3x-webui": minor
 "@t3x-dev/api": patch
 "@t3x-dev/storage": patch
 ---

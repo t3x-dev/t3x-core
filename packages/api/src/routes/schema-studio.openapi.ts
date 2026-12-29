@@ -137,12 +137,23 @@ const removeRoute = createRoute({
     ...errors,
   },
 });
+// The client package builds these fields before the OpenAPI helper is loaded. Without fresh
+// copies, the whole API reference fails to generate in the built server.
+const sourceFields = AddStudioCandidateSchema.shape;
 const readSourceRoute = createRoute({
   method: 'get',
   path: '/v1/projects/{projectId}/schema-studio/source',
   tags: ['YSchema'],
   summary: 'Read the exact authorized release without adding a candidate',
-  request: { params, query: AddStudioCandidateSchema },
+  request: {
+    params,
+    query: z.strictObject({
+      sourceProjectId: sourceFields.sourceProjectId.clone(),
+      canonicalName: sourceFields.canonicalName.clone(),
+      version: sourceFields.version.clone(),
+      expectedHash: sourceFields.expectedHash.clone(),
+    }),
+  },
   responses: {
     200: {
       description: 'Verified release reading',

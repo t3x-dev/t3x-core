@@ -2,7 +2,7 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { findLatestYSchemaValidationRun, findYSchemaValidationRunById } from '@t3x-dev/storage';
 import type { Context } from 'hono';
 import { getDB } from '../lib/db';
-import { createError } from '../lib/errors';
+import { createError, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
 import {
   runYSchemaValidationForCommit,
@@ -50,7 +50,7 @@ const YSchemaValidationRunResponse = z.object({
   finished_at: z.string().nullable(),
 });
 
-export const yschemaValidationRoutes = new OpenAPIHono();
+export const yschemaValidationRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
 const createValidationRunRoute = createRoute({
   method: 'post',

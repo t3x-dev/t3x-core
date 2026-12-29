@@ -1,7 +1,7 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { findRepositoryObjectAddress, getTransitionReviewSnapshot } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
-import { createError } from '../lib/errors';
+import { createError, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
@@ -50,7 +50,7 @@ const resolveAddress = createRoute({
   },
 });
 
-export const repositoryObjectAddressRoutes = new OpenAPIHono();
+export const repositoryObjectAddressRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
 repositoryObjectAddressRoutes.openapi(resolveAddress, async (c) => {
   const { projectId, kind, key } = c.req.valid('param');

@@ -4,6 +4,7 @@ import { LLMProviderError } from '@t3x-dev/core';
 import {
   ConflictError,
   DecisionNotAuthorizedError,
+  DraftAuthoringConflictError,
   findWorkspaceDraftForOwner,
   TransitionCommandConflictError,
   TransitionCommandIntegrityError,
@@ -499,7 +500,8 @@ function controlPlaneError(c: Context, error: unknown) {
     error instanceof GenerationPolicyIncompatibleError ||
     error instanceof WorkspaceTransitionReviewStaleError ||
     error instanceof ReservedFileNameError ||
-    error instanceof ConflictError
+    error instanceof ConflictError ||
+    error instanceof DraftAuthoringConflictError
   ) {
     return errorResponse(c, 'CONFLICT', error.message, {
       protocol_code: 'code' in error ? String(error.code) : undefined,
