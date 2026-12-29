@@ -2098,7 +2098,8 @@ it('refreshes the clean Draft after a no-change Review response and disables ano
       })
     ).toBeDisabled()
   );
-  expect(screen.queryByText('Draft', { exact: true })).not.toBeInTheDocument();
+  // The button is also off while the review is on its way. The Draft goes once it is refreshed.
+  await waitFor(() => expect(screen.queryByText('Draft', { exact: true })).not.toBeInTheDocument());
   expectSaveEnabled(false);
   expect(screen.getByRole('button', { name: 'Undo last change' })).toBeDisabled();
   fireEvent.click(
