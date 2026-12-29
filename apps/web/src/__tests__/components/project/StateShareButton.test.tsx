@@ -12,12 +12,23 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   create: vi.fn(),
   revoke: vi.fn(),
+  designs: vi.fn(),
+  approve: vi.fn(),
+  remove: vi.fn(),
+  search: vi.fn(),
 }));
 vi.mock('@/infrastructure/stateExport', () => ({
   fetchStateExport: mocks.fetch,
   downloadStateExport: mocks.download,
 }));
 vi.mock('@/hooks/shared/useClipboard', () => ({ useClipboard: () => ({ copy: mocks.copy }) }));
+
+vi.mock('@/infrastructure/pageDesigns', () => ({
+  fetchPageDesigns: mocks.designs,
+  approvePageDesign: mocks.approve,
+  removePageDesign: mocks.remove,
+}));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(mocks.search()) }));
 
 vi.mock('@/infrastructure/misc', () => ({
   listShareLinks: mocks.list,
@@ -46,6 +57,8 @@ beforeEach(() => {
     content: `${format} file`,
   }));
   mocks.copy.mockResolvedValue(true);
+  mocks.search.mockReturnValue('');
+  mocks.designs.mockResolvedValue({ approved: null, proposed: null });
 });
 
 it('shows the page of this exact version with no access to the app, and downloads it', async () => {
@@ -140,4 +153,56 @@ it('offers no link to people who can only read', async () => {
   await screen.findByTitle('Page for Kyoto trip');
   expect(mocks.list).not.toHaveBeenCalled();
   expect(screen.queryByRole('button', { name: 'Create public link' })).toBeNull();
+});
+
+const design = (name: string, extra = {}) => ({
+  digest: `sha256:${name}`,
+  page: `${name} page`,
+  missing: [],
+  not_shown: [],
+  ...extra,
+});
+const shownPage = () => screen.findByTitle('Page for Kyoto trip');
+
+it('opens on a proposed design and uses it only after a person says so', async () => {
+  const proposed = design('new', { not_shown: ['trip/stays/*/nights'] });
+  mocks.search.mockReturnValue('share=page');
+  mocks.list.mockResolvedValue([]);
+  mocks.designs.mockResolvedValueOnce({ approved: design('old'), proposed });
+  mocks.designs.mockResolvedValue({ approved: proposed, proposed: null });
+  render(
+    <StateShareButton projectId="p" projectName="Kyoto trip" commitDigest={digest} canCreateLink />
+  );
+  const use = await screen.findByRole('button', { name: 'Use this design' });
+  expect(await shownPage()).toHaveAttribute('srcdoc', 'new page');
+  expect(screen.getByText('Not on this page: trip › stays › nights')).toBeVisible();
+  // The public link still shows the design in use, so it is not offered beside another one.
+  expect(screen.queryByRole('button', { name: 'Create public link' })).toBeNull();
+  expect(mocks.approve).not.toHaveBeenCalled();
+  fireEvent.click(use);
+  expect(await screen.findByRole('button', { name: 'Stop using this design' })).toBeVisible();
+  expect(mocks.approve).toHaveBeenCalledExactlyOnceWith('p', 'sha256:new');
+  expect(await screen.findByRole('button', { name: 'Create public link' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+  expect(mocks.download).toHaveBeenCalledWith(expect.objectContaining({ content: 'new page' }));
+});
+
+it('says when a design could not be approved and shows what is there now', async () => {
+  mocks.list.mockResolvedValue([]);
+  mocks.approve.mockRejectedValue(new Error('changed'));
+  mocks.designs.mockResolvedValueOnce({ approved: null, proposed: design('new') });
+  mocks.designs.mockResolvedValue({ approved: null, proposed: design('newer') });
+  open(true);
+  fireEvent.click(await screen.findByRole('button', { name: 'Use this design' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('look at it again');
+  await waitFor(async () => expect(await shownPage()).toHaveAttribute('srcdoc', 'newer page'));
+});
+
+it('shows readers the design in use, and says when a version does not fit it', async () => {
+  mocks.designs.mockResolvedValue({ approved: design('old', { page: null }), proposed: null });
+  open();
+  expect(await screen.findByText(/no longer fits the design/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Stop using this design' })).toBeNull();
+  fireEvent.click(screen.getByRole('tab', { name: 'Simple' }));
+  expect(await shownPage()).toHaveAttribute('srcdoc', 'html file');
 });

@@ -4,6 +4,7 @@ export * from './exportPortableArtifact';
 export * from './exportState';
 export * from './merge-content';
 export * from './merge-paths';
+export * from './pageDesign';
 export * from './statePresentation';
 export * from './workspaceDelivery';
 export * from './writers';

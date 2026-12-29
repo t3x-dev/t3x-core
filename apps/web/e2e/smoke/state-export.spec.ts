@@ -43,3 +43,31 @@ test('State and historical Commit expose the selected exact export value', async
     await cleanupProject(request, projectId);
   }
 });
+
+test('a proposed design is shared only after a person approves it', async ({ page, request }) => {
+  const { projectId } = await createTestProject(request, 'Designed page');
+  try {
+    const commit = await createTestCommitFromTrees(request, projectId, [{ key: 'service', slots: { image: 'app:v1', port: 80 }, children: [] }], { message: 'Original configuration' });
+    const refused = await request.put(`${API_BASE}/projects/${projectId}/page-designs/proposed`, { data: { commit, source: '<p>{{service/image}}</p><script>1</script>' } });
+    expect(refused.status()).toBe(400);
+    const proposed = await request.put(`${API_BASE}/projects/${projectId}/page-designs/proposed`, { data: { commit, source: '<h1>Runs {{service/image}}</h1>' } });
+    expect(proposed.ok()).toBe(true);
+    await page.goto(`/project/${projectId}?share=page`);
+    const share = page.getByRole('dialog', { name: 'Share' });
+    await expect(share.frameLocator('iframe').getByRole('heading', { name: 'Runs app:v1' })).toBeVisible();
+    await expect(share.getByText('Not on this page: service › port')).toBeVisible();
+    await share.getByRole('button', { name: 'Use this design' }).click();
+    await expect(share.getByRole('button', { name: 'Stop using this design' })).toBeVisible();
+    await share.getByRole('button', { name: 'Create public link' }).click();
+    const reader = await page.context().newPage();
+    await reader.goto(await share.getByRole('textbox', { name: 'Public link' }).inputValue());
+    await expect(reader.frameLocator('iframe').getByRole('heading', { name: 'Runs app:v1' })).toBeVisible();
+    await share.getByRole('button', { name: 'Stop using this design' }).click();
+    await expect(share.getByRole('button', { name: 'Stop using this design' })).toBeHidden();
+    await reader.reload();
+    await expect(reader.frameLocator('iframe').getByText('app:v1', { exact: true })).toBeVisible();
+    await reader.close();
+  } finally {
+    await cleanupProject(request, projectId);
+  }
+});

@@ -188,6 +188,25 @@ describe('PostgreSQL schema migrations', () => {
     ).rejects.toThrow('change_sources_file');
   });
 
+  it('adds page designs to a v103 database, one in use and one waiting', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      INSERT INTO projects(project_id, name, namespace_id, created_at)
+      VALUES ('drawn', 'Drawn', 'ns_t3x_dev', NOW());
+      DROP TABLE page_designs;
+      UPDATE _schema_version SET version = 103;
+    `);
+    await migratePostgresStorage({ connectionString: setup.connectionString });
+    const add = (status: string, by: string | null) => setup.sql`INSERT INTO page_designs
+      (project_id, status, digest, source, created_by, approved_by, approved_at)
+      VALUES ('drawn', ${status}, 'd', 's', 'a', ${by}, ${by && new Date()})`;
+    await add('proposed', null);
+    await expect(add('approved', null)).rejects.toThrow('page_designs');
+    await add('approved', 'human:a');
+    await expect(add('proposed', null)).rejects.toThrow('page_designs_pkey');
+  });
+
   it('adds last seen versions to a v100 database, one per person and branch', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;

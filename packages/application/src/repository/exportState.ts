@@ -49,7 +49,7 @@ const READABLE_FORMATS = {
 
 export type StateExportScope = 'full-state-value' | 'document';
 
-function documentFields({ slots, children }: TreeNode): Record<string, unknown> {
+export function documentFields({ slots, children }: TreeNode): Record<string, unknown> {
   // Entries keep a field named __proto__ as data.
   const fields = new Map<string, unknown>(Object.entries(slots));
   for (const child of children) {

@@ -57,11 +57,13 @@ export async function verifyDownloadArtifact(
   return artifact;
 }
 
-export function downloadStateExport(artifact: Awaited<ReturnType<typeof fetchStateExport>>) {
-  downloadArtifact(artifact);
-}
+export const downloadStateExport: (
+  artifact: Pick<StateExportArtifact, 'content' | 'mimeType' | 'filename'>
+) => void = (artifact) => downloadArtifact(artifact);
 
-export function downloadArtifact(artifact: DownloadArtifact) {
+export function downloadArtifact(
+  artifact: Pick<DownloadArtifact, 'content' | 'mimeType' | 'filename'>
+) {
   const url = URL.createObjectURL(new Blob([artifact.content], { type: artifact.mimeType }));
   const link = document.createElement('a');
   link.href = url;
