@@ -271,6 +271,8 @@ function ShareFile({
                   </>
                 ) : null}
               </ShareRow>
+            ) : format === 'html' && designs && !designs.approved && !designs.proposed ? (
+              <ShareRow icon={LayoutTemplate} name="Design" brief="No design yet" />
             ) : null}
             {design?.check ? (
               <ShareRow
@@ -345,6 +347,7 @@ function ShareFile({
             <DesignRequest
               projectId={projectId}
               request={request}
+              first={!designs.approved}
               open={openRow}
               onToggle={toggle}
             />

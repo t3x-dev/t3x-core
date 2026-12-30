@@ -382,3 +382,13 @@ it('shows a design that arrives while the person is in the other app', async () 
   expect(await shownPage()).toHaveAttribute('srcdoc', 'sent page');
   expect(screen.queryByRole('button', { name: 'Copy request' })).toBeNull();
 });
+
+it('starts with the simple page, and says that there is no design yet', async () => {
+  mocks.list.mockResolvedValue([]);
+  open(true);
+  expect(await screen.findByRole('region', { name: 'Get a designed page' })).toBeVisible();
+  expect(await shownPage()).toHaveAttribute('srcdoc', 'html file');
+  expect(screen.getByText('No design yet')).toBeVisible();
+  expect(screen.queryByRole('tab', { name: 'Simple' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Check' })).toBeNull();
+});

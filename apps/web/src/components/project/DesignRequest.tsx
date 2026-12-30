@@ -15,11 +15,14 @@ const APPS = [
 export function DesignRequest({
   projectId,
   request,
+  first,
   open,
   onToggle,
 }: {
   projectId: string;
   request: string;
+  /** This page has no design yet. */
+  first: boolean;
   open: string | null;
   onToggle: (row: string) => void;
 }) {
@@ -48,7 +51,7 @@ export function DesignRequest({
   );
 
   return (
-    <ShareCard title="Get a new design">
+    <ShareCard title={first ? 'Get a designed page' : 'Get a new design'}>
       {offered.length ? (
         offered.map(({ id, name, is }) => {
           const connected = data?.apps.some(
