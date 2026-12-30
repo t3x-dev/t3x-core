@@ -55,6 +55,7 @@ import { type OpeningDraft, openingTools, resumeTools } from './OpeningTools';
 import { LiveProposals } from './ProposalCards';
 import { type EntryControls, useRepositoryTools } from './RepositoryTools';
 import styles from './RichMessage.module.css';
+import { ShareChat } from './ShareChat';
 import { useFirstMessage } from './useFirstMessage';
 
 type LiveProps = Omit<EntryControls, 'inventory' | 'blocked'>;
@@ -354,8 +355,11 @@ function useChatNavigation(controls: EntryControls, session: ChatSession) {
       },
     },
   });
-  const name = conversations.find((thread) => thread.id === current)?.name ?? 'Workspace chat';
-  return { workspace, navigation, name };
+  const open = conversations.find((thread) => thread.id === current);
+  const share = open && (
+    <ShareChat key={open.id} chat={open} history={session.history} projectId={controls.projectId} />
+  );
+  return { workspace, navigation, name: open?.name ?? 'Workspace chat', share };
 }
 
 function OpeningShell({
@@ -371,7 +375,7 @@ function OpeningShell({
   session: ChatSession;
   render: (surface: ConversationSurface) => ReactNode;
 }) {
-  const { workspace, navigation, name } = useChatNavigation(controls, session);
+  const { workspace, navigation, name, share } = useChatNavigation(controls, session);
   const tools = openingTools(
     session.scope,
     controls.branch,
@@ -396,6 +400,7 @@ function OpeningShell({
       }
       links={repository.links}
       name={name}
+      share={share}
       draft={{
         id: draftId,
         count: 0,
@@ -487,7 +492,7 @@ function LiveShell({
           ? 'Wait for the reply to finish or stop it first.'
           : undefined,
   };
-  const { workspace, navigation, name } = useChatNavigation(controls, session);
+  const { workspace, navigation, name, share } = useChatNavigation(controls, session);
   const catalog = useMemo(
     () =>
       liveTools({
@@ -537,6 +542,7 @@ function LiveShell({
       }
       links={repository.links}
       name={name}
+      share={share}
       draft={{
         id: draftId,
         count: edits.inputs.size + edits.items.length + catalog.total,

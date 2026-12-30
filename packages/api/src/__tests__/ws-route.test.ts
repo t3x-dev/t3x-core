@@ -64,6 +64,10 @@ vi.mock('@t3x-dev/storage', () => ({
   findProjectById: findProjectSpy,
   findProjectAuthorityFacts: findProjectAuthorityFactsSpy,
   findConversationById: findConversationSpy,
+  isConversationOwner: (
+    conversation: { ownerPrincipalId?: string },
+    reader: { id: string } | null
+  ) => reader !== null && conversation.ownerPrincipalId === reader.id,
 }));
 
 import { createWsRoute } from '../routes/ws';
@@ -185,7 +189,11 @@ describe('ws route — query parameter validation', () => {
     });
     findConversationSpy.mockReset();
     findConversationSpy.mockImplementation((_db, conversationId: string) =>
-      Promise.resolve({ conversationId, projectId: 'proj_conversation' })
+      Promise.resolve({
+        conversationId,
+        projectId: 'proj_conversation',
+        ownerPrincipalId: wsPrincipal().workspaceOwner?.principal_id,
+      })
     );
     mockVerify.mockReset();
   });
@@ -293,6 +301,22 @@ describe('ws route — query parameter validation', () => {
     expect(joinSpy.mock.calls[0][1].userId).toBe('user:verified-user');
     await Promise.resolve();
     expect(touchSpy).not.toHaveBeenCalled();
+  });
+
+  it('hides a conversation from a project member who did not start it', async () => {
+    delete process.env.AUTH_DISABLED;
+    mockVerify.mockResolvedValue(wsPrincipal());
+    findConversationSpy.mockResolvedValue({
+      conversationId: 'conv_x',
+      projectId: 'proj_conversation',
+      ownerPrincipalId: 'someone-else',
+    });
+    const { fakeUpgrade } = makeFakeUpgrade();
+    const response = await createWsRoute(fakeUpgrade as never).fetch(
+      new Request('http://localhost/ws?conversation_id=conv_x&token=good_token')
+    );
+    expect(response.status).toBe(404);
+    expect(fakeUpgrade).not.toHaveBeenCalled();
   });
 
   it('rejects a human token subscribing to a conversation owned by another user', async () => {

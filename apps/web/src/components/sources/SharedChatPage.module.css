@@ -1,0 +1,43 @@
+.page {
+  --space: clamp(18px, 2vw, 32px);
+  height: 100%;
+  padding: 24px 16px;
+  background: var(--surface-app);
+}
+.chat {
+  max-width: 800px;
+  margin-inline: auto;
+  border: 1px solid var(--stroke-divider);
+  border-radius: var(--corner-surface);
+  background: var(--surface-card);
+}
+.chat > header {
+  padding: 14px var(--space);
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.page h1 {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.page p {
+  color: var(--text-secondary);
+}
+.reply {
+  max-width: 100%;
+  white-space: normal;
+}
+.reply p {
+  color: inherit;
+}
+.reply pre {
+  overflow: auto;
+  max-width: 100%;
+  white-space: pre-wrap;
+}
+.failed {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 48px 16px;
+  text-align: center;
+}

@@ -24,6 +24,13 @@ export function repositoryConversationSourceHref(input: RepositorySourceHrefInpu
   return input.returnTo ? withReturnTo(href, input.returnTo) : href;
 }
 
+export const CHAT_VIEW_VALUE = 'chat';
+
+/** The link a chat's owner gives to other members of the project. */
+export function sharedChatHref(projectId: string, conversationId: string): string {
+  return `${repositoryConversationSourceHref({ projectId, conversationId })}?view=${CHAT_VIEW_VALUE}`;
+}
+
 export function isLegacyRepositorySourceLink(searchParams: URLSearchParams): boolean {
   return searchParams.get(LEGACY_SOURCE_VIEW_PARAM) === LEGACY_SOURCE_VIEW_VALUE;
 }
