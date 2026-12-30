@@ -3510,14 +3510,16 @@ describe('live Workspace Shell replies', () => {
       expect(within(card).queryByRole('link')).toBeNull();
       fireEvent.click(within(card).getByRole('button', { name: 'Review changes' }));
       const list = within(shown()).getByRole('region', { name: 'Schema changes' });
-      expect(list).toHaveTextContent('Proposed in your chat. Nothing is applied yet.');
+      expect(list).toHaveTextContent('1 schema change1 to decide');
+      // The same status mark as a changed value.
+      expect(within(list).getByText('Proposed')).toBeVisible();
 
       const applied = { ...phone, status: 'applied' };
       api.decideSchema.mockResolvedValue(applied);
       api.definition.mockResolvedValue(applied);
       const reads = api.read.mock.calls.length;
       fireEvent.click(within(list).getByRole('button', { name: 'Apply network/phone to draft' }));
-      expect(await within(list).findByText('Applied to the draft.')).toBeVisible();
+      expect(await within(list).findByText('Applied to the draft')).toBeVisible();
       expect(api.decideSchema.mock.calls[0]?.[4]).toMatchObject({ applyToDraft: true });
       // The card follows at once, and the draft is read again with its new Schema.
       expect(within(card).getByText('Schema · 1 of 1 applied to draft')).toBeVisible();

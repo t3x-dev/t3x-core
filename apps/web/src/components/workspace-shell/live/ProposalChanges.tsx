@@ -1,6 +1,7 @@
 import type { WorkspaceAuthoringCard } from '@t3x-dev/api-client';
 import { ChevronRight } from 'lucide-react';
 import { memo, type ReactNode, useState } from 'react';
+import { ChangeBox, Counts } from '@/components/changes/ChangeBox';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { type ChangeStage, stageLabel } from '@/components/changes/ChangeStatus';
 import { ChangeTally } from '@/components/changes/ChangeTally';
@@ -25,19 +26,6 @@ function countLabels(counts: ChangeGroup['counts']) {
   return changeKinds
     .filter((kind) => counts[kind])
     .map((kind) => counts[kind] + ' ' + changeWords[kind]);
-}
-
-export function Counts({ total, parts }: { total: number; parts: string[] }) {
-  return (
-    <p className={styles.counts}>
-      <strong>
-        {total} {total === 1 ? 'change' : 'changes'}
-      </strong>
-      {parts.map((part) => (
-        <span key={part}>{part}</span>
-      ))}
-    </p>
-  );
 }
 
 /** Marks the rows of a list that holds changes at more than one stage. */
@@ -179,18 +167,20 @@ export function ProposalList({
     setOpen(next);
   }
   return (
-    <div className={styles.list}>
-      <div className={styles.overview}>
-        {counts ?? <Counts total={total} parts={countLabels(changes.counts)} />}
-        {overview && (
+    <ChangeBox
+      counts={counts ?? <Counts total={total} parts={countLabels(changes.counts)} />}
+      action={
+        overview && (
           <button
             type="button"
+            className={styles.toggle}
             onClick={() => setOpen(new Set(allOpen ? [] : groups.map((group) => group.key)))}
           >
             {allOpen ? 'Collapse all' : 'Expand all'}
           </button>
-        )}
-      </div>
+        )
+      }
+    >
       {children}
       {overview ? (
         groups.map((group) => (
@@ -206,7 +196,7 @@ export function ProposalList({
       ) : (
         <Fields rows={rows} stage={stage} link={link} />
       )}
-    </div>
+    </ChangeBox>
   );
 }
 

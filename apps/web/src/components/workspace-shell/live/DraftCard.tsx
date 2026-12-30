@@ -2,6 +2,7 @@ import { Braces, Check, FileDiff, GitBranch, Link2, ListChecks } from 'lucide-re
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { Counts } from '@/components/changes/ChangeBox';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { stageLabel } from '@/components/changes/ChangeStatus';
 import { ChangesCard } from '@/components/changes/ChangesCard';
@@ -44,7 +45,7 @@ import { SourcesView, useDraftSources } from './DraftSources';
 import styles from './Editing.module.css';
 import { editorId, LiveEditing } from './FieldEditor';
 import { LiveDraft } from './LiveDraft';
-import { ChangeBrief, Counts, FieldRow, ProposalList } from './ProposalChanges';
+import { ChangeBrief, FieldRow, ProposalList } from './ProposalChanges';
 import ui from './RichMessage.module.css';
 import { SaveFailureDetails } from './SaveFailureDetails';
 

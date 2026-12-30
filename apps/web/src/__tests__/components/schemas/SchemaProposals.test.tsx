@@ -66,7 +66,7 @@ beforeEach(() => {
 it('opens a proposed change to read and shows its inputs only after Edit', () => {
   show();
   expect(screen.getByRole('region', { name: 'Schema changes' })).toHaveTextContent(
-    'Proposed in your chat. Nothing is applied yet.'
+    '1 schema change1 to decide'
   );
   expect(hook.scope).toBeNull();
   expect(screen.queryByText('Where to call')).toBeNull();
@@ -107,7 +107,7 @@ it('keeps an applied change in the list and drops a declined one', () => {
   hook.record = card('phone', { status: 'applied' });
   const applied = show();
   const list = screen.getByRole('region', { name: 'Schema changes' });
-  expect(list).toHaveTextContent('Applied to the draft.');
+  expect(list).toHaveTextContent('Applied to the draft');
   expect(within(list).queryByRole('button', { name: /Apply|Decline/ })).toBeNull();
   applied.unmount();
   hook.record = card('phone', { status: 'cancelled' });

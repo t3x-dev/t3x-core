@@ -1,37 +1,4 @@
-.list {
-  margin-block: 16px;
-  overflow: hidden;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--corner-surface);
-  background: var(--surface-card);
-}
-
-.overview {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 16px;
-  padding: 12px 16px;
-}
-
-.counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 20px;
-  font-variant-numeric: tabular-nums;
-}
-
-.counts strong {
-  color: var(--text-primary);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.overview button,
+.toggle,
 button.reveal {
   color: var(--accent-commit);
   font-size: 14px;
@@ -47,7 +14,7 @@ button.reveal {
   text-align: start;
 }
 
-.overview button:hover,
+.toggle:hover,
 .reveal:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -57,7 +24,7 @@ button.reveal {
   border-top: 1px solid var(--stroke-divider);
 }
 
-.list .group > h3 {
+.group.group > h3 {
   margin: 0;
 }
 
@@ -127,7 +94,7 @@ button.reveal {
 }
 
 .raw,
-.list .exact {
+.exact.exact {
   margin: 0;
 }
 

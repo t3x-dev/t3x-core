@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import { ChangeBox, Counts } from '@/components/changes/ChangeBox';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { Button } from '@/components/ui/button';
 import {
@@ -63,25 +64,28 @@ export function SchemaProposals({
   const locked = !!blocked || !!working;
   const many = undecided.length > 1;
   return (
-    <section className={s.proposals} aria-labelledby="schema-proposals">
-      <header>
-        <div>
-          <h3 id="schema-proposals">Schema changes</h3>
-          <p>
-            {undecided.length
-              ? (blocked ??
-                `Proposed in your chat. ${applied ? `${undecided.length} left to decide.` : 'Nothing is applied yet.'}`)
-              : 'Applied to the draft.'}
-          </p>
-        </div>
-        {many && !undecided.some(({ card }) => card.studioConflict) && ready && (
+    <ChangeBox
+      label="Schema changes"
+      counts={
+        <Counts
+          total={proposals.length}
+          noun="schema change"
+          parts={[undecided.length ? `${undecided.length} to decide` : 'Applied to the draft']}
+        />
+      }
+      action={
+        many &&
+        ready &&
+        !undecided.some(({ card }) => card.studioConflict) && (
           <Button size="sm" disabled={locked || !!invalid} onClick={() => void schema.applyAll()}>
             {working === 'all' ? 'Applying…' : `Apply all ${undecided.length} to draft`}
           </Button>
-        )}
-      </header>
+        )
+      }
+    >
+      {!!undecided.length && blocked && <p className={s.note}>{blocked}</p>}
       {failed?.id === 'all' && (
-        <p role="alert" className={s.failure}>
+        <p role="alert" className={`${s.note} ${s.error}`}>
           {failed.message}
         </p>
       )}
@@ -104,6 +108,7 @@ export function SchemaProposals({
               {...change}
               title={path}
               decision={state === 'declined' ? 'kept' : undefined}
+              stage={state === 'applied' ? 'draft' : state === 'declined' ? undefined : 'proposed'}
               expanded={open}
               onToggle={() => {
                 if (edit && invalid) return;
@@ -134,12 +139,9 @@ export function SchemaProposals({
                 ) : state === 'waiting' ? (
                   `After ${waitsFor}`
                 ) : state === 'saved' ? (
-                  'Saved, not in the draft yet'
-                ) : state === 'applied' ? (
-                  // The heading already says it when nothing is left to decide.
-                  undecided.length > 0 && 'Applied to draft'
+                  'Update the values first'
                 ) : (
-                  'Declined'
+                  state === 'declined' && 'Declined'
                 )
               }
             >
@@ -241,6 +243,6 @@ export function SchemaProposals({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </section>
+    </ChangeBox>
   );
 }
