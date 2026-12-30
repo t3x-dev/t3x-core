@@ -117,7 +117,7 @@ test('repository source view fails visibly when project access is denied', async
   });
   await page.goto(sourcePath);
 
-  await expect(page.getByText('Something went wrong')).toBeVisible();
+  await expect(page.getByText('This page did not load')).toBeVisible();
   await expect(page.getByText('Forbidden')).toBeVisible();
   await expect(page.getByText('Source is available')).not.toBeVisible();
 });
