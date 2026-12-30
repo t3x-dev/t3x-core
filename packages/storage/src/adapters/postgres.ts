@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 108;
+export const POSTGRES_SCHEMA_VERSION = 110;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -3199,6 +3199,13 @@ async function recordSchemaVersion(
       action_id TEXT NOT NULL,
       moves JSONB NOT NULL,
       PRIMARY KEY (project_id, workspace_id, action_id)
+    );
+  `);
+  // v110. The order in which people wrote the names in a project, for reading only.
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS project_field_orders (
+      project_id TEXT PRIMARY KEY REFERENCES projects(project_id) ON DELETE CASCADE,
+      field_order JSONB NOT NULL CHECK (jsonb_typeof(field_order) = 'array')
     );
   `);
   await sql.unsafe(`

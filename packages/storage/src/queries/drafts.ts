@@ -397,6 +397,7 @@ const WORKSPACE_RECORD_FIELDS = [
   'authoringHistory',
   'authoringLedger',
   'authoringReconciliations',
+  'fieldOrder',
   'schemaEditCandidate',
   'schemaPending',
   'schemaPreparations',

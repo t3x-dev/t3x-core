@@ -11,6 +11,7 @@ import {
   drafts,
   findProjectById,
   findTransitionCommitReceipt,
+  findWrittenFieldOrder,
   findYSchemaCompositionSnapshot,
   getTransitionProposalMembership,
   getTransitionRefHead,
@@ -26,6 +27,7 @@ import {
   namespaceMemberships,
   projects,
   saveMaterialFile,
+  saveWrittenFieldOrder,
   saveYSchemaCompositionSnapshot,
   transitionDecisionAuthorizations,
   transitionProposalMemberships,
@@ -253,6 +255,28 @@ describe('moving a project between two T3X installations', () => {
     // Nobody who had access to the old project has access to the new one.
     for (const who of ['owner', 'editor', 'ben'] as const)
       expect((await call(who, 'GET', `/projects/${data.project_id}`)).status).not.toBe(200);
+  });
+
+  it('takes along the order names were written in, and adds only new names to a copy', async () => {
+    const local = (await imported('ana', file, 'Order')).data.project_id as string;
+    await saveWrittenFieldOrder(db, local, [['b', [['y'], ['x']]], ['a']]);
+    const bytes = await exported('ana', local);
+    const { data } = await imported('ana', bytes, 'Order-copy');
+    expect(await findWrittenFieldOrder(db, data.project_id)).toEqual([
+      ['b', [['y'], ['x']]],
+      ['a'],
+    ]);
+
+    await saveWrittenFieldOrder(db, data.project_id, [['a'], ['b', [['x']]]]);
+    const form = new FormData();
+    form.set('file', new File([bytes], 'project.t3x'));
+    expect((await call('ana', 'POST', `/projects/${data.project_id}/import`, form)).status).toBe(
+      200
+    );
+    expect(await findWrittenFieldOrder(db, data.project_id)).toEqual([
+      ['a'],
+      ['b', [['x'], ['y']]],
+    ]);
   });
 
   it('keeps approvals as history, under a name that is not an account here', async () => {

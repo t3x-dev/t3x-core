@@ -116,6 +116,17 @@ export const lastSeenVersions = pgTable(
 );
 
 /**
+ * The order people wrote names in, for reading only. Versions sort their names, so it is kept here.
+ * It holds names and no values, and only from changes that were committed.
+ */
+export const projectFieldOrders = pgTable('project_field_orders', {
+  projectId: text('project_id')
+    .primaryKey()
+    .references(() => projects.projectId, { onDelete: 'cascade' }),
+  fieldOrder: jsonb('field_order').$type<unknown[]>().notNull(),
+});
+
+/**
  * What a person said, or read, that led to one saved Draft edit, as reported with that edit.
  * It is kept beside the immutable authoring ledger and never counts as verified evidence.
  */
