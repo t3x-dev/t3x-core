@@ -39,7 +39,7 @@ export const proposeChangeDef: ToolDef = {
         minItems: 1,
         items: { type: 'object' },
         description:
-          'YOps in order, with slash-separated paths. Examples: {"set":{"path":"trip/budget","value":3900}}, {"append":{"path":"trip/days","value":"Osaka"}}, {"unset":{"path":"trip/rail_pass"}}. A list item is its number in brackets, starting at 0: {"set":{"path":"trip/days/[2]/cost","value":380}}. Change only what the person decided.',
+          'YOps in order, with slash-separated paths as the exported YAML nests them, starting at the name of the document. Examples: {"set":{"path":"trip/budget","value":3900}}, {"append":{"path":"trip/days","value":"Osaka"}}, {"unset":{"path":"trip/rail_pass"}}. A list item is its number in brackets, starting at 0: {"set":{"path":"trip/days/[2]/cost","value":380}}. Change only what the person decided.',
       },
       quote: {
         type: 'string',
@@ -85,7 +85,11 @@ function shown(value: TransitionProtocolValue) {
 }
 
 /** One change as plain text, with the same three signs as the web app. */
-export function changeLine({ path, before, after }: WorkspaceAuthoringCard) {
+export function changeLine({
+  path,
+  before,
+  after,
+}: Pick<WorkspaceAuthoringCard, 'path' | 'before' | 'after'>) {
   const place = path || 'Document';
   if (before === undefined && after !== undefined) return `+ ${place}: ${shown(after)}`;
   if (after === undefined && before !== undefined) return `- ${place}: ${shown(before)}`;
@@ -156,12 +160,34 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
       );
     // A retry after a lost answer finds its own action and goes on to the Review.
     const saved = actions.find((action) => action.actionId === actionId);
-    if (saved && stable(saved.operations) !== stable(operations))
-      throw new T3xApiError(
+    const publish = (expected: {
+      expected_workspace_revision: number;
+      expected_revision: number;
+      expected_ref_head: string | null;
+    }) =>
+      workspaces.authoring.publish(projectId, workspaceId, {
+        request_id: actionId,
+        ...expected,
+        operations: operations as TransitionProtocolValue[],
+        source: { quote } satisfies ReportedChangeSourceInput,
+        ...(text(why) ? { reason: why } : {}),
+      });
+    if (saved && stable(saved.operations) !== stable(operations)) {
+      const different = new T3xApiError(
         'IDEMPOTENCY_CONFLICT',
         'This request_id already saved a different change. Use a new request_id.',
         409
       );
+      if (!saved.precondition) throw different;
+      // T3X may have placed these edits at other paths. Only the server can tell if they match.
+      await publish({
+        expected_workspace_revision: saved.precondition.workspaceRevision,
+        expected_revision: saved.beforeRevision,
+        expected_ref_head: saved.precondition.refHead,
+      }).catch((error: unknown) => {
+        throw error instanceof T3xApiError && error.status < 500 ? different : error;
+      });
+    }
 
     const kept = saved ? 'This change is already in the Draft.' : 'Nothing was saved.';
     const hasEdits = draft.hasChanges ?? draft.netDiff.length > 0;
@@ -192,14 +218,10 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
     }
 
     if (!saved) {
-      const outcome = await workspaces.authoring.publish(projectId, workspaceId, {
-        request_id: actionId,
+      const outcome = await publish({
         expected_workspace_revision: draft.workspaceRevision,
         expected_revision: draft.compositionRevision,
         expected_ref_head: draft.basis.refHead,
-        operations: operations as TransitionProtocolValue[],
-        source: { quote } satisfies ReportedChangeSourceInput,
-        ...(text(why) ? { reason: why } : {}),
       });
       if (outcome.kind === 'no_change')
         return {
@@ -233,7 +255,7 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
     return {
       status: 'needs_decision',
       review_page: page,
-      changes: draft.netDiff.map(changeLine),
+      changes: (draft.writtenChanges ?? draft.netDiff).map(changeLine),
       ...(hasEdits && !saved ? { includes_earlier_changes: true } : {}),
       next_step: `Show the changes and this ${review.review_url ? 'link' : 'path on their T3X site'}. The person opens it to commit, or asks a teammate to approve if the branch needs that. The branch has not changed.`,
       project_id: projectId,

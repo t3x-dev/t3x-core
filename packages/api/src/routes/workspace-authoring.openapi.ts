@@ -552,6 +552,7 @@ workspaceAuthoringRoutes.openapi(publish, async (c) => {
     expectedRevision: body.expected_revision,
     expectedRefHead: body.expected_ref_head,
     operations: body.operations as DraftYOp[],
+    placeEdits: true,
     reason: body.reason,
     source: body.source && (await resolveReportedSource(db, projectId, body.source)),
   });

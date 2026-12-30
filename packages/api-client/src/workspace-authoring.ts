@@ -50,6 +50,8 @@ export interface WorkspaceAuthoringAction {
   generation?: { transitionId: string; preparationDigest: string; preparation: unknown };
   deletionConfirmation?: { status: 'required' | 'confirmed'; paths: string[] };
   reportedSource?: ReportedChangeSource;
+  /** What the author expected. Send it again to repeat this exact request. */
+  precondition?: { workspaceRevision: number; refHead: string | null };
 }
 export interface ReportedChangeSourceInput {
   quote: string;
@@ -129,6 +131,8 @@ export interface WorkspaceAuthoringView {
   /** Net effective Schema change. Omitted when the Base contract is unknown. */
   schemaHasChanges?: boolean;
   netDiff: WorkspaceAuthoringCard[];
+  /** The same net change at the paths that pages show, when `netDiff` has stored paths instead. */
+  writtenChanges?: Array<Pick<WorkspaceAuthoringCard, 'path' | 'before' | 'after'>>;
   moves?: WorkspaceMove[];
   node: {
     nodeId: string;

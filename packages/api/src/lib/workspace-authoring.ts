@@ -4,6 +4,7 @@ import {
   WorkspaceSchemaDefinitionSnapshotSchema,
 } from '@t3x-dev/api-client';
 import {
+  actionById,
   actionMoves,
   compileDraftComposition,
   createDraftActionLedger,
@@ -21,10 +22,12 @@ import {
   nodeHistory,
   type PublishDraftActionResult,
   parseDraftActionLedger,
+  placeDraftOperations,
   publishDraftAction,
   type ReviewSnapshotV1,
   replayToRevision,
   selectedActionView,
+  writtenChanges,
 } from '@t3x-dev/application';
 import { createYOpsEffect, createYOpsState, describeTransitionObject } from '@t3x-dev/core';
 import {
@@ -438,6 +441,18 @@ export async function initializeWorkspaceAuthoring(
   });
 }
 
+/** Place edits on the revision they were made for, so that a retry gives the same request. */
+function placedOperations(
+  ledger: DraftActionLedger,
+  { actionId, operations }: { actionId: string; operations: DraftYOp[] }
+) {
+  const revision =
+    actionById(ledger, actionId)?.beforeRevision ??
+    ledger.receipts?.find((receipt) => receipt.actionId === actionId)?.compositionRevision ??
+    ledger.compositionRevision;
+  return placeDraftOperations(replayToRevision(ledger, revision), operations);
+}
+
 /** Shared Draft boundary: provenance, freshness and deterministic replay; detailed checks run in Review. */
 export async function publishWorkspaceAuthoringAction(
   db: AnyDB,
@@ -455,6 +470,8 @@ export async function publishWorkspaceAuthoringAction(
     generation?: DraftActionGeneration;
     /** Reported with the edit and kept beside the ledger, so the ledger format is unchanged. */
     source?: ReportedSourceInput;
+    /** The caller may write paths as pages show them. Each edit goes where the document stores it. */
+    placeEdits?: boolean;
     validate?: (tx: AnyDB, draft: Awaited<ReturnType<typeof requireWorkspace>>) => Promise<void>;
   },
   options?: {
@@ -472,7 +489,9 @@ export async function publishWorkspaceAuthoringAction(
     async (tx, draft) => {
       const workspace = draft.workspace_state!;
       const current = workspaceAuthoringState(workspace);
-      const { validate: _validate, source, ...command } = input;
+      const { validate: _validate, placeEdits, source, ...command } = input;
+      if (placeEdits) command.operations = placedOperations(current.ledger, input);
+      const { operations } = command;
       const result = publishDraftAction(current.ledger, {
         ...command,
         publishedAt: new Date().toISOString(),
@@ -517,7 +536,7 @@ export async function publishWorkspaceAuthoringAction(
         refHead: current.basis.refHead,
         document: currentComposition(current.ledger),
         draftOperations: current.ledger.actions.flatMap((action) => action.operations),
-        operations: input.operations,
+        operations,
       });
       if (moved)
         throw new DraftAuthoringConflictError(
@@ -529,7 +548,7 @@ export async function publishWorkspaceAuthoringAction(
         before: currentComposition(current.ledger),
         after: currentComposition(result.ledger),
         draftOperations: current.ledger.actions.flatMap((action) => action.operations),
-        operations: input.operations,
+        operations,
       });
       if (reserved) throw new ReservedFileNameError(reserved);
       const replayStarted = performance.now();
@@ -830,6 +849,7 @@ export async function readWorkspaceAuthoring(
           schemaReview.base.schemaHash !== schemaReview.draft.schemaHash
         : undefined,
     netDiff: netDiffCards(ledger),
+    writtenChanges: writtenChanges(ledger.base, currentComposition(ledger)) ?? undefined,
     moves: draftMoves(ledger),
     node: history
       ? {

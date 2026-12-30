@@ -5,6 +5,7 @@ import {
   WorkspaceSchemaDefinitionSnapshotSchema,
 } from '@t3x-dev/api-client';
 import {
+  assertNoHiddenEdit,
   createDraftActionLedger,
   currentComposition,
   type DraftActionActor,
@@ -583,6 +584,7 @@ async function prepareFromDraft(
     const applied = applyNativeYOps(ours as NativeYValue, structuredClone(local.operations));
     if (!applied.ok)
       throw new DraftAuthoringConflictError(applied.error?.message ?? 'Cannot replay local edits');
+    assertNoHiddenEdit(ours, applied.doc as DraftDocument);
     ours = applied.doc as DraftDocument;
   }
   const localMoves = operationMoves([
