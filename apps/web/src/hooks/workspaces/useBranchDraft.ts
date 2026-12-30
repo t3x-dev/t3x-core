@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef } from 'react';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
-import { branchDraft } from '@/domain/workspaces/navigation';
+import { branchDraft, withoutOthersDrafts } from '@/domain/workspaces/navigation';
 import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { useSessionUserId } from '@/hooks/shared/useSession';
 import type { WorkspaceCandidate } from '@/types/workspaces';
@@ -22,7 +22,11 @@ export function useBranchDraft(input: {
   const { projectId, branch, head, workspaces } = first.current;
   const { workspace, prepare } = useMemo(() => {
     const starter = getProjectWorkspaceStarterCandidate(projectId, [], branch, head, userId);
-    const { open, completed } = branchDraft(workspaces, starter, head);
+    const { open, completed } = branchDraft(
+      withoutOthersDrafts(workspaces, starter.id),
+      starter,
+      head
+    );
     return {
       workspace: open ?? completed ?? starter,
       prepare: async (candidate: WorkspaceCandidate) => {

@@ -99,7 +99,7 @@ import { commitSchemaHref, fieldAtBinding } from '@/domain/schemas/schemaReading
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
-import { branchDraft } from '@/domain/workspaces/navigation';
+import { branchDraft, withoutOthersDrafts } from '@/domain/workspaces/navigation';
 import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
@@ -760,13 +760,11 @@ export function ProjectStateTab({
       : undefined;
   const [incoming, setIncoming] = useState<IncomingFiles | null>(null);
   const drop = useFileDrop(focusedCommitHash || !addFiles ? undefined : setIncoming);
+  const starter = getProjectWorkspaceStarterCandidate(projectId, [], inspectedBranch, null, userId);
   const ownDraft =
     canEditRepository && !focusedCommitHash && !projectWorkspaces.error
-      ? branchDraft(
-          projectWorkspaces.workspaces,
-          getProjectWorkspaceStarterCandidate(projectId, [], inspectedBranch, null, userId),
-          null
-        ).open
+      ? branchDraft(withoutOthersDrafts(projectWorkspaces.workspaces, starter.id), starter, null)
+          .open
       : undefined;
   const shareHref = workspaceEntry
     ? stateWorkspaceHref(workspaceBase, inspectedBranch, { ...workspaceEntry, intent: 'share' })

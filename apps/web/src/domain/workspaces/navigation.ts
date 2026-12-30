@@ -4,6 +4,10 @@ export function branchWorkspaceId(branch: string, ownerId?: string | null) {
   return `workspace_branch:${encodeURIComponent(branch)}${ownerId ? `:human:${encodeURIComponent(ownerId)}` : ''}`;
 }
 
+/** Leaves out the private drafts of other people. */
+export const withoutOthersDrafts = (workspaces: WorkspaceCandidate[], ownId: string) =>
+  workspaces.filter(({ id }) => id === ownId || !/^workspace_branch:.*:human:/.test(id));
+
 /** The draft a person works in on a branch, or the finished one that comes before a new draft. */
 export function branchDraft(
   workspaces: WorkspaceCandidate[],
