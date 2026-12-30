@@ -1,7 +1,7 @@
 .top {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 .member {
   --under: #15181b;
@@ -16,7 +16,7 @@
   gap: 24px;
   min-height: 230px;
   padding: 22px;
-  border-radius: var(--corner-art);
+  border-radius: var(--corner-surface);
   background: radial-gradient(circle farthest-side at 80% 5%, #2a2f36, #0c0e10 160%);
   color: #fff;
   overflow: hidden;
@@ -33,7 +33,7 @@
 .plan {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
 }
 .person > div {
   min-width: 0;
@@ -58,7 +58,7 @@
 }
 .plan > strong {
   font-size: 44px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
   letter-spacing: -0.045em;
 }
@@ -74,7 +74,7 @@
   min-height: 230px;
   padding: 16px;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--corner-art);
+  border-radius: var(--corner-surface);
   background: var(--surface-card);
 }
 .ai h2 {
@@ -88,7 +88,7 @@
 .ai > p {
   margin: 0;
   font-size: 30px;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.05;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
@@ -99,7 +99,7 @@
 .days {
   display: flex;
   align-items: flex-end;
-  gap: 3px;
+  gap: 4px;
   height: 96px;
   margin-top: auto;
 }

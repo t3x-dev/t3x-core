@@ -2,7 +2,7 @@
   flex: none;
   min-width: 0;
   margin-block: 0 20px;
-  padding: 12px 13px;
+  padding: 12px 12px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-chat);
   background: var(--surface-card);
@@ -35,8 +35,8 @@
 
 .status {
   color: var(--text-secondary);
-  font-size: 0.75rem;
-  margin-bottom: 6px;
+  font-size: 0.8125rem;
+  margin-bottom: 8px;
 }
 
 /* The tool row always sits at the bottom. Keep measuring its free space even
@@ -176,7 +176,7 @@
 @container conversation (max-width: 570px) {
   .form {
     margin-block: 0 12px;
-    padding: 9px 8px;
+    padding: 8px 8px;
   }
   .dock {
     --text: 16px;
@@ -198,7 +198,7 @@
 
 @container conversation (max-width: 335px) {
   .form {
-    padding-inline: 5px;
+    padding-inline: 4px;
   }
   .dock {
     --tool: 32px;
@@ -211,7 +211,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .form {
-    transition: border-color 120ms ease-out;
+    transition: border-color var(--duration-quick) var(--ease-out);
   }
   .dock[data-composer-layout] .port {
     transition: clip-path var(--duration) cubic-bezier(0.333, 0.14, 0.667, 1);

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { T3XHome } from '@/components/layout/T3XMark';
 import { ItemList, ItemRow, PageTitle, StatusLabel } from '@/components/page/PageLayout';
 import { ReviewSections } from '@/components/reviews/ReviewSections';
 import { Button } from '@/components/ui/button';
@@ -1286,6 +1287,7 @@ export function ProjectReviewsTab({
         completed.id === highlightedId &&
         mode === completed.status && (
           <output aria-live="polite" className={listStyles.receipt}>
+            {completed.status === 'merged' && <T3XHome />}
             <span>
               PR #{completed.number}{' '}
               {completed.status === 'merged'
@@ -1380,7 +1382,6 @@ export function ProjectReviewsTab({
                 <option value="blocked">Blocked</option>
                 <option value="draft">Draft</option>
               </select>
-              <ChevronDown aria-hidden="true" />
             </label>
           ) : null}
           {hasListFilters && !listUnavailable ? (
@@ -2595,7 +2596,7 @@ function PullRequestDetailView({
 
 function DetailLoadingState() {
   return (
-    <div className="flex items-center gap-3 rounded-md border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-5 text-sm text-[var(--text-secondary)]">
+    <div className="flex items-center gap-3 rounded-md border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-4 text-sm text-[var(--text-secondary)]">
       <RotateCw aria-hidden="true" className="h-4 w-4 animate-spin" />
       Loading pull request details...
     </div>

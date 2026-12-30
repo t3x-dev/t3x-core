@@ -1525,9 +1525,9 @@ describe('ProjectStateTab', () => {
   });
 
   it.each([
-    ['passed', 'Native validation passed'],
-    ['failed', 'Native validation needs review'],
-  ])('uses recorded native %s checks instead of guessing a State schema', async (outcome, label) => {
+    'passed',
+    'failed',
+  ])('uses recorded native %s checks instead of guessing a State schema', async (outcome) => {
     const native = {
       ...PRD_COMMIT,
       provenance: { method: 'transition_v2' },
@@ -1548,7 +1548,12 @@ describe('ProjectStateTab', () => {
         onRunValidation={vi.fn()}
       />
     );
-    expect((await screen.findAllByText(label)).length).toBeGreaterThan(0);
+    await screen.findByRole('link', { name: `View commit ${native.hash}` });
+    const problem = 'Something does not fit the schema';
+    // Content that fits needs no line.
+    if (outcome === 'failed')
+      expect((await screen.findAllByText(problem)).length).toBeGreaterThan(0);
+    else expect(screen.queryByText(problem)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Run validation' })).not.toBeInTheDocument();
   });
 
@@ -2744,7 +2749,7 @@ describe('ProjectStateTab', () => {
     });
 
     await screen.findByRole('link', { name: 'PRD audience handoff committed' });
-    expect(screen.getAllByText('Validated at HEAD').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Validation pending')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Run validation' })).not.toBeInTheDocument();
     expect(screen.queryByText('missing')).not.toBeInTheDocument();
   });

@@ -49,12 +49,12 @@
   opacity: 0.5;
 }
 .day + .day {
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .list .copied {
   flex: none;
   padding: 0 8px 0 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 .list .copied[data-failed] {
   color: var(--danger);
@@ -76,7 +76,7 @@
   white-space: nowrap;
 }
 .list .confirm {
-  padding: 8px 10px;
+  padding: 8px 8px;
   border: 1px solid var(--stroke-default);
   background: var(--surface-soft);
   border-radius: var(--corner-surface);
@@ -89,10 +89,10 @@
 .confirm div {
   display: flex;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
 }
 .list .confirm button {
-  padding-inline: 9px;
+  padding-inline: 8px;
   min-height: 30px;
   color: var(--text-secondary);
 }
@@ -110,8 +110,8 @@
 .error {
   font-size: 0.8125rem;
   color: var(--danger);
-  padding: 6px 8px;
-  margin-block-end: 6px;
+  padding: 8px 8px;
+  margin-block-end: 8px;
   overflow-wrap: anywhere;
 }
 [role="menu"] .destructive[role="menuitem"],

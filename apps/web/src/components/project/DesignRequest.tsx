@@ -146,7 +146,7 @@ function CopyLine({
       <div className="flex items-start gap-1">
         <span
           dir="ltr"
-          className={`min-w-0 flex-1 py-1.5 break-words select-all ${code ? 'font-mono text-xs leading-5' : 'text-sm'}`}
+          className={`min-w-0 flex-1 py-2 break-words select-all ${code ? 'font-mono text-xs leading-5' : 'text-sm'}`}
         >
           {value}
         </span>

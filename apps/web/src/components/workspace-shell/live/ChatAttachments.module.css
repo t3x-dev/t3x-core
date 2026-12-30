@@ -19,7 +19,7 @@
 .tray,
 .sent {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   margin: 0 0 8px;
   padding: 0;
   flex-wrap: wrap;
@@ -33,7 +33,7 @@
 .file {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   max-width: min(100%, 228px);
   min-height: 36px;
   font-size: 0.8125rem;

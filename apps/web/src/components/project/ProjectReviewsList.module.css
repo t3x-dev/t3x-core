@@ -3,7 +3,7 @@
   display: flex;
   gap: 12px 20px;
   flex-wrap: wrap;
-  padding: 11px 16px;
+  padding: 12px 16px;
   background: var(--surface-card);
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-surface);
@@ -24,13 +24,13 @@
 .receipt button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   color: var(--accent-commit);
   text-decoration: var(--link-line);
   text-underline-offset: 3px;
   font-weight: 500;
 }
-.receipt svg {
+.receipt a svg {
   width: 14px;
   height: 14px;
 }
@@ -60,10 +60,10 @@
 .mode {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-height: 44px;
   margin-bottom: -1px;
-  padding: 10px 0 12px;
+  padding: 8px 0 12px;
   border-bottom: 2px solid transparent;
   color: var(--text-secondary);
   font-size: 13px;
@@ -80,11 +80,11 @@
   align-items: center;
   justify-content: center;
   min-width: 21px;
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: var(--radius-full);
   background: var(--surface-panel);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   line-height: 20px;
 }
@@ -92,8 +92,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding: 14px 0;
+  gap: 8px;
+  padding: 16px 0;
 }
 .search {
   display: flex;
@@ -103,7 +103,7 @@
   min-width: min(240px, 100%);
   max-width: 420px;
   min-height: 36px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-workbench-group);
   background: var(--surface-card);
@@ -117,7 +117,7 @@
 .search input {
   width: 100%;
   min-width: 0;
-  padding: 7px 0;
+  padding: 8px 0;
   background: transparent;
   color: var(--text-primary);
   font-size: 13px;
@@ -130,44 +130,23 @@
   display: flex;
   align-items: center;
   max-width: 100%;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-workbench-group);
-  background: var(--surface-card);
-  color: var(--text-primary);
-  font-size: 13px;
 }
 .statusSelect select {
   width: 100%;
   min-width: 0;
-  min-height: 34px;
-  padding: 6px 32px 6px 10px;
-  appearance: none;
-  background: transparent;
-  cursor: pointer;
-}
-.statusSelect option {
-  background: var(--surface-card);
-  color: var(--text-primary);
-}
-.statusSelect svg {
-  position: absolute;
-  right: 10px;
-  width: 14px;
-  height: 14px;
-  pointer-events: none;
 }
 .clearFilters {
   min-height: 36px;
   color: var(--accent-commit);
   text-decoration: var(--link-line);
   text-underline-offset: 3px;
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
 }
 .resultCount {
   margin-left: auto;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 .tableWrap {
@@ -195,7 +174,7 @@
   align-items: center;
   width: fit-content;
   min-height: 28px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .checkLink {
   color: var(--accent-commit);
@@ -208,17 +187,11 @@
 .checkLink:focus-visible,
 .mode:focus-visible,
 .clearFilters:focus-visible {
-  outline: 2px solid var(--accent-commit);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .search:focus-within,
-.statusSelect:focus-within {
-  border-color: var(--accent-commit);
-  outline: 2px solid var(--accent-commit);
-  outline-offset: -2px;
-}
-.search input:focus-visible,
-.statusSelect select:focus-visible {
+.search input:focus-visible {
   outline: none;
 }
 .search input:disabled,
@@ -241,7 +214,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   min-height: 220px;
   padding: 48px 16px;
   text-align: center;
@@ -257,7 +230,7 @@
 }
 .empty p {
   max-width: 420px;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   color: var(--text-secondary);
   font-size: 13px;
   overflow-wrap: anywhere;

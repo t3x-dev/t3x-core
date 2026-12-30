@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import page from '@/components/checks/ProjectChecksPage.module.css';
+import { readFailure } from '@/components/layout/ApiStatus';
 import { ItemList, ItemRow, PageNumbers, PageTitle } from '@/components/page/PageLayout';
 import { StartRow } from '@/components/project/RepositoryStart';
 import { Button } from '@/components/ui/button';
@@ -114,8 +115,8 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
       </nav>
       {error ? (
         <div role="alert" className={page.empty}>
-          <h2>Reviews unavailable</h2>
-          <p>{error.message}</p>
+          <h2>Reviews did not load</h2>
+          <p>{readFailure(error)}</p>
           <Button variant="outline" onClick={() => refetch()}>
             Try again
           </Button>

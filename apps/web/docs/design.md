@@ -681,8 +681,49 @@ existing [theme mappings](../src/utils/theme.ts). Prefer shared tokens and
 component variants over component-local color, radius, or shadow literals.
 Follow the [root typography configuration](../src/app/layout.tsx) and use
 monospace for code, YAML, hashes, and logs. Use the existing scale, typically
-12px for metadata and 14–15px for body text. Use the spacing scale and grouping
+13px for metadata and 15px for body text. Use the spacing scale and grouping
 to adjust density before reducing type size.
+
+### Finishing details
+
+The names below live in `src/app/globals.css`. Choice lists and finger sizes live
+in `src/styles/controls.css`. `visualTokenContract.test.ts` refuses a new
+exception.
+
+- **Text:** six sizes. 24/600 for a page title and a large number, 18/600 for a
+  question or dialog title, 16/600 for a card title, 15/400 for values and
+  reading, 14/500 for buttons, tabs and labels, 13/400 for who and when. Three
+  weights: 400, 500 and 600. Only the chat welcome, sign-in, Discover and artwork
+  are larger. Monospaced letters are for code and commit numbers, not for names.
+- **Distance:** 4 between an icon and its word, 8 between buttons in a row, 12
+  between rows inside a card, 16 between cards and inside a card, 24 between
+  groups.
+- **Depth:** a card on the page has a thin line and no shadow. A menu uses
+  `--shadow-menu`. A dialog uses `--shadow-dialog` and dims the page. All three
+  use `--corner-surface`.
+- **Motion:** `--duration-quick` (100 ms) for a menu or a tip, `--duration-open`
+  (150 ms) for a row that opens, `--duration-moment` (250 ms) for the T3X block.
+  Nothing bounces, no page slides and no number counts up.
+- **The T3X moment:** `T3XHome` moves the bright block into its place. Use it only
+  after a commit or a merge is confirmed, never for loading or decoration.
+- **Loading:** the logo, location, tabs and title stay. For the first half second
+  show nothing. After that show gray bars in the size of the rows with
+  `PageSkeleton`. A spinner belongs only inside a pressed button.
+- **Icons:** one sign for each thing, and the same sign everywhere. The tabs use
+  Files, `SchemaMark`, MessageSquare, ClipboardCheck, CirclePlay and Users. Try
+  again is RotateCw, a problem is CircleAlert, passed is CircleCheck, Share is
+  Share2. Icons are 16px, and 14px only in a small button.
+- **Choice lists:** a plain `<select>` already has the shared look. Do not give it
+  its own border, arrow or color. Buttons and search fields beside it are 32px
+  high too.
+- **Errors:** say what did not happen and what is safe, then offer one button:
+  "Reviews did not load. Your work is safe." Say that work is safe only for a
+  failed read. A failed save says what to do next. When everything fits, show no
+  line at all.
+- **Fingers and keyboard:** a finger gets 44px. The keyboard mark is
+  `2px solid var(--ring)`. Each page has one `h1`, and the project name in the
+  header is not one. On a phone the header is one row with the project and the
+  menu, then the tabs.
 
 ### Interaction and accessibility
 

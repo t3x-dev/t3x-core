@@ -40,7 +40,7 @@
 .description {
   margin-top: 4px;
   max-width: 64ch;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.65;
   color: var(--text-secondary);
 }
@@ -50,7 +50,7 @@
 .body {
   min-width: 0;
 }
-.body :is(input:not([type="checkbox"]), textarea, select, [data-slot="select-trigger"]) {
+.body :is(input:not([type="checkbox"]), textarea) {
   background: var(--surface-canvas);
   box-shadow: none;
 }
@@ -79,7 +79,7 @@
   display: grid;
   max-width: 560px;
   grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
+  gap: 8px;
 }
 .fieldLabel {
   color: var(--text-primary);
@@ -94,7 +94,7 @@
 }
 .hint {
   margin-top: 4px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
   color: var(--text-secondary);
 }
@@ -108,7 +108,7 @@
 }
 
 :global([data-repository-settings]) .header {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   padding-bottom: 12px;
 }
 :global([data-repository-settings]) .icon {

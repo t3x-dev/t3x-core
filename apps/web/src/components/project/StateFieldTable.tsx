@@ -235,7 +235,7 @@ type StateValueRow = StatePointRow & {
 function StateValueCell({ row }: { row: StateValueRow }) {
   if (row.status === 'missing') {
     return (
-      <span className="inline-flex h-5 w-fit items-center rounded-xs bg-[var(--status-warning-muted)] px-1.5 font-sans text-xs font-semibold leading-4 text-[var(--status-warning)]">
+      <span className="inline-flex h-5 w-fit items-center rounded-xs bg-[var(--status-warning-muted)] px-2 font-sans text-xs font-semibold leading-4 text-[var(--status-warning)]">
         Missing
       </span>
     );

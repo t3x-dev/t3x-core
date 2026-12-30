@@ -8,7 +8,7 @@
   display: inline-grid;
   width: 28px;
   height: 28px;
-  margin-right: 10px;
+  margin-right: 8px;
   border-radius: var(--corner-control);
   vertical-align: middle;
 }
@@ -25,10 +25,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .toolbar {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 .search {
   position: relative;
@@ -44,7 +44,7 @@
   pointer-events: none;
 }
 .search input {
-  height: 36px;
+  height: 32px;
   padding-inline: 36px 12px;
   background: var(--surface-card);
   font-size: 14px;
@@ -54,7 +54,7 @@
   display: none;
 }
 .matches {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   color: var(--text-secondary);
   font-size: 13px;
 }
@@ -75,7 +75,7 @@
 }
 .notice {
   align-items: center;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 .notice > button {
   margin-left: auto;
@@ -102,7 +102,7 @@
 }
 .footer {
   justify-content: space-between;
-  margin-top: 14px;
+  margin-top: 16px;
   color: var(--text-secondary);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -114,7 +114,7 @@
 }
 .menu :global([role="menuitem"]) {
   gap: 8px;
-  padding: 9px 8px;
+  padding: 8px 8px;
   font-size: 14px;
 }
 .menu .dangerAction,
@@ -125,7 +125,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .details p {
   flex: 1 1 280px;

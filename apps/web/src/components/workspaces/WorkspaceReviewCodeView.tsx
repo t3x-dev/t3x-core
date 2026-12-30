@@ -150,7 +150,7 @@ export function WorkspaceReviewCodeView({
             'rounded-md border border-[var(--stroke-divider)] shadow-[var(--fx-shadow-sm)]'
         )}
       >
-        <header className="flex min-h-[64px] shrink-0 flex-wrap items-center gap-3 border-b border-[var(--stroke-divider)] bg-[var(--surface-card)] px-5 py-3">
+        <header className="flex min-h-[64px] shrink-0 flex-wrap items-center gap-3 border-b border-[var(--stroke-divider)] bg-[var(--surface-card)] px-4 py-3">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-xs bg-[var(--accent-commit-soft)] text-[var(--accent-commit)]">
             <Code2 aria-hidden="true" className="size-4" strokeWidth={2.2} />
           </span>
@@ -158,7 +158,7 @@ export function WorkspaceReviewCodeView({
             <h2 className="truncate text-sm font-semibold leading-5 text-[var(--text-primary)]">
               {fileName}
             </h2>
-            <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs leading-[18px] text-[var(--text-tertiary)]">
+            <div className="mt-0.5 flex min-w-0 items-center gap-2 text-xs leading-[18px] text-[var(--text-tertiary)]">
               <GitBranch aria-hidden="true" className="size-3" />
               <span className="truncate font-mono">{branch}</span>
               <span aria-hidden="true" className="text-[var(--text-quaternary)]">
@@ -236,7 +236,7 @@ export function WorkspaceReviewCodeView({
         </header>
 
         {searchOpen ? (
-          <div className="flex min-h-11 shrink-0 items-center gap-3 border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-5 py-2">
+          <div className="flex min-h-11 shrink-0 items-center gap-3 border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-4 py-2">
             <label className="group relative h-8 w-[min(360px,42vw)] min-w-0 rounded-xs bg-[var(--surface-app)] p-[2px] transition-colors focus-within:bg-[var(--accent-commit)]/10">
               <Search
                 aria-hidden="true"
@@ -355,7 +355,7 @@ export function WorkspaceReviewCodeView({
                     <span className="sticky left-0 z-10 select-none border-r border-[var(--stroke-divider)] bg-[var(--editor-gutter)] px-3 text-right text-[var(--text-quaternary)] transition-colors group-hover:text-[var(--text-tertiary)]">
                       {index + 1}
                     </span>
-                    <span className="relative whitespace-pre pl-5 pr-8">
+                    <span className="relative whitespace-pre pl-4 pr-8">
                       {meta && meta.kind !== 'unchanged' ? (
                         <span
                           aria-hidden="true"
@@ -378,10 +378,10 @@ export function WorkspaceReviewCodeView({
           )}
         </section>
 
-        <footer className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--stroke-divider)] bg-[var(--surface-card)] px-5 py-1 text-xs leading-4 text-[var(--text-tertiary)]">
+        <footer className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--stroke-divider)] bg-[var(--surface-card)] px-4 py-1 text-xs leading-4 text-[var(--text-tertiary)]">
           <span
             className={cn(
-              'inline-flex items-center gap-1.5 font-medium',
+              'inline-flex items-center gap-2 font-medium',
               validationReady ? 'text-[var(--status-success)]' : 'text-[var(--text-tertiary)]'
             )}
           >

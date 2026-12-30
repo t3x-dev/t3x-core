@@ -122,7 +122,7 @@ it('shows a retryable failure without showing old author content', () => {
   overview.mockReturnValue({ error: 'Revision unavailable', retry });
   renderIntroduction(<StateOverviewView {...props} />);
   expect(screen.queryByText('Author description')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Retry State' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(retry).toHaveBeenCalledOnce();
 });
 
@@ -131,7 +131,7 @@ it('reads current committed content without requesting the overview again', () =
   render(<StateOverviewView {...props} introductionSource="repository" commit={commit} />);
   expect(overview).toHaveBeenCalledWith(props.projectId, null);
   expect(screen.getByText('document.yaml')).toBeVisible();
-  expect(screen.queryByText('Loading committed State…')).not.toBeInTheDocument();
+  expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
 });
 
 it.each([
@@ -165,12 +165,12 @@ it('keeps historical State readable while its introduction loads or fails', () =
   expect(overview).toHaveBeenCalledWith(props.projectId, props.commitDigest);
   expect(screen.getByText('document.yaml')).toBeVisible();
   expect(screen.getByText('Loading version introduction…')).toBeVisible();
-  expect(screen.queryByText('Loading committed State…')).not.toBeInTheDocument();
+  expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
 
   overview.mockReturnValue({ error: 'Introduction unavailable', loading: false, retry });
   view.rerender(<StateOverviewView {...props} commit={commit} />);
   expect(screen.getByText('document.yaml')).toBeVisible();
-  expect(screen.queryByText('State unavailable')).not.toBeInTheDocument();
+  expect(screen.queryByText('This version did not load')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Retry introduction' }));
   expect(retry).toHaveBeenCalledOnce();
 });
@@ -190,7 +190,7 @@ it.each([
   overview.mockReturnValue({ data: undefined, loading: true });
   render(<StateOverviewView {...props} commit={staleCommit} />);
   expect(screen.queryByText('Settings')).not.toBeInTheDocument();
-  expect(screen.getByText('Loading committed State…')).toBeVisible();
+  expect(screen.getByText('Loading…')).toBeVisible();
 });
 
 it('shows repository identity once and retains committed values in Structure', () => {
@@ -603,7 +603,7 @@ it('keeps repository information visible when State fails, without executable vi
   expect(screen.getByRole('heading', { name: 'Available' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Edit README' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Add tags' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Retry State' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
 });
 
 it('preserves an unsaved repository README when the viewed business Commit changes', () => {

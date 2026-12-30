@@ -67,7 +67,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <CardContent className="flex flex-col items-center py-8 text-center">
               <AlertTriangle className="mb-[var(--space-group)] h-12 w-12 text-[var(--status-error)]" />
               <h2 className="text-lg font-semibold text-[var(--status-error)]">
-                Something went wrong
+                This page did not load
               </h2>
               <p className="mt-2 text-sm text-muted-foreground">
                 {getRecoverySuggestion(this.state.error)}

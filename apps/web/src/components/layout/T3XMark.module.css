@@ -1,0 +1,15 @@
+/* The block starts outside and ends in its place, once. */
+.home {
+  transform: translate(-3px, 3px);
+  animation: home var(--duration-moment) var(--ease-out) 150ms backwards;
+}
+@keyframes home {
+  from {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home {
+    animation: none;
+  }
+}

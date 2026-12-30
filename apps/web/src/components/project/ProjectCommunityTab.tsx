@@ -3,6 +3,7 @@
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { PageTitle } from '@/components/page/PageLayout';
 import { collaborators } from '@/domain/project/community';
 import { getCanonicalRepositoryPath, getProjectIdRepoPath } from '@/domain/project/repoPath';
 import { useProjectCollaboration } from '@/hooks/accounts/useProjectCollaboration';
@@ -40,7 +41,7 @@ export function ProjectCommunityTab({
   const settingsPath = `${projectPath}/settings`;
   return (
     <section className={styles.page}>
-      <h2>Community</h2>
+      <PageTitle title="Community" />
       <section aria-labelledby="community-collaborators-title" className={styles.collaborators}>
         <div className={styles.headingRow}>
           <h3 id="community-collaborators-title">Collaborators</h3>
@@ -50,18 +51,19 @@ export function ProjectCommunityTab({
               href={`${settingsPath}#access`}
               onNavigate={() => rememberRepositorySettingsReturn(projectId, settingsPath)}
             >
-              Manage project access <ArrowRight aria-hidden="true" />
+              {people.size > 0 ? 'Manage project access' : 'Invite someone'}{' '}
+              <ArrowRight aria-hidden="true" />
             </Link>
           ) : null}
         </div>
         {guestsQuery.error ? (
           <p className={styles.message} role="alert">
-            Project collaborators unavailable or access denied.
+            The people in this project did not load. You may not have access.
           </p>
         ) : null}
         {membersFailed ? (
           <p className={styles.message} role="alert">
-            Namespace members unavailable or access denied. Only project guests are shown.
+            The organization's people did not load. Only project guests are shown.
           </p>
         ) : null}
         {guestsQuery.isLoading || membersLoading ? (
@@ -74,7 +76,9 @@ export function ProjectCommunityTab({
         people.size === 0 &&
         !guestsQuery.error &&
         !membersFailed ? (
-          <p className={styles.message}>No collaborators visible.</p>
+          <p className={styles.message}>
+            {canManageGuests ? 'Only you are here. Invite someone.' : 'No one else is here yet.'}
+          </p>
         ) : null}
         {people.size > 0 && (
           <CollaboratorList

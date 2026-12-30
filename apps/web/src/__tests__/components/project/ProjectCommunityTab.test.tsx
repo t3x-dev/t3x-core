@@ -71,7 +71,7 @@ describe('ProjectCommunityTab', () => {
   it('focuses Community on collaborators without loading unrelated records', () => {
     render(<ProjectCommunityTab projectId="project one" />);
     expect(screen.getByRole('heading', { name: 'Community' })).toBeVisible();
-    expect(screen.getByText('No collaborators visible.')).toBeVisible();
+    expect(screen.getByText(/No one else is here yet|Only you are here/)).toBeVisible();
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     expect(
       screen.queryByText(/Recent work|Handoff notes|shared references|More collaboration tools/)
@@ -100,7 +100,9 @@ describe('ProjectCommunityTab', () => {
     expect(screen.getByText('viewer')).toBeVisible();
     expect(screen.getByText('editor')).toBeVisible();
     expect(await screen.findByText('No recent matches')).toBeVisible();
-    expect(screen.queryByRole('link', { name: 'Manage project access' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: /Manage project access|Invite someone/ })
+    ).not.toBeInTheDocument();
   });
 
   it('starts the member read while guests are pending and hides members if access is denied', () => {
@@ -139,8 +141,10 @@ describe('ProjectCommunityTab', () => {
       canManageInvitations: false,
       membersStaleTime: 0,
     });
-    expect(screen.getByRole('alert')).toHaveTextContent('Project collaborators unavailable');
-    expect(screen.queryByRole('link', { name: 'Manage project access' })).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('The people in this project did not load.');
+    expect(
+      screen.queryByRole('link', { name: /Manage project access|Invite someone/ })
+    ).not.toBeInTheDocument();
     expect(screen.queryByText('Jordan')).not.toBeInTheDocument();
   });
 
@@ -149,10 +153,9 @@ describe('ProjectCommunityTab', () => {
     mocks.guests.data = { project_id: 'project one', namespace_id: 'team-1', guests: [] };
     render(<ProjectCommunityTab projectId="project one" />);
 
-    expect(screen.getByRole('link', { name: 'Manage project access' })).toHaveAttribute(
-      'href',
-      '/team/repo/settings#access'
-    );
+    expect(
+      screen.getByRole('link', { name: /Manage project access|Invite someone/ })
+    ).toHaveAttribute('href', '/team/repo/settings#access');
   });
 
   it('keeps accessible guests when member data fails, hiding a cached member', () => {
@@ -177,9 +180,9 @@ describe('ProjectCommunityTab', () => {
     };
     render(<ProjectCommunityTab projectId="project one" />);
     expect(screen.getByText('Taylor')).toBeVisible();
-    expect(screen.getByRole('alert')).toHaveTextContent('Namespace members unavailable');
+    expect(screen.getByRole('alert')).toHaveTextContent("The organization's people did not load.");
     expect(screen.queryByText('Jordan')).not.toBeInTheDocument();
-    expect(screen.queryByText('No collaborators visible.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/No one else is here yet|Only you are here/)).not.toBeInTheDocument();
   });
 
   it('only shows confirmed project guests when namespace members cannot be read', () => {

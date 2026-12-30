@@ -27,7 +27,7 @@
   display: flex;
   flex: 1 1 300px;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
 }
 
@@ -35,11 +35,11 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-height: 36px;
   border-radius: var(--corner-control);
   font-size: 16px;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .separator {
@@ -52,7 +52,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: 4px 8px;
   min-width: 0;
 }
 
@@ -60,7 +60,7 @@
 .repository {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
   min-height: 36px;
   border-radius: var(--corner-mark);
@@ -96,11 +96,8 @@
   height: 15px;
 }
 
-.repository h1 {
-  margin: 0;
-  font-size: inherit;
+.repository > span:last-child {
   font-weight: 600;
-  line-height: inherit;
 }
 
 .contextBadge {
@@ -110,7 +107,7 @@
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-pill);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 20px;
 }
 
@@ -154,7 +151,7 @@
 }
 
 .actions {
-  gap: 6px;
+  gap: 8px;
 }
 
 .create,
@@ -216,9 +213,9 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
   min-height: 44px;
-  padding: 9px 2px 10px;
+  padding: 8px 2px 8px;
   border-bottom: 2px solid transparent;
   color: var(--text-secondary);
   font-size: 13px;
@@ -254,76 +251,90 @@
 .repository:focus-visible,
 .globalNav a:focus-visible {
   outline: 2px solid var(--ring);
-  outline-offset: 4px;
+  outline-offset: 2px;
 }
 
 .tab:focus-visible {
   outline: 2px solid var(--ring);
-  outline-offset: -4px;
+  outline-offset: -2px;
   border-radius: var(--corner-mark);
 }
 
+/* A phone has one row for the project and the menu, then the tabs. */
 @media (max-width: 760px) {
   .header {
     --header-gutter: 16px;
   }
 
   .topRow {
-    align-content: flex-start;
-    align-items: flex-start;
+    flex-wrap: nowrap;
     gap: 8px;
-    padding: 14px var(--header-gutter) 6px;
+    min-height: 56px;
+    padding-block: 4px;
+  }
+
+  .topRow:has(.globalNav:not(.wideOnly)) {
+    flex-wrap: wrap;
+  }
+
+  .wideOnly,
+  .create,
+  .context > .owner:not(.currentContext),
+  .context > .owner:not(.currentContext) + .separator {
+    display: none;
   }
 
   .identity {
-    flex-basis: auto;
-    gap: 10px;
+    flex: 1 1 0;
+    gap: 8px;
   }
 
-  .identity:has(.context) {
-    flex-basis: 100%;
-    align-items: flex-start;
+  /* Beside a project the block mark alone says T3X. */
+  .identity:has(.context) .brand {
+    width: 22px;
+    min-height: 44px;
+    overflow: hidden;
   }
 
-  .identity > .separator {
-    display: inline-flex;
-    align-items: center;
-    min-height: 36px;
+  .brand svg {
+    flex: none;
   }
 
   .context {
-    gap: 2px 8px;
+    flex-wrap: nowrap;
+  }
+
+  .repository {
+    min-height: 44px;
+  }
+
+  .repository > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .utilities {
-    flex: 0 1 auto;
-    min-height: 36px;
-    flex-wrap: wrap;
-    justify-content: flex-end;
     gap: 8px;
-    max-width: 100%;
-  }
-
-  .identity:has(.context) + .utilities,
-  .utilities:has(> .globalNav + nav) {
-    flex: 1 1 100%;
-    justify-content: space-between;
-  }
-
-  .create {
-    margin-right: auto;
   }
 
   .globalNav {
-    flex-wrap: wrap;
-    max-width: 100%;
-    gap: 14px;
+    gap: 16px;
+  }
+
+  /* Settings sits beside the menu, so all six tabs fit under it. */
+  .header:has(.settings) .utilities {
+    padding-left: 44px;
   }
 
   .projectNav > .tabs {
-    gap: 10px;
-    padding-right: 8px;
+    justify-content: space-between;
+    gap: 4px;
     scrollbar-width: none;
+  }
+
+  .projectNav > .tabs .tab {
+    min-width: 44px;
   }
 
   .projectNav > .tabs svg,
@@ -332,17 +343,11 @@
   }
 
   .projectNav > .settings {
-    min-width: 44px;
-    margin-right: 6px;
-  }
-
-  .createLabel {
-    display: none;
-  }
-
-  .create {
-    width: 36px;
-    padding-inline: 0;
+    position: absolute;
+    top: 6px;
+    right: calc(var(--header-gutter) + 44px);
+    width: 44px;
+    margin: 0;
   }
 }
 
@@ -369,14 +374,14 @@
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 3px;
-  padding: 3px 7px;
+  gap: 4px;
+  padding: 4px 8px;
   border: 1px solid var(--stroke-divider);
   border-radius: var(--corner-surface);
 }
 .phase > span {
   color: var(--text-secondary);
-  font: 600 10px / 1.25 var(--font-sans, system-ui);
+  font: 600 13px / 1.25 var(--font-sans, system-ui);
   letter-spacing: 0.045em;
   text-transform: uppercase;
   padding-inline: 4px;

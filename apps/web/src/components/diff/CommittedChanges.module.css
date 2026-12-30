@@ -21,15 +21,15 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  padding: 9px 16px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--stroke-divider);
   background: var(--surface-panel);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .yamlHeader code {
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 12px;
 }
 .codeScroller {
   flex: 1;
@@ -49,12 +49,12 @@
   background: transparent;
   color: var(--text-primary);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 24px;
   text-align: left;
 }
 .lineNumber {
-  padding-right: 10px;
+  padding-right: 8px;
   border-right: 1px solid var(--stroke-divider);
   color: var(--text-secondary);
   text-align: right;
@@ -62,7 +62,7 @@
 }
 .marker {
   color: transparent;
-  font-weight: 800;
+  font-weight: 600;
   text-align: center;
 }
 .codeLine code {
@@ -111,9 +111,9 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 12px;
-  margin-block: 14px 8px;
-  font-size: 12px;
+  gap: 8px 12px;
+  margin-block: 16px 8px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .changesHeading h3 {
@@ -131,7 +131,7 @@
   gap: 8px;
   margin-bottom: 8px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 .fieldLocation code {
@@ -162,14 +162,14 @@
   overflow-wrap: anywhere;
 }
 .values b {
-  font-weight: 550;
+  font-weight: 500;
 }
 .edge {
   display: grid;
   grid-template-columns: fit-content(35%) fit-content(25%) minmax(0, 1fr) 6em;
   gap: 12px;
   align-items: center;
-  padding: 10px 12px;
+  padding: 8px 12px;
   font-size: 13px;
 }
 .direction {
@@ -181,9 +181,9 @@
   color: var(--text-secondary);
 }
 .changeKind {
-  padding: 1px 6px;
+  padding: 1px 8px;
   border-radius: var(--corner-mark);
-  font-size: 12px;
+  font-size: 13px;
   margin-left: auto;
   order: 1;
   text-transform: capitalize;
@@ -214,7 +214,7 @@
 
 .values > div {
   border-top: 1px solid var(--stroke-divider);
-  padding: 8px 10px;
+  padding: 8px 8px;
 }
 
 .values > div + div {
@@ -222,14 +222,14 @@
 }
 
 .values b {
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .values pre {
   margin-top: 4px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .yaml {
@@ -251,8 +251,8 @@
 .link {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 12px;
+  gap: 4px;
+  font-size: 13px;
   min-height: 22px;
   color: var(--accent-commit);
   text-decoration: var(--link-line);
@@ -265,10 +265,10 @@
   padding: 12px 16px;
   cursor: pointer;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .objectGroup > summary strong {
-  font-weight: 550;
+  font-weight: 500;
   color: var(--text-primary);
   margin-right: 12px;
 }
@@ -276,7 +276,7 @@
   border-top: 1px solid var(--stroke-divider);
 }
 .schema {
-  margin-top: 14px;
+  margin-top: 16px;
 }
 @media (max-width: 560px) {
   .edge {

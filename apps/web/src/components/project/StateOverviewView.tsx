@@ -327,14 +327,14 @@ export function StateOverviewView({
               ) : null}
               <h2 className="sr-only">Structure</h2>
               {stateLoading || (!hasCommittedContent && loading) ? (
-                <output className={styles.feedback}>Loading committed State…</output>
+                <output className={styles.feedback}>Loading…</output>
               ) : failed ? (
                 <div role="alert" className={styles.feedback}>
-                  <h3>State unavailable</h3>
-                  <p>{stateError || error || 'This revision could not be loaded.'}</p>
+                  <h3>This version did not load</h3>
+                  <p>{stateError || error || 'Your work is safe.'}</p>
                   {retryContent ? (
                     <Button size="sm" variant="outline" onClick={retryContent}>
-                      Retry State
+                      Try again
                     </Button>
                   ) : null}
                 </div>

@@ -209,7 +209,7 @@ export function ProjectDetailPageContent({
         <div className="rounded-2xl bg-muted/50 p-8 text-center backdrop-blur-sm">
           <p className="text-lg font-semibold text-foreground">Project not found</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            The project <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{projectId}</code>{' '}
+            The project <code className="rounded bg-muted px-2 py-0.5 text-xs">{projectId}</code>{' '}
             does not exist or was deleted.
           </p>
           <button

@@ -280,7 +280,7 @@ export function ProjectAiSettings({
           )}
         </div>
 
-        <div className="border-t border-[var(--stroke-divider)] pt-5">
+        <div className="border-t border-[var(--stroke-divider)] pt-4">
           <h3 className="text-sm font-semibold text-[var(--text-primary)]">Provider overrides</h3>
           {canAdministerProviderCredentials ? (
             <ProjectProviderOverrides projectId={projectId} />
@@ -456,7 +456,7 @@ function ProjectProviderOverrides({ projectId }: { projectId: string }) {
         {overriddenRoles.size > 0 ? (
           <button
             className={cn(
-              'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium',
+              'flex items-center gap-2 rounded-md px-3 py-2 text-xs font-medium',
               'border border-[var(--stroke-default)]',
               'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
               'hover:bg-[var(--hover-bg)] transition-colors',

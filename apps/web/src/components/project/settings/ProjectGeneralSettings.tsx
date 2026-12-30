@@ -197,7 +197,7 @@ export function ProjectGeneralSettings({
           <SettingsField
             hint="Shown in the header and in links."
             htmlFor="settings-repo-name"
-            label="Repository name"
+            label="Project name"
           >
             <Input
               aria-invalid={error && !trimmedName ? 'true' : undefined}
@@ -213,7 +213,7 @@ export function ProjectGeneralSettings({
             />
             {nameEdited ? <RepositoryNameFeedback check={nameCheck} /> : null}
             {slugChanges && (
-              <p className="mt-1.5 text-xs text-[var(--status-warning)]">
+              <p className="mt-2 text-xs text-[var(--status-warning)]">
                 Previous repository addresses will remain reserved and redirect to this repository.
               </p>
             )}
@@ -309,13 +309,13 @@ export function ProjectGeneralSettings({
         ) : (
           <>
             {statsError ? <p role="alert">{statsError}</p> : null}
-            <Button disabled={statsLoading} onClick={onLoadStats} type="button" variant="outline">
-              {statsLoading
-                ? 'Loading repository counts…'
-                : statsError
-                  ? 'Retry repository counts'
-                  : 'Load repository counts'}
-            </Button>
+            {statsError ? (
+              <Button disabled={statsLoading} onClick={onLoadStats} type="button" variant="outline">
+                Try again
+              </Button>
+            ) : (
+              <output className="text-sm text-[var(--text-secondary)]">Counting…</output>
+            )}
           </>
         )}
       </section>

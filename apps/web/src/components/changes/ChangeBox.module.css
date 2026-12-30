@@ -25,7 +25,7 @@
   flex-wrap: wrap;
   gap: 4px 12px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 20px;
   font-variant-numeric: tabular-nums;
 }

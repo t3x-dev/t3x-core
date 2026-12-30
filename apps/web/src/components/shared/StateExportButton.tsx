@@ -115,7 +115,7 @@ export function StateExportButton({
             type="button"
             size="sm"
             variant="canvas-outline"
-            className="h-7 px-2.5 text-xs"
+            className="h-7 px-2 text-xs"
             disabled={!supported}
           >
             <Download className="size-3.5" /> Export

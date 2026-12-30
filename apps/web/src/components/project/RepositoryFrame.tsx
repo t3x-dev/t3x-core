@@ -20,7 +20,7 @@ const PAGE_TITLES = new Map([
   ['checks', 'Run'],
   ['history', 'History'],
   ['community', 'Community'],
-  ['settings', 'Repository settings'],
+  ['settings', 'Project settings'],
 ]);
 
 function useRoute() {
