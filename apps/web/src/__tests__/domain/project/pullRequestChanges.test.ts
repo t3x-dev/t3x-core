@@ -85,11 +85,11 @@ describe('pullRequestChanges', () => {
     expect(rows.slice(2)).toHaveLength(5);
     expect(rows.slice(2)).toEqual(
       expect.arrayContaining([
-        ['plan.hotel.price', 'edited', 420, 310, 'approved'],
-        ['plan.hotel.packing: jacket', 'added', undefined, 'jacket', 'approved'],
-        ['plan.hotel.packing: suitcase', 'added', undefined, 'suitcase', 'approved'],
-        ['plan.hotel.rooms.0.beds', 'edited', 2, 1, 'approved'],
-        ['plan.food', 'added', undefined, { budget: 40, lunch: { place: 'Nishiki' } }, 'approved'],
+        ['plan.hotel.price', 'edited', 420, 310, 'included'],
+        ['plan.hotel.packing: jacket', 'added', undefined, 'jacket', 'included'],
+        ['plan.hotel.packing: suitcase', 'added', undefined, 'suitcase', 'included'],
+        ['plan.hotel.rooms.0.beds', 'edited', 2, 1, 'included'],
+        ['plan.food', 'added', undefined, { budget: 40, lunch: { place: 'Nishiki' } }, 'included'],
       ])
     );
   });

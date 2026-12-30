@@ -99,7 +99,7 @@ export function PullRequestOverview({
       >
         {(items.length > 0 || schema > 0) && (
           <div className={styles.tally}>
-            <DecisionTally changes={items}>
+            <DecisionTally changes={items} reviewing={!terminal}>
               {schema > 0 && (
                 <span className={styles.schema}>
                   {schema} schema {schema === 1 ? 'change' : 'changes'}
