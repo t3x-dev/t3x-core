@@ -259,7 +259,7 @@ the same order:
 
 1. **Title line.** The page name, one status when it has one, and one main action
    at the top right.
-2. **Numbers.** Up to four. Draw a number over time as small bars, one for each day.
+2. **Numbers.** Up to four, and none on State. Draw a number over time as small bars, one for each day.
 3. **List.** Five columns with the same widths on every page: name, value, who or
    where, status and time.
 
@@ -322,13 +322,21 @@ Check the relevant narrow layout for clipped controls and page-level overflow.
 
 ### State page layout
 
-For State, keep Header above the scroll region and place Content and Footer
-inside it. Let Content fill the available height when short. As Content
-grows, Footer moves to its actual end. Overview and Structure share the
-same Header and alignment. Keep the header stable at a given width across
-view, loading, and error states. Put commit summaries and State notices in
-Content. At narrower widths, let the header reflow.
-[State scroll and footer](../src/components/project/StatePageFrame.tsx)
+For State, keep Header above the scroll region and place Content inside it.
+Overview and Structure share the same Header and alignment. Keep the header
+stable at a given width across view, loading, and error states. Put State
+notices in Content. At narrower widths, let the header reflow.
+[State scroll region](../src/components/project/StatePageFrame.tsx)
+
+- **Overview answers what is here and what changed last.** One line names the last
+  commit. Each file shows the value that changed last, who changed it and when. An
+  amber square marks a file that changed since this person's last visit.
+- **Structure opens one file at the value that changed last.** Its story is at the
+  side, and on a phone it opens under the value.
+- **Say only what needs attention.** A draft or a failed check gets one thin line. A
+  check that passed gets none. State has no number band and no status column.
+- **The number on Reviews counts what waits for a person.** Only people who can
+  decide see it, and it goes away at zero.
 
 ### Workspace Shell layout
 

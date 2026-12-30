@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Download, Ellipsis, Link2, PanelTop } from 'lucide-react';
+import { Check, Download, Ellipsis, History, Link2, PanelTop } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { StateExportButton } from '@/components/shared/StateExportButton';
@@ -12,11 +12,13 @@ import styles from './StateInspection.module.css';
 export function StateVersionActions({
   href,
   shareHref,
+  historyHref,
   projectId,
   commitDigest,
 }: {
   href: string;
   shareHref?: string;
+  historyHref?: string;
   projectId: string;
   commitDigest: string;
 }) {
@@ -37,7 +39,7 @@ export function StateVersionActions({
               aria-label="Version actions"
               className={styles.versionTrigger}
             >
-              <Ellipsis aria-hidden="true" /> <span>Version actions</span>
+              <Ellipsis aria-hidden="true" />
             </button>
           </PopoverTrigger>
           <PopoverContent
@@ -52,6 +54,13 @@ export function StateVersionActions({
             <h2>
               Version <code title={commitDigest}>{shortHash(commitDigest)}</code>
             </h2>
+            {historyHref && (
+              <div>
+                <Link href={historyHref}>
+                  <History aria-hidden="true" /> History
+                </Link>
+              </div>
+            )}
             <CopyVersionLink href={href} />
             {shareHref && (
               <div>

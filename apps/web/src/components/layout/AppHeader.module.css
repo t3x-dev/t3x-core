@@ -230,6 +230,17 @@
   height: 16px;
 }
 
+.count {
+  min-width: 20px;
+  padding: 0 4px;
+  border-radius: var(--corner-mark);
+  background: var(--hover-bg);
+  color: var(--text-primary);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
 .tab[aria-current="page"] {
   border-bottom-color: var(--accent-commit);
   color: var(--text-primary);

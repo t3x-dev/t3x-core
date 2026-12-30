@@ -8,8 +8,8 @@ import {
 import {
   ArrowRight,
   BookOpen,
-  GitCommitHorizontal,
   Globe,
+  History,
   Info,
   List,
   LockKeyhole,
@@ -18,33 +18,27 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { PageNumbers } from '@/components/page/PageLayout';
 import { StateAuthorReadme } from '@/components/project/StateAuthorReadme';
 import { Button } from '@/components/ui/button';
-import {
-  commitByline,
-  commitTitle,
-  perDay,
-  relativeTime,
-  shortHash,
-} from '@/domain/format/formatters';
-import { countFields } from '@/domain/format/valueText';
+import { commitActor, commitByline, commitTitle, relativeTime } from '@/domain/format/formatters';
+import { changePlaces } from '@/domain/format/valueText';
 import { commitActorIds } from '@/domain/history/historySearch';
+import { commitChanges } from '@/domain/project/lastFileChange';
 import { historyCommitHref } from '@/domain/project/objectLocation';
 import { buildStoredStateRows } from '@/domain/project/stateFieldTable';
-import { semanticContentToPlain } from '@/domain/project/stateViewModel';
+import { normalizePath } from '@/domain/project/stateViewModel';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
-import { COMMITS_READ, useStateActivity } from '@/hooks/commits/useStateActivity';
+import { COMMITS_READ, useCommitCount } from '@/hooks/commits/useStateActivity';
 import { useStateOverview } from '@/hooks/commits/useStateOverview';
+import { useStateSince } from '@/hooks/commits/useStateSince';
 import type { ApiCommit, Project } from '@/types/api';
 import type { WorkspaceCandidate } from '@/types/workspaces';
-import type { OnFiles } from './AddFiles';
+import { NewFilesMenu, type OnFiles } from './AddFiles';
 import { RepositoryDescriptionEditor } from './RepositoryDescriptionEditor';
 import { RepositoryTag } from './RepositoryIdentity';
 import { RepositoryProfileEditor } from './RepositoryProfileEditor';
 import { StateFirstChange } from './StateFirstChange';
 import styles from './StateOverviewView.module.css';
-import { StatePageFooter } from './StatePageFrame';
 import { StateReadmeEditor } from './StateReadmeEditor';
 import { StateStructureSummary } from './StateStructureSummary';
 
@@ -69,11 +63,8 @@ export function StateOverviewView({
   schemaHref,
   startedFrom,
   changedBy,
-  branchCount,
+  parents,
   onViewStructure,
-  runsHref,
-  validationLabel,
-  validationPassed,
   refName,
   reader,
   navigation,
@@ -136,12 +127,10 @@ export function StateOverviewView({
   startedFrom?: Project['started_from'];
   /** The commit that last changed each path. */
   changedBy?: ReadonlyMap<string, ApiCommit>;
-  branchCount?: number;
+  /** What those commits started from, by hash. */
+  parents?: ReadonlyMap<string, ApiCommit>;
   onViewStructure?: (path?: string) => void;
   refName?: string;
-  runsHref?: string;
-  validationLabel?: string;
-  validationPassed?: boolean;
   onAuthorRevision?: (digest: string) => void;
   reader?: (expanded: boolean, expand: () => void) => ReactNode;
 }) {
@@ -196,22 +185,39 @@ export function StateOverviewView({
     () => (semantic ? buildStoredStateRows(semantic) : null),
     [semantic]
   );
-  const readActivity = useStateActivity(
+  const counted = useCommitCount(
     projectId,
     refName,
     Boolean(currentCommit) && !headerOnly && !visitor
   );
-  const activity = visitor ? { times: visitor.times, sections: undefined } : readActivity;
+  const since = useStateSince(
+    projectId,
+    refName ?? 'main',
+    version || headerOnly || visitor ? null : currentCommit
+  );
+  const news = since?.changes.flatMap(({ path }) =>
+    path === undefined ? [] : normalizePath(path)
+  );
   const commitHref =
     historyHref && currentCommit ? historyCommitHref(historyHref, currentCommit) : undefined;
 
   const commitCount = visitor
     ? `${visitor.times.length}${visitor.moreTimes ? '+' : ''}`
-    : !activity.times
-      ? '…'
-      : activity.times.length < COMMITS_READ
-        ? activity.times.length
-        : `${COMMITS_READ}+`;
+    : counted === undefined
+      ? undefined
+      : `${counted}${counted < COMMITS_READ ? '' : '+'}`;
+  const commitsLabel =
+    commitCount && `${commitCount} ${commitCount === '1' ? 'commit' : 'commits'}`;
+  const headParent = currentCommit && parents?.get(currentCommit.hash);
+  // Without a message, the places that changed name the commit.
+  const headTitle = useMemo(() => {
+    if (!currentCommit) return '';
+    const changes =
+      !currentCommit.message?.trim() && headParent ? commitChanges(currentCommit, headParent) : [];
+    return changes.length
+      ? changePlaces(changes)
+      : commitTitle(currentCommit.message, currentCommit.operation_count);
+  }, [currentCommit, headParent]);
 
   const projectHeader = (
     <header className={styles.projectHeader} data-design-banner>
@@ -230,11 +236,9 @@ export function StateOverviewView({
   if (headerOnly) return <div className={styles.page}>{projectHeader}</div>;
 
   const failed = stateError || (!hasCommittedContent && (error || (!empty && !loading && !data)));
-  const showFacts =
-    !empty &&
-    !stateLoading &&
-    !failed &&
-    (schemaName || startedFrom || validationLabel || (runsHref && currentCommit));
+  // Every project follows the basic rules of State. Only its own schema is worth a line.
+  const ownSchema = schemaName === 't3x/state' ? undefined : schemaName;
+  const showFacts = !empty && !stateLoading && !failed && (ownSchema || (startedFrom && !version));
   const firstChange = !visitor && empty && !stateLoading && !failed && !version;
   const compactReadme =
     !hasReadme && !(editing && canEdit) && !(version && (introductionLoading || introductionError));
@@ -262,18 +266,6 @@ export function StateOverviewView({
           </div>
         )}
         {lead}
-        {currentCommit && semantic && !stateLoading && !failed ? (
-          <div className={styles.numbers}>
-            <PageNumbers
-              items={[
-                { label: 'Fields', value: countFields(semanticContentToPlain(semantic)) },
-                ...(visitor ? [] : [{ label: 'Branches', value: branchCount ?? 1 }]),
-                { label: 'Commits', value: commitCount },
-                { label: 'Commits a day', value: perDay(activity.times ?? []) },
-              ]}
-            />
-          </div>
-        ) : null}
         <div className={styles.informationLayout}>
           <div className={styles.mainColumn}>
             <section aria-label="Committed State" className={styles.stateContent}>
@@ -282,47 +274,30 @@ export function StateOverviewView({
                   aria-label={version ? 'Viewed version' : 'Current version'}
                   className={styles.version}
                 >
-                  <GitCommitHorizontal aria-hidden="true" />
-                  <dl>
-                    <div className={styles.commitMessage}>
-                      <dt className="sr-only">Message</dt>
-                      <dd>
-                        {commitHref ? (
-                          <Link href={commitHref}>
-                            {commitTitle(currentCommit.message, currentCommit.operation_count)}
-                          </Link>
-                        ) : (
-                          commitTitle(currentCommit.message, currentCommit.operation_count)
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="sr-only">Who</dt>
-                      <dd title={commitByline(currentCommit)}>
-                        {commitByline(currentCommit, actorName)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="sr-only">Commit</dt>
-                      <dd>
-                        <code title={currentCommit.hash}>{shortHash(currentCommit.hash)}</code>
-                      </dd>
-                    </div>
-                    {currentCommit.committed_at &&
-                    Number.isFinite(Date.parse(currentCommit.committed_at)) ? (
-                      <div>
-                        <dt className="sr-only">When</dt>
-                        <dd>
-                          <time
-                            dateTime={currentCommit.committed_at}
-                            title={new Date(currentCommit.committed_at).toLocaleString()}
-                          >
-                            {relativeTime(currentCommit.committed_at)}
-                          </time>
-                        </dd>
-                      </div>
-                    ) : null}
-                  </dl>
+                  <p>
+                    <strong title={commitByline(currentCommit)}>
+                      {commitActor(currentCommit, actorName)}
+                    </strong>{' '}
+                    {commitHref ? <Link href={commitHref}>{headTitle}</Link> : headTitle}
+                  </p>
+                  {currentCommit.committed_at &&
+                  Number.isFinite(Date.parse(currentCommit.committed_at)) ? (
+                    <time
+                      dateTime={currentCommit.committed_at}
+                      title={new Date(currentCommit.committed_at).toLocaleString()}
+                    >
+                      {relativeTime(currentCommit.committed_at)}
+                    </time>
+                  ) : null}
+                  {commitsLabel &&
+                    (historyHref ? (
+                      <Link href={historyHref}>
+                        <History aria-hidden="true" /> {commitsLabel}
+                      </Link>
+                    ) : (
+                      <span>{commitsLabel}</span>
+                    ))}
+                  {onFiles && !version && <NewFilesMenu onFiles={onFiles} />}
                 </section>
               ) : null}
               <h2 className="sr-only">Structure</h2>
@@ -357,7 +332,8 @@ export function StateOverviewView({
                   changedBy={currentCommit ? changedBy : undefined}
                   projectId={projectId}
                   projectName={projectName}
-                  statuses={version ? undefined : activity.sections}
+                  parents={parents}
+                  news={news}
                 />
               )}
             </section>
@@ -551,43 +527,21 @@ export function StateOverviewView({
               ) : null}
               {showFacts ? (
                 <dl className={styles.metadata}>
-                  {schemaName ? (
+                  {ownSchema ? (
                     <div>
-                      <dt>Schema</dt>
+                      <dt>Follows</dt>
                       <dd>
-                        {schemaHref ? <Link href={schemaHref}>{schemaName}</Link> : schemaName}
+                        the {schemaHref ? <Link href={schemaHref}>{ownSchema}</Link> : ownSchema}{' '}
+                        rules
                       </dd>
                     </div>
                   ) : null}
                   {startedFrom && !version ? (
                     <div>
-                      <dt>Started from</dt>
+                      <dt>Copied from</dt>
                       <dd>
                         <Link prefetch={false} href={`/${startedFrom.name}`}>
-                          {startedFrom.title}{' '}
-                          {startedFrom.kind === 'project' ? (
-                            <code>{shortHash(startedFrom.version)}</code>
-                          ) : (
-                            startedFrom.version
-                          )}
-                        </Link>
-                      </dd>
-                    </div>
-                  ) : null}
-                  {validationLabel ? (
-                    <div>
-                      <dt>Validation</dt>
-                      <dd className={validationPassed ? styles.validated : undefined}>
-                        {validationLabel}
-                      </dd>
-                    </div>
-                  ) : null}
-                  {runsHref && currentCommit ? (
-                    <div>
-                      <dt>Run</dt>
-                      <dd>
-                        <Link prefetch={false} href={runsHref}>
-                          Runs for <code>{shortHash(currentCommit.hash)}</code>
+                          {startedFrom.title}
                         </Link>
                       </dd>
                     </div>
@@ -604,16 +558,6 @@ export function StateOverviewView({
             </aside>
           ) : null}
         </div>
-        {!embedded ? (
-          <StatePageFooter
-            projectName={projectName}
-            branch={refName}
-            onBackToTop={() => {
-              rootRef.current?.scrollTo({ top: 0, behavior: 'auto' });
-              readmeHeaderRef.current?.focus({ preventScroll: true });
-            }}
-          />
-        ) : null}
       </div>
     </div>
   );

@@ -11,6 +11,7 @@ const HISTORY_LIMIT = 20;
 // Overview reads older revisions in one request, and only while each of them is small.
 const OVERVIEW_VALUES = 400;
 const EMPTY_COMMITS: ReadonlyMap<string, ApiCommit> = new Map();
+const EMPTY_PARENTS: ReadonlyMap<string, ApiCommit> = new Map();
 
 export function useStateFieldModifiedTimes(
   commit: ApiCommit | null,
@@ -52,6 +53,7 @@ export function useStateFieldModifiedTimes(
     commit: ApiCommit;
     times: Map<string, string>;
     commits: Map<string, ApiCommit>;
+    parents: Map<string, ApiCommit>;
   } | null>(null);
 
   useEffect(() => {
@@ -65,6 +67,7 @@ export function useStateFieldModifiedTimes(
       const seen = new Set<string>();
       const times = new Map<string, string>();
       const commits = new Map<string, ApiCommit>();
+      const parents = new Map<string, ApiCommit>();
       const small = values.size <= OVERVIEW_VALUES;
       let older: Map<string, ApiCommit> | undefined;
 
@@ -115,8 +118,15 @@ export function useStateFieldModifiedTimes(
             }
           }
         }
-        if (updated)
-          setResult({ commit: selected, times: new Map(times), commits: new Map(commits) });
+        if (updated) {
+          if (parent) parents.set(revision.hash, parent);
+          setResult({
+            commit: selected,
+            times: new Map(times),
+            commits: new Map(commits),
+            parents: new Map(parents),
+          });
+        }
         if (!parent || !parentValues) break;
         revision = parent;
         values = parentValues;
@@ -135,6 +145,8 @@ export function useStateFieldModifiedTimes(
     times: current?.times ?? EMPTY_TIMES,
     /** The commit that last changed each path. */
     commits: current?.commits ?? EMPTY_COMMITS,
+    /** What each of those commits started from, by its hash. The first commit has none. */
+    parents: current?.parents ?? EMPTY_PARENTS,
     readParent,
   };
 }

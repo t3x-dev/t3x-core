@@ -11,6 +11,7 @@ import {
   Search,
 } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
+import { ChangeValue } from '@/components/changes/ChangeValue';
 import { ItemList, ItemRow } from '@/components/page/PageLayout';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,10 +20,16 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { displayName } from '@/domain/changes/changePresentation';
 import { commitActor } from '@/domain/format/formatters';
-import type { ItemStatus } from '@/domain/format/itemStatus';
-import { countFields } from '@/domain/format/valueText';
+import { changeValues, SIDE_BY_SIDE, valueText } from '@/domain/format/valueText';
 import { commitActorIds } from '@/domain/history/historySearch';
+import {
+  commitChanges,
+  crumbsInFile,
+  type FileChange,
+  lastFileChange,
+} from '@/domain/project/lastFileChange';
 import {
   buildStateFiles,
   findStateFiles,
@@ -63,9 +70,10 @@ export function StateStructureSummary({
   onInspect,
   onEdit,
   changedBy,
+  parents,
+  news,
   projectId,
   projectName,
-  statuses,
 }: {
   rows: StatePointRow[] | null;
   content: StateTreeContent | null;
@@ -75,8 +83,10 @@ export function StateStructureSummary({
   changedBy?: ReadonlyMap<string, ApiCommit>;
   projectId: string;
   projectName: string;
-  /** Sections with an open review, by key. */
-  statuses?: ReadonlyMap<string, ItemStatus>;
+  /** What the commits in `changedBy` started from, by hash. */
+  parents?: ReadonlyMap<string, ApiCommit>;
+  /** The places that changed since this person's last visit. */
+  news?: readonly string[];
 }) {
   const entries = useMemo(
     () => (rows ? buildStateFiles(rows, projectName, content?.schemaRoot) : []),
@@ -96,6 +106,16 @@ export function StateStructureSummary({
         ? newest
         : commit,
     undefined
+  );
+  const changes = useMemo(
+    () =>
+      new Map(
+        [...new Set(changedBy?.values() ?? [])].map((commit) => {
+          const parent = parents?.get(commit.hash);
+          return [commit.hash, parent && commitChanges(commit, parent)] as const;
+        })
+      ),
+    [changedBy, parents]
   );
   const fileCount = entries.reduce((sum, entry) => sum + entry.fileCount, 0);
   const actorName = useActorName(
@@ -144,6 +164,11 @@ export function StateStructureSummary({
     const name = label ?? (isFolder ? `${entry.name}/` : entry.name);
     const commit = whole ? lastChange : changedBy?.get(row.path);
     const Chevron = open ? ChevronDown : ChevronRight;
+    const last =
+      !isFolder && commit ? lastFileChange(row.path, commit, changes.get(commit.hash)) : undefined;
+    const isNew =
+      !isFolder &&
+      !!news?.some((path) => !row.path || path === row.path || path.startsWith(`${row.path}/`));
     const canEdit = onEdit && kind === 'file' && !!row.path && value !== undefined;
     const canDownload = kind === 'file' && value !== undefined;
     return [
@@ -151,26 +176,16 @@ export function StateStructureSummary({
         key={row.id}
         name={name}
         icon={isFolder ? <Chevron aria-hidden="true" /> : <FileText aria-hidden="true" />}
+        mark={isNew ? 'Changed since your last visit' : undefined}
         depth={depth}
         folder={isFolder ? parent + entry.name : undefined}
         value={
-          isFolder
-            ? counted(entry.fileCount, 'file')
-            : value === undefined
-              ? ''
-              : counted(countFields(value), 'field')
+          isFolder && !open ? counted(entry.fileCount, 'file') : last && !last.change ? 'Added' : ''
         }
+        bar={last?.change && <LastChange last={last} />}
         quiet
-        who={commit && commitActor(commit, actorName)}
-        // A key is unique among the sections of one document, not inside folders.
-        status={
-          whole
-            ? statuses?.values().next().value
-            : kind === 'section' && !depth
-              ? statuses?.get(row.key)
-              : undefined
-        }
-        time={commit?.committed_at}
+        who={isFolder ? undefined : commit && commitActor(commit, actorName)}
+        time={isFolder ? undefined : commit?.committed_at}
         open={open}
         onOpen={
           isFolder || inPlace
@@ -221,7 +236,8 @@ export function StateStructureSummary({
   return (
     <ItemList
       label="Project files"
-      columns={changedBy ? ['Name', 'Inside', 'Last by', 'Status', 'Time'] : undefined}
+      withoutStatus
+      columns={changedBy ? ['Name', 'Last change', 'Who', '', 'Time'] : undefined}
       before={
         searchable ? (
           <label className={styles.directorySearch}>
@@ -253,5 +269,30 @@ export function StateStructureSummary({
         ? matches.slice(0, limit).map((match) => renderEntry(match, 0, match.filePath))
         : entries.slice(0, limit).map((entry) => renderEntry(entry, 0))}
     </ItemList>
+  );
+}
+
+/** Both sides fit on the line of the row. */
+const fits = (values: unknown[]) =>
+  values.every((value) => !value || typeof value !== 'object') &&
+  values.reduce<number>(
+    (sum, value) => sum + (value === undefined ? 0 : valueText(value).length),
+    0
+  ) <= SIDE_BY_SIDE;
+
+/** The value that changed last in a file. A long one is one line of text here. */
+function LastChange({ last: { change, others } }: { last: FileChange }) {
+  if (!change) return null;
+  const name = crumbsInFile(change.crumbs).map(displayName).join(' › ');
+  return (
+    <span className={styles.lastChange}>
+      <span>{name}</span>
+      {fits([change.before, change.after]) ? (
+        <ChangeValue kind={change.kind} before={change.before} after={change.after} />
+      ) : (
+        <span className={styles.lastText}>{changeValues([change])}</span>
+      )}
+      {others > 0 && <span>{`+${others} more`}</span>}
+    </span>
   );
 }

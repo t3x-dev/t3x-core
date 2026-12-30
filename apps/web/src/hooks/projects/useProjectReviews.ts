@@ -30,3 +30,14 @@ export function useProjectReviews(
     queryFn: (signal) => fetchProjectReviews(projectId, state, cursor, signal, need),
   });
 }
+
+/** How many reviews wait for someone: a decision, or the last step after one. It shares its answer with the open list. */
+export function useWaitingReviewCount(projectId?: string) {
+  const { data } = useQuery({
+    queryKey: key(projectId ?? '', 'open'),
+    staleTime: FRESH_MS,
+    queryFn: (signal) => fetchProjectReviews(projectId!, 'open', undefined, signal),
+    enabled: !!projectId,
+  });
+  return projectId && data ? data.counts.needs_decision + data.counts.ready : undefined;
+}

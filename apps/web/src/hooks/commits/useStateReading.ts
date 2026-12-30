@@ -17,7 +17,8 @@ type Reading = {
   fieldHistory?: { path: string; revision?: string; scanned?: number; scroll?: number };
   tree?: {
     selected: string | null;
-    details: boolean;
+    /** The file on show. Null shows all of them. Left out until the person chose. */
+    file?: string | null;
     expanded: Record<string, boolean>;
     query: string;
   };
