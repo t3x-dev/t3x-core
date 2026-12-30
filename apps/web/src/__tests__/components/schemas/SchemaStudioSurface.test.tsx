@@ -21,7 +21,7 @@ it('keeps Undo direct and the rest in More', () => {
   // The page has one Save, and it is not in this header.
   expect(screen.queryByRole('button', { name: /Save|Review/ })).not.toBeInTheDocument();
   openMore();
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Classic workspace' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Open workspace' }));
   expect(compose).toHaveBeenCalledOnce();
 });
 

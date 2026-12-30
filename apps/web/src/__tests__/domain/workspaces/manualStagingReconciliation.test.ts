@@ -1,8 +1,20 @@
 import { expect, it } from 'vitest';
-import { assertStagedEditsCurrent, stageDraftOps } from '@/domain/workspaces/manualStaging';
+import type { DraftYOp } from '@/domain/workspaces/draftStructure';
+import { assertStagedEditsCurrent, stageDraftOp } from '@/domain/workspaces/manualStaging';
+
+/** Edits one after another, as a person makes them. */
+function stage(current: unknown, operations: readonly DraftYOp[]) {
+  const items: ReturnType<typeof stageDraftOp>['item'][] = [];
+  for (const operation of operations) {
+    const step = stageDraftOp(current, operation);
+    current = step.current;
+    items.push(step.item);
+  }
+  return { current, items };
+}
 
 it('keeps ungrouped edits usable after unrelated branch updates and rejects overlapping updates', () => {
-  const staged = stageDraftOps({ title: 'base', status: 'draft' }, [
+  const staged = stage({ title: 'base', status: 'draft' }, [
     { set: { path: 'title', value: 'local' } },
   ]);
   expect(() =>
@@ -18,7 +30,7 @@ it('replays a dependent edit only on the confirmed first save and preserves it o
   const initial = { title: 'A' };
   const {
     items: [first, second],
-  } = stageDraftOps(initial, [
+  } = stage(initial, [
     { set: { path: 'title', value: 'B' } },
     { set: { path: 'title', value: 'C' } },
   ]);

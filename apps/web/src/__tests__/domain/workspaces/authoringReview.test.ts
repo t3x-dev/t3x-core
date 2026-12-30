@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
-import {
-  authoringReviewDocuments,
-  buildAuthoringReviewProjection,
-} from '@/domain/workspaces/authoringReview';
+import { authoringReviewDocuments } from '@/domain/workspaces/authoringReview';
 
 const current = {
   domain: 't3x.dev/semantic-content',
@@ -26,77 +22,10 @@ const current = {
   },
 };
 
-const cards = [
-  {
-    nodeId: 'weather',
-    path: 'content/trees/[key=prd]/children/[key=requirements]/children/[key=weather]/slots/title',
-    after: '天气为晴天',
-  },
-  { nodeId: 'domain', path: 'domain', after: 't3x.dev/semantic-content' },
-  { nodeId: 'version', path: 'version', after: 1 },
-  { nodeId: 'content', path: 'content', after: current.content },
-];
-
 describe('authoringReview', () => {
-  it.each([
-    'sha256:current-base',
-    null,
-  ])('uses the same authoring basis for the content and its identity: %s', (refHead) => {
-    const candidate = {
-      ...getProjectWorkspaceStarterCandidate('proj_1'),
-      baseCommitHash: 'sha256:old-base',
-      targetBranch: 'old-branch',
-      revision: 2,
-    };
-    const projection = buildAuthoringReviewProjection(
-      candidate,
-      {
-        schema: 't3x.application/workspace-authoring-view/v1',
-        projectionVersion: 1,
-        workspaceRevision: 9,
-        compositionRevision: 3,
-        basis: { refName: 'current-branch', refHead, baseDigest: 'current-state' },
-        actions: [],
-        selected: null,
-        node: null,
-        nextBeforeSequence: null,
-        base: { title: 'Current base' },
-        current: { title: 'Current draft' },
-        netDiff: [],
-      },
-      { content: null, deterministicValidation: null }
-    );
-    expect(projection?.candidate).toMatchObject({
-      baseCommitHash: refHead,
-      targetBranch: 'current-branch',
-      revision: 9,
-    });
-    expect(projection?.review.deterministicValidation?.baselineTrees).toHaveLength(1);
-    expect(candidate.baseCommitHash).toBe('sha256:old-base');
-  });
-
-  it('projects ordinary YAML documents without rewriting their authoring paths', () => {
+  it('projects ordinary YAML documents', () => {
     const raw = { prd: { experiments: { owner: 'Alice', hypothesis: 'Keep this evidence' } } };
-    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
-    const projection = buildAuthoringReviewProjection(
-      candidate,
-      {
-        schema: 't3x.application/workspace-authoring-view/v1',
-        projectionVersion: 1,
-        workspaceRevision: 4,
-        compositionRevision: 2,
-        basis: { refName: 'main', refHead: null, baseDigest: 'empty' },
-        actions: [],
-        selected: null,
-        node: null,
-        nextBeforeSequence: null,
-        base: {},
-        current: raw,
-        netDiff: [{ nodeId: 'prd', path: 'prd', after: raw.prd }],
-      },
-      { content: null, deterministicValidation: null }
-    );
-    expect(projection?.review.content).toEqual({
+    expect(authoringReviewDocuments({ base: {}, current: raw })?.current).toEqual({
       trees: [
         {
           key: 'prd',
@@ -106,8 +35,6 @@ describe('authoringReview', () => {
       ],
       relations: [],
     });
-    expect(projection?.candidate.yopsDraft.operations[0]?.path).toBe('prd');
-    expect(raw.prd.experiments.owner).toBe('Alice');
     expect(
       authoringReviewDocuments({
         base: {},
@@ -115,32 +42,12 @@ describe('authoringReview', () => {
       })
     ).toBeNull();
   });
-  it('compares unmarked saved trees to the empty Base using business paths', () => {
+
+  it('reads unmarked saved trees against the empty Base', () => {
     const raw = { content: { trees: current.content.trees } };
-    const projection = buildAuthoringReviewProjection(
-      getProjectWorkspaceStarterCandidate('proj_1'),
-      {
-        schema: 't3x.application/workspace-authoring-view/v1',
-        projectionVersion: 1,
-        workspaceRevision: 6,
-        compositionRevision: 2,
-        basis: { refName: 'main', refHead: null, baseDigest: 'empty' },
-        actions: [],
-        selected: null,
-        node: null,
-        nextBeforeSequence: null,
-        base: {},
-        current: raw,
-        netDiff: [cards[0]!, { nodeId: 'content', path: 'content', after: raw.content }],
-      },
-      { content: null, deterministicValidation: null }
-    );
-    expect(projection?.review.content).toEqual(current.content);
-    expect(projection?.review.deterministicValidation?.baselineTrees).toEqual([]);
-    expect(projection?.candidate.yopsDraft.operations.map((op) => op.path)).toEqual([
-      'prd/requirements/weather/title',
-      'prd/requirements/weather',
-    ]);
+    const documents = authoringReviewDocuments({ base: {}, current: raw });
+    expect(documents?.current).toEqual(current.content);
+    expect(documents?.baseline.trees).toEqual([]);
     expect(raw.content).not.toHaveProperty('relations');
   });
 
@@ -154,38 +61,5 @@ describe('authoringReview', () => {
   it('keeps a missing or unreadable Before distinct from an empty Base', () => {
     expect(authoringReviewDocuments({ current })).toBeNull();
     expect(authoringReviewDocuments({ base: null, current })).toBeNull();
-  });
-
-  it('keeps the authoring review projection when the recorded base is empty', () => {
-    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
-    const projection = buildAuthoringReviewProjection(
-      candidate,
-      {
-        schema: 't3x.application/workspace-authoring-view/v1',
-        projectionVersion: 1,
-        workspaceRevision: 4,
-        compositionRevision: 2,
-        basis: { refName: 'main', refHead: null, baseDigest: 'empty' },
-        actions: [],
-        selected: null,
-        netDiff: cards,
-        node: null,
-        nextBeforeSequence: null,
-        base: {},
-        current,
-      },
-      {
-        changeProjection: null,
-        content: null,
-        deterministicValidation: null,
-        precondition: null,
-        reviewSnapshot: null,
-        transitionId: null,
-        view: null,
-      }
-    );
-    expect(projection).not.toBeNull();
-    expect(projection?.candidate.yopsDraft.operations[0]?.afterValue).toBe('天气为晴天');
-    expect(projection?.review.deterministicValidation?.previewTrees?.[0]?.key).toBe('prd');
   });
 });

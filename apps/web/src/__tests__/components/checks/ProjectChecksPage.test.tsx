@@ -610,9 +610,9 @@ describe('Repository Checks', () => {
       '/owner/repo/branches/main/workspaces?workspace=ws%3Amain&workspaceMode=review&reviewSnapshot=r12&returnTo=%2Fowner%2Frepo%2Fchecks%2Freview%253Ar12'
     );
     fireEvent.click(screen.getByText('Version and evidence'));
-    expect(screen.getByRole('link', { name: 'Open Classic workspace' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open current Workspace' })).toHaveAttribute(
       'href',
-      '/owner/repo/branches/main/workspaces?workspace=ws%3Amain'
+      '/owner/repo/workspace-shell?draft=ws%3Amain'
     );
     expect(mocks.detail).toHaveBeenCalledWith('p', 'review:r12', expect.any(AbortSignal));
     expect(mocks.list).not.toHaveBeenCalled();

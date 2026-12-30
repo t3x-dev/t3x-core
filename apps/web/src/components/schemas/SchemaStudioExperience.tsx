@@ -30,10 +30,9 @@ import {
   getCanonicalRepositoryPath,
   getProjectIdRepoPath,
   repositoryBranch,
-  workspaceLocation,
   workspaceShellLocation,
 } from '@/domain/project/repoPath';
-import { draftReviewHref, isBranchDraft } from '@/domain/project/workspaceEntry';
+import { draftHref, draftReviewHref, isBranchDraft } from '@/domain/project/workspaceEntry';
 import { schemaRowChanges } from '@/domain/schemas/fieldWords';
 import {
   type ReviewBlocker,
@@ -438,7 +437,8 @@ export function SchemaStudioExperience({
       : undefined;
   const userId = useSessionUserId();
   const workspaceBase = repositoryPath ?? getProjectIdRepoPath(projectId);
-  const classic = !!target && !isBranchDraft(target.id, target.targetBranch, userId);
+  // The Workspace tab opens a person's own draft. A named draft has no other way in.
+  const named = !!target && !isBranchDraft(target.id, target.targetBranch, userId);
   useNavigationReadyTiming(
     'schemas',
     Boolean(targetsReady && target && !editorUnavailable && !persistedTarget)
@@ -1776,17 +1776,9 @@ export function SchemaStudioExperience({
           This Workspace is committed. Continue in Workspace to start the next iteration.{' '}
           <Link
             className="underline"
-            href={
-              classic
-                ? workspaceLocation(
-                    workspaceBase,
-                    target.targetBranch,
-                    new URLSearchParams({ workspace: target.id })
-                  )
-                : workspaceShellLocation(workspaceBase, target.targetBranch)
-            }
+            href={draftHref(workspaceBase, target.targetBranch, target.id, userId)}
           >
-            {classic ? 'Open Classic workspace' : 'Open Workspace'}
+            Open Workspace
           </Link>
         </output>
       ) : null}
@@ -2096,17 +2088,15 @@ export function SchemaStudioExperience({
         }
         sourceHref={sourceHref}
         onCompose={
-          classic && persistedTarget && !editorUnavailable && !applying
+          named && persistedTarget && !editorUnavailable && !applying
             ? () => {
                 const navigate = () =>
                   router.push(
-                    workspaceLocation(
+                    draftHref(
                       workspaceBase,
                       persistedTarget.targetBranch,
-                      new URLSearchParams({
-                        workspace: persistedTarget.id,
-                        workspaceMode: 'compose',
-                      })
+                      persistedTarget.id,
+                      userId
                     )
                   );
                 if (navigationRef.current) navigationRef.current.requestNavigation(navigate);

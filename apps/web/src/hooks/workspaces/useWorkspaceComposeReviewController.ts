@@ -49,7 +49,6 @@ export interface WorkspacePreparationOptions {
 }
 
 type WorkspaceDraftCommand = string;
-export type WorkspaceDraftCommandName = WorkspaceDraftCommand;
 
 export const REVIEW_DRAFT_CHANGED =
   'The Draft or branch changed. Load the latest Draft and inspect it before preparing Review.';

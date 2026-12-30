@@ -1,9 +1,5 @@
-import type {
-  WorkspaceAuthoringAction,
-  WorkspaceAuthoringCard,
-  WorkspaceGenerationPreview,
-} from '@t3x-dev/api-client';
-import { activityValue, expandComposeActivityCards } from '@/domain/composeActivity';
+import type { WorkspaceAuthoringCard, WorkspaceGenerationPreview } from '@t3x-dev/api-client';
+import { expandComposeActivityCards } from '@/domain/composeActivity';
 import { authoringSemanticPath } from './authoringSemanticPath';
 import { composeObjectFieldChanges, isComposeObject } from './composeObjectChanges';
 
@@ -18,17 +14,6 @@ export type ChatTarget =
   | { kind: 'field'; path: string }
   | { kind: 'changes' }
   | { kind: 'review'; snapshotId?: string };
-
-export type OpenChatTarget = (target: ChatTarget, source: HTMLElement) => void;
-
-export function turnTarget(action: WorkspaceAuthoringAction, operationId?: string): ReplyTarget {
-  return {
-    kind: 'turn',
-    actionId: action.actionId,
-    transitionId: action.generation?.transitionId,
-    operationId,
-  };
-}
 
 /** Local fragments are read-only. An arbitrary link can never supply an action or apply a proposal. */
 export function chatReference(href: string, turn?: ReplyTarget): ChatTarget | undefined {
@@ -82,14 +67,4 @@ export function replyFields(cards: WorkspaceAuthoringCard[]) {
       };
     });
   });
-}
-
-export function replyRows(cards: WorkspaceAuthoringCard[]) {
-  return replyFields(cards).map(({ path, label, title, before, after }) => ({
-    path,
-    label,
-    title,
-    before: before === undefined ? undefined : activityValue(before),
-    after: after === undefined ? undefined : activityValue(after),
-  }));
 }
