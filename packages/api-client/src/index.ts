@@ -25,6 +25,7 @@ export {
 } from './deployment-capabilities.js';
 export * from './explore.js';
 export * from './explore-editor-picks.js';
+export * from './explore-showcase.js';
 export * from './merge-workspace';
 export * from './page-design';
 export * from './recipe-triggers.js';

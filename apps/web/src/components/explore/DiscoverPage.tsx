@@ -15,6 +15,7 @@ import { CatalogCard, fieldsLabel } from '@/components/catalog/CatalogCard';
 import cards from '@/components/catalog/CatalogCard.module.css';
 import { CatalogMark, RepositoryMark } from '@/components/project/RepositoryIdentity';
 import type { ExploreViewer } from '@/domain/exploreViewer';
+import { commitTitle } from '@/domain/format/formatters';
 import {
   exploreContentPath,
   exploreListHref,
@@ -26,18 +27,19 @@ import { useBrowseReturn } from '@/hooks/explore/useBrowseReturn';
 import { useContentCatalog } from '@/hooks/explore/useContentSnapshot';
 import { useOwnRecentProjects, usePublicProjects } from '@/hooks/explore/useExploreData';
 import { useExploreEditorPicks } from '@/hooks/explore/useExploreEditorPicks';
+import { useExploreShowcase } from '@/hooks/explore/useExploreShowcase';
 import { useOpenReviews } from '@/hooks/projects/useOpenReviews';
 import { useSchemaCollections } from '@/hooks/schemas/useSchemaCatalog';
 import { type LibraryScope, useSchemaLibrary } from '@/hooks/schemas/useSchemaLibrary';
 import { useSession, useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { Project } from '@/types/api';
-import { MemberHero, VisitorHero } from './DiscoverHero';
 import styles from './DiscoverPage.module.css';
 import { Feedback, type FeedbackData, LoadMore } from './ExploreFeedback';
 import { exploreObjectHref } from './exploreObject';
 import { FilterInput } from './FilterInput';
 import { LibraryHeading, LibraryRows } from './SchemaLibrary';
+import { Showcase } from './showcase/Showcase';
 
 const TYPES = [
   ['all', 'All'],
@@ -256,6 +258,7 @@ export function DiscoverPage({
   const projects = usePublicProjects(listQuery.toString(), showProjects, viewer);
   const content = useContentCatalog(listQuery.toString(), showContent);
   const picks = useExploreEditorPicks('all', front);
+  const showcase = useExploreShowcase(front);
   const own = useOwnRecentProjects(sessionScope, front && viewer === 'member');
   const userId = useSessionUserId();
   const { getUser } = useSession();
@@ -345,34 +348,25 @@ export function DiscoverPage({
     }),
   ];
 
-  const pickedProjects = (picks.data?.items ?? []).flatMap((pick) =>
-    pick.kind === 'project' ? [pick] : []
+  // What the opening shows already does not come back in the lists below it.
+  const featured = new Set(showcase.data?.items.map((item) => item.path));
+  const others = (items: Card[]) => items.filter((item) => !featured.has(item.href));
+  const picked = others(
+    (picks.data?.items ?? []).map((pick) => ({
+      ...(pick.kind === 'project'
+        ? projectCard(pick.item)
+        : pick.kind === 'schema'
+          ? schemaCard(pick.item, params)
+          : contentCard(pick.item, params)),
+      description: pick.reason,
+    }))
   );
-  // A picked project opens the page. The other picks keep the reason why they were chosen.
-  const picked = (picks.data?.items ?? []).flatMap((pick) =>
-    pick.kind === 'project'
-      ? []
-      : [
-          {
-            ...(pick.kind === 'schema'
-              ? schemaCard(pick.item, params)
-              : contentCard(pick.item, params)),
-            description: pick.reason,
-          },
-        ]
-  );
-  const pick = pickedProjects.find((item) => item.item.path);
-  // Without a pick, a project that shares the most says the most.
-  const heroProject =
-    pick?.item ??
-    [...(projects.data?.items ?? [])]
-      .filter((item) => item.path)
-      .sort((a, b) => (b.fields ?? 0) - (a.fields ?? 0))[0];
+  const schemaCards = others((schemas.data?.items ?? []).map((item) => schemaCard(item, params)));
   const ownProjects = (own.data ?? []).filter((project) => project.canonical_path);
 
   const sections: [boolean, FeedbackData][] = [
     [showProjects, projects],
-    [showSchemas, schemas],
+    [showSchemas && !(front && featured.size && !schemaCards.length), schemas],
     [showContent, content],
   ];
   const nothing = sections.every(
@@ -384,45 +378,32 @@ export function DiscoverPage({
   const seeAll = (id: CatalogType, data: { data?: { has_more?: boolean } }) =>
     type === 'all' && data.data?.has_more ? () => navigate({ type: id }) : undefined;
 
-  return (
-    <main
-      ref={browseReturn.scroller}
-      data-page-scroll
-      className={styles.scroll}
-      aria-label={library ? 'Schema library' : 'Discover'}
-    >
-      {front &&
-        (ownProjects[0] ? (
-          <MemberHero project={ownProjects[0]} name={userName} />
-        ) : own.loading || (projects.loading && !heroProject) ? (
-          <div className={styles.waiting} aria-hidden="true" />
-        ) : (
-          <VisitorHero project={heroProject} pick={pick} />
-        ))}
-      <div className={styles.page} data-page-frame>
-        {front && ownProjects.length > 0 && (
-          <OwnProjects projects={ownProjects} onOpen={browseReturn.remember} />
-        )}
-        {library && (
-          <LibraryHeading
-            projectId={library}
-            params={params}
-            scope={scope}
-            onChange={(value) => {
-              libraryScope.select(value);
-              navigate({ scope: value === 'all' ? undefined : value });
-            }}
-          />
-        )}
-        <div className={styles.bar}>
-          {!library &&
-            (front ? (
-              <h2 className={styles.title}>
-                {ownProjects.length ? 'From everyone' : 'Everything public'}
-              </h2>
-            ) : (
-              <h1 className={styles.title}>Discover</h1>
-            ))}
+  const showsSchemas =
+    present(showSchemas, schemas) && !(front && featured.size > 0 && !schemaCards.length);
+  const last = ownProjects[0];
+  const change = last?.last_change && commitTitle(last.last_change.message).split('\n')[0];
+
+  const lists = (
+    <>
+      {library && (
+        <LibraryHeading
+          projectId={library}
+          params={params}
+          scope={scope}
+          onChange={(value) => {
+            libraryScope.select(value);
+            navigate({ scope: value === 'all' ? undefined : value });
+          }}
+        />
+      )}
+      <div className={styles.bar}>
+        {!library &&
+          (front ? (
+            <h2 className={styles.title}>Everything public</h2>
+          ) : (
+            <h1 className={styles.title}>Discover</h1>
+          ))}
+        {!front && (
           <form
             className={styles.search}
             onSubmit={(event: FormEvent) => {
@@ -441,181 +422,217 @@ export function DiscoverPage({
               onChange={(event) => setText(event.target.value)}
             />
           </form>
-          {!library && (
-            <fieldset className={styles.types} aria-label="Type">
-              {TYPES.map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={type === id}
-                  onClick={() =>
-                    navigate({
-                      type: id === 'all' ? undefined : id,
-                      ...(id === 'projects' || id === 'content'
-                        ? Object.fromEntries(schemaFilters.map((key) => [key, undefined]))
-                        : {}),
-                    })
-                  }
-                >
-                  {label}
-                </button>
-              ))}
-            </fieldset>
-          )}
-          <button
-            type="button"
-            className={styles.toggle}
-            aria-expanded={filtersOpen}
-            aria-controls="discover-filters"
-            onClick={() => setFiltersOpen((open) => !open)}
-          >
-            <SlidersHorizontal size={15} aria-hidden="true" /> Filters
-          </button>
-        </div>
-        {filtersOpen && (
-          <div id="discover-filters" className={styles.filters}>
-            <FilterInput
-              label="Tag"
-              value={tag}
-              suggestionType={type === 'all' ? 'projects' : type}
-              onApply={setTag}
-            />
-            {showSchemas && (
-              <>
-                <label className={styles.filter}>
-                  Schema topic
-                  <select
-                    value={params.get('collection') ?? ''}
-                    onChange={(event) => setSchemaFilter('collection', event.target.value)}
-                  >
-                    <option value="">{collections.loading ? 'Loading…' : 'Any'}</option>
-                    {collections.items.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.title}
-                      </option>
-                    ))}
-                  </select>
-                  {collections.error && (
-                    <span role="alert">
-                      Topics unavailable.{' '}
-                      <button type="button" onClick={collections.retry}>
-                        Try again
-                      </button>
-                    </span>
-                  )}
-                </label>
-                <label className={styles.filter}>
-                  Schema kind
-                  <select
-                    value={params.get('kind') ?? ''}
-                    onChange={(event) => setSchemaFilter('kind', event.target.value)}
-                  >
-                    <option value="">Any</option>
-                    {Object.entries(KINDS).map(([id, label]) => (
-                      <option key={id} value={id}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <FilterInput
-                  label="Schema publisher"
-                  value={params.get('publisher') ?? ''}
-                  onApply={(value) => setSchemaFilter('publisher', value)}
-                />
-              </>
-            )}
-          </div>
         )}
-        {applied.length > 0 && (
-          <fieldset className={styles.applied} aria-label="Active filters">
-            {applied.map((item) => (
+        {!library && (
+          <fieldset className={styles.types} aria-label="Type">
+            {TYPES.map(([id, label]) => (
               <button
-                key={item.id}
+                key={id}
                 type="button"
-                aria-label={`Remove ${item.text}`}
-                onClick={item.remove}
+                aria-pressed={type === id}
+                onClick={() =>
+                  navigate({
+                    type: id === 'all' ? undefined : id,
+                    ...(id === 'projects' || id === 'content'
+                      ? Object.fromEntries(schemaFilters.map((key) => [key, undefined]))
+                      : {}),
+                  })
+                }
               >
-                {item.text} <X size={13} aria-hidden="true" />
+                {label}
               </button>
             ))}
-            {applied.length > 1 && (
-              <button type="button" className={styles.clear} onClick={clear}>
-                Clear all
-              </button>
-            )}
           </fieldset>
         )}
-        {library ? (
-          <>
-            <Feedback
-              data={schemas}
-              empty={
-                filtered
-                  ? 'Nothing matches these filters'
-                  : scope === 'mine'
-                    ? 'No Schemas published from this repository yet'
-                    : 'No Schemas here yet'
-              }
-            />
-            <LibraryRows
-              items={schemas.data?.items ?? []}
-              onOpen={(item) => {
-                browseReturn.remember();
-                router.push(releaseHref(item, params), { scroll: false });
-              }}
-            />
-            <LoadMore data={schemas} />
-          </>
-        ) : nothing ? (
-          <div className={styles.nothing}>
-            <p>{filtered ? 'Nothing public matches that yet' : 'Nothing is public yet'}</p>
-            {filtered && (
-              <button type="button" onClick={clear}>
-                Clear all
-              </button>
-            )}
-          </div>
-        ) : (
-          <>
-            {present(showProjects, projects) && (
-              <Section id="projects" title="Projects" all={seeAll('projects', projects)}>
-                <Feedback data={projects} empty="No projects match" />
-                <Cards
-                  items={(projects.data?.items ?? []).map(projectCard)}
-                  onOpen={browseReturn.remember}
-                />
-                {type !== 'all' && <LoadMore data={projects} />}
-              </Section>
-            )}
-            {front && picked.length > 0 && (
-              <Section id="picks" title="Editor’s picks">
-                <Cards items={picked} onOpen={browseReturn.remember} />
-              </Section>
-            )}
-            {present(showSchemas, schemas) && (
-              <Section id="schemas" title="Schemas" all={seeAll('schemas', schemas)}>
-                <Feedback data={schemas} empty="No Schemas match" />
-                <Cards
-                  items={(schemas.data?.items ?? []).map((item) => schemaCard(item, params))}
-                  onOpen={browseReturn.remember}
-                />
-                {type !== 'all' && <LoadMore data={schemas} />}
-              </Section>
-            )}
-            {present(showContent, content) && (
-              <Section id="content" title="Content" all={seeAll('content', content)}>
-                <Feedback data={content} empty="No content matches" />
-                <Cards
-                  items={(content.data?.items ?? []).map((item) => contentCard(item, params))}
-                  onOpen={browseReturn.remember}
-                />
-                {type !== 'all' && <LoadMore data={content} />}
-              </Section>
-            )}
-          </>
-        )}
+        <button
+          type="button"
+          className={styles.toggle}
+          aria-expanded={filtersOpen}
+          aria-controls="discover-filters"
+          onClick={() => setFiltersOpen((open) => !open)}
+        >
+          <SlidersHorizontal size={15} aria-hidden="true" /> Filters
+        </button>
       </div>
+      {filtersOpen && (
+        <div id="discover-filters" className={styles.filters}>
+          <FilterInput
+            label="Tag"
+            value={tag}
+            suggestionType={type === 'all' ? 'projects' : type}
+            onApply={setTag}
+          />
+          {showSchemas && (
+            <>
+              <label className={styles.filter}>
+                Schema topic
+                <select
+                  value={params.get('collection') ?? ''}
+                  onChange={(event) => setSchemaFilter('collection', event.target.value)}
+                >
+                  <option value="">{collections.loading ? 'Loading…' : 'Any'}</option>
+                  {collections.items.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.title}
+                    </option>
+                  ))}
+                </select>
+                {collections.error && (
+                  <span role="alert">
+                    Topics unavailable.{' '}
+                    <button type="button" onClick={collections.retry}>
+                      Try again
+                    </button>
+                  </span>
+                )}
+              </label>
+              <label className={styles.filter}>
+                Schema kind
+                <select
+                  value={params.get('kind') ?? ''}
+                  onChange={(event) => setSchemaFilter('kind', event.target.value)}
+                >
+                  <option value="">Any</option>
+                  {Object.entries(KINDS).map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <FilterInput
+                label="Schema publisher"
+                value={params.get('publisher') ?? ''}
+                onApply={(value) => setSchemaFilter('publisher', value)}
+              />
+            </>
+          )}
+        </div>
+      )}
+      {applied.length > 0 && (
+        <fieldset className={styles.applied} aria-label="Active filters">
+          {applied.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-label={`Remove ${item.text}`}
+              onClick={item.remove}
+            >
+              {item.text} <X size={13} aria-hidden="true" />
+            </button>
+          ))}
+          {applied.length > 1 && (
+            <button type="button" className={styles.clear} onClick={clear}>
+              Clear all
+            </button>
+          )}
+        </fieldset>
+      )}
+      {library ? (
+        <>
+          <Feedback
+            data={schemas}
+            empty={
+              filtered
+                ? 'Nothing matches these filters'
+                : scope === 'mine'
+                  ? 'No Schemas published from this repository yet'
+                  : 'No Schemas here yet'
+            }
+          />
+          <LibraryRows
+            items={schemas.data?.items ?? []}
+            onOpen={(item) => {
+              browseReturn.remember();
+              router.push(releaseHref(item, params), { scroll: false });
+            }}
+          />
+          <LoadMore data={schemas} />
+        </>
+      ) : nothing ? (
+        <div className={styles.nothing}>
+          <p>{filtered ? 'Nothing public matches that yet' : 'Nothing is public yet'}</p>
+          {filtered && (
+            <button type="button" onClick={clear}>
+              Clear all
+            </button>
+          )}
+        </div>
+      ) : (
+        <>
+          {present(showProjects, projects) && (
+            <Section id="projects" title="Projects" all={seeAll('projects', projects)}>
+              <Feedback data={projects} empty="No projects match" />
+              <Cards
+                items={(projects.data?.items ?? []).map(projectCard)}
+                onOpen={browseReturn.remember}
+              />
+              {type !== 'all' && <LoadMore data={projects} />}
+            </Section>
+          )}
+          {front && picked.length > 0 && (
+            <Section id="picks" title="Editor’s picks">
+              <Cards items={picked} onOpen={browseReturn.remember} />
+            </Section>
+          )}
+          {showsSchemas && (
+            <Section id="schemas" title="Schemas" all={seeAll('schemas', schemas)}>
+              <Feedback data={schemas} empty="No Schemas match" />
+              <Cards
+                items={
+                  front
+                    ? schemaCards
+                    : (schemas.data?.items ?? []).map((item) => schemaCard(item, params))
+                }
+                onOpen={browseReturn.remember}
+              />
+              {type !== 'all' && <LoadMore data={schemas} />}
+            </Section>
+          )}
+          {present(showContent, content) && (
+            <Section id="content" title="Content" all={seeAll('content', content)}>
+              <Feedback data={content} empty="No content matches" />
+              <Cards
+                items={(content.data?.items ?? []).map((item) => contentCard(item, params))}
+                onOpen={browseReturn.remember}
+              />
+              {type !== 'all' && <LoadMore data={content} />}
+            </Section>
+          )}
+        </>
+      )}
+    </>
+  );
+
+  return (
+    <main
+      ref={browseReturn.scroller}
+      data-page-scroll
+      className={styles.scroll}
+      aria-label={library ? 'Schema library' : 'Discover'}
+    >
+      {front ? (
+        <Showcase
+          items={showcase.data?.items ?? []}
+          sessionScope={sessionScope}
+          guest={viewer === 'guest'}
+          search={{ input, text, onText: setText, onSubmit: () => navigate({}) }}
+          welcome={
+            last && {
+              text: `Welcome back${userName ? `, ${userName}` : ''}${change ? `. Last change: ${change}` : ''}`,
+              href: last.canonical_path!,
+              name: last.name,
+            }
+          }
+          own={last && <OwnProjects projects={ownProjects} onOpen={browseReturn.remember} />}
+        >
+          {lists}
+        </Showcase>
+      ) : (
+        <div className={styles.page} data-page-frame>
+          {lists}
+        </div>
+      )}
     </main>
   );
 }

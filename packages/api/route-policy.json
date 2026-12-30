@@ -2669,6 +2669,27 @@
       "action": "project:read"
     },
     {
+      "source": "explore-showcase.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/showcase",
+      "policy": "public",
+      "rationale": "Reads only T3X templates and public projects whose owner shares values, with counts of uses and likes."
+    },
+    {
+      "source": "explore-showcase.openapi.ts",
+      "method": "GET",
+      "path": "/v1/explore/likes",
+      "policy": "authenticated",
+      "rationale": "Reads only the likes of the signed-in person."
+    },
+    {
+      "source": "explore-showcase.openapi.ts",
+      "method": "PUT",
+      "path": "/v1/explore/likes",
+      "policy": "authenticated",
+      "rationale": "Saves a like of the signed-in person on a public project or a T3X template."
+    },
+    {
       "source": "explore.openapi.ts",
       "method": "GET",
       "path": "/v1/explore/projects",
