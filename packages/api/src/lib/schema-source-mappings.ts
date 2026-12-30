@@ -1,7 +1,7 @@
 import type { SchemaNodeProvenance, StudioPreview } from '@t3x-dev/api-client';
 import { parseSchemaSourceMappings } from '@t3x-dev/application';
 import { canonicalizeProtocolValue, type ProtocolValue } from '@t3x-dev/transition';
-import { StudioError } from './schema-studio-preview';
+import { StudioError } from './studio-error';
 
 type Source = Pick<
   StudioPreview,

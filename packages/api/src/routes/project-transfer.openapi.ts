@@ -61,7 +61,7 @@ import {
 } from '../lib/workspace-reconciliation';
 import { conversationReader } from '../middleware/conversation-access';
 import { workspaceOwnerFromContext } from '../middleware/workspace-access';
-import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
+import { failureResponse, SuccessResponseSchema } from '../schemas/common';
 
 export const projectTransferRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 const fileLimit = bodyLimit({
@@ -78,11 +78,6 @@ const fileLimit = bodyLimit({
 });
 projectTransferRoutes.use('/v1/import/project', fileLimit);
 projectTransferRoutes.use('/v1/projects/:projectId/import', fileLimit);
-
-const failure = (description: string) => ({
-  description,
-  content: { 'application/json': { schema: ErrorResponseSchema } },
-});
 
 const exportProjectRoute = createRoute({
   method: 'get',
@@ -101,9 +96,9 @@ const exportProjectRoute = createRoute({
         },
       },
     },
-    400: failure('The project is too large for one file'),
-    403: failure('Project access denied'),
-    404: failure('Project not found'),
+    400: failureResponse('The project is too large for one file'),
+    403: failureResponse('Project access denied'),
+    404: failureResponse('Project not found'),
   },
 });
 
@@ -198,12 +193,12 @@ const importProjectRoute = createRoute({
       description: 'The new project',
       content: { 'application/json': { schema: SuccessResponseSchema(ImportedProjectSchema) } },
     },
-    400: failure('Not a project file, or a damaged one'),
-    403: failure('This account cannot create a project here'),
-    404: failure('Namespace not found'),
-    409: failure('The name is taken, or there is no room for another project'),
-    413: failure('The file is too large'),
-    429: failure('Too many new projects'),
+    400: failureResponse('Not a project file, or a damaged one'),
+    403: failureResponse('This account cannot create a project here'),
+    404: failureResponse('Namespace not found'),
+    409: failureResponse('The name is taken, or there is no room for another project'),
+    413: failureResponse('The file is too large'),
+    429: failureResponse('Too many new projects'),
   },
 });
 
@@ -352,10 +347,10 @@ const addToProjectRoute = createRoute({
       description: 'What came in',
       content: { 'application/json': { schema: SuccessResponseSchema(AddedToProjectSchema) } },
     },
-    400: failure('Not a project file, a damaged one, or one of another project'),
-    403: failure('Project access denied'),
-    404: failure('Project not found'),
-    413: failure('The file is too large'),
+    400: failureResponse('Not a project file, a damaged one, or one of another project'),
+    403: failureResponse('Project access denied'),
+    404: failureResponse('Project not found'),
+    413: failureResponse('The file is too large'),
   },
 });
 

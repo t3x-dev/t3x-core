@@ -59,7 +59,7 @@ function rawMessage(error: unknown): string {
   return String(error);
 }
 
-function rawCode(error: unknown): string | null {
+export function rawCode(error: unknown): string | null {
   let current = error;
   const seen = new Set<object>();
   while (current && typeof current === 'object' && !seen.has(current)) {

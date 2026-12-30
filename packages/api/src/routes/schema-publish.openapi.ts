@@ -8,8 +8,8 @@ import { ConflictError, DraftAuthoringConflictError } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
-import { StudioError } from '../lib/schema-studio-preview';
 import { previewStudioSchemaPublication, publishStudioSchema } from '../lib/schema-studio-publish';
+import { StudioError } from '../lib/studio-error';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
 const failure = {

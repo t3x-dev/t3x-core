@@ -40,20 +40,13 @@ import {
 import { applySchemaSourceMappings } from './schema-source-mappings';
 import { resolveStudioSource, schemaSourceAdoptionReason } from './schema-studio';
 import { resolveStudioComposition, type StudioComposition } from './schema-studio-composition';
+import { StudioError } from './studio-error';
 import { workspaceAuthoringState } from './workspace-authoring';
 import { resolveWorkspaceSchemaEditBasis } from './workspace-schema-edit-basis';
 import { resolveWorkspaceYSchema } from './workspace-yschema';
 import { artifactViewToOpenModule } from './yschema-artifact-registry';
 import { resolveBuiltInYSchema } from './yschema-registry';
-export class StudioError extends Error {
-  constructor(
-    public code: 'NOT_FOUND' | 'INVALID_REQUEST' | 'CONFLICT' | 'FORBIDDEN' | 'REVIEW_REQUIRED',
-    message: string,
-    public details?: Record<string, unknown>
-  ) {
-    super(message);
-  }
-}
+
 function samplePreview(
   value: unknown,
   schema: YSchema,

@@ -13,7 +13,11 @@
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/index.ts",
-      "lines": 337
+      "lines": 286
+    },
+    {
+      "path": "packages/api/src/lib/transition-control-plane/inspect.ts",
+      "lines": 62
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/lifecycle.ts",

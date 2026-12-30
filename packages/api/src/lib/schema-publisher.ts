@@ -1,7 +1,7 @@
 import { type AnyDB, findNamespaceById, findProjectById } from '@t3x-dev/storage';
 import type { Context } from 'hono';
 import { assertNamespaceAccess } from './namespace-access';
-import { StudioError } from './schema-studio-preview';
+import { StudioError } from './studio-error';
 
 /** Public read access is unconditional; publishing still requires namespace write authority. */
 export async function resolveSchemaPublisher(c: Context, db: AnyDB, projectId: string) {

@@ -23,7 +23,7 @@ import { GitHubError } from '../lib/github-error';
 import { readGitHubLogin } from '../lib/github-mcp';
 import { githubOwnerId } from '../lib/github-owner';
 import { assertProjectAccess } from '../lib/project-access';
-import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
+import { failureResponse, SuccessResponseSchema } from '../schemas/common';
 
 // Longer than every step's timeout together. After this the server must have stopped midway.
 const ABANDONED_MS = 5 * 60_000;
@@ -39,11 +39,6 @@ const ChangeSchema = z.object({
   message: z.string().nullable(),
 });
 const ChangeParams = z.object({ projectId: z.string().min(1), turnHash: z.string().min(1) });
-
-const failure = (description: string) => ({
-  description,
-  content: { 'application/json': { schema: ErrorResponseSchema } },
-});
 const success = <T extends z.ZodType>(description: string, schema: T) => ({
   description,
   content: { 'application/json': { schema: SuccessResponseSchema(schema) } },
@@ -76,7 +71,10 @@ const getConnectionRoute = createRoute({
   path: '/v1/auth/me/github',
   tags: ['Auth'],
   summary: 'Get your GitHub connection',
-  responses: { 200: success('Connection', ConnectionSchema), 401: failure('Not signed in') },
+  responses: {
+    200: success('Connection', ConnectionSchema),
+    401: failureResponse('Not signed in'),
+  },
 });
 githubRoutes.openapi(getConnectionRoute, async (c) => {
   const ownerId = githubOwnerId(c);
@@ -101,8 +99,8 @@ const putConnectionRoute = createRoute({
   },
   responses: {
     200: success('Connected', ConnectionSchema),
-    400: failure('GitHub did not accept the key'),
-    401: failure('Not signed in'),
+    400: failureResponse('GitHub did not accept the key'),
+    401: failureResponse('Not signed in'),
   },
 });
 githubRoutes.openapi(putConnectionRoute, async (c) => {
@@ -126,7 +124,10 @@ const deleteConnectionRoute = createRoute({
   path: '/v1/auth/me/github',
   tags: ['Auth'],
   summary: 'Disconnect GitHub and delete the saved token',
-  responses: { 200: success('Disconnected', ConnectionSchema), 401: failure('Not signed in') },
+  responses: {
+    200: success('Disconnected', ConnectionSchema),
+    401: failureResponse('Not signed in'),
+  },
 });
 githubRoutes.openapi(deleteConnectionRoute, async (c) => {
   const ownerId = githubOwnerId(c);
@@ -165,7 +166,7 @@ const getChangeRoute = createRoute({
   tags: ['Projects'],
   summary: 'Read what happened to a GitHub change prepared in chat',
   request: { params: ChangeParams },
-  responses: { 200: success('Status', ChangeSchema), 404: failure('Not found') },
+  responses: { 200: success('Status', ChangeSchema), 404: failureResponse('Not found') },
 });
 githubRoutes.openapi(getChangeRoute, async (c) => {
   const { projectId, turnHash } = c.req.valid('param');
@@ -186,9 +187,9 @@ const sendChangeRoute = createRoute({
   request: { params: ChangeParams },
   responses: {
     200: success('Status', ChangeSchema),
-    400: failure('GitHub is not connected'),
-    401: failure('Not signed in'),
-    404: failure('Not found'),
+    400: failureResponse('GitHub is not connected'),
+    401: failureResponse('Not signed in'),
+    404: failureResponse('Not found'),
   },
 });
 githubRoutes.openapi(sendChangeRoute, async (c) => {

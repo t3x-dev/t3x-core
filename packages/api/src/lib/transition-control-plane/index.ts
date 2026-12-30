@@ -3,15 +3,12 @@ import {
   type TransitionNativeStatementProvider as ApplicationTransitionNativeStatementProvider,
   attachTransitionStatementCommand,
   type BuiltTransitionProposal,
-  inspectTransition as inspectTransitionQuery,
   proposeTransitionCommand,
   type TransitionActorRef,
   TransitionApplicationRequestConflictError,
   type TransitionExternalProviderResult,
   type TransitionExternalStatementDraft,
   type TransitionExternalStatementProvider,
-  type TransitionInspectionPorts,
-  type TransitionInspectionView,
   type TransitionNativeProviderResult,
   type TransitionOperationalResult,
   TransitionPredicateNotAllowedError,
@@ -24,21 +21,15 @@ import {
   findTransitionProposalByRequest,
   findTransitionStatementsByRequest,
   findTransitionVerificationReceipt,
-  getTransitionPolicyBinding,
   recordTransitionStatementMembership,
   recordTransitionStatementMemberships,
   recordTransitionVerificationReceipt,
   resolveTransitionProposalGraph,
   type TransitionStatementMembership,
 } from '@t3x-dev/storage';
-import type { DecisionStatement, ProtocolValue } from '@t3x-dev/transition';
+import type { ProtocolValue } from '@t3x-dev/transition';
 import type { ProposalGenerationModel, ProposalGenerationRequest } from '../proposal-generation';
 import type { ProposalGenerationSupportVerifier } from '../proposal-generation-posture-provider';
-import {
-  type ProposalGenerationReviewProjection,
-  projectProposalGenerationReview,
-} from '../proposal-generation-projection';
-import { delegatedRefPolicy } from '../repository-agent-delegation';
 import { resolveWorkspaceExtractionTransitionSource } from '../workspace-extraction-proposal';
 import {
   buildWorkspaceSourceProposal,
@@ -49,8 +40,10 @@ import {
   buildWorkspaceYOpsProposal,
   WorkspaceTransitionReviewStaleError,
 } from '../workspace-transition';
-import { refPolicyForActor, resolveApplicableTransitionPolicy } from './applicable-policy';
+import { inspectTransition, type TransitionControlPlaneView } from './inspect';
 import { canonicalTransitionRequest, materializeTransitionProposal } from './materialize';
+
+export { inspectTransition, type TransitionControlPlaneView };
 
 type ActorRef = TransitionActorRef;
 
@@ -81,9 +74,6 @@ export interface TransitionControlPlaneOptions
     supportVerifier?: ProposalGenerationSupportVerifier;
   };
 }
-
-export type TransitionControlPlaneView =
-  TransitionInspectionView<ProposalGenerationReviewProjection>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -218,47 +208,6 @@ export async function proposeTransition(input: {
       inspectTransition: (request) => inspectTransition({ db: input.db, ...request }),
     },
   });
-}
-
-export async function inspectTransition(input: {
-  db: AnyDB;
-  projectId: string;
-  transitionId: string;
-  actor?: ActorRef;
-  decision?: DecisionStatement;
-}): Promise<TransitionControlPlaneView> {
-  const ports: TransitionInspectionPorts<ProposalGenerationReviewProjection> = {
-    resolveTransitionProposalGraph: ({ projectId, transitionId }) =>
-      resolveTransitionProposalGraph(input.db, projectId, transitionId),
-    getTransitionPolicyBinding: async ({ projectId, refName }) =>
-      refPolicyForActor(
-        await delegatedRefPolicy(
-          input.db,
-          projectId,
-          refName,
-          input.actor,
-          await getTransitionPolicyBinding(input.db, projectId, refName)
-        ),
-        input.actor
-      ),
-    resolveApplicableTransitionPolicy: ({ refPolicyBinding, requestKind, preparationFacts }) =>
-      resolveApplicableTransitionPolicy({
-        refPolicyBinding,
-        requestKind,
-        preparationFacts,
-      }),
-    projectProposalGenerationReview,
-  };
-
-  return inspectTransitionQuery(
-    {
-      projectId: input.projectId,
-      transitionId: input.transitionId,
-      actor: input.actor,
-      decision: input.decision,
-    },
-    ports
-  );
 }
 
 export async function verifyTransition(input: {
