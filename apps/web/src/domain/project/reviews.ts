@@ -141,6 +141,15 @@ export function reviewChanges(review: ProjectReview) {
 }
 export type ReviewChange = ReturnType<typeof reviewChanges>[number];
 
+/** The next step of a review, for its button. */
+export function reviewStep(review: ProjectReview) {
+  const { status } = reviewState(review);
+  const draft = review.kind === 'draft';
+  if (status === 'Needs decision' || status === 'Ready')
+    return draft ? 'Review and commit' : 'Review and merge';
+  return draft ? 'Open review' : 'Open pull request';
+}
+
 /** The name and value of a review in any list. */
 export function reviewSummary(review: ProjectReview, changes: readonly ReviewChange[]) {
   const { outcome } = reviewState(review);
@@ -178,7 +187,8 @@ export function projectReviewHref(
     return pullRequestsHref(
       projectId,
       repositoryPath ?? getProjectIdRepoPath(projectId),
-      Number(review.number)
+      Number(review.number),
+      'overview'
     );
   return workspaceReviewHref(projectId, review.workspace_id ?? '', {
     repositoryPath,
