@@ -2216,12 +2216,23 @@ describe('live Workspace Shell replies', () => {
     expect(changes.getAllByRole('listitem').length).toBeGreaterThan(0);
     const facts = within(panel.getByRole('list', { name: 'Draft' })).getAllByRole('listitem');
     expect(facts.map((fact) => fact.textContent?.split(' ')[0])).toEqual([
+      'Schema',
       'Checks',
       'Sources',
       'Branch',
     ]);
+    // This draft has other rules than its base, and nothing about them is left to decide.
+    expect(facts[0]).toHaveTextContent('Changed in this draft');
     fireEvent.click(changes.getByRole('button', { name: /^Changes/ }));
     expect(title()).toHaveTextContent('Changes');
+  });
+  it('leaves the schema out of the draft summary when it is the same as the base', async () => {
+    api.read.mockResolvedValue({ ...inspected, schemaHasChanges: false });
+    await open();
+    openDraft();
+    const facts = await within(shown()).findByRole('list', { name: 'Draft' });
+    expect(facts).toHaveTextContent('Checks');
+    expect(facts).not.toHaveTextContent('Schema');
   });
   it('opens the linked current review scope without preparing or deciding a snapshot', async () => {
     api.read.mockResolvedValue(inspected);
