@@ -67,7 +67,7 @@ describe('Run overview', () => {
       })
     ).toMatchObject({ applicability: 'Stale', result: 'failed' });
   });
-  it('does not treat a PR lifecycle or unverified constraint as a passed check', () => {
+  it('does not treat a PR lifecycle or an old empty check as a passed check', () => {
     const pr = {
       ...record,
       kind: 'pull-request' as const,
@@ -84,7 +84,7 @@ describe('Run overview', () => {
       execution: 'Saved summary',
       applicability: 'Recorded PR only',
       archived: true,
-      result: 'not_verified',
+      result: 'not_observed',
       disposition: 'merged',
     });
     expect(runOverview({ ...pr, payload: { checks: [] } }).result).toBe('not_observed');

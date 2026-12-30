@@ -47,7 +47,6 @@ describe('activity evidence', () => {
     };
     const facts = activityFacts({ ...base, kind: 'merged', audit });
     expect(facts.versions).toEqual([{ label: 'Result commit', commit: result }]);
-    expect(facts.revision).toBe(0);
     expect(facts.choices).toEqual([
       { path: 'a', label: 'From target' },
       { path: 'b', label: 'Both branches' },
@@ -70,7 +69,6 @@ describe('activity evidence', () => {
     });
     expect(facts.versions).toEqual([]);
     expect(facts.message).toBe(message);
-    expect(facts.revision).toBeUndefined();
   });
   it('shows recorded delegation only when the actor matches and retains a blocked reason', () => {
     const audit = {

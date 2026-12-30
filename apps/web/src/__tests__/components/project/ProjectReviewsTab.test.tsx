@@ -1646,7 +1646,7 @@ describe('ProjectReviewsTab', () => {
     // The counts come from the comparison, not from the stored summary.
     expect(within(overview).getByText('2 included, not reviewed yet')).toBeVisible();
     expect(within(overview).getByText('3 to decide')).toBeVisible();
-    expect(within(overview).getByText('0 of 4 passed, 1 not checked')).toBeVisible();
+    expect(within(overview).getByText('0 of 3 passed')).toBeVisible();
 
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Overview' }), { key: 'End' });
     expect(screen.getByRole('tab', { name: 'Activity' })).toHaveFocus();
@@ -1654,9 +1654,8 @@ describe('ProjectReviewsTab', () => {
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Activity' }), { key: 'ArrowLeft' });
     expect(screen.getByRole('tab', { name: 'Checks' })).toHaveFocus();
     expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
-    // Its status says enough. Only a problem gets a sentence.
-    expect(screen.getByText('Not checked')).toBeVisible();
-    expect(screen.queryByText(/No CommitV2 Statement constraint provider/)).toBeNull();
+    // Older pull requests saved a line that never checked anything.
+    expect(screen.queryByText('Constraints')).toBeNull();
     expect(screen.getByText('Failed')).toBeVisible();
     const evidence = screen.getByText('View full evidence');
     fireEvent.click(evidence);
@@ -1838,7 +1837,7 @@ describe('ProjectReviewsTab', () => {
     expect(pullRequestApi.mergePullRequest).not.toHaveBeenCalled();
   });
 
-  it('distinguishes missing observations from permission to merge and from checks in progress', async () => {
+  it('does not count an old line that never checked anything', async () => {
     pullRequestApi.fetchPullRequest.mockResolvedValue({
       ...blockedPullRequestDetail,
       status: 'ready',
@@ -1863,8 +1862,19 @@ describe('ProjectReviewsTab', () => {
         initialDetailTab="overview"
       />
     );
-    expect(await screen.findByText('0 of 1 passed, 1 not checked')).toBeVisible();
     await waitFor(() => expect(prStatus()).toBe('Ready'));
+    expect(await screen.findByText('Not run yet')).toBeVisible();
+    // It does not count as a check that changed either.
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge PR' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Confirm merge' })).toBeEnabled()
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm merge' }));
+    await waitFor(() => expect(pullRequestApi.mergePullRequest).toHaveBeenCalled());
+    // The server compares every recorded check, also the one that is not listed.
+    expect(JSON.stringify(pullRequestApi.mergePullRequest.mock.calls)).toContain(
+      `"check_ids":["${blockedPullRequestDetail.checks[0].id}"]`
+    );
     expect(screen.queryByText('Passed')).not.toBeInTheDocument();
   });
 

@@ -4,7 +4,7 @@ import { ArrowLeft, Clock, Loader2, RotateCw } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useMemo } from 'react';
-import { PageNumbers, PageTitle, StatusLabel } from '@/components/page/PageLayout';
+import { PageTitle, StatusLabel } from '@/components/page/PageLayout';
 import { Button } from '@/components/ui/button';
 import { reviewedSchema } from '@/domain/diff/committedSchemaDiff';
 import { countedMessage, shortHash, workspaceMessage } from '@/domain/format/formatters';
@@ -339,8 +339,15 @@ export function WorkspaceSnapshotReview({
   const checks = view
     ? changeCheckRows(view, contentValidation).filter((check) => check.status !== 'not_applicable')
     : [];
-  const passed = checks.filter((check) => check.status === 'passed').length;
   const changeCount = changes && changes.total + (subjectChanges.schema ? schemaParts.total : 0);
+  const identity = (ref?: string) =>
+    [
+      snapshotNumber ? 'Review #' + snapshotNumber : 'Review',
+      ref,
+      changeCount && `${changeCount} ${changeCount === 1 ? 'change' : 'changes'}`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
   // T3X writes the name of the change as its reason, and older reviews say Edit for Update.
   // Only show what someone else wrote.
   const reason =
@@ -628,17 +635,7 @@ export function WorkspaceSnapshotReview({
               }
             />
             {view && (
-              <PageNumbers
-                items={[
-                  {
-                    label: 'Review',
-                    value: snapshotNumber ? '#' + snapshotNumber : 'Not numbered',
-                  },
-                  { label: 'Branch', value: branch ?? 'main' },
-                  { label: 'Changes', value: changeCount ?? 'Not shown' },
-                  { label: 'Checks passed', value: `${passed} of ${checks.length}` },
-                ]}
-              />
+              <p className="text-sm text-[var(--text-secondary)]">{identity(branch ?? 'main')}</p>
             )}
             {workbench}
           </section>
@@ -657,16 +654,7 @@ export function WorkspaceSnapshotReview({
             {!state.recovery && refresh}
           </>
         }
-        identity={
-          (tool.target || snapshot) &&
-          [
-            snapshotNumber ? 'Review #' + snapshotNumber : 'Review',
-            branch ?? tool.target?.refName,
-            changeCount && `${changeCount} ${changeCount === 1 ? 'change' : 'changes'}`,
-          ]
-            .filter(Boolean)
-            .join(' · ')
-        }
+        identity={(tool.target || snapshot) && identity(branch ?? tool.target?.refName)}
         hidden={tool.hidden}
         secondary={
           <>

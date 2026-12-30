@@ -114,7 +114,6 @@ export function activityFacts(item: PullRequestActivity) {
   // Older local close events used a placeholder, independent of who is viewing the PR.
   const by = item.actor === 'current-user' ? undefined : text(item.actor);
   const delegate = by && actor?.id === by ? text(record(actor?.delegator)?.id) : undefined;
-  const revision = data?.decision_revision;
   const status = text(data?.status) ?? text(data?.outcome);
   const previous = text(data?.previous_status);
   const error = text(data?.error);
@@ -143,10 +142,6 @@ export function activityFacts(item: PullRequestActivity) {
     status,
     previous,
     summarized,
-    revision:
-      typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0
-        ? revision
-        : undefined,
     choices: recordedChoices(data?.decisions, data?.choices),
     message: summarized ? error : item.detail,
   };
