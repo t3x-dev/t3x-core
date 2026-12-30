@@ -37,9 +37,11 @@ export function PullRequestChangeRows({
   onOpenChange?: (path: string, field?: string) => void;
 }) {
   const terminal = pullRequest.status === 'merged' || pullRequest.status === 'closed';
-  // A change that waits shows its story at once. A person opens the others.
+  // The first change shows its story at once, a conflict before the others. A person opens the rest.
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
-  const waiting = deciding ? changes.find(({ decision }) => decision === 'open')?.id : undefined;
+  const waiting = deciding
+    ? (changes.find(({ decision }) => decision === 'open') ?? changes[0])?.id
+    : undefined;
   const [first, setFirst] = useState(waiting);
   if (!first && waiting) setFirst(waiting);
   const isOpen = (rowId: string) => toggled[rowId] ?? rowId === first;

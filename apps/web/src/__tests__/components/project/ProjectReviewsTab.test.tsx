@@ -1595,7 +1595,7 @@ describe('ProjectReviewsTab', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     const overview = screen.getByRole('tabpanel', { name: 'Overview' });
     // The counts come from the comparison, not from the stored summary.
-    expect(within(overview).getByText('2 approved')).toBeVisible();
+    expect(within(overview).getByText('2 included, not reviewed yet')).toBeVisible();
     expect(within(overview).getByText('3 to decide')).toBeVisible();
     expect(within(overview).getByText('0 of 4 passed, 1 not checked')).toBeVisible();
 
@@ -1850,11 +1850,11 @@ describe('ProjectReviewsTab', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Approve plan.hotel.name' }));
     expect(screen.queryByRole('button', { name: 'Merge PR' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Keep main: plan.hotel.price' }));
-    // A change without a conflict counts as approved, and can still be refused.
+    // A change without a conflict goes in. Nobody has approved it, and it can still be refused.
     fireEvent.click(screen.getByRole('button', { name: 'Keep main: plan.hotel.rooms' }));
     expect(screen.getByRole('button', { name: 'Approve plan.taxi' })).toHaveAttribute(
       'aria-pressed',
-      'true'
+      'false'
     );
     fireEvent.click(screen.getByRole('button', { name: 'Leave out: plan.taxi' }));
 
@@ -2213,7 +2213,7 @@ describe('ProjectReviewsTab', () => {
     await openChanges();
     await screen.findByRole('heading', { name: 'Resolve conflict' });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
-    within(await screen.findByRole('tabpanel', { name: 'Overview' })).getByText('3 approved');
+    within(await screen.findByRole('tabpanel', { name: 'Overview' })).getByText('3 included, not reviewed yet');
     fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Inspect candidate.long' }));
     const inspector = screen.getByRole('complementary', { name: 'Change inspector' });

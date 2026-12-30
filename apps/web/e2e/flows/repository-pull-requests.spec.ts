@@ -100,7 +100,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await expect(page).toHaveURL(/prTab=overview/);
     await page.reload();
     const changes = page.getByRole('region', { name: 'Changes in this pull request' });
-    await expect(changes).toContainText('1 approved');
+    await expect(changes).toContainText('1 included, not reviewed yet');
     await story.click();
     await expect(changes.getByRole('button', { name: 'Review r.value' })).toBeVisible();
     await page.screenshot({

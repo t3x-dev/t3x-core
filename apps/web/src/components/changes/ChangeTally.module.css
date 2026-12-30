@@ -35,6 +35,7 @@
   color: var(--diff-removed-text);
 }
 
+.count[data-kind="included"],
 .count[data-kind="own"] {
   background: var(--action-soft);
   color: var(--text-primary);

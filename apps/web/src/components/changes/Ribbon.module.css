@@ -20,6 +20,10 @@
   background: var(--diff-removed-accent);
 }
 
+.ribbon [data-tone="none"] {
+  background: var(--stroke-default);
+}
+
 .ribbon [data-tone="own"] {
   background: var(--action);
 }
