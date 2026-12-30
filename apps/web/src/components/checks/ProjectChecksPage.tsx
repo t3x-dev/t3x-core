@@ -299,7 +299,7 @@ function CheckRecordsPage({
         <output className={styles.empty}>Loading runs…</output>
       ) : current.error ? (
         <div role="alert" className={styles.empty}>
-          <h2>Runs unavailable</h2>
+          <h2>Runs did not load</h2>
           <p>{current.error}</p>
           <Button variant="outline" onClick={() => refresh()}>
             Try again

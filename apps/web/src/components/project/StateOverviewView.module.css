@@ -86,7 +86,7 @@
   );
 }
 .actions > :is(a, button):focus-visible {
-  outline: 2px solid var(--state-tab-accent, var(--ring));
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .actions > a.primary {
@@ -149,7 +149,7 @@
   font-weight: 600;
 }
 .viewTabs button:focus-visible {
-  outline: 2px solid var(--state-tab-accent, var(--ring));
+  outline: 2px solid var(--ring);
   outline-offset: -3px;
   box-shadow: none;
 }
@@ -378,7 +378,7 @@
   color: var(--text-secondary);
 }
 .directorySearch:focus-within {
-  outline: 2px solid var(--state-tab-accent, var(--ring));
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 .directorySearch svg {
@@ -409,7 +409,7 @@
   background: var(--state-control-hover, var(--hover-bg));
 }
 .directoryMore:focus-visible {
-  outline: 2px solid var(--state-tab-accent, var(--ring));
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 .sidebarHint {

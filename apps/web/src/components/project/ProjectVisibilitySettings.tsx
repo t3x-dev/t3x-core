@@ -176,7 +176,7 @@ export function ProjectVisibilitySettings({ projectId }: { projectId: string }) 
 
   return (
     <SettingsSection
-      description="Choose the repository privacy boundary. Public discovery and managed-AI grants are separate policies."
+      description="Choose who can see this project."
       icon={Eye}
       id="visibility"
       title="Visibility"

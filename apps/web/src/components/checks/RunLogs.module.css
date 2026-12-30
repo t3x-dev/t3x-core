@@ -82,7 +82,7 @@
   font-size: 13px;
 }
 .search:focus-within {
-  outline: 2px solid var(--accent-commit);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .search input {

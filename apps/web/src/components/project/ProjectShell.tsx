@@ -137,14 +137,19 @@ export function ProjectShell({
                 name={project.name}
                 className={headerStyles.repositoryMark}
               />
-              <h1>{project.name}</h1>
+              <span>{project.name}</span>
             </Link>
             {visibilityLabel && (
               <span className={headerStyles.contextBadge}>{visibilityLabel}</span>
             )}
           </>
         }
-        end={<AppHeaderControls action={<RepositoryShortcut owner={actualOwner} />} />}
+        end={
+          <AppHeaderControls
+            action={<RepositoryShortcut owner={actualOwner} />}
+            newProjectOwner={actualOwner}
+          />
+        }
         secondaryNavigation={
           <RepositoryNavigation
             activeTab={selectedTab === 'history' ? 'state' : selectedTab}

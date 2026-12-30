@@ -50,7 +50,8 @@
       margin-left: auto;
       background: var(--text-secondary);
       content: "";
-      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+      mask:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
         center / contain no-repeat;
     }
     ::picker(select) {
@@ -85,8 +86,25 @@
       margin-left: auto;
       background: currentColor;
       content: "";
-      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+      mask:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
         center / contain no-repeat;
     }
+  }
+}
+
+/* A finger needs 44px. Parts that set their own smaller height still get it. */
+@media (pointer: coarse) {
+  :where(
+      button,
+      select,
+      summary,
+      [role="button"],
+      [role="tab"],
+      [role="menuitem"],
+      [data-slot="button"],
+      input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"])
+    ) {
+    min-height: 44px;
   }
 }

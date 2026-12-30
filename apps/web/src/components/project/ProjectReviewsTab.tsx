@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { T3XHome } from '@/components/layout/T3XMark';
 import { ItemList, ItemRow, PageTitle, StatusLabel } from '@/components/page/PageLayout';
 import { ReviewSections } from '@/components/reviews/ReviewSections';
 import { Button } from '@/components/ui/button';
@@ -1286,6 +1287,7 @@ export function ProjectReviewsTab({
         completed.id === highlightedId &&
         mode === completed.status && (
           <output aria-live="polite" className={listStyles.receipt}>
+            {completed.status === 'merged' && <T3XHome />}
             <span>
               PR #{completed.number}{' '}
               {completed.status === 'merged'

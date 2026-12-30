@@ -46,7 +46,7 @@
 }
 
 .openObject:focus-visible {
-  outline: 2px solid var(--accent-commit);
+  outline: 2px solid var(--ring);
   outline-offset: 3px;
 }
 
@@ -156,7 +156,7 @@
 }
 .contribution:focus-visible,
 .extra summary:focus-visible {
-  outline: 2px solid var(--accent-commit);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 

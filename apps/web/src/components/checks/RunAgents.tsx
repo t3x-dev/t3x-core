@@ -116,7 +116,8 @@ export function RunAgents({
       ) : null}
       {agents.error && !agents.data ? (
         <div role="alert" className={styles.empty}>
-          <h2>Agents unavailable</h2>
+          <h2>Agents did not load</h2>
+          <p>Your work is safe.</p>
           <Button variant="outline" onClick={agents.refetch}>
             Try again
           </Button>

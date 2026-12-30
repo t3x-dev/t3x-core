@@ -79,7 +79,7 @@ function ProjectSettingsPageContent() {
   const [origin, setOrigin] = useState<{ projectId: string; href: string } | null>(null);
   const source = origin?.projectId === projectId ? origin.href : '';
   const backLabel = !source
-    ? 'Back to repository'
+    ? 'Back to project'
     : source.split(/[?#]/, 1)[0].endsWith('/community')
       ? 'Back to Community'
       : 'Back to previous page';
@@ -112,6 +112,18 @@ function ProjectSettingsPageContent() {
   };
 
   const project = settings.project;
+  const { hasStats, loadStats, statsLoading, statsError } = settings;
+  // The page opens on the light read. The numbers follow by themselves.
+  const wantsStats = Boolean(
+    project &&
+      !hasStats &&
+      !statsLoading &&
+      !statsError &&
+      searchParams.get('view') !== 'agent-access'
+  );
+  useEffect(() => {
+    if (wantsStats) loadStats();
+  }, [loadStats, wantsStats]);
   useEffect(() => {
     ensureSettingsNavigationTiming();
     markNavigationTiming('settings', 'shell');
@@ -140,7 +152,7 @@ function ProjectSettingsPageContent() {
               'Opening Agent access requires permission to manage access to this repository.'}
           </p>
           <Link className="underline" href={repositoryPath}>
-            Back to repository
+            Back to project
           </Link>
         </div>
       );
@@ -160,7 +172,7 @@ function ProjectSettingsPageContent() {
   return (
     <div className={`${palette.scope} ${generalStyles.layout}`} data-repository-settings>
       <header className={generalStyles.pageHeading}>
-        <h1>Repository settings</h1>
+        <h1>Project settings</h1>
         {project?.can_manage_agent_access && (
           <AgentAccessLink href={repositoryAgentAccessHref(repositoryPath)} />
         )}

@@ -30,7 +30,7 @@
   text-underline-offset: 3px;
   font-weight: 500;
 }
-.receipt svg {
+.receipt a svg {
   width: 14px;
   height: 14px;
 }
@@ -187,7 +187,7 @@
 .checkLink:focus-visible,
 .mode:focus-visible,
 .clearFilters:focus-visible {
-  outline: 2px solid var(--accent-commit);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .search:focus-within,

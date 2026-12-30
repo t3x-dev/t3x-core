@@ -887,7 +887,7 @@
   background: var(--hover-bg);
 }
 .versionMenu :is(input, button, a):focus-visible {
-  outline: 2px solid var(--accent-commit);
+  outline: 2px solid var(--ring);
 }
 .versionMenu svg {
   width: 15px;

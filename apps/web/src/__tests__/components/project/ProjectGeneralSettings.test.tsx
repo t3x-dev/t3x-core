@@ -44,7 +44,7 @@ it('shows rename feedback when editing, blocks an unavailable name, and clears i
   expect(mocks.checkName).not.toHaveBeenCalled();
   expect(screen.queryByText(/Final repository name/)).not.toBeInTheDocument();
 
-  fireEvent.change(screen.getByRole('textbox', { name: 'Repository name' }), {
+  fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), {
     target: { value: 'taken' },
   });
   expect(screen.getByText('Checking name and availability…')).toBeVisible();
@@ -54,7 +54,7 @@ it('shows rename feedback when editing, blocks an unavailable name, and clears i
   );
 
   fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
-  expect(screen.getByRole('textbox', { name: 'Repository name' })).toHaveValue('demo');
+  expect(screen.getByRole('textbox', { name: 'Project name' })).toHaveValue('demo');
   expect(screen.queryByText(/Final repository name/)).not.toBeInTheDocument();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(onSave).not.toHaveBeenCalled();
@@ -87,10 +87,10 @@ it('can save a description without renaming and keeps a failed save visible for 
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
-it('shows read-only General fields and loads counts separately when requested', () => {
+it('shows read-only General fields and offers another try when counting fails', () => {
   const onSave = vi.fn();
   const onLoadStats = vi.fn();
-  render(
+  const view = render(
     <ProjectGeneralSettings
       project={{ ...project, can_edit: false }}
       hasStats={false}
@@ -99,7 +99,7 @@ it('shows read-only General fields and loads counts separately when requested', 
     />
   );
 
-  const name = screen.getByRole('textbox', { name: 'Repository name' });
+  const name = screen.getByRole('textbox', { name: 'Project name' });
   expect(name).toHaveValue('demo');
   expect(name).toHaveAttribute('readonly');
   expect(screen.getByRole('textbox', { name: 'Description' })).toHaveAttribute('readonly');
@@ -108,7 +108,18 @@ it('shows read-only General fields and loads counts separately when requested', 
   expect(onSave).not.toHaveBeenCalled();
   expect(screen.queryByText('Commits')).not.toBeInTheDocument();
   expect(mocks.workspaces).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Load repository counts' }));
+  // The page asks for the numbers by itself. A button appears only when that failed.
+  expect(screen.getByText('Counting…')).toBeVisible();
+  view.rerender(
+    <ProjectGeneralSettings
+      project={project}
+      hasStats={false}
+      statsError="Could not count."
+      onSave={onSave}
+      onLoadStats={onLoadStats}
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(onLoadStats).toHaveBeenCalledOnce();
 });
 

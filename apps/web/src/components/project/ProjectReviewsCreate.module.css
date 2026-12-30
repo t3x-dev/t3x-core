@@ -345,7 +345,7 @@
 .page input:focus-visible,
 .page textarea:focus-visible,
 .preview:focus-visible {
-  outline: 2px solid var(--accent-commit);
+  outline: 2px solid var(--ring);
   outline-offset: 3px;
 }
 .page button:disabled,

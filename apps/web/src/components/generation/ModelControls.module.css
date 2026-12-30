@@ -109,7 +109,7 @@
 }
 .picker button:focus-visible,
 .trigger:focus-visible {
-  outline: 2px solid var(--accent-commit);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 @media (prefers-reduced-motion: no-preference) {

@@ -110,7 +110,17 @@
   min-width: 0;
   border-radius: var(--radius-sm);
 }
-.filterControl select,
+.filterControl select {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding-left: 0;
+  border: 0;
+  background-color: transparent;
+  font-size: 13px;
+  outline: none;
+}
 .filterControl input,
 .searchControl input {
   min-width: 0;

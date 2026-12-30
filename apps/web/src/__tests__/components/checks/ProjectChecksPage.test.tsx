@@ -349,7 +349,7 @@ describe('Repository Checks', () => {
     mocks.query = 'result=passed';
     mocks.list.mockResolvedValue({ records: [record], next_cursor: 'loop' });
     render(<ProjectChecksPage projectId="p" />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Runs unavailable');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Runs did not load');
     expect(mocks.list).toHaveBeenCalledTimes(2);
     expect(screen.queryByText('No runs match this scope')).not.toBeInTheDocument();
   });

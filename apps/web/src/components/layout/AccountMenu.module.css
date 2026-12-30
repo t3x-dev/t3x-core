@@ -1,4 +1,5 @@
 .trigger {
+  position: relative;
   display: grid;
   place-items: center;
   min-width: 36px;
@@ -75,4 +76,37 @@
 .choice[aria-checked="true"]:focus {
   background: var(--action);
   color: var(--on-accent);
+}
+
+.dot {
+  display: none;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--surface-card);
+  border-radius: 50%;
+  background: var(--status-error);
+}
+.phone {
+  display: none;
+}
+@media (max-width: 760px) {
+  .trigger {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .dot {
+    display: block;
+  }
+  .phone {
+    display: block;
+    margin-bottom: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--stroke-divider);
+  }
+  .item {
+    min-height: 44px;
+  }
 }

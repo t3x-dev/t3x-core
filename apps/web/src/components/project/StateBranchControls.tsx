@@ -178,9 +178,7 @@ export function StateBranchControls({
               aria-hidden="true"
               className={`${navigationStyles.branchIcon} size-3.5 shrink-0 opacity-90`}
             />
-            <span className="min-w-0 flex-1 truncate text-left">
-              {branch || 'Select branch'}
-            </span>
+            <span className="min-w-0 flex-1 truncate text-left">{branch || 'Select branch'}</span>
             <ChevronDown
               aria-hidden="true"
               className={cn(
@@ -359,9 +357,7 @@ export function StateBranchControls({
                   Branch source
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--text-secondary)]">
-                  <span className="font-semibold text-[var(--text-primary)]">
-                    {branch}
-                  </span>
+                  <span className="font-semibold text-[var(--text-primary)]">{branch}</span>
                   <span>{sourceCommitHash ? sourceLabel : 'latest commit'}</span>
                   {!sourceCommitHash && headCommitHash && (
                     <span className="text-xs">Last seen {baseLabel}</span>

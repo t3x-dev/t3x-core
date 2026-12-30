@@ -81,7 +81,7 @@
 .colors button:focus-visible,
 .logos button[aria-pressed="true"],
 .colors button[aria-pressed="true"] {
-  outline: 2px solid var(--action);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 @media (max-width: 480px) {

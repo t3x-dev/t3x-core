@@ -67,8 +67,8 @@ export function EvaluationRecords({
       />
       {error ? (
         <div role="alert" className={styles.empty}>
-          <h2>Evaluations unavailable</h2>
-          <p>Could not read the runs for this repository.</p>
+          <h2>Evaluations did not load</h2>
+          <p>Your work is safe.</p>
           <button type="button" onClick={refetch}>
             Try again
           </button>

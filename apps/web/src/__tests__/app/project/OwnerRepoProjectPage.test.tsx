@@ -231,7 +231,7 @@ it('shows the name and tabs from the address before anything about the repositor
   mocks.params.repoPath = ['Repo', 'reviews'];
   mocks.query = '';
   render(<RepositoryLoading />);
-  expect(screen.getByRole('heading', { name: 'Repo', exact: true })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Repo', exact: true })).toBeVisible();
   expect(screen.getByRole('link', { name: 'Reviews' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByRole('heading', { name: 'Reviews' })).toBeVisible();
   expect(screen.getByText('Loading view…')).toBeInTheDocument();
@@ -479,7 +479,7 @@ it('starts project details from the directory selection and waits for matching a
   });
   render(<OwnerRepoProjectPage />);
   expect(mocks.resolve).not.toHaveBeenCalled();
-  expect(screen.getByRole('heading', { name: 'Directory summary' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Directory summary' })).toBeInTheDocument();
   expect(screen.queryByTestId('detail')).not.toBeInTheDocument();
   expect(mocks.fetchProject).toHaveBeenCalledExactlyOnceWith('proj_outside_list');
   await act(async () =>
@@ -869,7 +869,7 @@ it('keeps the known header while checking access without exposing the review ear
     },
   });
   render(<OwnerRepoProjectPage />);
-  expect(screen.getByRole('heading', { name: 'Repo', exact: true })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Repo', exact: true })).toBeInTheDocument();
   expect(screen.getByText('Private')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByText('Loading view…')).toBeInTheDocument();

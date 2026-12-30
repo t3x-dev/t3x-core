@@ -1,4 +1,5 @@
 import { currentArt } from '@/domain/artTheme';
+import styles from './T3XMark.module.css';
 
 const STAY = 'M0 3h6v5h5v6H0z';
 const MOVED = 'M9 0h5v5H9z';
@@ -14,6 +15,19 @@ export function T3XMark({ size = 21, bright }: { size?: number; bright?: boolean
     <svg aria-hidden="true" width={size} height={size} viewBox="0 0 14 14" fill="currentColor">
       <path d={STAY} />
       <path d={MOVED} fill={bright ? currentArt.block[1] : undefined} />
+    </svg>
+  );
+}
+
+/**
+ * The T3X moment: the bright block moves home, because the change is now part of the whole.
+ * Only for a commit or a merge that is confirmed, never for loading or decoration.
+ */
+export function T3XHome({ size = 16 }: { size?: number }) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 14 14" fill="currentColor">
+      <path d={STAY} />
+      <path d={MOVED} fill={currentArt.block[1]} className={styles.home} />
     </svg>
   );
 }

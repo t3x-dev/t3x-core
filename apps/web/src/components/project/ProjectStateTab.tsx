@@ -16,6 +16,7 @@ import {
 } from 'react';
 import { toast } from 'sonner';
 import { StateNodeHistoryPanel } from '@/components/history/StateNodeHistoryPanel';
+import { T3XHome } from '@/components/layout/T3XMark';
 import { AddFiles, type IncomingFiles } from '@/components/project/AddFiles';
 import filesStyles from '@/components/project/AddFiles.module.css';
 import { EditValue } from '@/components/project/EditValue';
@@ -964,25 +965,21 @@ export function ProjectStateTab({
     validationReady &&
     !snapshot.loading &&
     !(isNativeCommit ? nativeReview.loading : validationLoading);
-  const readinessLabel = snapshot.loading
-    ? 'Loading State'
-    : !headCommit
-      ? 'No committed state'
+  // Content that fits its schema needs no line. Only a problem or a missing check gets one.
+  const readinessLabel =
+    snapshot.loading || !headCommit
+      ? undefined
       : isNativeCommit
-        ? nativeReview.loading
-          ? 'Loading validation'
-          : nativeValidationPassed
-            ? 'Native validation passed'
-            : nativeChecks?.observation === 'observed'
-              ? 'Native validation needs review'
-              : nativeReview.error
-                ? 'Validation evidence unavailable'
-                : 'No native validation recorded'
-        : validationLoading
-          ? 'Loading validation'
-          : validationReady && (focusedCommitHash || availableHeadHash)
-            ? 'Validated at this commit'
-            : stateReadinessLabel(validationReady);
+        ? nativeReview.loading || nativeValidationPassed
+          ? undefined
+          : nativeChecks?.observation === 'observed'
+            ? 'Something does not fit the schema'
+            : nativeReview.error
+              ? 'We could not check this version'
+              : 'Not checked yet'
+        : validationLoading || validationReady
+          ? undefined
+          : stateReadinessLabel(validationReady);
   const lastCheckedLabel =
     freshnessChecking || branchesLoading
       ? 'Checking…'
@@ -1010,7 +1007,7 @@ export function ProjectStateTab({
       setDismissedHeadHash(null);
       setSnapshotRefreshVersion((version) => version + 1);
       leaveEditMode();
-      toast.success('Saved as one commit');
+      toast.success('Saved as one commit', { icon: <T3XHome size={18} /> });
     },
     [inspectedHead, leaveEditMode, reading]
   );
@@ -1028,13 +1025,13 @@ export function ProjectStateTab({
     >
       {detailsError ? (
         <Alert
-          title="Repository details unavailable"
+          title="Project details did not load"
           tone="warning"
           layout="banner"
           actions={
             onRetryDetails ? (
               <Button size="sm" variant="outline" onClick={onRetryDetails}>
-                Retry details
+                Try again
               </Button>
             ) : undefined
           }
@@ -1317,7 +1314,7 @@ export function ProjectStateTab({
                   <span title={commitByline(headCommit)}>
                     {commitByline(headCommit, actorName)}
                   </span>
-                  {activeView === 'structure' ? (
+                  {activeView === 'structure' && readinessLabel ? (
                     <span className={inspectionStyles.validation} data-passed={validationPassed}>
                       <span>{readinessLabel}</span>
                       {canEditRepository &&
