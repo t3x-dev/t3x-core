@@ -46,10 +46,8 @@ const slotFields: Field[] = [
   { key: 'format' },
   { key: 'gapQuestion', kind: 'text' },
 ];
-const inputClass =
-  'h-9 w-full min-w-0 rounded-md border border-[var(--stroke-default)] bg-[var(--surface-card)] px-2 text-xs';
 const panelClass =
-  'space-y-3 rounded-xl border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-3 shadow-[var(--shadow-xs)]';
+  'space-y-3 rounded-xl border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-3';
 const disclosureClass =
   'cursor-pointer select-none rounded-md text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]';
 const reportErrorContext = createContext<(id: string, error?: string) => void>(() => {});
@@ -488,7 +486,7 @@ function NodeEditor({
   return (
     <article
       aria-label={`Node ${path}`}
-      className="overflow-hidden rounded-xl border border-[var(--stroke-divider)] bg-[var(--surface-card)] shadow-[var(--shadow-xs)]"
+      className="overflow-hidden rounded-xl border border-[var(--stroke-divider)] bg-[var(--surface-card)]"
     >
       <div className="grid grid-cols-[24px_minmax(0,1fr)_minmax(80px,110px)_32px] items-center gap-2 border-b border-[var(--stroke-divider)] bg-[var(--surface-elevated)] px-3 py-2">
         <SettingsToggle
@@ -536,7 +534,7 @@ function NodeEditor({
               Children mode
               <select
                 aria-label={`Children mode ${path}`}
-                className={inputClass}
+                className="w-full min-w-0"
                 value={
                   node.children === 'any' ? 'any' : node.children !== undefined ? 'defined' : ''
                 }
@@ -664,7 +662,7 @@ function SlotEditor({
         />
         <select
           aria-label={`Slot type ${name}`}
-          className={inputClass}
+          className="w-full min-w-0"
           value={typeof slot.type === 'string' ? slot.type : ''}
           onChange={(event) =>
             onChange(name, withField(slot, 'type', event.target.value || undefined))
@@ -767,7 +765,7 @@ export function RuleEditor({
         {friendly ? 'Rule type' : 'kind'}
         <select
           aria-label={`kind for rule ${id}`}
-          className={inputClass}
+          className="w-full min-w-0"
           value={rule.kind === 'required_relation' ? 'required_relation' : ''}
           onChange={(event) => {
             if (event.target.value) {
@@ -958,7 +956,7 @@ function DefinitionField({
   };
   const multiline = ['text', 'json', 'array'].includes(field.kind ?? '');
   return (
-    <div className={`min-w-0 space-y-1 ${multiline ? 'sm:col-span-2' : ''}`}>
+    <div className={`min-w-0 space-y-1 ${multiline || field.hint ? 'sm:col-span-2' : ''}`}>
       <label className="block text-xs font-medium text-[var(--text-secondary)]" htmlFor={id}>
         {field.label ?? field.key}
         {field.kind === 'json' || field.kind === 'array' ? ' (JSON)' : ''}
@@ -968,7 +966,7 @@ function DefinitionField({
         <select
           id={id}
           aria-label={label}
-          className={inputClass}
+          className="w-full min-w-0"
           value={value === undefined ? '' : String(value)}
           onChange={(event) =>
             onChange(
@@ -1132,7 +1130,7 @@ const propertyHints: Record<string, string> = {
   maxWords: 'Counts words separated by whitespace, not individual Chinese characters.',
   pattern: 'A regular expression that the text must match.',
   format: 'Describes the expected format; does not validate it.',
-  provenanceRequired: 'Require supporting evidence for this field.',
+  provenanceRequired: 'Every value must say where it comes from.',
   gapQuestion: 'The question to ask when required information is missing.',
 };
 const propertyGroups = [
@@ -1155,7 +1153,7 @@ const propertyGroups = [
       'repeated',
     ],
   },
-  { label: 'Supporting evidence', keys: ['provenanceRequired'] },
+  { label: 'Source', keys: ['provenanceRequired'] },
   { label: 'Advanced', keys: ['format'] },
 ];
 
@@ -1166,7 +1164,6 @@ export function SchemaFieldProperties({
   onChange,
   children,
   studio = false,
-  ruleTest,
 }: {
   kind: 'node' | 'slot';
   path: string;
@@ -1174,7 +1171,6 @@ export function SchemaFieldProperties({
   onChange: (next: Definition) => void;
   children?: ReactNode;
   studio?: boolean;
-  ruleTest?: ReactNode;
 }) {
   const [added, setAdded] = useState<string[]>([]);
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -1186,7 +1182,7 @@ export function SchemaFieldProperties({
     ...field,
     label:
       value.type === 'array' && ['minLength', 'maxLength'].includes(field.key)
-        ? `Items ${field.key === 'minLength' ? '≥' : '≤'}`
+        ? `${field.key === 'minLength' ? 'Fewest' : 'Most'} items`
         : (fieldConstraintLabels[field.key] ?? fieldPropertyLabels[field.key]),
     hint: propertyHints[field.key],
   }));
@@ -1218,7 +1214,7 @@ export function SchemaFieldProperties({
       <label className="block space-y-1 text-xs">
         <span>{label}</span>
         <select
-          className={inputClass}
+          className="w-full min-w-0"
           value=""
           onChange={(event) => {
             const key = event.target.value;
@@ -1270,7 +1266,6 @@ export function SchemaFieldProperties({
             )
           : null}
       </section>
-      {ruleTest}
       {!studio ? addSetting(available) : null}
       <details
         className={panelClass}

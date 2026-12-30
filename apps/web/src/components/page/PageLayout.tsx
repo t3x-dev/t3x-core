@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { itemTime } from '@/domain/format/formatters';
+import { When } from '@/components/shared/When';
 import type { ItemStatus } from '@/domain/format/itemStatus';
 import styles from './PageLayout.module.css';
 
@@ -204,8 +204,7 @@ export function ItemRow({
   folder,
   children,
 }: ItemRowProps) {
-  const when = time ? new Date(time) : undefined;
-  const known = when && Number.isFinite(when.getTime());
+  const known = !!time && Number.isFinite(Date.parse(time));
   const cells = (
     <>
       <span
@@ -224,13 +223,7 @@ export function ItemRow({
         {who}
       </span>{' '}
       <span className={styles.statusCell}>{status && <StatusLabel status={status} />}</span>{' '}
-      <span className={styles.time}>
-        {known && (
-          <time dateTime={time} title={when.toLocaleString()}>
-            {itemTime(time!)}
-          </time>
-        )}
-      </span>
+      <span className={styles.time}>{known && <When at={time} />}</span>
     </>
   );
   const shared = {

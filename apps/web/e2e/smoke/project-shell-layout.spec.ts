@@ -10,7 +10,7 @@ test('shared project shell keeps navigation separate from long project names', a
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`/project/${projectId}`, { waitUntil: 'networkidle' });
       const nav = page.getByRole('navigation', { name: 'Project views' });
-      const title = page.getByRole('link', { name: projectName, exact: true }).getByRole('heading');
+      const title = page.getByRole('link', { name: projectName, exact: true });
       await expect(nav).toBeVisible();
       await expect(nav.getByRole('link', { name: 'Outputs' })).toHaveCount(0);
       // The Project ID route remounts the shell at its canonical repository address.

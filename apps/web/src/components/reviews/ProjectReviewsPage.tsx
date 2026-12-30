@@ -4,7 +4,6 @@ import { ArrowRight, ClipboardCheck, RotateCw } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
-import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import page from '@/components/checks/ProjectChecksPage.module.css';
 import { readFailure } from '@/components/layout/ApiStatus';
 import { ItemList, ItemRow, PageNumbers, PageTitle } from '@/components/page/PageLayout';
@@ -32,6 +31,7 @@ import { useActorLabel } from '@/hooks/accounts/useActorLabel';
 import { useProjectReviews } from '@/hooks/projects/useProjectReviews';
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
 import styles from './ProjectReviewsPage.module.css';
+import { ReviewRowChanges } from './ReviewRowChanges';
 import { ReviewSections } from './ReviewSections';
 
 const STATES: { id: ProjectReviewState; label: string }[] = [
@@ -128,6 +128,8 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
           {reviews.map((review) => (
             <ReviewRow
               key={review.id}
+              projectId={projectId}
+              repositoryPath={repositoryPath}
               review={review}
               href={projectReviewHref(projectId, review, repositoryPath, href(state, cursor, need))}
               actor={reviewActor(review, label)}
@@ -180,13 +182,15 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
   );
 }
 
-const SHOWN = 5;
-
 function ReviewRow({
+  projectId,
+  repositoryPath,
   review,
   href,
   actor,
 }: {
+  projectId: string;
+  repositoryPath?: string;
   review: ProjectReview;
   href: string;
   actor?: string;
@@ -194,7 +198,6 @@ function ReviewRow({
   const [open, setOpen] = useState(false);
   const changes = useMemo(() => reviewChanges(review), [review]);
   const { status, note } = reviewState(review);
-  const hidden = changes.length - SHOWN;
   return (
     <ItemRow
       {...reviewSummary(review, changes)}
@@ -206,15 +209,13 @@ function ReviewRow({
     >
       <div className={styles.details}>
         {note && <p>{note}</p>}
-        {changes.length > 0 && (
-          <div className={styles.changes}>
-            <ChangeRows label="Changes" columns={false}>
-              {changes.slice(0, SHOWN).map(({ key, crumbs, kind, before, after }) => (
-                <ChangeRow key={key} crumbs={crumbs} kind={kind} before={before} after={after} />
-              ))}
-            </ChangeRows>
-          </div>
-        )}
+        <ReviewRowChanges
+          projectId={projectId}
+          repositoryPath={repositoryPath}
+          review={review}
+          changes={changes}
+          href={href}
+        />
         <footer>
           <Button asChild size="sm">
             <Link href={href}>
@@ -225,7 +226,6 @@ function ReviewRow({
           <span>
             {reviewReference(review)}
             {review.branch ? ` · ${review.branch}` : ''}
-            {hidden > 0 ? ` · ${hidden} more ${hidden === 1 ? 'change' : 'changes'}` : ''}
           </span>
         </footer>
       </div>

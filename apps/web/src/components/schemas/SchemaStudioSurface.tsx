@@ -14,10 +14,7 @@ export function SchemaStudioSurface({
   dataEditor,
   setup,
   sections,
-  numbers,
   empty = false,
-  editorInvalid = false,
-  onLocateError,
   canEditDefinition = false,
   contextLocked = false,
   sourceHref,
@@ -27,18 +24,12 @@ export function SchemaStudioSurface({
   branchControl,
   blockers,
   status,
-  saveStatus,
   pending = false,
   onEditDefinition,
   onModules,
   onCompose,
-  classic = false,
   onPublish,
   publishBlocker,
-  onReview,
-  onSave,
-  canSave = false,
-  canReview = false,
   onUndo,
   canUndo = false,
   onDiscard,
@@ -47,13 +38,10 @@ export function SchemaStudioSurface({
   canDiscardSaved = false,
 }: {
   hidden?: boolean;
-  editorInvalid?: boolean;
-  onLocateError?: () => void;
   canEditDefinition?: boolean;
   dataEditor?: () => ReactNode;
   setup?: ReactNode;
   sections?: Omit<ComponentProps<typeof SchemaSections>, 'children'>;
-  numbers?: ComponentProps<typeof SchemaPage>['numbers'];
   blockers?: ReactNode;
   empty?: boolean;
   contextLocked?: boolean;
@@ -63,18 +51,12 @@ export function SchemaStudioSurface({
   moreRef?: Ref<HTMLButtonElement>;
   branchControl?: ReactNode;
   status?: ItemStatus;
-  saveStatus?: string;
   pending?: boolean;
   onEditDefinition?: () => void;
   onModules?: () => void;
   onCompose?: () => void;
-  classic?: boolean;
   onPublish?: () => void;
   publishBlocker?: string;
-  onReview?: () => void;
-  onSave?: () => void;
-  canSave?: boolean;
-  canReview?: boolean;
   onUndo?: () => void;
   canUndo?: boolean;
   onDiscard?: () => void;
@@ -91,43 +73,21 @@ export function SchemaStudioSurface({
       hidden={hidden}
       status={status}
       branch={branchControl}
-      numbers={setup ? undefined : numbers}
       moreRef={moreRef}
       action={
-        <>
-          {saveStatus && (
-            <output className={s.saved} data-tone={editorInvalid ? 'error' : undefined}>
-              {saveStatus}
-            </output>
-          )}
-          {editorInvalid && onLocateError && (
-            <Button variant="canvas-outline" size="sm" onClick={onLocateError}>
-              Show the error
-            </Button>
-          )}
-          {onUndo && started && (
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label="Undo last change"
-              title="Undo"
-              disabled={!canUndo}
-              onClick={onUndo}
-            >
-              <Undo2 size={16} aria-hidden="true" />
-            </Button>
-          )}
-          {started && (
-            <Button
-              size="sm"
-              disabled={!canReview}
-              title={editorInvalid ? 'Fix the marked fields first.' : undefined}
-              onClick={onReview}
-            >
-              Review changes
-            </Button>
-          )}
-        </>
+        onUndo &&
+        started && (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Undo last change"
+            title="Undo"
+            disabled={!canUndo}
+            onClick={onUndo}
+          >
+            <Undo2 size={16} aria-hidden="true" />
+          </Button>
+        )
       }
       menu={
         <>
@@ -164,9 +124,11 @@ export function SchemaStudioSurface({
               </Link>
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem disabled={!onCompose || pending} onSelect={onCompose}>
-            {classic ? 'Classic workspace' : 'Open workspace'}
-          </DropdownMenuItem>
+          {onCompose && (
+            <DropdownMenuItem disabled={pending} onSelect={onCompose}>
+              Classic workspace
+            </DropdownMenuItem>
+          )}
           {onPublish && (
             <>
               <DropdownMenuItem onSelect={onPublish} disabled={!!publishBlocker}>
@@ -175,21 +137,14 @@ export function SchemaStudioSurface({
               {publishBlocker && <p className={s.hint}>{publishBlocker}</p>}
             </>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem disabled={!canSave} onSelect={onSave}>
-            Save now
-          </DropdownMenuItem>
-          {onDiscard && (
-            <DropdownMenuItem className={s.destructive} disabled={!canDiscard} onSelect={onDiscard}>
+          {(canDiscard || canDiscardSaved) && <DropdownMenuSeparator />}
+          {onDiscard && canDiscard && (
+            <DropdownMenuItem className={s.destructive} onSelect={onDiscard}>
               Discard unsaved changes
             </DropdownMenuItem>
           )}
-          {onDiscardSaved && (
-            <DropdownMenuItem
-              className={s.destructive}
-              disabled={!canDiscardSaved}
-              onSelect={onDiscardSaved}
-            >
+          {onDiscardSaved && canDiscardSaved && (
+            <DropdownMenuItem className={s.destructive} onSelect={onDiscardSaved}>
               Discard all schema changes…
             </DropdownMenuItem>
           )}

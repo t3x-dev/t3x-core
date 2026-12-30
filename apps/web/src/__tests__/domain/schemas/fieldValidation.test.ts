@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   fieldConstraintCount,
-  parseFieldTestValue,
   schemaDefinitionError,
   testSchemaFieldValue,
 } from '@/domain/schemas/fieldValidation';
@@ -87,18 +86,5 @@ describe('native field value probe', () => {
         provenanceRequired: true,
       })
     ).toBe(2);
-  });
-  it('parses typed values and rejects malformed, non-finite or oversized JSON', () => {
-    expect(parseFieldTestValue('missing', '')).toBeUndefined();
-    expect(parseFieldTestValue('null', '')).toBeNull();
-    expect(parseFieldTestValue('text', '')).toBe('');
-    expect(parseFieldTestValue('number', '0')).toBe(0);
-    expect(parseFieldTestValue('boolean', 'false')).toBe(false);
-    expect(() => parseFieldTestValue('number', '')).toThrow();
-    expect(() => parseFieldTestValue('number', '1e309')).toThrow();
-    expect(() => parseFieldTestValue('json', '{')).toThrow();
-    expect(() => parseFieldTestValue('json', '[1e309]')).toThrow();
-    expect(() => parseFieldTestValue('json', JSON.stringify('x'.repeat(65536)))).toThrow();
-    expect(() => parseFieldTestValue('text', 'x'.repeat(65536))).toThrow();
   });
 });

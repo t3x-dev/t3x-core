@@ -104,6 +104,7 @@ export function SchemaProposals({
             (adds(settings.action) || !!(mappings?.preserve.length || mappings?.clear.length));
           return (
             <ChangeRow
+              rule
               key={id}
               {...change}
               title={path}

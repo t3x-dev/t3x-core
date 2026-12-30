@@ -3,8 +3,7 @@
 .modes,
 .yaml header,
 .yaml button,
-.details h3,
-.details a {
+.uses a {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -12,15 +11,15 @@
 }
 .toolbar {
   flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 14px;
+  gap: 8px;
+  margin-bottom: 16px;
 }
 .toolbar label {
   flex: 1;
   min-width: min(200px, 100%);
   max-width: 420px;
   min-height: 36px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-workbench-group);
   background: var(--surface-card);
@@ -66,7 +65,7 @@
 .list {
   overflow: clip;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--corner-surface);
+  border-radius: 2px;
   background: var(--surface-card);
   container-type: inline-size;
 }
@@ -75,50 +74,28 @@
 }
 .empty {
   display: block;
-  padding: 14px 16px;
+  padding: 16px 16px;
   color: var(--text-secondary);
 }
-.details {
-  display: grid;
-  justify-items: start;
-  gap: 12px;
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-.details h3 span,
-.details p,
-.details small {
-  color: var(--text-secondary);
-}
-.details h3 {
-  font-weight: 600;
-}
-.details h3 span {
-  font-weight: 400;
-}
-.details li {
-  display: grid;
-  grid-template-columns: minmax(160px, auto) minmax(0, 1fr);
+.uses li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
   gap: 2px 16px;
   padding-block: 4px;
 }
-.details li[data-origin] {
-  padding-inline-start: 9px;
+.uses li:first-child {
+  padding-top: 0;
+}
+.uses li[data-origin] {
+  padding-inline-start: 8px;
   border-left: 2px solid var(--action);
 }
-.details a,
-.details button {
-  color: var(--action);
-  text-decoration: var(--link-line);
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-.details a:hover,
-.details button:hover {
-  text-decoration: underline;
+.uses small {
+  color: var(--text-secondary);
 }
 .yaml header {
-  padding: 10px 16px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--stroke-divider);
 }
 .yaml header output {

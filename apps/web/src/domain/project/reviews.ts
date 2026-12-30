@@ -39,6 +39,8 @@ export interface ProjectReview {
   operation: Record<string, unknown> | null;
   status: ProjectReviewStatus;
   blocked: boolean;
+  /** For a changed draft: what was reviewed is still the same. An older server does not say. */
+  same_changes?: boolean;
   /** Only the parts that differ. Null when they were not recorded or are too large. */
   change: {
     before?: TransitionProtocolValue;
@@ -119,7 +121,13 @@ export const REVIEW_STATES: Record<ProjectReviewStatus, ReviewState> = {
   pr_closed: { outcome: 'Closed without merging' },
 };
 
+/** The draft moved on, but not the changes that were reviewed. */
+export const SAME_CHANGES =
+  'These changes are still the same, but the draft around them changed, such as a new chat or file.';
+
 export function reviewState(review: ProjectReview): ReviewState {
+  if (review.status === 'draft_changed' && review.same_changes)
+    return { status: 'Blocked', note: `${SAME_CHANGES} Review it again.` };
   if (review.status === 'waiting' && review.blocked)
     return { status: 'Blocked', note: 'A check does not allow this change yet.' };
   return REVIEW_STATES[review.status];

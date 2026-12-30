@@ -64,7 +64,7 @@ export function commitTitle(message: string | null | undefined, operationCount?:
   if (recorded) return workspaceMessage.test(recorded) ? 'Workspace submission' : recorded;
   return operationCount === undefined
     ? 'No commit message'
-    : `Recorded effect · ${operationCount} operation${operationCount === 1 ? '' : 's'}`;
+    : `No message · ${operationCount} edit${operationCount === 1 ? '' : 's'}`;
 }
 
 /** Human-friendly relative time string from an ISO-8601 timestamp. */

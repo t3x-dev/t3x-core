@@ -1036,10 +1036,19 @@
   border-radius: var(--corner-surface);
   background: var(--surface-card);
 }
+* + .changedFields[data-inside] > h3 {
+  border-top: 1px solid var(--stroke-divider);
+}
+/* Inside the row of another list, which already has a frame. */
+.changedFields[data-inside] {
+  border: 0;
+  border-radius: 0;
+}
 .changedFields > ul > li:first-child {
   border-top: 0;
 }
-.changedFields > h3 {
+.changedFields.changedFields > h3 {
+  margin: 0;
   padding: 16px 16px 12px;
   border-bottom: 1px solid var(--stroke-divider);
   font-size: 16px;
@@ -1116,10 +1125,10 @@
   overflow: auto;
 }
 .page > section {
-  width: 100%;
-  max-width: 1080px;
+  /* The same as the list. The Workspace around this page would allow more. */
+  width: var(--page-reading-width);
   margin-inline: auto;
-  padding: 0 24px 40px;
+  padding: 0 0 40px;
 }
 :global(html) .page .workbench {
   overflow: visible;
@@ -1150,9 +1159,4 @@
   color: var(--text-primary);
   font-size: 14px;
   line-height: 20px;
-}
-@media (max-width: 760px) {
-  .page > section {
-    padding-inline: 16px;
-  }
 }

@@ -14,7 +14,7 @@
 }
 .versions header {
   min-height: 46px;
-  padding: 10px 16px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--stroke-divider);
 }
 .versions h2,
@@ -28,10 +28,10 @@
 .versions code[title],
 .marker {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .entry code {
-  margin-left: 6px;
+  margin-left: 8px;
 }
 .versions time {
   font-variant-numeric: tabular-nums;
@@ -42,7 +42,7 @@
   text-decoration: var(--link-line);
   text-underline-offset: 3px;
   cursor: pointer;
-  padding-block: 5px;
+  padding-block: 4px;
   font-weight: 500;
   text-align: left;
 }
@@ -62,7 +62,7 @@
   display: grid;
   align-items: center;
   gap: 16px;
-  padding: 10px 16px;
+  padding: 12px 16px;
   min-height: 46px;
 }
 .entry {
@@ -75,7 +75,7 @@
 .actions {
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 6px 18px;
+  gap: 8px 16px;
 }
 .workspace {
   border-bottom: 1px solid var(--stroke-default);
@@ -99,7 +99,7 @@
   color: var(--accent-commit);
 }
 .detail {
-  margin: 0 16px 14px;
+  margin: 0 16px 16px;
   border: 1px solid var(--stroke-divider);
   border-radius: var(--radius-sm);
   overflow: hidden;
@@ -108,9 +108,9 @@
   background: var(--surface-hover);
 }
 .source {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
-  margin: 3px 0 0;
+  margin: 4px 0 0;
 }
 .source summary {
   cursor: pointer;
@@ -135,7 +135,7 @@
   .entry,
   .release {
     grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
+    gap: 8px;
   }
   .actions {
     justify-content: flex-start;

@@ -27,7 +27,7 @@ export const migrationLabels = {
   append: 'Append item',
   remove: 'Remove content',
 };
-const selectClass = 'h-9 w-full min-w-0 rounded-md border bg-[var(--surface-card)] px-2 text-sm';
+const selectClass = 'w-full min-w-0';
 const emptyValue = (type: ValueType = 'text'): PreparationValue => ({
   type,
   text: '',

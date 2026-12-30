@@ -13,12 +13,40 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/hooks/accounts/useActorLabel', () => ({
   useActorLabel: () => (id: string) => (id.startsWith('agent:') ? 'Claude for @dana' : '@kim'),
+  useActorName: () => () => '@kim',
 }));
 vi.mock('@/hooks/projects/useProjectReviews', () => ({
   useProjectReviews: (...args: unknown[]) => {
     read(...args);
     return { isLoading: false, refetch: vi.fn(), ...state.result };
   },
+}));
+const reads = vi.hoisted(() => ({ merge: vi.fn(), snapshot: vi.fn(), origins: vi.fn() }));
+const rules = (hash: string, maximum: number) => ({
+  status: 'bound',
+  schemaHash: hash,
+  definition: { nodes: { trip: { slots: { budget: { type: 'integer', maximum } } } } },
+});
+vi.mock('@/infrastructure/commits', () => ({
+  getCommitChanges: async (_project: string, hash: string) => ({
+    schemaReview: { draft: rules(hash, hash === 'sha256:base' ? 9000 : 12000) },
+  }),
+}));
+vi.mock('@/queries/projectPullRequests', () => ({
+  fetchProjectPullRequestMergeReview: reads.merge,
+}));
+vi.mock('@/hooks/projects/useRepositoryObjectAddress', () => ({
+  useRepositoryObjectAddress: (_project: string, _kind: string, number?: string) => ({
+    data: number ? { id: `snapshot:${number}` } : null,
+  }),
+}));
+vi.mock('@/hooks/workspaces/useWorkspaceReviewSnapshot', () => ({
+  useWorkspaceReviewSnapshot: (...args: unknown[]) => ({ state: reads.snapshot(...args) }),
+}));
+vi.mock('@/hooks/projects/useChangeOrigins', () => ({
+  useBranchOrigin: () => ({ data: { kind: 'older', value: 'A$4,500' }, error: null }),
+  useChangeOrigins: reads.origins,
+  useApproval: () => undefined,
 }));
 
 const draft: ProjectReview = {
@@ -59,6 +87,9 @@ const counts = { needs_decision: 1, blocked: 0, ready: 1 };
 
 beforeEach(() => {
   read.mockClear();
+  reads.merge.mockReset().mockRejectedValue(new Error('Not compared'));
+  reads.snapshot.mockReset().mockReturnValue({ data: null });
+  reads.origins.mockReset().mockReturnValue({ data: null, error: null, refetch: vi.fn() });
   state.search = '';
   state.result = {
     data: {
@@ -184,4 +215,78 @@ it('says that a review is blocked, and why only when the row is open', () => {
   expect(screen.getByText('A check does not allow this change yet.')).toBeVisible();
   expect(rejected).toHaveTextContent('Rejected');
   expect(unknown).toHaveTextContent('Set Priority in List +2 more');
+});
+
+it('opens a change of a draft to its words, as the review does', () => {
+  reads.snapshot.mockReturnValue({
+    data: {
+      snapshot: { review: { precondition: { refName: 'main', refHead: 'sha256:head' } } },
+      draft_actions: [
+        {
+          action_id: 'a',
+          channel: 'mcp',
+          reason: 'Set the total',
+          actor: { kind: 'agent', id: 'agent:api-key:ak_1' },
+          reported_source: { kind: 'conversation', title: 'Trip chat', quote: 'make it 4,700' },
+          paths: ['budget/total'],
+          published_at: '2026-12-28T00:00:00.000Z',
+        },
+      ],
+    },
+  });
+  render(<ProjectReviewsPage projectId="p" />);
+  const [first] = within(screen.getByRole('list', { name: 'Reviews' })).getAllByRole('listitem');
+  fireEvent.click(within(first).getAllByRole('button')[0]);
+  expect(reads.snapshot).toHaveBeenCalledWith('p', 'first', 'snapshot:12', 'link');
+  const changes = within(first).getByRole('list', { name: 'Changes' });
+  // The review opens the change whose source still needs a person. The list does the same.
+  expect(changes).toHaveTextContent('make it 4,700');
+  expect(within(changes).getByRole('region', { name: 'On main' })).toBeVisible();
+});
+
+it('shows the changes of a pull request and says so when they were never compared', async () => {
+  const node = { path: 'budget', slots: [] };
+  reads.merge.mockResolvedValue({
+    schema_merge: {
+      changes: [{ kind: 'CHANGE', path: 'nodes.trip', summary: 'Trip changed' }],
+    },
+    merge_base_commit_id: 'sha256:base',
+    source_commit_id: 'sha256:s',
+    target_commit_id: 'sha256:t',
+    choices: null,
+    nodes: [node],
+    changes: Array.from({ length: 6 }, (_, index) => ({
+      id: JSON.stringify(['budget', `/line_${index}`]),
+      node: 'budget',
+      path: `/line_${index}`,
+      from: 'source',
+      target: index,
+      source: index + 10,
+      conflict: false,
+    })),
+  });
+  state.result = {
+    data: {
+      reviews: [pullRequest, { ...pullRequest, id: 'pull-request:2', number: '5' }],
+      counts: { ...counts, open: 2, done: 0 },
+      finished: [],
+      next_cursor: null,
+    },
+  };
+  render(<ProjectReviewsPage projectId="p" />);
+  const rows = within(screen.getByRole('list', { name: 'Reviews' })).getAllByRole('listitem');
+  fireEvent.click(within(rows[0]).getByRole('button'));
+  const changes = await within(rows[0]).findByRole('list', { name: 'Changes' });
+  expect(within(changes).getAllByRole('listitem')).toHaveLength(5);
+  expect(within(rows[0]).getByRole('link', { name: 'Show all 7 changes' })).toBeVisible();
+  expect(within(rows[0]).getByRole('list', { name: 'Schema changes' })).toHaveTextContent('12000');
+  fireEvent.click(within(changes).getAllByRole('button')[0]);
+  expect(reads.origins).toHaveBeenCalledWith(
+    'p',
+    expect.objectContaining({ source_commit_id: 'sha256:s' }),
+    expect.objectContaining({ crumbs: ['Budget', 'Line 0'] })
+  );
+  reads.merge.mockRejectedValue(new Error('Not compared'));
+  fireEvent.click(within(rows[1]).getByRole('button'));
+  expect(await within(rows[1]).findByText('The changes could not be compared.')).toBeVisible();
 });

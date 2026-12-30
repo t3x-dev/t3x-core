@@ -519,12 +519,13 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 36px;
+  min-height: 32px;
   border: 1px solid var(--stroke-strong);
   border-radius: var(--corner-control);
-  padding: 8px 12px;
-  font-size: 13px;
+  padding: 4px 12px;
+  font-size: 14px;
   font-weight: 500;
+  line-height: 20px;
 }
 .secondaryAction:hover {
   background: var(--surface-hover);
@@ -538,15 +539,16 @@
   background: var(--action-hover);
 }
 .footerActions svg {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
 .quietAction {
-  min-height: 36px;
-  padding: 8px 12px;
+  min-height: 32px;
+  padding: 4px 12px;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
+  line-height: 20px;
 }
 .quietAction:hover:not(:disabled) {
   color: var(--status-error);

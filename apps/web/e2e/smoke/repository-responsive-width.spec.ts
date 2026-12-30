@@ -89,7 +89,7 @@ test('Repository pages align, the Schema editor included', async ({ page, reques
         ['checks', header('Run')],
         ['reviews', header('Reviews')],
         ['pull-requests', header('Pull requests')],
-        ['community', page.getByRole('heading', { name: 'Community', exact: true })],
+        ['community', header('Community')],
         ['settings', page.locator('[data-repository-settings]')],
       ] as const) {
         await page.goto(`${path}/${route}`);

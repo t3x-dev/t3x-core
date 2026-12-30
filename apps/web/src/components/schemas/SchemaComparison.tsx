@@ -40,7 +40,7 @@ function PublishedChanges({
       <div role="alert" className={s.empty}>
         {history.error}{' '}
         <button type="button" onClick={() => void history.refresh()}>
-          Retry
+          Try again
         </button>
       </div>
     );
@@ -221,7 +221,7 @@ export function SchemaComparison({
         <p className={s.empty} role="alert">
           {data.error}{' '}
           <button type="button" onClick={onRetry}>
-            Retry
+            Try again
           </button>
         </p>
       ) : mode === 'candidate' && emptyCandidate ? (

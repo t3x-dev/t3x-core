@@ -56,6 +56,7 @@ export function RowStory({
       path={path}
       beforePath={row.beforePath === undefined ? undefined : semantic(row.beforePath)}
       added={row.kind === 'added'}
+      after={row.after}
       base={
         basis?.refHead
           ? { projectId, repositoryPath, head: basis.refHead, branch: basis.refName, newTab: true }

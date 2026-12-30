@@ -12,7 +12,7 @@ import { ToolCard } from '../ToolCard';
 import styles from './Editing.module.css';
 import { LiveEditing } from './FieldEditor';
 import { LiveDraft } from './LiveDraft';
-import { ChangeRows } from './ReadCards';
+import { DraftChangeList } from './ReadCards';
 import ui from './RichMessage.module.css';
 
 export function manageTool(): Tool {
@@ -215,7 +215,7 @@ function ManageChanges() {
         resettable && (
           <>
             <p>Saved draft → Base {base}</p>
-            <ChangeRows
+            <DraftChangeList
               cards={composeDraftChangeCards(
                 [{ nodeId: 'content', path: '', before: view.current, after: view.base }],
                 view.current,

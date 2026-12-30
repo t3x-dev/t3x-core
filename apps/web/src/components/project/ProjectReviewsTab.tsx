@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  ChevronDown,
   CircleAlert,
   CircleDashed,
   GitBranch,
@@ -218,7 +217,6 @@ function toProjectPullRequestDetail(api: ApiProjectPullRequestDetail): ProjectPu
       kind: item.type,
       createdAtIso: item.created_at,
       ...(item.details ? { audit: item.details } : {}),
-      createdAt: new Date(item.created_at).toLocaleString(),
       detail: item.message,
       id: item.id,
       label: ACTIVITY_LABELS[item.type] ?? item.type,
@@ -2322,7 +2320,7 @@ function PullRequestDetailView({
                   ? 'Review the blocked checks and unresolved changes.'
                   : ready
                     ? unverified.length
-                      ? `The server reports this PR as ready. No verification was recorded for ${unverified.map((c) => c.label).join(', ')}.`
+                      ? `Ready to merge. T3X did not check ${unverified.map((c) => c.label).join(' and ')}, and that does not block it.`
                       : checks.length
                         ? `${passedChecks} of ${checks.length} checks passed. Ready to merge.`
                         : 'No checks were recorded.'
@@ -2343,7 +2341,7 @@ function PullRequestDetailView({
     checks.some((item) => item.kind === 'conflict_resolution' && item.status === 'blocked')
       ? 'Conflict check blocked earlier · decisions saved since then'
       : '',
-    unverified.length ? `Not verified: ${unverified.map((item) => item.label).join(', ')}` : '',
+    unverified.length ? `Not checked: ${unverified.map((item) => item.label).join(', ')}` : '',
     ...checks.filter((item) => item.status === 'warning').map((item) => 'Warning: ' + item.label),
   ]
     .filter(Boolean)

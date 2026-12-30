@@ -19,8 +19,7 @@
   max-width: 320px;
 }
 
-.inputs input:not([type="checkbox"]),
-.inputs select {
+.inputs input:not([type="checkbox"]) {
   min-width: 0;
   height: 32px;
   padding: 0 8px;
@@ -34,7 +33,7 @@
 .inputs label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 13px;
 }
 

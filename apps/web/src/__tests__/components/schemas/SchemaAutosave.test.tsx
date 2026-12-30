@@ -240,10 +240,9 @@ it('autosaves YAML snapshots without acknowledging newer text or opening Review'
 it('does not dirty or save a Schema when trying a local sample value', async () => {
   const save = vi.fn();
   setup(save);
-  fireEvent.click(screen.getByText('Test a value', { exact: true }));
-  fireEvent.change(screen.getByLabelText('Sample value'), { target: { value: 'sample' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Test value' }));
-  expect(screen.getByText('Field rules passed')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: /^Done editing/ }));
+  fireEvent.change(screen.getByLabelText('Try a value'), { target: { value: 'sample' } });
+  expect(screen.getByText('Fits')).toBeVisible();
   await tick(2000);
   expect(save).not.toHaveBeenCalled();
   expect(screen.getByTestId('status')).toHaveTextContent('idle');
@@ -320,15 +319,15 @@ it('keeps save recovery beside its Alert and removes it only after successful re
   const { change } = setup(save);
   change('Keep this edit');
   await tick();
-  expect(screen.getByRole('complementary', { name: 'Could not save Schema' })).toHaveTextContent(
-    'Offline'
-  );
+  expect(
+    screen.getByRole('complementary', { name: 'Your changes are not saved yet' })
+  ).toHaveTextContent('Offline');
   expect(screen.getByLabelText('Description for slot item/title')).toHaveValue('Keep this edit');
-  fireEvent.click(screen.getByRole('button', { name: 'Retry save' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save again' }));
   await tick(0);
   expect(save).toHaveBeenCalledTimes(2);
   expect(
-    screen.queryByRole('complementary', { name: 'Could not save Schema' })
+    screen.queryByRole('complementary', { name: 'Your changes are not saved yet' })
   ).not.toBeInTheDocument();
   expect(screen.getByTestId('status')).toHaveTextContent('saved');
 });

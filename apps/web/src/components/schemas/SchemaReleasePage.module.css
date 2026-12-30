@@ -19,7 +19,7 @@
   gap: 16px;
   border-bottom: 1px solid var(--stroke-divider);
   background: var(--surface-card);
-  padding: 10px var(--page-reading-inset);
+  padding: 12px var(--page-reading-inset);
   backdrop-filter: blur(10px);
 }
 
@@ -27,7 +27,7 @@
   display: inline-flex;
   min-height: 34px;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   border: 0;
   background: transparent;
   padding: 0 4px;
@@ -63,13 +63,13 @@
 .article {
   min-width: 0;
   display: grid;
-  gap: 28px;
+  gap: 24px;
 }
 
 .hero {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 20px 22px;
+  gap: 20px 24px;
   align-items: start;
 }
 
@@ -77,7 +77,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .pill {
@@ -86,7 +86,7 @@
   min-height: 24px;
   border-radius: var(--corner-pill);
   background: var(--surface-app);
-  padding: 0 10px;
+  padding: 0 12px;
   color: var(--text-secondary);
   font:
     600 11px / 1 "Inter",
@@ -118,7 +118,7 @@
 }
 
 .description {
-  margin: 14px 0 0;
+  margin: 16px 0 0;
   max-width: 42rem;
   color: var(--text-secondary);
   font:
@@ -131,14 +131,13 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 16px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
-.versionPicker select,
 .versionPicker button {
   min-height: 32px;
-  padding: 5px 9px;
+  padding: 4px 8px;
   border: 1px solid var(--stroke-divider);
   border-radius: var(--corner-control);
   background: var(--surface-card);
@@ -156,7 +155,7 @@
   border-radius: var(--corner-surface);
   background: var(--surface-app);
   border: 1px solid var(--stroke-divider);
-  padding: 5px 10px;
+  padding: 4px 12px;
   color: var(--text-secondary);
   text-decoration: none;
   font:
@@ -170,7 +169,7 @@
 
 .section {
   display: grid;
-  gap: 14px;
+  gap: 12px;
 }
 
 .section h2 {
@@ -197,7 +196,7 @@
 
 .fields th,
 .fields td {
-  padding: 11px 16px;
+  padding: 12px 16px;
   text-align: left;
   border-top: 1px solid var(--surface-app);
   vertical-align: top;
@@ -223,26 +222,26 @@
 .fields td:first-child {
   color: var(--text-primary);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .type {
   color: var(--text-secondary);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .enum {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .enum i {
   border-radius: var(--corner-control);
   background: var(--surface-app);
-  padding: 2px 6px;
+  padding: 2px 8px;
   color: var(--text-secondary);
   font:
     500 11px / 1.3 ui-monospace,
@@ -295,7 +294,7 @@
 
 .exampleCard dl {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
 }
 
@@ -367,7 +366,7 @@
   border: 1px solid var(--stroke-divider);
   border-radius: var(--radius-md);
   background: var(--surface-card);
-  padding: 18px;
+  padding: 16px;
 }
 
 .panel h2 {

@@ -78,6 +78,7 @@ summary.line:hover {
 .line > svg {
   grid-row: 1;
   grid-column: -2;
+  justify-self: end;
   color: var(--text-secondary);
 }
 
@@ -309,6 +310,19 @@ summary.line::-webkit-details-marker {
   background: var(--diff-added-bg);
 }
 
+/* A rule is an outline and a value is a filled box. A rule that changes is both. */
+.value[data-rule] :is(.signed > div, .side) {
+  border: 1.5px solid var(--level-guided);
+  border-radius: 2px;
+}
+
+/* A box for the new value has its own edge, so the side has no fill. */
+.signed > div:has(> :is(input, select, textarea)),
+.side:has(> :is(input, select, textarea)) {
+  padding: 0;
+  background: none;
+}
+
 /* A short value takes only the width it needs, the same alone or in an update. */
 .signed[data-inline] > div {
   justify-self: start;
@@ -317,7 +331,7 @@ summary.line::-webkit-details-marker {
 /* The wave is small in most typefaces. Match the weight of the other signs. */
 .signed[data-kind="edited"] > .sign,
 .update > .sign {
-  font-size: 20px;
+  font-size: 18px;
 }
 
 .signed > .sign,
@@ -342,6 +356,13 @@ summary.line::-webkit-details-marker {
   display: flex;
   min-width: 0;
   gap: 8px;
+}
+
+/* A box is taller than a value, so the signs and the old value sit at its middle. */
+.update[data-inline]:has(.side > :is(input, select, textarea)),
+.update[data-inline] > .now:has(> .side > :is(input, select, textarea)),
+.signed[data-inline]:has(> div > :is(input, select, textarea)) {
+  align-items: center;
 }
 
 .text {
@@ -395,7 +416,7 @@ summary.line::-webkit-details-marker {
 .quiet,
 .note {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
   line-height: 16px;
 }
@@ -416,6 +437,6 @@ summary.line::-webkit-details-marker {
 
 @media (prefers-reduced-motion: no-preference) {
   .line > svg {
-    transition: transform var(--duration-fast) var(--ease-out);
+    transition: transform var(--duration-open) var(--ease-out);
   }
 }

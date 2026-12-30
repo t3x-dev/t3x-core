@@ -16,7 +16,7 @@ import { changePlaces } from '@/domain/format/valueText';
 import { authoringSemanticPath } from './authoringSemanticPath';
 import { replyFields } from './chatReferences';
 import { composeDraftChangeCards } from './composeDraftChanges';
-import { composePathSegment, composeValuesEqual } from './composeObjectChanges';
+import { composePathSegment, composeValuesEqual, isComposeObject } from './composeObjectChanges';
 
 type Field = ReturnType<typeof replyFields>[number];
 export type { ChangeKind };
@@ -101,12 +101,19 @@ function changedParts(field: Field): Field[] {
   return [field];
 }
 
-/** Every document stores what kind it is. Nobody wrote that, so it is not one of the changes. */
+/**
+ * Every document stores what kind it is, and its sections sit in one container. Nobody wrote
+ * either, so they are not among the changes.
+ */
 function withoutEnvelope(fields: Field[]) {
   const marked = fields.some(
     ({ path, after }) => path === 'domain' && after === REPOSITORY_SEMANTIC_CONTENT_DOMAIN
   );
-  return marked ? fields.filter(({ path }) => path !== 'domain' && path !== 'version') : fields;
+  return fields.filter(
+    ({ path, label, before, after }) =>
+      !(marked && (path === 'domain' || path === 'version')) &&
+      !(label === 'candidate' && isComposeObject(before ?? after))
+  );
 }
 
 const noChanges = (): Record<ChangeKind, number> => ({

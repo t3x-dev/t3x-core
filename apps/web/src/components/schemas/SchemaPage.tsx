@@ -2,7 +2,7 @@
 
 import { ChevronDown, GitBranch } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
-import { PageNumbers, PageTitle } from '@/components/page/PageLayout';
+import { PageTitle } from '@/components/page/PageLayout';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -10,7 +10,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import type { ItemStatus } from '@/domain/format/itemStatus';
-import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import s from './SchemaPage.module.css';
 
 /** The one Schema page. Reading and editing differ only in what a row lets you do. */
@@ -21,7 +20,6 @@ export function SchemaPage({
   action,
   menu,
   moreRef,
-  numbers,
   hidden,
   children,
 }: {
@@ -32,11 +30,9 @@ export function SchemaPage({
   action?: ReactNode;
   menu?: ReactNode;
   moreRef?: Ref<HTMLButtonElement>;
-  numbers?: { rows: readonly SchemaFieldRow[]; rules: number };
   hidden?: boolean;
   children: ReactNode;
 }) {
-  const fields = numbers?.rows.filter((row) => row.kind === 'slot') ?? [];
   return (
     <main
       data-page-scroll
@@ -81,16 +77,6 @@ export function SchemaPage({
             branch
           )}
         </PageTitle>
-        {numbers && numbers.rows.length > 0 && (
-          <PageNumbers
-            items={[
-              { label: 'Sections', value: numbers.rows.length - fields.length },
-              { label: 'Fields', value: fields.length },
-              { label: 'Required', value: fields.filter((row) => row.required).length },
-              { label: 'Rules', value: numbers.rules },
-            ]}
-          />
-        )}
         {children}
       </div>
     </main>

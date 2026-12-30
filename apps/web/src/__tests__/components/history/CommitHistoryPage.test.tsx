@@ -545,11 +545,10 @@ describe('History node navigation', () => {
 
     const list = screen.getByRole('region', { name: 'Commit list' });
     const card = await screen.findByRole('region', { name: 'Selected commit' });
-    expect(await within(list).findByRole('button', { name: /No commit message/ })).toHaveAttribute(
-      'aria-expanded',
-      'true'
-    );
-    expect(within(card).getByRole('heading', { name: 'No commit message' })).toBeInTheDocument();
+    expect(
+      await within(list).findByRole('button', { name: /^Prd/, expanded: true })
+    ).toHaveAttribute('aria-expanded', 'true');
+    expect(within(card).getByRole('heading', { name: 'Prd' })).toBeInTheDocument();
     const change = (name: string) => {
       const row = within(card)
         .getAllByRole('listitem')
@@ -565,7 +564,7 @@ describe('History node navigation', () => {
     expect(change('Reviewers')).toEqual([['added', 'secondfirst']]);
   });
 
-  it('uses the exact committer and recorded Effect when no commit message is available', async () => {
+  it('uses the exact committer and names the change when no commit message is available', async () => {
     mocks.loadCommits.mockResolvedValue([
       {
         ...selected,
@@ -579,12 +578,8 @@ describe('History node navigation', () => {
     render(<CommitHistoryPage projectId="proj_test" />);
     const list = screen.getByRole('region', { name: 'Commit list' });
     const card = await screen.findByRole('region', { name: 'Selected commit' });
-    expect(
-      await within(list).findByRole('button', { name: /Recorded effect · 3 operations/ })
-    ).toBeVisible();
-    expect(
-      within(card).getByRole('heading', { name: 'Recorded effect · 3 operations' })
-    ).toBeVisible();
+    expect(await within(list).findByRole('button', { name: /^Prd/, expanded: true })).toBeVisible();
+    expect(within(card).getByRole('heading', { name: 'Prd' })).toBeVisible();
     expect(within(card).getByText('Committed by agent:editor')).toBeVisible();
     expect(within(card).queryByText(/reviewer/)).toBeNull();
   });

@@ -30,8 +30,8 @@ export function SchemaBlockers({
     >
       <h2 id="schema-blockers" ref={heading} tabIndex={-1}>
         {items.length === 1
-          ? '1 thing to fix before the review'
-          : `${items.length} things to fix before the review`}
+          ? '1 thing to fix before you save'
+          : `${items.length} things to fix before you save`}
       </h2>
       <ul>
         {items.map(({ path, message }) => {

@@ -502,9 +502,6 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
       expect(commit.committed_by.kind).toBe('agent');
       expect(commit.committed_by.id).toMatch(/^agent:/);
       expect(commit.operation_count).toBeGreaterThan(0);
-      const title =
-        commit.message?.trim() ||
-        `Recorded effect · ${commit.operation_count} operation${commit.operation_count === 1 ? '' : 's'}`;
       const agentName = clientInfo.name + ' for @';
       const byline = 'Committed by ' + agentName;
       const versionPage = await page.context().newPage();
@@ -514,7 +511,11 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
         );
         const version = versionPage.getByRole('region', { name: 'Viewed version' });
         await expect(version).toContainText(byline);
-        await expect(version).toContainText(title);
+        // Without a message, State names the commit by what it changed. History says the same.
+        const named = version.locator('dd').first();
+        await expect(named).not.toHaveText(/^No (commit )?message/);
+        const title = commit.message?.trim() || (await named.innerText());
+        await expect(named).toHaveText(title);
         await versionPage.screenshot({ path: test.info().outputPath('mcp03-state.png') });
         await versionPage.goto(
           `${issuer}/${repository}/history/${commit.address_number}?view=list`

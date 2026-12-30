@@ -11,35 +11,18 @@ const openMore = () => {
   return screen.getByRole('menu');
 };
 
-it('keeps Undo and the review direct and the rest in More', () => {
+it('keeps Undo direct and the rest in More', () => {
   const undo = vi.fn();
-  const save = vi.fn();
   const compose = vi.fn();
-  const review = vi.fn();
-  render(
-    <SchemaStudioSurface
-      canEditDefinition
-      onUndo={undo}
-      canUndo
-      onSave={save}
-      canSave
-      onCompose={compose}
-      onReview={review}
-      canReview
-    />
-  );
+  render(<SchemaStudioSurface canEditDefinition onUndo={undo} canUndo onCompose={compose} />);
   fireEvent.click(screen.getByRole('button', { name: 'Undo last change' }));
   expect(undo).toHaveBeenCalledOnce();
   expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument();
+  // The page has one Save, and it is not in this header.
+  expect(screen.queryByRole('button', { name: /Save|Review/ })).not.toBeInTheDocument();
   openMore();
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Save now' }));
-  expect(save).toHaveBeenCalledOnce();
-  openMore();
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Open workspace' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Classic workspace' }));
   expect(compose).toHaveBeenCalledOnce();
-  expect(review).toHaveBeenCalledOnce();
 });
 
 it('keeps discard scopes distinct and does not duplicate YAML', async () => {
@@ -71,12 +54,11 @@ it('keeps discard scopes distinct and does not duplicate YAML', async () => {
   );
 });
 
-it('retains disabled reasons and guards after moving actions into groups', () => {
+it('keeps the reason beside a blocked action and leaves out what has nothing to discard', () => {
   const discard = vi.fn();
   const publish = vi.fn();
   render(
     <SchemaStudioSurface
-      editorInvalid
       contextLocked
       onPublish={publish}
       publishBlocker="Save the schema before publishing."
@@ -88,38 +70,18 @@ it('retains disabled reasons and guards after moving actions into groups', () =>
   openMore();
   const yaml = screen.getByRole('menuitem', { name: 'Edit as YAML' });
   expect(yaml).toHaveAttribute('aria-disabled', 'true');
-  for (const name of [
-    'Publish to public catalog…',
-    'Discard unsaved changes',
-    'Discard all schema changes…',
-  ]) {
-    const action = screen.getByRole('menuitem', { name });
-    expect(action).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(action);
-  }
+  const publishing = screen.getByRole('menuitem', { name: 'Publish to public catalog…' });
+  expect(publishing).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(publishing);
+  expect(screen.queryByRole('menuitem', { name: /Discard/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('menuitem', { name: /workspace/i })).not.toBeInTheDocument();
   expect(screen.getByText('Save the schema before publishing.')).toBeVisible();
   expect(publish).not.toHaveBeenCalled();
   expect(discard).not.toHaveBeenCalled();
 });
 
-it('keeps field recovery compact and leaves error explanations out of the toolbar', () => {
-  const locate = vi.fn();
-  render(
-    <SchemaStudioSurface
-      editorInvalid
-      saveStatus="Not saved · fix field errors"
-      onLocateError={locate}
-    />
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Show the error' }));
-  expect(locate).toHaveBeenCalledOnce();
-  expect(screen.getByText('Not saved · fix field errors')).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Retry save' })).not.toBeInTheDocument();
-});
-
 it('offers only the first step until there is a schema', () => {
   render(<SchemaStudioSurface onUndo={vi.fn()} empty />);
-  expect(screen.queryByRole('button', { name: 'Review changes' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Undo last change' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'More schema actions' })).toBeVisible();
 });

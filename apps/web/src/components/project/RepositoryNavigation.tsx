@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import styles from '@/components/layout/AppHeader.module.css';
 import { NavigationFeedback } from '@/components/layout/NavigationFeedback';
+import { branchOfDraft } from '@/domain/workspaces/navigation';
 import { prefetchProjectCheckList } from '@/hooks/projects/useProjectChecks';
 import { prefetchProjectReviews } from '@/hooks/projects/useProjectReviews';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -25,7 +26,7 @@ export function RepositoryNavigation({
   projectId,
   projectIdNavigation,
   branch,
-  workspaceId,
+  workspaceId: draftId,
   activeTab,
 }: {
   repoPath: string;
@@ -43,13 +44,17 @@ export function RepositoryNavigation({
 
   function renderTab(tab: ProjectTabDefinition) {
     const Icon = tabIcons[tab.id];
+    // Schema opens for reading and finds the draft of a branch by itself. Only a named draft is kept.
+    const ownBranch = tab.id === 'schemas' ? branchOfDraft(draftId) : undefined;
+    const workspaceId = ownBranch ? undefined : draftId;
+    const tabBranch = branch ?? ownBranch;
     const selected =
       tab.id === activeTab || (tab.id === 'workspace-shell' && activeTab === 'workspaces');
     const href = projectTabHref(tab.id, {
       repoPath,
       settingsHref,
       projectIdNavigation,
-      branch,
+      branch: tabBranch,
       workspaceId,
     });
     const canPrefetch = !selected && !projectIdNavigation;
@@ -73,7 +78,7 @@ export function RepositoryNavigation({
           if (tab.id === 'settings') onSettingsNavigate();
           if (tab.id === 'schemas')
             prefetchSchema?.(
-              branch ?? (workspaceId || projectIdNavigation ? null : 'main'),
+              tabBranch ?? (workspaceId || projectIdNavigation ? null : 'main'),
               workspaceId
             );
           if (tab.id === 'reviews' && projectId) prefetchProjectReviews(projectId);
