@@ -234,16 +234,52 @@ export async function factNotes(
               )
             ),
           ])
-        ).map((user) => [`user:${user.id}`, user.name ?? user.username])
+        )
+          .map((user): [string, string] => [`user:${user.id}`, user.name ?? user.username])
+          .concat(
+            // A name from the T3X this project was imported from, not an account here.
+            [...origins.values()].flatMap(({ approvedBy }): [string, string][] =>
+              approvedBy?.id.startsWith('imported:')
+                ? [[approvedBy.id, `${approvedBy.id.slice(9)} (imported)`]]
+                : []
+            )
+          )
       )
     : new Map<string, string>();
   const words = member ? await reportedWords(db, input.projectId, origins) : new Map();
+  const linksTo = (place: FactPlace, origin?: FactOrigin) => {
+    if (!member?.repositoryPath) return {};
+    const line = new URLSearchParams({
+      commit: input.commit,
+      share: 'yaml',
+      line: JSON.stringify(place),
+    });
+    return {
+      links: [
+        ...(origin
+          ? [
+              {
+                href: `${member.repositoryPath}/history?commit=${encodeURIComponent(origin.digest)}`,
+                text: 'See the change',
+              },
+            ]
+          : []),
+        { href: `${member.repositoryPath}?${line}`, text: 'See in YAML' },
+      ],
+    };
+  };
   return new Map(
     input.places.map((place): [string, FactNote] => {
       const key = factKey(place);
       const origin = origins.get(key);
       if (!origin)
-        return [key, { lines: [fieldName(place), `In version ${input.commit.slice(7, 14)}`] }];
+        return [
+          key,
+          {
+            lines: [fieldName(place), `In version ${input.commit.slice(7, 14)}`],
+            ...linksTo(place),
+          },
+        ];
       const human = origin.approvedBy?.kind === 'human';
       const who = human ? (people.get(origin.approvedBy!.id) ?? 'a person') : null;
       const source: ChangeSource | undefined = words.get(key);
@@ -258,14 +294,7 @@ export async function factNotes(
         {
           lines,
           ...(source ? { quote: source.quote } : {}),
-          ...(member?.repositoryPath
-            ? {
-                link: {
-                  href: `${member.repositoryPath}/history?commit=${encodeURIComponent(origin.digest)}`,
-                  text: 'See the change',
-                },
-              }
-            : {}),
+          ...linksTo(place, origin),
         },
       ];
     })

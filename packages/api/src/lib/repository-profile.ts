@@ -1,4 +1,5 @@
 import { RepositoryProfileSchema } from '@t3x-dev/api-client';
+import type { ProjectLogo } from '@t3x-dev/storage';
 
 /** Where people read a logo: with access to the project, or as a visitor of a public one. */
 type LogoSource = 'projects' | 'public/explore/projects';
@@ -22,4 +23,15 @@ export function projectMetadataFields(
         : icon,
     }),
   };
+}
+
+export const MAX_LOGO_BYTES = 256 * 1024;
+
+/** The type the bytes really have. An SVG can hold scripts, so it is never accepted. */
+export function pictureType(bytes: Buffer): ProjectLogo['mediaType'] | null {
+  const text = bytes.toString('latin1', 0, 12);
+  if (text.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png';
+  if (text.startsWith('\xff\xd8\xff')) return 'image/jpeg';
+  if (text.startsWith('RIFF') && text.endsWith('WEBP')) return 'image/webp';
+  return null;
 }

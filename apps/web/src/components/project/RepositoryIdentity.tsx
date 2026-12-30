@@ -173,14 +173,3 @@ export const visibilityOptions = [
   { value: 'unlisted', label: 'Unlisted', icon: Link2 },
   { value: 'public', label: 'Public', icon: Globe },
 ] as const;
-
-export function RepositoryVisibility({ value }: { value: string }) {
-  const option = visibilityOptions.find((item) => item.value === value);
-  if (!option) return null;
-  return (
-    <span className={styles.visibility}>
-      <option.icon aria-hidden="true" size={12} />
-      {option.label}
-    </span>
-  );
-}

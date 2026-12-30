@@ -18,6 +18,8 @@ export { draftLedgerAtRevision, parseDraftActionLedger } from './persistence';
 export {
   assertNoHiddenEdit,
   DraftPlacementError,
+  type PlacedMove,
+  placeDraftEdits,
   placeDraftOperations,
   type WrittenChange,
   writtenChanges,

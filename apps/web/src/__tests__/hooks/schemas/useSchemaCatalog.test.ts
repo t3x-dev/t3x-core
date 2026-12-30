@@ -9,7 +9,6 @@ vi.mock('@/infrastructure/schemaCatalog', () => ({
   fetchSchemaIntroduction: mocks.introduction,
   fetchSchemaCollections: vi.fn().mockResolvedValue([]),
 }));
-vi.mock('@/infrastructure/stateAuthoring', () => ({ fetchAuthoringTarget: vi.fn() }));
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((r) => {

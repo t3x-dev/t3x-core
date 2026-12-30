@@ -13,16 +13,19 @@ import {
   getCanonicalRepositoryPath,
   getProjectIdRepoPath,
   repositoryBranch,
+  repositoryBranchHref,
   workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import { prChecksNumber, runLocations, runReturnLabel } from '@/domain/project/runNavigation';
 import { RUN_RESULTS, recordLabel, reviewTarget, runTitle } from '@/domain/project/runRecords';
+import { usePageCheck } from '@/hooks/projects/usePageCheck';
 import { useProjectChecks } from '@/hooks/projects/useProjectChecks';
 import { useRunPagination } from '@/hooks/projects/useRunPagination';
 import { useSchemaCheck } from '@/hooks/projects/useSchemaCheck';
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { EvaluationRecords } from './EvaluationRecords';
+import { PageCheckSummary } from './PageCheckSummary';
 import styles from './ProjectChecksPage.module.css';
 import { RunAgents } from './RunAgents';
 import { RunDetails } from './RunDetails';
@@ -109,6 +112,7 @@ function CheckRecordsPage({
   // The answer covers the newest version, so a filtered or older list does not repeat it.
   const showSchemaCheck = !recordId && !scoped;
   const schema = useSchemaCheck(projectId, checkedBranch, showSchemaCheck);
+  const page = usePageCheck(projectId, schema.head, showSchemaCheck);
   // An empty list can still have reviews to search or filter: they are left out of it.
   const showTools = !recordId && Boolean(scoped || current);
   const record = recordId ? current?.records[0] : undefined;
@@ -120,7 +124,10 @@ function CheckRecordsPage({
   const sourceHref = recordId ? (returnTo ?? listHref) : returnTo;
   function refreshPage() {
     refresh();
-    if (showSchemaCheck) schema.refresh();
+    if (showSchemaCheck) {
+      schema.refresh();
+      page.refresh();
+    }
   }
   function clearFilters() {
     kind.select('');
@@ -203,6 +210,14 @@ function CheckRecordsPage({
           head={schema.head}
           check={schema.check}
           failed={schema.failed}
+        />
+      ) : null}
+      {showSchemaCheck && schema.head && page.design ? (
+        <PageCheckSummary
+          branch={checkedBranch}
+          head={schema.head}
+          design={page.design}
+          href={repositoryBranchHref(base, '', checkedBranch, new URLSearchParams('share=page'))}
         />
       ) : null}
       {showTools ? (

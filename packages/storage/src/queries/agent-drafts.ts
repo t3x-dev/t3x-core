@@ -4,10 +4,10 @@
  * CRUD operations for agent drafts using Drizzle ORM.
  */
 
-import { computeTextHash, generateAgentDraftId } from '@t3x-dev/core';
+import { generateAgentDraftId } from '@t3x-dev/core';
 import { and, desc, eq } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
-import { type AgentDraft, agentDrafts, type NewAgentDraft } from '../schema';
+import { type AgentDraft, agentDrafts } from '../schema';
 
 /** @deprecated Use AgentDraft instead */
 type Draft = AgentDraft;
@@ -106,87 +106,4 @@ export async function findAgentDraftsByProject(
     .orderBy(desc(drafts.createdAt))
     .limit(limit)
     .offset(offset);
-}
-
-/**
- * Update draft content
- */
-export interface UpdateAgentDraftInput {
-  text?: string;
-  mustHave?: unknown[];
-  bridgePayload?: unknown;
-  completedAt?: Date;
-}
-
-export async function updateAgentDraft(
-  db: AnyDB,
-  draftId: string,
-  input: UpdateAgentDraftInput
-): Promise<Draft | null> {
-  const updates: Partial<NewAgentDraft> = {};
-  if (input.text !== undefined) updates.text = input.text;
-  if (input.mustHave !== undefined) updates.mustHaveJson = JSON.stringify(input.mustHave);
-  if (input.bridgePayload !== undefined)
-    updates.bridgePayloadJson = JSON.stringify(input.bridgePayload);
-  if (input.completedAt !== undefined) updates.completedAt = input.completedAt;
-
-  const [updated] = await db
-    .update(drafts)
-    .set(updates)
-    .where(eq(drafts.draftId, draftId))
-    .returning();
-
-  return updated ?? null;
-}
-
-/**
- * Update draft status
- */
-export async function updateAgentDraftStatus(
-  db: AnyDB,
-  draftId: string,
-  status: AgentDraftStatus
-): Promise<Draft | null> {
-  // Set completedAt when transitioning to adopted/superseded
-  const completedAt = status !== 'ephemeral' ? new Date() : null;
-
-  const [updated] = await db
-    .update(drafts)
-    .set({ status, completedAt })
-    .where(eq(drafts.draftId, draftId))
-    .returning();
-
-  return updated ?? null;
-}
-
-/**
- * Adopt a draft
- */
-export async function adoptAgentDraft(db: AnyDB, draftId: string): Promise<Draft | null> {
-  return updateAgentDraftStatus(db, draftId, 'adopted');
-}
-
-/**
- * Supersede a draft
- */
-export async function supersedeAgentDraft(db: AnyDB, draftId: string): Promise<Draft | null> {
-  return updateAgentDraftStatus(db, draftId, 'superseded');
-}
-
-/**
- * Get draft text hash
- */
-export async function getAgentDraftTextHash(db: AnyDB, draftId: string): Promise<string | null> {
-  const draft = await findAgentDraftById(db, draftId);
-  if (!draft) return null;
-  return computeTextHash(draft.text);
-}
-
-/**
- * Delete a draft
- */
-export async function deleteAgentDraft(db: AnyDB, draftId: string): Promise<boolean> {
-  const result = await db.delete(drafts).where(eq(drafts.draftId, draftId)).returning();
-
-  return result.length > 0;
 }

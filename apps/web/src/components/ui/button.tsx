@@ -1,9 +1,7 @@
 import { Slot } from '@radix-ui/react-slot';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { type HTMLMotionProps, motion, useReducedMotion } from 'framer-motion';
 import type * as React from 'react';
 import { cn } from '@/utils/cn';
-import { buttonTap } from '@/utils/motion';
 
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all duration-100 active:scale-[0.98] motion-reduce:active:scale-100 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
@@ -86,91 +84,4 @@ function Button({
   );
 }
 
-/**
- * AnimatedButton - Button with spring-based press animation
- * Use this for interactive buttons where tactile feedback is important
- */
-function AnimatedButton({
-  className,
-  variant = 'default',
-  size = 'default',
-  children,
-  disabled,
-  ...props
-}: Omit<HTMLMotionProps<'button'>, 'ref'> &
-  VariantProps<typeof buttonVariants> & { disabled?: boolean }) {
-  const prefersReducedMotion = useReducedMotion();
-  return (
-    <motion.button
-      data-slot="button"
-      data-variant={variant}
-      data-size={size}
-      whileTap={disabled || prefersReducedMotion ? undefined : buttonTap}
-      whileHover={
-        disabled || prefersReducedMotion
-          ? undefined
-          : {
-              scale: 1.02,
-              transition: { type: 'spring', stiffness: 400, damping: 25 },
-            }
-      }
-      transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-      className={cn(buttonVariants({ variant, size, className }))}
-      disabled={disabled}
-      {...props}
-    >
-      {children}
-    </motion.button>
-  );
-}
-
-/**
- * PulseButton - Button with attention-grabbing pulse animation
- * Use for primary CTAs that need to draw user attention
- */
-function PulseButton({
-  className,
-  variant = 'default',
-  size = 'default',
-  children,
-  pulse = true,
-  ...props
-}: Omit<HTMLMotionProps<'button'>, 'ref'> &
-  VariantProps<typeof buttonVariants> & { pulse?: boolean }) {
-  const prefersReducedMotion = useReducedMotion();
-  const shouldPulse = pulse && !prefersReducedMotion;
-  return (
-    <motion.button
-      data-slot="button"
-      data-variant={variant}
-      data-size={size}
-      whileTap={prefersReducedMotion ? undefined : buttonTap}
-      whileHover={prefersReducedMotion ? undefined : { scale: 1.02 }}
-      animate={
-        shouldPulse
-          ? {
-              boxShadow: [
-                '0 0 0 0 color-mix(in srgb, var(--action) 0%, transparent)',
-                '0 0 0 8px color-mix(in srgb, var(--action) 10%, transparent)',
-                '0 0 0 0 color-mix(in srgb, var(--action) 0%, transparent)',
-              ],
-            }
-          : undefined
-      }
-      transition={
-        shouldPulse
-          ? {
-              boxShadow: { duration: 2, repeat: Infinity, ease: 'easeInOut' },
-              default: { type: 'spring', stiffness: 400, damping: 25 },
-            }
-          : { type: 'spring', stiffness: 400, damping: 25 }
-      }
-      className={cn(buttonVariants({ variant, size, className }))}
-      {...props}
-    >
-      {children}
-    </motion.button>
-  );
-}
-
-export { Button, AnimatedButton, PulseButton, buttonVariants };
+export { Button, buttonVariants };

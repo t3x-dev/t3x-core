@@ -11,7 +11,6 @@ import type { AnyDB } from '../adapters';
 import {
   deleteBranch,
   ensureMainBranch,
-  findBranchById,
   findBranchByName,
   findBranchesByProject,
   findCurrentBranch,
@@ -143,24 +142,6 @@ describe('Branches Storage', () => {
 
     it('returns null when branch does not exist', async () => {
       const found = await findBranchByName(db, testProjectId, 'nonexistent-branch');
-
-      expect(found).toBeNull();
-    });
-  });
-
-  describe('findBranchById', () => {
-    it('returns the branch when it exists', async () => {
-      const created = await insertBranch(db, { projectId: testProjectId, name: 'find-by-id' });
-
-      const found = await findBranchById(db, created.branchId);
-
-      expect(found).toBeDefined();
-      expect(found!.branchId).toBe(created.branchId);
-      expect(found!.name).toBe('find-by-id');
-    });
-
-    it('returns null when branch does not exist', async () => {
-      const found = await findBranchById(db, 'branch_nonexistent');
 
       expect(found).toBeNull();
     });

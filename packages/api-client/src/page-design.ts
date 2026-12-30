@@ -12,6 +12,22 @@ export const PageDesignViewSchema = z.object({
   page: z.string().nullable(),
   /** The same page with names, words and links behind each value, for people in the project only. */
   checked_page: z.string().nullable(),
+  /** The finished page, read back and compared with the version. Null when it could not be. */
+  check: z
+    .object({
+      total: z.number().int(),
+      matched: z.number().int(),
+      different: z.array(
+        z.object({
+          place: z.array(z.string()),
+          shown: z.string().nullable(),
+          approved: z.string().nullable(),
+        })
+      ),
+    })
+    .nullable()
+    // An API from before this check does not send it.
+    .default(null),
   /** Fields the design asks for that this version does not have. */
   missing: z.array(z.string()),
   /** Fields of this version that the design leaves out. */

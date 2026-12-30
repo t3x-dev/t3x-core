@@ -7,26 +7,14 @@ import {
   listExploreLikes,
   setExploreLike,
 } from '@t3x-dev/storage';
-import type { Context } from 'hono';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { templateEditorial } from '../lib/explore-editorial';
 import { readExploreShowcase } from '../lib/explore-showcase';
-import { getRequestPrincipal } from '../lib/request-principal';
-import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
+import { requestPersonId } from '../lib/request-person';
+import { failureResponse, SuccessResponseSchema } from '../schemas/common';
 
 export const exploreShowcaseRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
-
-const failure = (description: string) => ({
-  description,
-  content: { 'application/json': { schema: ErrorResponseSchema } },
-});
-
-/** An app must not like things in a person's name. */
-function personId(c: Context): string | null {
-  const principal = getRequestPrincipal(c);
-  return principal?.subject.kind === 'human' ? principal.actor.id : null;
-}
 
 const showcaseRoute = createRoute({
   method: 'get',
@@ -59,7 +47,7 @@ const likesRoute = createRoute({
   },
 });
 exploreShowcaseRoutes.openapi(likesRoute, async (c) => {
-  const person = personId(c);
+  const person = requestPersonId(c);
   c.header('Cache-Control', 'private, no-store');
   const ids = person ? await listExploreLikes(await getDB(), person) : [];
   return c.json({ success: true as const, data: { ids } }, 200);
@@ -85,13 +73,13 @@ const likeRoute = createRoute({
       description: 'The new count',
       content: { 'application/json': { schema: SuccessResponseSchema(ExploreLikeSchema) } },
     },
-    403: failure('Only a person can like something'),
-    404: failure('Not public'),
+    403: failureResponse('Only a person can like something'),
+    404: failureResponse('Not public'),
   },
 });
 exploreShowcaseRoutes.openapi(likeRoute, async (c) => {
   const { id, liked } = c.req.valid('json');
-  const person = personId(c);
+  const person = requestPersonId(c);
   if (!person) return errorResponse(c, 'FORBIDDEN', 'Only a person can like something');
   const db = await getDB();
   let target: LikeTarget;

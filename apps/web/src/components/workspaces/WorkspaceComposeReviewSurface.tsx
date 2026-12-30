@@ -103,6 +103,7 @@ import {
   getProjectIdRepoPath,
   workspaceShellLocation,
 } from '@/domain/project/repoPath';
+import { stateAddress } from '@/domain/project/stateNodeHistory';
 import {
   buildCanonicalStateYaml,
   buildStatePointRows,
@@ -3759,26 +3760,6 @@ function getProposalSourceRefs(candidate: WorkspaceCandidate): string[] {
   );
 }
 
-function _formatProposalSchemaLabel(candidate: WorkspaceCandidate): string {
-  const binding = candidate.schemaBindings[0];
-  if (binding) {
-    const version = binding.version ? ` ${binding.version}` : '';
-    return `${binding.schemaName}${version}`.trim();
-  }
-
-  const composition = candidate.schemaComposition;
-  if (!composition) return 'Schema not bound';
-  if ('core' in composition) {
-    const version = composition.core.version ? ` ${composition.core.version}` : '';
-    return `${composition.core.canonicalName}${version}`.trim();
-  }
-
-  const primaryModule = composition.modules[0];
-  if (!primaryModule) return 'Schema not bound';
-  const version = primaryModule.version ? ` ${primaryModule.version}` : '';
-  return `${primaryModule.canonicalName}${version}`.trim();
-}
-
 function formatRelativeTime(value: string | undefined): string {
   if (!value) return '—';
   const timestamp = Date.parse(value);
@@ -5789,7 +5770,7 @@ export function buildWorkspaceReviewStructureRows(
   const addChange = (change: StructuredDiffChange) => {
     normalizedChanges.push({
       ...change,
-      path: normalizeWorkspaceReviewStructurePath(change.structurePath ?? change.path),
+      path: stateAddress(change.structurePath ?? change.path),
     });
     change.children?.forEach(addChange);
   };
@@ -6016,15 +5997,6 @@ function parentWorkspaceReviewPath(path: string): string | null {
   return separatorIndex < 0 ? null : path.slice(0, separatorIndex);
 }
 
-function normalizeWorkspaceReviewStructurePath(path: string): string {
-  return path
-    .trim()
-    .replace(/^\/+/, '')
-    .replace(/\.+/g, '/')
-    .replace(/\/{2,}/g, '/')
-    .replace(/\/$/, '');
-}
-
 function normalizeWorkspaceReviewPath(path: string, rootKey: string): string {
   const segments = path
     .trim()
@@ -6060,12 +6032,6 @@ function toWorkspaceReviewKey(value: string): string {
   );
 }
 
-function _workspaceReviewDiffGutterClass(kind: StructuredDiffKind): string {
-  if (kind === 'added') return 'bg-[var(--diff-added-accent)]';
-  if (kind === 'removed') return 'bg-[var(--diff-removed-accent)]';
-  return 'bg-[var(--diff-modified-accent)]';
-}
-
 function workspaceReviewDiffBadgeClass(kind: StructuredDiffKind): string {
   if (kind === 'added') {
     return 'border border-[var(--diff-added-border)] bg-[var(--diff-added-bg)] text-[var(--diff-added-text)]';
@@ -6076,27 +6042,10 @@ function workspaceReviewDiffBadgeClass(kind: StructuredDiffKind): string {
   return 'border border-[var(--diff-modified-border)] bg-[var(--diff-modified-bg)] text-[var(--diff-modified-text)]';
 }
 
-function _workspaceReviewDiffTextClass(kind: StructuredDiffKind): string {
-  if (kind === 'added') return 'text-[var(--diff-added-text)]';
-  if (kind === 'removed') return 'text-[var(--diff-removed-text)]';
-  return 'text-[var(--diff-modified-text)]';
-}
-
 function workspaceReviewDiffSymbol(kind: StructuredDiffKind): string {
   if (kind === 'added') return '+';
   if (kind === 'removed') return '\u2212';
   return '~';
-}
-
-function _workspaceReviewDiffOperationLabel(
-  diff: WorkspaceReviewDiffMeta,
-  sourceOp: string
-): string {
-  const operation = sourceOp === '-' ? diff.op : sourceOp;
-  if (operation) return operation;
-  if (diff.kind === 'added') return 'ADD';
-  if (diff.kind === 'removed') return 'REMOVE';
-  return 'SET';
 }
 
 function workspaceReviewMachineKey(value: string): boolean {
@@ -6205,16 +6154,12 @@ function findWorkspaceReviewOperation(
   operations: WorkspaceYOpsDraftOperation[],
   rowPath: string
 ): WorkspaceYOpsDraftOperation | undefined {
-  const normalizedRow = normalizeWorkspaceReviewStructurePath(rowPath);
+  const normalizedRow = stateAddress(rowPath);
   return operations.find((operation) => {
-    const normalizedOperation = normalizeWorkspaceReviewStructurePath(operation.path).replace(
-      /\/-$/,
-      ''
-    );
+    const normalizedOperation = stateAddress(operation.path).replace(/\/-$/, '');
     return (
       normalizedRow === normalizedOperation ||
-      normalizedRow.replace(/\/\d+$/, '/-') ===
-        normalizeWorkspaceReviewStructurePath(operation.path) ||
+      normalizedRow.replace(/\/\d+$/, '/-') === stateAddress(operation.path) ||
       normalizedRow.startsWith(`${normalizedOperation}/`)
     );
   });

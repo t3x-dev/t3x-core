@@ -13,7 +13,11 @@
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/index.ts",
-      "lines": 337
+      "lines": 286
+    },
+    {
+      "path": "packages/api/src/lib/transition-control-plane/inspect.ts",
+      "lines": 62
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/lifecycle.ts",
@@ -21,7 +25,7 @@
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/materialize.ts",
-      "lines": 124
+      "lines": 132
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/wire.ts",
@@ -32,7 +36,7 @@
     "routeFiles": 85,
     "filesUsingGetDB": 80,
     "filesUsingAssertProjectAccess": 60,
-    "filesUsingRequireTransitionAuthority": 7,
+    "filesUsingRequireTransitionAuthority": 8,
     "getDBWithoutProjectAccess": [
       "packages/api/src/routes/auth-local.openapi.ts",
       "packages/api/src/routes/auth-logout.openapi.ts",
@@ -81,12 +85,6 @@
   ],
   "surfaceStorageImports": [
     {
-      "surface": "web",
-      "files": [
-        "apps/web/src/infrastructure/db.ts"
-      ]
-    },
-    {
       "surface": "mcp",
       "files": [
         "packages/mcp/src/db.ts",
@@ -130,11 +128,9 @@
     "apps/web/src/components/project/ProjectWorkspacesTab.tsx",
     "apps/web/src/components/schemas/SchemaCatalogExperience.tsx",
     "apps/web/src/components/workspaces/ChangeDecisionHandoff.tsx",
-    "apps/web/src/components/workspaces/ProposalGenerationReviewView.tsx",
     "apps/web/src/components/workspaces/SourceTransitionTab.tsx",
     "apps/web/src/components/workspaces/TransitionReviewPanel.tsx",
     "apps/web/src/components/workspaces/WorkspaceComposeReviewSurface.tsx",
-    "apps/web/src/components/workspaces/YOpsDraftTab.tsx",
     "apps/web/src/domain/project/objectLocation.ts",
     "apps/web/src/domain/project/repoPath.ts",
     "apps/web/src/domain/project/runNavigation.ts",
@@ -142,7 +138,6 @@
     "apps/web/src/hooks/workspaces/useWorkspaceComposeReviewController.ts",
     "apps/web/src/hooks/workspaces/useWorkspaceReviewSnapshot.ts",
     "apps/web/src/hooks/workspaces/useWorkspaceSourceTransition.ts",
-    "apps/web/src/hooks/workspaces/useWorkspaceTransition.ts",
     "packages/api/src/lib/workspace-change-decision.ts",
     "packages/api/src/lib/workspace-review-artifacts.ts",
     "packages/api/src/lib/workspace-source-transition.ts",

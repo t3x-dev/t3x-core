@@ -24,9 +24,11 @@ import {
 import { prepareWorkspaceAuthoringReview } from '../lib/workspace-authoring-review';
 import { readCommittedSchemaBinding } from '../lib/workspace-schema-review';
 import { ensureBuiltInYSchemaArtifacts } from '../lib/yschema-artifact-registry';
+import { commitRoutes } from '../routes/commits.openapi';
 import { exploreRoutes } from '../routes/explore.openapi';
 import { projectFileRoutes } from '../routes/project-files.openapi';
 import { projectRoutes } from '../routes/projects.openapi';
+import { shareRoutes } from '../routes/share.openapi';
 import { setupTestDB } from './setup';
 
 let db: AnyDB;
@@ -57,6 +59,8 @@ describe('starting a project from something public', () => {
   app.route('/', projectRoutes);
   app.route('/', projectFileRoutes);
   app.route('/', exploreRoutes);
+  app.route('/', commitRoutes);
+  app.route('/', shareRoutes);
 
   async function create(name: string, template: Record<string, unknown>, more = {}) {
     const response = await app.request('/v1/projects', {
@@ -149,6 +153,37 @@ describe('starting a project from something public', () => {
         const shown = (await response.json()).data?.value;
         expect(JSON.stringify(shown), path).toBe(JSON.stringify(value));
       }
+    }
+  });
+
+  it('writes pages, public links and Markdown in that order too', async () => {
+    const trip = featuredSchemaStarters.find((one) => one.canonicalName === 't3x/trip-plan')!;
+    const { data } = await create('Order-on-pages', {
+      name: trip.canonicalName,
+      version: trip.version,
+      with_content: true,
+    });
+    const { head } = await committed(data.project_id);
+    const files = await Promise.all(
+      ['html', 'markdown'].map(async (format) => {
+        const query = new URLSearchParams({ project_id: data.project_id, format });
+        const response = await app.request(
+          `/v1/commits/${encodeURIComponent(head!)}/export?${query}`
+        );
+        return (await response.json()).data.content as string;
+      })
+    );
+    const link = await app.request('/v1/share', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ entity_type: 'commit', entity_id: head, project_id: data.project_id }),
+    });
+    const { token } = (await link.json()).data;
+    files.push((await (await app.request(`/v1/share/${token}`)).json()).data.page);
+    for (const file of files) {
+      const [start, end] = [file.search(/\bstart\b/i), file.search(/\bend\b/i)];
+      expect(start).toBeGreaterThan(0);
+      expect(start).toBeLessThan(end);
     }
   });
 

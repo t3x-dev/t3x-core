@@ -12,12 +12,6 @@ export const PaginationQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 });
 
-// Cursor-based pagination (keyset)
-export const CursorPaginationQuerySchema = z.object({
-  limit: z.coerce.number().int().min(1).max(1000).default(50),
-  cursor: z.string().optional(),
-});
-
 // Cursor page response wrapper
 export const CursorPageResponseSchema = <T extends z.ZodTypeAny>(itemSchema: T) =>
   z.object({
@@ -51,4 +45,9 @@ export const IdParamSchema = z.object({
 // Hash parameter (for commits, turns)
 export const HashParamSchema = z.object({
   hash: z.string().min(1),
+});
+
+export const failureResponse = (description: string) => ({
+  description,
+  content: { 'application/json': { schema: ErrorResponseSchema } },
 });

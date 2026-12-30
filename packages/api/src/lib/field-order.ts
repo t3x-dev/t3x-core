@@ -108,3 +108,9 @@ export function orderDocument(document: unknown, order: FieldOrder): unknown {
 
 export const readFieldOrder = async (db: AnyDB, projectId: string): Promise<FieldOrder> =>
   ((await findProjectFieldOrder(db, projectId)) as FieldOrder | null) ?? [];
+
+/** For pages and Markdown files, which people read from top to bottom. */
+export async function arrangeAsWritten(db: AnyDB, projectId: string) {
+  const order = await readFieldOrder(db, projectId);
+  return (document: unknown) => orderDocument(document, order);
+}

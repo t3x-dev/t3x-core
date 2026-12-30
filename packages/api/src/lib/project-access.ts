@@ -17,8 +17,6 @@ import {
   type CanonicalPrincipalDto,
   evaluateProjectAction,
   MEMBERSHIP_STATUSES,
-  NAMESPACE_ROLES,
-  type NamespaceMembershipDto,
   PRINCIPAL_KINDS,
   PROJECT_ACTIONS,
   PROJECT_GRANT_ROLES,
@@ -34,7 +32,6 @@ import {
   findProjectByIdIncludingDeleted,
   findProjectsAuthorityFacts,
   listTransitionCommitProjectIds,
-  type NamespaceMembershipRecord,
   type ProjectGrantRecord,
   type StoredProjectAuthorityFacts,
 } from '@t3x-dev/storage';
@@ -42,7 +39,8 @@ import type { Context } from 'hono';
 import type { AppEnv } from '../types';
 import { isAuthenticationDisabled } from './auth-config';
 import { logAuthorizationDenial } from './authorization-denial-audit';
-import { createError, type ErrorCode } from './errors';
+import { createError } from './errors';
+import { includesValue, membershipDto } from './namespace-access';
 import { getRequestPrincipal } from './request-principal';
 import { resolveProjectRouteAction } from './route-action-policy';
 
@@ -70,35 +68,11 @@ export type ProjectAccessDecision =
       deniedAction?: ProjectAction;
     };
 
-function includesValue<T extends string>(values: readonly T[], value: string): value is T {
-  return values.includes(value as T);
-}
-
 function canonicalPrincipal(principal: ProjectAccessPrincipal): CanonicalPrincipalDto | null {
   const kind = principal.principalKind ?? 'human';
   if (!includesValue(PRINCIPAL_KINDS, kind)) return null;
   const principalId = kind === 'human' ? principal.userId : principal.keyId;
   return principalId ? { kind, principal_id: principalId } : null;
-}
-
-function membershipDto(record: NamespaceMembershipRecord | null): NamespaceMembershipDto | null {
-  if (!record) return null;
-  if (
-    !includesValue(PRINCIPAL_KINDS, record.principalKind) ||
-    !includesValue(NAMESPACE_ROLES, record.role) ||
-    !includesValue(MEMBERSHIP_STATUSES, record.status)
-  ) {
-    return null;
-  }
-  return {
-    membership_id: record.membershipId,
-    namespace_id: record.namespaceId,
-    principal: { kind: record.principalKind, principal_id: record.principalId },
-    role: record.role,
-    status: record.status,
-    created_at: record.createdAt.toISOString(),
-    updated_at: record.updatedAt.toISOString(),
-  };
 }
 
 function projectGrantDto(record: ProjectGrantRecord | null): ProjectGrantDto | null {
@@ -483,31 +457,6 @@ export async function assertResourceProjectAccess(
 }
 
 /**
- * Resolve one resource ID to its stored project before evaluating authority.
- * Resource-ID routes use this helper so request payloads and path aliases can
- * never choose the project boundary that authorizes the loaded row.
- */
-export async function resolveProjectResourceAccess<T>(
-  c: Context,
-  db: AnyDB,
-  input: {
-    load: () => Promise<T | null | undefined>;
-    projectId: (resource: T) => string | null | undefined;
-    notFoundCode: ErrorCode;
-    notFoundMessage: string;
-  }
-): Promise<T | Response> {
-  const resource = await input.load();
-  if (resource === null || resource === undefined) {
-    return c.json(createError(input.notFoundCode, input.notFoundMessage), 404);
-  }
-
-  const access = await assertResourceProjectAccess(c, db, input.projectId(resource));
-  if (access instanceof Response) return access;
-  return resource;
-}
-
-/**
  * Machine principals must not create new, unowned projects. The current
  * identity model has no server-operator role that can own such a project.
  * Human principals and AUTH_DISABLED local development may create.
@@ -547,7 +496,23 @@ export async function assertRepositoryCommitAccess(
   if (memberships.length === 0) {
     return c.json(createError('NOT_FOUND', `Commit ${digest} not found`), 404);
   }
-  if (memberships.length > 1) {
+  // Two people can import the same file. Only projects this person can open count here.
+  const open: string[] = [];
+  if (memberships.length > 1)
+    for (const id of memberships)
+      if (
+        (
+          await evaluateProjectAccess(
+            db,
+            id,
+            getProjectAccessPrincipal(c),
+            projectActionForRequest(c),
+            { allowLocalBypass: isAuthenticationDisabled() }
+          )
+        ).allowed
+      )
+        open.push(id);
+  if (open.length > 1) {
     return c.json(
       createError(
         'INVALID_REQUEST',
@@ -557,7 +522,7 @@ export async function assertRepositoryCommitAccess(
     );
   }
 
-  const resolvedProjectId = memberships[0];
+  const resolvedProjectId = open[0] ?? memberships[0]!;
   const access = await assertProjectAccess(c, db, resolvedProjectId);
   if (access instanceof Response) return access;
   return resolvedProjectId;

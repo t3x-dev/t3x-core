@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { errorResponse, jsonError, jsonSuccess, successResponse } from '../../lib/response';
+import { errorResponse, jsonError, successResponse } from '../../lib/response';
 
 describe('successResponse', () => {
   it('creates success wrapper', () => {
@@ -29,22 +29,6 @@ describe('errorResponse', () => {
       success: false,
       error: { code: 'NOT_FOUND', message: 'Resource not found' },
     });
-  });
-});
-
-describe('jsonSuccess', () => {
-  it('calls c.json with success response and 200', () => {
-    const mockJson = vi.fn();
-    const c = { json: mockJson } as unknown as Parameters<typeof jsonSuccess>[0];
-    jsonSuccess(c, { id: '123' });
-    expect(mockJson).toHaveBeenCalledWith({ success: true, data: { id: '123' } }, 200);
-  });
-
-  it('accepts custom 201 status', () => {
-    const mockJson = vi.fn();
-    const c = { json: mockJson } as unknown as Parameters<typeof jsonSuccess>[0];
-    jsonSuccess(c, { id: '123' }, 201);
-    expect(mockJson).toHaveBeenCalledWith({ success: true, data: { id: '123' } }, 201);
   });
 });
 

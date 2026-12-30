@@ -12,7 +12,8 @@ import {
   type State,
 } from '@t3x-dev/transition';
 import { dump, JSON_SCHEMA } from 'js-yaml';
-import { renderStateMarkdown, renderStatePage } from './readableState';
+import { type Arrange, renderStateMarkdown } from './readableState';
+import { renderStatePage } from './statePage';
 
 export class StateExportIntegrityError extends Error {}
 export class StateExportFormatError extends Error {}
@@ -93,7 +94,13 @@ function fileIdentity(content: string) {
 
 /** Export a verified commit's value. Never resolve a mutable ref here. */
 export function exportCommittedState(
-  input: CommittedStateInput & { format: string; scope?: StateExportScope; title?: string }
+  input: CommittedStateInput & {
+    format: string;
+    scope?: StateExportScope;
+    title?: string;
+    /** Puts the fields of a page or Markdown file in the order people wrote them. */
+    arrange?: Arrange;
+  }
 ) {
   const { sourceCommit, sourceState } = verifyCommittedStateIdentity(input);
   if (input.format === 'markdown' || input.format === 'html') {
@@ -102,7 +109,12 @@ export function exportCommittedState(
     }
     const { extension, mimeType, serialization } = READABLE_FORMATS[input.format];
     const render = input.format === 'markdown' ? renderStateMarkdown : renderStatePage;
-    const content = render(input.state, input.title?.trim() || 'Document', sourceCommit.digest);
+    const content = render(
+      input.state,
+      input.title?.trim() || 'Document',
+      sourceCommit.digest,
+      input.arrange
+    );
     return {
       format: input.format,
       scope: 'document' as const,

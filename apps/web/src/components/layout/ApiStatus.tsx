@@ -2,52 +2,10 @@
  * API connection status indicator
  */
 
-import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { AlertCircle, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatUserFacingError } from '@/domain/format/errors';
-import { useHealth } from '@/hooks/shared/useApi';
 import { cn } from '@/utils/cn';
-
-export function ApiStatus() {
-  const { data, loading, error } = useHealth();
-
-  if (loading) {
-    return (
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        <span>Connecting to Core API...</span>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-2 text-sm text-destructive">
-          <AlertCircle className="h-4 w-4" />
-          <span>Core API offline</span>
-        </div>
-        <span className="text-xs text-muted-foreground">
-          Start with: uvicorn core_api.app:app --port 8000
-        </span>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex items-center gap-2 text-sm">
-      <Badge
-        variant="outline"
-        className="gap-1.5 border-[var(--status-success)]/30 bg-[var(--status-success)]/10 text-[var(--status-success)]"
-      >
-        <CheckCircle2 className="h-3 w-3" />
-        Connected
-      </Badge>
-      {data && <span className="text-xs text-muted-foreground">v{data.version}</span>}
-    </div>
-  );
-}
 
 export function LoadingSpinner({
   message = 'Loading...',

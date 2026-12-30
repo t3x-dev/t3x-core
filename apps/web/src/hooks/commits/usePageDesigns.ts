@@ -25,7 +25,23 @@ export function usePageDesigns(projectId: string, digest: string) {
         if (!controller.signal.aborted) setDesigns(NONE);
       }
     );
-    return () => controller.abort();
+    // An app may propose a design in another window, so look again when the person comes back.
+    const lookAgain = () => {
+      if (document.visibilityState !== 'visible') return;
+      fetchPageDesigns(projectId, digest, controller.signal).then(
+        (found) => {
+          if (!controller.signal.aborted) setDesigns(found);
+        },
+        () => {
+          // What was read before stays on screen.
+        }
+      );
+    };
+    document.addEventListener('visibilitychange', lookAgain);
+    return () => {
+      controller.abort();
+      document.removeEventListener('visibilitychange', lookAgain);
+    };
   }, [projectId, digest]);
 
   async function run(action: () => Promise<void>) {

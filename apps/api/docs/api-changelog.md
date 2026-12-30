@@ -2,6 +2,16 @@
 
 Version strategy: The API uses semantic versioning. Breaking changes bump the major version. All endpoints are under `/api/v1/`.
 
+## Unreleased
+
+### Added
+- `GET /v1/export/project` — Take one project out as one `.t3x` file
+- `POST /v1/import/project` — Make a new project from such a file
+- `POST /v1/projects/{projectId}/import` — Bring newer versions into a copy of the same project
+
+### Removed
+- `GET /v1/export/cfpack`, `GET /v1/export/ledger` and `POST /v1/import/cfpack` — Replaced by the project file, which also carries versions, approvals, schemas and files
+
 ## v1.8.0 — Platform Infrastructure (#8)
 
 ### Added

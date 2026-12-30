@@ -41,7 +41,7 @@ vi.mock('../lib/db', () => ({
   closeDB: vi.fn(() => Promise.resolve()),
 }));
 
-import { importRoutes } from '../routes/import.openapi';
+import { projectTransferRoutes } from '../routes/project-transfer.openapi';
 import { projectRoutes } from '../routes/projects.openapi';
 
 function createApp(input?: {
@@ -91,7 +91,7 @@ function createApp(input?: {
     });
   }
   app.route('/', projectRoutes);
-  app.route('/', importRoutes);
+  app.route('/', projectTransferRoutes);
   return app;
 }
 
@@ -133,26 +133,6 @@ async function grantProject(input: {
     expiresAt: input.expiresAt,
     revokedAt: status === 'revoked' ? new Date() : null,
   });
-}
-
-function cfpack(name: string) {
-  return {
-    version: '2.0.0',
-    project: {
-      project_id: 'project_exported',
-      name,
-      created_at: '2026-08-11T00:00:00.000Z',
-    },
-    conversations: [],
-    turns: [],
-    leaves: [],
-    pins: [],
-    meta: {
-      exported_at: '2026-08-11T00:00:00.000Z',
-      exported_by: 'project-access-test',
-      format_version: '2.0.0',
-    },
-  };
 }
 
 describe('canonical project access', () => {
@@ -443,12 +423,12 @@ describe('canonical project access', () => {
       visibility: 'private',
     });
 
-    const importResponse = await app.request('/v1/import/cfpack', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cfpack('Imported project')),
-    });
-    expect(importResponse.status).toBe(200);
+    const exported = await app.request(`/v1/export/project?project_id=${createdId}`);
+    const form = new FormData();
+    form.append('file', new File([await exported.arrayBuffer()], 'project.t3x'));
+    form.append('name', 'Imported project');
+    const importResponse = await app.request('/v1/import/project', { method: 'POST', body: form });
+    expect(importResponse.status).toBe(201);
     const importedId = ((await importResponse.json()) as ApiResponse).data?.project_id as string;
     expect(await findProjectById(mockDB, importedId)).toMatchObject({
       namespaceId: namespace.namespaceId,

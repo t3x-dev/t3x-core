@@ -19,6 +19,7 @@ import {
   resolveTransitionProposalGraph,
   upsertWorkspaceDraft,
   type WorkspaceOwner,
+  withLocalIds,
 } from '@t3x-dev/storage';
 import { normalizeYSchemaObject, sha256CompositionValue } from '@t3x-dev/yschema';
 import { initializeWorkspaceAuthoring } from './workspace-authoring';
@@ -88,7 +89,7 @@ export async function createBranchWorkspace(db: AnyDB, input: CreateBranchWorksp
           preparation.schema === 't3x.application/workspace-authoring-preparation/v1' &&
           Array.isArray(preparation.sourceBundle)
         ) {
-          sourceBundle = structuredClone(preparation.sourceBundle);
+          sourceBundle = await withLocalIds(tx, input.projectId, preparation.sourceBundle);
         }
       }
       if (

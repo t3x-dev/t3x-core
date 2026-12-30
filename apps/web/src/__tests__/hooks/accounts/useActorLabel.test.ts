@@ -95,3 +95,8 @@ it('leaves an unknown recorded identity to the caller', () => {
   const { result } = renderHook(() => useActorName(['agent:editor']));
   expect(result.current('agent:editor')).toBeUndefined();
 });
+
+it('names someone from an imported project without looking for an account', () => {
+  const { result } = renderHook(() => useActorName(['imported:Dana Lee']));
+  expect(result.current('imported:Dana Lee')).toBe('Dana Lee (imported)');
+});

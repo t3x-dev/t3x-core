@@ -8,6 +8,7 @@ import type { YValue } from '@t3x-dev/yops';
 import { resolvePath } from '@t3x-dev/yops/paths';
 import { placeMoves } from '@/domain/changes/moves';
 import { composeObjectChangeCards } from './composeObjectChanges';
+import { versionsByShownPath } from './draftStructure';
 
 type Value = TransitionProtocolValue | undefined;
 
@@ -73,8 +74,13 @@ export function composeDraftChangeCards(
   after?: TransitionProtocolValue,
   moves?: readonly WorkspaceMove[]
 ): WorkspaceAuthoringCard[] {
-  if (moves?.length && before !== undefined && after !== undefined) {
-    const placed = placeMoves(before, moves);
+  const versions =
+    moves?.length && before !== undefined && after !== undefined
+      ? versionsByShownPath(before, after)
+      : null;
+  if (versions) {
+    const after = versions.after as TransitionProtocolValue;
+    const placed = placeMoves(versions.before as TransitionProtocolValue, moves);
     if (placed.moves.length) {
       const root = { nodeId: 'document', path: '', before: placed.before, after };
       return [

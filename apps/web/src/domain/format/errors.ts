@@ -59,7 +59,7 @@ function rawMessage(error: unknown): string {
   return String(error);
 }
 
-function rawCode(error: unknown): string | null {
+export function rawCode(error: unknown): string | null {
   let current = error;
   const seen = new Set<object>();
   while (current && typeof current === 'object' && !seen.has(current)) {
@@ -80,10 +80,6 @@ function issueMessages(error: unknown): string[] {
     const message = (issue as { message?: unknown }).message;
     return typeof message === 'string' && message.trim() ? [message.trim()] : [];
   });
-}
-
-export function isRefHeadIntegrityInvalid(error: unknown): boolean {
-  return rawCode(error) === 'REF_HEAD_INTEGRITY_INVALID';
 }
 
 function compact(message: string): string {

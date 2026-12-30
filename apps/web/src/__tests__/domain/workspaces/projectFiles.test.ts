@@ -1,7 +1,6 @@
 import { createRepositorySemanticState, yvalueToTrees } from '@t3x-dev/core';
 import { applyYOps } from '@t3x-dev/yops';
 import { expect, it } from 'vitest';
-import { semanticContentToPlain } from '@/domain/project/stateViewModel';
 import { planFolder } from '@/domain/workspaces/draftFiles';
 import { readProjectFiles } from '@/domain/workspaces/projectFiles';
 
@@ -24,12 +23,11 @@ function add(files: Record<string, string>) {
     files: Object.entries(files).map(([path, text]) => ({ path, text })),
     document: shown.document,
     folder: shown.rootKey,
-    moves: shown.moves,
   });
-  const result = applyYOps(document as never, shown.toDraft(plan.operations) as never);
+  // The server places the same paths where the project stores them.
+  const result = applyYOps(project as never, shown.toDraft(plan.operations) as never);
   expect(result.error).toBeUndefined();
-  const { content } = result.doc as unknown as { content: { trees: never[] } };
-  return { plan, project: semanticContentToPlain(content) as typeof project };
+  return { plan, project: result.doc as unknown as typeof project };
 }
 
 it('adds and changes files in a project that started from a template', () => {
@@ -65,13 +63,29 @@ it('adds and changes files in a project that started from a template', () => {
   });
 });
 
-it('replaces a file of fields by a list, and never asks about moves it cannot record', () => {
+it('replaces a file of fields by a list, and asks whether a file moved', () => {
   expect(add({ 'trip/trip.yaml': '- gone' }).project.trip['trip.yaml']).toEqual(['gone']);
   const moved = add({
     'trip/old/trip.yaml': 'destination: Kyoto\ntravellers: [Ann, Bo]\nstay: { nights: 3 }',
   });
-  expect(moved.plan.questions).toEqual([]);
+  expect(moved.plan.questions).toEqual([{ from: 'trip.yaml', to: 'old/trip.yaml' }]);
   expect(moved.plan.added).toEqual(['old/trip.yaml']);
+});
+
+it('adds a file beside the names a project already has', () => {
+  const several = createRepositorySemanticState({
+    trees: yvalueToTrees({ app: { a: 1 }, web: { b: 2 } }),
+    relations: [],
+  }).value;
+  const { toDraft } = readProjectFiles(several, 'app');
+  const known = { set: { path: 'web/b', value: 3 } };
+  expect(toDraft([known, { set: { path: 'docs/x.yaml', value: { c: 3 } } }])).toEqual([
+    known,
+    {
+      append: { path: 'content/trees', value: yvalueToTrees({ docs: { 'x.yaml': { c: 3 } } })[0] },
+    },
+  ]);
+  expect(() => toDraft([{ set: { path: 'list.yaml', value: [1] } }])).toThrow('into a folder');
 });
 
 it('leaves out the name that holds plain files, and only that name', () => {

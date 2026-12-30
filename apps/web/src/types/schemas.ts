@@ -101,8 +101,3 @@ export interface SchemaRegistryPreview {
   defaultFamilyId: string;
   families: SchemaFamilyPreview[];
 }
-
-export interface SchemaReleaseFamily {
-  name: string;
-  releases: SchemaRelease[];
-}

@@ -1,8 +1,19 @@
 'use client';
 
-import { Check, Copy, Download, Link2, Share2 } from 'lucide-react';
+import type { PageDesignView } from '@t3x-dev/api-client';
+import {
+  Check,
+  CircleAlert,
+  CircleCheck,
+  Copy,
+  Download,
+  LayoutTemplate,
+  Link2,
+  Share2,
+} from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -13,11 +24,20 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { stateYamlLinePaths } from '@/domain/diff/stateYamlReview';
 import { shortHash } from '@/domain/format/formatters';
+import { framedPage, PAGE_SANDBOX } from '@/domain/project/framedPage';
+import {
+  designRequest,
+  pageCheckResult,
+  plainNumber,
+  sharedLine,
+} from '@/domain/project/pageCheck';
 import { usePageDesigns } from '@/hooks/commits/usePageDesigns';
 import { type StateShareFormat, useStateShare } from '@/hooks/commits/useStateShare';
-import { useClipboard } from '@/hooks/shared/useClipboard';
 import { useVersionLink } from '@/hooks/shares/useVersionLink';
+import { DesignRequest } from './DesignRequest';
+import { CopyAction, RowAction, ShareCard, ShareRow } from './ShareRow';
 
 const FORMATS: { value: StateShareFormat; label: string }[] = [
   { value: 'html', label: 'Page' },
@@ -25,11 +45,17 @@ const FORMATS: { value: StateShareFormat; label: string }[] = [
   { value: 'yaml', label: 'YAML' },
 ];
 
+const FILES: Record<StateShareFormat, string> = {
+  html: 'One HTML file',
+  markdown: 'Markdown file',
+  yaml: 'YAML file',
+};
+
 type Look = 'proposed' | 'approved' | 'simple';
 const LOOKS: Record<Look, string> = {
   proposed: 'New design',
   approved: 'Design',
-  simple: 'Simple',
+  simple: 'Default',
 };
 
 export function StateShareButton({
@@ -37,14 +63,20 @@ export function StateShareButton({
   projectName,
   commitDigest,
   canCreateLink,
+  repositoryPath,
+  branch,
 }: {
   projectId: string;
   projectName: string;
   commitDigest: string;
   canCreateLink: boolean;
+  repositoryPath?: string;
+  branch?: string;
 }) {
-  // A proposed design arrives as a link that opens this dialog.
-  const opened = useSearchParams()?.get('share') === 'page';
+  // A proposed design, and the line behind a value, arrive as links that open this dialog.
+  const search = useSearchParams();
+  const line = sharedLine(search);
+  const opened = search?.get('share') === 'page' || line !== null;
   return (
     <Dialog defaultOpen={opened}>
       <DialogTrigger asChild>
@@ -64,6 +96,8 @@ export function StateShareButton({
           projectName={projectName}
           commitDigest={commitDigest}
           canCreateLink={canCreateLink}
+          line={line}
+          request={designRequest(repositoryPath, projectName, branch)}
         />
       </DialogContent>
     </Dialog>
@@ -75,14 +109,18 @@ function ShareFile({
   projectName,
   commitDigest,
   canCreateLink,
+  line,
+  request,
 }: {
   projectId: string;
   projectName: string;
   commitDigest: string;
   canCreateLink: boolean;
+  line: string | null;
+  request: string;
 }) {
-  const [format, setFormat] = useState<StateShareFormat>('html');
-  const [copied, setCopied] = useState<{ format: StateShareFormat; ok: boolean } | null>(null);
+  const [format, setFormat] = useState<StateShareFormat>(line === null ? 'html' : 'yaml');
+  const [copyFailed, setCopyFailed] = useState(false);
   const { artifact, error, retry, download } = useStateShare(projectId, commitDigest, format);
   const {
     designs,
@@ -106,8 +144,10 @@ function ShareFile({
     design?.page && artifact ? { ...artifact, content: design.page } : design ? null : artifact;
   const preview = design?.checked_page ?? file?.content;
   const reading = format === 'html' && !designs;
-  const { copy } = useClipboard();
-  const copyState = copied?.format === format ? copied : null;
+  // A design that waits opens by itself, because it needs a decision. One row is open at a time.
+  const [row, setRow] = useState<string | null>();
+  const openRow = row === undefined ? (look === 'proposed' ? 'design' : null) : row;
+  const toggle = (next: string) => setRow(openRow === next ? null : next);
 
   return (
     <>
@@ -120,7 +160,7 @@ function ShareFile({
           value={format}
           onValueChange={(next) => {
             setFormat(next);
-            setCopied(null);
+            setCopyFailed(false);
           }}
         />
         {format === 'html' && looks.length > 1 ? (
@@ -130,7 +170,10 @@ function ShareFile({
             itemClassName="min-w-0"
             items={looks.map((value) => ({ value, label: LOOKS[value] }))}
             value={look}
-            onValueChange={setChosen}
+            onValueChange={(next) => {
+              setChosen(next);
+              setRow(undefined);
+            }}
           />
         ) : null}
       </div>
@@ -145,114 +188,221 @@ function ShareFile({
                 Try again
               </Button>
             </div>
+          ) : design && !design.page && design.check?.different.length ? (
+            <div className="size-full overflow-auto p-4">
+              <p role="alert" className="mb-3 text-sm">
+                These values differ from the approved version, so this page is not shared. The
+                approved value comes first.
+              </p>
+              <ChangeRows label="Values that differ">
+                {design.check.different.map(({ place, shown, approved }, index) => (
+                  <ChangeRow
+                    // biome-ignore lint/suspicious/noArrayIndexKey: one place can be shown twice
+                    key={index}
+                    crumbs={place.length ? place : ['Unknown field']}
+                    kind={approved === null ? 'added' : shown === null ? 'removed' : 'edited'}
+                    before={plainNumber(approved)}
+                    after={plainNumber(shown)}
+                  />
+                ))}
+              </ChangeRows>
+            </div>
           ) : design && !design.page ? (
             <p className="p-4 text-sm">
-              This version no longer fits the design. The simple page is shared instead.
+              This version no longer fits the design. The default page is shared instead.
             </p>
           ) : !file || reading ? (
             <output className="block p-4 text-sm text-[var(--text-secondary)]">Loading…</output>
           ) : format === 'html' ? (
-            // The sandbox keeps the page away from this app's session, scripts and storage. Only the
-            // links T3X writes itself, from a value to its change, may open in a new tab.
+            // The sandbox keeps the page away from this app's session, scripts and storage. Links open
+            // in a new tab. A design cannot hold any, so they are web addresses in the values, or
+            // T3X's own links from a value to its change.
             <iframe
-              sandbox={design?.checked_page ? 'allow-popups allow-popups-to-escape-sandbox' : ''}
-              srcDoc={preview}
+              sandbox={PAGE_SANDBOX}
+              srcDoc={preview && framedPage(preview)}
               title={`Page for ${projectName}`}
               className="size-full"
             />
           ) : (
-            // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to scroll the file.
-            <pre tabIndex={0} className="size-full overflow-auto p-4 text-xs whitespace-pre-wrap">
-              <code>{file.content}</code>
-            </pre>
+            <FileText text={file.content} line={format === 'yaml' ? line : null} />
           )}
         </div>
-        <div className="flex shrink-0 flex-col gap-4 lg:w-72 lg:overflow-y-auto lg:p-1">
-          {artifact?.scope === 'full-state-value' ? (
-            <p className="text-xs text-[var(--text-secondary)]">
-              This version has relations or repeated names, so this is the full file.
-            </p>
-          ) : null}
-          {design?.checked_page ? (
-            <p className="text-sm">
-              Point at a value to see who approved it and why.
-              {canCreateLink ? ' Readers outside the project only see the date.' : null}
-            </p>
-          ) : null}
-          {design ? <DesignFacts missing={design.missing} notShown={design.not_shown} /> : null}
-          {design && look !== 'simple' && canCreateLink ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {look === 'proposed' ? (
-                <Button
-                  type="button"
-                  disabled={busy || !design.page}
-                  onClick={() => {
-                    setChosen('approved');
-                    void approve(design.digest);
-                  }}
-                >
-                  <Check aria-hidden="true" /> Use this design
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => {
-                  setChosen(null);
-                  void remove(look, design.digest);
-                }}
+        <div className="flex shrink-0 flex-col gap-4 lg:w-88 lg:overflow-y-auto">
+          <ShareCard title={format === 'html' ? 'This page' : 'This file'}>
+            {design && look !== 'simple' ? (
+              <ShareRow
+                icon={LayoutTemplate}
+                name="Design"
+                brief={designBrief(look, design)}
+                action={
+                  look === 'proposed' ? (
+                    <RowAction
+                      variant="default"
+                      disabled={busy || !design.page}
+                      onClick={() => {
+                        setChosen('approved');
+                        void approve(design.digest);
+                      }}
+                    >
+                      <Check aria-hidden="true" /> Use this design
+                    </RowAction>
+                  ) : null
+                }
+                open={openRow === 'design'}
+                onToggle={() => toggle('design')}
               >
-                {look === 'proposed' ? 'Discard' : 'Stop using this design'}
-              </Button>
-              <p className="basis-full text-xs text-[var(--text-secondary)]">
-                {look === 'proposed'
-                  ? 'T3X fills it with the values of each version, also behind public links.'
-                  : 'In use for every version and public link.'}
-              </p>
-            </div>
-          ) : null}
+                <DesignFacts missing={design.missing} notShown={design.not_shown} />
+                {canCreateLink ? (
+                  <>
+                    <p>
+                      {look === 'proposed'
+                        ? 'T3X fills it with the values of each version, also behind public links.'
+                        : design.page
+                          ? 'In use for every version and public link.'
+                          : 'Public links show the default page for this version.'}
+                    </p>
+                    <RowAction
+                      disabled={busy}
+                      onClick={() => {
+                        setChosen(null);
+                        void remove(look, design.digest);
+                      }}
+                    >
+                      {look === 'proposed' ? 'Discard' : 'Stop using this design'}
+                    </RowAction>
+                  </>
+                ) : null}
+              </ShareRow>
+            ) : format === 'html' && designs && !designs.approved && !designs.proposed ? (
+              <ShareRow icon={LayoutTemplate} name="Design" brief="T3X default" />
+            ) : null}
+            {design?.check ? (
+              <ShareRow
+                icon={design.page ? CircleCheck : CircleAlert}
+                name="Check"
+                brief={pageCheckResult(design.check)}
+                open={openRow === 'check'}
+                onToggle={() => toggle('check')}
+              >
+                <p>
+                  Compared with version {shortHash(commitDigest)}. Other words are the designer’s,
+                  so read them.
+                </p>
+                {design.checked_page ? (
+                  <p>
+                    Point at a value to see who approved it and why.
+                    {canCreateLink ? ' Readers outside the project only see the date.' : null}
+                  </p>
+                ) : null}
+              </ShareRow>
+            ) : null}
+            {format === 'html' && canCreateLink && designs && look === published ? (
+              <VersionLink
+                projectId={projectId}
+                commitDigest={commitDigest}
+                open={openRow === 'link'}
+                onToggle={() => toggle('link')}
+              />
+            ) : null}
+            {format !== 'html' ? (
+              <ShareRow
+                key={format}
+                icon={Copy}
+                name="Copy"
+                brief={
+                  copyFailed ? (
+                    <span role="alert">Could not copy. Download the file instead.</span>
+                  ) : (
+                    'Paste it anywhere'
+                  )
+                }
+                action={
+                  <CopyAction
+                    name="Copy"
+                    value={artifact?.content}
+                    onFail={() => setCopyFailed(true)}
+                  />
+                }
+              />
+            ) : null}
+            <ShareRow
+              icon={Download}
+              name="File"
+              brief={
+                artifact?.scope === 'full-state-value'
+                  ? 'This version has relations or repeated names, so this is the full file.'
+                  : FILES[format]
+              }
+              action={
+                <RowAction disabled={!file || reading} onClick={() => file && download(file)}>
+                  Download
+                </RowAction>
+              }
+            />
+          </ShareCard>
           {designError ? (
             <p role="alert" className="text-sm">
               {designError}
             </p>
           ) : null}
-          {format === 'html' && canCreateLink && designs && look === published ? (
-            <VersionLink projectId={projectId} commitDigest={commitDigest} />
+          {format === 'html' && canCreateLink && designs && look !== 'proposed' ? (
+            <DesignRequest
+              projectId={projectId}
+              request={request}
+              first={!designs.approved}
+              open={openRow}
+              onToggle={toggle}
+            />
           ) : null}
-          <div className="flex flex-wrap items-center gap-2">
-            {copyState && !copyState.ok ? (
-              <p role="alert" className="mr-auto text-sm">
-                Could not copy. Download the file instead.
-              </p>
-            ) : null}
-            {copyState?.ok ? <output className="sr-only">Copied.</output> : null}
-            {format !== 'html' ? (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!artifact}
-                onClick={async () => {
-                  if (artifact) setCopied({ format, ok: await copy(artifact.content) });
-                }}
-              >
-                {copyState?.ok ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-                {copyState?.ok ? 'Copied' : 'Copy'}
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              variant={design && look === 'proposed' && canCreateLink ? 'outline' : 'default'}
-              disabled={!file || reading}
-              onClick={() => file && download(file)}
-            >
-              <Download aria-hidden="true" /> Download
-            </Button>
-          </div>
         </div>
       </div>
     </>
   );
+}
+
+/** The file as it is, with the line of one value marked when a page led here. */
+function FileText({ text, line }: { text: string; line: string | null }) {
+  const marked = useRef<HTMLElement>(null);
+  const rows = useMemo(() => text.split('\n'), [text]);
+  const [from, to] = useMemo(() => {
+    if (line === null) return [-1, -1];
+    const paths = stateYamlLinePaths(text);
+    const inside = (path: string | null) => path === line || path?.startsWith(`${line}/`);
+    return [paths.findIndex(inside), paths.findLastIndex(inside)];
+  }, [text, line]);
+  useEffect(() => {
+    // Newer browsers answer with a promise, so do not hand the answer to React.
+    void marked.current?.scrollIntoView?.({ block: 'center' });
+  }, []);
+  return (
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to scroll the file.
+    <pre tabIndex={0} className="size-full overflow-auto p-4 text-xs whitespace-pre-wrap">
+      <code>
+        {from < 0 ? (
+          text
+        ) : (
+          <>
+            {rows.slice(0, from).map((row) => `${row}\n`)}
+            <mark
+              ref={marked}
+              className="-mx-4 block bg-[var(--highlight-yellow-bg)] px-4 text-inherit"
+            >
+              {rows.slice(from, to + 1).join('\n')}
+            </mark>
+            {rows.slice(to + 1).join('\n')}
+          </>
+        )}
+      </code>
+    </pre>
+  );
+}
+
+/** How the design stands. It counts what is left out, so nobody misses that. */
+function designBrief(look: Look, { page, not_shown }: PageDesignView) {
+  const left = not_shown.length;
+  const state =
+    look === 'proposed' ? 'Waits for you' : page ? 'In use' : 'Does not fit this version';
+  return left ? `${state} · ${left} ${left === 1 ? 'field' : 'fields'} not shown` : state;
 }
 
 /** What the design does not say, so that nobody shares a page that leaves out something important. */
@@ -268,7 +418,7 @@ function DesignFacts({ missing, notShown }: { missing: string[]; notShown: strin
       .join(', ');
   if (!missing.length && !notShown.length) return null;
   return (
-    <div className="max-h-24 shrink-0 overflow-auto text-xs break-words text-[var(--text-secondary)]">
+    <div className="break-words">
       {notShown.length ? <p>Not on this page: {names(notShown)}</p> : null}
       {missing.length ? <p>Not in this version: {names(missing)}</p> : null}
     </div>
@@ -276,75 +426,88 @@ function DesignFacts({ missing, notShown }: { missing: string[]; notShown: strin
 }
 
 /** A public address for this one version. Nobody outside the project sees anything until it exists. */
-function VersionLink({ projectId, commitDigest }: { projectId: string; commitDigest: string }) {
+function VersionLink({
+  projectId,
+  commitDigest,
+  open,
+  onToggle,
+}: {
+  projectId: string;
+  commitDigest: string;
+  open: boolean;
+  onToggle: () => void;
+}) {
   const { status, link, error, busy, create, revoke, retry } = useVersionLink(
     projectId,
     commitDigest
   );
-  const { copy } = useClipboard();
-  const [copied, setCopied] = useState<boolean | null>(null);
+  const [copyFailed, setCopyFailed] = useState(false);
   const address = link ? `${window.location.origin}/share/${link.token}` : '';
+  const problem =
+    status === 'failed'
+      ? 'Could not check for a link.'
+      : (error ?? (copyFailed ? 'Could not copy. Select the link to copy it.' : null));
 
-  if (status === 'loading') return null;
-  if (status === 'failed') {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p role="alert" className="text-sm">
-          Could not check for a link.
-        </p>
-        <Button type="button" size="sm" variant="outline" onClick={retry}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
   return (
-    <section aria-label="Public link" className="grid gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        {link ? (
-          <>
-            <input
-              type="text"
-              readOnly
-              aria-label="Public link"
-              value={address}
-              onFocus={(event) => event.currentTarget.select()}
-              className="h-9 min-w-0 flex-1 basis-48 rounded-[var(--radius-md)] border border-[var(--stroke-default)] bg-transparent px-3 text-sm"
-            />
-            <Button
-              type="button"
-              variant="outline"
-              onClick={async () => setCopied(await copy(address))}
-            >
-              {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-              {copied ? 'Link copied' : 'Copy link'}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={busy}
-              onClick={() => {
-                setCopied(null);
-                void revoke();
-              }}
-            >
-              Turn off
-            </Button>
-          </>
+    <ShareRow
+      icon={Link2}
+      name="Public link"
+      brief={
+        problem ? (
+          <span role="alert">{problem}</span>
+        ) : status === 'loading' ? (
+          'Checking…'
+        ) : link ? (
+          'On, for anyone with the link'
         ) : (
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void create()}>
-            <Link2 aria-hidden="true" /> Create public link
-          </Button>
-        )}
-      </div>
-      <p className="text-xs text-[var(--text-secondary)]">
+          'Off'
+        )
+      }
+      action={
+        status === 'loading' ? null : status === 'failed' ? (
+          <RowAction onClick={retry}>Try again</RowAction>
+        ) : link ? (
+          <CopyAction
+            name="Copy link"
+            value={address}
+            onFail={() => {
+              setCopyFailed(true);
+              if (!open) onToggle();
+            }}
+          />
+        ) : (
+          <RowAction aria-label="Create public link" disabled={busy} onClick={() => void create()}>
+            Create
+          </RowAction>
+        )
+      }
+      open={open}
+      onToggle={onToggle}
+    >
+      {link ? (
+        <input
+          type="text"
+          readOnly
+          aria-label="Public link"
+          value={address}
+          onFocus={(event) => event.currentTarget.select()}
+          className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--stroke-default)] bg-transparent px-3 text-sm"
+        />
+      ) : null}
+      <p>
         Anyone with the link can read this version, without an account. Later changes stay private.
       </p>
-      {error || copied === false ? (
-        <p role="alert" className="text-sm">
-          {error ?? 'Could not copy. Select the link to copy it.'}
-        </p>
+      {link ? (
+        <RowAction
+          disabled={busy}
+          onClick={() => {
+            setCopyFailed(false);
+            void revoke();
+          }}
+        >
+          Turn off
+        </RowAction>
       ) : null}
-    </section>
+    </ShareRow>
   );
 }

@@ -21,7 +21,7 @@ import {
   schemaOriginSources,
 } from './schema-node-provenance';
 import { resolveStudioSource, schemaSourceAdoptionReason } from './schema-studio';
-import { StudioError } from './schema-studio-preview';
+import { StudioError } from './studio-error';
 import type { WorkspaceYSchemaResolution } from './workspace-yschema';
 
 export interface WorkspaceSchemaEditBasis {
@@ -141,6 +141,7 @@ export async function resolveWorkspaceSchemaEditBasis(
             project_id: projectId,
             composition_id: binding.compositionId,
             composition_revision: Number(binding.compositionRevision),
+            composition_hash: String(binding.compositionHash),
             compiled_schema_hash: schemaHash,
           })
       : null;

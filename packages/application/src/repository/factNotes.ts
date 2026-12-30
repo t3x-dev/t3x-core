@@ -6,8 +6,8 @@ export interface FactNote {
   lines: string[];
   /** The exact words the value came from. */
   quote?: string;
-  /** An address inside this T3X site. */
-  link?: { href: string; text: string };
+  /** Addresses inside this T3X site. */
+  links?: { href: string; text: string }[];
 }
 
 /** One value on the page, as the names and list numbers that lead to it. */
@@ -41,7 +41,7 @@ export const FACT_STYLES = [
   rules(`.t3x-note${STRONG}>.t3x-quote`, 'color:#fff;margin:8px 0 0'),
   rules(
     `.t3x-note${STRONG}>a`,
-    'display:inline-block;margin:8px 0 0;color:#fff;cursor:pointer;text-decoration:underline'
+    'display:inline-block;margin:8px 16px 0 0;color:#fff;cursor:pointer;text-decoration:underline'
   ),
   rules(`.t3x-note${STRONG}>a:focus-visible`, 'outline:2px solid #fff;outline-offset:2px'),
   `@supports not (anchor-name:--t3x){${rules(
@@ -55,9 +55,12 @@ export function writeFact(value: string, note: FactNote, number: number): string
   const [field = '', ...lines] = note.lines;
   return `<span class="t3x-fact" tabindex="0" style="anchor-name:${name}!important">${value}<span class="t3x-note" role="note" style="position-anchor:${name}!important"><span>${escapeHtml(field)}</span>${lines
     .map((line) => `<span>${escapeHtml(line)}</span>`)
-    .join('')}${note.quote ? `<span class="t3x-quote">“${escapeHtml(note.quote)}”</span>` : ''}${
-    note.link
-      ? `<a href="${escapeHtml(note.link.href)}" target="_blank" rel="noopener">${escapeHtml(note.link.text)}</a>`
-      : ''
-  }</span></span>`;
+    .join('')}${note.quote ? `<span class="t3x-quote">“${escapeHtml(note.quote)}”</span>` : ''}${(
+    note.links ?? []
+  )
+    .map(
+      ({ href, text }) =>
+        `<a href="${escapeHtml(href)}" target="_blank" rel="noopener">${escapeHtml(text)}</a>`
+    )
+    .join('')}</span></span>`;
 }

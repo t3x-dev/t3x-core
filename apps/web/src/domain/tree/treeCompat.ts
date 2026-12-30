@@ -6,7 +6,7 @@
  * (id, type, slots) and need to work with TreeNode (key, slots, children).
  */
 
-import type { SemanticContent, SlotValue, TreeNode } from '@t3x-dev/core';
+import type { SlotValue, TreeNode } from '@t3x-dev/core';
 
 /**
  * Runtime-enriched tree node shape. The API decorates nodes with a legacy
@@ -66,51 +66,4 @@ export function treesToNodes(trees: TreeNode[], prefix = ''): CompatNode[] {
     }
   }
   return nodes;
-}
-
-/**
- * Get flat Tree-like objects from SemanticContent.
- */
-export function contentToNodes(content: SemanticContent): CompatNode[] {
-  return treesToNodes(content.trees);
-}
-
-/**
- * Get compat SemanticContent with both .trees and .nodes.
- * .trees is a flat array of Tree compat objects derived from .trees.
- */
-export function toCompatContent(
-  content: SemanticContent
-): SemanticContent & { nodes: CompatNode[] } {
-  return {
-    ...content,
-    nodes: treesToNodes(content.trees),
-  };
-}
-
-/**
- * Convert Tree-like objects back to TreeNode[].
- * Only converts top-level trees (those without dots in id) to trees.
- * Nested trees are restored via the children property.
- */
-export function nodesToTrees(nodes: CompatNode[]): TreeNode[] {
-  return nodes.filter((f) => !f.id.includes('.')).map((f) => treeToNode(f));
-}
-
-function treeToNode(node: CompatNode): EnrichedTreeNode {
-  return {
-    key: node.type,
-    slots: node.slots,
-    children: (node.children ?? []) as EnrichedTreeNode[],
-    source: node.source,
-  };
-}
-
-/**
- * Adapts a SemanticContent to have a .trees property that returns
- * CompatNode[] compat objects lazily.
- */
-export function withNodes<T extends SemanticContent>(content: T): T & { nodes: CompatNode[] } {
-  const cached = treesToNodes(content.trees);
-  return Object.assign({}, content, { nodes: cached });
 }

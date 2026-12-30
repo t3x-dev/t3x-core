@@ -24,6 +24,7 @@ import {
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
+import { arrangeAsWritten } from '../lib/field-order';
 import { fillSavedDesign, pagesWithOrigins } from '../lib/page-design';
 import {
   assertProjectAccess,
@@ -236,6 +237,7 @@ shareRoutes.openapi(resolveShareRoute, async (c) => {
             state: graph.state,
             format: 'html',
             title: project.name,
+            arrange: await arrangeAsWritten(db, project.projectId),
           }).content;
       }
     } else {

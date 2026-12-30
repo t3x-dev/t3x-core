@@ -220,7 +220,7 @@ it('writes a note for a value, safely, and never inside a drawing', () => {
       {
         lines: ['people', 'Approved by <Mia>'],
         quote: 'Make it <b>7</b>',
-        link: { href: '/mia/trip/history?commit="x"', text: 'See the change' },
+        links: [{ href: '/mia/trip/history?commit="x"', text: 'See the change' }],
       },
     ],
   ]);

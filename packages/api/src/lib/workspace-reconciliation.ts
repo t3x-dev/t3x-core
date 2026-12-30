@@ -12,6 +12,7 @@ import {
   type DraftActionLedger,
   type DraftDocument,
   type DraftYOp,
+  placeDraftEdits,
   publishDraftAction,
   restoreDocumentOperations,
 } from '@t3x-dev/application';
@@ -29,7 +30,7 @@ import {
   findWorkspaceDraft,
   getTransitionCommit,
   getTransitionRefHead,
-  getTransitionViewForCommit,
+  insertDraftMoves,
   listOpenWorkspaceDrafts,
   NotFoundError,
   transactWorkspaceReconciliation,
@@ -38,8 +39,9 @@ import { canonicalizeProtocolValue } from '@t3x-dev/transition';
 import { normalizeYSchemaObject, validateTree } from '@t3x-dev/yschema';
 import {
   applyMoves,
-  encodeMovePath,
   movedApart,
+  moveOperation,
+  movesOfActions,
   movesOfShared,
   movesSince,
   operationMoves,
@@ -53,12 +55,8 @@ import {
   workspaceAuthoringState,
 } from './workspace-authoring';
 import { workspaceProvenance } from './workspace-provenance';
-import { isSchemaOnlyWorkspaceReview, workspaceDocumentRootKey } from './workspace-schema-content';
-import {
-  captureWorkspaceSchema,
-  committedWorkspaceSchemaAtHead,
-  unboundWorkspaceSchema,
-} from './workspace-schema-review';
+import { workspaceDocumentRootKey } from './workspace-schema-content';
+import { captureWorkspaceSchema, committedWorkspaceSchemaAtHead } from './workspace-schema-review';
 import { schemaRootKeyFromBinding } from './yschema-registry';
 
 export interface WorkspaceReconciliationValue {
@@ -482,29 +480,22 @@ function carryForwardEdits(input: {
   base: DraftDocument;
   current: DraftDocument;
   previous: DraftActionLedger;
-  localOperations?: readonly DraftYOp[];
+  moves: readonly RecordedMove[];
   actionId: string;
   actor: DraftActionActor;
   publishedAt: string;
   reason: string;
-}): DraftActionLedger {
+}): { ledger: DraftActionLedger; moves: RecordedMove[] } {
   const ledger = createDraftActionLedger(input.base);
-  const { previous, current, localOperations, ...action } = input;
-  const moves = movesOfShared(
-    previous.base,
-    operationMoves([
-      ...previous.actions.flatMap((entry) => entry.operations),
-      ...(localOperations ?? []),
-    ])
-  );
+  const { previous, current, ...action } = input;
+  const moves = movesOfShared(previous.base, input.moves);
   const { document, applied } = applyMoves(input.base, moves);
+  const placed = placeDraftEdits(input.base, applied.map(moveOperation));
   const operations: DraftYOp[] = [
-    ...applied.map(({ from, to }) => ({
-      move: { from: encodeMovePath(from), to: encodeMovePath(to) },
-    })),
+    ...placed.operations,
     ...restoreDocumentOperations(document, current),
   ];
-  if (!operations.length) return ledger;
+  if (!operations.length) return { ledger, moves: [] };
   const published = publishDraftAction(ledger, {
     actionId: action.actionId,
     actor: action.actor,
@@ -516,7 +507,7 @@ function carryForwardEdits(input: {
   });
   if (published.kind !== 'published' && published.kind !== 'no_change')
     throw new DraftAuthoringConflictError('Workspace edits could not be carried forward');
-  return published.ledger;
+  return { ledger: published.ledger, moves: published.kind === 'published' ? placed.moves : [] };
 }
 
 interface LocalChanges {
@@ -587,10 +578,14 @@ async function prepareFromDraft(
     assertNoHiddenEdit(ours, applied.doc as DraftDocument);
     ours = applied.doc as DraftDocument;
   }
-  const localMoves = operationMoves([
-    ...current.ledger.actions.flatMap((action) => action.operations),
-    ...(local?.operations ?? []),
-  ]);
+  const localMoves = [
+    ...(await movesOfActions(
+      db,
+      { projectId: input.projectId, workspaceId: draft.workspace_id! },
+      current.ledger.actions
+    )),
+    ...operationMoves(local?.operations ?? []),
+  ];
   const branchMoves = isDeepStrictEqual(ours, current.ledger.base)
     ? []
     : await movesSince(db, input.projectId, head.head, current.basis.refHead);
@@ -749,17 +744,24 @@ export async function decideWorkspaceReconciliation(
     const nextSchema = input.action === 'discard' ? preparation.schemaTheirs : resolved.schema;
     let ledger = createDraftActionLedger(preparation.theirs);
     if (!isDeepStrictEqual(nextDocument, preparation.theirs)) {
-      ledger = carryForwardEdits({
+      const actionId = `reconcile:${input.requestId}`;
+      const carried = carryForwardEdits({
         base: ledger.base,
         current: nextDocument,
         previous: current.ledger,
-        localOperations: input.localChanges?.operations,
-        actionId: `reconcile:${input.requestId}`,
+        moves: [
+          ...(await movesOfActions(tx, input, current.ledger.actions)),
+          ...operationMoves(input.localChanges?.operations ?? []),
+        ],
+        actionId,
         actor: input.actor,
         publishedAt: decidedAt,
         reason:
           'Carry forward Workspace edits after explicit branch synchronization; original actions remain in the reconciliation archive',
       });
+      ledger = carried.ledger;
+      const { projectId, workspaceId } = input;
+      await insertDraftMoves(tx, { projectId, workspaceId, actionId }, carried.moves);
     }
     if (!isDeepStrictEqual(buildAuthoringEffect(ledger).result.value, nextDocument))
       throw new TypeError('Reconciled authoring replay mismatch');
@@ -865,16 +867,21 @@ export async function reconcileWorkspaceAuthoring(
     const reconciledAt = new Date().toISOString();
     let ledger = createDraftActionLedger(preparation.theirs);
     if (!isDeepStrictEqual(preparation.merged, preparation.theirs)) {
-      ledger = carryForwardEdits({
+      const actionId = `reconcile:${input.requestId}`;
+      const carried = carryForwardEdits({
         base: ledger.base,
         current: preparation.merged,
         previous: current.ledger,
-        actionId: `reconcile:${input.requestId}`,
+        moves: await movesOfActions(tx, input, current.ledger.actions),
+        actionId,
         actor: input.actor,
         publishedAt: reconciledAt,
         reason:
           'Carry forward Workspace edits after branch synchronization; original actions are retained in the reconciliation archive',
       });
+      ledger = carried.ledger;
+      const { projectId, workspaceId } = input;
+      await insertDraftMoves(tx, { projectId, workspaceId, actionId }, carried.moves);
     }
     // Rebuild and verify the full Effect on the new Base before any write.
     if (!isDeepStrictEqual(buildAuthoringEffect(ledger).result.value, preparation.merged))

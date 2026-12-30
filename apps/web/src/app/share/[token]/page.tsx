@@ -22,6 +22,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { formatUserFacingError } from '@/domain/format/errors';
+import { framedPage, PAGE_SANDBOX } from '@/domain/project/framedPage';
 import * as api from '@/infrastructure';
 import { cn } from '@/utils/cn';
 import { glass } from '@/utils/theme';
@@ -327,11 +328,16 @@ function SharedComparisonView({ comparison }: { comparison: api.SharedComparison
   );
 }
 
-/** The page a person shared. The empty sandbox keeps it away from this site's session. */
+/** The page a person shared. The sandbox keeps it away from this site's session. */
 function SharedVersionPage({ page }: { page: string }) {
   return (
     <main className="flex h-dvh flex-col bg-[var(--surface-card)]">
-      <iframe sandbox="" srcDoc={page} title="Shared page" className="min-h-0 w-full flex-1" />
+      <iframe
+        sandbox={PAGE_SANDBOX}
+        srcDoc={framedPage(page)}
+        title="Shared page"
+        className="min-h-0 w-full flex-1"
+      />
       <footer className="border-t border-[var(--stroke-divider)] px-4 py-2 text-center text-xs text-[var(--text-secondary)]">
         Shared with{' '}
         <a href="/" className="font-medium text-[var(--text-primary)] hover:underline">

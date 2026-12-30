@@ -1,6 +1,6 @@
 'use client';
 
-import { Box, FileDiff, FileQuestion, PanelLeftOpen } from 'lucide-react';
+import { FileDiff, FileQuestion, PanelLeftOpen } from 'lucide-react';
 import {
   type ReactNode,
   type Ref,
@@ -211,11 +211,43 @@ export function WorkspaceShell({
       data-navigation={navigation?.open || undefined}
       aria-label={copy.workspace}
     >
-      <div className={styles.status}>
-        <Box size={17} aria-hidden="true" />
-        <h1>{copy.workspace}</h1>
+      <div className={styles.bar}>
+        <h1 className="sr-only">{copy.workspace}</h1>
+        {navigation && !navigation.open ? (
+          <button
+            type="button"
+            ref={navigation.trigger}
+            className={styles.threadPicker}
+            onClick={navigation.toggle}
+            aria-label={copy.openSidebar}
+            title={copy.openSidebar}
+          >
+            <PanelLeftOpen size={18} aria-hidden="true" />
+            <span>{name}</span>
+          </button>
+        ) : (
+          <span className={styles.threadTitle} title={name}>
+            {name}
+          </span>
+        )}
         {status}
-        {links && <nav aria-label="Other pages">{links}</nav>}
+        <div className={styles.barActions}>
+          {links && <nav aria-label="Other pages">{links}</nav>}
+          {share}
+          {draft && (
+            <button
+              type="button"
+              ref={draftButton}
+              className={styles.open}
+              aria-current={root === draft.id || undefined}
+              onClick={draft.open}
+            >
+              <FileDiff size={16} aria-hidden="true" />
+              {copy.draft}
+              {!!count && ` · ${count} ${count === 1 ? 'change' : 'changes'}`}
+            </button>
+          )}
+        </div>
       </div>
       {navigation?.sidebar}
       {panels.sidebar}
@@ -226,39 +258,6 @@ export function WorkspaceShell({
           onFocusCapture={() => markSide('chat')}
           onPointerDownCapture={() => markSide('chat')}
         >
-          <div className={styles.chatBar}>
-            {navigation && !navigation.open ? (
-              <button
-                type="button"
-                ref={navigation.trigger}
-                className={styles.threadPicker}
-                onClick={navigation.toggle}
-                aria-label={copy.openSidebar}
-                title={copy.openSidebar}
-              >
-                <PanelLeftOpen size={18} aria-hidden="true" />
-                <span>{name}</span>
-              </button>
-            ) : (
-              <span className={styles.threadTitle} title={name}>
-                {name}
-              </span>
-            )}
-            {share}
-            {draft && (
-              <button
-                type="button"
-                ref={draftButton}
-                className={styles.open}
-                aria-current={root === draft.id || undefined}
-                onClick={draft.open}
-              >
-                <FileDiff size={16} aria-hidden="true" />
-                {copy.draft}
-                {!!count && ` · ${count} ${count === 1 ? 'change' : 'changes'}`}
-              </button>
-            )}
-          </div>
           {renderConversation({
             inputRef: composer,
             open: (tool, from) => open(tool, from),

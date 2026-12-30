@@ -1,3 +1,5 @@
+import { semanticContentToPlain } from '@/domain/project/stateViewModel';
+
 export type DraftYValue =
   | string
   | number
@@ -81,6 +83,21 @@ export function isSemanticEnvelope(value: unknown): value is {
   const content = document.content;
   if (!content || typeof content !== 'object' || Array.isArray(content)) return false;
   return Array.isArray((content as { trees?: unknown }).trees);
+}
+
+/**
+ * Both versions at the paths that people see, because moves are recorded with those paths. Null
+ * when they also differ in something that has no such path.
+ */
+export function versionsByShownPath(before: unknown, after: unknown) {
+  const relations = (value: unknown) =>
+    JSON.stringify(isSemanticEnvelope(value) ? (value.content.relations ?? []) : []);
+  if (relations(before) !== relations(after)) return null;
+  const shown = (value: unknown) =>
+    isSemanticEnvelope(value)
+      ? semanticContentToPlain({ trees: value.content.trees } as never)
+      : value;
+  return { before: shown(before), after: shown(after) };
 }
 
 export function parseDraftValue(raw: string): DraftYValue {

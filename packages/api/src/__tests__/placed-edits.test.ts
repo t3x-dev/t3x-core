@@ -5,6 +5,7 @@ import {
   getTransitionRefHead,
   getVerifiedTransitionCommitGraph,
   insertPersonalNamespace,
+  listDraftMoves,
   users,
 } from '@t3x-dev/storage';
 import { Hono } from 'hono';
@@ -101,6 +102,20 @@ describe('an edit in a project that started from a template', () => {
     ]);
     expect(Object.keys(view.current as object).sort()).toEqual(['content', 'domain', 'version']);
     expect(view.writtenChanges).toEqual([{ path, before: '2027-04-13', after: '2027-04-14' }]);
+  });
+
+  it('saves where a file moved beside the edit, and a retry saves it once', async () => {
+    const { scope, edit } = await trip('Moves');
+    const operations = [{ move: { from: 'trip.yaml', to: 'plans/trip.yaml' } }];
+    expect(await edit('move', operations)).toMatchObject({ data: { kind: 'published' } });
+    expect(await edit('move', operations)).toMatchObject({ data: { kind: 'reused' } });
+    expect([...(await listDraftMoves(db, scope))]).toEqual([
+      ['move', [{ from: ['trip_plan', 'trip.yaml'], to: ['trip_plan', 'plans', 'trip.yaml'] }]],
+    ]);
+    const shown = [{ from: 'trip_plan/trip.yaml', to: 'trip_plan/plans/trip.yaml' }];
+    const view = await readWorkspaceAuthoring(db, { ...scope, actionId: 'move' });
+    expect(view.moves).toEqual(shown);
+    expect(view.selected!.moves).toEqual(shown);
   });
 
   it('answers a repeated edit without a change the same way', async () => {

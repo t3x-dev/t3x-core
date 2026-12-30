@@ -239,5 +239,3 @@ export function clearQueryCache(): void {
   for (const { controller } of queryPrefetches.values()) controller.abort();
   queryPrefetches.clear();
 }
-
-export const clearAllCache = clearQueryCache;

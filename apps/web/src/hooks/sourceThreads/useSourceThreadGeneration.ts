@@ -39,6 +39,8 @@ import {
 } from './workspaceOutbox';
 import { receiveWorkspaceReply } from './workspaceReply';
 
+export type { WorkspaceAssistantContext };
+
 export type { WorkspaceAssistantActivity } from '@/domain/workspaces/assistantRun';
 
 export type SourceThreadMessage = ChatMessage;
@@ -120,7 +122,7 @@ async function generateConversationTitleFromFirstMessage(
         {
           role: 'system',
           content: [
-            'Summarize the user message as a concise conversation title.',
+            'Summarize the user message as a conversation title of three to six words.',
             `Return only the title, with no quotes, no markdown, and no more than ${MAX_CONVERSATION_TITLE_LENGTH} characters.`,
           ].join(' '),
         },

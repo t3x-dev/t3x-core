@@ -27,6 +27,7 @@ export async function setupTestDB(): Promise<{
   db: Awaited<ReturnType<typeof createTestDB>>['db'];
   /** Raw postgres.js Sql for direct SQL execution in tests */
   sql: Awaited<ReturnType<typeof createTestDB>>['sql'];
+  connectionString: string;
   cleanup: () => Promise<void>;
 }> {
   const setup = await createTestDB();

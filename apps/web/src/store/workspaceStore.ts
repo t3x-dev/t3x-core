@@ -9,13 +9,8 @@ import type {
 import { applySourcedYOps } from '@t3x-dev/core';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import {
-  applySourceTextDraftsToTurns,
-  type SourceTextDraft,
-  type SourceTextDraftsByTurn,
-} from '@/domain/sourceTextDrafts';
+import type { SourceTextDraft, SourceTextDraftsByTurn } from '@/domain/sourceTextDrafts';
 import { reconcileOpOrigins, type YOpsOpOrigin, type YOpsRowMeta } from '@/domain/yops/rowMeta';
-import { serializeOpsToYaml } from '@/domain/yops/serializeOps';
 
 export interface WorkspaceTurn {
   turn_hash: string;
@@ -392,88 +387,9 @@ export interface PersistedDraft {
 
 const EMPTY_TREE: SemanticContent = { trees: [], relations: [] };
 
-/**
- * Selector: derives the current workspace expansion flag from the active
- * project. Components subscribe via `useWorkspaceStore(selectPanelExpanded)`.
- */
-export const selectPanelExpanded = (state: WorkspaceState): boolean =>
-  state.activeProjectId
-    ? Boolean(state.panelExpandedByProject[state.activeProjectId])
-    : isTemporaryWorkspaceConversationId(state.conversationId)
-      ? Boolean(state.panelExpandedByTemporaryConversation?.[state.conversationId])
-      : false;
-
 function isTemporaryWorkspaceConversationId(id: string | null): id is string {
   return Boolean(id?.startsWith('temp_'));
 }
-
-export const selectIsInheritedBaselineOnly = (state: WorkspaceState): boolean =>
-  Boolean(
-    state.baselineCommitHash &&
-      !state.isCommitted &&
-      !state.hasConversationChanges &&
-      !state.hasDraft
-  );
-
-/**
- * The text the editor renders and Apply parses. Always defined.
- *
- * Resolution order:
- *   1. `editorOverride` — the user typed something. Wins over everything.
- *   2. `serializeOpsToYaml(draftOps)` — a draft is staged; show the canonical
- *      YAML mirror so the editor agrees with AfterPanel's preview.
- *   3. `serializeOpsToYaml(opsLog)` — no draft; show the committed ledger
- *      so the editor isn't blank when there's applied history. This
- *      replaces the retired workbench's committed-mirror effect that
- *      previously kept `scriptText` in sync via setScriptText / setDirty
- *      writes — derivation makes the effect unnecessary.
- *   4. `''` — empty conversation, no draft, no committed ops.
- *
- * Consumers must read via this selector — never `state.scriptText`
- * (no longer a field). The boundary test enforces no direct write to
- * a `scriptText` field exists in this file.
- */
-export const selectCanonicalScriptText = (state: WorkspaceState): string => {
-  if (state.draftOps.length > 0) return serializeOpsToYaml(state.draftOps);
-  if (state.opsLog.length > 0) return serializeOpsToYaml(state.opsLog);
-  return '';
-};
-
-export const selectScriptText = (state: WorkspaceState): string => {
-  if (state.editorOverride !== null) return state.editorOverride;
-  return selectCanonicalScriptText(state);
-};
-
-/**
- * True when the user has typed an override that diverges from the canonical
- * YAML mirror. Equivalent to `editorOverride !== null`. By construction, when
- * `selectScriptDirty` is false, `selectScriptText === serializeOpsToYaml(draftOps)`
- * — drift is structurally impossible.
- */
-export const selectScriptDirty = (state: WorkspaceState): boolean => state.editorOverride !== null;
-
-export const selectEffectiveTurns = (state: WorkspaceState): WorkspaceTurn[] =>
-  applySourceTextDraftsToTurns(state.turns, state.sourceTextDrafts);
-
-export const selectActiveUncommittedRowCount = (state: WorkspaceState): number => {
-  const referencedRowIds = new Set<string>();
-  let hasUnknownOrigin = false;
-  for (const origin of state.opOrigins) {
-    if (!origin.rowId || !state.rowsById[origin.rowId]) {
-      hasUnknownOrigin = true;
-    } else {
-      referencedRowIds.add(origin.rowId);
-    }
-  }
-
-  let activeRows = 0;
-  for (const rowId of referencedRowIds) {
-    const row = state.rowsById[rowId];
-    if (!row.isCommitted && !row.supersededAt) activeRows++;
-  }
-
-  return activeRows + (hasUnknownOrigin ? 1 : 0);
-};
 
 /**
  * State that gets cleared by `reset()` — i.e. conversation-scoped data only.

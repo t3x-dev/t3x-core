@@ -1,6 +1,5 @@
 import {
   type ChangeProjectionV1,
-  type ListWorkspaceTransitionReviewSnapshotsResponse,
   type ReviewSnapshotV1,
   T3xApiError,
   type WorkspaceTransitionReviewSnapshotEnvelope,
@@ -10,7 +9,6 @@ import type {
   WorkspaceCandidate,
   WorkspaceSourceArtifact,
   WorkspaceSourceMaterialSelector,
-  WorkspaceValidationOverride,
 } from '@/types/workspaces';
 import type { WorkspaceYOpsTreeNode } from '@/types/workspaceYops';
 import { API_V1, ApiError, fetchWithTimeout, handleResponse } from './core';
@@ -24,22 +22,6 @@ export interface WorkspaceSaveResponse {
   candidate_id: string;
   yops_draft_id?: string;
   workspace: WorkspaceCandidate;
-}
-
-export interface WorkspaceExtractionTransitionLink {
-  transition_id: string;
-  candidate_id: string;
-  workspace_revision: number;
-  created_at: string;
-}
-
-export interface WorkspaceControlPlaneTransitionResponse {
-  transition_id: string;
-  view: { transition: TransitionViewV1 };
-}
-
-export interface WorkspaceCommitResponse extends WorkspaceSaveResponse {
-  commit: { hash: string };
 }
 
 export type WorkspaceTransitionOutcome = 'accepted' | 'overridden' | 'rejected';
@@ -73,21 +55,6 @@ export interface WorkspaceTransitionDecisionResponse extends WorkspaceTransition
 }
 
 export type WorkspaceTransitionReviewSnapshotResponse = WorkspaceTransitionReviewSnapshotEnvelope;
-
-export async function listWorkspaceTransitionReviewSnapshots(
-  projectId: string,
-  workspaceId: string,
-  limit = 50
-): Promise<ListWorkspaceTransitionReviewSnapshotsResponse> {
-  try {
-    return await getSharedApiClient().workspaces.listReviewSnapshots(projectId, workspaceId, {
-      limit,
-    });
-  } catch (error) {
-    if (error instanceof T3xApiError) throw new ApiError(error.code, error.message, error.details);
-    throw error;
-  }
-}
 
 export interface WorkspaceSourceReplaceScalarOperation {
   op: 'replace_scalar';
@@ -130,13 +97,6 @@ export interface WorkspaceSourceTransitionReviewResponse {
   change_projection: ChangeProjectionV1;
 }
 
-export interface WorkspaceSourceTransitionDecisionResponse
-  extends WorkspaceSourceTransitionReviewResponse {
-  decision_digest: string;
-  commit?: unknown;
-  workspace?: WorkspaceCandidate;
-}
-
 export function workspaceWritePayload(workspace: WorkspaceCandidate) {
   const {
     revision,
@@ -160,35 +120,6 @@ export async function listProjectWorkspaces(
   const res = await (signal ? fetchWithTimeout(url, { signal }) : fetchWithTimeout(url));
   const data = await handleResponse<ProjectWorkspacesResponse>(res);
   return data.workspaces;
-}
-
-export async function getWorkspaceExtractionTransitionLink(
-  projectId: string,
-  workspaceId: string,
-  signal?: AbortSignal
-): Promise<WorkspaceExtractionTransitionLink> {
-  const res = await fetchWithTimeout(
-    `${API_V1}/projects/${encodeURIComponent(projectId)}/workspaces/${encodeURIComponent(
-      workspaceId
-    )}/extraction-transition`,
-    { signal }
-  );
-  return handleResponse<WorkspaceExtractionTransitionLink>(res);
-}
-
-export async function getWorkspaceControlPlaneTransition(
-  projectId: string,
-  transitionId: string,
-  signal?: AbortSignal
-): Promise<WorkspaceControlPlaneTransitionResponse> {
-  try {
-    return await getSharedApiClient().inspectTransition(projectId, transitionId, { signal });
-  } catch (error) {
-    if (error instanceof T3xApiError) {
-      throw new ApiError(error.code, error.message, error.details);
-    }
-    throw error;
-  }
 }
 
 export async function getWorkspaceTransitionReviewSnapshot(
@@ -245,32 +176,6 @@ export async function saveProjectWorkspace(
     }
   );
   return handleResponse<WorkspaceSaveResponse>(res);
-}
-
-export async function commitProjectWorkspace(
-  projectId: string,
-  workspaceId: string,
-  content: { trees: WorkspaceYOpsTreeNode[]; relations: unknown[] },
-  message?: string,
-  validationOverride?: WorkspaceValidationOverride,
-  ifRevision?: number
-): Promise<WorkspaceCommitResponse> {
-  const res = await fetchWithTimeout(
-    `${API_V1}/projects/${encodeURIComponent(projectId)}/workspaces/${encodeURIComponent(
-      workspaceId
-    )}/commit`,
-    {
-      body: JSON.stringify({
-        content,
-        ...(message ? { message } : {}),
-        ...(validationOverride ? { validationOverride } : {}),
-        ...(ifRevision === undefined ? {} : { if_revision: ifRevision }),
-      }),
-      headers: { 'Content-Type': 'application/json' },
-      method: 'POST',
-    }
-  );
-  return handleResponse<WorkspaceCommitResponse>(res);
 }
 
 /** Request a server-derived review without accepting client authority facts. */
@@ -360,41 +265,6 @@ export async function reviewProjectWorkspaceSourceTransition(
   return handleResponse<WorkspaceSourceTransitionReviewResponse>(res);
 }
 
-/** Re-derive and decide the exact-source graph bound by the opaque Review precondition. */
-export async function decideProjectWorkspaceSourceTransition(
-  projectId: string,
-  workspaceId: string,
-  input: {
-    transitionId: string;
-    artifact: WorkspaceSourceArtifact;
-    change: WorkspaceSourceChange;
-    why?: string;
-    outcome: WorkspaceTransitionOutcome;
-    decisionReason?: string;
-    precondition: WorkspaceSourceTransitionPrecondition;
-  }
-): Promise<WorkspaceSourceTransitionDecisionResponse> {
-  const res = await fetchWithTimeout(
-    `${API_V1}/projects/${encodeURIComponent(projectId)}/workspaces/${encodeURIComponent(
-      workspaceId
-    )}/source-transition/decide`,
-    {
-      body: JSON.stringify({
-        transition_id: input.transitionId,
-        artifact: sourceArtifactToWire(input.artifact),
-        change: sourceChangeToWire(input.change),
-        ...(input.why ? { why: input.why } : {}),
-        outcome: input.outcome,
-        ...(input.decisionReason ? { decision_reason: input.decisionReason } : {}),
-        precondition: input.precondition,
-      }),
-      headers: { 'Content-Type': 'application/json' },
-      method: 'POST',
-    }
-  );
-  return handleResponse<WorkspaceSourceTransitionDecisionResponse>(res);
-}
-
 /** Request a server-derived reverse Effect for the current committed exact-source edit. */
 export async function reviewProjectWorkspaceSourceRevert(
   projectId: string,
@@ -420,39 +290,6 @@ export async function reviewProjectWorkspaceSourceRevert(
     }
   );
   return handleResponse<WorkspaceSourceTransitionReviewResponse>(res);
-}
-
-/** Re-derive and decide the reverse Effect bound by an opaque Review precondition. */
-export async function decideProjectWorkspaceSourceRevert(
-  projectId: string,
-  workspaceId: string,
-  input: {
-    transitionId: string;
-    commitId: string;
-    why?: string;
-    outcome: WorkspaceTransitionOutcome;
-    decisionReason?: string;
-    precondition: WorkspaceSourceTransitionPrecondition;
-  }
-): Promise<WorkspaceSourceTransitionDecisionResponse> {
-  const res = await fetchWithTimeout(
-    `${API_V1}/projects/${encodeURIComponent(projectId)}/workspaces/${encodeURIComponent(
-      workspaceId
-    )}/source-transition/revert/decide`,
-    {
-      body: JSON.stringify({
-        transition_id: input.transitionId,
-        commit_id: input.commitId,
-        ...(input.why ? { why: input.why } : {}),
-        outcome: input.outcome,
-        ...(input.decisionReason ? { decision_reason: input.decisionReason } : {}),
-        precondition: input.precondition,
-      }),
-      headers: { 'Content-Type': 'application/json' },
-      method: 'POST',
-    }
-  );
-  return handleResponse<WorkspaceSourceTransitionDecisionResponse>(res);
 }
 
 function sourceArtifactToWire(artifact: WorkspaceSourceArtifact) {

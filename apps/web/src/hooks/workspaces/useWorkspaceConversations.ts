@@ -51,7 +51,7 @@ export function useWorkspaceConversations(projectId: string, enabled = true, wor
       try {
         const archiveVersion = scope.archiveVersion;
         const [page, archive] = await Promise.all([
-          fetchConversations(projectId, PAGE_SIZE, offset),
+          fetchConversations(projectId, PAGE_SIZE, offset, 'recent'),
           !offset && workspaceId ? fetchWorkspaceChatArchive(projectId, workspaceId) : null,
         ]);
         if (!isCurrent()) return;

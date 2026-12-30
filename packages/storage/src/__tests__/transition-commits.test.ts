@@ -433,6 +433,54 @@ describe('CommitV2 repository', () => {
     ).toBeNull();
   });
 
+  it('erases the saved history of a repository except what another one also uses', async () => {
+    const commitTo = async (name: string, value: string) => {
+      const project = await insertProject(db, testData.project({ name }));
+      await ensureMainBranch(db, project.projectId);
+      const prepared = await prepare(
+        project.projectId,
+        'main',
+        state({}),
+        state({ device: value }),
+        name
+      );
+      await recordRepositoryDecisionAuthorization(db, prepared.issued.authorization);
+      const commit = await createTransitionCommit(db, {
+        projectId: project.projectId,
+        refName: 'main',
+        expectedHead: null,
+        commit: prepared.commit,
+        objects: prepared.objects,
+      });
+      return { projectId: project.projectId, digest: commit.digest };
+    };
+    const saved = async (text: string) =>
+      (await db.select({ json: transitionObjects.canonicalJson }).from(transitionObjects)).filter(
+        ({ json }) => json.includes(text)
+      ).length;
+    const first = await commitTo('Erase History One', 'shared-words');
+    const second = await commitTo('Erase History Two', 'shared-words');
+    const alone = await commitTo('Erase History Three', 'only-here');
+    const before = await saved('shared-words');
+    expect(before).toBeGreaterThan(0);
+    expect(await saved('only-here')).toBeGreaterThan(0);
+
+    expect(await permanentDeleteProject(db, alone.projectId)).toBe(true);
+    expect(await saved('only-here')).toBe(0);
+
+    expect(await permanentDeleteProject(db, first.projectId)).toBe(true);
+    // The other repository still opens and passes every check of its history.
+    await expect(
+      getTransitionRefHead(db, { projectId: second.projectId, refName: 'main' })
+    ).resolves.toMatchObject({ head: second.digest });
+    await expect(
+      getVerifiedTransitionCommitGraph(db, second.projectId, second.digest)
+    ).resolves.not.toBeNull();
+
+    expect(await permanentDeleteProject(db, second.projectId)).toBe(true);
+    expect(await saved('shared-words')).toBe(0);
+  });
+
   it('fails closed when persisted Decision audit issuer facts are corrupted', async () => {
     const project = await insertProject(db, testData.project({ name: 'Audit Integrity Project' }));
     await ensureMainBranch(db, project.projectId);
