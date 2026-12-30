@@ -7,11 +7,13 @@
 import { createYOpsState } from '@t3x-dev/core';
 import type { AnyDB } from '@t3x-dev/storage';
 import {
+  createComparison,
   createShareToken,
   deleteProject,
   ensureMainBranch,
   insertProject,
   insertRun,
+  updateRun,
 } from '@t3x-dev/storage';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -179,8 +181,92 @@ describe('Share Routes', () => {
       expect(data.data.token_info.token).toBe(createdToken);
       expect(data.data.token_info.entity_type).toBe('run');
       expect(data.data.token_info.entity_id).toBe(testRunId);
-      expect(data.data.entity).toBeDefined();
-      expect(data.data.entity.runId).toBe(testRunId);
+      expect(data.data.entity.passed).toBe(true);
+    });
+
+    it('shows only the result of a run, never its prompt, inputs, trace or workflow', async () => {
+      const run = await insertRun(mockDB, {
+        run_id: 'run_share_private',
+        project_id: testProjectId,
+        status: 'completed',
+        leaf_json: JSON.stringify({ content: 'PRIVATE prompt' }),
+        inputs_json: JSON.stringify({ question: 'PRIVATE input' }),
+        workflow_json: JSON.stringify({ webhook_id: 'PRIVATE workflow' }),
+        metadata_json: JSON.stringify({ model: 'model-a', test_case: 'PRIVATE case' }),
+        full_trace_json: JSON.stringify({ steps: ['PRIVATE trace'] }),
+        trace_summary_json: JSON.stringify({
+          latency_ms: 1200,
+          tokens: { total_tokens: 50 },
+          last_output: 'PRIVATE summary',
+        }),
+        result_json: JSON.stringify({
+          run_report: { eval_result: { passed: false, score: 0.4, reason: 'PRIVATE reason' } },
+          assertions: [{ id: 'a1', type: 'fail', message: 'Shown message', evidence: 'PRIVATE' }],
+          evidence_pack: 'PRIVATE evidence',
+        }),
+      });
+      await updateRun(mockDB, run.runId, { title: 'Shown title', tags: ['shown'] });
+      const link = await createShareToken(mockDB, {
+        entity_type: 'run',
+        entity_id: run.runId,
+        project_id: testProjectId,
+      });
+
+      const response = await app.request(`/v1/share/${link.token}`);
+      const body = await response.text();
+      expect(body).not.toContain('PRIVATE');
+      expect(JSON.parse(body).data.entity).toEqual({
+        title: 'Shown title',
+        description: null,
+        tags: ['shown'],
+        passed: false,
+        score: 0.4,
+        latency_ms: 1200,
+        total_tokens: 50,
+        model: 'model-a',
+        assertions: [{ passed: false, message: 'Shown message' }],
+      });
+    });
+
+    it('shows only the figures of a comparison, never the ids of its runs', async () => {
+      const side = {
+        model: 'model-a',
+        prompt_version: 'v1',
+        run_count: 2,
+        pass_rate: 0.5,
+        avg_score: 0.7,
+        avg_latency_ms: 900,
+        avg_tokens: 40,
+      };
+      const comparison = await createComparison(mockDB, {
+        comparison_id: 'comp_share_private',
+        project_id: testProjectId,
+        title: 'Two models',
+        control_config: { model: 'model-a', prompt_version: 'v1' },
+        treatment_config: { model: 'model-b', prompt_version: 'v1' },
+        control_run_ids: ['run_PRIVATE'],
+        treatment_run_ids: [],
+        result_snapshot: {
+          winner: 'control',
+          control: { ...side, outputs: ['PRIVATE output'] },
+          treatment: { ...side, model: 'model-b' },
+          runs: ['PRIVATE run'],
+        },
+      });
+      const link = await createShareToken(mockDB, {
+        entity_type: 'comparison',
+        entity_id: comparison.comparisonId,
+        project_id: testProjectId,
+      });
+
+      const body = await (await app.request(`/v1/share/${link.token}`)).text();
+      expect(body).not.toContain('PRIVATE');
+      expect(JSON.parse(body).data.entity).toEqual({
+        title: 'Two models',
+        winner: 'control',
+        control: side,
+        treatment: { ...side, model: 'model-b' },
+      });
     });
 
     it('no longer resolves a historical Leaf share token', async () => {

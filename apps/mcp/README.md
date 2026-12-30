@@ -166,6 +166,7 @@ capabilities:
 | `runs:workspace`, `runs:workspace:trigger` | Independently enable reading owned exact Draft validation Runs or starting a Run |
 | `runs:repository:trigger` | Dispatch a project-configured evaluation for an exact CommitV2 |
 | `state:presentation:revise` | Commit a complete author presentation on a ref at an expected head |
+| `pages:propose` | Offer a design for the shared page that a person approves in Share |
 | `state:restore` | Restore historical structured Content to a fresh owned Draft |
 | `delivery:deploy`, `delivery:rollback` | Independently enable preview assignment and rollback |
 | `delivery`, `delivery:prepare` | List targets and receipts, or prepare a portable artifact in an owned Workspace |

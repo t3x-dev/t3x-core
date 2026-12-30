@@ -104,6 +104,34 @@ describe('starting a project from something public', () => {
     expect((await read('care_checklist/missing')).status).toBe(404);
   });
 
+  it('gives every file of a template its own lasting address', async () => {
+    const meeting = schemaEcosystemStarters.find(
+      ({ canonicalName }) => canonicalName === 't3x/weekly-meeting'
+    )!;
+    const { data } = await create('Our-meeting', {
+      name: meeting.canonicalName,
+      version: meeting.version,
+      with_content: true,
+    });
+    const { head } = await committed(data.project_id);
+    const read = async (path: string) => {
+      const query = new URLSearchParams({ path, commit: head! });
+      const response = await app.request(`/v1/projects/${data.project_id}/file?${query}`);
+      return { status: response.status, data: (await response.json()).data };
+    };
+    const path = 'weekly_meeting/weeks/2027-w01.yaml';
+    expect(await read(path)).toEqual({
+      status: 200,
+      data: {
+        path,
+        moved: false,
+        commit: head,
+        value: (meeting.starter.weeks as Record<string, unknown>)['2027-w01.yaml'],
+      },
+    });
+    expect((await read('weekly_meeting/weeks/2027-w99.yaml')).status).toBe(404);
+  });
+
   it('starts with the finished example, its rules and a checkpoint', async () => {
     const { status, data, error } = await create('Our-checklist', {
       name: checklist.canonicalName,
@@ -144,6 +172,30 @@ describe('starting a project from something public', () => {
         workspaceId: `workspace_branch:main:human:${owner}`,
       })
     ).toMatchObject({ basis: { refHead: head }, compositionRevision: 0 });
+  });
+
+  it('keeps the order of the sections and brings the introduction along', async () => {
+    const trip = schemaEcosystemStarters.find(
+      ({ canonicalName }) => canonicalName === 't3x/trip-plan'
+    )!;
+    const template = { name: trip.canonicalName, version: '1.0.0', with_content: true };
+    const { data } = await create('Our-trip', template);
+    const { graph } = await committed(data.project_id);
+    const root = (graph.state.value as { content: { trees: { children: { key: string }[] }[] } })
+      .content.trees[0]!;
+    expect(root.children.map(({ key }) => key)).toEqual(Object.keys(trip.starter));
+    expect(data).toMatchObject({
+      metadata: { description: trip.description },
+      repository_profile: { readme: trip.readme, tags: ['planning', 'travel'] },
+    });
+    const own = await create('Our-other-trip', template, {
+      metadata: { description: 'Two weeks in May' },
+      tags: ['family'],
+    });
+    expect(own.data).toMatchObject({
+      metadata: { description: 'Two weeks in May' },
+      repository_profile: { readme: trip.readme, tags: ['family'] },
+    });
   });
 
   it('goes on like any other project: the next change is checked, and a branch keeps the rules', async () => {

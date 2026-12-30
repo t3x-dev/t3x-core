@@ -10,6 +10,11 @@ import { matchesTwitter, parseTwitterUrl } from '../../lib/import/url-handlers/t
 import { matchesWeChat, parseWeChatUrl } from '../../lib/import/url-handlers/wechat';
 import { matchesWeibo, parseWeiboUrl } from '../../lib/import/url-handlers/weibo';
 
+// These tests answer for real sites, so they skip the address check, which needs the network.
+vi.mock('../../lib/outgoing-request', () => ({
+  fetchOutgoingPage: (url: string, init: RequestInit) => fetch(url, init),
+}));
+
 // Mock global fetch
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);

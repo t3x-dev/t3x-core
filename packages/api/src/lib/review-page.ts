@@ -13,6 +13,20 @@ function webOrigin(env: NodeJS.ProcessEnv): string | undefined {
   }
 }
 
+const repositoryPage = (path: string) =>
+  `/${path.split('/').filter(Boolean).map(encodeURIComponent).join('/')}`;
+
+/** Address the Share window of a repository, where a person looks at a proposed design. */
+export function sharePage(
+  repositoryPath: string | null | undefined,
+  env: NodeJS.ProcessEnv = process.env
+): { share_path?: string; share_url?: string } {
+  if (!repositoryPath) return {};
+  const share_path = `${repositoryPage(repositoryPath)}?share=page`;
+  const origin = webOrigin(env);
+  return origin ? { share_path, share_url: origin + share_path } : { share_path };
+}
+
 /** Address a saved Review by its repository page. The URL needs a configured Web origin. */
 export function reviewPage(
   repositoryPath: string | null | undefined,
@@ -20,7 +34,7 @@ export function reviewPage(
   env: NodeJS.ProcessEnv = process.env
 ): { review_path?: string; review_url?: string } {
   if (!repositoryPath || !number) return {};
-  const review_path = `/${repositoryPath.split('/').filter(Boolean).map(encodeURIComponent).join('/')}/reviews/${number}`;
+  const review_path = `${repositoryPage(repositoryPath)}/reviews/${number}`;
   const origin = webOrigin(env);
   return origin ? { review_path, review_url: origin + review_path } : { review_path };
 }

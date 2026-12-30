@@ -30,6 +30,7 @@ import {
   assertRepositoryCommitAccess,
   getUserId,
 } from '../lib/project-access';
+import { sharedComparison, sharedRun } from '../lib/shared-entity';
 import { pinoLogger } from '../middleware/logger';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 import {
@@ -202,9 +203,11 @@ shareRoutes.openapi(resolveShareRoute, async (c) => {
 
     const entityType = shareToken.entity_type as string;
     if (entityType === 'run') {
-      entity = await getRun(db, shareToken.entity_id);
+      const run = await getRun(db, shareToken.entity_id);
+      entity = run && sharedRun(run);
     } else if (entityType === 'comparison') {
-      entity = await getComparison(db, shareToken.entity_id);
+      const comparison = await getComparison(db, shareToken.entity_id);
+      entity = comparison && sharedComparison(comparison);
     } else if (entityType === 'commit') {
       const digest = shareToken.entity_id;
       const graph = await getVerifiedTransitionCommitGraph(db, project.projectId, digest);

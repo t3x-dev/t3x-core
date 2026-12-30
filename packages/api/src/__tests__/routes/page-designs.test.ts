@@ -83,7 +83,9 @@ it('refuses a design that breaks a rule and names every problem', async () => {
   expect(script.status).toBe(400);
   expect(script.body.error.details.problems).toHaveLength(2);
   const missing = await propose('<p>{{cost}}</p>');
-  expect(missing.body.error.message).toBe('This version has no field "cost".');
+  expect(missing.body.error.message).toMatch(
+    /^This version has no field "cost"\.\nFields this design does not use: .+/
+  );
   expect(await read()).toEqual({ approved: null, proposed: null });
 });
 

@@ -11,21 +11,22 @@ test('original ecosystem starters are discoverable, filterable and importable at
     await page.setViewportSize({ width: 1480, height: 960 });
     await page.goto('/explore', { waitUntil: 'networkidle' });
     const picks = page.getByRole('region', { name: 'Editor’s picks', exact: true });
-    await expect(picks.getByText('Make a small service stack readable before you ship it.')).toBeVisible();
-    for (const title of ['Product brief', 'Care checklist', 'Compose services'])
+    await expect(picks.getByText('Agree on days, bookings and budget before anyone pays.')).toBeVisible();
+    for (const title of ['Trip plan', 'Product plan', 'Weekly meeting', 'Agent skill', 'Docker Compose app', 'Kubernetes app'])
       await expect(picks.getByRole('link', { name: new RegExp(`^${title} `) })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('starters-discover.png'), animations: 'disabled' });
     await page.goto(`/explore?type=schemas&studioTarget=${projectId}`, { waitUntil: 'networkidle' });
     const search = page.getByRole('searchbox', { name: 'Search everything public', exact: true });
     await search.fill('Care checklist');
     await search.press('Enter');
-    const care = page.getByRole('link', { name: /^Care checklist / });
     await expect(page).toHaveURL(url => url.searchParams.get('q') === 'Care checklist');
-    await expect(care).toBeVisible();
-    await expect(page.getByRole('link', { name: /^Compose services / })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /^Care checklist / })).toHaveCount(0);
+    await search.fill('Trip plan');
+    await search.press('Enter');
+    await expect(page.getByRole('link', { name: /^Trip plan / })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('starters-search.png'), animations: 'disabled' });
-    await care.click();
-    await expect(page).toHaveURL(url => url.pathname === '/explore/schemas/t3x/care-checklist/1.0.0');
+    // Discover no longer lists it, and its own address still works.
+    await page.goto(`/explore/schemas/t3x/care-checklist/1.0.0?studioTarget=${projectId}`, { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { name: 'Care checklist' })).toBeVisible();
     await expect(page.getByText('Apache-2.0').first()).toBeVisible();
     await expect(page.getByRole('region', { name: 'Author README' })).toContainText('Rename the routine');

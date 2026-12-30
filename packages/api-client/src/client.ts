@@ -1,3 +1,4 @@
+import { type ProposedPageDesign, ProposedPageDesignSchema } from './page-design';
 import {
   type SchemaCatalogPage,
   SchemaCatalogPageSchema,
@@ -1246,6 +1247,22 @@ export class T3xClient {
       undefined,
       undefined,
       StateAuthorRevisionSchema
+    );
+  }
+
+  /** Offer an HTML design that T3X fills from this commit. Only a person can approve it. */
+  async proposePageDesign(
+    projectId: string,
+    commit: string,
+    source: string
+  ): Promise<ProposedPageDesign> {
+    return this.request(
+      'PUT',
+      `/v1/projects/${encodeURIComponent(projectId)}/page-designs/proposed`,
+      { commit, source },
+      undefined,
+      undefined,
+      ProposedPageDesignSchema
     );
   }
 

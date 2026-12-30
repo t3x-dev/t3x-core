@@ -39,7 +39,7 @@ export const proposeChangeDef: ToolDef = {
         minItems: 1,
         items: { type: 'object' },
         description:
-          'YOps in order, with slash-separated paths. Examples: {"set":{"path":"trip/budget","value":3900}}, {"append":{"path":"trip/days","value":"Osaka"}}, {"unset":{"path":"trip/rail_pass"}}. Change only what the person decided.',
+          'YOps in order, with slash-separated paths. Examples: {"set":{"path":"trip/budget","value":3900}}, {"append":{"path":"trip/days","value":"Osaka"}}, {"unset":{"path":"trip/rail_pass"}}. A list item is its number in brackets, starting at 0: {"set":{"path":"trip/days/[2]/cost","value":380}}. Change only what the person decided.',
       },
       quote: {
         type: 'string',
@@ -147,6 +147,13 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
     const read = () => workspaces.authoring.read(projectId, workspaceId);
     let draft = await read();
     const actions = await draftActions(workspaces, projectId, workspaceId, draft);
+    // Nothing can be reviewed without a Schema, so do not leave half of the work behind.
+    if (draft.currentSchema?.status === 'unbound')
+      throw new T3xApiError(
+        'SCHEMA_REQUIRED',
+        'This repository has no Schema yet, so T3X cannot check a change. Nothing was saved. Ask the person to choose one in T3X, on the Schema page of the repository, and then try again.',
+        409
+      );
     // A retry after a lost answer finds its own action and goes on to the Review.
     const saved = actions.find((action) => action.actionId === actionId);
     if (saved && stable(saved.operations) !== stable(operations))

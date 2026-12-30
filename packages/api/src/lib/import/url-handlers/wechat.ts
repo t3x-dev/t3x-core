@@ -9,6 +9,7 @@
  */
 
 import { sha256 } from '@t3x-dev/core';
+import { fetchOutgoingPage } from '../../outgoing-request';
 import { splitIntoParagraphs } from '../paragraph-splitter';
 import type { ParseResult } from '../types';
 
@@ -73,14 +74,18 @@ export async function parseWeChatUrl(url: string): Promise<ParseResult> {
     throw new Error('Invalid WeChat article URL');
   }
 
-  const response = await fetch(url, {
-    headers: {
-      'User-Agent': MOBILE_USER_AGENT,
-      Accept: 'text/html',
-      'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+  const response = await fetchOutgoingPage(
+    url,
+    {
+      headers: {
+        'User-Agent': MOBILE_USER_AGENT,
+        Accept: 'text/html',
+        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+      },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     },
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-  });
+    MAX_RESPONSE_BYTES + 1
+  );
 
   if (!response.ok) {
     throw new Error(`WeChat returned HTTP ${response.status}`);
