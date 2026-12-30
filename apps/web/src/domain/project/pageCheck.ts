@@ -21,3 +21,10 @@ export function plainNumber(text: string | null): string | number | undefined {
   if (text === null) return undefined;
   return text !== '' && String(Number(text)) === text ? Number(text) : text;
 }
+
+/** What a person sends to their own Claude or Codex. The app reads the rest from T3X. */
+export function designRequest(path: string | undefined, name: string, branch = 'main') {
+  const address = path && !path.startsWith('/project/') ? decodeURIComponent(path.slice(1)) : name;
+  const on = branch === 'main' ? '' : ` on branch ${branch}`;
+  return `Use T3X to design a page for ${address}${on}, and send it to me for approval.`;
+}

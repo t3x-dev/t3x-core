@@ -23,6 +23,7 @@ export function StatePageToolbar({
   projectId,
   projectName,
   repositoryNamespace,
+  repositoryPath,
   repositoryIcon,
   branch,
   branchOptions,
@@ -46,6 +47,7 @@ export function StatePageToolbar({
   projectId: string;
   projectName: string;
   repositoryNamespace?: string;
+  repositoryPath?: string;
   repositoryIcon?: RepositoryIcon | null;
   historical: boolean;
   branch: string;
@@ -162,6 +164,8 @@ export function StatePageToolbar({
                 projectName={projectName}
                 commitDigest={headCommit.hash}
                 canCreateLink={canProposeChanges}
+                repositoryPath={repositoryPath}
+                branch={branch}
               />
             ) : null}
             {headCommit?.project_id === projectId && versionHref ? (

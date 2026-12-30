@@ -16,11 +16,17 @@ import {
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { stateYamlLinePaths } from '@/domain/diff/stateYamlReview';
 import { shortHash } from '@/domain/format/formatters';
-import { pageCheckResult, plainNumber, sharedLine } from '@/domain/project/pageCheck';
+import {
+  designRequest,
+  pageCheckResult,
+  plainNumber,
+  sharedLine,
+} from '@/domain/project/pageCheck';
 import { usePageDesigns } from '@/hooks/commits/usePageDesigns';
 import { type StateShareFormat, useStateShare } from '@/hooks/commits/useStateShare';
 import { useClipboard } from '@/hooks/shared/useClipboard';
 import { useVersionLink } from '@/hooks/shares/useVersionLink';
+import { DesignRequest } from './DesignRequest';
 
 const FORMATS: { value: StateShareFormat; label: string }[] = [
   { value: 'html', label: 'Page' },
@@ -40,11 +46,15 @@ export function StateShareButton({
   projectName,
   commitDigest,
   canCreateLink,
+  repositoryPath,
+  branch,
 }: {
   projectId: string;
   projectName: string;
   commitDigest: string;
   canCreateLink: boolean;
+  repositoryPath?: string;
+  branch?: string;
 }) {
   // A proposed design, and the line behind a value, arrive as links that open this dialog.
   const search = useSearchParams();
@@ -70,6 +80,7 @@ export function StateShareButton({
           commitDigest={commitDigest}
           canCreateLink={canCreateLink}
           line={line}
+          request={designRequest(repositoryPath, projectName, branch)}
         />
       </DialogContent>
     </Dialog>
@@ -82,12 +93,14 @@ function ShareFile({
   commitDigest,
   canCreateLink,
   line,
+  request,
 }: {
   projectId: string;
   projectName: string;
   commitDigest: string;
   canCreateLink: boolean;
   line: string | null;
+  request: string;
 }) {
   const [format, setFormat] = useState<StateShareFormat>(line === null ? 'html' : 'yaml');
   const [copied, setCopied] = useState<{ format: StateShareFormat; ok: boolean } | null>(null);
@@ -286,6 +299,9 @@ function ShareFile({
               <Download aria-hidden="true" /> Download
             </Button>
           </div>
+          {format === 'html' && canCreateLink && designs && look !== 'proposed' ? (
+            <DesignRequest projectId={projectId} request={request} />
+          ) : null}
         </div>
       </div>
     </>

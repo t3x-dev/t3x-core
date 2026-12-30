@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   approve: vi.fn(),
   remove: vi.fn(),
   search: vi.fn(),
+  choices: vi.fn(),
+  apps: vi.fn(),
 }));
 vi.mock('@/infrastructure/stateExport', () => ({
   fetchStateExport: mocks.fetch,
@@ -30,6 +32,11 @@ vi.mock('@/infrastructure/pageDesigns', () => ({
 }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(mocks.search()) }));
 
+vi.mock('@/infrastructure/mcpDelegations', () => ({
+  readConnectionChoices: mocks.choices,
+  readConnectedApps: mocks.apps,
+  disconnectApp: vi.fn(),
+}));
 vi.mock('@/infrastructure/misc', () => ({
   listShareLinks: mocks.list,
   createShareLink: mocks.create,
@@ -58,6 +65,8 @@ beforeEach(() => {
   }));
   mocks.copy.mockResolvedValue(true);
   mocks.search.mockReturnValue('');
+  mocks.choices.mockResolvedValue({ clients: [], repositories: [] });
+  mocks.apps.mockResolvedValue({ apps: [] });
   mocks.designs.mockResolvedValue({ approved: null, proposed: null });
 });
 
@@ -276,4 +285,90 @@ it('opens the YAML at the lines of one value', async () => {
   dialog = await show('nonsense');
   await waitFor(() => expect(dialog.querySelector('pre')?.textContent).toBe(content));
   expect(marked(dialog)).toBeUndefined();
+});
+
+const server = 'https://t3x.example.test/mcp';
+const codex = { id: 'https://chatgpt.com/oauth/codex/client.json', name: 'Codex' };
+const app = (extra: object) => ({
+  id: 'one',
+  clientName: 'Claude',
+  mode: 'prepare',
+  allProjects: false,
+  projects: [{ id: 'p', name: 'Kyoto trip' }],
+  ...extra,
+});
+
+it("connects a person's own Claude or Codex, and copies the request to send", async () => {
+  mocks.list.mockResolvedValue([]);
+  mocks.choices.mockResolvedValue({
+    resourceUrl: server,
+    clients: [
+      { id: 'c', name: 'Claude' },
+      { ...codex, nativeLoopback: true },
+    ],
+    repositories: [],
+  });
+  open(true);
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect Claude' }));
+  expect(screen.getByText(server)).toBeVisible();
+  expect(screen.getByRole('link', { name: /Claude’s connectors/ })).toHaveAttribute(
+    'href',
+    'https://claude.ai/customize/connectors'
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Connect Codex' }));
+  expect(screen.queryByText(server)).toBeNull();
+  expect(screen.getByText(`codex mcp add t3x-remote --url ${server}`)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Copy request' }));
+  expect(mocks.copy).toHaveBeenCalledWith(
+    'Use T3X to design a page for Kyoto trip, and send it to me for approval.'
+  );
+});
+
+it.each([
+  ['may propose here', {}, true],
+  ['may propose everywhere', { allProjects: true, projects: [] }, true],
+  ['may only read', { mode: 'read' }, false],
+  ['works on another project', { projects: [{ id: 'other', name: 'Other' }] }, false],
+])('counts an app that %s as connected: %s', async (_name, extra, connected) => {
+  mocks.list.mockResolvedValue([]);
+  mocks.apps.mockResolvedValue({ apps: [app(extra)] });
+  mocks.choices.mockResolvedValue({
+    resourceUrl: server,
+    clients: [{ id: 'c', name: 'Claude' }, codex],
+    repositories: [],
+  });
+  open(true);
+  expect(
+    await (connected
+      ? screen.findByText('Claude connected')
+      : screen.findByRole('button', { name: 'Connect Claude' }))
+  ).toBeVisible();
+  // This server does not accept Codex's own sign-in, so it is not offered.
+  expect(screen.queryByRole('button', { name: 'Connect Codex' })).toBeNull();
+});
+
+it('still gives the request without any app to connect, and nothing to readers', async () => {
+  mocks.list.mockResolvedValue([]);
+  mocks.choices.mockRejectedValue(new Error('not set up'));
+  open(true);
+  expect(await screen.findByRole('button', { name: 'Copy request' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /Connect/ })).toBeNull();
+  cleanup();
+  mocks.fetch.mockClear();
+  open();
+  await shownPage();
+  expect(screen.queryByRole('region', { name: 'Design this page' })).toBeNull();
+});
+
+it('shows a design that arrives while the person is in the other app', async () => {
+  mocks.list.mockResolvedValue([]);
+  open(true);
+  await screen.findByRole('button', { name: 'Copy request' });
+  mocks.designs.mockRejectedValueOnce(new Error('offline'));
+  fireEvent(document, new Event('visibilitychange'));
+  mocks.designs.mockResolvedValue({ approved: null, proposed: design('sent') });
+  fireEvent(document, new Event('visibilitychange'));
+  expect(await screen.findByRole('button', { name: 'Use this design' })).toBeVisible();
+  expect(await shownPage()).toHaveAttribute('srcdoc', 'sent page');
+  expect(screen.queryByRole('button', { name: 'Copy request' })).toBeNull();
 });
