@@ -22,11 +22,13 @@ const api = vi.hoisted(() => ({
   membership: vi.fn(),
   update: vi.fn(),
   remove: vi.fn(),
+  messages: vi.fn(),
 }));
 vi.mock('@/infrastructure/workspaceChatMessages', () => ({
   fetchWorkspaceChatArchive: api.membership,
   setWorkspaceChatArchived: api.archive,
 }));
+vi.mock('@/queries/sourceEvidence', () => ({ fetchConversationSourceEvidence: api.messages }));
 vi.mock('@/queries/conversations', () => ({
   fetchConversation: api.one,
   fetchConversations: api.page,
@@ -352,6 +354,43 @@ describe('live conversation organization', () => {
     );
     expect(chats[1].metadata).toEqual({ workspace_id: workspaceId, untouched: 'preserved' });
   });
+  it('pins a chat above the others and keeps its other details', async () => {
+    await start();
+    await action('Trip', 'Pin');
+    const pinned = await screen.findByRole('region', { name: 'Pinned conversations' });
+    expect(within(pinned).getByRole('button', { name: 'Trip' })).toBeVisible();
+    expect(screen.getAllByRole('button', { name: 'Trip' })).toHaveLength(1);
+    expect(api.update).toHaveBeenCalledWith('a', {
+      metadata: { workspace_id: workspaceId, untouched: 'preserved', workspace_pinned: true },
+    });
+    await action('Trip', 'Unpin');
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Pinned conversations' })).toBeNull()
+    );
+  });
+
+  it('shares and copies a chat that is not open from its menu', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    chats[1].visibility = 'private';
+    const turn = (role: string, content: string) => ({ role, content });
+    api.messages
+      .mockResolvedValueOnce({ turns: { items: [turn('user', 'Two seats')], total: 2 } })
+      .mockResolvedValueOnce({ turns: { items: [turn('assistant', 'Done')], total: 2 } });
+    await start();
+    await action('Tickets', 'Copy as text');
+    await screen.findByText('Copied');
+    expect(writeText).toHaveBeenCalledWith(
+      '# Tickets\n\n**You:**\n\nTwo seats\n\n**T3X:**\n\nDone\n'
+    );
+    expect(api.messages).toHaveBeenLastCalledWith(projectId, 'b', { limit: 100, offset: 1 });
+    await action('Tickets', 'Share');
+    const card = await screen.findByRole('dialog', { name: 'Tickets' });
+    fireEvent.click(within(card).getByRole('button', { name: 'Share and copy link' }));
+    await waitFor(() => expect(api.update).toHaveBeenCalledWith('b', { visibility: 'project' }));
+    expect(await within(card).findByRole('button', { name: 'Link copied' })).toBeVisible();
+  });
+
   it('keeps reader actions read-only', async () => {
     await start(false);
     click(/Archived/);
