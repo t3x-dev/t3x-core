@@ -333,6 +333,10 @@ summary.line::-webkit-details-marker {
   align-items: start;
 }
 
+.update[data-inline] > .side {
+  max-width: calc(100% - 24px);
+}
+
 .update[data-inline] .sign {
   flex: none;
   width: 16px;

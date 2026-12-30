@@ -1,10 +1,8 @@
-import { Braces, Check, FileDiff, GitBranch, Link2, ListChecks } from 'lucide-react';
+import { Check, FileDiff, ListChecks } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
-import { Counts } from '@/components/changes/ChangeBox';
-import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
-import { stageLabel } from '@/components/changes/ChangeStatus';
+import { ChangeRow } from '@/components/changes/ChangeRow';
 import { ChangesCard } from '@/components/changes/ChangesCard';
 import { CheckBlocks, Fact, Facts } from '@/components/page/Facts';
 import { StatusLabel } from '@/components/page/PageLayout';
@@ -16,7 +14,7 @@ import {
   useDraftReviewPreparation,
 } from '@/components/workspaces/useDraftReviewPreparation';
 import { WorkspaceSnapshotReview } from '@/components/workspaces/WorkspaceSnapshotReview';
-import { changeCrumbs } from '@/domain/changes/changePresentation';
+import { changeCrumbs, type NamedChange } from '@/domain/changes/changePresentation';
 import type { ItemStatus } from '@/domain/format/itemStatus';
 import { changePlaces } from '@/domain/format/valueText';
 import { getCanonicalRepositoryPath } from '@/domain/project/repoPath';
@@ -42,12 +40,13 @@ import { focusPanelTitle, PanelChrome, ToolCard } from '../ToolCard';
 import { CommitNext } from './Continuation';
 import { DeletionRequests, deletionRequests } from './DeletionRequests';
 import brief from './DraftBrief.module.css';
-import { SourcesView, useDraftSources } from './DraftSources';
+import { ConfirmSource, SourcesView, useDraftSources } from './DraftSources';
 import styles from './Editing.module.css';
 import { editorId, LiveEditing } from './FieldEditor';
-import { LiveDraft } from './LiveDraft';
-import { ChangeBrief, FieldRow, ProposalList } from './ProposalChanges';
+import { LiveActivity, LiveDraft } from './LiveDraft';
+import { DraftChanges, FieldRow } from './ProposalChanges';
 import ui from './RichMessage.module.css';
+import { rowEdit, SourceAnswers } from './RowStory';
 import { SaveFailureDetails } from './SaveFailureDetails';
 
 export const draftId = 'draft';
@@ -173,29 +172,6 @@ function SaveOutcome() {
   );
 }
 
-/** What the draft changes, by its real values. Edits that are not saved come first. */
-function ChangesSummary({ saved, onOpen }: { saved: ProposalChanges; onOpen: () => void }) {
-  const { inputs, items } = useContext(LiveEditing)!;
-  const rows = [...proposalChanges(items.map((item) => item.card)).rows, ...saved.rows];
-  const waiting = items.length + inputs.size;
-  const local = waiting > 0 && <span className={brief.local}>{waiting} not saved</span>;
-  return (
-    <ChangesCard
-      label="Changes in this draft"
-      title={rows.length ? changePlaces(rows) : 'No changes yet'}
-      onOpen={onOpen}
-    >
-      {rows.length ? (
-        <ChangeBrief rows={rows} onMore={onOpen}>
-          {local}
-        </ChangeBrief>
-      ) : (
-        local && <p className={brief.waiting}>{local}</p>
-      )}
-    </ChangesCard>
-  );
-}
-
 function ReviewedChecks({
   projectId,
   workspaceId,
@@ -235,85 +211,113 @@ function ReviewedChecks({
   );
 }
 
-function ChangeList({ saved }: { saved: ProposalChanges }) {
+/** Every change in the draft with its answer beside it: edit it, choose it, or check its source. */
+function ChangeList({
+  saved,
+  sources,
+}: {
+  saved: ProposalChanges;
+  sources: ReturnType<typeof useDraftSources>;
+}) {
   const { fields, inputs, items, open, preview, saving } = useContext(LiveEditing)!;
-  const { canEdit, view } = useContext(LiveDraft)!;
-  const stage = view.fixedReview ? 'reviewing' : 'draft';
+  const { canEdit } = useContext(LiveDraft)!;
+  const activity = useContext(LiveActivity);
+  const local = items.map((item) => ({ item, row: cardChange(item.card) }));
+  const typed = [...inputs].map(([path, input]) => ({
+    path,
+    input,
+    crumbs: changeCrumbs(authoringSemanticPath(path) ?? path),
+  }));
+  const waiting = inputs.size + items.length;
+  const tally = [
+    ...typed.map(
+      ({ input, crumbs }): NamedChange => ({
+        crumbs,
+        kind: 'edited',
+        before: input.before,
+        after: enteredValue(input),
+      })
+    ),
+    ...local.map(({ row }) => row),
+    ...saved.rows,
+  ];
+  const verifier: SourceAnswers['verifier'] = (action) =>
+    action.reportedSource?.confirmation?.actorId ?? sources.confirmed[action.actionId];
+  const first = saved.rows.find((row) => {
+    const edit = rowEdit(row, activity);
+    return edit?.reportedSource && !verifier(edit);
+  })?.key;
   const editLink = (path: string) => (
     <button
       type="button"
+      className={ui.link}
       onClick={() => open(editorId(path))}
       aria-label={'Edit ' + (authoringSemanticPath(path) ?? path)}
     >
       Edit
     </button>
   );
-  const parts = [
-    [inputs.size, stageLabel('input')],
-    [items.length, stageLabel('local')],
-    [saved.total, stageLabel(stage)],
-  ] as const;
-  const stages = parts.filter(([count]) => count);
   return (
-    <>
+    <SourceAnswers.Provider
+      value={{
+        verifier,
+        first,
+        confirm: (action) => canEdit && <ConfirmSource action={action} sources={sources} />,
+      }}
+    >
       {preview.error && <p role="alert">{preview.error}</p>}
-      <ProposalList
-        changes={saved}
-        stage={stage}
-        link={(row) => canEdit && fields.has(row.path) && editLink(row.path)}
-        counts={
-          <Counts
-            total={inputs.size + items.length + saved.total}
-            // One shared status is already on every row.
-            parts={
-              stages.length > 1
-                ? stages.map(([count, label]) => count + ' ' + label.toLowerCase())
-                : []
-            }
-          />
-        }
+      <ChangesCard
+        label="Changes in this draft"
+        title={tally.length ? changePlaces(tally) : 'No changes yet'}
       >
-        {(items.length > 0 || inputs.size > 0) && (
-          <ChangeRows label="Local changes">
-            {[...inputs].map(([path, input]) => (
-              <ChangeRow
-                key={path}
-                stage="input"
-                kind="edited"
-                crumbs={changeCrumbs(authoringSemanticPath(path) ?? path)}
-                before={input.before}
-                after={enteredValue(input)}
-                aside={editLink(path)}
-              />
-            ))}
-            {items.map((item) => {
-              const label = authoringSemanticPath(item.card.path) ?? item.card.path;
-              return (
+        <DraftChanges
+          changes={saved}
+          tally={tally}
+          saved
+          link={(row) => canEdit && fields.has(row.path) && editLink(row.path)}
+          note={waiting > 0 && <span className={brief.local}>{waiting} not saved</span>}
+        >
+          {waiting > 0 && (
+            <>
+              {typed.map(({ path, input, crumbs }) => (
+                <ChangeRow
+                  key={path}
+                  stage="input"
+                  kind="edited"
+                  crumbs={crumbs}
+                  before={input.before}
+                  after={enteredValue(input)}
+                  aside={editLink(path)}
+                />
+              ))}
+              {local.map(({ item, row }) => (
                 <FieldRow
                   key={item.id}
-                  row={cardChange(item.card)}
+                  row={row}
                   stage="local"
                   link={canEdit && fields.has(item.card.path) && editLink(item.card.path)}
                   select={
                     <input
                       type="checkbox"
-                      aria-label={'Save ' + label}
+                      aria-label={
+                        'Save ' + (authoringSemanticPath(item.card.path) ?? item.card.path)
+                      }
                       checked={item.selected}
                       disabled={saving.frozen}
                       onChange={() => saving.toggle(item.id)}
                     />
                   }
                 />
-              );
-            })}
-          </ChangeRows>
-        )}
-      </ProposalList>
-    </>
+              ))}
+            </>
+          )}
+        </DraftChanges>
+      </ChangesCard>
+    </SourceAnswers.Provider>
   );
 }
 
-type Part = 'brief' | 'changes' | 'sources' | 'review';
+type Part = 'draft' | 'sources' | 'review';
 
 function DraftCard() {
   const {
@@ -331,13 +335,12 @@ function DraftCard() {
   } = useContext(LiveDraft)!;
   const { dirty, inputs, items, saving, open } = useContext(LiveEditing)!;
   const panel = useContext(PanelChrome);
-  // The parts of the brief open in place, with the panel's own Back between them.
-  const [path, setPath] = useState<Part[]>([request.view]);
-  const [asked, setAsked] = useState(request.count);
-  if (asked !== request.count) {
-    setAsked(request.count);
-    const at = path.indexOf(request.view);
-    setPath(at < 0 ? [request.view] : path.slice(0, at + 1));
+  // The review and the sources open in place, with the panel's own Back between them.
+  const [path, setPath] = useState<Part[]>(['draft']);
+  const [asked, setAsked] = useState(request);
+  if (asked !== request) {
+    setAsked(request);
+    setPath(['draft']);
   }
   const part = path.at(-1)!;
   const card = useRef<HTMLDivElement>(null);
@@ -481,6 +484,7 @@ function DraftCard() {
   );
   const count = inputs.size + items.length + saved.total;
   const sources = useDraftSources(candidate.projectId, candidate.id, view, activity.actions);
+  const unverified = sources.edits.filter((edit) => edit.waiting).length;
   const refresh = () => {
     preparation.setPreparationError(undefined);
     controller.clearPreparationError();
@@ -542,7 +546,7 @@ function DraftCard() {
   const back =
     path.length > 1
       ? {
-          label: path.at(-2) === 'changes' ? 'Back to Changes' : 'Back to Draft',
+          label: 'Back to Draft',
           run: () => {
             moved.current = true;
             setPath(path.slice(0, -1));
@@ -612,79 +616,6 @@ function DraftCard() {
         )}
         {part === 'sources' ? (
           <SourcesView projectId={candidate.projectId} sources={sources} />
-        ) : part === 'changes' ? (
-          <ToolCard title="Changes" action={action} note={note}>
-            {notices}
-            <SchemaProposals schema={proposed} blocked={proposalsWait} />
-            <ChangeList saved={saved} />
-            {(schema?.status !== 'bound' || view.schemaHasChanges !== false) && (
-              <p>
-                Schema ·{' '}
-                {schema?.status === 'unbound'
-                  ? 'None bound.'
-                  : schema?.status !== 'bound'
-                    ? 'Unavailable.'
-                    : view.schemaHasChanges
-                      ? 'Changed from the draft base.'
-                      : 'Base comparison unavailable.'}
-              </p>
-            )}
-            <div className={styles.links}>
-              {backToReview}
-              {view.fixedReview && (
-                <Link
-                  prefetch={false}
-                  className={ui.link}
-                  href={workspaceReviewHref(candidate.projectId, candidate.id, {
-                    branch: view.basis.refName,
-                    repositoryPath: getCanonicalRepositoryPath(pathname),
-                    snapshotId: view.fixedReview.snapshotId,
-                    snapshotNumber: view.fixedReview.number,
-                  })}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Open in Reviews
-                </Link>
-              )}
-              <button type="button" className={ui.link} onClick={() => open(history)}>
-                Activity
-              </button>
-              {refHead && (
-                <button type="button" className={ui.link} onClick={() => open(commit(refHead))}>
-                  Last commit
-                </button>
-              )}
-              {canEdit && !saving.frozen && (dirty || view.compositionRevision > 0) && (
-                <button type="button" className={ui.link} onClick={() => open('manage')}>
-                  Discard or reset
-                </button>
-              )}
-            </div>
-            <details>
-              <summary>Version details</summary>
-              <p>
-                Draft version {view.workspaceRevision} · Content version {view.compositionRevision}
-              </p>
-              {refHead === null && <p>Empty base</p>}
-              {refHead && (
-                <p>
-                  Base commit <code>{refHead}</code>
-                </p>
-              )}
-              <p>
-                Base state <code>{view.basis.baseDigest}</code>
-              </p>
-              {schema?.status === 'bound' && (
-                <>
-                  <p>
-                    Schema <code>{schema.schemaHash}</code>
-                  </p>
-                  <StateValueReader value={schema.definition} compact />
-                </>
-              )}
-            </details>
-          </ToolCard>
         ) : (
           !reviewing && (
             <ToolCard
@@ -694,52 +625,25 @@ function DraftCard() {
               note={note}
             >
               {notices}
-              <ChangesSummary saved={saved} onOpen={() => show('changes')} />
-              <Facts label="Draft">
-                {(undecided > 0 || view.schemaHasChanges) && (
-                  <Fact
-                    name="Schema"
-                    value={
-                      undecided
-                        ? `${undecided} proposed ${undecided === 1 ? 'change' : 'changes'}`
-                        : 'Changed in this draft'
-                    }
-                    icon={<Braces />}
-                    tone="schema"
-                    status={undecided ? 'Needs decision' : undefined}
-                    onOpen={() => show('changes')}
-                  />
-                )}
-                {fixedReview ? (
+              <SchemaProposals schema={proposed} blocked={proposalsWait} />
+              <ChangeList saved={saved} sources={sources} />
+              {fixedReview && (
+                <Facts label="Draft">
                   <ReviewedChecks key={fixedReview} snapshotId={fixedReview} {...checks} />
-                ) : (
-                  <Fact
-                    name="Checks"
-                    value="Run when you review"
-                    icon={<ListChecks />}
-                    tone="checks"
-                  />
-                )}
-                <Fact
-                  name="Sources"
-                  value={sources.line}
-                  icon={<Link2 />}
-                  tone="sources"
-                  status={sources.status}
-                  onOpen={sources.edits.length ? () => show('sources') : undefined}
-                />
-                <Fact
-                  name="Branch"
-                  value={
-                    view.basis.refName +
-                    (branchChanged ? ' has new commits' : sync ? ', up to date' : '')
-                  }
-                  icon={<GitBranch />}
-                  tone="branch"
-                  status={branchChanged ? 'Needs decision' : undefined}
-                  onOpen={() => open('sync')}
-                />
-              </Facts>
+                </Facts>
+              )}
+              {(schema?.status !== 'bound' || view.schemaHasChanges !== false) && (
+                <p>
+                  Schema ·{' '}
+                  {schema?.status === 'unbound'
+                    ? 'None bound.'
+                    : schema?.status !== 'bound'
+                      ? 'Unavailable.'
+                      : view.schemaHasChanges
+                        ? 'Changed in this draft.'
+                        : 'Base comparison unavailable.'}
+                </p>
+              )}
               <div className={styles.links}>
                 {backToReview}
                 {browse && (
@@ -752,7 +656,71 @@ function DraftCard() {
                     Edit a field
                   </button>
                 )}
+                {sources.edits.length > 0 && (
+                  <button type="button" className={ui.link} onClick={() => show('sources')}>
+                    Sources{unverified > 0 && ` · ${unverified} not verified yet`}
+                  </button>
+                )}
+                {view.fixedReview && (
+                  <Link
+                    prefetch={false}
+                    className={ui.link}
+                    href={workspaceReviewHref(candidate.projectId, candidate.id, {
+                      branch: view.basis.refName,
+                      repositoryPath: getCanonicalRepositoryPath(pathname),
+                      snapshotId: view.fixedReview.snapshotId,
+                      snapshotNumber: view.fixedReview.number,
+                    })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Open in Reviews
+                  </Link>
+                )}
+                {canEdit && !saving.frozen && (dirty || view.compositionRevision > 0) && (
+                  <button type="button" className={ui.link} onClick={() => open('manage')}>
+                    Discard or reset
+                  </button>
+                )}
               </div>
+              <details>
+                <summary>Version details</summary>
+                <p>
+                  Draft version {view.workspaceRevision} · Content version{' '}
+                  {view.compositionRevision}
+                </p>
+                <div className={styles.links}>
+                  <button type="button" className={ui.link} onClick={() => open('sync')}>
+                    Branch {view.basis.refName}
+                    {sync && (branchChanged ? ' has new commits' : ', up to date')}
+                  </button>
+                  <button type="button" className={ui.link} onClick={() => open(history)}>
+                    Activity
+                  </button>
+                  {refHead && (
+                    <button type="button" className={ui.link} onClick={() => open(commit(refHead))}>
+                      Last commit
+                    </button>
+                  )}
+                </div>
+                {refHead === null && <p>Empty base</p>}
+                {refHead && (
+                  <p>
+                    Base commit <code>{refHead}</code>
+                  </p>
+                )}
+                <p>
+                  Base state <code>{view.basis.baseDigest}</code>
+                </p>
+                {schema?.status === 'bound' && (
+                  <>
+                    <p>
+                      Schema <code>{schema.schemaHash}</code>
+                    </p>
+                    <StateValueReader value={schema.definition} compact />
+                  </>
+                )}
+              </details>
             </ToolCard>
           )
         )}
