@@ -7,7 +7,6 @@ import {
   findDeployAgents,
   insertDeployAgent,
   updateDeployAgent,
-  updateDeployAgentRunStatus,
 } from '../queries/deployAgents';
 import { insertProject } from '../queries/projects';
 import { deployAgents } from '../schema';
@@ -283,41 +282,6 @@ describe('Deploy Agents Storage', () => {
     it('returns false for non-existent ID', async () => {
       const deleted = await deleteDeployAgent(db, 'nonexistent');
       expect(deleted).toBe(false);
-    });
-  });
-
-  // =========================================================================
-  // updateDeployAgentRunStatus
-  // =========================================================================
-  describe('updateDeployAgentRunStatus', () => {
-    it('updates status and lastRunId', async () => {
-      await insertDeployAgent(db, {
-        id: 'agent_run_1',
-        name: 'Run Status',
-        endpoint: 'http://run.com',
-      });
-
-      const updated = await updateDeployAgentRunStatus(db, 'agent_run_1', 'running', 'run_xyz');
-      expect(updated!.status).toBe('running');
-      expect(updated!.lastRunId).toBe('run_xyz');
-      expect(updated!.lastRunAt).toBeInstanceOf(Date);
-    });
-
-    it('updates status without lastRunId', async () => {
-      await insertDeployAgent(db, {
-        id: 'agent_run_2',
-        name: 'Status Only',
-        endpoint: 'http://run2.com',
-      });
-
-      const updated = await updateDeployAgentRunStatus(db, 'agent_run_2', 'error');
-      expect(updated!.status).toBe('error');
-      expect(updated!.lastRunAt).toBeNull();
-    });
-
-    it('returns null for non-existent agent', async () => {
-      const result = await updateDeployAgentRunStatus(db, 'nonexistent', 'idle');
-      expect(result).toBeNull();
     });
   });
 });

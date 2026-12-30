@@ -29,7 +29,6 @@ import {
   findWorkspaceDraft,
   getTransitionCommit,
   getTransitionRefHead,
-  getTransitionViewForCommit,
   listOpenWorkspaceDrafts,
   NotFoundError,
   transactWorkspaceReconciliation,
@@ -53,12 +52,8 @@ import {
   workspaceAuthoringState,
 } from './workspace-authoring';
 import { workspaceProvenance } from './workspace-provenance';
-import { isSchemaOnlyWorkspaceReview, workspaceDocumentRootKey } from './workspace-schema-content';
-import {
-  captureWorkspaceSchema,
-  committedWorkspaceSchemaAtHead,
-  unboundWorkspaceSchema,
-} from './workspace-schema-review';
+import { workspaceDocumentRootKey } from './workspace-schema-content';
+import { captureWorkspaceSchema, committedWorkspaceSchemaAtHead } from './workspace-schema-review';
 import { schemaRootKeyFromBinding } from './yschema-registry';
 
 export interface WorkspaceReconciliationValue {
