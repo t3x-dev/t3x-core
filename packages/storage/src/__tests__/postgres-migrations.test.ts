@@ -331,6 +331,27 @@ describe('PostgreSQL schema migrations', () => {
     await expect(add()).rejects.toThrow('last_seen_versions_pkey');
   });
 
+  it('adds the written order of names to a v109 database, removed with its project', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      INSERT INTO projects(project_id, name, namespace_id, created_at)
+      VALUES ('ordered', 'Ordered', 'ns_t3x_dev', NOW());
+      DROP TABLE project_field_orders;
+      UPDATE _schema_version SET version = 109;
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    await setup.sql`INSERT INTO project_field_orders (project_id, field_order)
+      VALUES ('ordered', '[["when"],["attendees"]]')`;
+    await migratePostgresStorage(config);
+    expect(await setup.sql`SELECT field_order FROM project_field_orders`).toEqual([
+      { field_order: [['when'], ['attendees']] },
+    ]);
+    await setup.sql`DELETE FROM projects WHERE project_id = 'ordered'`;
+    expect(await setup.sql`SELECT * FROM project_field_orders`).toEqual([]);
+  });
+
   it('adds connected app counts to a v95 database and keeps recorded AI calls', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;

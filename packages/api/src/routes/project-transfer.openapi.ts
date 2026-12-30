@@ -17,6 +17,7 @@ import {
   findNamespaceBySlug,
   findPersonalNamespaceByOwner,
   findProjectLogo,
+  findWrittenFieldOrder,
   getRepositoryAddress,
   getTransitionPolicyBinding,
   insertProject,
@@ -24,6 +25,7 @@ import {
   recordEvent,
   repositoryPathError,
   saveProjectLogo,
+  saveWrittenFieldOrder,
   TransitionHistoryReader,
   updateProject,
 } from '@t3x-dev/storage';
@@ -38,6 +40,7 @@ import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
+import { commitFieldOrder } from '../lib/field-order';
 import { assertNamespaceAccess } from '../lib/namespace-access';
 import { assertProjectAccess, assertProjectCreationAccess, getUserId } from '../lib/project-access';
 import {
@@ -108,7 +111,7 @@ projectTransferRoutes.openapi(exportProjectRoute, async (c) => {
   const project = await assertProjectAccess(c, db, projectId, 'project:read');
   if (project instanceof Response) return project as never;
   // One moment in time, whatever other people save meanwhile.
-  const { records, logo } = await (
+  const { records, logo, fieldOrder } = await (
     db as unknown as {
       transaction: <T>(
         run: (tx: AnyDB) => Promise<T>,
@@ -123,6 +126,7 @@ projectTransferRoutes.openapi(exportProjectRoute, async (c) => {
       return {
         records: await collectProjectRecords(tx, projectId, conversationReader(c)),
         logo: image ? await findProjectLogo(tx, projectId, image) : null,
+        fieldOrder: await findWrittenFieldOrder(tx, projectId),
       };
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' }
@@ -139,6 +143,7 @@ projectTransferRoutes.openapi(exportProjectRoute, async (c) => {
         tags: profile.tags,
         icon: profile.icon && !logo ? { key: profile.icon.key, color: profile.icon.color } : null,
         logo: logo?.bytes ?? null,
+        fieldOrder,
         conversationsLeftOut: records.conversationsLeftOut,
       },
       records,
@@ -265,6 +270,7 @@ projectTransferRoutes.openapi(importProjectRoute, async (c) => {
             const bytes = Buffer.from(about.logo);
             await saveProjectLogo(tx, projectId, { mediaType: pictureType(bytes)!, bytes });
           }
+          if (about.fieldOrder) await saveWrittenFieldOrder(tx, projectId, about.fieldOrder);
           await insertProjectRecords(
             tx,
             {
@@ -382,6 +388,9 @@ projectTransferRoutes.openapi(addToProjectRoute, async (c) => {
         async (branch) =>
           actor !== null && (await getTransitionPolicyBinding(tx, projectId, branch)) === null
       );
+      // What is written here keeps its place. Names that came with the file follow.
+      if (about.fieldOrder)
+        await commitFieldOrder(tx, projectId, about.fieldOrder, { keepKnown: true });
       await readBack(tx, projectId, records);
       for (const { name, outcome, head, previousHead } of result.branches) {
         if (outcome !== 'moved' || !head || !actor) continue;

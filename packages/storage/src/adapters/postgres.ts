@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 109;
+export const POSTGRES_SCHEMA_VERSION = 110;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -3207,6 +3207,13 @@ async function recordSchemaVersion(
     ALTER TABLE users ADD COLUMN IF NOT EXISTS erased_at TIMESTAMPTZ(3);
     CREATE INDEX IF NOT EXISTS idx_users_closed ON users(closed_at)
       WHERE closed_at IS NOT NULL AND erased_at IS NULL;
+  `);
+  // v110. The order in which people wrote the names in a project, for reading only.
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS project_field_orders (
+      project_id TEXT PRIMARY KEY REFERENCES projects(project_id) ON DELETE CASCADE,
+      field_order JSONB NOT NULL CHECK (jsonb_typeof(field_order) = 'array')
+    );
   `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)

@@ -3,11 +3,13 @@ import {
   type AnyDB,
   findProjectOrigin,
   findWorkspaceDraft,
+  findWrittenFieldOrder,
   getTransitionRefHead,
   getVerifiedTransitionCommitGraph,
   insertPersonalNamespace,
   permanentDeleteProject,
   projects,
+  saveWrittenFieldOrder,
   users,
 } from '@t3x-dev/storage';
 import { normalizeYSchemaObject } from '@t3x-dev/yschema';
@@ -376,7 +378,13 @@ describe('starting a project from something public', () => {
       content: true,
       structure: true,
     });
+    // Someone wrote these names in another order. One of them is in no shared value.
+    const written = [['care_checklist', [['unshared_name'], ['zones'], ['items']]]];
+    await saveWrittenFieldOrder(db, source.project_id, written);
     const made = await copy('Mine', source.project_id);
+    const taken = JSON.stringify(await findWrittenFieldOrder(db, made.data.project_id));
+    expect(taken).toContain('items');
+    expect(taken).not.toContain('unshared_name');
     expect(made).toMatchObject({ status: 201, data: { visibility: 'private' } });
     const before = await committed(source.project_id);
     const after = await committed(made.data.project_id);
@@ -395,6 +403,7 @@ describe('starting a project from something public', () => {
     const empty = await copy('Mine-empty', source.project_id, false);
     expect(empty.status).toBe(201);
     expect((await committed(empty.data.project_id)).schema?.status).toBe('bound');
+    expect(await findWrittenFieldOrder(db, empty.data.project_id)).toBeNull();
   });
 
   it('creates nothing when the template cannot be used', async () => {

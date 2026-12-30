@@ -63,6 +63,7 @@ import {
   type StringClaim,
 } from '@t3x-dev/transition';
 import { enforceDelegatedDraftAuthorship } from '../delegated-draft-authorship';
+import { commitFieldOrder } from '../field-order';
 import { delegatedActorKey, delegatedRefPolicy } from '../repository-agent-delegation';
 import {
   assertWorkspaceAuthoringReview,
@@ -815,6 +816,7 @@ export async function commitTransition(input: {
         currentWorkspace.workspace_state ?? {},
         graph
       );
+      await commitFieldOrder(tx, input.projectId, currentWorkspace.workspace_state?.fieldOrder);
       const baseWorkspace = {
         ...(currentWorkspace.workspace_state ?? {}),
         id: graph.membership.workspaceId,
