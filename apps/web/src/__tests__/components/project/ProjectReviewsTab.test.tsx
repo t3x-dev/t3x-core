@@ -557,6 +557,18 @@ describe('ProjectReviewsTab', () => {
       expect(screen.getByRole('tab', { name: /Open/ })).toHaveAttribute('aria-selected', 'true');
     });
 
+    it('goes back to the list while a pull request is still loading', async () => {
+      pullRequestApi.fetchPullRequest.mockReturnValue(new Promise(() => {}));
+      render(<ProjectReviewsTab projectId="list" />);
+      await screen.findByText('Release note cleanup');
+      openPullRequest();
+      const back = screen.getByRole('button', { name: /Pull requests \/ #17/ });
+      expect(back).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Close PR' })).toBeDisabled();
+      fireEvent.click(back);
+      expect(status()).toBeInTheDocument();
+    });
+
     it('moves between groups by keyboard and tells an empty group from a filtered one', async () => {
       render(<ProjectReviewsTab projectId="list" />);
       await screen.findByText('Release note cleanup');
