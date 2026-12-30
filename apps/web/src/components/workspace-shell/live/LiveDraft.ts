@@ -25,3 +25,5 @@ export const LiveDraft = createContext<
     })
   | null
 >(null);
+
+export const LiveActivity = createContext<LiveContext['activity'] | null>(null);
