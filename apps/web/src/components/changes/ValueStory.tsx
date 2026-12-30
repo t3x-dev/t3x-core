@@ -47,7 +47,10 @@ export function useValueStory(
   const approval = useApproval(projectId, found?.merges ?? []);
   const action = found && originAction(changes.data, found.place);
   const confirmer = action?.reportedSource?.confirmation?.actorId;
-  const actorName = useActorName([...(commit ? commitActorIds(commit) : []), confirmer], projectId);
+  const actorName = useActorName(
+    [...commitActorIds(commit), ...commitActorIds(approval?.merge), confirmer],
+    projectId
+  );
   if (!found || !commit) return undefined;
   const path = placePath(found.place);
   const field = rule ? rule.field : fieldAtBinding(changes.data?.schemaReview?.draft, path);
@@ -65,6 +68,7 @@ export function useValueStory(
       commit
     ),
     approval: approval && {
+      by: approval.merge && commitActor(approval.merge, actorName),
       number: approval.number,
       href: pullRequestsHref(projectId, pathname, approval.number, 'overview'),
     },
@@ -113,9 +117,9 @@ export function StorySource({ projectId, story }: { projectId: string; story?: V
 export const hasSource = (story?: ValueStoryFacts) =>
   !!story?.action && !!(story.action.reportedSource || story.action.generation);
 
-/** Who gave the value, when, in which commit, and the pull request that approved it. */
+/** Who gave the value, when, and in which commit. */
 export function StoryAuthor({ story }: { story: ValueStoryFacts }) {
-  const { who, how, commit, commitHref, approval, action, changes } = story;
+  const { who, how, commit, commitHref, action, changes } = story;
   return (
     <>
       <div className={styles.author}>
@@ -128,16 +132,9 @@ export function StoryAuthor({ story }: { story: ValueStoryFacts }) {
           </time>
         </p>
       </div>
-      <p className={styles.trail}>
-        <Link prefetch={false} title={commit.hash} href={commitHref}>
-          {commitTitle(commit.message, commit.operation_count)}
-        </Link>
-        {approval && (
-          <Link prefetch={false} href={approval.href}>
-            Approved in pull request {approval.number}
-          </Link>
-        )}
-      </p>
+      <Link prefetch={false} title={commit.hash} href={commitHref}>
+        {commitTitle(commit.message, commit.operation_count)}
+      </Link>
       {action && lacksSource(action, action.reportedSource) && !action.generation && (
         <p className={styles.quiet}>No source given.</p>
       )}
@@ -181,6 +178,19 @@ export function StoryRow({
     </section>
   ) : (
     <div className={styles.row}>{content}</div>
+  );
+}
+
+/** The person who agreed, and the pull request where they did. */
+export function StoryApproval({ approval }: Pick<ValueStoryFacts, 'approval'>) {
+  if (!approval) return null;
+  return (
+    <StoryRow name="Approved by">
+      {approval.by}
+      <Link prefetch={false} href={approval.href}>
+        Pull request {approval.number}
+      </Link>
+    </StoryRow>
   );
 }
 
@@ -254,6 +264,7 @@ export function ValueStory({
           )}
         </div>
       </div>
+      <StoryApproval approval={story?.approval} />
       <StoryRule rule={story?.rule} />
     </StoryCard>
   );

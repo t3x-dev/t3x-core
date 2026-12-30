@@ -94,7 +94,15 @@ export function ChangeStory({
       {sides.map(({ branch, value, origin, story }) => (
         <StoryRow key={branch} name={branch} label={`On ${branch}`}>
           {story ? (
-            <StoryAuthor story={story} />
+            <>
+              <StoryAuthor story={story} />
+              {story.approval && (
+                <Link prefetch={false} href={story.approval.href}>
+                  Approved {story.approval.by && `by ${story.approval.by} `}in pull request{' '}
+                  {story.approval.number}
+                </Link>
+              )}
+            </>
           ) : (
             <p className={styles.quiet}>
               {origin

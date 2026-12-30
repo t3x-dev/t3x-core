@@ -32,7 +32,10 @@ export function useStateOrigin(
   });
 }
 
-/** The pull request whose merge brought a value in, when it is among the latest 100. */
+/**
+ * The pull request whose merge brought a value in, when it is among the latest 100, and the merge
+ * itself, which names the person who approved it.
+ */
 export function useApproval(projectId: string, merges: string[]) {
   const { data } = useQuery({
     queryKey: ['merged-pull-requests', projectId, merges[0]],
@@ -42,9 +45,18 @@ export function useApproval(projectId: string, merges: string[]) {
     enabled: merges.length > 0,
     staleTime: 600_000,
   });
-  return merges
+  const pullRequest = merges
     .toReversed()
-    .flatMap((hash) => data?.find(({ merge_commit_id }) => merge_commit_id === hash) ?? [])[0];
+    .flatMap((hash) => data?.find(({ merge_commit_id }) => merge_commit_id === hash) ?? [])
+    .at(0);
+  const hash = pullRequest?.merge_commit_id;
+  const { data: merge } = useQuery({
+    queryKey: ['merge-commit', projectId, hash],
+    queryFn: () => fetchCommitByHash(hash as string, projectId),
+    enabled: !!hash,
+    staleTime: 600_000,
+  });
+  return pullRequest && { number: pullRequest.number, merge };
 }
 
 /** Finds the commit behind the value on each branch of a pull request. */

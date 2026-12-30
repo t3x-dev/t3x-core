@@ -81,12 +81,6 @@
   content: " · ";
 }
 
-.trail {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-}
-
 .quiet {
   color: var(--text-secondary);
 }
@@ -137,7 +131,7 @@
 }
 
 @media (pointer: coarse) {
-  .card :is(.trail, .actions) > * {
+  .card :is(.value > a, .actions > *) {
     padding-block: 6px;
   }
 }

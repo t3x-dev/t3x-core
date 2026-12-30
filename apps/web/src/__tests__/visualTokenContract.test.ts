@@ -104,6 +104,18 @@ describe('visual token contract', () => {
     expect(literal).toEqual([]);
   });
 
+  it('does not add more fixed colors to components', () => {
+    const fixed = styleSheets
+      .filter(({ name }) => name.startsWith('components/'))
+      .flatMap(({ content }) =>
+        Array.from(
+          content.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\(/gi)
+        )
+      );
+    // Provider logos, artwork and older screens hold these. Use a shared color for anything new.
+    expect(fixed.length).toBeLessThanOrEqual(48);
+  });
+
   it('does not add more text below 12px', () => {
     const inStyles = styleSheets.reduce(
       (total, { content }) =>

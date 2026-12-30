@@ -68,6 +68,38 @@ Follow the [product frame](../../../AGENTS.md#project-frame).
   [empty state](#empty-states). Use a skippable, reopenable walkthrough
   when a task genuinely needs sequential instruction.
 
+### One look everywhere
+
+The app, t3x.dev, the docs and the GitHub pages are one product. These rules hold
+for all of them.
+
+- **The change is the subject.** Show its place, the value before, the value after
+  and the exact words that led to it. Do not describe what the page can show.
+- **A person agrees.** Name who gave a value and who approved it. AI proposes, and
+  its note never looks like the source.
+- **Black, white and gray first.** A color answers one question: added, removed or
+  waiting for a person. A page that needs a legend for its colors has too many.
+- **White cards on light gray.** Thin lines, a quiet name at the left and the value
+  at the right. Do not decorate with a frame, a shadow or a tint.
+- **Blocks are the ornament.** They come from the logo. A block that counts stands
+  for one real thing, such as a check or a change.
+- **Two typefaces.** Geist in the app and for all reading. Mona Sans is for the
+  large headings outside the app.
+- **Few words.** Change, draft, review, commit. Use the same word for the same
+  thing on every page.
+- **Show the real product.** A picture on the website or on GitHub comes from the
+  running app with sample content. Replace it when the look changes.
+
+Three things keep a design inside these rules:
+
+1. **Start from a part that exists.** Find it in [shared UI](shared-ui.md) and
+   change the real page. Do not draw a separate mock-up of a product screen.
+2. **Let the tests refuse drift.** The
+   [style check](../src/__tests__/visualTokenContract.test.ts) fails on new fixed
+   colors, corners outside the scale and more small text.
+3. **Compare before asking.** Put a picture of the running page beside the page it
+   should match, on a desktop, on a phone and in dark mode.
+
 ### Information architecture
 
 Organize pages by task. Place actions with the objects they affect. Use the
