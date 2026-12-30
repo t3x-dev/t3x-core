@@ -12,7 +12,7 @@ import { ItemList, PageTitle } from '@/components/page/PageLayout';
 import { BranchLoadError } from '@/components/project/BranchLoadError';
 import { Button } from '@/components/ui/button';
 import { formatUserFacingError } from '@/domain/format/errors';
-import { commitByline, perDay, shortHash } from '@/domain/format/formatters';
+import { commitByline, shortHash } from '@/domain/format/formatters';
 import { commitActorIds, historyParticipants } from '@/domain/history/historySearch';
 import { historyTimeline } from '@/domain/history/historyTimeline';
 import { comparisonHref, historyLocation } from '@/domain/project/historyLocation';
