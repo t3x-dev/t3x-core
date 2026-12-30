@@ -173,7 +173,10 @@ describe('Repository Checks', () => {
       'href',
       '/owner/repo/workspace-shell'
     );
-    expect(screen.getByLabelText('Search run records')).toBeVisible();
+    // A short list needs no search, so one press opens it.
+    expect(screen.queryByLabelText('Search run records')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Find a run' }));
+    expect(screen.getByLabelText('Search run records')).toHaveFocus();
     expect(screen.getByRole('combobox', { name: 'Record type' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
   });
@@ -214,10 +217,6 @@ describe('Repository Checks', () => {
     expect(url.pathname).toBe('/owner/repo/checks/review%3Ar12');
     expect(url.searchParams.get('returnTo')).toBe(
       '/owner/repo/checks?workspace=ws%3Amain&kind=review'
-    );
-    expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
-      'href',
-      '/owner/repo/workspace-shell'
     );
     fireEvent.click(screen.getByRole('button', { name: /Older records/ }));
     await waitFor(() =>

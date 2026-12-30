@@ -331,8 +331,11 @@ export function orderedPrChecks<T extends { status: string; id: string }>(
   );
 }
 
+/** Says what was not checked, so that "6 of 8 passed" does not read as two failures. */
 export function passedCheckCount(checks: readonly { status: string }[]) {
-  return `${checks.filter((item) => item.status === 'passed').length} of ${checks.length} passed`;
+  const count = (status: string) => checks.filter((item) => item.status === status).length;
+  const unverified = count('not_verified');
+  return `${count('passed')} of ${checks.length} passed${unverified ? `, ${unverified} not checked` : ''}`;
 }
 
 export function checksHref(

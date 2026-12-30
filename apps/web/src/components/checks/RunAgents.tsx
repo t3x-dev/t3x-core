@@ -77,7 +77,16 @@ export function RunAgents({
       <section className={s.runner} aria-label="Runner">
         <strong>Runner</strong>
         <RunStatus
-          status={runner.isLoading ? 'pending' : connected ? 'passed' : 'failed'}
+          // Without an agent nothing is broken. It is only not set up yet.
+          status={
+            runner.isLoading
+              ? 'pending'
+              : connected
+                ? 'passed'
+                : agents.data?.length
+                  ? 'failed'
+                  : 'not_observed'
+          }
           label={runner.isLoading ? 'Connecting' : connected ? 'Connected' : 'Not connected'}
         />
         {!runner.isLoading && !connected ? (

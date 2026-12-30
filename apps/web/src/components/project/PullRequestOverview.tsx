@@ -27,10 +27,7 @@ function checksStatus(checks: readonly PullRequestCheck[], outdated: boolean) {
 
 function checksValue(checks: readonly PullRequestCheck[]) {
   if (!checks.length) return 'Not run yet';
-  const unverified = checks.filter(({ status }) => status === 'not_verified').length;
-  return [passedCheckCount(checks), unverified && `${unverified} not checked`]
-    .filter(Boolean)
-    .join(', ');
+  return passedCheckCount(checks);
 }
 
 export function PullRequestOverview({
