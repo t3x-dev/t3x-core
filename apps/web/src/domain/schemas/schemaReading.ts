@@ -105,6 +105,14 @@ export function fieldAtBinding(
   return bindingFields(binding).resolve(path);
 }
 
+/** The section that holds the content. A library schema does not store it: its name gives it. */
+function rootName({ rootKey, canonicalName }: Binding['bindings'][number]): string | undefined {
+  if (typeof rootKey === 'string' && rootKey) return rootKey;
+  if (typeof canonicalName !== 'string') return;
+  if (canonicalName.startsWith('studio:')) return 'candidate';
+  return canonicalName === 't3x/esphome-device' ? 'device' : canonicalName.split('/').at(-1);
+}
+
 export function bindingFields(binding: Binding) {
   const rows = schemaFieldRows(binding.definition ?? {});
   const children = new Map<string | null, Map<string, SchemaFieldRow | null>>();
@@ -113,11 +121,7 @@ export function bindingFields(binding: Binding) {
     group.set(row.name, group.has(row.name) ? null : row);
     children.set(row.parentPath, group);
   }
-  const roots = new Set(
-    binding.bindings
-      .map((b) => b.rootKey)
-      .filter((key): key is string => typeof key === 'string' && !!key)
-  );
+  const roots = new Set(binding.bindings.map(rootName).filter(Boolean));
   function resolve(path: string): SchemaFieldRow | undefined {
     const parts = path.replace(/^\//, '').split('/');
     if (parts.some((part) => !part)) return;

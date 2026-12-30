@@ -1,6 +1,6 @@
-import { ArrowRight, GitBranch, ListChecks, UserRound } from 'lucide-react';
+import { ArrowRight, ChevronDown, GitBranch, ListChecks, UserRound } from 'lucide-react';
 import Link from 'next/link';
-import { useId, useMemo } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { ChangesCard } from '@/components/changes/ChangesCard';
 import { ChangeValue } from '@/components/changes/ChangeValue';
 import { CheckBlocks, Fact, Facts } from '@/components/page/Facts';
@@ -92,6 +92,12 @@ export function PullRequestOverview({
       : terminal
         ? 'No comparison was recorded'
         : 'Not compared yet';
+  // A change that waits shows its story at once. A person opens the others.
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const waiting = deciding ? items.find(({ decision }) => decision === 'open')?.id : undefined;
+  const [first, setFirst] = useState(waiting);
+  if (!first && waiting) setFirst(waiting);
+  const isOpen = (rowId: string) => toggled[rowId] ?? rowId === first;
   const openChanges = () => onOpenTab('structured-diff');
   return (
     <div className={styles.overview}>
@@ -113,61 +119,89 @@ export function PullRequestOverview({
           </div>
         )}
         {items.length > 0 && (
-          <ul className={styles.rows}>
-            {visible.map((row, index) => (
-              <li
-                key={row.id}
-                data-decision={row.decision}
-                data-refused={row.decision === 'kept' || undefined}
-              >
-                <div className={styles.place}>
-                  <button
-                    type="button"
-                    aria-label={`Review ${row.name}`}
-                    aria-describedby={`${id}-${index}`}
-                    onClick={() => onOpenChange(row.path, row.field)}
-                  >
-                    {row.crumbs.slice(-2).join(' › ')}
-                  </button>
-                  {row.decision === 'open' && !terminal && <StatusLabel status="Needs decision" />}
-                  {terminal && row.decision === 'kept' && (
-                    <span className={styles.note}>
-                      {refusal(row, pullRequest.targetBranch) === 'Leave out'
-                        ? 'Left out'
-                        : `Kept ${pullRequest.targetBranch}`}
-                    </span>
+          <>
+            <div className={styles.columns} aria-hidden="true">
+              <span>Name</span>
+              <span>Change</span>
+              <span>{deciding ? 'Decision' : ''}</span>
+            </div>
+            <ul className={styles.rows}>
+              {visible.map((row, index) => (
+                <li
+                  key={row.id}
+                  data-decision={row.decision}
+                  data-refused={row.decision === 'kept' || undefined}
+                >
+                  <div className={styles.row}>
+                    <div className={styles.place}>
+                      {review ? (
+                        <button
+                          type="button"
+                          aria-label={`Where ${row.name} comes from`}
+                          aria-describedby={`${id}-${index}`}
+                          aria-expanded={isOpen(row.id)}
+                          onClick={() => setToggled({ ...toggled, [row.id]: !isOpen(row.id) })}
+                        >
+                          {row.crumbs.slice(-2).join(' › ')}
+                        </button>
+                      ) : (
+                        <span>{row.crumbs.slice(-2).join(' › ')}</span>
+                      )}
+                      {row.decision === 'open' && !terminal && (
+                        <StatusLabel status="Needs decision" />
+                      )}
+                      {terminal && row.decision === 'kept' && (
+                        <span className={styles.note}>
+                          {refusal(row, pullRequest.targetBranch) === 'Leave out'
+                            ? 'Left out'
+                            : `Kept ${pullRequest.targetBranch}`}
+                        </span>
+                      )}
+                    </div>
+                    <div className={styles.change}>
+                      <ChangeValue
+                        id={`${id}-${index}`}
+                        kind={row.kind}
+                        before={row.before}
+                        after={row.after}
+                      />
+                    </div>
+                    {deciding && (
+                      <div className={styles.decide}>
+                        <ChangeDecision
+                          change={row}
+                          targetBranch={pullRequest.targetBranch}
+                          disabled={!decide}
+                          onChoose={(choice) => decide?.(row.id, choice)}
+                        />
+                      </div>
+                    )}
+                    {review && <ChevronDown aria-hidden="true" size={16} />}
+                  </div>
+                  {review && isOpen(row.id) && (
+                    <div className={styles.details}>
+                      <ChangeStory
+                        flush
+                        projectId={projectId}
+                        repositoryPath={repositoryPath}
+                        review={review}
+                        change={row}
+                        branches={pullRequest}
+                      >
+                        <button
+                          type="button"
+                          aria-label={`Review ${row.name}`}
+                          onClick={() => onOpenChange(row.path, row.field)}
+                        >
+                          See in Changes
+                        </button>
+                      </ChangeStory>
+                    </div>
                   )}
-                </div>
-                <ChangeValue
-                  id={`${id}-${index}`}
-                  kind={row.kind}
-                  before={row.before}
-                  after={row.after}
-                />
-                {deciding && (
-                  <div className={styles.decide}>
-                    <ChangeDecision
-                      change={row}
-                      targetBranch={pullRequest.targetBranch}
-                      disabled={!decide}
-                      onChoose={(choice) => decide?.(row.id, choice)}
-                    />
-                  </div>
-                )}
-                {review && (
-                  <div className={styles.decide}>
-                    <ChangeStory
-                      projectId={projectId}
-                      repositoryPath={repositoryPath}
-                      review={review}
-                      change={row}
-                      branches={pullRequest}
-                    />
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
         {items.length > visible.length && (
           <button type="button" className={styles.more} onClick={openChanges}>
