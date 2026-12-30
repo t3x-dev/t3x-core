@@ -115,7 +115,6 @@ function Editor({
       setSaving(false);
     }
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: every edit starts the wait again
   useEffect(() => {
     if (!ready) return;
     const timer = setTimeout(() => void save(), leaving ? 0 : IDLE);

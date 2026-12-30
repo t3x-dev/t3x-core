@@ -213,6 +213,10 @@ test('a project from a template takes files from State', async ({ page, request 
     await expect(details.getByRole('region', { name: 'In your draft' })).toContainText('EUR');
     await expect(details.getByRole('link', { name: 'Review', exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('edited.png'), animations: 'disabled' });
+    // The root still holds everything, so nothing says that it is gone.
+    await page.getByRole('row').nth(1).click();
+    await expect(details.getByRole('heading', { name: 'trip_plan' })).toBeVisible();
+    await expect(details.getByRole('region', { name: 'In your draft' })).toHaveCount(0);
     await page.goto(`${project.canonical_path}?view=overview`);
 
     // A new folder keeps its name and needs no other question.

@@ -1563,6 +1563,8 @@ function StateStructureView({
     const committed = committedValues.get(row.path);
     const node = draftNodes?.get(row.path);
     if (!draftNodes || !committed || row.virtualGroup || node === null) return undefined;
+    // The draft has no address for the root that holds everything.
+    if (!node && row.depth === 0 && row.key === headCommit.content.schemaRoot) return undefined;
     return composeValuesEqual(committed.value as never, node?.value as never)
       ? undefined
       : { after: node?.value };
