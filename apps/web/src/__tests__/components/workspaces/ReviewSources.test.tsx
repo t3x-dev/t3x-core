@@ -14,6 +14,7 @@ import { documentChanges } from '@/domain/workspaces/proposalChanges';
 
 vi.mock('@/hooks/accounts/useActorLabel', () => ({
   useActorLabel: () => (id: string) => (id === 'user:dana' ? '@dana' : 'AI agent'),
+  useActorName: () => () => undefined,
 }));
 
 const { confirmSource } = vi.hoisted(() => ({ confirmSource: vi.fn() }));

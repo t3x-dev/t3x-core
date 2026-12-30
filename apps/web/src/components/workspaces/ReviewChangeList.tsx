@@ -1,11 +1,11 @@
 'use client';
 
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
-import { Copy } from 'lucide-react';
 import { useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
+import { type DraftBase, DraftStory } from '@/components/changes/DraftStory';
+import { StoryRow } from '@/components/changes/ValueStory';
 import { JsonBlock } from '@/components/shared/JsonView';
-import { Button } from '@/components/ui/button';
 import { type ChangeKind, changeCrumbs } from '@/domain/changes/changePresentation';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import type { ChangedPlace } from '@/domain/workspaces/changeEdits';
@@ -38,6 +38,7 @@ export function ReviewChangeList({
   versionLabel,
   operations,
   sources,
+  base,
 }: {
   changes: readonly ReviewedChange[];
   label: string;
@@ -46,6 +47,8 @@ export function ReviewChangeList({
   operations?: readonly TransitionProtocolValue[];
   /** What led to each change, and which sources still need a person. */
   sources?: ReviewSources;
+  /** The version that these changes start from, so a row can say what it replaces. */
+  base?: DraftBase;
 }) {
   // Undefined follows the review: it opens the next change whose source needs a person.
   const [chosen, setChosen] = useState<string | null>();
@@ -91,33 +94,37 @@ export function ReviewChangeList({
               }}
               source={sources?.line(id)}
             >
-              {sources?.details(id, () => setChosen(undefined))}
-              <div className={styles.fieldPath}>
-                {move && (
+              <DraftStory
+                base={base}
+                path={shown}
+                beforePath={move && (authoringSemanticPath(move.from) || move.from)}
+                added={kind === 'added'}
+                words={sources?.story(id, () => setChosen(undefined))}
+                actions={
                   <>
-                    <code>{authoringSemanticPath(move.from) || move.from}</code> to{' '}
+                    <button type="button" onClick={() => void copy(shown)}>
+                      Copy path
+                    </button>
+                    <output className={styles.copyStatus}>{copied}</output>
                   </>
+                }
+              >
+                {recorded.length > 0 && (
+                  <StoryRow name="Evidence">
+                    <details className={styles.fieldEvidence}>
+                      <summary>Field evidence · {recorded.length}</summary>
+                      <ol>
+                        {recorded.map((operation) => (
+                          <li key={JSON.stringify(operation)}>
+                            <JsonBlock value={operation} />
+                          </li>
+                        ))}
+                      </ol>
+                    </details>
+                  </StoryRow>
                 )}
-                <code>{shown || '(root)'}</code>
-                <Button size="sm" variant="canvas-ghost" onClick={() => void copy(shown)}>
-                  <Copy size={13} aria-hidden="true" />
-                  Copy path
-                </Button>
-                <output className={styles.copyStatus}>{copied}</output>
-              </div>
-              {recorded.length > 0 && (
-                <details className={styles.fieldEvidence}>
-                  <summary>Field evidence · {recorded.length}</summary>
-                  <ol>
-                    {recorded.map((operation) => (
-                      <li key={JSON.stringify(operation)}>
-                        <JsonBlock value={operation} />
-                      </li>
-                    ))}
-                  </ol>
-                </details>
-              )}
-              {versionLabel && <p>{versionLabel}</p>}
+                {versionLabel && <StoryRow name="Versions">{versionLabel}</StoryRow>}
+              </DraftStory>
             </ChangeRow>
           );
         })}

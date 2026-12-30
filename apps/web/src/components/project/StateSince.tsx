@@ -4,6 +4,7 @@ import { Check } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
+import { VersionStory } from '@/components/diff/VersionStory';
 import { Button } from '@/components/ui/button';
 import { relativeTime } from '@/domain/format/formatters';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
@@ -19,11 +20,13 @@ export function StateSince({
   branch,
   head,
   commitHref,
+  repositoryPath,
 }: {
   projectId: string;
   branch: string;
   head: ApiCommit;
   commitHref: (digest: string) => string;
+  repositoryPath?: string;
 }) {
   const { list, error, markSeen } = useStateSince(projectId, branch, head);
   const [all, setAll] = useState(false);
@@ -57,7 +60,7 @@ export function StateSince({
       </header>
       {error ? <p role="alert">Could not save that. Try again.</p> : null}
       <ChangeRows label="Changes since you were last here">
-        {shown.map(({ id, kind, crumbs, before, after, commit }) => {
+        {shown.map(({ id, path, beforePath, kind, crumbs, before, after, commit }) => {
           const actor = commit?.decided_by ?? commit?.committed_by;
           return (
             <ChangeRow
@@ -76,7 +79,7 @@ export function StateSince({
                   return next;
                 })
               }
-              link={
+              aside={
                 commit ? (
                   <Link href={commitHref(commit.digest)} prefetch={false} className={styles.who}>
                     {actor ? `${who(actor.id)} · ` : null}
@@ -84,7 +87,18 @@ export function StateSince({
                   </Link>
                 ) : null
               }
-            />
+            >
+              {path !== undefined && (
+                <VersionStory
+                  before={list.baseline}
+                  after={head}
+                  path={path}
+                  beforePath={beforePath}
+                  kind={kind === 'added' || kind === 'removed' ? kind : 'edited'}
+                  repositoryPath={repositoryPath}
+                />
+              )}
+            </ChangeRow>
           );
         })}
       </ChangeRows>

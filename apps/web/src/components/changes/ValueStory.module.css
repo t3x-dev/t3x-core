@@ -85,7 +85,18 @@
   color: var(--text-secondary);
 }
 
-.card :is(.value, .actions) :is(a, button) {
+.side {
+  margin: 0 0 4px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.message {
+  padding: 12px 0;
+  color: var(--text-secondary);
+}
+
+.card :is(.value, .actions, .message) :is(a, button) {
   justify-self: start;
   color: var(--action);
   text-align: start;

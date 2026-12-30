@@ -24,7 +24,7 @@ import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommit
 import { ReportedSource } from './ReportedSource';
 import styles from './ValueStory.module.css';
 
-const channels: Partial<Record<string, string>> = {
+export const channels: Partial<Record<string, string>> = {
   mcp: 'with an AI app',
   assistant: 'with the T3X assistant',
   import: 'by import',
@@ -37,6 +37,8 @@ export interface StoryPlace {
   rule?: { field?: SchemaFieldRow; href?: string };
   /** Where the linked commit and rule lead back to. */
   returnTo?: string;
+  /** Beside the chat, a link must not replace the Workspace. */
+  newTab?: boolean;
 }
 
 const isName = (step: string | { key: string }) => typeof step === 'string';
@@ -52,7 +54,7 @@ function plainRules({ definition }: Pick<SchemaFieldRow, 'definition'>) {
 
 /** Everything recorded about one value: its author, words, commit, approval and rule. */
 export function useValueStory(
-  { projectId, repositoryPath, rule, returnTo }: StoryPlace,
+  { projectId, repositoryPath, rule, returnTo, newTab }: StoryPlace,
   origin: ChangeOrigin | undefined
 ) {
   const pathname = usePathname();
@@ -75,6 +77,7 @@ export function useValueStory(
     commit,
     changes,
     action,
+    link: { prefetch: false, ...(newTab && { target: '_blank', rel: 'noopener noreferrer' }) },
     who: commitActor(commit, actorName) ?? 'Author not recorded',
     how: action && channels[action.channel],
     verifiedBy: confirmer && (actorName(confirmer) ?? confirmer.replace(/^\w+:/, '')),
@@ -132,22 +135,39 @@ export function StorySource({ projectId, story }: { projectId: string; story?: V
 export const hasSource = (story?: ValueStoryFacts) =>
   !!story?.action && !!(story.action.reportedSource || story.action.generation);
 
+/** Who gave a value, how and when. */
+export function StoryBy({
+  who,
+  how,
+  at,
+  title,
+}: {
+  who: string;
+  how?: string;
+  at: string;
+  title?: string;
+}) {
+  return (
+    <div className={styles.author}>
+      <AccountAvatar name={who.replace(/^@/, '')} size={20} />
+      <p>
+        <strong title={title}>{who}</strong>
+        {how && ` ${how}`}
+        <time dateTime={at} title={historyTime(at)}>
+          {itemTime(at)}
+        </time>
+      </p>
+    </div>
+  );
+}
+
 /** Who gave the value, when, and in which commit. */
 export function StoryAuthor({ story }: { story: ValueStoryFacts }) {
-  const { who, how, commit, commitHref, action, changes } = story;
+  const { who, how, commit, commitHref, action, changes, link } = story;
   return (
     <>
-      <div className={styles.author}>
-        <AccountAvatar name={who.replace(/^@/, '')} size={20} />
-        <p>
-          <strong>{who}</strong>
-          {how && ` ${how}`}
-          <time dateTime={commit.committed_at} title={historyTime(commit.committed_at)}>
-            {itemTime(commit.committed_at)}
-          </time>
-        </p>
-      </div>
-      <Link prefetch={false} title={commit.hash} href={commitHref}>
+      <StoryBy who={who} how={how} at={commit.committed_at} />
+      <Link {...link} title={commit.hash} href={commitHref}>
         {commit.message?.trim()
           ? commitTitle(commit.message)
           : `Commit ${commit.address_number ?? shortHash(commit.hash)}`}
@@ -211,12 +231,13 @@ export function StoryApproval({ approval }: Pick<ValueStoryFacts, 'approval'>) {
   );
 }
 
-export function StoryRule({ rule }: Pick<ValueStoryFacts, 'rule'>) {
+export function StoryRule({ story }: { story?: ValueStoryFacts }) {
+  const { rule, link } = story ?? {};
   if (!rule) return null;
   return (
     <StoryRow name="Schema">
       {rule.href ? (
-        <Link prefetch={false} href={rule.href}>
+        <Link {...link} href={rule.href}>
           {rule.words}
         </Link>
       ) : (
@@ -282,7 +303,7 @@ export function ValueStory({
         </div>
       </div>
       <StoryApproval approval={story?.approval} />
-      <StoryRule rule={story?.rule} />
+      <StoryRule story={story} />
     </StoryCard>
   );
 }

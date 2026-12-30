@@ -8,6 +8,9 @@ type SinceCommit = StateSince['commits'][number];
 
 export interface SinceChange {
   id: string;
+  /** The place now, and where a moved item was. A relation has none. */
+  path?: string;
+  beforePath?: string;
   kind: ChangeKind;
   crumbs: readonly string[];
   before?: unknown;
@@ -61,6 +64,8 @@ export function changesSince(
   return [
     ...(diff.moved?.moves ?? []).map((move) => ({
       id: `moved:${move.to}`,
+      path: move.to,
+      beforePath: move.from,
       ...moveChange(move),
       commit: lastCommit(move.to),
     })),
@@ -69,6 +74,7 @@ export function changesSince(
       const values = change.values ?? { before: change.beforeValue, after: change.afterValue };
       return {
         id: change.id,
+        path,
         kind: change.kind === 'modified' ? ('edited' as const) : change.kind,
         crumbs: storedCrumbs(change),
         before: values.before,

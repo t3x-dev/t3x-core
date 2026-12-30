@@ -91,3 +91,39 @@ export function useChangeOrigins(
     staleTime: 600_000,
   });
 }
+
+/** The commit behind the value that a draft would replace. */
+export function useBranchOrigin(
+  base: { projectId: string; head: string } | undefined,
+  path: string
+) {
+  return useQuery<ChangeOrigin>({
+    queryKey: ['branch-origin', base?.projectId, base?.head, path],
+    queryFn: async () => {
+      if (!base) throw new Error('The draft has no base version.');
+      const read = (hash: string) => fetchCommitByHash(hash, base.projectId);
+      return findStateOrigin(await read(base.head), path, read);
+    },
+    enabled: !!base,
+    staleTime: 600_000,
+  });
+}
+
+/** Finds the commit behind the value of a field in both versions that History compares. */
+export function useVersionOrigins(
+  before: { head: ApiCommit; path: string } | undefined,
+  after: { head: ApiCommit; path: string } | undefined
+) {
+  const side = (at?: { head: ApiCommit; path: string }) => at && [at.head.hash, at.path];
+  return useQuery<{ before?: ChangeOrigin; after?: ChangeOrigin }>({
+    queryKey: ['version-origins', side(before), side(after)],
+    queryFn: async () => {
+      const find = (at?: { head: ApiCommit; path: string }) =>
+        at &&
+        findStateOrigin(at.head, at.path, (hash) => fetchCommitByHash(hash, at.head.project_id));
+      const [old, now] = await Promise.all([find(before), find(after)]);
+      return { before: old, after: now };
+    },
+    staleTime: 600_000,
+  });
+}

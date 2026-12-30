@@ -28,7 +28,7 @@ function Line({
 }) {
   const [sign, name] = signs[kind];
   return (
-    <div className={styles.line} data-kind={kind} data-inline={inline || undefined}>
+    <div className={styles.signed} data-kind={kind} data-inline={inline || undefined}>
       <span className={styles.sign} role="img" aria-label={name}>
         {sign}
       </span>

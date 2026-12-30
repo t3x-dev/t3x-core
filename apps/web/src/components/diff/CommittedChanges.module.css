@@ -248,7 +248,6 @@
     border-left: 0;
   }
 }
-.fieldLinks,
 .schemaRows li,
 .schemaRows li span {
   display: flex;
@@ -256,8 +255,6 @@
   flex-wrap: wrap;
   gap: 6px 12px;
 }
-.fieldLinks a,
-.fieldLinks button,
 .link {
   display: inline-flex;
   align-items: center;
@@ -268,8 +265,6 @@
   text-decoration: var(--link-line);
   text-underline-offset: 3px;
 }
-.fieldLinks a:hover,
-.fieldLinks button:hover,
 .link:hover {
   text-decoration: underline;
 }

@@ -1053,16 +1053,9 @@
 }
 .sourceCount {
   padding: 8px 16px;
-  border-bottom: 1px solid var(--stroke-divider);
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 16px;
-}
-.fieldPath {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
 }
 .fieldEvidence > summary {
   cursor: pointer;

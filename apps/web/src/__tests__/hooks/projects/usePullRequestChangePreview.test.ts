@@ -41,3 +41,17 @@ it('rejects revisions from another project instead of showing their fields', asy
   await waitFor(() => expect(result.current.error).toBeTruthy());
   expect(result.current.changes).toEqual([]);
 });
+it('keeps numbers as numbers, and gives both versions for the story of a change', async () => {
+  const hotel = (hash: string, slots: Record<string, unknown>) => ({
+    ...commit(hash, ''),
+    content: { trees: [{ key: 'budget', slots, children: [] }], relations: [] },
+  });
+  read.mockImplementation(async (hash: string) =>
+    hotel(hash, { food: hash === 'base' ? 560 : 500 })
+  );
+  const { result } = renderHook(() => usePullRequestChangePreview('project', 'source', 'base'));
+  await waitFor(() => expect(result.current.changes).toHaveLength(1));
+  expect(result.current.changes?.[0]?.values).toEqual({ before: 560, after: 500 });
+  expect(result.current.baseline?.hash).toBe('base');
+  expect(result.current.head?.hash).toBe('source');
+});

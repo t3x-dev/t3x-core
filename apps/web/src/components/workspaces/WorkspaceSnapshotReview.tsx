@@ -157,6 +157,7 @@ export function WorkspaceSnapshotReview({
     decision && !rejected && !commit && (state.staleReview || (tool?.target && tool.syncRequired));
   const snapshotNumber = reviewNumber ?? state.data?.address_number;
   const branch = snapshot?.review.precondition.refName;
+  const refHead = snapshot?.review.precondition.refHead;
   const userId = useSessionUserId();
   const shell = isBranchDraft(workspaceId, branch, userId);
   const base = repositoryPath ?? getProjectIdRepoPath(projectId);
@@ -416,6 +417,11 @@ export function WorkspaceSnapshotReview({
                 changes={changes.rows}
                 operations={view.change.operations}
                 sources={reviewSources}
+                base={
+                  branch && refHead
+                    ? { projectId, repositoryPath, head: refHead, branch, newTab: !!tool }
+                    : undefined
+                }
               />
               {schemaChanges}
               {reviewSources.others}

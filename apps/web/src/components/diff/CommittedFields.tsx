@@ -13,6 +13,7 @@ import { getProjectIdHistoryPath } from '@/domain/project/repoPath';
 import type { ApiCommit } from '@/types/api';
 import { withReturnTo } from '@/utils/navigationReturn';
 import styles from './CommittedChanges.module.css';
+import { VersionStory } from './VersionStory';
 
 type Changes = CommittedStateDiff['changes'];
 
@@ -116,12 +117,18 @@ export function CommittedFields({
         current={focused}
         defaultOpen={focused}
       >
-        <code>{path}</code>
-        <div className={styles.fieldLinks}>
+        <VersionStory
+          before={before}
+          after={after}
+          path={path}
+          kind={change.kind === 'modified' ? 'edited' : change.kind}
+          repositoryPath={repositoryPath}
+          returnTo={returnTo}
+        >
           {change.kind !== 'added' && valueLink(before, path)}
           {change.kind !== 'removed' && valueLink(after, path)}
           {(!tracing || field !== path) && fieldHistory(path)}
-        </div>
+        </VersionStory>
       </ChangeDetailsRow>
     );
   }
@@ -133,13 +140,18 @@ export function CommittedFields({
         title={move.to}
         {...moveChange(move)}
       >
-        <p>
-          <code>{move.from}</code> to <code>{move.to}</code>
-        </p>
-        <div className={styles.fieldLinks}>
+        <VersionStory
+          before={before}
+          after={after}
+          path={move.to}
+          beforePath={move.from}
+          kind="edited"
+          repositoryPath={repositoryPath}
+          returnTo={returnTo}
+        >
           {valueLink(before, move.from)}
           {valueLink(after, move.to)}
-        </div>
+        </VersionStory>
       </ChangeDetailsRow>
     );
   }

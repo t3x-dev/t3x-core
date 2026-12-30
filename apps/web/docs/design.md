@@ -463,8 +463,16 @@ field in it. Between stages, only the stage and its next action change.
   refused one red, a rewritten one graphite, and one that waits amber. The ribbon
   of [`DecisionTally`](../src/components/project/DecisionTally.tsx) and the pressed
   button use the same colors, always with a word and a sign.
-- **Tell the story on demand.** [`ChangeStory`](../src/components/project/ChangeStory.tsx)
-  opens under a change. The words that led to it are on a quiet panel at the left,
+- **Read a change on one line.** The name of the field with the part that holds it,
+  then the old and the new value, then the decision or the next action. The whole
+  row opens. On a phone the values and the decision go under the name. The Overview
+  of a pull request is the reference: State, Reviews, History, the preview of a new
+  pull request and the Workspace use the same row. Do not write row markup or row
+  styles on a page.
+- **Tell the story on demand.** The story opens under its row, in one layout:
+  [`ChangeStory`](../src/components/project/ChangeStory.tsx) for two branches,
+  [`VersionStory`](../src/components/diff/VersionStory.tsx) for two commits and
+  [`DraftStory`](../src/components/changes/DraftStory.tsx) for a draft. The words that led to it are on a quiet panel at the left,
   and beside them one line for each branch, the earlier value and the Schema rule.
   The first change that waits opens by itself. Do not add a frame or a color to a
   side: the card is the same white and light gray as the rest of the page.
