@@ -103,10 +103,72 @@ it.each([
   [{}, 'No fields in this version.'],
   ['hello', 'hello'],
   [['a', 'b'], 'a'],
-  [false, 'false'],
-])('reads %j as a whole value', (value, text) => {
+  [false, 'false', '>No<'],
+])('reads %j as a whole value', (value, text, onPage = text) => {
   expect(plain(value, 'markdown')).toContain(text);
-  expect(plain(value, 'html')).toContain(text);
+  expect(plain(value, 'html')).toContain(onPage);
+});
+
+it('gives every page one look that follows the shape of the values', () => {
+  const page = plain(
+    {
+      plan: {
+        title: 'Harbour ferry app',
+        tagline: 'Know before you go',
+        budget: { total: 195000, build: 119000 },
+        open_questions: ['Who answers riders on weekends?', 'Which routes come first?'],
+        steps: {
+          beta: { title: 'Beta', sequence: 2, date: '22 March' },
+          alpha: { title: 'Prototype', sequence: 1, date: '1 February' },
+        },
+        prices: { house: { price: 18 }, dark: { price: 21 } },
+      },
+    },
+    'html',
+    'Ferry-app-launch'
+  );
+  expect(plain({ title: null, people: 5 }, 'html', 'Trip')).toContain('<h1 dir="auto">Trip</h1>');
+  const words = page.replace(/<style>.*<\/style>/s, '').replace(/<[^>]+>/g, '|');
+  expect(page).toContain('<h1 dir="auto">Harbour ferry app</h1>');
+  expect(words).toContain('Ferry app launch · Plan');
+  expect(words).toContain('Know before you go');
+  expect(words).toContain('Open questions');
+  expect(page).toContain('class="facts large"');
+  expect(page).toContain('class="cards"');
+  expect(words.indexOf('Prototype')).toBeLessThan(words.indexOf('Beta'));
+  // The space between thousands is drawn, so the text of the page is the exact number.
+  expect(page.replace(/<\/?b>/g, '')).toContain('<span class="n">195000</span>');
+});
+
+it('keeps every value of the version on the page', () => {
+  const value = {
+    order: 3,
+    title: '',
+    name: 'Two names',
+    empty: { list: [], group: {} },
+    items: [{ name: 'One', order: 'first' }, { name: 'Two', order: 'second' }, 'loose'],
+    same: [
+      { order: 1, a: 'x1' },
+      { order: 1, a: 'x2' },
+    ],
+    long: 'A sentence that is much longer than any short fact could ever be on the page.',
+  };
+  const page = plain(value, 'html');
+  for (const text of [
+    'Two names',
+    'empty list',
+    'One',
+    'first',
+    'Two',
+    'second',
+    'loose',
+    'x1',
+    'x2',
+    value.long,
+  ]) {
+    expect(page).toContain(`>${text}<`);
+  }
+  expect(page.match(/<span class="n">1<\/span>/g)).toHaveLength(2);
 });
 
 it('never passes a readable file off as the full State', () => {

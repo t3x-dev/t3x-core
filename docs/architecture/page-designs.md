@@ -1,5 +1,10 @@
 # Page designs
 
+Every project has a default page before anyone designs one. T3X makes it from the values alone, without
+AI. The shape of the values decides the look: short facts stand side by side, alike entries become
+cards, entries with an order become steps, and long text reads as text. A `title` or `name` becomes the
+headline. Every value of the version is on the page, and true and false read as Yes and No.
+
 A page design is HTML with empty places. T3X fills them from a committed version, without AI, so the
 page always shows approved values.
 
@@ -26,7 +31,7 @@ page always shows approved values.
   those. For them a second link opens the YAML at the line of that value. The notes are T3X's own styles, without scripts, and a design cannot restyle them.
 - **Read back before anyone sees it.** T3X parses the finished page again and compares every value
   that carries a note with the version. Share and Run say how many match. If one differs, nobody
-  gets that page: public links show the simple page, and Share lists the values. The check covers
+  gets that page: public links show the default page, and Share lists the values. The check covers
   values only. Words the author typed are for the person who approves the design to read, and the
   widths of bars are not compared.
 - **A person decides.** `page_designs` keeps at most one design in use and one that waits for each
@@ -35,4 +40,4 @@ page always shows approved values.
 - **From a chat.** Claude or ChatGPT sends a design with `t3x_propose_page_design` and gives the
   person a link that opens Share.
 - **Every version.** The approved design is used for each version and behind public links. If a
-  version does not fit it, the link shows the simple page.
+  version does not fit it, the link shows the default page.

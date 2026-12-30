@@ -54,7 +54,7 @@ type Look = 'proposed' | 'approved' | 'simple';
 const LOOKS: Record<Look, string> = {
   proposed: 'New design',
   approved: 'Design',
-  simple: 'Simple',
+  simple: 'Default',
 };
 
 export function StateShareButton({
@@ -208,7 +208,7 @@ function ShareFile({
             </div>
           ) : design && !design.page ? (
             <p className="p-4 text-sm">
-              This version no longer fits the design. The simple page is shared instead.
+              This version no longer fits the design. The default page is shared instead.
             </p>
           ) : !file || reading ? (
             <output className="block p-4 text-sm text-[var(--text-secondary)]">Loading…</output>
@@ -257,7 +257,7 @@ function ShareFile({
                         ? 'T3X fills it with the values of each version, also behind public links.'
                         : design.page
                           ? 'In use for every version and public link.'
-                          : 'Public links show the simple page for this version.'}
+                          : 'Public links show the default page for this version.'}
                     </p>
                     <RowAction
                       disabled={busy}
@@ -272,7 +272,7 @@ function ShareFile({
                 ) : null}
               </ShareRow>
             ) : format === 'html' && designs && !designs.approved && !designs.proposed ? (
-              <ShareRow icon={LayoutTemplate} name="Design" brief="No design yet" />
+              <ShareRow icon={LayoutTemplate} name="Design" brief="T3X default" />
             ) : null}
             {design?.check ? (
               <ShareRow

@@ -131,7 +131,7 @@ it('fills the approved design for each version and behind its public link', asyn
     checked_page: null,
     check: { matched: 0, different: [wrong] },
   });
-  expect(await open()).toContain('<dt>price</dt>');
+  expect(await open()).toContain('<dt>Price</dt>');
   vi.mocked(application.checkPage).mockReset();
 
   // A design that waits is never public.
@@ -139,5 +139,5 @@ it('fills the approved design for each version and behind its public link', asyn
   expect(await open()).toContain('<h2>19</h2>');
   const { approved } = await read();
   expect((await send('DELETE', `${base()}/approved?digest=${approved.digest}`)).status).toBe(200);
-  expect(await open()).toContain('<dt>price</dt>');
+  expect(await open()).toContain('<dt>Price</dt>');
 });

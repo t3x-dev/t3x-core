@@ -11,13 +11,13 @@ function outcome({ page, check }: PageDesignView): [status: string, label: strin
     return [
       'failed',
       'Differs',
-      `${pageCheckResult(check)}. The simple page is shared instead of this one.`,
+      `${pageCheckResult(check)}. The default page is shared instead of this one.`,
     ];
   if (!page)
     return [
       'warning',
       'Does not fit',
-      'This version no longer fits the design. The simple page is shared instead.',
+      'This version no longer fits the design. The default page is shared instead.',
     ];
   if (!check) return ['not_verified', 'Not checked', 'The values could not be compared this time.'];
   return ['passed', 'Matches', `${pageCheckResult(check)} the approved version.`];

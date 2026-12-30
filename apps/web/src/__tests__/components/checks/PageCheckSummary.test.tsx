@@ -15,7 +15,7 @@ it.each([
   ],
   [
     'Differs',
-    /^1 of 2 values match\. The simple page/,
+    /^1 of 2 values match\. The default page/,
     { total: 2, matched: 1, different: [wrong] },
     null,
   ],

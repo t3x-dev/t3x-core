@@ -2,7 +2,7 @@ import { decodeRepositorySemanticState, REPOSITORY_SEMANTIC_CONTENT_DOMAIN } fro
 import { canonicalizeProtocolValue, type State } from '@t3x-dev/transition';
 
 export type Value = string | number | boolean | null | Value[] | { [key: string]: Value };
-interface Section {
+export interface Section {
   name: string;
   fields: [string, Exclude<Value, Record<string, Value>>][];
   sections: Section[];
@@ -31,7 +31,7 @@ function section(name: string, value: { [key: string]: Value }): Section {
   return result;
 }
 
-function readState(state: State): ReadableState {
+export function readState(state: State): ReadableState {
   // Canonical key order makes the same committed value produce the same bytes.
   const canonical = (value: unknown) =>
     JSON.parse(canonicalizeProtocolValue(value as State['value'])) as Value;
@@ -177,29 +177,6 @@ export function renderStateMarkdown(state: State, title: string, commitDigest: s
   return `${blocks.join('\n\n')}\n`;
 }
 
-// ---- Page ----
-
-const PAGE_STYLES = `
-:root{color-scheme:light dark;--text:#18181b;--quiet:#5b5b64;--line:#e4e4e7;--page:#fff}
-@media(prefers-color-scheme:dark){:root{--text:#f4f4f5;--quiet:#a8a8b3;--line:#33333a;--page:#141416}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--page);color:var(--text);font:16px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}
-main{max-width:44rem;margin:0 auto;padding:clamp(1.5rem,6vw,4rem) 1.25rem}
-h1{margin:0 0 1.5rem;font-size:clamp(1.75rem,6vw,2.5rem);line-height:1.15;letter-spacing:-.02em}
-h2,h3{margin:2.25rem 0 .5rem;line-height:1.3}
-h2{font-size:1.25rem}
-h3{font-size:1rem}
-dl{margin:0}
-dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);gap:.25rem 1.25rem;padding:.6rem 0;border-top:1px solid var(--line)}
-dt{color:var(--quiet)}
-dd{margin:0}
-.v{white-space:pre-wrap}
-ul{margin:0;padding-left:1.2rem}
-.none,footer{color:var(--quiet)}
-footer{margin-top:3rem;font-size:.875rem}
-@media(max-width:30rem){dl>div{grid-template-columns:minmax(0,1fr)}}
-`.trim();
-
 export function escapeHtml(text: string) {
   return text
     .replace(/&/g, '&amp;')
@@ -207,64 +184,4 @@ export function escapeHtml(text: string) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
-}
-
-function htmlValue(value: Value): string {
-  const empty = placeholder(value);
-  if (empty) return `<span class="none">${empty}</span>`;
-  if (Array.isArray(value)) {
-    return `<ul>${value.map((item) => `<li>${htmlValue(item)}</li>`).join('')}</ul>`;
-  }
-  if (isRecord(value)) return htmlFields(Object.entries(value));
-  return `<span class="v">${escapeHtml(String(value))}</span>`;
-}
-
-function htmlFields(fields: [string, Value][]) {
-  return `<dl>${fields
-    .map(([name, value]) => `<div><dt>${escapeHtml(name)}</dt><dd>${htmlValue(value)}</dd></div>`)
-    .join('')}</dl>`;
-}
-
-/** One file with no script, no outside request and every value escaped. */
-export function renderStatePage(state: State, title: string, commitDigest: string) {
-  const { root, relations } = readState(state);
-  const parts = [`<h1>${escapeHtml(title)}</h1>`];
-  const write = (current: Section, depth: number) => {
-    if (current.name) {
-      const level = Math.min(depth, 3);
-      parts.push(`<h${level}>${escapeHtml(current.name)}</h${level}>`);
-    }
-    const bare = current === root && current.fields.length === 1 && current.fields[0]![0] === '';
-    if (bare) parts.push(`<div>${htmlValue(current.fields[0]![1])}</div>`);
-    else if (current.fields.length) parts.push(htmlFields(current.fields));
-    else if (current.name && !current.sections.length) parts.push('<p class="none">empty</p>');
-    for (const child of current.sections) write(child, depth + 1);
-  };
-  write(root, 1);
-  if (relations.length) {
-    parts.push(
-      '<h2>Relations</h2>',
-      `<ul>${relations
-        .map(({ from, type, to }) => `<li>${[from, type, to].map(escapeHtml).join(' → ')}</li>`)
-        .join('')}</ul>`
-    );
-  }
-  if (parts.length === 1) parts.push('<p class="none">No fields in this version.</p>');
-  parts.push(`<footer>${versionLine(commitDigest)}</footer>`);
-  return `<!doctype html>
-<html lang="und">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(title)}</title>
-<style>${PAGE_STYLES}</style>
-</head>
-<body>
-<main>
-${parts.join('\n')}
-</main>
-</body>
-</html>
-`;
 }

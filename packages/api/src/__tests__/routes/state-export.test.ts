@@ -72,7 +72,7 @@ it.each(['json', 'yaml'])('exports historical %s after HEAD has advanced', async
 
 it.each([
   ['markdown', 'text/markdown', '# State-export'],
-  ['html', 'text/html', '<h1>State-export</h1>'],
+  ['html', 'text/html', '<h1 dir="auto">State export</h1>'],
 ])('exports historical %s for people to read, titled with the project', async (format, mimeType, title) => {
   const response = await request(format);
   expect(response.status).toBe(200);

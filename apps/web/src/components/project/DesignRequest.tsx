@@ -51,7 +51,7 @@ export function DesignRequest({
   );
 
   return (
-    <ShareCard title={first ? 'Get a designed page' : 'Get a new design'}>
+    <ShareCard title={first ? 'Get your own design' : 'Get a new design'}>
       {offered.length ? (
         offered.map(({ id, name, is }) => {
           const connected = data?.apps.some(

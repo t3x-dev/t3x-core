@@ -12,7 +12,8 @@ import {
   type State,
 } from '@t3x-dev/transition';
 import { dump, JSON_SCHEMA } from 'js-yaml';
-import { renderStateMarkdown, renderStatePage } from './readableState';
+import { renderStateMarkdown } from './readableState';
+import { renderStatePage } from './statePage';
 
 export class StateExportIntegrityError extends Error {}
 export class StateExportFormatError extends Error {}
