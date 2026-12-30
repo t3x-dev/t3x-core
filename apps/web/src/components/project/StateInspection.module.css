@@ -1135,3 +1135,12 @@
   width: 13px;
   height: 13px;
 }
+
+.storedValue del {
+  color: var(--diff-removed-text);
+}
+.storedValue ins {
+  margin-left: 8px;
+  color: var(--diff-added-text);
+  text-decoration: none;
+}
