@@ -67,7 +67,12 @@ export function InvitationAcceptancePage() {
   }, [acceptInvitation, router]);
 
   const authority = state.kind === 'accepted' ? state.response.authority : null;
-  const projectId = authority?.kind === 'project_grant' ? authority.grant.project_id : null;
+  const projectId =
+    authority?.kind === 'project_grant'
+      ? authority.grant.project_id
+      : authority?.kind === 'project_ownership'
+        ? authority.project_id
+        : null;
   return (
     <main className={`${palette.scope} ${styles.page}`}>
       <AppHeader />
@@ -85,7 +90,9 @@ export function InvitationAcceptancePage() {
             : authority &&
               (authority.kind === 'namespace_membership'
                 ? `You joined the workspace as ${authority.membership.role}.`
-                : `You now have ${authority.grant.role} access to the project.`)
+                : authority.kind === 'project_ownership'
+                  ? 'The repository is now in your account.'
+                  : `You now have ${authority.grant.role} access to the project.`)
         }
         complete={state.kind === 'accepted'}
       >

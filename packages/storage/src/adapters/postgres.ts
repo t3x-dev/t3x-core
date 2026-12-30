@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 110;
+export const POSTGRES_SCHEMA_VERSION = 111;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -3214,6 +3214,35 @@ async function recordSchemaVersion(
       project_id TEXT PRIMARY KEY REFERENCES projects(project_id) ON DELETE CASCADE,
       field_order JSONB NOT NULL CHECK (jsonb_typeof(field_order) = 'array')
     );
+  `);
+  // v111. A person can offer a repository to somebody else. When they accept, it moves together
+  // with its guests, invitations and visibility history.
+  await sql.unsafe(`
+    ALTER TABLE collaboration_invitations
+      DROP CONSTRAINT IF EXISTS collaboration_invitations_role_check;
+    ALTER TABLE collaboration_invitations
+      ADD CONSTRAINT collaboration_invitations_role_check CHECK (
+        role IN ('admin', 'editor', 'viewer')
+        OR (role = 'owner' AND project_id IS NOT NULL AND recipient_user_id IS NOT NULL)
+      );
+    DO $$ DECLARE part TEXT; BEGIN
+      FOREACH part IN ARRAY
+        ARRAY['project_grants', 'collaboration_invitations', 'project_visibility_events']
+      LOOP
+        IF EXISTS (
+          SELECT 1 FROM pg_constraint
+          WHERE conrelid = part::regclass AND conname = part || '_project_namespace_fk'
+            AND confupdtype <> 'c'
+        ) THEN
+          EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', part, part || '_project_namespace_fk');
+          EXECUTE format(
+            'ALTER TABLE %I ADD CONSTRAINT %I FOREIGN KEY (project_id, namespace_id)
+              REFERENCES projects(project_id, namespace_id) ON UPDATE CASCADE ON DELETE CASCADE',
+            part, part || '_project_namespace_fk'
+          );
+        END IF;
+      END LOOP;
+    END $$;
   `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)

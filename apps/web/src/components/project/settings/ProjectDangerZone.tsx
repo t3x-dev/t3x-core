@@ -17,6 +17,7 @@ import { getDeletedRepositoriesPath } from '@/domain/project/repoPath';
 import { repositoryMutationError } from '@/hooks/projects/useDeletedProjects';
 import palette from '@/styles/management-palette.module.css';
 import type { ProjectDetail } from '@/types/api';
+import { ProjectHandOver } from './ProjectHandOver';
 import { SettingsSection } from './SettingsSection';
 
 export function ProjectDangerZone({
@@ -53,6 +54,7 @@ export function ProjectDangerZone({
       title="Danger zone"
       tone="danger"
     >
+      <ProjectHandOver projectId={project.project_id} projectName={project.name} />
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           <p className="text-[13px] font-semibold text-[var(--text-primary)]">

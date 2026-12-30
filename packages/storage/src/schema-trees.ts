@@ -219,7 +219,9 @@ export const projectGrants = pgTable(
       columns: [table.projectId, table.namespaceId],
       foreignColumns: [projects.projectId, projects.namespaceId],
       name: 'project_grants_project_namespace_fk',
-    }).onDelete('cascade'),
+    })
+      .onUpdate('cascade')
+      .onDelete('cascade'),
     uniqueIndex('uq_project_grants_principal').on(
       table.projectId,
       table.principalKind,
@@ -287,7 +289,9 @@ export const collaborationInvitations = pgTable(
       columns: [table.projectId, table.namespaceId],
       foreignColumns: [projects.projectId, projects.namespaceId],
       name: 'collaboration_invitations_project_namespace_fk',
-    }).onDelete('cascade'),
+    })
+      .onUpdate('cascade')
+      .onDelete('cascade'),
     uniqueIndex('uq_collaboration_invitations_pending_user')
       .on(table.namespaceId, sql`COALESCE(${table.projectId}, '')`, table.recipientUserId)
       .where(sql`${table.status} = 'pending' AND ${table.recipientUserId} IS NOT NULL`),
@@ -317,7 +321,7 @@ export const collaborationInvitations = pgTable(
     ),
     check(
       'collaboration_invitations_role_check',
-      sql`${table.role} IN ('admin', 'editor', 'viewer')`
+      sql`${table.role} IN ('admin', 'editor', 'viewer') OR (${table.role} = 'owner' AND ${table.projectId} IS NOT NULL AND ${table.recipientUserId} IS NOT NULL)`
     ),
     check(
       'collaboration_invitations_status_check',
