@@ -1,0 +1,225 @@
+/* One field over the page. Spacing uses 4, 8, 12, 16 and 24. See docs/design.md. */
+.dialog {
+  top: 12vh;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-width: min(720px, calc(100% - 32px));
+  max-height: 72vh;
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface-card);
+  translate: -50% 0;
+}
+
+.field {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--stroke-divider);
+}
+
+.field svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.field button > svg {
+  display: none;
+}
+
+/* A finger has no Esc key. */
+@media (pointer: coarse), (max-width: 760px) {
+  .field button {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    margin-inline-end: -12px;
+  }
+
+  .field button > svg {
+    display: block;
+  }
+
+  .field button > kbd {
+    display: none;
+  }
+}
+
+.field input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  outline: none;
+  background: transparent;
+  font-size: 16px;
+}
+
+.field input::placeholder {
+  color: var(--text-secondary);
+}
+
+.results {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.group {
+  padding: 8px;
+}
+
+.group + .group {
+  border-top: 1px solid var(--stroke-divider);
+}
+
+.group > p {
+  display: flex;
+  gap: 8px;
+  padding: 4px 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.group > p span {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.result,
+.more {
+  border-radius: var(--corner-control);
+  scroll-margin-block: 40px 8px;
+}
+
+.result {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 5fr) minmax(0, 4fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 40px;
+  padding: 8px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.result > svg {
+  color: var(--text-secondary);
+}
+
+.result[aria-selected="true"],
+.more[aria-selected="true"] {
+  background: var(--management-selected-bg);
+}
+
+.name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.name strong {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The place gives way first, because the name is what people look for. */
+.name > span {
+  flex: 0 9 auto;
+  min-width: 32px;
+}
+
+.name > span,
+.value {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.value {
+  color: var(--text-primary);
+}
+
+.time {
+  grid-column: 4;
+  color: var(--text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.more {
+  min-height: 32px;
+  padding: 4px 8px 4px 36px;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
+}
+
+.note:not(:empty) {
+  display: block;
+  padding: 16px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.note button {
+  color: var(--action);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.keys {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--stroke-divider);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.branch {
+  margin-inline-start: auto;
+}
+
+@media (max-width: 760px) {
+  .dialog {
+    top: 16px;
+    max-height: calc(100dvh - 32px);
+  }
+
+  .result {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    min-height: 44px;
+  }
+
+  .value {
+    grid-row: 2;
+    grid-column: 2 / -1;
+  }
+
+  .time {
+    grid-column: 3;
+  }
+
+  .more {
+    min-height: 44px;
+  }
+
+  .keys {
+    display: none;
+  }
+}

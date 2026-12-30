@@ -198,6 +198,15 @@
   margin-right: var(--header-gutter);
 }
 
+.projectNav > .search {
+  margin-right: 20px;
+  cursor: pointer;
+}
+
+.projectNav > .search:hover {
+  color: var(--text-primary);
+}
+
 .tabs {
   display: flex;
   align-items: stretch;
@@ -333,9 +342,13 @@
     gap: 16px;
   }
 
-  /* Settings sits beside the menu, so all six tabs fit under it. */
+  /* Search and Settings sit beside the menu, so all six tabs fit under them. */
   .header:has(.settings) .utilities {
     padding-left: 44px;
+  }
+
+  .header:has(.search) .utilities {
+    padding-left: 88px;
   }
 
   .projectNav > .tabs {
@@ -349,16 +362,20 @@
   }
 
   .projectNav > .tabs svg,
-  .projectNav > .settings > span {
+  .projectNav > :is(.search, .settings) > span {
     display: none;
   }
 
-  .projectNav > .settings {
+  .projectNav > :is(.search, .settings) {
     position: absolute;
     top: 6px;
     right: calc(var(--header-gutter) + 44px);
     width: 44px;
     margin: 0;
+  }
+
+  .projectNav > .search {
+    right: calc(var(--header-gutter) + 88px);
   }
 }
 

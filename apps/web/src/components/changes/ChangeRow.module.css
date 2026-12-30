@@ -138,7 +138,7 @@ summary.line:hover {
   content: "";
 }
 
-.place button:focus-visible,
+.rows .place button:focus-visible,
 summary.line:focus-visible {
   outline: none;
 }

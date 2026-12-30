@@ -36,6 +36,9 @@ vi.mock('next/link', () => ({
     />
   ),
 }));
+vi.mock('@/components/search/ProjectSearch', () => ({
+  ProjectSearch: () => <p>Search opened</p>,
+}));
 vi.mock('@/hooks/shared/useBranches', () => ({ useBranches: () => ({}) }));
 vi.mock('@/hooks/workspaces/useProjectWorkspaces', () => ({
   useProjectWorkspaces: mocks.workspaces,
@@ -221,4 +224,28 @@ it('shows how many reviews wait, and only to people who can decide', async () =>
   });
   view.rerender(tabs('nothing', true));
   expect(await screen.findByRole('link', { name: 'Reviews' })).toBeVisible();
+});
+
+it('opens the search of the project with its button or a slash, but not while typing', async () => {
+  mocks.reviews.mockResolvedValue({ reviews: [], counts: { needs_decision: 0, ready: 0 } });
+  const nav = (projectId?: string) => (
+    <>
+      <input aria-label="Note" />
+      <RepositoryNavigation
+        repoPath="/team/repo"
+        settingsHref="/team/repo/settings"
+        onSettingsNavigate={() => {}}
+        activeTab="state"
+        projectId={projectId}
+        projectIdNavigation={false}
+      />
+    </>
+  );
+  const view = render(nav());
+  expect(screen.queryByRole('button', { name: 'Search this project' })).not.toBeInTheDocument();
+  view.rerender(nav('project'));
+  fireEvent.keyDown(screen.getByLabelText('Note'), { key: '/' });
+  expect(screen.queryByText('Search opened')).not.toBeInTheDocument();
+  fireEvent.keyDown(document.body, { key: '/' });
+  expect(await screen.findByText('Search opened')).toBeInTheDocument();
 });
