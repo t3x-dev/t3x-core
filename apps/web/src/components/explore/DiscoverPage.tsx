@@ -34,6 +34,7 @@ import { type LibraryScope, useSchemaLibrary } from '@/hooks/schemas/useSchemaLi
 import { useSession, useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { Project } from '@/types/api';
+import { isPlainKey } from '@/utils/plainKey';
 import styles from './DiscoverPage.module.css';
 import { Feedback, type FeedbackData, LoadMore } from './ExploreFeedback';
 import { exploreObjectHref } from './exploreObject';
@@ -275,21 +276,7 @@ export function DiscoverPage({
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     function focusSearch(event: KeyboardEvent) {
-      if (
-        event.key !== '/' ||
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.shiftKey ||
-        (event.target instanceof HTMLElement &&
-          (event.target.isContentEditable ||
-            event.target.closest(
-              'input, textarea, select, [role="textbox"], [role="dialog"], [role="menu"]'
-            )))
-      )
-        return;
+      if (event.key !== '/' || !isPlainKey(event)) return;
       event.preventDefault();
       input.current?.focus();
     }

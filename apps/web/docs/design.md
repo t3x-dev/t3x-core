@@ -751,6 +751,10 @@ exception.
   `2px solid var(--ring)`. Each page has one `h1`, and the project name in the
   header is not one. On a phone the header is one row with the project and the
   menu, then the tabs.
+- **Keys:** `/` opens the one search of a project. On a pull request `A`
+  approves, `K` keeps the target branch and the arrows move. A key acts only on
+  the change that has the focus, never while a person types or a dialog is open.
+  Listen with `isPlainKey`, draw a key with `Key`, and name it beside the list.
 
 ### Interaction and accessibility
 
