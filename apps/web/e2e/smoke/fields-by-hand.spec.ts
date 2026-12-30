@@ -34,7 +34,7 @@ test('a person adds, renames, moves and deletes fields in the Details card', asy
     const act = (name: string) => details.getByRole('button', { name, exact: true });
     const row = (name: string) =>
       page.getByRole('treeitem').filter({ has: page.getByText(name, { exact: true }) }).first();
-    await button('Expand all').click();
+    await expect(row('close')).toBeVisible();
 
     // A click only opens the row. Nothing can be typed before a button is pressed.
     await row('bread').click();
@@ -100,19 +100,12 @@ test('a person adds, renames, moves and deletes fields in the Details card', asy
     await expect(bar).toHaveCount(0);
     await expect(row('sourdough')).toContainText('8');
 
-    // Overview lists the draft change by change. A click tells the story of one.
+    // Overview says in one line that a draft waits. Its changes are read in Workspace.
     await page.goto(`/project/${projectId}?view=overview`);
     const yours = page.getByRole('region', { name: 'Your draft' });
-    await expect(yours.getByRole('button', { expanded: false })).toHaveCount(5);
-    await expect(yours).toContainText('Sourdough');
+    await expect(yours).toContainText('You have a draft with 5 changes.');
     await page.screenshot({ path: testInfo.outputPath('draft.png') });
-    await yours.getByRole('button', { name: /Sourdough/ }).click();
-    await expect(yours.getByRole('button', { name: /Sourdough/ })).toHaveAttribute(
-      'aria-expanded',
-      'true'
-    );
-    await page.screenshot({ path: testInfo.outputPath('draft-open.png'), animations: 'disabled' });
-    await yours.getByRole('link', { name: 'Review', exact: true }).click();
+    await yours.getByRole('link', { name: 'Open draft', exact: true }).click();
     const draft = page.getByRole('main');
     await expect(draft.getByText('1 moved')).toBeVisible();
     await expect(draft.getByText('1 renamed')).toBeVisible();

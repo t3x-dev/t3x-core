@@ -5,6 +5,7 @@ import {
   buildCanonicalStateYaml,
   buildStatePointRows,
   indexStatePointValues,
+  isBasicState,
   readStatePointValue,
   selectPrdRenderModel,
   selectSkillRenderModel,
@@ -526,4 +527,13 @@ describe('stateViewModel', () => {
       successCriteria: ['Every finding names a path.'],
     });
   });
+});
+
+it('knows the basic rules of State with or without their version', () => {
+  expect(['t3x/state', 't3x/state/v1', 't3x/prd', 'team/state'].map(isBasicState)).toEqual([
+    true,
+    true,
+    false,
+    false,
+  ]);
 });
