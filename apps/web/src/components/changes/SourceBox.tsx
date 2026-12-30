@@ -43,6 +43,7 @@ export function SourceBox({
   quote,
   after,
   note,
+  panel,
   children,
 }: {
   kind: SourceDescription['kind'];
@@ -51,20 +52,26 @@ export function SourceBox({
   quote: string;
   after?: string;
   note?: string;
+  /** The words lead in large type, for the side panel of a value card. */
+  panel?: boolean;
   children?: ReactNode;
 }) {
   const Icon = icons[kind];
+  const head = (
+    <figcaption className={styles.head}>
+      <Icon size={16} aria-hidden="true" />
+      <strong>{name}</strong>
+    </figcaption>
+  );
   return (
-    <figure className={styles.box}>
-      <figcaption className={styles.head}>
-        <Icon size={16} aria-hidden="true" />
-        <strong>{name}</strong>
-      </figcaption>
+    <figure className={styles.box} data-panel={panel || undefined}>
+      {!panel && head}
       <blockquote className={styles.quote}>
         {before && `${before} `}
         <mark>{quote}</mark>
         {after && ` ${after}`}
       </blockquote>
+      {panel && head}
       {note && (
         <div className={styles.note}>
           <p>

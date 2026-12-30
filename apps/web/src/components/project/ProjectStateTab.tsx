@@ -1,14 +1,6 @@
 'use client';
 
-import {
-  ArrowLeft,
-  ChevronRight,
-  ExternalLink,
-  GitCommit,
-  History,
-  ListTree,
-  X,
-} from 'lucide-react';
+import { ArrowLeft, GitCommit, ListTree, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -31,22 +23,16 @@ import { StateOverviewView } from '@/components/project/StateOverviewView';
 import { StatePrdReader } from '@/components/project/StatePrdReader';
 import { StatePromptReader } from '@/components/project/StatePromptReader';
 import { StateSkillReader } from '@/components/project/StateSkillReader';
+import { StateValueStory } from '@/components/project/StateValueStory';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Tabs } from '@/components/ui/tabs';
-import { ComposeChangeReason } from '@/components/workspaces/ComposeNodeHistoryPanel';
 import {
   buildStructuredStateDiff,
   type StructuredDiffChange,
   type StructuredDiffKind,
 } from '@/domain/diff/structuredStateDiff';
-import {
-  commitByline,
-  commitTitle,
-  formatDate,
-  relativeTime,
-  shortHash,
-} from '@/domain/format/formatters';
+import { commitByline, commitTitle, relativeTime, shortHash } from '@/domain/format/formatters';
 import { commitActorIds } from '@/domain/history/historySearch';
 import { checksHref } from '@/domain/project/checks';
 import {
@@ -92,9 +78,6 @@ import {
 import { draftReviewHref, stateWorkspaceHref } from '@/domain/project/workspaceEntry';
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
 import { commitSchemaHref, fieldAtBinding } from '@/domain/schemas/schemaReading';
-import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
-import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
-import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
 import { useCommitOperations } from '@/hooks/commits/useCommitOperations';
@@ -111,7 +94,6 @@ import { useSchemaArtifactRegistry } from '@/hooks/schemas/useSchemaArtifactRegi
 import { useStateViewPreference } from '@/hooks/shared/useStateViewPreference';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useCommitTransitionView } from '@/hooks/workspaces/useCommitTransitionView';
-import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
 import type { ApiCommit, Project } from '@/types/api';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { cn } from '@/utils/cn';
@@ -1219,7 +1201,6 @@ export function ProjectStateTab({
                   onDataModeChange={updateActiveView}
                   yamlText={yamlText}
                   branch={inspectedBranch || 'main'}
-                  changeReason={headCommit.message?.trim() ?? ''}
                   diffChanges={committedDiffChanges}
                   contextLoading={contextLoading}
                   contextError={joinWarnings(stateWarning, context?.error)}
@@ -1316,7 +1297,6 @@ function StateStructureView({
   onAddressChange,
   reading,
   branch,
-  changeReason,
   diffChanges,
   headCommit,
   parentCommit,
@@ -1346,7 +1326,6 @@ function StateStructureView({
   onDataModeChange?: (mode: 'structure' | 'code') => void;
   yamlText?: string;
   branch: string;
-  changeReason: string;
   diffChanges: StructuredDiffChange[];
   headCommit: ApiCommit;
   parentCommit?: ApiCommit | null;
@@ -1605,8 +1584,6 @@ function StateStructureView({
       branch={branch}
       readParent={readParent}
       reading={reading}
-      modifiedAt={selectedRow ? modifiedTimes.get(selectedRow.path) : undefined}
-      changeReason={changeReason}
       headCommit={headCommit}
       parentCommit={parentCommit}
       onClose={closeDetails}
@@ -1640,8 +1617,6 @@ function StateFieldTracePanel({
   branch,
   readParent,
   reading,
-  modifiedAt,
-  changeReason,
   headCommit,
   parentCommit,
   onClose,
@@ -1653,11 +1628,9 @@ function StateFieldTracePanel({
   schemaHref?: string;
   readParent: ReturnType<typeof useStateFieldModifiedTimes>['readParent'];
   reading?: StateReading;
-  modifiedAt?: string;
   explicitSelection: boolean;
   committedSchema?: CommittedSchemaState;
   branch: string;
-  changeReason: string;
   headCommit: ApiCommit;
   parentCommit?: ApiCommit | null;
   onClose: () => void;
@@ -1665,7 +1638,6 @@ function StateFieldTracePanel({
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const history = useWorkspaceCommitChanges(headCommit.project_id, headCommit.hash);
   const currentFields = useMemo(
     () => indexStatePointValues(headCommit.content),
     [headCommit.content]
@@ -1680,7 +1652,6 @@ function StateFieldTracePanel({
   const panelRef = useRef<HTMLElement>(null);
   const fieldId = row?.id;
   const [trace, setTrace] = useState(reading?.state.fieldHistory);
-  const actorName = useActorName(commitActorIds(headCommit), headCommit.project_id);
   function setHistory(path?: string, revision?: string, scanned?: number, scroll?: number) {
     const next = path ? { path, revision, scanned, scroll } : undefined;
     setTrace(next);
@@ -1762,30 +1733,9 @@ function StateFieldTracePanel({
       </aside>
     );
   }
-  const contract = fieldAtBinding(committedSchema?.snapshot, row.path);
-  const sourceLabel = stateInspectorSourceLabel(row, headCommit);
-  const sourceHref = stateInspectorSourceHref(row, headCommit, branch);
   const previousField = previousFields?.get(row.path);
   const comparisonUnavailable =
     previousField === null || (!previousFields && headCommit.parents.length > 0);
-  const archivedAction =
-    history.data?.source === 'authoring'
-      ? history.data.actions
-          .filter(({ cards, before: actionBefore, after: actionAfter }) =>
-            composeDraftChangeCards(cards, actionBefore, actionAfter).some((card) => {
-              const path = stateAddress(authoringSemanticPath(card.path) ?? card.path);
-              return (
-                path === row.path ||
-                path.startsWith(`${row.path}/`) ||
-                ((card.before === undefined || card.after === undefined) &&
-                  row.path.startsWith(`${path}/`)) ||
-                ((path === 'content' || path === 'content/trees') && row.diff?.exact)
-              );
-            })
-          )
-          .sort((left, right) => right.action.sequence - left.action.sequence)[0]?.action
-      : undefined;
-
   return (
     <aside ref={panelRef} aria-label="Field trace" className={inspectionStyles.trace}>
       {header}
@@ -1808,152 +1758,38 @@ function StateFieldTracePanel({
         genesis={!headCommit.parents.length}
         comparisonUnavailable={comparisonUnavailable}
       />
-      <div className={inspectionStyles.traceSupplement}>
-        <button
-          type="button"
-          className={inspectionStyles.fieldHistory}
-          onClick={() => setHistory(row.path)}
-        >
-          <History size={14} aria-hidden="true" />
-          Field history
-          <span>
-            {modifiedAt ? (
-              <time dateTime={modifiedAt} title={formatDate(modifiedAt)}>
-                Last modified {relativeTime(modifiedAt)}
-              </time>
-            ) : (
-              'Check history'
-            )}
-          </span>
-          <ChevronRight size={14} aria-hidden="true" />
-        </button>
-        {history.loading ? <output>Loading archived actions…</output> : null}
-        {archivedAction ? (
-          <ComposeChangeReason
-            reason={archivedAction.reason ?? changeReason}
-            actor={archivedAction.actor.id}
-            channel={archivedAction.channel}
-            timestamp={archivedAction.publishedAt}
-            action={archivedAction}
-            contextLabel={`Committed action · A${archivedAction.sequence}. YOps describes the whole action.`}
-          />
-        ) : row.diff ? (
-          <ComposeChangeReason
-            heading="Commit details"
-            reason={changeReason || 'No commit reason recorded.'}
-            channelLabel={commitByline(headCommit, actorName)}
-            timestamp={headCommit.committed_at}
-          />
-        ) : null}
-        {!archivedAction && history.data?.source === 'commit_diff' ? (
-          <p className={inspectionStyles.ctr}>
-            Original action records were not archived for this Commit.
-          </p>
-        ) : null}
-        {history.error ? <p role="alert">{history.error}</p> : null}
-        {!archivedAction && history.data?.nextBeforeSequence ? (
-          <button type="button" onClick={history.loadMore}>
-            Load earlier actions
-          </button>
-        ) : null}
-        <section className={inspectionStyles.sc}>
-          <h3 className={inspectionStyles.l}>Schema</h3>
-          {contract ? (
-            <>
-              <p className={inspectionStyles.ctr}>
-                {typeof contract.definition.type === 'string' ? contract.definition.type : row.type}{' '}
-                · {contract.required ? 'Required' : 'Optional'}
-              </p>
-              {typeof contract.definition.description === 'string' ? (
-                <p className={inspectionStyles.ctr}>{contract.definition.description}</p>
-              ) : null}
-            </>
-          ) : (
-            <p className={inspectionStyles.ctr}>
-              {committedSchema?.loading
-                ? 'Loading Schema details…'
-                : committedSchema?.error
-                  ? 'Schema details unavailable. Stored values remain readable.'
-                  : 'No field definition available for this version.'}
-            </p>
-          )}
-          {schemaHref ? (
-            <Link
-              href={commitSchemaHref(
-                schemaHref,
-                (repositoryPath && headCommit.address_number) || headCommit.hash,
-                versionReturn,
-                row.path
-              )}
-              prefetch={false}
-              className={inspectionStyles.lnk}
-            >
-              View Schema at {shortHash(headCommit.hash)} <ExternalLink aria-hidden="true" />
-            </Link>
-          ) : null}
-        </section>
-        {sourceHref || sourceLabel ? (
-          <div className={inspectionStyles.hint}>
-            <span>{row.diff?.evidenceSource ? 'Source' : 'Commit source'}</span>
-            {sourceHref ? (
-              <Link href={sourceHref}>{sourceLabel || 'Linked source'}</Link>
-            ) : (
-              <span>{sourceLabel}</span>
-            )}
-          </div>
-        ) : null}
-        <Link
-          className={inspectionStyles.lnk}
-          href={historyCommitHref(
-            getProjectIdHistoryPath(headCommit.project_id, {
-              branch: headCommit.address_number && repositoryPath ? undefined : branch,
-              repositoryPath,
-              returnTo,
-            }),
-            headCommit
-          )}
-        >
-          View selected commit {shortHash(headCommit.hash)} <ExternalLink />
-        </Link>
-      </div>
+      <section
+        aria-label={`Where ${row.key} comes from`}
+        className={inspectionStyles.traceSupplement}
+      >
+        <h3 className={inspectionStyles.l}>Where this comes from</h3>
+        <StateValueStory
+          key={row.path}
+          head={headCommit}
+          path={row.path}
+          repositoryPath={repositoryPath}
+          readParent={readParent}
+          returnTo={returnTo}
+          rule={
+            committedSchema && !committedSchema.loading
+              ? {
+                  field: fieldAtBinding(committedSchema.snapshot, row.path),
+                  href:
+                    schemaHref &&
+                    commitSchemaHref(
+                      schemaHref,
+                      (repositoryPath && headCommit.address_number) || headCommit.hash,
+                      versionReturn,
+                      row.path
+                    ),
+                }
+              : undefined
+          }
+          onHistory={() => setHistory(row.path)}
+        />
+      </section>
     </aside>
   );
-}
-
-function stateInspectorSourceLabel(row: StateStructureRow | null, headCommit: ApiCommit): string {
-  const changeSource = row?.diff?.evidenceSource?.trim();
-  if (changeSource) return changeSource;
-
-  const sources = headCommit.sources ?? [];
-  return sources
-    .map((source) => source.title?.trim() || source.id || source.type)
-    .filter(Boolean)
-    .slice(0, 2)
-    .join(', ');
-}
-
-function stateInspectorSourceHref(
-  row: StateStructureRow,
-  headCommit: ApiCommit,
-  branch: string
-): string | null {
-  const sources = headCommit.sources ?? [];
-  const evidenceSource = row.diff?.evidenceSource?.trim();
-  const conversationSource =
-    sources.find(
-      (source) =>
-        source.type === 'conversation' &&
-        (source.id === evidenceSource || source.title?.trim() === evidenceSource)
-    ) ?? sources.find((source) => source.type === 'conversation');
-
-  if (!conversationSource?.id) return null;
-
-  return repositoryConversationSourceHref({
-    branch,
-    commitId: headCommit.hash,
-    conversationId: conversationSource.id,
-    projectId: headCommit.project_id,
-  });
 }
 
 function selectVisibleBranchHead(commits: ApiCommit[]): ApiCommit | null {

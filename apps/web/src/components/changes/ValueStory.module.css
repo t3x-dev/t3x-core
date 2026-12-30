@@ -1,0 +1,137 @@
+/* The card of t3x.dev: the words on a quiet panel, then lines with a quiet name and a value.
+   Spacing uses 4, 8, 12, 16 and 24. See docs/design.md. */
+.card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-surface);
+  background: var(--surface-card);
+  container-type: inline-size;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.card[data-flush] {
+  border: 0;
+  border-radius: 0;
+}
+
+.card :is(p, a, .value) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.source {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+  min-width: 0;
+  padding: 16px;
+  background: var(--surface-panel);
+}
+
+.rows {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  padding: 4px 16px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 4px 16px;
+  padding: 12px 0;
+}
+
+.row[data-whole] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.row + .row,
+.actions {
+  border-top: 1px solid var(--stroke-divider);
+}
+
+.name {
+  min-width: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.value {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+.author strong {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.author time::before {
+  content: " · ";
+}
+
+.quiet {
+  color: var(--text-secondary);
+}
+
+.card :is(.value, .actions) :is(a, button) {
+  justify-self: start;
+  color: var(--action);
+  text-align: start;
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 0;
+}
+
+@container (min-width: 560px) {
+  .columns:has(> .source) {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+
+  .source {
+    --panel-quote-size: 20px;
+
+    padding: 24px;
+  }
+
+  .rows {
+    padding: 12px 24px;
+  }
+
+  .row {
+    grid-template-columns: 112px minmax(0, 1fr);
+  }
+
+  /* In an opened row the words start under the name of the row. */
+  .card[data-flush] :is(.source, .rows:only-child) {
+    padding-left: 16px;
+  }
+
+  .card[data-flush] .rows {
+    padding-right: 16px;
+  }
+}
+
+@media (pointer: coarse) {
+  .card :is(.value > a, .actions > *) {
+    padding-block: 6px;
+  }
+}

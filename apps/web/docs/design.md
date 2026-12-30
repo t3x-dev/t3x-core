@@ -68,6 +68,40 @@ Follow the [product frame](../../../AGENTS.md#project-frame).
   [empty state](#empty-states). Use a skippable, reopenable walkthrough
   when a task genuinely needs sequential instruction.
 
+### One look everywhere
+
+The app, t3x.dev, the docs and the GitHub pages are one product. These rules hold
+for all of them.
+
+- **The change is the subject.** Show its place, the value before, the value after
+  and the exact words that led to it. Do not describe what the page can show.
+- **A person agrees.** Name who gave a value and who approved it. AI proposes, and
+  its note never looks like the source.
+- **Black, white and gray first.** A color answers one question: added, removed or
+  waiting for a person. A page that needs a legend for its colors has too many.
+  The posters on Discover are artwork and keep their own colors. No working page
+  copies them.
+- **White cards on light gray.** Thin lines, a quiet name at the left and the value
+  at the right. Do not decorate with a frame, a shadow or a tint.
+- **Blocks are the ornament.** They come from the logo. A block that counts stands
+  for one real thing, such as a check or a change.
+- **Two typefaces.** Geist in the app and for all reading. Mona Sans is for the
+  large headings outside the app.
+- **Few words.** Change, draft, review, commit. Use the same word for the same
+  thing on every page.
+- **Show the real product.** A picture on the website or on GitHub comes from the
+  running app with sample content. Replace it when the look changes.
+
+Three things keep a design inside these rules:
+
+1. **Start from a part that exists.** Find it in [shared UI](shared-ui.md) and
+   change the real page. Do not draw a separate mock-up of a product screen.
+2. **Let the tests refuse drift.** The
+   [style check](../src/__tests__/visualTokenContract.test.ts) fails on new fixed
+   colors, corners outside the scale and more small text.
+3. **Compare before asking.** Put a picture of the running page beside the page it
+   should match, on a desktop, on a phone and in dark mode.
+
 ### Information architecture
 
 Organize pages by task. Place actions with the objects they affect. Use the
@@ -427,12 +461,15 @@ field in it. Between stages, only the stage and its next action change.
   of [`DecisionTally`](../src/components/project/DecisionTally.tsx) and the pressed
   button use the same colors, always with a word and a sign.
 - **Tell the story on demand.** [`ChangeStory`](../src/components/project/ChangeStory.tsx)
-  opens under a change and shows, for each branch, the value, who gave it, when, in
-  which commit, and the words that led to it.
-- **Draw every edit one way.** Put the old value on a red line with **−** and the
-  new value under it on a green line with **+**. Mark only the words that differ,
-  with a stronger tint. Do not strike text out, and do not join two values with an
-  arrow. The signs carry the meaning without color.
+  opens under a change. The words that led to it are on a quiet panel at the left,
+  and beside them one line for each branch, the earlier value and the Schema rule.
+  The first change that waits opens by itself. Do not add a frame or a color to a
+  side: the card is the same white and light gray as the rest of the page.
+- **Draw every edit one way.** An update starts with **~**: the old value in red, an
+  arrow, and the new value in green. Short values share a line and long ones stack.
+  An addition is a green line with **+** and a removal a red line with **−**. Mark
+  only the words that differ, with a stronger tint, and do not strike text out. The
+  signs carry the meaning without color.
 - **Keep one left edge.** Text starts 16px inside the card. Values sit 24px further
   in, beside their sign. Use 4, 8, 12, 16 or 24px between elements.
 - **Keep one main action.** Place it lower right and name the next step.
