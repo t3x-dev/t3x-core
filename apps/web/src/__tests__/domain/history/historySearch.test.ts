@@ -55,7 +55,7 @@ describe('History list projections', () => {
     expect(historyRows([merge])[0].value).toBe('');
     expect(historyRows([{ ...commit, contentUnavailable: true }, merge])[0].value).toBe('');
     expect(historyRows(revisions).map((r) => [r.paths.length, r.value])).toEqual([
-      [1, 'Removed'],
+      [1, 'Prd: Removed'],
       [1, expect.stringMatching(/./)],
     ]);
     expect(revisions[0]).toBe(commit);

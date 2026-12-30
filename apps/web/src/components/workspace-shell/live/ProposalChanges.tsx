@@ -7,7 +7,7 @@ import { ChangeTally } from '@/components/changes/ChangeTally';
 import { ChangeValue } from '@/components/changes/ChangeValue';
 import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import { changeKinds, changeWords } from '@/domain/changes/changePresentation';
-import { changeValues, placeOf } from '@/domain/format/valueText';
+import { changeInPlace, placeOf } from '@/domain/format/valueText';
 import {
   type ChangeGroup,
   type ProposalChange,
@@ -238,7 +238,7 @@ export function ChangeBrief({
   const [all, setAll] = useState(false);
   const total = rows.length;
   if (!total) return <p className={styles.empty}>No content changes.</p>;
-  // The same places that name the change, so the list and the title agree.
+  // A long change is listed by the sections and files that hold it.
   const places = new Map<string, ProposalChange[]>();
   for (const row of rows) places.set(placeOf(row), [...(places.get(placeOf(row)) ?? []), row]);
   const summarized = total > pageSize && places.size > 1;
@@ -253,7 +253,7 @@ export function ChangeBrief({
           {[...places].slice(0, all ? undefined : parts).map(([place, changes]) => (
             <li key={place}>
               <strong>{place}</strong>
-              <span>{changeValues(changes.slice(0, 1))}</span>
+              <span>{changeInPlace(changes[0]!)}</span>
               <span>
                 {changes.length} {changes.length === 1 ? 'change' : 'changes'}
               </span>
