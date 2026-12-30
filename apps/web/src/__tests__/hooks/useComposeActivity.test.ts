@@ -135,6 +135,30 @@ it('only the latest activity refresh can finish loading or update the projection
   unmount();
 });
 
+it('still shows the latest Draft when a background read replaces the one that was asked for', async () => {
+  read.mockReset();
+  const initial = { actions: [], selected: null, nextBeforeSequence: null, workspaceRevision: 1 };
+  read.mockResolvedValue(initial);
+  const workspace = { id: 'ws', projectId: 'p', revision: 1 } as WorkspaceCandidate;
+  const { result, rerender } = renderHook(({ candidate }) => useComposeActivity(candidate, true), {
+    initialProps: { candidate: workspace },
+  });
+  await waitFor(() => expect(result.current.view).toEqual(initial));
+  read.mockReturnValueOnce(deferred<unknown>().promise);
+  act(() => void result.current.loadLatest());
+  // The list of workspaces notices the new version first, and reads the Draft again.
+  const latest = { ...initial, workspaceRevision: 2 };
+  read.mockResolvedValue(latest);
+  rerender({ candidate: { ...workspace, revision: 2 } });
+  await waitFor(() => expect(result.current.view).toEqual(latest));
+  expect(result.current.newActivity).toBeNull();
+  // Later versions wait for the person again.
+  read.mockResolvedValue({ ...initial, workspaceRevision: 3 });
+  rerender({ candidate: { ...workspace, revision: 3 } });
+  await waitFor(() => expect(result.current.newActivity?.workspaceRevision).toBe(3));
+  expect(result.current.view).toEqual(latest);
+});
+
 it('holds the inspected Review revision until the user loads the newer Draft', async () => {
   read.mockReset();
   const initial = {

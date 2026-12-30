@@ -31,6 +31,7 @@ export function createProposalTools(
           throw new TypeError('Use the confirmed settings instead of opening another card.');
         return {
           status: 'awaiting_confirmation',
+          intent: settings.intent,
           settings: await schemaSettings.show(
             settings,
             operationId,

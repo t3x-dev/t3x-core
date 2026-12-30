@@ -122,9 +122,11 @@ describe('Schema changes proposed in a chat', () => {
     expect(headline(section, field, other)).toBe('3 schema changes');
   });
 
-  it('has nothing to show for a declined proposal', () => {
+  it('has nothing to decide in a declined proposal', () => {
     expect(schemaProposals(null)).toEqual([]);
-    expect(schemaProposals(change({}, { status: 'cancelled' }))).toEqual([]);
+    const [declined] = schemaProposals(change({}, { status: 'cancelled' }));
+    expect(declined?.state).toBe('declined');
+    expect(isUndecided(declined!)).toBe(false);
   });
 
   it('says what happens to values that are already in the draft', () => {

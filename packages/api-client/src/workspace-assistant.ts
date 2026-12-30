@@ -85,6 +85,8 @@ export const WorkspaceChatBlockSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('schema'),
     settingsId: identifier,
+    /** What was asked for. The chat still shows it when a later proposal takes this one's place. */
+    intent: z.string().max(500).optional(),
     /** The revision that storing the proposal gave the draft. */
     workspaceRevision: z.number().int().positive(),
   }),

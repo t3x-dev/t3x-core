@@ -109,6 +109,8 @@ export function blockFromResult(
     return WorkspaceChatBlockSchema.parse({
       kind: 'schema',
       settingsId: value.settings.settingsId,
+      ...('intent' in value &&
+        typeof value.intent === 'string' && { intent: value.intent.slice(0, 500) }),
       workspaceRevision: value.settings.workspaceRevision,
     });
   if (

@@ -127,6 +127,7 @@ describe('Schema tool confirmation boundary', () => {
     expect(blockFromResult('showSchemaChangeCard', 'op', result)).toEqual({
       kind: 'schema',
       settingsId: 'card',
+      intent: 'Add a budget',
       workspaceRevision: 5,
     });
     expect(RICH_ASSISTANT_SYSTEM).toContain('reviews each change in the Draft beside the chat');

@@ -96,7 +96,7 @@ export function proposedChange(
 
 /** Every change of one proposal, in the order the chat made them. */
 export function schemaProposals(record: AssistantSchemaSettingsView | null): SchemaProposal[] {
-  if (!record || (record.status === 'cancelled' && !record.cards)) return [];
+  if (!record) return [];
   const cards = record.cards ?? [record];
   return cards.map((card) => {
     const path = proposalPath(card.settings);

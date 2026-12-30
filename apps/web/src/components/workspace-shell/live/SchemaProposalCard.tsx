@@ -40,7 +40,7 @@ export function SchemaProposalCard({
               ? `Schema · ${applied} of ${rows.length} applied to draft`
               : 'Schema · Declined'
       }
-      title={rows.length ? proposalHeadline(rows) : 'Schema changes'}
+      title={rows.length ? proposalHeadline(rows) : (block.intent ?? 'Schema changes')}
       open={!!changes && visibleTool === changes.id}
       onOpen={changes && ((source) => open(changes, source))}
       proof={undecided ? 'Nothing is applied yet.' : undefined}

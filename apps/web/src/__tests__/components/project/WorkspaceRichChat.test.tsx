@@ -3480,6 +3480,7 @@ describe('live Workspace Shell replies', () => {
         turn('Review it in the draft.', {
           kind: 'schema',
           settingsId: 'phone',
+          intent: 'Add a phone number',
           workspaceRevision: 8,
         })
       );
@@ -3549,9 +3550,17 @@ describe('live Workspace Shell replies', () => {
       expect(await screen.findByText('Add Mail in Network')).toBeVisible();
     });
 
+    it('says when the person declined it, and still shows what it was', async () => {
+      const card = await propose({ ...phone, status: 'cancelled' });
+      expect(await within(card).findByText('Schema · Declined')).toBeVisible();
+      expect(card).toHaveTextContent('Add Phone in Network');
+      expect(within(card).queryByRole('button', { name: 'Review changes' })).toBeNull();
+    });
+
     it('says when another proposal has taken its place', async () => {
       const card = await propose({ ...phone, settingsId: 'later' });
       expect(await within(card).findByText('Schema · Earlier proposal')).toBeVisible();
+      expect(card).toHaveTextContent('Add a phone number');
       expect(card).not.toHaveTextContent('Text · Required');
       expect(within(card).queryByRole('button', { name: 'Review changes' })).toBeNull();
     });

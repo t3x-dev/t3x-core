@@ -3,6 +3,7 @@
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -463,15 +464,30 @@ function LiveShell({
     save: saving.save,
     discard: saving.discard,
   });
+  const { loadLatest } = activity;
+  const followDraft = useCallback(
+    () =>
+      void loadLatest().catch(() => {
+        // Activity owns its read error and offers to refresh.
+      }),
+    [loadLatest]
+  );
   const schema = useSchemaProposals(
     session.scope.projectId,
     session.scope.workspaceId,
     JSON.stringify([session.revision, session.latest?.block]),
-    () =>
-      void activity.loadLatest().catch(() => {
-        // Activity owns its read error and offers to refresh.
-      })
+    followDraft
   );
+  // Storing a Schema proposal gives the draft a new version. Its content stays the same.
+  const stored =
+    session.latest?.block?.kind === 'schema' &&
+    !session.chat.isStreaming &&
+    !edits.dirty &&
+    !saving.frozen &&
+    view.workspaceRevision < session.revision;
+  useEffect(() => {
+    if (stored) followDraft();
+  }, [stored, followDraft]);
   const [request, setRequest] = useState<DraftRequest>({ view: 'brief', count: 0 });
   const ask = (view: DraftRequest['view']) =>
     setRequest(({ count }) => ({ view, count: count + 1 }));

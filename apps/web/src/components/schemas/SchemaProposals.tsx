@@ -136,7 +136,8 @@ export function SchemaProposals({
                 ) : state === 'saved' ? (
                   'Saved, not in the draft yet'
                 ) : state === 'applied' ? (
-                  'Applied to draft'
+                  // The heading already says it when nothing is left to decide.
+                  undecided.length > 0 && 'Applied to draft'
                 ) : (
                   'Declined'
                 )
