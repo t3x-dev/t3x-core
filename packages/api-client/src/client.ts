@@ -112,7 +112,12 @@ import {
   RepositoryRunsPageSchema,
   type RepositoryRunTriggerInput,
 } from './repository-runs.js';
-import { type StateExportArtifact, StateExportArtifactSchema } from './state-export.js';
+import {
+  type PortableArtifact,
+  PortableArtifactSchema,
+  type StateExportArtifact,
+  StateExportArtifactSchema,
+} from './state-export.js';
 import { transitionResponseSchemas } from './transition-runtime.js';
 import type {
   AddedProjectVersions,
@@ -1361,6 +1366,22 @@ export class T3xClient {
       { project_id: projectId, format, state_digest: expectedStateDigest, scope },
       options,
       StateExportArtifactSchema
+    );
+  }
+
+  /** One version with the Schema it was committed under, as a single JSON file. */
+  async exportCommitBundle(
+    projectId: string,
+    digest: string,
+    options?: T3xRequestOptions
+  ): Promise<PortableArtifact> {
+    return this.request<PortableArtifact>(
+      'GET',
+      `/v1/commits/${encodeURIComponent(digest)}/export`,
+      undefined,
+      { project_id: projectId, format: 'bundle' },
+      options,
+      PortableArtifactSchema
     );
   }
 

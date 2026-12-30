@@ -1,5 +1,6 @@
 import {
   type DownloadArtifact,
+  PortableArtifactSchema,
   type StateExportArtifact,
   StateExportArtifactSchema,
   type StateExportFormat,
@@ -27,6 +28,19 @@ export async function fetchStateExport(
   const artifact = StateExportArtifactSchema.parse(await handleResponse(response));
   if (artifact.scope !== scope) throw new Error('Export does not match the selected contents');
   return verifyStateExport(artifact, digest, format);
+}
+
+/** The version and the schema it was committed under, in one file. */
+export async function fetchBundleExport(projectId: string, digest: string, signal?: AbortSignal) {
+  const query = new URLSearchParams({ project_id: projectId, format: 'bundle' });
+  const response = await fetchWithTimeout(
+    `${API_V1}/commits/${encodeURIComponent(digest)}/export?${query}`,
+    undefined,
+    undefined,
+    signal
+  );
+  const artifact = PortableArtifactSchema.parse(await handleResponse(response));
+  return verifyDownloadArtifact(artifact, digest, 'bundle');
 }
 
 export async function verifyStateExport(

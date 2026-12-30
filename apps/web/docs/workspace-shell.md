@@ -15,7 +15,8 @@ in the status bar to switch.
   with access. **Download card** offers an HTML file with full data or a
   PNG of the card. Use **Export State** in State for YAML or JSON:
   **Plain file** holds only your fields, such as a Kubernetes manifest, and
-  **Full State** keeps T3X's storage layout and relations.
+  **Full State** keeps T3X's storage layout and relations. **With schema** puts
+  the full State and the schema it follows in one JSON file.
 - Choose **Classic workspace** at the top right for Schema settings,
   delivery or the earlier editor. Existing review links open their original
   snapshots.

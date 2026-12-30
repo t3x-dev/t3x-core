@@ -75,7 +75,7 @@ export function StateVersionActions({
               </button>
               <p>
                 {supported
-                  ? 'A plain file, or the full State with relations.'
+                  ? 'A plain file, the full State, or both State and schema.'
                   : 'Full export is unavailable for this revision.'}
               </p>
             </div>
