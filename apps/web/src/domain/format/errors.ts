@@ -82,10 +82,6 @@ function issueMessages(error: unknown): string[] {
   });
 }
 
-export function isRefHeadIntegrityInvalid(error: unknown): boolean {
-  return rawCode(error) === 'REF_HEAD_INTEGRITY_INVALID';
-}
-
 function compact(message: string): string {
   return message.replace(/\s+/g, ' ').trim();
 }

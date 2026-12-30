@@ -1,9 +1,3 @@
-// Clause (node) status in Manage mode
-export type ClauseStatus = 'neutral' | 'keep' | 'discard';
-
-// Keyword constraint type
-export type KeywordConstraintType = 'must_have' | 'mustnt_have' | 'neutral';
-
 // ============================================
 // Anchor Types (P2 Implementation)
 // ============================================
@@ -32,19 +26,7 @@ export type AnchorConstraint =
   | 'must_have' // Must include this anchor
   | 'mustntHave'
   | 'mustnt_have' // Must exclude this anchor
-  | 'preferred'; // Prefer to include (soft constraint)
-
-/**
- * Anchor candidate for UI display (camelCase version of ApiAnchorCandidate)
- * These are the candidates extracted from Ring 1 that can be confirmed by users
- */
-export interface AnchorCandidate {
-  text: string;
-  type: AnchorType;
-  startChar: number; // Global position in source text
-  endChar: number;
-  source: 'token' | 'entity' | 'phrase';
-}
+  | 'preferred';
 
 /**
  * Confirmed anchor - user has clicked and confirmed this anchor
@@ -98,79 +80,4 @@ export interface NodeWithAnchors {
 export interface CommitAnchors {
   inputTextHash: string; // SHA-256 of source text for validation
   nodes: NodeWithAnchors[];
-}
-
-// Individual clause/node with its status
-export interface Clause {
-  id: string;
-  text: string;
-  status: ClauseStatus;
-  keywords: Keyword[];
-}
-
-// Individual keyword with constraint info
-export interface Keyword {
-  id: string;
-  text: string;
-  constraint: KeywordConstraintType;
-}
-
-// Conversation constraints (output of Manage mode)
-export interface ConversationConstraints {
-  clauses: Clause[];
-  must_have: string[];
-  mustnt_have: string[];
-}
-
-// ============================================
-// New: Free-form text selection types
-// ============================================
-
-// A single token (word/punctuation) in the source text
-export interface TextToken {
-  id: string;
-  text: string;
-  index: number; // Position in the token array
-  charStart: number; // Character offset in original text (inclusive)
-  charEnd: number; // Character offset in original text (exclusive)
-}
-
-// A selected range - defined by start and end token indices
-export interface TextSelection {
-  id: string;
-  startIndex: number; // Inclusive
-  endIndex: number; // Inclusive
-  type: 'include' | 'exclude'; // include = light green, exclude = light red
-}
-
-// A keyword marker within a selection (dark green)
-export interface KeywordMarker {
-  id: string;
-  tokenIndex: number; // Which token is marked as keyword
-  constraint: 'must_have' | 'mustnt_have';
-}
-
-// Turn boundary for conversation source (UI display only)
-export interface TurnBoundary {
-  role: 'user' | 'assistant';
-  startTokenIndex: number; // Start token index of this turn (inclusive)
-  endTokenIndex: number; // End token index of this turn (inclusive)
-}
-
-// Source text block with all user selections
-export interface SourceTextBlock {
-  id: string;
-  originalText: string; // The full original text
-  tokens: TextToken[]; // Tokenized text
-  selections: TextSelection[]; // User-selected ranges (light green)
-  keywords: KeywordMarker[]; // Marked keywords within selections (dark green)
-
-  // Source node information
-  sourceNodeId?: string; // Source node ID (unit ID)
-  sourceNodeType?: 'unit'; // Source node type (always unit now)
-  sourceNodeTitle?: string; // Display title
-
-  // Turn boundaries for conversation type (UI display only)
-  // Defines which token ranges belong to which role
-  turnBoundaries?: TurnBoundary[];
 }

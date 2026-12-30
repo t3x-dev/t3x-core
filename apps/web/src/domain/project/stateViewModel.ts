@@ -1169,10 +1169,6 @@ function normalizeYOps(value: unknown): Array<Record<string, unknown>> {
   return [];
 }
 
-export function countStateYOps(operations: StateOperationEntry[]): number {
-  return operations.reduce((count, entry) => count + normalizeYOps(entry.yops).length, 0);
-}
-
 function yOpName(yOp: Record<string, unknown>): string | null {
   const names = [
     'define',

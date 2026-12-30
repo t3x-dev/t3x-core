@@ -100,10 +100,6 @@ export function reviewChangedFields(
   ];
 }
 
-/** A moved value that was also edited has two rows at one path. */
-export const reviewRowId = ({ node, move }: ReviewComparisonRow) =>
-  (move ? 'moved:' : '') + node.path;
-
 /** Field evidence must address the exact read-model path in the fixed revision. */
 export function operationsAtReviewPath(
   operations: readonly TransitionProtocolValue[],

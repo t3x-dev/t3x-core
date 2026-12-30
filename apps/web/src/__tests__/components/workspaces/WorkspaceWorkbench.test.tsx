@@ -4,11 +4,9 @@ import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceWorkbench } from '@/components/workspaces/WorkspaceWorkbench';
-import {
-  getProjectWorkspaceStarterCandidate,
-  getWorkspacePreviewCandidates,
-} from '@/data/workspaceCandidates';
+import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import type { WorkspaceCandidate, WorkspaceYOpsDraftOperation } from '@/types/workspaces';
+import { exampleWorkspace } from './exampleWorkspace';
 
 const mocks = vi.hoisted(() => ({
   readAuthoring: vi.fn(),
@@ -192,7 +190,7 @@ function workspace(
   const starter = getProjectWorkspaceStarterCandidate('proj_1');
   return {
     ...starter,
-    schemaBindings: getWorkspacePreviewCandidates('proj_1')[0]!.schemaBindings,
+    schemaBindings: exampleWorkspace.schemaBindings,
     id,
     revision: 3,
     title,

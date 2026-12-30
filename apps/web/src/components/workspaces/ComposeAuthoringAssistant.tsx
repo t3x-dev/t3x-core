@@ -47,9 +47,12 @@ import {
   useSourceThreadSessionState,
   useWorkspaceAssistantSession,
 } from '@/hooks/sourceThreads/sourceThreadSession';
-import { useSourceThreadGeneration } from '@/hooks/sourceThreads/useSourceThreadGeneration';
+import {
+  useSourceThreadGeneration,
+  type WorkspaceAssistantContext,
+} from '@/hooks/sourceThreads/useSourceThreadGeneration';
 import { useComposeProposalPosture } from '@/hooks/workspaces/useComposeProposalPosture';
-import type { WorkspaceAssistantContext } from '@/hooks/workspaces/useWorkspaceAuthoring';
+
 import { useChatSessionStore } from '@/store/chatSessionStore';
 import type { AttachedImage } from '@/types/generation';
 import type { WorkspaceProposalPosture } from '@/types/workspaces';

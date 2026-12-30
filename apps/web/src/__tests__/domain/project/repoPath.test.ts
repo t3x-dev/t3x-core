@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  getProjectIdDiffPath,
-  getProjectIdRepoPath,
-  getProjectRepoPath,
-  toRepoSlug,
-} from '@/domain/project/repoPath';
+import { getProjectRepoPath, toRepoSlug } from '@/domain/project/repoPath';
 
 describe('repoPath', () => {
   it('uses only backend-confirmed paths and preserves exact names', () => {
@@ -18,12 +13,5 @@ describe('repoPath', () => {
     expect(getProjectRepoPath({ id: 'proj_test', name: '中文' })).toBe('/project/proj_test');
     expect(getProjectRepoPath({ id: 'proj_test', name: 'Demo' }, 'You')).toBe('/project/proj_test');
     expect(toRepoSlug('Release-2026101500000')).toBe('Release-2026101500000');
-  });
-
-  it('builds project-id entry points that canonicalize in the route layer', () => {
-    expect(getProjectIdRepoPath('proj/test')).toBe('/project/proj%2Ftest');
-    expect(getProjectIdDiffPath('proj/test', 'sha256:base', 'sha256:target')).toBe(
-      '/project/proj%2Ftest/diff?base=sha256%3Abase&target=sha256%3Atarget'
-    );
   });
 });

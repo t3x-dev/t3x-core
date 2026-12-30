@@ -270,13 +270,6 @@
   gap: 8px 16px;
   font-size: 12px;
 }
-.addedCount {
-  color: color-mix(in srgb, var(--status-success) 72%, var(--text-primary));
-}
-.modifiedCount,
-.conflictCount {
-  color: var(--text-secondary);
-}
 .viewSwitch {
   display: flex;
   border: 1px solid var(--stroke-default);
@@ -366,19 +359,6 @@
   width: 14px;
   height: 14px;
 }
-.typeIcon {
-  min-width: 22px;
-  color: var(--text-secondary);
-  font: 12px / 1.6 var(--font-mono);
-}
-.okIcon {
-  width: 15px;
-  height: 15px;
-  margin-top: 3px;
-}
-.okIcon {
-  color: var(--status-success);
-}
 .inspector {
   position: sticky;
   top: 12px;
@@ -445,13 +425,6 @@
 .decisionBadge svg {
   width: 14px;
   height: 14px;
-}
-.fieldLabel {
-  display: block;
-  margin: 12px 0 8px;
-  font: 13px / 1.5 var(--font-mono);
-  font-weight: 600;
-  overflow-wrap: anywhere;
 }
 .inspectorBody h3 {
   margin-top: 20px;

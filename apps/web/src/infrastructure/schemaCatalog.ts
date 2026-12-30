@@ -5,7 +5,7 @@ import {
   StatePresentationResultSchema,
 } from '@t3x-dev/api-client';
 import { API_V1, fetchWithTimeout, handleResponse } from './core';
-import { fetchExploreRelease, readGuestExplore } from './explore';
+import { readGuestExplore } from './explore';
 
 export async function fetchGuestCatalog(query: string, signal?: AbortSignal) {
   return SchemaCatalogPageSchema.parse(await readGuestExplore(`catalog?${query}`, signal));
@@ -54,35 +54,4 @@ export async function fetchSchemaIntroduction(
     throw new Error('Introduction does not match the selected release');
   }
   return result.presentation;
-}
-
-export type SchemaReleaseReading = {
-  artifactHash: string;
-  readme: string | null;
-  manifest: Record<string, unknown>;
-};
-
-/** Resolve release reading lazily; discovery lists never download entire manifests. */
-export async function fetchSchemaReleaseReading(
-  projectId: string | null,
-  canonicalName: string,
-  version: string,
-  hash: string,
-  sourceProjectId?: string
-) {
-  const query = new URLSearchParams({
-    canonicalName,
-    version,
-    expectedHash: hash,
-    ...(sourceProjectId ? { sourceProjectId } : {}),
-  });
-  if (!projectId) return fetchExploreRelease(query.toString());
-  const result = await handleResponse<SchemaReleaseReading>(
-    await fetchWithTimeout(
-      `${API_V1}/projects/${encodeURIComponent(projectId)}/schema-studio/source?${query}`
-    )
-  );
-  if (result.artifactHash !== hash)
-    throw new Error('Release reading does not match the selected hash.');
-  return result;
 }

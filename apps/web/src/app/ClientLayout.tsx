@@ -18,22 +18,6 @@ import { useSessionStore } from '@/store/sessionStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { markInteraction } from '@/utils/interactionTiming';
 
-export function isProjectDiffRoute(pathname: string): boolean {
-  return /^\/project\/[^/]+\/diff(?:\/)?$/.test(pathname);
-}
-
-export function isProjectMergeRoute(pathname: string): boolean {
-  return /^\/project\/[^/]+\/merge\/[^/]+(?:\/)?$/.test(pathname);
-}
-
-export function isShelllessDetailRoute(pathname: string): boolean {
-  return isProjectDiffRoute(pathname) || isProjectMergeRoute(pathname);
-}
-
-export function isSettingsRoute(pathname: string): boolean {
-  return /^\/settings(?:\/.*)?$/.test(pathname);
-}
-
 export default function ClientLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   useEffect(() => {
