@@ -20,8 +20,8 @@ import {
   deleteConversationAndUnlinkSources,
   findConversationById,
   findConversationsByProject,
-  getConversationContext,
   getConversationActivity,
+  getConversationContext,
   insertConversation,
   renameConversation,
   setConversationContext,
@@ -468,10 +468,7 @@ conversationRoutes.openapi(getConversationRoute, async (c) => {
     if (accessResult instanceof Response) return accessResult;
 
     const activity = await getConversationActivity(db, [conversationId]);
-    const apiConversation = toApiConversation(
-      conversation,
-      activity.get(conversationId) ?? null
-    );
+    const apiConversation = toApiConversation(conversation, activity.get(conversationId) ?? null);
 
     return c.json({ success: true as const, data: apiConversation }, 200);
   } catch (err) {
