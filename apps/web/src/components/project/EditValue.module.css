@@ -22,6 +22,10 @@
 .edit [role="tablist"] {
   justify-self: start;
 }
+.place {
+  display: grid;
+  gap: 10px;
+}
 .text {
   font-family: var(--font-mono);
   font-size: 13px;
