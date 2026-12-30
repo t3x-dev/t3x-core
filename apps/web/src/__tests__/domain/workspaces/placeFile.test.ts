@@ -1,8 +1,8 @@
 import { createRepositorySemanticState, yvalueToTrees } from '@t3x-dev/core';
 import { applyYOps } from '@t3x-dev/yops';
 import { expect, it } from 'vitest';
-import { deleteFile, moveFile, restoreFile } from '@/domain/workspaces/draftFiles';
-import { followDraft, hasPlace } from '@/domain/workspaces/draftNodes';
+import { addField, deleteFile, moveFile, restoreFile } from '@/domain/workspaces/draftFiles';
+import { addedInDraft, followDraft, placeActions } from '@/domain/workspaces/draftNodes';
 import { type DraftYOp, isSemanticEnvelope } from '@/domain/workspaces/draftStructure';
 import { contentThatDoesNotFit } from '@/domain/workspaces/fileFit';
 import { readProjectFiles } from '@/domain/workspaces/projectFiles';
@@ -124,10 +124,75 @@ it('follows a value to its new place, one move after another', () => {
   expect(followDraft(moves, 'app/yaml')).toEqual({ address: 'app/yaml' });
 });
 
-it('gives a place to files and folders, not to values or the project itself', () => {
-  expect(hasPlace({ depth: 1, key: 'bread.yaml' }, { rye: 5 })).toBe(true);
-  expect(hasPlace({ depth: 0, key: 'prices' }, files.prices)).toBe(true);
-  expect(hasPlace({ depth: 2, key: 'rye' }, 5)).toBe(false);
-  expect(hasPlace({ depth: 0, key: 'shop' }, files, 'shop')).toBe(false);
-  expect(hasPlace({ depth: 0, key: 'files' }, files)).toBe(false);
+it.each(
+  kinds
+)('adds, moves and deletes a field in a project with %s', (name, document, key, root) => {
+  const rootKey = name === 'a template' ? '' : key;
+  const bread = [...root, 'prices', 'bread.yaml'];
+  const now = (plan: (read: ReturnType<typeof readProjectFiles>) => Plan) =>
+    run(document, rootKey, plan).prices as Record<string, unknown>;
+  expect(now((read) => addField(read.document, bread, 'white/small', 2))['bread.yaml']).toEqual({
+    ...files.prices['bread.yaml'],
+    white: { small: 2 },
+  });
+  const moved = run(document, rootKey, (read) =>
+    moveFile(read, [...bread, 'rye'], 'app.yaml/prices/rye')
+  );
+  expect(moved).toEqual({
+    'app.yaml': { port: 80, prices: { rye: 5 } },
+    prices: { ...files.prices, 'bread.yaml': { days: ['Mon'] } },
+  });
+  // The file stays, also when its last field goes.
+  expect(
+    now((read) => deleteFile(read, [...root, 'prices', 'old', 'cake.yaml', 'plum'])).old
+  ).toEqual({ 'cake.yaml': {} });
+});
+
+it.each([
+  ['', 'Write a name'],
+  ['rye', 'rye already exists here'],
+  ['rye/dark', 'Another value'],
+  ['new.yaml', 'cannot end like a file'],
+])('says why a field cannot be called "%s"', (name, reason) => {
+  expect(addField(files, ['prices', 'bread.yaml'], name, 1)).toEqual({
+    reason: expect.stringContaining(reason),
+  });
+});
+
+it.each([
+  ['rye', 'Start with the name of a file'],
+  ['new.yaml/rye', 'Start with the name of a file'],
+  ['prices/bread.yaml', 'name of the field after the file'],
+  ['prices/bread.yaml/days', 'already exists'],
+])('says why a field cannot go to "%s"', (target, reason) => {
+  const read = readProjectFiles(plain, '');
+  expect(moveFile(read, ['prices', 'bread.yaml', 'rye'], target)).toEqual({
+    reason: expect.stringContaining(reason),
+  });
+});
+
+it('offers what can be done with a file, a folder and a field', () => {
+  const at = { inList: false, onlyRoot: true, filesOnly: true };
+  const offer = (depth: number, names: string[], value: unknown, more = {}) =>
+    placeActions({ depth, key: names.at(-1)! }, value, { ...at, names, ...more });
+  const all = ['add', 'move', 'delete'];
+  expect(offer(0, ['shop'], files)).toEqual([]);
+  expect(offer(1, ['shop', 'prices'], files.prices)).toEqual(['move', 'delete']);
+  expect(offer(1, ['shop', 'app.yaml'], { port: 80 })).toEqual(all);
+  expect(offer(2, ['shop', 'app.yaml', 'port'], 80)).toEqual(['move', 'delete']);
+  expect(offer(3, ['shop', 'app.yaml', 'days', '0'], 'Mon', { inList: true })).toEqual([]);
+  // A project without files keeps its fields under its own name.
+  expect(offer(0, ['shop'], { port: 80 }, { filesOnly: false })).toEqual(['add']);
+  expect(offer(0, ['shop'], { a: 1 }, { filesOnly: false, onlyRoot: false })).toEqual(all);
+});
+
+it('lists what only the draft holds, without what was moved there', () => {
+  const committed = { rye: 5 };
+  const draft = { rye: 6, white: 2, plum: 3 };
+  const moves = [{ to: 'prices/bread.yaml/plum' }];
+  expect(addedInDraft(committed, draft, 'prices/bread/yaml', moves)).toEqual([
+    { key: 'white', address: 'prices/bread/yaml/white', value: 2 },
+  ]);
+  expect(addedInDraft(committed, draft, 'shop/prices/bread/yaml', moves)).toHaveLength(1);
+  expect(addedInDraft([1], [1, 2], 'days', [])).toEqual([]);
 });

@@ -329,6 +329,8 @@ function within(content: unknown, keys: readonly string[], value: unknown): unkn
 
 /** What goes when a file or folder leaves its place: the folders that held only this go too. */
 function leftEmpty({ document, rootKey }: Content, from: string[], to?: string[]): string[] {
+  // A file or a group stays when its last field goes.
+  if (!isFileOrFolder(from, valueAt(document, from))) return from;
   let gone = from;
   // The name that holds the whole project stays, also when nothing is left in it.
   while (gone.length > (from[0] === rootKey ? 2 : 1)) {
@@ -340,14 +342,32 @@ function leftEmpty({ document, rootKey }: Content, from: string[], to?: string[]
   return gone;
 }
 
-/** Deletes one file, or one folder with everything in it. */
+/** Deletes one file, folder or field with everything in it. */
 export function deleteFile(content: Content, from: string[]): Placed {
   const { document } = content;
   const gone = leftEmpty(content, from);
   return { operations: [{ unset: { path: address(gone) } }], next: without(document, gone) };
 }
 
-/** Puts a deleted file or folder back where it was. */
+/** Adds one field. A name with a slash makes the groups on the way. */
+export function addField(
+  document: unknown,
+  parent: readonly string[],
+  name: string,
+  value: DraftYValue
+): Placed | { reason: string } {
+  const names = pathNames(name);
+  if (!names.length || names.some((key) => key === '.' || key === '..'))
+    return { reason: 'Write a name.' };
+  if (names.some(isConfigFileName))
+    return { reason: 'The name of a field cannot end like a file.' };
+  const plan = restoreFile(document, [...parent, ...names], value);
+  if (!('reason' in plan)) return plan;
+  const exists = valueAt(document, [...parent, ...names]) !== undefined;
+  return { reason: exists ? `${names.join('/')} already exists here.` : plan.reason };
+}
+
+/** Puts a deleted file, folder or field back where it was. */
 export function restoreFile(
   document: unknown,
   keys: string[],
@@ -363,7 +383,14 @@ export function restoreFile(
   };
 }
 
-/** Moves or renames one file or folder. Both only change its path. */
+/** A file, or a folder with files in it. Everything else is a field or a group of fields. */
+export const isFileOrFolder = (keys: readonly string[], value: unknown) =>
+  !insideFile(keys) && filesIn({ [keys.at(-1)!]: value }).length > 0;
+
+/** Whether a path goes through a file, so that it names something inside it. */
+export const insideFile = (keys: readonly string[]) => keys.slice(0, -1).some(isConfigFileName);
+
+/** Moves or renames one file, folder or field. Both only change its path. */
 export function moveFile(
   content: Content,
   from: string[],
@@ -375,12 +402,22 @@ export function moveFile(
   const isFile = isConfigFileName(from.at(-1)!);
   if (!names.length || to.some((name) => name === '.' || name === '..'))
     return { reason: 'Write the whole path, such as folder/name.yaml.' };
-  if (isFile && !isConfigFileName(to.at(-1)!))
-    return { reason: 'Keep .yaml, .yml or .json at the end of the name.' };
-  if (to.slice(0, isFile ? -1 : undefined).some(isConfigFileName))
-    return { reason: 'The name of a folder cannot end like a file.' };
+  const field = insideFile(from);
+  const noun = isFileOrFolder(from, valueAt(document, from)) ? 'folder' : 'field';
+  if (field) {
+    const file = to.findIndex(isConfigFileName);
+    if (file < 0 || !isMapping(valueAt(document, to.slice(0, file + 1))))
+      return { reason: 'Start with the name of a file that holds fields.' };
+    if (to.length === file + 1 || to.slice(file + 1).some(isConfigFileName))
+      return { reason: 'Write the name of the field after the file.' };
+  } else {
+    if (isFile && !isConfigFileName(to.at(-1)!))
+      return { reason: 'Keep .yaml, .yml or .json at the end of the name.' };
+    if (to.slice(0, isFile ? -1 : undefined).some(isConfigFileName))
+      return { reason: `The name of a ${noun} cannot end like a file.` };
+  }
   if (written(to).startsWith(`${written(from)}/`))
-    return { reason: 'A folder cannot go into itself.' };
+    return { reason: `A ${noun} cannot go into itself.` };
   if (valueAt(document, to) !== undefined) return { reason: `${written(to)} already exists.` };
   if (to.some((_, index) => index > 0 && blocks(document, to.slice(0, index))))
     return { reason: 'A value already uses part of this path.' };

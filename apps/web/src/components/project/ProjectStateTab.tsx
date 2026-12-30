@@ -41,6 +41,7 @@ import {
   type StructuredDiffKind,
 } from '@/domain/diff/structuredStateDiff';
 import { commitByline, commitTitle, relativeTime, shortHash } from '@/domain/format/formatters';
+import { valueText } from '@/domain/format/valueText';
 import { commitActorIds } from '@/domain/history/historySearch';
 import { checksHref } from '@/domain/project/checks';
 import {
@@ -69,6 +70,7 @@ import {
   filterCollapsedStateRows,
   filterStateStructureRows,
   isStateStructureRowExpanded,
+  stateValueType,
 } from '@/domain/project/stateFieldTable';
 import { stateAddress } from '@/domain/project/stateNodeHistory';
 import {
@@ -89,11 +91,13 @@ import { commitSchemaHref, fieldAtBinding } from '@/domain/schemas/schemaReading
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
 import { draftMoves } from '@/domain/workspaces/draftFileChanges';
 import {
+  addedInDraft,
   type Drafted,
   followDraft,
-  hasPlace,
+  holdsFiles,
   indexDraft,
   isEditable,
+  placeActions,
 } from '@/domain/workspaces/draftNodes';
 import { branchDraft, withoutOthersDrafts } from '@/domain/workspaces/navigation';
 import { readProjectFiles } from '@/domain/workspaces/projectFiles';
@@ -1467,9 +1471,13 @@ function StateStructureView({
     initialValue: initial?.details,
   });
   const layoutRef = useRef<HTMLDivElement>(null);
+  const committedValues = useMemo(
+    () => indexStatePointValues(headCommit.content),
+    [headCommit.content]
+  );
   const structureRows = useMemo(
-    () => buildStateStructureRows(rows, diffChanges),
-    [diffChanges, rows]
+    () => withDraftedRows(buildStateStructureRows(rows, diffChanges), committedValues, draftNodes),
+    [committedValues, diffChanges, draftNodes, rows]
   );
 
   const lastAddress = useRef<string | undefined>(undefined);
@@ -1561,12 +1569,9 @@ function StateStructureView({
     [selectedRowId, visibleRows, unavailableField]
   );
 
-  const committedValues = useMemo(
-    () => indexStatePointValues(headCommit.content),
-    [headCommit.content]
-  );
   const inDraft = (path: string) => followDraft(draftNodes?.moves ?? [], path);
   const drafted = (row: StateStructureRow): Drafted | undefined => {
+    if (row.added) return { after: row.added.value, added: true };
     const committed = committedValues.get(row.path);
     if (!draftNodes || !committed || row.virtualGroup) return undefined;
     const { address, movedTo } = inDraft(row.path);
@@ -1586,7 +1591,28 @@ function StateStructureView({
   };
   const selectedDraft = selectedRow ? drafted(selectedRow) : undefined;
   const canChange = onEdit && !editing && selectedRow && !selectedRow.virtualGroup;
-  const selectedValue = selectedRow && committedValues.get(selectedRow.path)?.value;
+  const selectedValue =
+    selectedRow && (selectedRow.added ?? committedValues.get(selectedRow.path))?.value;
+  const places = useMemo(() => {
+    if (!selectedRow || selectedRow.virtualGroup) return [];
+    const byId = new Map(structureRows.map((row) => [row.id, row]));
+    const names: string[] = [];
+    let inList = false;
+    for (let row: StateStructureRow | undefined = selectedRow; row; ) {
+      names.unshift(row.key);
+      row = row.parentPath ? byId.get(row.parentPath) : undefined;
+      inList ||= row?.type === 'array';
+    }
+    const roots = rows.filter((row) => row.depth === 0);
+    return placeActions(selectedRow, selectedValue, {
+      names,
+      inList,
+      onlyRoot: roots.length === 1,
+      filesOnly: roots.some((row) =>
+        holdsFiles({ [row.key]: committedValues.get(row.path)?.value })
+      ),
+    });
+  }, [committedValues, rows, selectedRow, selectedValue, structureRows]);
   const stay = useCallback(() => {
     if (!editing) return;
     setTreeQuery('');
@@ -1711,7 +1737,8 @@ function StateStructureView({
         isExpanded={(row) => searching || isStateStructureRowExpanded(row, expansionOverrides)}
         onSelectRow={(row) => {
           if (addressedField && row.path !== addressedField) {
-            lastAddress.current = row.virtualGroup || row.type === 'unknown' ? undefined : row.path;
+            lastAddress.current =
+              row.virtualGroup || row.added || row.type === 'unknown' ? undefined : row.path;
             onAddressChange?.(lastAddress.current);
           }
           setUnavailableField(false);
@@ -1762,10 +1789,16 @@ function StateStructureView({
           : undefined
       }
       onPlace={
-        canChange && hasPlace(selectedRow, selectedValue, headCommit.content.schemaRoot)
-          ? (action) => onEdit(selectedRow.path, action)
+        canChange && places.length
+          ? (action) => {
+              // What is added shows below this row.
+              if (action === 'add')
+                setExpansionOverrides((current) => ({ ...current, [selectedRow.id]: true }));
+              onEdit(selectedRow.path, action);
+            }
           : undefined
       }
+      places={places}
       editing={
         editing?.action ? (
           editing.path === selectedRow?.path ? (
@@ -1784,7 +1817,7 @@ function StateStructureView({
             key={editing.path}
             draft={editing.draft}
             address={inDraft(editing.path).address}
-            name={rows.find((row) => row.path === editing.path)?.key ?? editing.path}
+            name={structureRows.find((row) => row.path === editing.path)?.key ?? editing.path}
             committed={committedValues.get(editing.path)?.value}
             leaving={selectedRow?.path !== editing.path}
             onStay={stay}
@@ -1813,6 +1846,8 @@ const readStateDraft = (
 ) => ({
   nodes: indexDraft(readProjectFiles(view.current, rootKey)),
   base: indexDraft(readProjectFiles(view.base, rootKey)),
+  /** Everything in it, where State shows one name that holds the project. */
+  whole: readProjectFiles(view.current, rootKey).document,
   moves: draftMoves(view, rootKey),
 });
 
@@ -1822,6 +1857,8 @@ interface StateStructureRow extends StatePointRow {
   diff?: StateStructureDiffMeta;
   parentPath: string | null;
   virtualGroup?: boolean;
+  /** Only this person's draft has it. */
+  added?: { value: unknown };
   /** Path as written, with file names intact. `path` stays the normalized address. */
   writtenPath?: string;
 }
@@ -1849,6 +1886,7 @@ function StateFieldTracePanel({
   reviewHref,
   onEdit,
   onPlace,
+  places,
   editing,
   edited,
 }: {
@@ -1856,6 +1894,7 @@ function StateFieldTracePanel({
   drafted?: Drafted;
   onEdit?: () => void;
   onPlace?: (action: PlaceAction) => void;
+  places: readonly PlaceAction[];
   /** Stays mounted while it saves, also when another row is selected. */
   editing: ReactNode;
   /** Whether it is the selected row that is being edited. */
@@ -1898,7 +1937,7 @@ function StateFieldTracePanel({
   useLayoutEffect(() => {
     if (fieldId && panelRef.current) panelRef.current.scrollTop = 0;
   }, [fieldId]);
-  const currentField = row && !row.virtualGroup ? currentFields.get(row.path) : null;
+  const currentField = row && !row.virtualGroup ? (row.added ?? currentFields.get(row.path)) : null;
   const header = (
     <header className={inspectionStyles.traceHeader}>
       <GitCommit aria-hidden="true" />
@@ -1984,7 +2023,7 @@ function StateFieldTracePanel({
           name={row.key}
           path={row.writtenPath ?? row.path}
           permanentHref={
-            repositoryPath && headCommit.address_number
+            !row.added && repositoryPath && headCommit.address_number
               ? permanentFileHref(
                   repositoryPath,
                   headCommit.address_number,
@@ -2001,38 +2040,41 @@ function StateFieldTracePanel({
           reviewHref={reviewHref}
           onEdit={onEdit}
           onPlace={onPlace}
+          places={places}
         />
       )}
-      <section
-        aria-label={`Where ${row.key} comes from`}
-        className={inspectionStyles.traceSupplement}
-      >
-        <h3 className={inspectionStyles.l}>Where this comes from</h3>
-        <StateValueStory
-          key={row.path}
-          head={headCommit}
-          path={row.path}
-          repositoryPath={repositoryPath}
-          readParent={readParent}
-          returnTo={returnTo}
-          rule={
-            committedSchema && !committedSchema.loading
-              ? {
-                  field: fieldAtBinding(committedSchema.snapshot, row.path),
-                  href:
-                    schemaHref &&
-                    commitSchemaHref(
-                      schemaHref,
-                      (repositoryPath && headCommit.address_number) || headCommit.hash,
-                      versionReturn,
-                      row.path
-                    ),
-                }
-              : undefined
-          }
-          onHistory={() => setHistory(row.path)}
-        />
-      </section>
+      {row.added ? null : (
+        <section
+          aria-label={`Where ${row.key} comes from`}
+          className={inspectionStyles.traceSupplement}
+        >
+          <h3 className={inspectionStyles.l}>Where this comes from</h3>
+          <StateValueStory
+            key={row.path}
+            head={headCommit}
+            path={row.path}
+            repositoryPath={repositoryPath}
+            readParent={readParent}
+            returnTo={returnTo}
+            rule={
+              committedSchema && !committedSchema.loading
+                ? {
+                    field: fieldAtBinding(committedSchema.snapshot, row.path),
+                    href:
+                      schemaHref &&
+                      commitSchemaHref(
+                        schemaHref,
+                        (repositoryPath && headCommit.address_number) || headCommit.hash,
+                        versionReturn,
+                        row.path
+                      ),
+                  }
+                : undefined
+            }
+            onHistory={() => setHistory(row.path)}
+          />
+        </section>
+      )}
     </aside>
   );
 }
@@ -2098,6 +2140,59 @@ function workspaceValidationGaps(workspace: WorkspaceCandidate | null): StateVal
 function joinWarnings(...warnings: Array<string | null | undefined>): string | null {
   const message = warnings.filter(Boolean).join(' ');
   return message || null;
+}
+
+/** The same rows, with what only this person's draft adds below each of them. */
+function withDraftedRows(
+  rows: StateStructureRow[],
+  committed: ReturnType<typeof indexStatePointValues>,
+  draft: ReturnType<typeof readStateDraft> | undefined
+): StateStructureRow[] {
+  if (!draft) return rows;
+  const added = new Map<string, StateStructureRow[]>();
+  for (const row of rows) {
+    if (row.type !== 'object' || row.virtualGroup) continue;
+    const { address } = followDraft(draft.moves, row.path);
+    const node = draft.nodes.get(address);
+    // The draft has no address for the root that holds everything.
+    const value = node ? node.value : node === undefined && row.depth === 0 ? draft.whole : null;
+    const found = addedInDraft(committed.get(row.path)?.value, value, address, draft.moves);
+    if (!found.length) continue;
+    added.set(
+      row.id,
+      found.map(({ key, address: path, value }) => ({
+        id: path,
+        path,
+        key,
+        depth: row.depth + 1,
+        parentPath: row.id,
+        expandable: false,
+        issueCount: 0,
+        sourceOp: '',
+        status: 'created',
+        statusLabel: 'Added in your draft',
+        type: stateValueType(value),
+        value: valueText(value),
+        added: { value },
+        writtenPath: `${row.writtenPath ?? row.path}/${key}`,
+      }))
+    );
+  }
+  if (!added.size) return rows;
+  // New rows come after everything that is already inside.
+  const open: StateStructureRow[] = [];
+  const shown: StateStructureRow[] = [];
+  const close = (depth: number) => {
+    while (open.length && open.at(-1)!.depth >= depth)
+      shown.push(...(added.get(open.pop()!.id) ?? []));
+  };
+  for (const row of rows) {
+    close(row.depth);
+    shown.push(added.has(row.id) ? { ...row, expandable: true } : row);
+    open.push(row);
+  }
+  close(0);
+  return shown;
 }
 
 function buildStateStructureRows(

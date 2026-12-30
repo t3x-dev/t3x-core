@@ -4,14 +4,21 @@ import { useMemo, useState } from 'react';
 import { ChangeValue } from '@/components/changes/ChangeValue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { deleteFile, moveFile, restoreFile } from '@/domain/workspaces/draftFiles';
+import {
+  addField,
+  deleteFile,
+  isFileOrFolder,
+  moveFile,
+  readConfigFile,
+  restoreFile,
+} from '@/domain/workspaces/draftFiles';
 import { indexDraft } from '@/domain/workspaces/draftNodes';
 import type { DraftYOp, DraftYValue } from '@/domain/workspaces/draftStructure';
 import { contentThatDoesNotFit } from '@/domain/workspaces/fileFit';
 import styles from './EditValue.module.css';
 import { OpenDraft, type OpenDraftProps, type OpenedDraft } from './OpenDraft';
 
-export type PlaceAction = 'move' | 'delete' | 'restore';
+export type PlaceAction = 'add' | 'move' | 'delete' | 'restore';
 
 interface PlaceFileProps {
   action: PlaceAction;
@@ -23,9 +30,9 @@ interface PlaceFileProps {
   onDone: () => void;
 }
 
-const titles = { move: 'Move or rename', delete: 'Delete', restore: 'Put back' };
+const titles = { add: 'Add to', move: 'Move or rename', delete: 'Delete', restore: 'Put back' };
 
-/** Moves, deletes or puts back one file or folder, in this person's draft. */
+/** Adds, moves, deletes or puts back one file, folder or field, in this person's draft. */
 export function PlaceFile({ draft, ...props }: PlaceFileProps & { draft: OpenDraftProps }) {
   const { action, name } = props;
   return (
@@ -53,18 +60,33 @@ function Place({
     (keys[0] === files.rootKey ? keys.slice(1) : keys).join('/');
   const from = inside(node?.keys ?? []);
   const [typed, setTyped] = useState<string>();
+  const [text, setText] = useState('');
+  const read = useMemo(() => {
+    if (!text.trim()) return { value: '' };
+    const result = readConfigFile({ path: 'value.yaml', text });
+    return 'reason' in result
+      ? { reason: 'Put quotes around this text, or write it as YAML.' }
+      : result;
+  }, [text]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const target = typed ?? from;
-  const unmoved = action === 'move' && target.trim() === from;
+  const target = typed ?? (action === 'add' ? '' : from);
+  const unmoved = action === 'add' ? !target.trim() : action === 'move' && target.trim() === from;
   const plan = useMemo(() => {
     if (action === 'restore')
       return committed
         ? restoreFile(files.document, committed.keys, committed.value as DraftYValue)
         : null;
+    if (action === 'add') {
+      // The name that holds the whole project has no address of its own.
+      if (!node && address.includes('/')) return null;
+      return 'reason' in read
+        ? read
+        : addField(files.document, node?.keys ?? [], target, read.value);
+    }
     if (!node) return null;
     return action === 'delete' ? deleteFile(files, node.keys) : moveFile(files, node.keys, target);
-  }, [action, committed, files, node, target]);
+  }, [action, address, committed, files, node, target, read]);
   const next = plan && 'next' in plan ? plan.next : undefined;
   const misfit = useMemo(
     () => (next === undefined ? undefined : contentThatDoesNotFit(next, files, schema)),
@@ -101,7 +123,28 @@ function Place({
         if ('operations' in plan && !unmoved && !saving) void save(plan.operations);
       }}
     >
-      {action === 'move' ? (
+      {action === 'add' ? (
+        <>
+          <Input
+            aria-label="Name"
+            aria-invalid={reason && !('reason' in read) ? true : undefined}
+            autoFocus
+            autoComplete="off"
+            placeholder="Name"
+            spellCheck={false}
+            value={target}
+            onChange={(event) => setTyped(event.target.value)}
+          />
+          <Input
+            aria-label="Value"
+            aria-invalid={'reason' in read ? true : undefined}
+            autoComplete="off"
+            placeholder="Value"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        </>
+      ) : action === 'move' ? (
         <Input
           aria-label={`New path of ${name}`}
           aria-invalid={reason ? true : undefined}
@@ -121,15 +164,23 @@ function Place({
         <p role="alert">{reason || `Not saved yet. ${error}`}</p>
       ) : misfit ? (
         <p>This will stop the review. {misfit}</p>
+      ) : action === 'add' ? (
+        <p>A / in the name makes a group.</p>
       ) : action === 'move' ? (
-        <p>A / makes a folder.</p>
+        <p>A / makes a {node && !isFileOrFolder(node.keys, node.value) ? 'group' : 'folder'}.</p>
       ) : null}
       <div className={styles.actions}>
         <Button type="button" size="sm" variant="ghost" onClick={onDone}>
           Cancel
         </Button>
         <Button type="submit" size="sm" disabled={saving || unmoved || !!reason}>
-          {saving ? 'Saving…' : action === 'move' ? 'Move' : titles[action]}
+          {saving
+            ? 'Saving…'
+            : action === 'move'
+              ? 'Move'
+              : action === 'add'
+                ? 'Add'
+                : titles[action]}
         </Button>
       </div>
     </form>

@@ -1134,6 +1134,15 @@
 .storedValue del:last-child {
   text-decoration: line-through;
 }
+.storedValue em {
+  margin-left: 12px;
+  color: var(--text-secondary);
+  font-style: normal;
+}
+.storedValue [aria-label="Added"]:has(+ ins) {
+  margin-left: 0;
+  color: var(--diff-added-text);
+}
 .storedValue ins {
   background: var(--diff-added-bg);
 }
