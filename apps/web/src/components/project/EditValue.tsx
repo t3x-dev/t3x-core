@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Textarea } from '@/components/ui/textarea';
+import { moveChange } from '@/domain/changes/moves';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
 import { valueEdits } from '@/domain/workspaces/draftFiles';
 import { type DraftNode, indexDraft } from '@/domain/workspaces/draftNodes';
@@ -195,6 +196,7 @@ function Editor({
         <DraftChange
           before={committed}
           after={value}
+          added={committed === undefined}
           reviewHref={dirty || saving ? undefined : reviewHref}
         />
       ) : null}
@@ -208,7 +210,7 @@ function Editor({
           <Button size="sm" variant="outline" onClick={take}>
             {conflict ? 'Show the latest' : 'Undo it'}
           </Button>
-        ) : dirty || saving || same(value, committed) ? null : (
+        ) : dirty || saving || same(value, committed) || committed === undefined ? null : (
           <Button
             size="sm"
             variant="ghost"
@@ -230,11 +232,13 @@ export function DraftChange({
   before,
   after,
   moved,
+  added,
   reviewHref,
 }: {
   before: unknown;
   after?: unknown;
   moved?: { from: string; to: string };
+  added?: boolean;
   reviewHref?: string;
 }) {
   return (
@@ -243,11 +247,11 @@ export function DraftChange({
         <h4>In your draft</h4>
         {reviewHref ? <Link href={reviewHref}>Review</Link> : null}
       </header>
-      {moved ? <ChangeValue kind="moved" before={moved.from} after={moved.to} /> : null}
+      {moved ? <ChangeValue {...moveChange(moved)} /> : null}
       {moved && composeValuesEqual(before as never, after as never) ? null : (
         <ChangeValue
-          kind={after === undefined ? 'removed' : 'edited'}
-          before={before}
+          kind={added ? 'added' : after === undefined ? 'removed' : 'edited'}
+          {...(added ? {} : { before })}
           after={after}
         />
       )}

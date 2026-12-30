@@ -158,7 +158,7 @@ test('an empty project starts from a folder, waits for a decision and commits it
     await details.getByRole('button', { name: 'Move', exact: true }).click();
     await expect(line('worker.yaml')).toContainText('jobs/mail.yaml');
     await expect(details.getByRole('region', { name: 'In your draft' })).toContainText(
-      /app\/worker\.yaml.*jobs\/mail\.yaml/
+      /App › worker\.yaml.*Jobs › mail\.yaml/
     );
     await page.screenshot({ path: testInfo.outputPath('moved.png'), animations: 'disabled' });
 
@@ -189,7 +189,7 @@ test('an empty project starts from a folder, waits for a decision and commits it
 });
 
 test('a project from a template takes files from State', async ({ page, request }, testInfo) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   page.setDefaultTimeout(15_000);
   const folder = testInfo.outputPath('extra');
   await mkdir(`${folder}/team`, { recursive: true });
@@ -295,7 +295,7 @@ test('a project from a template takes files from State', async ({ page, request 
     await details.getByLabel('New path of people.yaml').fill('team/people.yaml');
     await details.getByRole('button', { name: 'Move', exact: true }).click();
     await expect(details.getByRole('region', { name: 'In your draft' })).toContainText(
-      /extra\/team\/people\.yaml.*team\/people\.yaml/
+      /Moved.*Extra › Team.*Team/
     );
     await page.goto(`${project.canonical_path}?view=overview`);
     await expect(draft.getByRole('listitem')).toHaveCount(1);
@@ -315,6 +315,29 @@ test('a project from a template takes files from State', async ({ page, request 
     await button('Expand all').click();
     await row('Collapse people.yaml').click();
     await page.screenshot({ path: testInfo.outputPath('template-moved.png'), fullPage: true });
+
+    // A field of a file can be added and renamed by hand, and reaches the commit.
+    const act = (name: string) => details.getByRole('button', { name, exact: true });
+    await act('Add field').click();
+    await details.getByLabel('Name', { exact: true }).fill('cook');
+    await details.getByLabel('Value', { exact: true }).fill('Bo');
+    await act('Add').click();
+    await expect(row('cook')).toContainText('Bo');
+    await row('lead').click();
+    await act('Move or rename').click();
+    await details.getByLabel('New path of lead').fill('team/people.yaml/driver');
+    await act('Move').click();
+    await expect(row('lead')).toContainText('driver');
+    await details.getByRole('link', { name: 'Review', exact: true }).click();
+    await button('Review').click();
+    await page.screenshot({ path: testInfo.outputPath('template-fields.png'), fullPage: true });
+    await button('Commit').click();
+    await expect(button('Commit')).toHaveCount(0);
+    await page.goto(`${project.canonical_path}?view=structure`);
+    await button('Expand all').click();
+    await expect(row('driver')).toContainText('Ann');
+    await expect(row('cook')).toContainText('Bo');
+    await expect(row('lead')).toHaveCount(0);
   } finally {
     await cleanupProject(request, project.project_id);
   }

@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
+import { moveChange } from '@/domain/changes/moves';
 import type { StructuredDiffKind } from '@/domain/diff/structuredStateDiff';
 import { formatDate, relativeTime } from '@/domain/format/formatters';
 import { valueText } from '@/domain/format/valueText';
@@ -207,14 +208,21 @@ export function StateFieldTable<Row extends StatePointRow>({
                         ) : null}
                         {draft ? (
                           <>
-                            {!draft.moved ? <del>{row.value}</del> : row.value}
+                            {draft.moved ? row.value : draft.added ? null : <del>{row.value}</del>}
                             {draft.after === undefined ? null : (
                               <>
-                                <span role="img" aria-label="to">
-                                  →
+                                {draft.moved ? (
+                                  <em>
+                                    {moveChange(draft.moved).kind === 'renamed'
+                                      ? 'Renamed'
+                                      : 'Moved'}
+                                  </em>
+                                ) : null}
+                                <span role="img" aria-label={draft.added ? 'Added' : 'to'}>
+                                  {draft.added ? '+' : '→'}
                                 </span>
                                 <ins title="In your draft">
-                                  {draft.moved?.to ?? valueText(draft.after)}
+                                  {draft.moved ? draftedPlace(draft.moved) : valueText(draft.after)}
                                 </ins>
                               </>
                             )}
@@ -264,6 +272,10 @@ export function StateFieldTable<Row extends StatePointRow>({
     </div>
   );
 }
+
+/** A new name on its own, or the whole new path. Names stay as they are written in this table. */
+const draftedPlace = (moved: { from: string; to: string }) =>
+  moveChange(moved).kind === 'renamed' ? moved.to.slice(moved.to.lastIndexOf('/') + 1) : moved.to;
 
 type StateValueRow = StatePointRow & {
   diff?: { kind: StructuredDiffKind; exact: boolean; beforeValue: string; afterValue: string };

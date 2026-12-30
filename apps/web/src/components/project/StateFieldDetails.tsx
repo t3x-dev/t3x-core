@@ -1,7 +1,7 @@
 'use client';
 
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
-import { Copy, FolderInput, Link2, Pencil, Trash2, Undo2 } from 'lucide-react';
+import { Copy, FolderInput, Link2, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ChangeValue } from '@/components/changes/ChangeValue';
 import { JsonBlock } from '@/components/shared/JsonView';
@@ -56,6 +56,13 @@ function FieldValue({ value, copy = true }: { value: unknown; copy?: boolean }) 
   );
 }
 
+const placeButtons = {
+  add: [Plus, 'Add field'],
+  move: [FolderInput, 'Move or rename'],
+  delete: [Trash2, 'Delete'],
+  restore: [Undo2, 'Put it back'],
+} as const;
+
 export function StateFieldDetails({
   name,
   path,
@@ -68,6 +75,7 @@ export function StateFieldDetails({
   drafted,
   reviewHref,
   onEdit,
+  places = [],
   onPlace,
 }: {
   name: string;
@@ -83,7 +91,8 @@ export function StateFieldDetails({
   drafted?: Drafted;
   reviewHref?: string;
   onEdit?: () => void;
-  /** Only a file or a folder has a place of its own. */
+  /** What can be done with the place of this value. */
+  places?: readonly PlaceAction[];
   onPlace?: (action: PlaceAction) => void;
 }) {
   const { copy } = useClipboard();
@@ -139,63 +148,73 @@ export function StateFieldDetails({
           <Link2 aria-hidden="true" /> Copy permanent link
         </button>
       ) : null}
-      {onPlace ? (
+      {onPlace && places.length ? (
         <div className={styles.placeActions}>
           {drafted && drafted.after === undefined ? (
             <button type="button" className={styles.copyValue} onClick={() => onPlace('restore')}>
               <Undo2 aria-hidden="true" /> Put it back
             </button>
           ) : (
-            <>
-              <button type="button" className={styles.copyValue} onClick={() => onPlace('move')}>
-                <FolderInput aria-hidden="true" /> Move or rename
-              </button>
-              <button type="button" className={styles.copyValue} onClick={() => onPlace('delete')}>
-                <Trash2 aria-hidden="true" /> Delete
-              </button>
-            </>
+            places.map((action) => {
+              const [Icon, label] = placeButtons[action];
+              return (
+                <button
+                  key={action}
+                  type="button"
+                  className={styles.copyValue}
+                  onClick={() => onPlace(action)}
+                >
+                  <Icon aria-hidden="true" /> {label}
+                </button>
+              );
+            })
           )}
         </div>
       ) : null}
       {notice ? <output>{notice}</output> : null}
-      <section aria-label="Value at this Commit" className={styles.big}>
-        <div className={styles.fieldLine}>
-          <h4>Value at this Commit</h4>
-          <code>{stateValueType(current)}</code>
-          <button
-            type="button"
-            className={styles.copyValue}
-            onClick={() => copyField('value')}
-            aria-label="Copy field value as JSON"
-            title="Copy field value as JSON"
-          >
-            <Copy aria-hidden="true" /> Copy JSON
-          </button>
-        </div>
-        <FieldValue value={current} copy={false} />
-      </section>
+      {drafted?.added ? null : (
+        <section aria-label="Value at this Commit" className={styles.big}>
+          <div className={styles.fieldLine}>
+            <h4>Value at this Commit</h4>
+            <code>{stateValueType(current)}</code>
+            <button
+              type="button"
+              className={styles.copyValue}
+              onClick={() => copyField('value')}
+              aria-label="Copy field value as JSON"
+              title="Copy field value as JSON"
+            >
+              <Copy aria-hidden="true" /> Copy JSON
+            </button>
+          </div>
+          <FieldValue value={current} copy={false} />
+        </section>
+      )}
       {drafted ? (
         <div className={styles.big}>
           <DraftChange
             before={current}
             after={drafted.after}
             moved={drafted.moved}
+            added={drafted.added}
             reviewHref={reviewHref}
           />
         </div>
       ) : null}
-      <section className={styles.big}>
-        <h4>{genesis ? 'Genesis → Result' : 'Parent → Result'}</h4>
-        {comparisonUnavailable ? (
-          <p>Parent value unavailable.</p>
-        ) : unchanged ? (
-          <p>Matches Base · no change</p>
-        ) : previous === undefined ? (
-          <p>Added in this commit</p>
-        ) : (
-          <ChangeValue kind="edited" before={previous} after={current} />
-        )}
-      </section>
+      {drafted?.added ? null : (
+        <section className={styles.big}>
+          <h4>{genesis ? 'Genesis → Result' : 'Parent → Result'}</h4>
+          {comparisonUnavailable ? (
+            <p>Parent value unavailable.</p>
+          ) : unchanged ? (
+            <p>Matches Base · no change</p>
+          ) : previous === undefined ? (
+            <p>Added in this commit</p>
+          ) : (
+            <ChangeValue kind="edited" before={previous} after={current} />
+          )}
+        </section>
+      )}
     </div>
   );
 }
