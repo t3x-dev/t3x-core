@@ -20,7 +20,8 @@ page always shows approved values.
 
 - **Rebuilt, never copied.** T3X reads the design into a tree and writes it again from a list of
   allowed elements and attributes. Scripts, links, pictures, forms, frames and outside files are
-  refused. The page also forbids all requests and runs in an empty sandbox.
+  refused. The page also forbids all requests and runs in a sandbox without scripts,
+  where only a link may open a new tab.
 - **No typed values.** Numbers written into the design are refused, in the page and in its styles.
   So is a longer value copied from the version. Other words are the author's, and the person who
   approves the design reads them.

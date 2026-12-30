@@ -26,6 +26,7 @@ import {
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { stateYamlLinePaths } from '@/domain/diff/stateYamlReview';
 import { shortHash } from '@/domain/format/formatters';
+import { framedPage, PAGE_SANDBOX } from '@/domain/project/framedPage';
 import {
   designRequest,
   pageCheckResult,
@@ -213,11 +214,12 @@ function ShareFile({
           ) : !file || reading ? (
             <output className="block p-4 text-sm text-[var(--text-secondary)]">Loading…</output>
           ) : format === 'html' ? (
-            // The sandbox keeps the page away from this app's session, scripts and storage. Only the
-            // links T3X writes itself, from a value to its change, may open in a new tab.
+            // The sandbox keeps the page away from this app's session, scripts and storage. Links open
+            // in a new tab. A design cannot hold any, so they are web addresses in the values, or
+            // T3X's own links from a value to its change.
             <iframe
-              sandbox={design?.checked_page ? 'allow-popups allow-popups-to-escape-sandbox' : ''}
-              srcDoc={preview}
+              sandbox={PAGE_SANDBOX}
+              srcDoc={preview && framedPage(preview)}
               title={`Page for ${projectName}`}
               className="size-full"
             />

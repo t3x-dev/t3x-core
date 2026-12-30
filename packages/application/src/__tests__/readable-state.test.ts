@@ -124,7 +124,8 @@ it('gives every topic the same plain page, with values exactly as they are', () 
     'api-settings'
   );
   expect(page).toContain('<h1 dir="auto">API settings</h1>');
-  expect(page).toContain('<h2 dir="auto">Server</h2>');
+  expect(page).toContain('<h2 id="s1" dir="auto">Server</h2>');
+  expect(page).not.toContain('<nav>');
   for (const name of ['Open questions', 'Port', 'timeoutMs', 'log-level']) {
     expect(page).toContain(`<dt dir="auto">${name}</dt>`);
   }
@@ -133,6 +134,42 @@ it('gives every topic the same plain page, with values exactly as they are', () 
   }
   expect(page.indexOf('Backup')).toBeLessThan(page.indexOf('02:00'));
   expect(plain({ title: null, people: 5 }, 'html', 'Trip')).toContain('<h1 dir="auto">Trip</h1>');
+});
+
+it('compares entries of one shape in a table, and lists others one by one', () => {
+  const day = (title: string, cost: number) => ({ title, cost, with: ['Mia'] });
+  const page = plain({ trip: { days: { one: day('Temples', 40), two: day('River', 9) } } }, 'html');
+  expect(page.match(/<th scope="row" dir="auto">(One|Two)<\/th>/g)).toHaveLength(2);
+  expect(page.indexOf('>Title</th>')).toBeLessThan(page.indexOf('>Cost</th>'));
+  for (const value of ['Temples', '40', 'River', '9']) expect(page).toContain(`>${value}<`);
+
+  const list = [day('Temples', 40), day('River', 9)];
+  expect(plain({ list }, 'html')).toContain('<table>');
+  for (const other of [{ title: 'Alone' }, { ...day('Long', 1), title: 'x'.repeat(61) }])
+    expect(plain({ list: [...list, other] }, 'html')).not.toContain('<table>');
+});
+
+it('opens web addresses only, and never as markup', () => {
+  const page = plain(
+    {
+      a: 'See https://example.com/a?b=1&c=2.',
+      b: 'javascript:alert(1)',
+      c: 'https://x.test/"onmouseover="alert(1)',
+    },
+    'html'
+  );
+  expect(page).toContain(
+    'See <a href="https://example.com/a?b=1&amp;c=2" target="_blank" rel="noopener noreferrer">https://example.com/a?b=1&amp;c=2</a>.'
+  );
+  expect(page.match(/<a /g)).toHaveLength(2);
+  expect(page).not.toContain('"onmouseover');
+});
+
+it('starts a page of four parts or more with links to them', () => {
+  const part = { note: 'x' };
+  const page = plain({ who: part, where: part, when: part, why: part }, 'html');
+  for (const [, id] of page.matchAll(/<a href="#(s\d)"/g)) expect(page).toContain(`<h2 id="${id}"`);
+  expect(page.match(/<a href="#s\d"/g)).toHaveLength(4);
 });
 
 it('keeps every value of the version on the page', () => {

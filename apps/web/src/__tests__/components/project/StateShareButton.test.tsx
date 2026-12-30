@@ -74,7 +74,7 @@ it('shows the page of this exact version with no access to the app, and download
   open();
   const page = await screen.findByTitle('Page for Kyoto trip');
   expect(page).toHaveAttribute('srcdoc', 'html file');
-  expect(page).toHaveAttribute('sandbox', '');
+  expect(page).toHaveAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
   expect(mocks.fetch).toHaveBeenCalledExactlyOnceWith(
     'p',
     digest,
