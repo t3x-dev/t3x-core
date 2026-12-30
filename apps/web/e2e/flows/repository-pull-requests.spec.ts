@@ -84,6 +84,9 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     const field = page.getByRole('button', { name: 'Inspect r.value', exact: true });
     await overview.click();
     await expect(page).toHaveURL(/prTab=overview/);
+    // The way to the full change sits in the story of the value, which opens on demand.
+    const story = page.getByRole('button', { name: 'Where r.value comes from', exact: true });
+    await story.click();
     await page.getByRole('button', { name: 'Review r.value', exact: true }).click();
     await expect(field).toHaveAttribute('aria-pressed', 'true');
     await expect(field).toBeFocused();
@@ -97,6 +100,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await page.reload();
     const changes = page.getByRole('region', { name: 'Changes in this pull request' });
     await expect(changes).toContainText('1 approved');
+    await story.click();
     await expect(changes.getByRole('button', { name: 'Review r.value' })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('proverview-resume.png'),
