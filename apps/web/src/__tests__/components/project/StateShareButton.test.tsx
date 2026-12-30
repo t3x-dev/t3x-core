@@ -135,12 +135,16 @@ it('makes a public link only when asked, copies it and turns it off', async () =
   const create = await screen.findByRole('button', { name: 'Create public link' });
   expect(mocks.create).not.toHaveBeenCalled();
   fireEvent.click(create);
-  expect(await screen.findByRole('textbox', { name: 'Public link' })).toHaveValue(
+  expect(await screen.findByText('On, for anyone with the link')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Public link' }));
+  expect(screen.getByRole('textbox', { name: 'Public link' })).toHaveValue(
     `${window.location.origin}/share/token-1`
   );
   expect(mocks.create).toHaveBeenCalledExactlyOnceWith('commit', digest, 'p');
   fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
-  expect(await screen.findByRole('button', { name: 'Link copied' })).toBeVisible();
+  await waitFor(() =>
+    expect(mocks.copy).toHaveBeenCalledWith(`${window.location.origin}/share/token-1`)
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
   expect(await screen.findByRole('button', { name: 'Create public link' })).toBeVisible();
   expect(mocks.revoke).toHaveBeenCalledExactlyOnceWith('1');
@@ -150,7 +154,9 @@ it('keeps showing a link that could not be turned off', async () => {
   mocks.list.mockResolvedValue([link('1'), link('2')]);
   mocks.revoke.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('offline'));
   open(true);
-  fireEvent.click(await screen.findByRole('button', { name: 'Turn off' }));
+  await screen.findByRole('button', { name: 'Copy link' });
+  fireEvent.click(screen.getByRole('button', { name: 'Public link' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('It may still work');
   expect(screen.getByRole('textbox', { name: 'Public link' })).toHaveValue(
     `${window.location.origin}/share/token-2`
@@ -184,12 +190,14 @@ it('opens on a proposed design and uses it only after a person says so', async (
   );
   const use = await screen.findByRole('button', { name: 'Use this design' });
   expect(await shownPage()).toHaveAttribute('srcdoc', 'new page');
+  // A design that waits for a decision opens by itself.
+  expect(screen.getByText('Waits for you · 1 field not shown')).toBeVisible();
   expect(screen.getByText('Not on this page: trip › stays › nights')).toBeVisible();
   // The public link still shows the design in use, so it is not offered beside another one.
   expect(screen.queryByRole('button', { name: 'Create public link' })).toBeNull();
   expect(mocks.approve).not.toHaveBeenCalled();
   fireEvent.click(use);
-  expect(await screen.findByRole('button', { name: 'Stop using this design' })).toBeVisible();
+  expect(await screen.findByText('In use · 1 field not shown')).toBeVisible();
   expect(mocks.approve).toHaveBeenCalledExactlyOnceWith('p', 'sha256:new');
   expect(await screen.findByRole('button', { name: 'Create public link' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Download' }));
@@ -211,6 +219,7 @@ it('shows readers the design in use, and says when a version does not fit it', a
   mocks.designs.mockResolvedValue({ approved: design('old', { page: null }), proposed: null });
   open();
   expect(await screen.findByText(/no longer fits the design/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Design' }));
   expect(screen.queryByRole('button', { name: 'Stop using this design' })).toBeNull();
   fireEvent.click(screen.getByRole('tab', { name: 'Simple' }));
   expect(await shownPage()).toHaveAttribute('srcdoc', 'html file');
@@ -222,7 +231,7 @@ it('shows names and links only in the window, never in the file', async () => {
     proposed: null,
   });
   open();
-  await screen.findByText(/Point at a value/);
+  await screen.findByRole('button', { name: 'Design' });
   expect(await shownPage()).toHaveAttribute('srcdoc', 'page with names');
   // A link may open the change, but the page still cannot run scripts or reach this app.
   expect(await shownPage()).toHaveAttribute(
@@ -251,7 +260,7 @@ it('says how many values match, and lists the ones that differ instead of the pa
   open(true);
   expect(await screen.findByText(/differ from the approved version/)).toBeVisible();
   const list = screen.getByRole('list', { name: 'Values that differ' });
-  expect(list).toHaveTextContent('budget › , total');
+  expect(list).toHaveTextContent('budget › total');
   expect(list).toHaveTextContent('19');
   expect(list).toHaveTextContent('20');
   expect(screen.queryByText(/values match/)).toBeNull();
@@ -318,7 +327,7 @@ it("connects a person's own Claude or Codex, and copies the request to send", as
   fireEvent.click(screen.getByRole('button', { name: 'Connect Codex' }));
   expect(screen.queryByText(server)).toBeNull();
   expect(screen.getByText(`codex mcp add t3x-remote --url ${server}`)).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Copy request' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Copy this request' }));
   expect(mocks.copy).toHaveBeenCalledWith(
     'Use T3X to design a page for Kyoto trip, and send it to me for approval.'
   );
@@ -340,9 +349,10 @@ it.each([
   open(true);
   expect(
     await (connected
-      ? screen.findByText('Claude connected')
+      ? screen.findByRole('button', { name: 'Copy request' })
       : screen.findByRole('button', { name: 'Connect Claude' }))
   ).toBeVisible();
+  expect(screen.queryAllByText('Connected')).toHaveLength(connected ? 1 : 0);
   // This server does not accept Codex's own sign-in, so it is not offered.
   expect(screen.queryByRole('button', { name: 'Connect Codex' })).toBeNull();
 });

@@ -1,90 +1,127 @@
-import { Check, Copy, ExternalLink } from 'lucide-react';
+import { Check, Copy, ExternalLink, MessageSquareText, Plug } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { canProposeTo, codexCommand, supportsCodex } from '@/domain/mcpDelegation';
 import { useAppConnections, useConnectedApps } from '@/hooks/access/useMcpDelegations';
 import { useClipboard } from '@/hooks/shared/useClipboard';
+import { CopyAction, RowAction, ShareCard, ShareRow } from './ShareRow';
 
 const APPS = [
   { id: 'claude', name: 'Claude', is: /claude/i },
   { id: 'codex', name: 'Codex', is: /codex/i },
 ] as const;
-type AppId = (typeof APPS)[number]['id'];
 
 /** Design the page with a person's own Claude or Codex: connect it once, then send one request. */
-export function DesignRequest({ projectId, request }: { projectId: string; request: string }) {
+export function DesignRequest({
+  projectId,
+  request,
+  open,
+  onToggle,
+}: {
+  projectId: string;
+  request: string;
+  open: string | null;
+  onToggle: (row: string) => void;
+}) {
   const connections = useAppConnections();
   const { data } = useConnectedApps();
-  const [steps, setSteps] = useState<AppId | null>(null);
   const url = connections?.resourceUrl;
   const command = url && connections.clients.some(supportsCodex) ? codexCommand(url) : null;
-  const connected = (is: RegExp) =>
-    data?.apps.some((app) => is.test(app.clientName) && canProposeTo(app, projectId));
   const offered = APPS.filter(({ id, is }) =>
     id === 'codex' ? command : url && connections.clients.some(({ name }) => is.test(name))
   );
-  const open = offered.find(({ id, is }) => id === steps && !connected(is))?.id;
+  const send = (
+    <>
+      <CopyLine label="request" value={request} />
+      <p className="text-xs text-[var(--text-secondary)]">The design will wait here for you.</p>
+    </>
+  );
+  const copyRequest = (row: string) => (
+    <CopyAction
+      label="Copy request"
+      name="Copy request"
+      value={request}
+      onFail={() => open !== row && onToggle(row)}
+    />
+  );
 
   return (
-    <section aria-label="Design this page" className="grid gap-3">
-      <p className="text-sm font-medium">Design this page with your own AI</p>
+    <ShareCard title="Get a new design">
       {offered.length ? (
-        <div className="flex flex-wrap gap-2">
-          {offered.map(({ id, name, is }) =>
-            connected(is) ? (
-              <span key={id} className="flex h-9 items-center gap-2 text-sm">
-                <Check aria-hidden="true" size={16} /> {name} connected
-              </span>
-            ) : (
-              <Button
-                key={id}
-                type="button"
-                variant="outline"
-                aria-expanded={open === id}
-                onClick={() => setSteps(open === id ? null : id)}
-              >
-                Connect {name}
-              </Button>
-            )
-          )}
-        </div>
-      ) : null}
-      {open ? (
-        <ol className="grid list-decimal gap-3 pl-5 text-sm">
-          {open === 'claude' ? (
-            <>
-              <li>
-                Open{' '}
-                <a
-                  href="https://claude.ai/customize/connectors"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 underline"
-                >
-                  Claude’s connectors <ExternalLink aria-hidden="true" size={14} />
-                </a>
-                , then choose Add and Add custom connector.
-              </li>
-              <li className="min-w-0">
-                Paste this address. <CopyLine code label="server address" value={url ?? ''} />
-              </li>
-            </>
-          ) : (
-            <li className="min-w-0">
-              Run this in a terminal. <CopyLine code label="Codex command" value={command ?? ''} />
-            </li>
-          )}
-          <li>When T3X opens, choose this project and let the app write State.</li>
-        </ol>
-      ) : null}
-      <div className="text-sm">
-        <p className="text-xs text-[var(--text-secondary)]">
-          {offered.length ? 'Once connected, send it this:' : 'Send this to an app that uses T3X:'}
-        </p>
-        <CopyLine label="request" value={request} />
-      </div>
-      <p className="text-xs text-[var(--text-secondary)]">The design will wait here for you.</p>
-    </section>
+        offered.map(({ id, name, is }) => {
+          const connected = data?.apps.some(
+            (app) => is.test(app.clientName) && canProposeTo(app, projectId)
+          );
+          return (
+            <ShareRow
+              key={id}
+              icon={Plug}
+              name={name}
+              brief={connected ? 'Connected' : 'Uses your own account'}
+              action={
+                connected ? (
+                  copyRequest(id)
+                ) : (
+                  <RowAction aria-label={`Connect ${name}`} onClick={() => onToggle(id)}>
+                    Connect
+                  </RowAction>
+                )
+              }
+              open={open === id}
+              onToggle={() => onToggle(id)}
+            >
+              {connected ? (
+                <>
+                  <p>Send {name} this request.</p>
+                  {send}
+                </>
+              ) : (
+                <ol className="grid list-decimal gap-3 pl-4 text-sm">
+                  {id === 'claude' ? (
+                    <>
+                      <li>
+                        Open{' '}
+                        <a
+                          href="https://claude.ai/customize/connectors"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 underline"
+                        >
+                          Claude’s connectors <ExternalLink aria-hidden="true" size={14} />
+                        </a>
+                        , then choose Add and Add custom connector.
+                      </li>
+                      <li className="min-w-0">
+                        Paste this address.
+                        <CopyLine code label="server address" value={url ?? ''} />
+                      </li>
+                    </>
+                  ) : (
+                    <li className="min-w-0">
+                      Run this in a terminal.
+                      <CopyLine code label="Codex command" value={command ?? ''} />
+                    </li>
+                  )}
+                  <li>When T3X opens, choose this project and let the app write State.</li>
+                  <li className="min-w-0">Send this request. {send}</li>
+                </ol>
+              )}
+            </ShareRow>
+          );
+        })
+      ) : (
+        <ShareRow
+          icon={MessageSquareText}
+          name="Your own AI"
+          brief="Send it to an app that uses T3X"
+          action={copyRequest('app')}
+          open={open === 'app'}
+          onToggle={() => onToggle('app')}
+        >
+          {send}
+        </ShareRow>
+      )}
+    </ShareCard>
   );
 }
 
@@ -112,7 +149,7 @@ function CopyLine({
           type="button"
           size="icon-sm"
           variant="ghost"
-          aria-label={`Copy ${label}`}
+          aria-label={`Copy this ${label}`}
           onClick={async () => setCopied(await copy(value))}
         >
           {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
