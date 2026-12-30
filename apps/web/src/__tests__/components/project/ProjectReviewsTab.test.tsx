@@ -30,6 +30,10 @@ vi.mock('@/hooks/projects/useProjectPullRequestsApi', () => ({
   useProjectPullRequestsApi: () => pullRequestApi,
 }));
 
+// The story of a value has its own tests. Here it stays loading, so its error cannot arrive as a
+// second alert on a slow machine.
+vi.mock('@/queries/commitByHash', () => ({ fetchCommitByHash: () => new Promise(() => {}) }));
+
 const changePreview = vi.hoisted(() =>
   vi.fn(() => ({ changes: undefined, error: null, loading: false }))
 );

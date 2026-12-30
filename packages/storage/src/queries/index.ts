@@ -730,6 +730,7 @@ export {
 } from './yschema-catalog';
 export {
   type FindYSchemaArtifactVersionInput,
+  findProjectFieldOrder,
   findPublicYSchemaIdentity,
   findYSchemaArtifactVersion,
   findYSchemaCompositionSnapshot,

@@ -11,7 +11,7 @@ export interface AccountPlan {
 export interface PlanUse {
   /** Left out while the plan has no AI. */
   ai?: {
-    /** How much of the limit is used, from 0 to 1. Pages show it as a share, never a number. */
+    /** How much of the limit is used, from 0 to 1. Pages show a bar, never a number. */
     month: number;
     /** The same for one day, only for a plan that also has a limit for each day. */
     today?: number;

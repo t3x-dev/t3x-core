@@ -109,7 +109,7 @@ export function SettingsRow({
   );
 }
 
-export function Meter({ used }: { used: number }) {
+function Meter({ used }: { used: number }) {
   return (
     <span
       className={styles.meter}

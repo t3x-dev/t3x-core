@@ -249,7 +249,8 @@ the same order:
    where, status and time.
 
 - **Show the value first.** A row shows the real value, such as **A$4,700**. Do not
-  describe that something changed when the row can show what it is now.
+  describe that something changed when the row can show what it is now. A short
+  update shows both values, such as **1900 → 1850**.
 - **Use one status and five words.** Draft, Needs decision, Blocked, Ready and Done.
   Leave the column empty when nothing needs attention. Do not add other tags.
   Each word has one look: gray, amber, red, solid graphite and green, in that
@@ -451,7 +452,9 @@ field in it. Between stages, only the stage and its next action change.
 - **Use one headline.** [`changeHeadline`](../src/domain/changes/changePresentation.ts)
   writes the title for the proposal, its Review and its commit. A list names the same
   change by the places it touches, such as **Budget and Day 2**, with
-  [`changePlaces`](../src/domain/format/valueText.ts).
+  [`changePlaces`](../src/domain/format/valueText.ts). A file name only says where a
+  value is stored, so a change inside a file is named by its field: **Flights: 1900 →
+  1850**, not **budget.yaml: 1850**.
 - **Show the size in color.** [`ChangeTally`](../src/components/changes/ChangeTally.tsx)
   counts what was added, updated and removed, above the values. Its ribbon has one
   short piece for each change and appears when a change mixes kinds. Use it on a

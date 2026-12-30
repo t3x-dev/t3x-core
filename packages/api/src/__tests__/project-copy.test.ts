@@ -16,6 +16,7 @@ import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createBranchWorkspace } from '../lib/branch-workspace';
 import { schemaEcosystemStarters } from '../lib/schema-ecosystem-starters';
+import { featuredSchemaStarters } from '../lib/schema-featured-starters';
 import {
   publishWorkspaceAuthoringAction,
   readWorkspaceAuthoring,
@@ -130,6 +131,25 @@ describe('starting a project from something public', () => {
       },
     });
     expect((await read('weekly_meeting/weeks/2027-w99.yaml')).status).toBe(404);
+  });
+
+  it('keeps the fields of every finished template in the order they were written', async () => {
+    for (const { canonicalName, version, starter } of featuredSchemaStarters) {
+      const slug = canonicalName.slice(canonicalName.indexOf('/') + 1);
+      const { data } = await create(`Order-${slug}`, {
+        name: canonicalName,
+        version,
+        with_content: true,
+      });
+      for (const [name, value] of Object.entries(starter)) {
+        const path = `${slug.replaceAll('-', '_')}/${name}`;
+        const response = await app.request(
+          `/v1/projects/${data.project_id}/file?${new URLSearchParams({ path })}`
+        );
+        const shown = (await response.json()).data?.value;
+        expect(JSON.stringify(shown), path).toBe(JSON.stringify(value));
+      }
+    }
   });
 
   it('starts with the finished example, its rules and a checkpoint', async () => {

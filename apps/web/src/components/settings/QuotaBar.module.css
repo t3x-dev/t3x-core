@@ -1,0 +1,87 @@
+/* The logo in a row: square graphite blocks, and only the newest one takes a color. */
+.bar {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 3px;
+  height: 18px;
+  color: var(--action);
+}
+.bar[data-small] {
+  gap: 2px;
+  height: 12px;
+}
+.bar > span {
+  background: var(--stroke-default);
+}
+.bar > [data-filled] {
+  background: currentColor;
+  animation: stand 0.3s ease-out calc(var(--place) * 18ms) backwards;
+}
+/* Like the fourth block of the logo, the newest one comes from outside and finds its place. */
+.bar > [data-newest] {
+  animation: home 0.75s cubic-bezier(0.25, 1.25, 0.4, 1) calc(var(--place) * 18ms + 0.2s) backwards;
+}
+.bar[data-level="near"] > [data-newest] {
+  background: var(--status-warning);
+}
+.bar[data-level="full"] > [data-newest] {
+  background: var(--status-error);
+}
+@keyframes stand {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes home {
+  from {
+    opacity: 0;
+    transform: translate(12px, -12px);
+  }
+}
+
+.row {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+}
+.head,
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.head strong {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+.head span {
+  text-align: right;
+}
+.foot button {
+  color: var(--text-primary);
+}
+.foot [data-level="near"] {
+  color: var(--status-warning);
+}
+.foot [data-level="full"] {
+  color: var(--status-error);
+}
+
+/* The same edge as the other rows on a phone. */
+@container (max-width: 560px) {
+  .row {
+    padding-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar > [data-filled] {
+    animation: none;
+  }
+}
+:global([data-reduced-motion="true"]) .bar > [data-filled] {
+  animation: none;
+}

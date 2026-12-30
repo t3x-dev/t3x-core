@@ -60,9 +60,10 @@ export function buildStructuredStateDiff(
 /** The timeline can search paths and describe changes without serializing every value. */
 export function structuredChangeIndex(baseline: StateTreeContent, head: StateTreeContent) {
   return rawChangesFor({ baseline, head, literalValues: true }).map(
-    ({ kind, path, structurePath, item, afterValue }) => ({
+    ({ kind, path, structurePath, item, beforeValue, afterValue }) => ({
       kind,
       path: structurePath ?? path,
+      before: beforeValue,
       after: afterValue,
       ...(item === undefined ? {} : { item }),
     })

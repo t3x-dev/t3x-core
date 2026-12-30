@@ -95,7 +95,7 @@ it('shows every kind of use in one list, and the parts in place', async () => {
   expect(screen.getByText('Removed app')).toBeVisible();
 });
 
-it('shows AI as a share of the limit when there is a plan, and never a number of tokens', async () => {
+it('shows the AI limit as a bar with words when there is a plan, and never a number', async () => {
   plan.current = {
     ai: { month: 0.348, today: 0.004, resets: '2027-01-01T12:00:00Z' },
     privateRepositories: { used: 12, limit: 100 },
@@ -106,8 +106,10 @@ it('shows AI as a share of the limit when there is a plan, and never a number of
   const view = render(<UsageSettingsDashboard />);
   await screen.findByText('AI this month');
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Your use on Free');
-  expect(row('AI today')).toHaveTextContent('<1% of the limit');
-  expect(row('AI this month')).toHaveTextContent('34% of the limit');
+  expect(row('AI today')).toHaveTextContent('Plenty left');
+  expect(row('AI this month')).toHaveTextContent('Plenty left');
+  expect(row('AI this month')).not.toHaveTextContent('%');
+  expect(screen.getByRole('img', { name: 'Plenty left, 34% used' })).toBeVisible();
   expect(row('AI this month')).toHaveTextContent('Resets 1 January');
   expect(row('Private repositories')).toHaveTextContent('12 of 100');
   expect(row('People you share with')).toHaveTextContent('2 of 3');
