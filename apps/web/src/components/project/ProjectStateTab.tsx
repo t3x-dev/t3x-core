@@ -63,6 +63,7 @@ import {
 import { commitActor, shortHash } from '@/domain/format/formatters';
 import { valueText } from '@/domain/format/valueText';
 import { commitActorIds } from '@/domain/history/historySearch';
+import { lastingPlace, newIssueHref } from '@/domain/project/issues';
 import {
   commitStructureHref,
   historyCommitHref,
@@ -1377,6 +1378,7 @@ export function ProjectStateTab({
                   onUnsaved={setUnsaved}
                   onEdit={focusedCommitHash ? undefined : edit}
                   onEdited={endEditing}
+                  canRaise={canEditRepository && !focusedCommitHash}
                   reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
                 />
               </>
@@ -1564,8 +1566,11 @@ function StateStructureView({
   onUnsaved,
   onEdit,
   onEdited,
+  canRaise,
   reviewHref,
 }: {
+  /** This person can raise an issue about a value. */
+  canRaise: boolean;
   /** Everything can be changed until the person saves or leaves. */
   editMode: boolean;
   /** The list shows everything that the draft holds. */
@@ -1976,6 +1981,7 @@ function StateStructureView({
   ) : (
     <StateFieldTracePanel
       branch={branch}
+      canRaise={canRaise}
       readParent={readParent}
       reading={reading}
       headCommit={headCommit}
@@ -2110,6 +2116,7 @@ interface StateStructureDiffMeta {
 
 function StateFieldTracePanel({
   branch,
+  canRaise,
   readParent,
   reading,
   headCommit,
@@ -2124,6 +2131,7 @@ function StateFieldTracePanel({
   editing,
   edited,
 }: {
+  canRaise: boolean;
   reviewHref: string;
   drafted?: Drafted;
   onPlace?: (action: PlaceAction) => void;
@@ -2252,6 +2260,14 @@ function StateFieldTracePanel({
             : undefined
         }
         onHistory={() => setHistory(row.path)}
+        raiseHref={
+          canRaise && repositoryPath
+            ? newIssueHref(repositoryPath, {
+                path: lastingPlace(headCommit.content, row.writtenPath ?? row.path),
+                branch,
+              })
+            : undefined
+        }
       />
     </section>
   );

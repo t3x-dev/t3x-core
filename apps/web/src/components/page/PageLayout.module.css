@@ -214,6 +214,10 @@ a.row:hover {
   vertical-align: 1px;
   background: var(--diff-modified-accent);
 }
+.reference {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
 .quiet,
 .who,
 .time {

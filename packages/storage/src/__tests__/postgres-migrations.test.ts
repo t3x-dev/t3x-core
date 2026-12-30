@@ -289,6 +289,26 @@ describe('PostgreSQL schema migrations', () => {
     await expect(add('proposed', null)).rejects.toThrow('page_designs_pkey');
   });
 
+  it('adds issues to a v110 database and removes them with their project', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      INSERT INTO projects(project_id, name, namespace_id, created_at)
+      VALUES ('asked', 'Asked', 'ns_t3x_dev', NOW());
+      DROP TABLE project_issue_events, project_issues;
+      UPDATE _schema_version SET version = 110;
+    `);
+    await migratePostgresStorage({ connectionString: setup.connectionString });
+    await setup.sql.unsafe(`
+      INSERT INTO project_issues(project_id, number, title, author_id, created_at, updated_at)
+      VALUES ('asked', 1, 'Why?', 'human:a', NOW(), NOW());
+      INSERT INTO project_issue_events(event_id, project_id, number, kind, actor_id, created_at)
+      VALUES ('e', 'asked', 1, 'answer', 'human:a', NOW());
+      DELETE FROM projects WHERE project_id = 'asked';
+    `);
+    expect(await setup.sql`SELECT * FROM project_issue_events`).toHaveLength(0);
+  });
+
   it('adds likes to a v104 database, one per person for each project or template', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;

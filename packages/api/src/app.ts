@@ -103,6 +103,7 @@ import {
   pageDesignRoutes,
   pinsRoutes,
   projectChecksRoutes,
+  projectIssueRoutes,
   projectLogoRoutes,
   projectReviewsRoutes,
   projectRoutes,
@@ -337,6 +338,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', projectChecksRoutes);
   api.route('/', projectLogoRoutes);
   api.route('/', pageDesignRoutes);
+  api.route('/', projectIssueRoutes);
   api.route('/', projectReviewsRoutes);
   api.route('/', stateSinceRoutes);
   api.route('/', contextRoutes);

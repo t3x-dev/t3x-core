@@ -13,6 +13,7 @@ import {
   acquirePullRequestLock,
   addPullRequestActivity,
   type Branch,
+  closeFixedIssues,
   commitMergeDraft,
   createMergeDraft,
   createPullRequest,
@@ -21,6 +22,7 @@ import {
   findBranchByName,
   findBranchesByProject,
   findPullRequestByNumber,
+  fixedIssueNumbers,
   getMergeDraft,
   listPullRequestActivity,
   listPullRequestChecks,
@@ -2113,6 +2115,16 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
         },
         createdAt: mergedAt,
       });
+      // An issue is about what the project says now, which is its main branch.
+      if (updated.targetBranch === 'main')
+        await closeFixedIssues(tx, {
+          projectId,
+          numbers: fixedIssueNumbers(
+            [updated.title, updated.description, updated.linkedWork].join('\n')
+          ),
+          pullRequestNumber: updated.number,
+          actorId,
+        });
       return {
         kind: 'merged' as const,
         pullRequest: updated,

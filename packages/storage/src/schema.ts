@@ -792,6 +792,62 @@ export const pullRequestActivity = pgTable(
   (table) => [index('idx_pull_request_activity_pr').on(table.pullRequestId, table.createdAt)]
 );
 
+/** A question or problem about a project. It shares one count of numbers with the pull requests. */
+export const projectIssues = pgTable(
+  'project_issues',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    number: integer('number').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull().default(''),
+    status: text('status').notNull().default('open').$type<'open' | 'closed'>(),
+    /** The entry it is about, as it was called in this commit. Null for the whole project. */
+    about: jsonb('about').$type<{
+      path: string;
+      branch: string;
+      commit: string;
+      /** The value at that time. Left out for a section. */
+      value?: string | number | boolean | null;
+    }>(),
+    authorId: text('author_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.number] }),
+    check('project_issues_status_valid', sql`${table.status} IN ('open', 'closed')`),
+  ]
+);
+
+/** What happened to an issue after it was raised, oldest first: answers, closing and reopening. */
+export const projectIssueEvents = pgTable(
+  'project_issue_events',
+  {
+    eventId: text('event_id').primaryKey(),
+    projectId: text('project_id').notNull(),
+    number: integer('number').notNull(),
+    kind: text('kind').notNull().$type<'answer' | 'closed' | 'reopened'>(),
+    body: text('body').notNull().default(''),
+    /** The merged pull request that closed it. */
+    pullRequestNumber: integer('pull_request_number'),
+    actorId: text('actor_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.projectId, table.number],
+      foreignColumns: [projectIssues.projectId, projectIssues.number],
+    }).onDelete('cascade'),
+    index('idx_project_issue_events').on(table.projectId, table.number, table.createdAt),
+    check(
+      'project_issue_events_kind_valid',
+      sql`${table.kind} IN ('answer', 'closed', 'reopened')`
+    ),
+  ]
+);
+
 /**
  * Deploy Agents - Registered agents for deployment and evaluation
  * Note: This is different from the "agent" layer (LLM draft generation)

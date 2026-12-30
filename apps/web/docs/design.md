@@ -123,7 +123,7 @@ placement without prescribing a row of navigation tabs.
 | Workspace | Which edits are local, which are saved, and what am I reviewing for commit? |
 | Run | What ran, what was checked, and where did it fail? |
 | Pull requests | What would merging these changes do to the target branch? |
-| Community | Who participates and what collaboration activity can I see? |
+| Community | What do people ask or doubt here, and who takes part? |
 | Settings | How do I manage repository configuration and access? |
 | [Explore](explore.md#e-01-public-project-introduction-and-navigation) | Which projects and published works can I discover and read? |
 

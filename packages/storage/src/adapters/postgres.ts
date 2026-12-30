@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 110;
+export const POSTGRES_SCHEMA_VERSION = 111;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -3214,6 +3214,36 @@ async function recordSchemaVersion(
       project_id TEXT PRIMARY KEY REFERENCES projects(project_id) ON DELETE CASCADE,
       field_order JSONB NOT NULL CHECK (jsonb_typeof(field_order) = 'array')
     );
+  `);
+  // v111. Issues of a project, and what happened to each of them.
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS project_issues (
+      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+      number INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open'
+        CONSTRAINT project_issues_status_valid CHECK (status IN ('open', 'closed')),
+      about JSONB,
+      author_id TEXT NOT NULL,
+      created_at TIMESTAMPTZ(3) NOT NULL,
+      updated_at TIMESTAMPTZ(3) NOT NULL,
+      PRIMARY KEY (project_id, number)
+    );
+    CREATE TABLE IF NOT EXISTS project_issue_events (
+      event_id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      number INTEGER NOT NULL,
+      kind TEXT NOT NULL
+        CONSTRAINT project_issue_events_kind_valid CHECK (kind IN ('answer', 'closed', 'reopened')),
+      body TEXT NOT NULL DEFAULT '',
+      pull_request_number INTEGER,
+      actor_id TEXT NOT NULL,
+      created_at TIMESTAMPTZ(3) NOT NULL,
+      FOREIGN KEY (project_id, number) REFERENCES project_issues(project_id, number) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_project_issue_events
+      ON project_issue_events(project_id, number, created_at);
   `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)

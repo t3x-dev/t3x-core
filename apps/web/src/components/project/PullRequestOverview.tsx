@@ -2,6 +2,7 @@ import { ArrowRight, GitBranch, ListChecks, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo } from 'react';
 import { ChangesCard } from '@/components/changes/ChangesCard';
+import { NumberedWords } from '@/components/issues/NumberedWords';
 import { CheckBlocks, Fact, Facts } from '@/components/page/Facts';
 import { shortHash } from '@/domain/format/formatters';
 import type { ItemStatus } from '@/domain/format/itemStatus';
@@ -88,7 +89,11 @@ export function PullRequestOverview({
   const openChanges = () => onOpenTab('structured-diff');
   return (
     <div className={styles.overview}>
-      {pullRequest.description && <p className={styles.description}>{pullRequest.description}</p>}
+      {pullRequest.description && (
+        <p className={styles.description}>
+          <NumberedWords text={pullRequest.description} repositoryPath={repositoryPath} />
+        </p>
+      )}
       <ChangesCard
         label="Changes in this pull request"
         title={title}

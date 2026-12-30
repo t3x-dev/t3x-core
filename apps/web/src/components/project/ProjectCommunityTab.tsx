@@ -2,9 +2,13 @@
 
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { IssueList } from '@/components/issues/IssueList';
+import { NewIssue } from '@/components/issues/NewIssue';
 import { PageTitle } from '@/components/page/PageLayout';
+import { Button } from '@/components/ui/button';
 import { collaborators } from '@/domain/project/community';
+import { newIssueHref } from '@/domain/project/issues';
 import { getCanonicalRepositoryPath, getProjectIdRepoPath } from '@/domain/project/repoPath';
 import { useProjectCollaboration } from '@/hooks/accounts/useProjectCollaboration';
 import { useProjectNamespaceMembers } from '@/hooks/accounts/useProjectNamespaceMembers';
@@ -15,13 +19,17 @@ import styles from './ProjectCommunityTab.module.css';
 interface ProjectCommunityTabProps {
   projectId: string;
   namespaceId?: string | null;
+  canEdit?: boolean;
 }
 
 export function ProjectCommunityTab({
   projectId,
   namespaceId: resolvedNamespaceId,
+  canEdit = false,
 }: ProjectCommunityTabProps) {
   const pathname = usePathname();
+  const repositoryPath = getCanonicalRepositoryPath(pathname);
+  const raising = useSearchParams().has('new') && canEdit;
   const { guestsQuery, canManageGuests } = useProjectCollaboration(projectId, {
     includeInvitations: false,
     guestsStaleTime: 0,
@@ -37,11 +45,29 @@ export function ProjectCommunityTab({
     confirmedNamespaceId ? (members ?? []) : [],
     guests?.guests.filter((guest) => guest.project_id === projectId) ?? []
   );
-  const projectPath = getCanonicalRepositoryPath(pathname) ?? getProjectIdRepoPath(projectId);
+  const projectPath = repositoryPath ?? getProjectIdRepoPath(projectId);
   const settingsPath = `${projectPath}/settings`;
+  if (repositoryPath && raising)
+    return (
+      <section className={styles.page}>
+        <PageTitle title="New issue" />
+        <NewIssue projectId={projectId} repositoryPath={repositoryPath} />
+      </section>
+    );
   return (
     <section className={styles.page}>
-      <PageTitle title="Community" />
+      <PageTitle
+        title="Community"
+        action={
+          repositoryPath &&
+          canEdit && (
+            <Button asChild size="sm">
+              <Link href={newIssueHref(repositoryPath)}>New issue</Link>
+            </Button>
+          )
+        }
+      />
+      {repositoryPath && <IssueList projectId={projectId} repositoryPath={repositoryPath} />}
       <section aria-labelledby="community-collaborators-title" className={styles.collaborators}>
         <div className={styles.headingRow}>
           <h3 id="community-collaborators-title">Collaborators</h3>
