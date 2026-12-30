@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 104;
+export const POSTGRES_SCHEMA_VERSION = 105;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -3096,6 +3096,18 @@ async function recordSchemaVersion(
       approved_at TIMESTAMPTZ,
       PRIMARY KEY (project_id, status),
       CHECK ((status = 'approved') = (approved_by IS NOT NULL AND approved_at IS NOT NULL))
+    );
+  `);
+  // v105. What people like in Discover: a public project, or a T3X template by its name.
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS explore_likes (
+      person_id TEXT NOT NULL,
+      project_id TEXT REFERENCES projects(project_id) ON DELETE CASCADE,
+      template_name TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      CONSTRAINT explore_likes_one_target CHECK ((project_id IS NULL) <> (template_name IS NULL)),
+      CONSTRAINT explore_likes_project_once UNIQUE (project_id, person_id),
+      CONSTRAINT explore_likes_template_once UNIQUE (template_name, person_id)
     );
   `);
   await sql.unsafe(`

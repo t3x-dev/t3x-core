@@ -207,6 +207,30 @@ describe('PostgreSQL schema migrations', () => {
     await expect(add('proposed', null)).rejects.toThrow('page_designs_pkey');
   });
 
+  it('adds likes to a v104 database, one per person for each project or template', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      INSERT INTO projects(project_id, name, namespace_id, created_at)
+      VALUES ('liked', 'Liked', 'ns_t3x_dev', NOW());
+      DROP TABLE explore_likes;
+      UPDATE _schema_version SET version = 104;
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    const add = (project: string | null, template: string | null) =>
+      setup.sql`INSERT INTO explore_likes (person_id, project_id, template_name)
+        VALUES ('human:a', ${project}, ${template})`;
+    await add('liked', null);
+    await add(null, 't3x/trip-plan');
+    await migratePostgresStorage(config);
+    await expect(add('liked', null)).rejects.toThrow('explore_likes_project_once');
+    await expect(add(null, 't3x/trip-plan')).rejects.toThrow('explore_likes_template_once');
+    await expect(add('liked', 't3x/trip-plan')).rejects.toThrow('explore_likes_one_target');
+    await setup.sql`DELETE FROM projects WHERE project_id = 'liked'`;
+    expect(await setup.sql`SELECT template_name FROM explore_likes`).toHaveLength(1);
+  });
+
   it('adds last seen versions to a v100 database, one per person and branch', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;

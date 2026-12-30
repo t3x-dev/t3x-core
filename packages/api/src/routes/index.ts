@@ -27,6 +27,7 @@ export { diffRoutes } from './diff.openapi';
 export { docsYopsRoutes } from './docs-yops.openapi';
 export { exploreRoutes } from './explore.openapi';
 export { createExploreEditorPicksRoutes } from './explore-editor-picks.openapi';
+export { exploreShowcaseRoutes } from './explore-showcase.openapi';
 export { exportRoutes } from './export.openapi';
 export { gateRoutes } from './gate.openapi';
 export { githubRoutes } from './github.openapi';
