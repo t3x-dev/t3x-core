@@ -244,6 +244,7 @@ function CheckRecordsPage({
                 placeholder="Search runs, IDs or versions"
                 title="Try list/title, main · r31, Review #20, Commit #10, a hash or PR #2"
                 defaultValue={params.get('q') ?? ''}
+                // biome-ignore lint/a11y/noAutofocus: it opens because the person pressed Find a run.
                 autoFocus={finding}
                 maxLength={200}
               />
