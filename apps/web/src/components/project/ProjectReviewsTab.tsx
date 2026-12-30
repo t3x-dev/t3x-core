@@ -1019,6 +1019,7 @@ export function ProjectReviewsTab({
       <PullRequestCreateView
         comparisonStale={comparisonStale}
         projectId={projectId}
+        repositoryPath={repositoryPath}
         baseBranches={baseBranches}
         canCreate={canCreatePullRequest}
         candidates={visibleCompareCandidates}
@@ -1638,6 +1639,7 @@ function getCreateComparisonState({
 function PullRequestCreateView({
   comparisonStale,
   projectId,
+  repositoryPath,
   baseBranches,
   canCreate,
   candidates,
@@ -1655,6 +1657,7 @@ function PullRequestCreateView({
   selectedCandidate,
 }: {
   projectId: string;
+  repositoryPath?: string;
   baseBranches: string[];
   comparisonStale: boolean;
   canCreate: boolean;
@@ -1778,7 +1781,7 @@ function PullRequestCreateView({
                   : selectedCandidate
                     ? compareCommitLabel(
                         selectedCandidate.headCommitId,
-                        selectedCandidate.sourceNumber ?? fieldPreview.headNumber
+                        selectedCandidate.sourceNumber ?? fieldPreview.head?.address_number
                       )
                     : '—'}
               </code>
@@ -1804,7 +1807,7 @@ function PullRequestCreateView({
                     ? compareCommitLabel(
                         selectedCandidate.baseCommitId,
                         selectedCandidate.targetNumber ??
-                          (diverged ? undefined : fieldPreview.baselineNumber)
+                          (diverged ? undefined : fieldPreview.baseline?.address_number)
                       )
                     : '—'}
               </code>
@@ -1834,7 +1837,7 @@ function PullRequestCreateView({
               <code title={baseline}>
                 {compareCommitLabel(
                   baseline,
-                  comparable.ancestorNumber ?? fieldPreview.baselineNumber
+                  comparable.ancestorNumber ?? fieldPreview.baseline?.address_number
                 )}
               </code>
             </span>
@@ -1907,10 +1910,13 @@ function PullRequestCreateView({
                 {fieldPreview.error}
               </output>
             ) : null}
-            {fieldPreview.changes && !fieldPreview.error && comparable ? (
+            {fieldPreview.changes && fieldPreview.head && fieldPreview.baseline && comparable ? (
               <PullRequestChangePreview
                 key={JSON.stringify([baseline, comparable.headCommitId])}
                 changes={fieldPreview.changes}
+                before={fieldPreview.baseline}
+                after={fieldPreview.head}
+                repositoryPath={repositoryPath}
               />
             ) : (
               <div className={createStyles.previewList}>

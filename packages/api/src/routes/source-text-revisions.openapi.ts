@@ -4,6 +4,7 @@ import {
   findLatestSourceTextRevisionByTurn,
   findSourceTextRevisionById,
   findTurnByHash,
+  findWithheldConversation,
   hashSourceText,
   insertSourceTextRevision,
   listSourceTextRevisionsByConversation,
@@ -12,6 +13,7 @@ import {
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
+import { conversationReader } from '../middleware/conversation-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
 export const sourceTextRevisionRoutes = new OpenAPIHono({
@@ -313,6 +315,16 @@ sourceTextRevisionRoutes.openapi(updateSourceTextRevisionRoute, async (c) => {
 
     const access = await assertProjectAccess(c, db, existing.projectId);
     if (access instanceof Response) return access;
+    const reader = conversationReader(c);
+    if (
+      reader !== undefined &&
+      (await findWithheldConversation(db, reader, {
+        conversationIds: [existing.conversationId],
+        turnHashes: [],
+        reading: false,
+      }))
+    )
+      return errorResponse(c, 'NOT_FOUND', `Source text revision not found: ${revisionId}`);
 
     const revision = await updateSourceTextRevision(db, revisionId, {
       status: body.status,

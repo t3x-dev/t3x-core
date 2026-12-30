@@ -1,3 +1,4 @@
+import type { ConversationVisibility } from '@t3x-dev/api-client';
 import type { Conversation } from '@/types/api';
 
 export interface ChatFolder {
@@ -12,6 +13,8 @@ export interface ConversationItem {
   folder?: ChatFolder;
   archived?: boolean;
   draftKey?: string;
+  /** Unknown before the chat is loaded, and on a server without conversation links. */
+  visibility?: ConversationVisibility;
 }
 
 export function chatFolder(chat: Conversation): ChatFolder | undefined {

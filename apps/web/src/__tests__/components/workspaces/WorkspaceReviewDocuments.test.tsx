@@ -20,7 +20,7 @@ describe('Workspace result field table', () => {
   it('uses the State columns and searches values with their ancestors even after collapsing', () => {
     render(<WorkspaceReviewContentPreview value={draft} />);
     expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
-      'Field',
+      'Name',
       'Value',
       'Type',
     ]);

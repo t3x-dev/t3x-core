@@ -65,6 +65,7 @@ describe('authenticated WebSocket boundary smoke', () => {
       await insertConversation(testDb, {
         projectId: ownerProjectId,
         title: 'Owner private conversation',
+        owner: { kind: 'human', id: owner.id },
       })
     ).conversationId;
 

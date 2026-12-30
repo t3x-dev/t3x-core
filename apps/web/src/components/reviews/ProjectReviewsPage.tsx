@@ -206,11 +206,13 @@ function ReviewRow({
       <div className={styles.details}>
         {note && <p>{note}</p>}
         {changes.length > 0 && (
-          <ChangeRows label="Changes">
-            {changes.slice(0, SHOWN).map(({ key, crumbs, kind, before, after }) => (
-              <ChangeRow key={key} crumbs={crumbs} kind={kind} before={before} after={after} />
-            ))}
-          </ChangeRows>
+          <div className={styles.changes}>
+            <ChangeRows label="Changes" columns={false}>
+              {changes.slice(0, SHOWN).map(({ key, crumbs, kind, before, after }) => (
+                <ChangeRow key={key} crumbs={crumbs} kind={kind} before={before} after={after} />
+              ))}
+            </ChangeRows>
+          </div>
         )}
         <footer>
           <Button asChild size="sm">

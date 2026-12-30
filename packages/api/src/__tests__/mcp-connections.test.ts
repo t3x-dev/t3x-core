@@ -156,8 +156,9 @@ describe('App connections to several projects', () => {
       expect(await get(`projects/${projectId}`)).toBe(status);
       expect(await get(`branches?project_id=${projectId}`)).toBe(status);
     }
-    const inside = await insertConversation(setup.db, { projectId: two, title: 'Inside' });
-    const outside = await insertConversation(setup.db, { projectId: three, title: 'Outside' });
+    const owner = { kind: 'human', id: userId } as const;
+    const inside = await insertConversation(setup.db, { projectId: two, title: 'Inside', owner });
+    const outside = await insertConversation(setup.db, { projectId: three, title: 'Out', owner });
     expect(await get(`conversations/${inside.conversationId}`)).toBe(200);
     expect(await get(`conversations/${outside.conversationId}`)).toBe(403);
     expect(await get(`turns?conversation_id=${inside.conversationId}`)).toBe(200);

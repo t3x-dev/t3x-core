@@ -618,6 +618,23 @@ describe('T3xClient', () => {
         expect.objectContaining({ method: 'DELETE' })
       );
     });
+
+    it('chooses who can see a conversation', async () => {
+      const fetchFn = mockFetch(
+        successResponse({ conversation_id: 'conv/1', visibility: 'private' })
+      );
+      const result = await createTestClient(fetchFn).updateConversation('conv/1', {
+        visibility: 'private',
+      });
+      expect(result.visibility).toBe('private');
+      expect(fetchFn).toHaveBeenCalledWith(
+        'http://localhost:8000/v1/conversations/conv%2F1',
+        expect.objectContaining({
+          method: 'PUT',
+          body: JSON.stringify({ visibility: 'private' }),
+        })
+      );
+    });
   });
 
   describe('repository sources', () => {

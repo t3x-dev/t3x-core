@@ -581,11 +581,7 @@
   box-shadow: none;
   color: var(--text-primary);
   font-size: 15px;
-  font-weight: 500;
-}
-.rowName[data-node] input {
-  font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .rowName input:hover {
   border-color: var(--stroke-default);

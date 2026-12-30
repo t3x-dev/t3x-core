@@ -58,6 +58,12 @@ describe('ChangeValue', () => {
     }
   });
 
+  it('still shows the old text when words are only added to it', () => {
+    const goal = 'See the late cherry blossom without rushing.';
+    render(<ChangeValue kind="edited" before={goal} after={goal + ' Eat well too, and rest.'} />);
+    expect(screen.getByText(goal, { selector: '[data-side="before"] *' })).toBeVisible();
+  });
+
   it('counts what it does not show in a list', () => {
     const before = ['a', 'b'];
     const { container } = render(

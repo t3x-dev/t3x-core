@@ -1,10 +1,10 @@
 import type { WorkspaceAuthoringCard } from '@t3x-dev/api-client';
-import { ArrowRight, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { memo, type ReactNode, useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { type ChangeStage, stageLabel } from '@/components/changes/ChangeStatus';
 import { ChangeTally } from '@/components/changes/ChangeTally';
-import { ChangeValue } from '@/components/changes/ChangeValue';
+import { StoryRow } from '@/components/changes/ValueStory';
 import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import { changeKinds, changeWords } from '@/domain/changes/changePresentation';
 import { changeInPlace, placeOf } from '@/domain/format/valueText';
@@ -15,6 +15,7 @@ import {
   proposalChanges,
 } from '@/domain/workspaces/proposalChanges';
 import styles from './ProposalChanges.module.css';
+import { RowStory } from './RowStory';
 
 const pageSize = 8;
 const preview = 3;
@@ -81,7 +82,7 @@ export function FieldRow({
       after={row.after}
       stage={stage}
       select={select}
-      link={link}
+      aside={link}
       expanded={expanded}
       toggleLabel={row.crumbs.join(' › ') + ' · ' + changeWords[row.kind] + ' · Details'}
       onToggle={(event) => {
@@ -89,16 +90,11 @@ export function FieldRow({
         if (!expanded) revealDetails(event.currentTarget);
       }}
     >
-      <p className={styles.path}>
-        {row.beforePath !== undefined && (
-          <>
-            <code>{row.beforePath}</code>
-            <ArrowRight aria-label="to" size={12} />
-          </>
-        )}
-        <code>{row.path || 'Document'}</code>
-      </p>
-      <RawValues row={row} />
+      <RowStory row={row} saved={stage === 'draft' || stage === 'reviewing'}>
+        <StoryRow name="Values">
+          <RawValues row={row} />
+        </StoryRow>
+      </RowStory>
     </ChangeRow>
   );
 }
@@ -261,14 +257,11 @@ export function ChangeBrief({
           ))}
         </ul>
       ) : (
-        <ul className={styles.brief}>
+        <ChangeRows columns={false}>
           {(all ? rows : rows.slice(0, preview)).map(({ key, kind, crumbs, before, after }) => (
-            <li key={key}>
-              <strong>{crumbs.slice(-2).join(' › ')}</strong>
-              <ChangeValue kind={kind} before={before} after={after} />
-            </li>
+            <ChangeRow key={key} kind={kind} crumbs={crumbs} before={before} after={after} />
           ))}
-        </ul>
+        </ChangeRows>
       )}
       {hidden > 0 && (
         <button type="button" className={styles.reveal} onClick={onMore ?? (() => setAll(!all))}>

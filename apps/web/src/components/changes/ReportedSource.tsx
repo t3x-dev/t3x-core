@@ -36,9 +36,10 @@ export function ReportedSource({
       before={source.file?.before}
       after={source.file?.after}
       note={note}
+      open={open}
       panel={panel}
     >
-      <SourceStatement open={open} fact={fact} verifiedBy={verifiedBy}>
+      <SourceStatement open={panel ? undefined : open} fact={fact} verifiedBy={verifiedBy}>
         {children}
       </SourceStatement>
     </SourceBox>

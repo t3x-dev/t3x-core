@@ -2,6 +2,7 @@
  * Conversations CRUD API
  */
 
+import type { ConversationVisibility } from '@t3x-dev/api-client';
 import { API_V1, buildQueryString, fetchWithTimeout, handleResponse } from './core';
 import type { BuiltContext } from './pins';
 import type { Conversation, ConversationListData } from './types';
@@ -65,6 +66,7 @@ export async function updateConversation(
   conversationId: string,
   updates: {
     title?: string;
+    visibility?: ConversationVisibility;
     parent_commit_hash?: string | null;
     position_x?: number;
     position_y?: number;

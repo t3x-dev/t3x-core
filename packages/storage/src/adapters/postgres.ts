@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 106;
+export const POSTGRES_SCHEMA_VERSION = 107;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -3110,7 +3110,66 @@ async function recordSchemaVersion(
       CONSTRAINT explore_likes_template_once UNIQUE (template_name, person_id)
     );
   `);
-  // v106. Moves of files in a document stored as trees, so that a file keeps its history.
+  // v106. A conversation belongs to the person who started it. Only they can read it, until they
+  // share it with the project.
+  // Older ones get an owner only where the records leave one possible person. This runs once.
+  await sql.unsafe(`
+    CREATE OR REPLACE FUNCTION pg_temp.conversation_workspace_id(metadata text) RETURNS text
+      LANGUAGE plpgsql IMMUTABLE STRICT AS $fn$
+      BEGIN RETURN metadata::jsonb->>'workspace_id';
+      EXCEPTION WHEN data_exception THEN RETURN NULL;
+      END $fn$;
+    DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'conversations'
+          AND column_name = 'owner_principal_id'
+      ) THEN
+        ALTER TABLE conversations ADD COLUMN owner_principal_kind TEXT;
+        ALTER TABLE conversations ADD COLUMN owner_principal_id TEXT;
+        ALTER TABLE conversations ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private'
+          CONSTRAINT conversations_visibility CHECK (visibility IN ('project', 'private'));
+        -- The owner of the draft it was started in.
+        UPDATE conversations c SET owner_principal_kind = d.kind, owner_principal_id = d.id
+        FROM (
+          SELECT project_id, workspace_id, MIN(owner_principal_kind) AS kind,
+            MIN(owner_principal_id) AS id
+          FROM drafts WHERE workspace_id IS NOT NULL
+          GROUP BY project_id, workspace_id
+          HAVING COUNT(DISTINCT (owner_principal_kind, owner_principal_id)) = 1
+            AND COUNT(owner_principal_id) = COUNT(*)
+        ) d
+        WHERE d.project_id = c.project_id
+          AND d.workspace_id = pg_temp.conversation_workspace_id(c.metadata_json);
+        -- It names no draft: the owner of every draft that uses it, when that is one person.
+        UPDATE conversations c SET owner_principal_kind = d.kind, owner_principal_id = d.id
+        FROM (
+          SELECT t.conversation_id, MIN(owner_principal_kind) AS kind,
+            MIN(owner_principal_id) AS id
+          FROM workspace_chat_threads t JOIN drafts ON drafts.id = t.draft_id
+          GROUP BY t.conversation_id
+          HAVING COUNT(DISTINCT (owner_principal_kind, owner_principal_id)) = 1
+            AND COUNT(owner_principal_id) = COUNT(*)
+        ) d
+        WHERE d.conversation_id = c.conversation_id AND c.owner_principal_id IS NULL
+          AND pg_temp.conversation_workspace_id(c.metadata_json) IS NULL;
+        -- The only person who ever had access to the project.
+        UPDATE conversations c SET owner_principal_kind = 'human', owner_principal_id = p.id
+        FROM (
+          SELECT project_id, MIN(principal_id) AS id FROM (
+            SELECT projects.project_id, m.principal_id FROM projects
+            JOIN namespace_memberships m ON m.namespace_id = projects.namespace_id
+            WHERE m.principal_kind = 'human'
+            UNION
+            SELECT project_id, principal_id FROM project_grants WHERE principal_kind = 'human'
+          ) people
+          GROUP BY project_id HAVING COUNT(*) = 1
+        ) p
+        WHERE p.project_id = c.project_id AND c.owner_principal_id IS NULL;
+      END IF;
+    END $$;
+  `);
+  // v107. Moves of files in a document stored as trees, so that a file keeps its history.
   await sql.unsafe(`
     CREATE TABLE IF NOT EXISTS draft_moves (
       project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,

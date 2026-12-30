@@ -8,6 +8,7 @@ import { type ContentBlock, computeTurnHash } from '@t3x-dev/core';
 import { and, asc, desc, eq, gt, inArray, isNull, lt, or } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { conversations, type Turn, turns } from '../schema';
+import { type ConversationReader, ownConversations } from './conversations';
 import { type CursorPage, decodeCursor, toCursorPage } from './pagination';
 import { SourceIngestionConflictError } from './source-ingestion';
 
@@ -33,6 +34,8 @@ export interface ListTurnsOptions {
 
 export interface ListTurnsByProjectOptions {
   projectId: string;
+  /** Lists only turns of conversations this person started. */
+  reader?: ConversationReader;
   limit?: number;
   offset?: number;
 }
@@ -232,7 +235,20 @@ export async function findTurnsByProject(
   return db
     .select()
     .from(turns)
-    .where(eq(turns.projectId, options.projectId))
+    .where(
+      and(
+        eq(turns.projectId, options.projectId),
+        options.reader === undefined
+          ? undefined
+          : inArray(
+              turns.conversationId,
+              db
+                .select({ id: conversations.conversationId })
+                .from(conversations)
+                .where(ownConversations(options.reader))
+            )
+      )
+    )
     .orderBy(desc(turns.createdAt))
     .limit(limit)
     .offset(offset);

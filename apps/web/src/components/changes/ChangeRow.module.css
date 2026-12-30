@@ -1,15 +1,59 @@
+/* The card of a change, the same on every page. Spacing uses 4, 8, 12, 16 and 24.
+   See docs/design.md. */
+.list {
+  min-width: 0;
+  border-top: 1px solid var(--stroke-divider);
+  container: changes / inline-size;
+}
+
+.list:first-child {
+  border-top: 0;
+}
+
+/* Every size of the row shares these columns. See NodeRow.module.css. */
+.table {
+  --row-grid: var(--change-columns, minmax(160px, 3fr) minmax(0, 6fr) var(--aside, 0) 16px);
+}
+
+/* The right side is as wide as its buttons or its link, so the columns line up. */
+.table:has(.aside) {
+  --aside: 144px;
+}
+
+.table[data-decide] {
+  --aside: 312px;
+}
+
+/* A narrow view puts the change under its name. */
+.columns,
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 8px 16px;
+}
+
 .rows {
   margin: 0;
   padding: 0;
-  list-style: none;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 20px;
+  list-style: none;
 }
 
-.row {
-  padding: 12px 16px;
+/* Rows inside another row or a chat card. */
+.table[data-compact] .rows {
+  font-size: 14px;
+}
+
+.table[data-compact] .line {
+  min-height: 40px;
+  padding-block: 8px;
+}
+
+.row + .row,
+.details {
   border-top: 1px solid var(--stroke-divider);
-  overflow-wrap: anywhere;
 }
 
 .row[data-focused-change],
@@ -17,14 +61,56 @@
   box-shadow: inset 3px 0 var(--accent-commit);
 }
 
-.head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
+.line {
+  position: relative;
+  min-height: 56px;
+  padding: 12px 16px;
 }
 
-.head > input {
+.line:has([aria-expanded]):hover,
+summary.line:hover {
+  background: var(--hover-bg);
+}
+
+.line > svg {
+  grid-row: 1;
+  grid-column: -2;
+  color: var(--text-secondary);
+}
+
+.line:has([aria-expanded="true"]) > svg,
+[open] > .line > svg {
+  transform: rotate(180deg);
+}
+
+.columns {
+  display: none;
+  min-height: 36px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--stroke-divider);
+  background: var(--surface-panel);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.place {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.place strong {
+  font-weight: 600;
+}
+
+.place > input {
+  position: relative;
+  z-index: 1;
   flex: none;
   width: 16px;
   height: 16px;
@@ -32,88 +118,120 @@
   accent-color: var(--accent-commit);
 }
 
-.stage {
-  flex: none;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.head > a,
-.head > button:last-child:not([aria-expanded]) {
-  flex: none;
-  color: var(--accent-commit);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 16px;
-}
-
-.head > button[aria-expanded],
-.row summary,
-.head > p {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
+.place button {
   text-align: start;
 }
 
-.row summary {
-  margin-bottom: 4px;
+/* The whole row opens the story of the change. */
+.place button::after {
+  position: absolute;
+  inset: 0;
+  content: "";
 }
 
-.head > button[aria-expanded] > svg,
-.row summary > svg {
-  flex: none;
-  margin-inline-start: auto;
-  color: var(--text-secondary);
+.place button:focus-visible,
+summary.line:focus-visible {
+  outline: none;
 }
 
-.head > button[aria-expanded="true"] > svg,
-.row [open] > summary > svg {
-  transform: rotate(180deg);
-}
-
-.head > button[aria-expanded]:hover > svg,
-.row summary:hover > svg,
-.row :is(button, summary):hover strong {
-  color: var(--accent-commit);
-}
-
-.head > button:focus-visible,
-.row summary:focus-visible {
+.place button:focus-visible::after,
+summary.line:focus-visible {
   outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  border-radius: var(--corner-mark);
+  outline-offset: -2px;
 }
 
-.row summary {
+.change,
+.aside {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.change {
+  font-size: 14px;
+}
+
+.row[data-decision="kept"] .change {
+  opacity: 0.55;
+}
+
+/* Above the row's own press. */
+.aside {
+  position: relative;
+  z-index: 1;
+  justify-self: start;
+  font-size: 13px;
+}
+
+summary.line {
   cursor: pointer;
   list-style: none;
 }
 
-.row summary::-webkit-details-marker {
+summary.line::-webkit-details-marker {
   display: none;
 }
 
-.where {
-  min-width: 0;
+/* The story card brings its own space. Plain facts get it here. */
+.details:not(:has(> [data-flush])) {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px 16px;
   color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
 }
 
-.where strong {
-  color: var(--text-primary);
-  font-weight: 500;
+.details > a,
+.details > button {
+  justify-self: start;
 }
 
+@container changes (min-width: 600px) {
+  .columns,
+  .line {
+    display: grid;
+    grid-template-columns: var(--row-grid);
+    column-gap: var(--change-gap, 16px);
+    padding-block: 8px;
+  }
+
+  .change {
+    grid-column: 2;
+  }
+
+  .aside {
+    grid-column: 3;
+    justify-self: end;
+  }
+
+  .table[data-decide] .aside {
+    justify-self: start;
+  }
+}
+
+/* The buttons of a decision need their own line until the row is wide. */
+@container changes (min-width: 600px) and (max-width: 860px) {
+  .table[data-decide] {
+    --aside: 0;
+  }
+
+  .table[data-decide] .aside {
+    grid-column: 2 / -1;
+  }
+
+  .table[data-decide] .columns > :last-child {
+    display: none;
+  }
+}
+
+/* The same size and color wherever it stands. The signs count on this line height. */
 .value {
   display: grid;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 20px;
 }
 
-.line {
+.signed {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
   gap: 8px;
@@ -125,16 +243,16 @@
   text-align: center;
 }
 
-.line[data-kind="added"] > .sign {
+.signed[data-kind="added"] > .sign {
   color: var(--status-success);
 }
 
-.line[data-kind="edited"] > .sign,
+.signed[data-kind="edited"] > .sign,
 .update .sign {
   color: var(--diff-modified-text);
 }
 
-.line[data-kind="removed"] > .sign {
+.signed[data-kind="removed"] > .sign {
   color: var(--status-error);
 }
 
@@ -166,35 +284,35 @@
   grid-template-columns: subgrid;
 }
 
-.line > div,
+.signed > div,
 .side {
   min-width: 0;
   padding: 2px 8px;
   border-radius: var(--corner-mark);
 }
 
-.line[data-kind="removed"] > div,
+.signed[data-kind="removed"] > div,
 .side[data-side="before"] {
   background: var(--diff-removed-bg);
 }
 
-.line[data-kind="added"] > div,
+.signed[data-kind="added"] > div,
 .side[data-side="after"] {
   background: var(--diff-added-bg);
 }
 
 /* A short value takes only the width it needs, the same alone or in an update. */
-.line[data-inline] > div {
+.signed[data-inline] > div {
   justify-self: start;
 }
 
 /* The wave is small in most typefaces. Match the weight of the other signs. */
-.line[data-kind="edited"] > .sign,
+.signed[data-kind="edited"] > .sign,
 .update > .sign {
   font-size: 20px;
 }
 
-.line > .sign,
+.signed > .sign,
 .update > .sign,
 .now > .sign {
   padding-block: 2px;
@@ -204,6 +322,7 @@
 .update[data-inline] {
   display: flex;
   flex-wrap: wrap;
+  align-items: start;
 }
 
 .update[data-inline] .sign {
@@ -265,48 +384,30 @@
   font-weight: 500;
 }
 
-.source {
-  margin-top: 4px;
-}
-
 .quiet,
-.source,
 .note {
   color: var(--text-secondary);
   font-size: 12px;
+  font-weight: 400;
   line-height: 16px;
 }
 
-.note,
-.source,
-.details {
-  margin-inline-start: 32px;
+.note {
+  margin-inline-start: 24px;
 }
 
-.details > a,
-.details > button {
-  justify-self: start;
-}
-
-.details {
-  display: grid;
-  gap: 8px;
-  margin-top: 12px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 16px;
+.change > .quiet {
+  margin-top: 4px;
 }
 
 @media (pointer: coarse) {
-  .head > button,
-  .row summary {
+  .line {
     min-height: 44px;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .head > button > svg,
-  .row summary > svg {
+  .line > svg {
     transition: transform var(--duration-fast) var(--ease-out);
   }
 }

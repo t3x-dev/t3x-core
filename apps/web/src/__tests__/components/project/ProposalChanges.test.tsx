@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProposalList, ProposalSummary } from '@/components/workspace-shell/live/ProposalChanges';
 import { proposalChanges } from '@/domain/workspaces/proposalChanges';
 
+vi.mock('next/navigation', () => ({ usePathname: () => '/team/plan/workspace-shell' }));
+
 afterEach(cleanup);
 
 const group = 'content/trees/[key=candidate]/children/[key=evals]/children/[key=no_actions]/slots';
@@ -20,7 +22,7 @@ describe('Shell proposal lists', () => {
     render(<ProposalList changes={proposalChanges(examples)} />);
     for (const label of ['3 changes', '1 added', '1 updated', '1 removed'])
       expect(screen.getByText(label)).toBeVisible();
-    expect(screen.getByText('Expected output')).toBeVisible();
+    expect(screen.getByText('No actions › Expected output')).toBeVisible();
     expect(screen.getByText('Old').tagName).toBe('MARK');
     expect(screen.getByText('Old').closest('[data-side]')).toHaveTextContent('Old wording');
     expect(screen.getByText('New').closest('[data-kind]')).toHaveTextContent(
@@ -29,12 +31,12 @@ describe('Shell proposal lists', () => {
     expect(screen.getByText('0')).toBeVisible();
     expect(screen.getByText('+ 1 more')).toBeVisible();
     expect(screen.queryByText('Fourth')).toBeNull();
-    expect(screen.queryByText(group + '/assertions')).toBeNull();
+    expect(screen.queryByText('candidate/evals/no_actions/assertions')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Assertions · added/ }));
-    expect(screen.getByText(group + '/assertions')).toBeVisible();
+    expect(screen.getByText('candidate/evals/no_actions/assertions')).toBeVisible();
     expect(screen.getByText(/Fourth/)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /Assertions · added/ }));
-    expect(screen.queryByText(group + '/assertions')).toBeNull();
+    expect(screen.queryByText('candidate/evals/no_actions/assertions')).toBeNull();
   });
 
   it('summarizes a large receipt before listing fields, and preserves counts through folding', async () => {

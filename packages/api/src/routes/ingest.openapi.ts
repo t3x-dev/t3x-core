@@ -12,6 +12,7 @@ import { findConversationById, insertConversation, insertTurn } from '@t3x-dev/s
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
+import { workspaceOwnerFromContext } from '../middleware/workspace-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
 export const ingestRoutes = new OpenAPIHono({
@@ -171,6 +172,7 @@ ingestRoutes.openapi(ingestWebhookRoute, async (c) => {
         projectId,
         title: body.title ?? `Webhook ingest${body.source ? ` (${body.source})` : ''}`,
         metadata: body.source ? { source: body.source } : undefined,
+        owner: workspaceOwnerFromContext(c),
       });
       conversationId = conv.conversationId;
     }

@@ -1,3 +1,4 @@
+import type { ConversationVisibility } from '@t3x-dev/api-client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { updateConversation } from '@/commands/conversations';
 import { formatUserFacingError } from '@/domain/format/errors';
@@ -91,6 +92,7 @@ export function useShellConversations({
           name: chat?.title?.trim() || titles.get(id) || 'Chat ' + id.slice(0, 8),
           archived: archived.has(id),
           folder: chat && chatFolder(chat),
+          visibility: chat?.visibility,
         };
       })
       .sort((a, b) =>
@@ -270,6 +272,15 @@ export function useShellConversations({
       );
     });
   }
+  function share(id: string, visibility: ConversationVisibility) {
+    return run(async () => {
+      check(id);
+      await list.update(id, { visibility });
+      setOlder((rows) =>
+        rows.map((row) => (row.conversation_id === id ? { ...row, visibility } : row))
+      );
+    });
+  }
   function move(id: string, folder?: ChatFolder) {
     return run(async () => {
       check(id);
@@ -386,6 +397,7 @@ export function useShellConversations({
     changeFolder,
     archive,
     discard,
+    share,
     rename,
     move,
   };

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { T3XMark } from '@/components/layout/T3XMark';
 import { AccountAvatar } from '@/components/settings/AccountAvatar';
 import { ActionSources } from '@/components/workspace-shell/live/ActionSources';
 import {
@@ -14,7 +15,7 @@ import { commitActorIds } from '@/domain/history/historySearch';
 import { type ChangeOrigin, originAction, placePath } from '@/domain/project/changeOrigin';
 import { historyCommitHref, stateVersionHref } from '@/domain/project/objectLocation';
 import { getProjectIdHistoryPath, pullRequestsHref } from '@/domain/project/repoPath';
-import { ruleWords, typeWords } from '@/domain/schemas/fieldWords';
+import { readerWords } from '@/domain/schemas/fieldWords';
 import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import { commitSchemaHref, fieldAtBinding, schemaLink } from '@/domain/schemas/schemaReading';
 import { lacksSource } from '@/domain/workspaces/reportedSource';
@@ -24,7 +25,7 @@ import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommit
 import { ReportedSource } from './ReportedSource';
 import styles from './ValueStory.module.css';
 
-const channels: Partial<Record<string, string>> = {
+export const channels: Partial<Record<string, string>> = {
   mcp: 'with an AI app',
   assistant: 'with the T3X assistant',
   import: 'by import',
@@ -37,22 +38,15 @@ export interface StoryPlace {
   rule?: { field?: SchemaFieldRow; href?: string };
   /** Where the linked commit and rule lead back to. */
   returnTo?: string;
+  /** Beside the chat, a link must not replace the Workspace. */
+  newTab?: boolean;
 }
 
 const isName = (step: string | { key: string }) => typeof step === 'string';
 
-/** The rules of a field for a reader. The exact pattern stays on the Schema page, one click away. */
-function plainRules({ definition }: Pick<SchemaFieldRow, 'definition'>) {
-  const { pattern, minLength, ...rules } = definition;
-  return [
-    ...ruleWords({ definition: minLength === 1 ? rules : { ...rules, minLength } }),
-    ...(pattern === undefined ? [] : ['in a set format']),
-  ];
-}
-
 /** Everything recorded about one value: its author, words, commit, approval and rule. */
 export function useValueStory(
-  { projectId, repositoryPath, rule, returnTo }: StoryPlace,
+  { projectId, repositoryPath, rule, returnTo, newTab }: StoryPlace,
   origin: ChangeOrigin | undefined
 ) {
   const pathname = usePathname();
@@ -75,6 +69,7 @@ export function useValueStory(
     commit,
     changes,
     action,
+    link: { prefetch: false, ...(newTab && { target: '_blank', rel: 'noopener noreferrer' }) },
     who: commitActor(commit, actorName) ?? 'Author not recorded',
     how: action && channels[action.channel],
     verifiedBy: confirmer && (actorName(confirmer) ?? confirmer.replace(/^\w+:/, '')),
@@ -89,7 +84,7 @@ export function useValueStory(
     },
     stateHref: found.value === undefined ? undefined : statePage,
     rule: field && {
-      words: [typeWords(field), field.required ? 'required' : 'optional', ...plainRules(field)]
+      words: readerWords(field)
         .map((word, i) => (i ? word[0].toLowerCase() + word.slice(1) : word))
         .join(', '),
       href:
@@ -132,22 +127,42 @@ export function StorySource({ projectId, story }: { projectId: string; story?: V
 export const hasSource = (story?: ValueStoryFacts) =>
   !!story?.action && !!(story.action.reportedSource || story.action.generation);
 
+/** T3X holds the whole way of this value: the words, its author and the person who approved it. */
+export const isTraced = (story?: ValueStoryFacts) => hasSource(story) && !!story?.approval?.by;
+
+/** Who gave a value, how and when. */
+export function StoryBy({
+  who,
+  how,
+  at,
+  title,
+}: {
+  who: string;
+  how?: string;
+  at: string;
+  title?: string;
+}) {
+  return (
+    <div className={styles.author}>
+      <AccountAvatar name={who.replace(/^@/, '')} size={20} />
+      <p>
+        <strong title={title}>{who}</strong>
+        {how && ` ${how}`}
+        <time dateTime={at} title={historyTime(at)}>
+          {itemTime(at)}
+        </time>
+      </p>
+    </div>
+  );
+}
+
 /** Who gave the value, when, and in which commit. */
 export function StoryAuthor({ story }: { story: ValueStoryFacts }) {
-  const { who, how, commit, commitHref, action, changes } = story;
+  const { who, how, commit, commitHref, action, changes, link } = story;
   return (
     <>
-      <div className={styles.author}>
-        <AccountAvatar name={who.replace(/^@/, '')} size={20} />
-        <p>
-          <strong>{who}</strong>
-          {how && ` ${how}`}
-          <time dateTime={commit.committed_at} title={historyTime(commit.committed_at)}>
-            {itemTime(commit.committed_at)}
-          </time>
-        </p>
-      </div>
-      <Link prefetch={false} title={commit.hash} href={commitHref}>
+      <StoryBy who={who} how={how} at={commit.committed_at} />
+      <Link {...link} title={commit.hash} href={commitHref}>
         {commit.message?.trim()
           ? commitTitle(commit.message)
           : `Commit ${commit.address_number ?? shortHash(commit.hash)}`}
@@ -211,12 +226,13 @@ export function StoryApproval({ approval }: Pick<ValueStoryFacts, 'approval'>) {
   );
 }
 
-export function StoryRule({ rule }: Pick<ValueStoryFacts, 'rule'>) {
+export function StoryRule({ story }: { story?: ValueStoryFacts }) {
+  const { rule, link } = story ?? {};
   if (!rule) return null;
   return (
     <StoryRow name="Schema">
       {rule.href ? (
-        <Link prefetch={false} href={rule.href}>
+        <Link {...link} href={rule.href}>
           {rule.words}
         </Link>
       ) : (
@@ -233,12 +249,15 @@ export function StoryRule({ rule }: Pick<ValueStoryFacts, 'rule'>) {
 export function StoryCard({
   source,
   actions,
+  traced,
   flush,
   children,
 }: {
   source?: ReactNode;
   /** Links and actions of the view that shows the card. */
   actions?: ReactNode;
+  /** The value isTraced. */
+  traced?: boolean;
   /** Fills an opened row, which already has a frame. */
   flush?: boolean;
   children: ReactNode;
@@ -249,7 +268,17 @@ export function StoryCard({
         {source && <div className={styles.source}>{source}</div>}
         <div className={styles.rows}>
           {children}
-          {actions && <div className={styles.actions}>{actions}</div>}
+          {(actions || traced) && (
+            <div className={styles.actions}>
+              {actions}
+              {traced && (
+                <span className={styles.traced}>
+                  <T3XMark size={16} bright />
+                  Traced from the words to the approval
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -270,6 +299,7 @@ export function ValueStory({
   return (
     <StoryCard
       actions={children}
+      traced={isTraced(story)}
       source={hasSource(story) && <StorySource projectId={place.projectId} story={story} />}
     >
       <div className={styles.row} data-whole>
@@ -282,7 +312,7 @@ export function ValueStory({
         </div>
       </div>
       <StoryApproval approval={story?.approval} />
-      <StoryRule rule={story?.rule} />
+      <StoryRule story={story} />
     </StoryCard>
   );
 }

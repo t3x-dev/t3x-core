@@ -43,11 +43,14 @@ export function SourceBox({
   quote,
   after,
   note,
+  open,
   panel,
   children,
 }: {
   kind: SourceDescription['kind'];
   name: string;
+  /** In the panel, the name itself opens the original. */
+  open?: SourceDescription['open'];
   before?: string;
   quote: string;
   after?: string;
@@ -57,21 +60,40 @@ export function SourceBox({
   children?: ReactNode;
 }) {
   const Icon = icons[kind];
-  const head = (
-    <figcaption className={styles.head}>
-      <Icon size={16} aria-hidden="true" />
-      <strong>{name}</strong>
-    </figcaption>
+  const quoted = (
+    <blockquote className={styles.quote}>
+      {before && `${before} `}
+      <mark>{quote}</mark>
+      {after && ` ${after}`}
+    </blockquote>
   );
+  // The words, then one line about where they are, then what the AI made of them.
+  if (panel)
+    return (
+      <figure className={styles.box} data-panel>
+        {quoted}
+        <figcaption className={styles.head}>
+          <Icon size={16} aria-hidden="true" />
+          {open ? <SourceLink href={open.href}>{name}</SourceLink> : <span>{name}</span>}
+          {children}
+        </figcaption>
+        {note && (
+          <p className={styles.note} title="Not part of the source">
+            <Sparkles size={16} aria-hidden="true" />
+            <span>
+              <span className={styles.ai}>AI note</span> {note}
+            </span>
+          </p>
+        )}
+      </figure>
+    );
   return (
-    <figure className={styles.box} data-panel={panel || undefined}>
-      {!panel && head}
-      <blockquote className={styles.quote}>
-        {before && `${before} `}
-        <mark>{quote}</mark>
-        {after && ` ${after}`}
-      </blockquote>
-      {panel && head}
+    <figure className={styles.box}>
+      <figcaption className={styles.head}>
+        <Icon size={16} aria-hidden="true" />
+        <strong>{name}</strong>
+      </figcaption>
+      {quoted}
       {note && (
         <div className={styles.note}>
           <p>
@@ -99,11 +121,15 @@ export function SourceStatement({
 }) {
   return (
     <>
-      <p>
-        {verifiedBy
-          ? `Verified by ${verifiedBy}.`
-          : 'T3X cannot verify this source. A person needs to check it.'}
-        {fact && ` ${fact}`}
+      <p
+        title={
+          verifiedBy
+            ? undefined
+            : 'T3X cannot verify an outside source. A person needs to check it.'
+        }
+      >
+        {verifiedBy ? `Verified by ${verifiedBy}` : 'Not verified yet'}
+        {fact && `. ${fact}`}
       </p>
       {open && <SourceLink href={open.href}>{open.label}</SourceLink>}
       {!verifiedBy && children}

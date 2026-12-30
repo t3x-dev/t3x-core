@@ -17,6 +17,7 @@ import {
   SourceIngestionConflictError,
   saveMaterialFile,
   transactSourceIngestion,
+  type WorkspaceOwner,
 } from '@t3x-dev/storage';
 import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -25,6 +26,7 @@ import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
 import { getRequestPrincipal } from '../lib/request-principal';
 import { parseSourceAttachment } from '../lib/source-attachments';
+import { workspaceOwnerFromContext } from '../middleware/workspace-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
 const params = z.object({ projectId: z.string().min(1), requestId: z.string().min(1).max(200) });
@@ -123,10 +125,16 @@ function responseReceipt(receipt: {
 class UnknownSourceThreadError extends Error {}
 class SourceAttachmentError extends Error {}
 
-async function ingest(tx: AnyDB, projectId: string, actorId: string, input: SourceIngestionInput) {
+async function ingest(
+  tx: AnyDB,
+  projectId: string,
+  actorId: string,
+  owner: WorkspaceOwner | null,
+  input: SourceIngestionInput
+) {
   const { action } = input;
   if (action === 'create_thread') {
-    const thread = await insertConversation(tx, { projectId, title: input.title });
+    const thread = await insertConversation(tx, { projectId, title: input.title, owner });
     return { action, source_thread_id: thread.conversationId };
   }
   if (action === 'append_turn') {
@@ -196,7 +204,7 @@ sourceIngestionRoutes.openapi(writeRoute, async (c) => {
       authorized.db,
       authorized.key,
       sha256(input),
-      (tx) => ingest(tx, projectId, authorized.key.actorId, input)
+      (tx) => ingest(tx, projectId, authorized.key.actorId, workspaceOwnerFromContext(c), input)
     );
     c.header('Cache-Control', 'private, no-store');
     return c.json({ success: true as const, data: responseReceipt(receipt) }, 200);

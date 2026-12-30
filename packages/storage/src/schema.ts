@@ -458,6 +458,8 @@ export const rateLimitBuckets = pgTable(
 /**
  * Conversations - Container for turns within a project
  */
+export type ConversationVisibility = 'project' | 'private';
+
 export const conversations = pgTable(
   'conversations',
   {
@@ -477,6 +479,11 @@ export const conversations = pgTable(
     positionY: real('position_y'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
     metadataJson: text('metadata_json'),
+    // Who started it. Only they list it, write in it and share it. NULL means nobody knows.
+    ownerPrincipalKind: text('owner_principal_kind'),
+    ownerPrincipalId: text('owner_principal_id'),
+    // 'project': its members can also read it, from a link its owner gives them.
+    visibility: text('visibility').$type<ConversationVisibility>().notNull().default('private'),
     provider: text('provider'), // override, null = inherit project default
     model: text('model'), // override, null = inherit project default
   },
@@ -489,6 +496,7 @@ export const conversations = pgTable(
     // adapters/postgres.ts (schema v38). Format: `^[a-z][a-z0-9_]{0,63}$`.
     // Keeping this in the Drizzle schema ensures all three places
     // (Drizzle, test SQL, production migration) agree on both shape AND name.
+    check('conversations_visibility', sql`${table.visibility} IN ('project', 'private')`),
     check(
       'conversations_alias_format',
       sql`${table.alias} IS NULL OR ${table.alias} ~ '^[a-z][a-z0-9_]{0,63}$'`
