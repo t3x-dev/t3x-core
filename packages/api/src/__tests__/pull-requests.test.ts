@@ -6,13 +6,16 @@ import {
   bindTransitionPolicy,
   createMaterial,
   createMergeDraft,
+  createProjectIssue,
   createPullRequest,
   findBranchByName,
+  findProjectIssue,
   getMergeDraft,
   getVerifiedTransitionCommitGraph,
   insertBranch,
   insertProject,
   listCommitHistory,
+  listProjectIssueEvents,
   replacePullRequestChecks,
   updatePullRequest,
   upsertWorkspaceDraft,
@@ -295,7 +298,11 @@ describe('Pull request routes', () => {
     return { projectId: project.projectId, source, target: targetHead };
   }
 
-  async function openPullRequest(projectId: string, expected?: { source: string; target: string }) {
+  async function openPullRequest(
+    projectId: string,
+    expected?: { source: string; target: string },
+    description = 'Review the feature branch'
+  ) {
     const [sourceBranch, targetBranch] = await Promise.all([
       findBranchByName(mockDB, projectId, 'feature/pr-flow'),
       findBranchByName(mockDB, projectId, 'main'),
@@ -305,7 +312,7 @@ describe('Pull request routes', () => {
     }
     const response = await app.request(`/v1/projects/${projectId}/pull-requests`, {
       body: JSON.stringify({
-        description: 'Review the feature branch',
+        description,
         expected_source_commit_id: expected?.source ?? sourceBranch.headCommitHash,
         expected_target_commit_id: expected?.target ?? targetBranch.headCommitHash,
         source_branch: 'feature/pr-flow',
@@ -1666,6 +1673,32 @@ describe('Pull request routes', () => {
     expect(data.data.activity.filter((item: ApiResponse) => item.type === 'merged')).toHaveLength(
       1
     );
+  });
+
+  it('closes the issue that a merged pull request fixes, and leaves the others open', async () => {
+    const fixture = await createBranchFixture();
+    const { projectId } = fixture;
+    const raise = (title: string) =>
+      createProjectIssue(mockDB, { projectId, title, body: '', about: null, authorId: 'user:a' });
+    const [fixed, mentioned] = [await raise('Wrong date'), await raise('Another thing')];
+    const opened = await openPullRequest(projectId, undefined, `Fixes #${fixed.number}. See #2.`);
+    const { number } = opened.data.data;
+    expect(number).toBe(3);
+    expect((await findProjectIssue(mockDB, projectId, 1))?.status).toBe('open');
+    const merged = await app.request(`/v1/projects/${projectId}/pull-requests/${number}/merge`, {
+      body: JSON.stringify({
+        expected_source_commit_id: fixture.source.hash,
+        expected_target_commit_id: fixture.target.hash,
+      }),
+      headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+    });
+    expect(merged.status).toBe(200);
+    expect((await findProjectIssue(mockDB, projectId, 1))?.status).toBe('closed');
+    expect(await listProjectIssueEvents(mockDB, projectId, 1)).toMatchObject([
+      { kind: 'closed', pullRequestNumber: 3 },
+    ]);
+    expect((await findProjectIssue(mockDB, projectId, mentioned.number))?.status).toBe('open');
   });
 
   it('blocks merge when the source branch moved after readiness', async () => {

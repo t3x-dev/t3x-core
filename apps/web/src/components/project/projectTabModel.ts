@@ -47,6 +47,7 @@ const PROJECT_TAB_ID_BY_SEGMENT = new Map<string, ProjectTabId>(
 );
 // Pull requests are one kind of review and keep their own address.
 PROJECT_TAB_ID_BY_SEGMENT.set('pull-requests', 'reviews');
+PROJECT_TAB_ID_BY_SEGMENT.set('issues', 'community');
 
 export function getProjectTabSegment(tabId: ProjectTabId): string {
   return PROJECT_TAB_BY_ID.get(tabId)?.segment ?? tabId;
