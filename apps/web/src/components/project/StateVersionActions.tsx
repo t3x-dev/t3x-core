@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Download, Ellipsis, History, Link2, PanelTop } from 'lucide-react';
+import { Check, CirclePlay, Download, Ellipsis, History, Link2, PanelTop } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { StateExportButton } from '@/components/shared/StateExportButton';
@@ -13,12 +13,15 @@ export function StateVersionActions({
   href,
   shareHref,
   historyHref,
+  runsHref,
   projectId,
   commitDigest,
 }: {
   href: string;
   shareHref?: string;
   historyHref?: string;
+  /** The checks that ran for this version. */
+  runsHref?: string;
   projectId: string;
   commitDigest: string;
 }) {
@@ -58,6 +61,13 @@ export function StateVersionActions({
               <div>
                 <Link href={historyHref}>
                   <History aria-hidden="true" /> History
+                </Link>
+              </div>
+            )}
+            {runsHref && (
+              <div>
+                <Link prefetch={false} href={runsHref}>
+                  <CirclePlay aria-hidden="true" /> Checks of this version
                 </Link>
               </div>
             )}
