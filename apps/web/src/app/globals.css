@@ -694,8 +694,11 @@ body {
   color: var(--color-text);
 }
 
-a {
+/* A link that is drawn as a button keeps the text color of the button. */
+a:where(:not([data-slot="button"])) {
   color: inherit;
+}
+a {
   text-decoration: none;
 }
 

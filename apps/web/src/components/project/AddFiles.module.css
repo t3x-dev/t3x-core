@@ -1,0 +1,68 @@
+.dialog {
+  display: flex;
+  flex-direction: column;
+  height: min(560px, calc(100dvh - 32px));
+  overflow: hidden;
+}
+.message {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.message[role="alert"] {
+  color: var(--status-error);
+}
+.menu :is(svg) {
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  color: var(--text-secondary);
+}
+.newFile {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.newFile button {
+  align-self: flex-end;
+  margin-top: 8px;
+}
+.text {
+  flex: 1;
+  min-height: 120px;
+  font-family: var(--font-mono);
+  resize: none;
+}
+.target {
+  position: relative;
+}
+.target[data-over]::after {
+  position: absolute;
+  z-index: 30;
+  inset: 8px;
+  border: 2px dashed var(--action);
+  border-radius: var(--corner-surface);
+  content: "";
+  pointer-events: none;
+}
+.target [data-folder][data-over] {
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+}
+.hint {
+  position: absolute;
+  z-index: 31;
+  bottom: 24px;
+  left: 50%;
+  max-width: calc(100% - 48px);
+  padding: 8px 16px;
+  border-radius: var(--corner-control);
+  background: var(--action);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 550;
+  pointer-events: none;
+  transform: translateX(-50%);
+}

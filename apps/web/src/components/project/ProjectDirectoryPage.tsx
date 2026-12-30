@@ -467,7 +467,7 @@ function ProjectDirectoryContent({
     </Button>
   );
   const createLink = (
-    <Button asChild size="sm" className="text-[var(--on-accent)]!">
+    <Button asChild size="sm">
       <Link href={newRepositoryPath}>
         <Plus aria-hidden="true" size={16} />
         New project

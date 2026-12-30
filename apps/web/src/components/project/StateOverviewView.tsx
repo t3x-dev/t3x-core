@@ -38,6 +38,7 @@ import { COMMITS_READ, useStateActivity } from '@/hooks/commits/useStateActivity
 import { useStateOverview } from '@/hooks/commits/useStateOverview';
 import type { ApiCommit, Project } from '@/types/api';
 import type { WorkspaceCandidate } from '@/types/workspaces';
+import type { OnFiles } from './AddFiles';
 import { RepositoryDescriptionEditor } from './RepositoryDescriptionEditor';
 import { RepositoryTag } from './RepositoryIdentity';
 import { RepositoryProfileEditor } from './RepositoryProfileEditor';
@@ -82,7 +83,7 @@ export function StateOverviewView({
   historyHref,
   workspaceHref,
   branchWorkspace,
-  reviewHref,
+  onFiles,
   introductionSource = 'repository',
   repositoryProfile = EMPTY_PROFILE,
   canEditRepository = false,
@@ -114,8 +115,8 @@ export function StateOverviewView({
   historyReturnTo?: string;
   workspaceHref?: string;
   branchWorkspace?: WorkspaceCandidate;
-  /** The review of this person's draft on the branch. */
-  reviewHref?: string;
+  /** Brings a folder into this person's draft on the branch. */
+  onFiles?: OnFiles;
   commits?: ApiCommit[];
   commit?: ApiCommit | null;
   projectId: string;
@@ -342,8 +343,7 @@ export function StateOverviewView({
                   workspace={branchWorkspace}
                   schemaHref={schemaHref}
                   workspaceHref={workspaceHref}
-                  reviewHref={reviewHref}
-                  onReadme={canEdit && !hasReadme ? (readme) => canEdit({ readme }) : undefined}
+                  onFiles={onFiles}
                 />
               ) : (
                 <StateStructureSummary

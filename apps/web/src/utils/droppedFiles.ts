@@ -5,7 +5,13 @@ export async function readDroppedEntries(
   transfer: DataTransfer
 ): Promise<{ path: string; file: File }[]> {
   // Entries are only readable during the drop event, so take them all before waiting.
-  const entries = [...transfer.items].flatMap((item) => item.webkitGetAsEntry() ?? []);
+  const loose: { path: string; file: File }[] = [];
+  const entries = [...transfer.items].flatMap((item) => {
+    const entry = item.webkitGetAsEntry();
+    const file = entry ? null : item.getAsFile();
+    if (file && !hidden(file.name)) loose.push({ path: file.name, file });
+    return entry ?? [];
+  });
   const walk = async (entry: FileSystemEntry, parent: string) => {
     if (hidden(entry.name)) return [];
     const path = `${parent}${entry.name}`;
@@ -29,7 +35,7 @@ export async function readDroppedEntries(
     for (const child of children) nested.push(await walk(child, `${path}/`));
     return nested.flat();
   };
-  const found: { path: string; file: File }[] = [];
+  const found = loose;
   for (const entry of entries) found.push(...(await walk(entry, '')));
   return found;
 }
