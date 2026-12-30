@@ -126,7 +126,7 @@ export function SchemaStudioSurface({
           )}
           {onCompose && (
             <DropdownMenuItem disabled={pending} onSelect={onCompose}>
-              Classic workspace
+              Open workspace
             </DropdownMenuItem>
           )}
           {onPublish && (

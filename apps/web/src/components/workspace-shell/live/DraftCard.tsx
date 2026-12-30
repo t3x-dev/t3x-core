@@ -40,6 +40,7 @@ import { english } from '../copy';
 import type { Tool } from '../shell';
 import { focusPanelTitle, PanelChrome, ToolCard } from '../ToolCard';
 import { CommitNext } from './Continuation';
+import { DeletionRequests, deletionRequests } from './DeletionRequests';
 import brief from './DraftBrief.module.css';
 import { SourcesView, useDraftSources } from './DraftSources';
 import styles from './Editing.module.css';
@@ -443,6 +444,13 @@ function DraftCard() {
       : working
         ? 'Wait for the chat to finish.'
         : undefined;
+  const deletionsWait = !canEdit
+    ? 'Confirming a deletion requires edit access.'
+    : dirty || saving.frozen
+      ? 'Save or discard your own edits first.'
+      : changed
+        ? 'Load the latest saved draft first.'
+        : undefined;
   const schema = view.currentSchema;
   const rootKey = schema?.bindings[0]?.rootKey;
   const placement =
@@ -515,7 +523,11 @@ function DraftCard() {
   // A review prepared here counts before the draft is read again.
   const fixedReview = target && !invalid ? target.snapshotId : view.fixedReview?.snapshotId;
   const waiting =
-    placement || hasSavedSchema || undecided > 0 || sources.status === 'Needs decision';
+    placement ||
+    hasSavedSchema ||
+    undecided > 0 ||
+    deletionRequests(activity).length > 0 ||
+    sources.status === 'Needs decision';
   const status: ItemStatus | undefined =
     !count && !hasSavedSchema && !undecided
       ? undefined
@@ -560,6 +572,7 @@ function DraftCard() {
           the draft.
         </p>
       )}
+      <DeletionRequests activity={activity} blocked={deletionsWait} />
     </>
   );
   // The main button already opens the review, except while something else comes first.

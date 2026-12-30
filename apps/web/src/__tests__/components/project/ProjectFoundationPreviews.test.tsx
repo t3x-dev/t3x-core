@@ -1,16 +1,12 @@
 // @vitest-environment jsdom
 
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectSchemasTab } from '@/components/project/ProjectSchemasTab';
-import { ProjectWorkspacesTab } from '@/components/project/ProjectWorkspacesTab';
-import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
-import type { WorkspaceCandidate } from '@/types/workspaces';
 
 const mocks = vi.hoisted(() => ({
-  workspaces: [] as WorkspaceCandidate[],
-  query: 'tab=workspaces',
+  query: 'tab=schemas',
 }));
 
 vi.mock('@/hooks/schemas/useSchemaCatalog', () => ({
@@ -27,7 +23,7 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/hooks/workspaces/useProjectWorkspaces', () => ({
   useProjectWorkspaces: () => ({
-    workspaces: mocks.workspaces,
+    workspaces: [],
     loading: false,
     error: null,
     refresh: vi.fn(),
@@ -37,22 +33,7 @@ vi.mock('@/hooks/workspaces/useProjectWorkspaces', () => ({
 
 describe('project foundation previews', () => {
   beforeEach(() => {
-    mocks.workspaces = [];
-    mocks.query = 'tab=workspaces';
-  });
-
-  it('renders a clean main Workspaces workbench for any project id during W1', async () => {
-    render(<ProjectWorkspacesTab projectId="proj_other" />);
-
-    expect(await screen.findByRole('button', { name: 'Open Draft' })).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Workspace detail' })).toHaveAccessibleDescription(
-      'Main workspace'
-    );
-    expect(screen.queryByText('PRD audience handoff')).not.toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'Workspace candidates' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Chat' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Workspace instruction' })).toBeVisible();
-    expect(screen.queryByRole('tablist', { name: 'Workspace stage' })).toBeNull();
+    mocks.query = 'tab=schemas';
   });
 
   it('opens Schema in reading mode until editing is requested', () => {
@@ -68,21 +49,5 @@ describe('project foundation previews', () => {
 
     expect(screen.getByRole('region', { name: 'Schema' })).toBeInTheDocument();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
-  });
-
-  it('shows the saved schema binding in the workspace preview', async () => {
-    mocks.workspaces = [
-      {
-        ...getProjectWorkspaceStarterCandidate('proj_other'),
-        revision: 1,
-        schemaBindings: [{ schemaName: 'Docker Compose', version: 'v2', mode: 'pinned' }],
-      },
-    ];
-    render(<ProjectWorkspacesTab projectId="proj_other" />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Draft' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Structure', exact: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Schema', exact: true }));
-    expect((await screen.findAllByText('Docker Compose v2')).length).toBeGreaterThan(0);
   });
 });

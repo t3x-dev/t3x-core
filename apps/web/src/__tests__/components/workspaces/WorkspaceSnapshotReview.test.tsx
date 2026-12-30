@@ -235,9 +235,9 @@ describe('WorkspaceSnapshotReview', () => {
     expect(back.searchParams.get('reviewPane')).toBe('yaml');
     expect(screen.queryByRole('link', { name: 'View History' })).not.toBeInTheDocument();
     expect(decide).not.toHaveBeenCalled();
-    expect(screen.getByRole('link', { name: 'Edit in Classic workspace' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
       'href',
-      '/project/proj_1?tab=workspaces&workspace=workspace_prd_handoff&workspaceMode=compose&branch=feature%2Frelease'
+      '/project/proj_1?draft=workspace_prd_handoff&tab=workspace-shell&branch=feature%2Frelease'
     );
     expect(screen.getByRole('main')).toHaveTextContent('Needs decision');
     expect(screen.getAllByText('Unavailable for this revision.')).toHaveLength(2);
@@ -407,12 +407,6 @@ it('keeps the original Review and links the committed result without offering St
   );
   expect(screen.queryByRole('link', { name: /View State/i })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Commit' })).not.toBeInTheDocument();
-  const delivery = new URL(
-    screen.getByRole('link', { name: 'Open Delivery' }).getAttribute('href')!,
-    'http://localhost'
-  );
-  expect(delivery.searchParams.get('workspaceTool')).toBe('delivery');
-  expect(delivery.searchParams.get('returnTo')).toContain('reviewSnapshot=rvs_old');
   const history = new URL(
     screen.getByRole('link', { name: 'View in History' }).getAttribute('href')!,
     'http://localhost'
@@ -579,7 +573,7 @@ it('keeps recovery explicit on a stale decision and disables actions during refr
       .getAttribute('href')!,
     'http://localhost'
   );
-  expect(recovery.searchParams.get('workspace')).toBe('workspace_prd_handoff');
+  expect(recovery.searchParams.get('draft')).toBe('workspace_prd_handoff');
   expect(recovery.searchParams.has('reviewSnapshot')).toBe(false);
 });
 

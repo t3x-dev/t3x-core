@@ -3270,7 +3270,7 @@ it.each([
   );
   fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
   fireEvent.click(control('Required task/title'));
-  fireEvent.click(menuItem(entry === 'compose' ? 'Classic workspace' : 'Schema library'));
+  fireEvent.click(menuItem(entry === 'compose' ? 'Open workspace' : 'Schema library'));
   expect(screen.getByRole('dialog', { name: 'Save schema draft before leaving?' })).toBeVisible();
   expect(mocks.push).not.toHaveBeenCalled();
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
@@ -3278,7 +3278,7 @@ it.each([
     fireEvent.click(screen.getByRole('button', { name: 'Discard & continue' }));
     await waitFor(() =>
       expect(mocks.push).toHaveBeenCalledWith(
-        '/team/project/branches/feature/workspaces?workspace=feature-draft&workspaceMode=compose'
+        '/team/project/branches/feature/workspace-shell?draft=feature-draft'
       )
     );
   } else {

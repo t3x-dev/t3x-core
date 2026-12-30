@@ -62,6 +62,13 @@ test('keeps drafts and runs with their chat, restores archived history and repla
       },
     });
     expect(initialized.ok(), await initialized.text()).toBe(true);
+    // Sending a message records the chat in its draft. These two were made without a message here.
+    for (const id of [b, a]) {
+      const linked = await request.put(`${endpoint}/source-chat/archive`, {
+        data: { conversation_id: id, archived: false },
+      });
+      expect(linked.ok(), await linked.text()).toBe(true);
+    }
     await mockConfiguredExtractionModel(page);
     await page.route('**/api/v1/chat', (route) =>
       route.fulfill({
@@ -118,15 +125,20 @@ test('keeps drafts and runs with their chat, restores archived history and repla
       await route.continue();
     });
     await page.goto(
-      `/project/${projectId}?tab=workspaces&workspace=${encodeURIComponent(workspaceId)}`
+      `/project/${projectId}?tab=workspace-shell`
     );
-    const sidebar = page.getByRole('complementary', { name: 'Workspace conversations' });
-    const expand = sidebar.getByRole('button', { name: 'Expand conversation panel' });
-    await expect(expand.or(sidebar.getByRole('button', { name: 'New chat' }))).toBeVisible();
-    if (await expand.isVisible()) await expand.click();
+    const sidebar = page.getByRole('navigation', { name: 'Conversations', exact: true });
+    const actions = (name: string) =>
+      sidebar.getByRole('button', { name: `Actions for ${name}`, exact: true });
+    const discard = async (name: string) => {
+      await actions(name).click();
+      await page.getByRole('menuitem', { name: 'Discard unsent chat' }).click();
+      await sidebar.getByRole('button', { name: 'Discard', exact: true }).click();
+      await expect(sidebar.getByRole('button', { name, exact: true })).toHaveCount(0);
+    };
     const select = (name: string) => sidebar.getByRole('button', { name, exact: true }).click();
-    const input = page.getByRole('textbox', { name: 'Workspace instruction' });
-    const stop = page.getByRole('button', { name: 'Stop generating' });
+    const input = page.getByRole('textbox', { name: 'Message' });
+    const stop = page.getByRole('button', { name: 'Stop reply' });
     const send = page.getByRole('button', { name: 'Send message' });
     const earlyInput = 'Typed before the chat list loaded';
     try {
@@ -147,8 +159,7 @@ test('keeps drafts and runs with their chat, restores archived history and repla
     await expect(input).toHaveValue(earlyInput);
     await page.reload();
     await expect(input).toHaveValue(earlyInput);
-    page.once('dialog', (dialog) => dialog.accept());
-    await sidebar.getByRole('button', { name: `Discard draft ${earlyInput}` }).click();
+    await discard(earlyInput);
     await select('Conversation A');
     await expect(page.getByText('History for A', { exact: true })).toBeVisible();
     await input.fill('Unsent A');
@@ -180,8 +191,9 @@ test('keeps drafts and runs with their chat, restores archived history and repla
     );
     await page.reload();
     await expect(page.getByText('History for A', { exact: true })).toBeVisible();
-    await sidebar.getByRole('button', { name: 'Archived chats' }).click();
-    const restore = sidebar.getByRole('button', { name: 'Restore Conversation B' });
+    await sidebar.getByRole('button', { name: /^Archived/ }).click();
+    await actions('Conversation B').click();
+    const restore = page.getByRole('menuitem', { name: 'Restore' });
     await expect(restore).toBeVisible();
     if (process.env.T3X_CHAT_SCREENSHOTS) {
       await page.screenshot({
@@ -221,8 +233,7 @@ test('keeps drafts and runs with their chat, restores archived history and repla
     await select(draftText);
     await expect(input).toHaveValue(draftText);
     await expect(attachment).toBeVisible();
-    page.once('dialog', (dialog) => dialog.accept());
-    await sidebar.getByRole('button', { name: `Discard draft ${draftText}` }).click();
+    await discard(draftText);
     await sidebar.getByRole('button', { name: 'New chat', exact: true }).click();
     await expect(input).toHaveValue('');
     await expect(attachment).toHaveCount(0);
@@ -263,13 +274,13 @@ test('keeps drafts and runs with their chat, restores archived history and repla
 
     const remove = async (actions: Locator, id: string) => {
       await actions.click();
-      page.once('dialog', (dialog) => dialog.accept());
+      await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
       const deleted = page.waitForResponse(
         (response) =>
           new URL(response.url()).pathname.endsWith(`/conversations/${id}`) &&
           response.request().method() === 'DELETE'
       );
-      await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+      await sidebar.getByRole('button', { name: 'Delete', exact: true }).click();
       expect((await deleted).status()).toBe(200);
       expect((await request.get(`${API_BASE}/conversations/${id}`)).status()).toBe(404);
       const refreshed = await request.get(endpoint);
@@ -279,11 +290,8 @@ test('keeps drafts and runs with their chat, restores archived history and repla
       );
       await expect(actions).toHaveCount(0);
     };
-    const savedChat = (await projectChats()).find(
-      (item: { conversation_id: string }) => item.conversation_id === savedId
-    );
     await remove(
-      sidebar.getByRole('button', { name: `Actions for ${savedChat.title}`, exact: true }),
+      sidebar.getByRole('button', { name: 'Actions for Fresh conversation', exact: true }),
       savedId
     );
     const sendPrepared = async () => {

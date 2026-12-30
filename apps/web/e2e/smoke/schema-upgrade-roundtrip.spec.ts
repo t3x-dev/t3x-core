@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { saveSchema, schemaMenu, schemaRow } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
+import { openDraft } from '../fixtures/workspace-tools';
 import {
   API_BASE,
   cleanupProject,
@@ -238,16 +239,14 @@ test('reviews a real published upgrade and retains the exact target Workspace th
     expect(candidates.find((item: { id: string }) => item.id === first.id).source.version).toBe(
       '1.0.0'
     );
-    await page.goto(`/project/${projectId}?tab=workspaces&branch=target&workspace=${encodeURIComponent(targetWorkspaceId)}`, {
-      waitUntil: 'networkidle',
-    });
-    await expect(page.getByRole('region', { name: 'Workspace detail' })).toContainText(
-      'Branch workspace: target'
+    // An older link to this exact draft opens it in Workspace, with its upgraded Schema.
+    await page.goto(
+      `/project/${projectId}?tab=workspaces&branch=target&workspace=${encodeURIComponent(targetWorkspaceId)}`,
+      { waitUntil: 'networkidle' }
     );
-    await page.getByRole('button', { name: 'Open Draft', exact: true }).click();
-    await page.getByRole('navigation', { name: 'Workspace tools' }).getByRole('button', { name: 'Structure', exact: true }).click();
-    await page.getByRole('navigation', { name: 'Draft subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
-    await expect(page.getByLabel('Workspace schema')).not.toHaveValue('');
+    await expect(page.getByRole('button', { name: 'Current branch target' })).toBeVisible();
+    const draft = await openDraft(page);
+    await expect(draft.getByText('Changed in this draft')).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({
       path: testInfo.outputPath('upgrade-mobile.png'),

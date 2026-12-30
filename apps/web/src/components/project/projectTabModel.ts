@@ -36,7 +36,7 @@ export const PROJECT_SETTINGS: ProjectTabDefinition = { id: 'settings', label: '
 const ROUTABLE_PROJECT_TABS: ProjectTabDefinition[] = [
   ...PROJECT_TABS,
   PROJECT_SETTINGS,
-  { id: 'workspaces', label: 'Classic workspace' },
+  { id: 'workspaces', label: 'Workspace' },
   { id: 'history', label: 'History' },
   { id: 'discover', label: 'Discover' },
   { id: 'browse', label: 'Browse' },

@@ -14,10 +14,9 @@ import {
   getCanonicalRepositoryPath,
   getProjectIdHistoryPath,
   getProjectIdRepoPath,
-  workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import { SAME_CHANGES } from '@/domain/project/reviews';
-import { draftReviewHref, isBranchDraft } from '@/domain/project/workspaceEntry';
+import { draftHref } from '@/domain/project/workspaceEntry';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import {
   changeCheckRows,
@@ -163,16 +162,14 @@ export function WorkspaceSnapshotReview({
   const branch = snapshot?.review.precondition.refName;
   const refHead = snapshot?.review.precondition.refHead;
   const userId = useSessionUserId();
-  const shell = isBranchDraft(workspaceId, branch, userId);
   const base = repositoryPath ?? getProjectIdRepoPath(projectId);
-  const workspaceHref =
-    shell && branch
-      ? draftReviewHref(base, branch)
-      : workspaceReviewHref(projectId, workspaceId, {
-          branch,
-          pane,
-          repositoryPath,
-        });
+  const workspaceHref = branch
+    ? draftHref(base, branch, workspaceId, userId, 'review')
+    : workspaceReviewHref(projectId, workspaceId, {
+        branch,
+        pane,
+        repositoryPath,
+      });
   const reviewHref = workspaceReviewHref(projectId, workspaceId, {
     branch,
     pane,
@@ -210,8 +207,8 @@ export function WorkspaceSnapshotReview({
         snapshotNumber: state.laterResult?.address_number,
       })
     : null;
-  const composeHref = shell
-    ? workspaceShellLocation(base, branch)
+  const composeHref = branch
+    ? draftHref(base, branch, workspaceId, userId)
     : workspaceReviewHref(projectId, workspaceId, {
         branch,
         mode: 'compose',
@@ -490,56 +487,39 @@ export function WorkspaceSnapshotReview({
         }
         details={
           snapshot ? (
-            <>
-              <dl>
-                <dt>Snapshot</dt>
-                <dd>{snapshotId}</dd>
-                {view && view.claims.intent.mode !== 'unspecified' && view.claims.intent.value ? (
-                  <>
-                    <dt>Purpose</dt>
-                    <dd>{view.claims.intent.value}</dd>
-                  </>
-                ) : null}
-                <dt>Draft version</dt>
-                <dd>{snapshot.review.precondition.workspaceRevision}</dd>
-                {schemaReview ? (
-                  <>
-                    <dt>Base Schema</dt>
-                    <dd>{schemaReview.base.schemaHash ?? schemaReview.base.status}</dd>
-                    <dt>Reviewed Schema</dt>
-                    <dd>{schemaReview.draft.schemaHash ?? schemaReview.draft.status}</dd>
-                  </>
-                ) : null}
-                {!readOnly && (
-                  <dd>
-                    <Link
-                      href={checksHref(projectId, {
-                        repositoryPath,
-                        workspace: workspaceId,
-                        returnTo: reviewHref,
-                      })}
-                    >
-                      Workspace check history
-                    </Link>
-                  </dd>
-                )}
-                {commit && !readOnly ? (
-                  <dd>
-                    <Link
-                      prefetch={false}
-                      href={workspaceReviewHref(projectId, workspaceId, {
-                        branch,
-                        repositoryPath,
-                        tool: 'delivery',
-                        returnTo: reviewHref,
-                      })}
-                    >
-                      Open Delivery
-                    </Link>
-                  </dd>
-                ) : null}
-              </dl>
-            </>
+            <dl>
+              <dt>Snapshot</dt>
+              <dd>{snapshotId}</dd>
+              {view && view.claims.intent.mode !== 'unspecified' && view.claims.intent.value ? (
+                <>
+                  <dt>Purpose</dt>
+                  <dd>{view.claims.intent.value}</dd>
+                </>
+              ) : null}
+              <dt>Draft version</dt>
+              <dd>{snapshot.review.precondition.workspaceRevision}</dd>
+              {schemaReview ? (
+                <>
+                  <dt>Base Schema</dt>
+                  <dd>{schemaReview.base.schemaHash ?? schemaReview.base.status}</dd>
+                  <dt>Reviewed Schema</dt>
+                  <dd>{schemaReview.draft.schemaHash ?? schemaReview.draft.status}</dd>
+                </>
+              ) : null}
+              {!readOnly && (
+                <dd>
+                  <Link
+                    href={checksHref(projectId, {
+                      repositoryPath,
+                      workspace: workspaceId,
+                      returnTo: reviewHref,
+                    })}
+                  >
+                    Workspace check history
+                  </Link>
+                </dd>
+              )}
+            </dl>
           ) : null
         }
       >
@@ -639,11 +619,7 @@ export function WorkspaceSnapshotReview({
                   {!readOnly && view && !outOfDate && (
                     <Button asChild size="sm" variant="canvas-outline">
                       <Link prefetch={false} href={composeHref}>
-                        {shell
-                          ? commit
-                            ? 'Continue on ' + branch
-                            : 'Open Workspace'
-                          : 'Edit in Classic workspace'}
+                        {commit ? 'Continue on ' + branch : 'Open Workspace'}
                       </Link>
                     </Button>
                   )}

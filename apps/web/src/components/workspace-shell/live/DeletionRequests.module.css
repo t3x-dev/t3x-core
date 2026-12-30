@@ -1,0 +1,8 @@
+/* A sentence about the whole list, between its counts and its rows. */
+.note {
+  margin: 0;
+  padding: 0 16px 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}

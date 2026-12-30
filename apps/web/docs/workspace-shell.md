@@ -17,12 +17,11 @@ in the status bar to switch.
   **Plain file** holds only your fields, such as a Kubernetes manifest, and
   **Full State** keeps T3X's storage layout and relations. **With schema** puts
   the full State and the schema it follows in one JSON file.
-- Choose **Classic workspace** at the top right for Schema settings,
-  delivery or the earlier editor. Existing review links open their original
-  snapshots.
-- In **Workspace**, you choose which applied edits to save. **Classic
-  workspace** automatically saves applied manual edits to its private
-  draft. Check your saved changes before switching editors.
+- Links to the earlier Workspace address open the same draft here. A draft
+  that is not your own draft of the branch adds `?draft=<id>` to the address.
+  Existing review links open their original snapshots.
+- You choose which applied edits to save. When AI or a connected app deletes
+  content, choose **Confirm deletion** in **Draft** before review.
 
 ## Switch or create a branch
 
@@ -200,9 +199,8 @@ reuses the request and uploaded files. **Return to input** is available only
 when the message is known to be unsent or rejected.
 
 Select the model name to search models or change the provider, reasoning
-effort, context or speed. The classic workspace shares the model selection.
-The proposal mode icon selects **Source only**, **Guided** or **Recommend**
-for this workspace.
+effort, context or speed. The proposal mode icon selects **Source only**,
+**Guided** or **Recommend** for this workspace.
 
 ### Organize conversations
 

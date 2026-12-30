@@ -18,8 +18,3 @@ export const repositoryWorkbenchTracks = {
   '--repo-nested-navigation-track': track('navigation', 'cqi'),
   '--repo-inspector-track': track('inspector', '%'),
 } as CSSProperties;
-
-export function balancedRailWidth(rail: Rail, available: number) {
-  const { min, percent, max } = rails[rail];
-  return Math.max(min, Math.min(max, Math.round((available * percent) / 100)));
-}
