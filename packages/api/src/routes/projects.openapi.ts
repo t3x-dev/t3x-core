@@ -989,6 +989,7 @@ projectRoutes.openapi(getProjectRoute, async (c) => {
       extraction_style: project.extractionStyle ?? null,
       namespace_id: project.namespaceId ?? null,
       can_edit: accessResult.canEdit === true,
+      can_delete: accessResult.canDelete === true,
       can_manage_agent_access: accessResult.canManageAgentAccess === true,
     };
 

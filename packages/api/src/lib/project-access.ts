@@ -57,6 +57,7 @@ export type ProjectAccessDecision =
       allowed: true;
       project: NonNullable<Awaited<ReturnType<typeof findProjectById>>>;
       canEdit?: boolean;
+      canDelete?: boolean;
       canManageAgentAccess?: boolean;
     }
   | {
@@ -149,7 +150,11 @@ async function evaluateProjectAccessFromFacts(
       };
     }
     return options.allowLocalBypass
-      ? { allowed: true, project, ...(options.includeEditPermission ? { canEdit: true } : {}) }
+      ? {
+          allowed: true,
+          project,
+          ...(options.includeEditPermission ? { canEdit: true, canDelete: true } : {}),
+        }
       : {
           allowed: false,
           status: 403,
@@ -226,6 +231,7 @@ async function evaluateProjectAccessFromFacts(
     ...(options.includeEditPermission
       ? {
           canEdit: evaluateProjectAction(authorityFacts, 'project:edit').allowed,
+          canDelete: evaluateProjectAction(authorityFacts, 'project:delete').allowed,
           canManageAgentAccess:
             trustedPrincipal.kind === 'human' &&
             evaluateProjectAction(authorityFacts, 'project:guests:manage').allowed,
@@ -387,7 +393,7 @@ export async function assertProjectAccess(
   return decision instanceof Response ? decision : decision.project;
 }
 
-/** Detail views use the same current membership and grant for both actions. */
+/** Detail views use the same current membership and grant for all projected actions. */
 export function assertProjectReadWithEditPermission(c: Context, db: AnyDB, projectId: string) {
   return assertProjectAccessDecision(c, db, projectId, 'project:read', {
     includeEditPermission: true,

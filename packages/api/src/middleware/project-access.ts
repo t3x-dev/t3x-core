@@ -39,6 +39,7 @@ export async function projectAccessMiddleware(c: Context<AppEnv>, next: Next) {
     c.set('repositoryReadAccess', {
       projectId,
       canEdit: access.canEdit === true,
+      canDelete: access.canDelete === true,
       canManageAgentAccess: access.canManageAgentAccess === true,
       project: access.project,
     });
