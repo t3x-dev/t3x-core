@@ -97,7 +97,7 @@ test('State page smoke: repository controls, snapshot views, and History remain 
     ).toBeVisible();
     const rootRow = page
       .getByRole('region', { name: 'State structure rows' })
-      .getByRole('row', { name: /Collapse prd/ });
+      .getByRole('treeitem').first();
     expect((await rootRow.boundingBox())!.height).toBeLessThanOrEqual(40);
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('state-structure-desktop.png') });
     await branches.click();
@@ -111,21 +111,20 @@ test('State page smoke: repository controls, snapshot views, and History remain 
     await expect(
       committedState.getByText('Workspace commit: PRD audience handoff', { exact: true })
     ).toBeVisible();
-    const values = committedState.getByRole('list', { name: 'Committed values' });
-    await expect(values.getByRole('button', { name: /^Requirements/ })).toBeVisible();
-    await expect(values.getByRole('button', { name: /^Title PRD audience handoff/ })).toBeVisible();
-    await expect(committedState.getByText('prd', { exact: true })).toHaveCount(0);
+    const values = committedState.getByRole('list', { name: 'Project files' });
+    // Overview is the file level. What is inside the only file is for Structure.
+    await expect(values.getByRole('listitem')).toHaveCount(1);
+    await expect(values.getByRole('listitem')).toContainText(/prd\.yaml.*\d+ fields/);
 
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('state-render-desktop.png') });
-    await values.getByRole('button', { name: /^Summary/ }).click();
-    await committedState.getByRole('button', { name: 'Open summary in Structure', exact: true }).click();
+    await values.getByRole('button', { name: /^prd\.yaml/ }).click();
     await expect(page).toHaveURL(
-      (url) => url.searchParams.get('view') === 'structure' && url.searchParams.get('field') === 'prd/summary'
+      (url) => url.searchParams.get('view') === 'structure' && url.searchParams.get('field') === 'prd'
     );
     await expect(
       page.getByRole('region', { name: 'State structure rows' })
-        .getByRole('row', { selected: true })
-        .getByTitle('prd/summary', { exact: true })
+        .getByRole('treeitem', { selected: true })
+        .getByTitle('prd', { exact: true })
     ).toBeVisible();
     await page.getByRole('button', { name: 'Code', exact: true }).click();
     const codeView = page.getByRole('region', { name: 'State structure' });
@@ -162,7 +161,7 @@ test('State page smoke: repository controls, snapshot views, and History remain 
         url.searchParams.get('tool') === 'propose' &&
         url.searchParams.get('fromCommit') === commitHash &&
         url.searchParams.get('fromView') === 'code' &&
-        url.searchParams.get('field') === 'prd/summary'
+        url.searchParams.get('field') === 'prd'
     );
     await expect(page.getByRole('link', { name: 'Workspace', exact: true })).toHaveAttribute(
       'aria-current',

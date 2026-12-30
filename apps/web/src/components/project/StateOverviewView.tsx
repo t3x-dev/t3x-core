@@ -356,6 +356,7 @@ export function StateOverviewView({
                   content={semantic}
                   changedBy={currentCommit ? changedBy : undefined}
                   projectId={projectId}
+                  projectName={projectName}
                   statuses={version ? undefined : activity.sections}
                 />
               )}

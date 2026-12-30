@@ -2,8 +2,6 @@
 
 import {
   Box,
-  ChevronDown,
-  ChevronRight,
   Eye,
   FileText,
   Folder,
@@ -15,10 +13,11 @@ import {
   X,
 } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
+import { ChangeValue } from '@/components/changes/ChangeValue';
+import { NodeRow, NodeRows } from '@/components/changes/NodeRow';
 import { moveChange } from '@/domain/changes/moves';
 import type { StructuredDiffKind } from '@/domain/diff/structuredStateDiff';
 import { formatDate, relativeTime } from '@/domain/format/formatters';
-import { valueText } from '@/domain/format/valueText';
 import type { StatePointRow } from '@/domain/project/stateViewModel';
 import type { Drafted } from '@/domain/workspaces/draftNodes';
 import { cn } from '@/utils/cn';
@@ -60,7 +59,7 @@ export function StateFieldTable<Row extends StatePointRow>({
   useLayoutEffect(() => {
     if (!initialSelection.current || initialSelection.current !== selectedRowId) return;
     const container = viewport.current;
-    const selected = container?.querySelector<HTMLElement>('tr[aria-selected=true]');
+    const selected = container?.querySelector<HTMLElement>('[role=treeitem][aria-selected=true]');
     if (container && selected) {
       container.scrollTop +=
         selected.getBoundingClientRect().top -
@@ -118,149 +117,61 @@ export function StateFieldTable<Row extends StatePointRow>({
         // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users must be able to scroll this region.
         tabIndex={0}
       >
-        <table
-          className={cn(inspectionStyles.tree, getModifiedAt && inspectionStyles.modifiedTree)}
-        >
-          <thead>
-            <tr className={inspectionStyles.th2}>
-              <th>Name</th>
-              <th>Value</th>
-              <th>{getModifiedAt ? 'Last modified' : 'Type'}</th>
-            </tr>
-          </thead>
-          <tbody>
+        <NodeRows value="Value" aside={getModifiedAt ? 'Last modified' : 'Type'}>
+          <div role="tree" aria-label="Fields">
             {rows.map((row) => {
               const isContainer = row.expandable || row.type === 'object' || row.type === 'array';
               const expanded = isExpanded(row);
-              const select = () => onSelectRow(row);
               const modifiedAt = getModifiedAt?.(row);
-              const draft = drafted?.(row);
+              const Icon =
+                row.type === 'array'
+                  ? List
+                  : !isContainer
+                    ? FileText
+                    : !onToggleRow
+                      ? Box
+                      : expanded
+                        ? FolderOpen
+                        : Folder;
               return (
-                <tr
+                <NodeRow
                   key={row.id}
-                  className={cn(inspectionStyles.rw, isContainer && inspectionStyles.containerRow)}
-                  aria-selected={selectedRowId === row.id}
-                  tabIndex={0}
-                  onClick={select}
-                  onKeyDown={(event) => {
-                    if (event.currentTarget !== event.target) return;
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      select();
-                    }
-                  }}
-                >
-                  <td
-                    className={inspectionStyles.k}
-                    style={{ paddingLeft: `min(${row.depth} * var(--tree-indent), 45%)` }}
-                  >
-                    <span className={inspectionStyles.chev}>
-                      {row.expandable ? (
-                        <button
-                          type="button"
-                          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${row.key}`}
-                          aria-expanded={expanded}
-                          disabled={filtering}
-                          title={filtering ? 'Search shows all matching paths' : undefined}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            (onToggleRow ?? onSelectRow)(row);
-                          }}
-                        >
-                          {expanded ? <ChevronDown /> : <ChevronRight />}
-                        </button>
-                      ) : null}
-                    </span>
-                    <span className={inspectionStyles.ti}>
-                      {row.type === 'array' ? (
-                        <List />
-                      ) : isContainer ? (
-                        onToggleRow ? (
-                          expanded ? (
-                            <FolderOpen />
-                          ) : (
-                            <Folder />
-                          )
-                        ) : (
-                          <Box />
-                        )
-                      ) : (
-                        <FileText />
-                      )}
-                    </span>
-                    <span className={inspectionStyles.nm} title={row.path}>
-                      {row.key}
-                    </span>
-                  </td>
-                  <td
-                    className={cn(
-                      inspectionStyles.val,
-                      (row.value === '' || row.value === 'empty') && inspectionStyles.em
-                    )}
-                    title={row.value}
-                  >
-                    {onToggleRow ? (
-                      <span className={inspectionStyles.storedValue} data-type={row.type}>
-                        {row.status === 'missing' ? (
-                          <span className={inspectionStyles.issue}>
-                            Validation · <span>{row.statusLabel}</span>
-                          </span>
-                        ) : null}
-                        {draft ? (
-                          <>
-                            {draft.moved || draft.added || draft.after === undefined ? null : (
-                              <span role="img" aria-label="Updated">
-                                ~
-                              </span>
-                            )}
-                            {draft.moved ? row.value : draft.added ? null : <del>{row.value}</del>}
-                            {draft.after === undefined ? null : (
-                              <>
-                                {draft.moved ? (
-                                  <em>
-                                    {moveChange(draft.moved).kind === 'renamed'
-                                      ? 'Renamed'
-                                      : 'Moved'}
-                                  </em>
-                                ) : null}
-                                <span role="img" aria-label={draft.added ? 'Added' : 'to'}>
-                                  {draft.added ? '+' : '→'}
-                                </span>
-                                <ins title="In your draft">
-                                  {draft.moved ? draftedPlace(draft.moved) : valueText(draft.after)}
-                                </ins>
-                              </>
-                            )}
-                          </>
-                        ) : (
-                          row.value
-                        )}
-                      </span>
+                  beside
+                  name={row.key}
+                  path={row.path}
+                  depth={row.depth}
+                  icon={<Icon size={16} aria-hidden="true" />}
+                  section={isContainer}
+                  open={selectedRowId === row.id}
+                  expanded={row.expandable ? expanded : undefined}
+                  onOpen={() => onSelectRow(row)}
+                  // Search shows every matching path, so nothing folds then.
+                  onToggle={filtering ? undefined : () => (onToggleRow ?? onSelectRow)(row)}
+                  value={
+                    onToggleRow ? (
+                      <StoredValue row={row} draft={drafted?.(row)} />
                     ) : (
                       <StateValueCell row={row} />
-                    )}
-                  </td>
-                  <td
-                    className={getModifiedAt ? inspectionStyles.modifiedAt : inspectionStyles.ty}
-                    aria-label={
-                      getModifiedAt && !modifiedAt ? 'Last modified time unavailable' : undefined
-                    }
-                  >
-                    {modifiedAt ? (
+                    )
+                  }
+                  aside={
+                    modifiedAt ? (
                       <time dateTime={modifiedAt} title={formatDate(modifiedAt)}>
                         {relativeTime(modifiedAt)}
                       </time>
                     ) : getModifiedAt ? (
-                      '—'
+                      <span role="img" aria-label="Last modified time unavailable">
+                        —
+                      </span>
                     ) : (
                       row.type
-                    )}
-                  </td>
-                </tr>
+                    )
+                  }
+                />
               );
             })}
-          </tbody>
-        </table>
+          </div>
+        </NodeRows>
         {!rows.length ? (
           <p className="p-4 text-sm text-[var(--text-secondary)]">
             {query.trim() ? 'No matching fields.' : 'No stored fields in this version.'}
@@ -278,9 +189,45 @@ export function StateFieldTable<Row extends StatePointRow>({
   );
 }
 
-/** A new name on its own, or the whole new path. Names stay as they are written in this table. */
-const draftedPlace = (moved: { from: string; to: string }) =>
-  moveChange(moved).kind === 'renamed' ? moved.to.slice(moved.to.lastIndexOf('/') + 1) : moved.to;
+/** The committed value, or what the draft makes of it, as every list of changes shows it. */
+function StoredValue({ row, draft }: { row: StatePointRow; draft?: Drafted }) {
+  const change = draft && !draft.moved && (
+    <ChangeValue
+      kind={draft.added ? 'added' : draft.after === undefined ? 'removed' : 'edited'}
+      before={draft.before}
+      after={draft.after}
+    />
+  );
+  if (change) return change;
+  const stored = (
+    <span
+      className={inspectionStyles.storedValue}
+      data-type={row.type}
+      data-empty={row.value === '' || row.value === 'empty' || undefined}
+      title={row.value}
+    >
+      {row.status === 'missing' ? (
+        <span className={inspectionStyles.issue}>
+          Validation · <span>{row.statusLabel}</span>
+        </span>
+      ) : null}
+      {row.value}
+    </span>
+  );
+  if (!draft?.moved) return stored;
+  const { kind, before, after } = moveChange(draft.moved);
+  return (
+    <div className={inspectionStyles.movedValue}>
+      {stored}
+      {kind === 'renamed' ? (
+        // The Name column shows the exact name, so the new one is exact too.
+        <ChangeValue kind={kind} before={row.key} after={draft.moved.to.split('/').at(-1)} />
+      ) : (
+        <ChangeValue kind={kind} before={before} after={after} />
+      )}
+    </div>
+  );
+}
 
 type StateValueRow = StatePointRow & {
   diff?: { kind: StructuredDiffKind; exact: boolean; beforeValue: string; afterValue: string };

@@ -19,11 +19,7 @@ const draft = {
 describe('Workspace result field table', () => {
   it('uses the State columns and searches values with their ancestors even after collapsing', () => {
     render(<WorkspaceReviewContentPreview value={draft} />);
-    expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
-      'Name',
-      'Value',
-      'Type',
-    ]);
+    expect(screen.getByText('Type')).toBeInTheDocument();
     expect(screen.getByText('false')).toBeVisible();
     expect(screen.getByText('0')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
@@ -54,13 +50,13 @@ describe('Workspace result field table', () => {
         }}
       />
     );
-    const row = screen.getByText('Exact draft').closest('tr')!;
+    const row = screen.getByText('Exact draft').closest('[role=treeitem]')!;
     fireEvent.click(row);
     expect(select).toHaveBeenCalledWith('content/trees/[key=candidate]/slots/title');
     expect(row).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('relations', { exact: true })).toBeVisible();
     expect(screen.queryByText('t3x.dev/semantic-content')).not.toBeInTheDocument();
-    fireEvent.keyDown(screen.getByText('candidate').closest('tr')!, { key: 'Enter' });
+    fireEvent.keyDown(screen.getByText('candidate').closest('[role=treeitem]')!, { key: 'Enter' });
     expect(screen.queryByText('Exact draft')).not.toBeInTheDocument();
   });
 
@@ -69,12 +65,12 @@ describe('Workspace result field table', () => {
       <WorkspaceReviewContentPreview frozen value={{ title: 'Frozen title' }} />
     );
     expect(screen.getByRole('heading', { name: 'Reviewed content' })).toBeVisible();
-    expect(within(screen.getByRole('table')).getByText('Frozen title')).toBeVisible();
+    expect(within(screen.getByRole('tree')).getByText('Frozen title')).toBeVisible();
     rerender(<WorkspaceReviewContentPreview frozen value={undefined} />);
     expect(
       screen.getByText('The complete content is unavailable for this revision.')
     ).toBeVisible();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tree')).not.toBeInTheDocument();
   });
 });
 
@@ -97,5 +93,5 @@ it('does not render a missing bound Schema definition as additions against an em
   expect(
     screen.getByText('The exact Schema comparison is unavailable for this revision.')
   ).toBeVisible();
-  expect(screen.queryByRole('table')).toBeNull();
+  expect(screen.queryByRole('tree')).toBeNull();
 });

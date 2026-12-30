@@ -130,7 +130,7 @@ it('reads current committed content without requesting the overview again', () =
   overview.mockReturnValue({ data: undefined, loading: false });
   render(<StateOverviewView {...props} introductionSource="repository" commit={commit} />);
   expect(overview).toHaveBeenCalledWith(props.projectId, null);
-  expect(screen.getByText('Settings')).toBeVisible();
+  expect(screen.getByText('document.yaml')).toBeVisible();
   expect(screen.queryByText('Loading committed State…')).not.toBeInTheDocument();
 });
 
@@ -163,13 +163,13 @@ it('keeps historical State readable while its introduction loads or fails', () =
   overview.mockReturnValue({ data: undefined, loading: true, retry });
   const view = renderIntroduction(<StateOverviewView {...props} commit={commit} />);
   expect(overview).toHaveBeenCalledWith(props.projectId, props.commitDigest);
-  expect(screen.getByText('Settings')).toBeVisible();
+  expect(screen.getByText('document.yaml')).toBeVisible();
   expect(screen.getByText('Loading version introduction…')).toBeVisible();
   expect(screen.queryByText('Loading committed State…')).not.toBeInTheDocument();
 
   overview.mockReturnValue({ error: 'Introduction unavailable', loading: false, retry });
   view.rerender(<StateOverviewView {...props} commit={commit} />);
-  expect(screen.getByText('Settings')).toBeVisible();
+  expect(screen.getByText('document.yaml')).toBeVisible();
   expect(screen.queryByText('State unavailable')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Retry introduction' }));
   expect(retry).toHaveBeenCalledOnce();
@@ -382,7 +382,7 @@ it.each([
   expect(screen.queryByText('No commits yet')).toBeNull();
   if (state === 'failed')
     expect(screen.getByRole('alert')).toHaveTextContent('Could not load State');
-  if (state === 'committed') expect(screen.getByText('Settings')).toBeVisible();
+  if (state === 'committed') expect(screen.getByText('document.yaml')).toBeVisible();
 });
 
 it('renders the empty repository header instead of hiding it', () => {
@@ -700,30 +700,16 @@ it('lists everything directly below the root and navigates using full paths', ()
       onViewStructure={inspect}
     />
   );
-  const rows = within(screen.getByRole('list', { name: 'Committed values' })).getAllByRole(
-    'listitem'
-  );
-  expect(rows.map((row) => row.textContent?.trim().replace(/\s+/g, ' '))).toEqual([
-    'Count 2',
-    'Checks true',
-    expect.stringContaining('Items b, a'),
-    'Empty Empty',
-  ]);
-  expect(rows[1].querySelector('time')).toBeNull();
-  expect(rows[2].querySelector('time')).toHaveAttribute('datetime', '2026-12-17T08:00:00Z');
-  for (const row of rows) {
-    fireEvent.click(within(row).getByRole('button'));
-    fireEvent.click(within(row).getByRole('button', { name: /in Structure$/ }));
-  }
-  expect(inspect.mock.calls).toEqual([
-    ['candidate/count'],
-    ['candidate/checks'],
-    ['candidate/items'],
-    ['candidate/empty'],
-  ]);
+  const rows = within(screen.getByRole('list', { name: 'Project files' })).getAllByRole('listitem');
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toHaveTextContent(/^candidate\.yaml 3 fields/);
+  // The newest change inside the file is the change of the file.
+  expect(rows[0].querySelector('time')).toHaveAttribute('datetime', '2026-12-17T08:00:00Z');
+  fireEvent.click(within(rows[0]).getByRole('button', { name: /^candidate/ }));
+  expect(inspect).toHaveBeenCalledExactlyOnceWith('candidate');
 });
 
-it('lists each top-level section by name when the content has several', () => {
+it('shows content with several sections as one file, named like the project', () => {
   const inspect = vi.fn();
   const trees = ['first', 'second'].map((key) => ({
     key,
@@ -737,12 +723,13 @@ it('lists each top-level section by name when the content has several', () => {
       onViewStructure={inspect}
     />
   );
-  const index = screen.getByRole('region', { name: 'Committed State' });
-  for (const name of ['first', 'second']) {
-    fireEvent.click(within(index).getByRole('button', { name: new RegExp(`^${name}`, 'i') }));
-    fireEvent.click(within(index).getByRole('button', { name: `Open ${name} in Structure` }));
-  }
-  expect(inspect.mock.calls).toEqual([['first'], ['second']]);
+  const [file, ...others] = within(
+    screen.getByRole('list', { name: 'Project files' })
+  ).getAllByRole('listitem');
+  expect(others).toEqual([]);
+  expect(file).toHaveTextContent(new RegExp(`^${props.projectName}\\.yaml 2 fields`));
+  fireEvent.click(within(file).getByRole('button', { name: /fields/ }));
+  expect(inspect).toHaveBeenCalledExactlyOnceWith(undefined);
 });
 
 it('opens folders, finds a file by path and shows long lists in steps', () => {
@@ -772,9 +759,8 @@ it('opens folders, finds a file by path and shows long lists in steps', () => {
 
   const search = index.getByRole('searchbox', { name: 'Find a file' });
   fireEvent.change(search, { target: { value: 'prod/s29' } });
-  expect(index.getAllByRole('button')).toHaveLength(1);
-  fireEvent.click(index.getByRole('button'));
-  fireEvent.click(index.getByRole('button', { name: 'Open cluster/prod/s29.yaml in Structure' }));
+  expect(index.getAllByRole('listitem')).toHaveLength(1);
+  fireEvent.click(index.getByRole('button', { name: /^cluster\/prod\/s29\.yaml 1 field/ }));
   expect(inspect).toHaveBeenCalledExactlyOnceWith('cluster/prod/s29/yaml');
   fireEvent.change(search, { target: { value: 'missing' } });
   expect(index.getByText('No file path matches “missing”.')).toBeVisible();
@@ -791,8 +777,8 @@ it('shows the files of a project with a schema at the top, and downloads one', a
   );
   const index = within(screen.getByRole('region', { name: 'Committed State' }));
   expect(index.queryByText(/my_app/)).toBeNull();
-  fireEvent.click(index.getByRole('button', { name: /^app\.yaml/ }));
-  fireEvent.click(index.getByRole('button', { name: 'Download app.yaml' }));
+  fireEvent.keyDown(index.getByRole('button', { name: 'Actions for app.yaml' }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Download' }));
   await waitFor(() =>
     expect(download).toHaveBeenCalledExactlyOnceWith(
       'app.yaml',
@@ -802,7 +788,7 @@ it('shows the files of a project with a schema at the top, and downloads one', a
   );
 });
 
-it('lists the values of content that has no sections', () => {
+it('keeps single values out of the file level', () => {
   const inspect = vi.fn();
   const trees = [
     {
@@ -821,16 +807,12 @@ it('lists the values of content that has no sections', () => {
   );
   const index = screen.getByRole('region', { name: 'Committed State' });
   const rows = within(index).getAllByRole('listitem');
-  expect(rows.map((row) => row.textContent?.trim())).toEqual([
-    'Title Hidden title',
-    'Count 2',
-    'Present false',
-    'Value null',
-  ]);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toHaveTextContent(/^document\.yaml 4 fields/);
+  expect(index).not.toHaveTextContent('Hidden title');
   expect(index).not.toHaveTextContent('No commits yet');
-  fireEvent.click(within(rows[1]).getByRole('button'));
-  fireEvent.click(within(rows[1]).getByRole('button', { name: 'Open count in Structure' }));
-  expect(inspect).toHaveBeenCalledExactlyOnceWith('document/count');
+  fireEvent.click(within(rows[0]).getByRole('button', { name: /^document/ }));
+  expect(inspect).toHaveBeenCalledExactlyOnceWith('document');
 });
 
 it('links the commit above the index and preserves the standalone History entry', () => {
@@ -934,7 +916,7 @@ it('omits empty read-only groups and retains each authorized add action', () => 
   expect(screen.getByRole('button', { name: 'Add tags' })).toBeVisible();
 });
 
-it('lists each section by name with its value, the last person, status and time', () => {
+it('shows a file with its size, the last person, status and time', () => {
   overview.mockReturnValue({ data: undefined, loading: false });
   const onViewStructure = vi.fn();
   const changed = {
@@ -962,14 +944,9 @@ it('lists each section by name with its value, the last person, status and time'
   expect(number('Commits')).toHaveTextContent('2');
   expect(screen.getByRole('img', { name: /Last 7 days.*0, 1$/ })).toBeVisible();
 
-  const [title, settings] = within(
-    screen.getByRole('list', { name: 'Committed values' })
-  ).getAllByRole('listitem');
-  expect(title).toHaveTextContent('Title Hidden title');
-  expect(settings).toHaveTextContent('Settings true You Needs decision 28 Dec 2025');
-  fireEvent.click(within(settings).getByRole('button', { expanded: false }));
-  expect(within(settings).getByText('Enabled')).toBeVisible();
-  fireEvent.click(within(settings).getByRole('button', { name: 'Open settings in Structure' }));
-  expect(onViewStructure).toHaveBeenCalledWith('document/settings');
+  const file = within(screen.getByRole('list', { name: 'Project files' })).getByRole('listitem');
+  expect(file).toHaveTextContent('document.yaml 2 fields You Needs decision 28 Dec 2025');
+  fireEvent.click(within(file).getByRole('button', { name: /^document/ }));
+  expect(onViewStructure).toHaveBeenCalledWith('document');
   activity.current = { sections: new Map() };
 });

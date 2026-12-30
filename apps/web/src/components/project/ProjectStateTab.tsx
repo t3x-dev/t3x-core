@@ -92,7 +92,7 @@ import { draftReviewHref, stateWorkspaceHref } from '@/domain/project/workspaceE
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
 import { commitSchemaHref, fieldAtBinding } from '@/domain/schemas/schemaReading';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
-import { draftMoves } from '@/domain/workspaces/draftFileChanges';
+import { draftMoves } from '@/domain/workspaces/draftMoves';
 import {
   addedInDraft,
   type Drafted,
@@ -615,9 +615,15 @@ export function ProjectStateTab({
   const overviewPaths = useMemo(
     () =>
       activeView === 'overview'
-        ? flattenStateDirectory(buildStateDirectory(pointRows, headCommit?.content.schemaRoot)).map(
-            (entry) => entry.row.path
-          )
+        ? [
+            ...new Set([
+              // Content without files is one file, which also changes when a section goes away.
+              ...pointRows.filter((row) => row.depth === 0).map((row) => row.path),
+              ...flattenStateDirectory(
+                buildStateDirectory(pointRows, headCommit?.content.schemaRoot)
+              ).map((entry) => entry.row.path),
+            ]),
+          ]
         : undefined,
     [activeView, pointRows, headCommit?.content.schemaRoot]
   );
@@ -1201,6 +1207,7 @@ export function ProjectStateTab({
                         key={ownDraft.id}
                         workspace={ownDraft}
                         reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
+                        repositoryPath={repositoryPath}
                       />
                     )}
                     {headCommit && !focusedCommitHash && !snapshot.loading ? (
@@ -1626,7 +1633,9 @@ function StateStructureView({
       return;
     const initialFocus = document.activeElement;
     const frame = requestAnimationFrame(() => {
-      const selected = layoutRef.current?.querySelector<HTMLElement>('tr[aria-selected=true]');
+      const selected = layoutRef.current?.querySelector<HTMLElement>(
+        '[role=treeitem][aria-selected=true]'
+      );
       if (!selected) return;
       revealOnEntry.current = undefined;
       // A reader may have focused a toolbar action or opened a popover before the frame ran.
@@ -1683,6 +1692,7 @@ function StateStructureView({
       composeValuesEqual(committed.value as never, node?.value as never)
       ? undefined
       : {
+          before: committed.value,
           after: node?.value,
           moved:
             movedTo === undefined
@@ -1773,7 +1783,7 @@ function StateStructureView({
   };
   const closeDetails = () => {
     chooseDetails(false);
-    layoutRef.current?.querySelector<HTMLElement>('tr[aria-selected=true]')?.focus();
+    layoutRef.current?.querySelector<HTMLElement>('[role=treeitem][aria-selected=true]')?.focus();
   };
   const renderWorkspace = (content: ReactNode, details: ReactNode) => (
     <section

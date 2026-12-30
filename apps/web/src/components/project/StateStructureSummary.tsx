@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
+  Ellipsis,
   FileText,
   Pencil,
   Search,
@@ -12,57 +13,50 @@ import {
 import { type ReactNode, useMemo, useState } from 'react';
 import { ItemList, ItemRow } from '@/components/page/PageLayout';
 import { Button } from '@/components/ui/button';
-import { displayName } from '@/domain/changes/changePresentation';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { commitActor } from '@/domain/format/formatters';
 import type { ItemStatus } from '@/domain/format/itemStatus';
-import { sectionName, valueText } from '@/domain/format/valueText';
+import { countFields } from '@/domain/format/valueText';
 import { commitActorIds } from '@/domain/history/historySearch';
 import {
-  buildStateDirectory,
+  buildStateFiles,
   findStateFiles,
+  isConfigFileName,
   type StateDirectoryEntry,
 } from '@/domain/project/stateDirectory';
 import {
   indexStatePointValues,
   type StatePointRow,
   type StateTreeContent,
+  semanticContentToPlain,
 } from '@/domain/project/stateViewModel';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
 import type { ApiCommit } from '@/types/api';
 import { downloadConfigFile } from '@/utils/downloadConfigFile';
+import { FileFields } from './FileFields';
 import styles from './StateOverviewView.module.css';
 
 /** Keep the README within reach. Longer lists open on request. */
 const FIRST_ROWS = 20;
 const SEARCH_FROM = 10;
-const FIRST_VALUES = 8;
 
-const filesLabel = (count: number) => `${count} file${count === 1 ? '' : 's'}`;
+const counted = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
 
-function Values({ value }: { value: unknown }) {
-  if (value === null || typeof value !== 'object')
-    return <p className={styles.fullValue}>{String(value)}</p>;
-  const entries = Object.entries(value);
-  return (
-    <dl className={styles.values}>
-      {entries.slice(0, FIRST_VALUES).map(([key, item]) => {
-        const name = Array.isArray(value) ? `Item ${Number(key) + 1}` : displayName(key);
-        return (
-          <div key={key}>
-            <dt>{name}</dt>
-            <dd>{valueText(item, name)}</dd>
-          </div>
-        );
-      })}
-      {entries.length > FIRST_VALUES && (
-        <div>
-          <dt>{entries.length - FIRST_VALUES} more</dt>
-        </div>
-      )}
-    </dl>
-  );
+/** Rows arrive in pre-order, so everything inside follows until the next row at the same depth. */
+function rowsInside(rows: StatePointRow[], file: StatePointRow) {
+  const start = rows.findIndex((row) => row.id === file.id);
+  // Several roots share one file, so all of them are inside.
+  if (start < 0) return rows;
+  const end = rows.findIndex((row, index) => index > start && row.depth <= file.depth);
+  return rows.slice(start + 1, end < 0 ? undefined : end);
 }
 
+/** The folders and files of a project. What is inside a file is for Structure. */
 export function StateStructureSummary({
   rows,
   content,
@@ -70,6 +64,7 @@ export function StateStructureSummary({
   onEdit,
   changedBy,
   projectId,
+  projectName,
   statuses,
 }: {
   rows: StatePointRow[] | null;
@@ -79,14 +74,29 @@ export function StateStructureSummary({
   onEdit?: (path: string) => void;
   changedBy?: ReadonlyMap<string, ApiCommit>;
   projectId: string;
+  projectName: string;
   /** Sections with an open review, by key. */
   statuses?: ReadonlyMap<string, ItemStatus>;
 }) {
   const entries = useMemo(
-    () => (rows ? buildStateDirectory(rows, content?.schemaRoot) : []),
-    [rows, content?.schemaRoot]
+    () => (rows ? buildStateFiles(rows, projectName, content?.schemaRoot) : []),
+    [rows, projectName, content?.schemaRoot]
   );
   const values = useMemo(() => (content ? indexStatePointValues(content) : null), [content]);
+  // Content without files is one file, so its last change is the newest of all.
+  const whole =
+    entries.length === 1 && entries[0]!.kind === 'file' && !isConfigFileName(entries[0]!.row.key);
+  const wholeContent = useMemo(
+    () => (content ? semanticContentToPlain(content) : undefined),
+    [content]
+  );
+  const lastChange = [...(changedBy?.values() ?? [])].reduce<ApiCommit | undefined>(
+    (newest, commit) =>
+      newest && Date.parse(newest.committed_at) >= Date.parse(commit.committed_at)
+        ? newest
+        : commit,
+    undefined
+  );
   const fileCount = entries.reduce((sum, entry) => sum + entry.fileCount, 0);
   const actorName = useActorName(
     [...(changedBy?.values() ?? [])].flatMap(commitActorIds),
@@ -123,74 +133,78 @@ export function StateStructureSummary({
     const { row, kind } = entry;
     const isFolder = kind === 'folder';
     // A small project shows its files at once. A large one opens as a short list.
-    const open = toggled[row.id] ?? (isFolder && !searchable);
-    const value = values?.get(row.path)?.value;
-    const name =
-      label ??
-      (isFolder ? `${entry.name}/` : kind === 'file' ? entry.name : sectionName(entry.name, value));
-    const commit = changedBy?.get(row.path);
-    const actor = commit && commitActor(commit, actorName);
+    // Without a Structure view, a file opens in place. The only file is open from the start.
+    const inPlace = !isFolder && !onInspect;
+    const open = isFolder
+      ? (toggled[row.id] ?? !searchable)
+      : inPlace
+        ? (toggled[row.id] ?? whole)
+        : undefined;
+    const value = row.path ? values?.get(row.path)?.value : wholeContent;
+    const name = label ?? (isFolder ? `${entry.name}/` : entry.name);
+    const commit = whole ? lastChange : changedBy?.get(row.path);
     const Chevron = open ? ChevronDown : ChevronRight;
+    const canEdit = onEdit && kind === 'file' && !!row.path && value !== undefined;
+    const canDownload = kind === 'file' && value !== undefined;
     return [
       <ItemRow
         key={row.id}
         name={name}
-        icon={
-          isFolder ? (
-            <Chevron aria-hidden="true" />
-          ) : kind === 'file' ? (
-            <FileText aria-hidden="true" />
-          ) : undefined
-        }
+        icon={isFolder ? <Chevron aria-hidden="true" /> : <FileText aria-hidden="true" />}
         depth={depth}
         folder={isFolder ? parent + entry.name : undefined}
-        value={isFolder ? filesLabel(entry.fileCount) : valueText(value, name) || row.value}
-        quiet={isFolder}
-        who={actor}
+        value={
+          isFolder
+            ? counted(entry.fileCount, 'file')
+            : value === undefined
+              ? ''
+              : counted(countFields(value), 'field')
+        }
+        quiet
+        who={commit && commitActor(commit, actorName)}
         // A key is unique among the sections of one document, not inside folders.
-        status={kind === 'section' && !depth ? statuses?.get(row.key) : undefined}
+        status={
+          whole
+            ? statuses?.values().next().value
+            : kind === 'section' && !depth
+              ? statuses?.get(row.key)
+              : undefined
+        }
         time={commit?.committed_at}
         open={open}
-        onOpen={() => setToggled((current) => ({ ...current, [row.id]: !open }))}
+        onOpen={
+          isFolder || inPlace
+            ? () => setToggled((current) => ({ ...current, [row.id]: !open }))
+            : () => onInspect?.(row.path || undefined)
+        }
+        menu={
+          (canEdit || canDownload) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button aria-label={`Actions for ${name}`} size="icon-sm" variant="ghost">
+                  <Ellipsis aria-hidden="true" size={16} />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {canEdit && (
+                  <DropdownMenuItem onSelect={() => onEdit(row.path)}>
+                    <Pencil aria-hidden="true" size={15} />
+                    Edit
+                  </DropdownMenuItem>
+                )}
+                {canDownload && (
+                  <DropdownMenuItem onSelect={() => void downloadConfigFile(entry.name, value)}>
+                    <Download aria-hidden="true" size={15} />
+                    Download
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )
+        }
       >
-        {!isFolder && (
-          <div className={styles.sectionDetails}>
-            <Values value={value} />
-            <div className={styles.sectionActions}>
-              {onEdit && kind === 'file' && value !== undefined && (
-                <Button
-                  size="sm"
-                  aria-label={`Edit ${label ?? entry.name}`}
-                  onClick={() => onEdit(row.path)}
-                >
-                  <Pencil aria-hidden="true" />
-                  Edit
-                </Button>
-              )}
-              {onInspect && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  aria-label={`Open ${label ?? entry.name} in Structure`}
-                  onClick={() => onInspect(row.path)}
-                >
-                  Open in Structure
-                  <ArrowRight aria-hidden="true" />
-                </Button>
-              )}
-              {kind === 'file' && value !== undefined && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  aria-label={`Download ${label ?? entry.name}`}
-                  onClick={() => void downloadConfigFile(entry.name, value)}
-                >
-                  <Download aria-hidden="true" />
-                  Download
-                </Button>
-              )}
-            </div>
-          </div>
+        {inPlace && open && values && (
+          <FileFields rows={rowsInside(rows ?? [], row)} values={values} />
         )}
       </ItemRow>,
       isFolder && open
@@ -206,8 +220,8 @@ export function StateStructureSummary({
   const hidden = list.length - list.slice(0, limit).length;
   return (
     <ItemList
-      label="Committed values"
-      columns={changedBy ? ['Name', 'Value', 'Last by', 'Status', 'Time'] : undefined}
+      label="Project files"
+      columns={changedBy ? ['Name', 'Inside', 'Last by', 'Status', 'Time'] : undefined}
       before={
         searchable ? (
           <label className={styles.directorySearch}>
@@ -216,7 +230,7 @@ export function StateStructureSummary({
             <input
               type="search"
               value={query}
-              placeholder={`Find a file by path in ${filesLabel(fileCount)}`}
+              placeholder={`Find a file by path in ${counted(fileCount, 'file')}`}
               onChange={(event) => {
                 setQuery(event.target.value);
                 setShowAll(false);

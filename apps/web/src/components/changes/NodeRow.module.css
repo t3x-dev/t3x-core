@@ -42,7 +42,7 @@
   color: var(--text-secondary);
 }
 
-.line[aria-selected="true"] > svg {
+.line[aria-selected="true"]:not([data-beside]) > svg {
   transform: rotate(180deg);
 }
 
