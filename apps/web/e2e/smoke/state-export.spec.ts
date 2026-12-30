@@ -18,6 +18,8 @@ test('State and historical Commit expose the selected exact export value', async
     const share = page.getByRole('dialog', { name: 'Share' });
     await expect(share.frameLocator('iframe').getByText('app:v2', { exact: true })).toBeVisible();
     await share.getByRole('button', { name: 'Create public link' }).click();
+    // Each row of Share opens for the rest. One is open at a time.
+    await share.getByRole('button', { name: 'Public link', exact: true }).click();
     const address = await share.getByRole('textbox', { name: 'Public link' }).inputValue();
     const reader = await page.context().newPage();
     await reader.goto(address);
@@ -57,13 +59,15 @@ test('a proposed design is shared only after a person approves it', async ({ pag
     await expect(share.frameLocator('iframe').getByRole('heading', { name: 'Runs app:v1' })).toBeVisible();
     await expect(share.getByText('Not on this page: service › port')).toBeVisible();
     await share.getByRole('button', { name: 'Use this design' }).click();
-    await expect(share.getByRole('button', { name: 'Stop using this design' })).toBeVisible();
+    await expect(share.getByText('In use · 1 field not shown')).toBeVisible();
     await share.getByRole('button', { name: 'Create public link' }).click();
+    await share.getByRole('button', { name: 'Public link', exact: true }).click();
     const reader = await page.context().newPage();
     await reader.goto(await share.getByRole('textbox', { name: 'Public link' }).inputValue());
     await expect(reader.frameLocator('iframe').getByRole('heading', { name: 'Runs app:v1' })).toBeVisible();
+    await share.getByRole('button', { name: 'Design', exact: true }).click();
     await share.getByRole('button', { name: 'Stop using this design' }).click();
-    await expect(share.getByRole('button', { name: 'Stop using this design' })).toBeHidden();
+    await expect(share.getByText('T3X default')).toBeVisible();
     await reader.reload();
     await expect(reader.frameLocator('iframe').getByText('app:v1', { exact: true })).toBeVisible();
     await reader.close();
