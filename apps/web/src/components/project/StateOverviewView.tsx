@@ -27,7 +27,7 @@ import { commitActorIds } from '@/domain/history/historySearch';
 import { commitChanges } from '@/domain/project/lastFileChange';
 import { historyCommitHref } from '@/domain/project/objectLocation';
 import { buildStoredStateRows } from '@/domain/project/stateFieldTable';
-import { normalizePath } from '@/domain/project/stateViewModel';
+import { isBasicState, normalizePath } from '@/domain/project/stateViewModel';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { COMMITS_READ, useCommitCount } from '@/hooks/commits/useStateActivity';
 import { useStateOverview } from '@/hooks/commits/useStateOverview';
@@ -238,7 +238,7 @@ export function StateOverviewView({
 
   const failed = stateError || (!hasCommittedContent && (error || (!empty && !loading && !data)));
   // Every project follows the basic rules of State. Only its own schema is worth a line.
-  const ownSchema = schemaName === 't3x/state' ? undefined : schemaName;
+  const ownSchema = schemaName && isBasicState(schemaName) ? undefined : schemaName;
   const showFacts = !empty && !stateLoading && !failed && (ownSchema || (startedFrom && !version));
   const firstChange = !visitor && empty && !stateLoading && !failed && !version;
   const compactReadme =

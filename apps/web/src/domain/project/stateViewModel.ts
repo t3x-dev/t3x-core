@@ -1415,3 +1415,8 @@ function toRecordOrNull(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
 }
+
+/** State without a schema of its own. A commit names these rules with their version. */
+export function isBasicState(schemaName: string): boolean {
+  return /^t3x\/state(\/v\d+)?$/.test(schemaName);
+}

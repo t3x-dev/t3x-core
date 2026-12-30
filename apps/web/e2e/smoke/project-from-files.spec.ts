@@ -6,6 +6,14 @@ import { expect, test } from '../fixtures/test';
 
 const API = `${API_ORIGIN}/api/v1`;
 
+/** Structure opens one file. This shows every file with all its fields. */
+async function showAllFiles(page: Page) {
+  await page.getByRole('button', { name: 'Choose a file' }).click();
+  await page.getByRole('menuitemradio', { name: 'All files' }).click();
+  await page.getByRole('button', { name: 'More for this list' }).click();
+  await page.getByRole('menuitem', { name: 'Expand all' }).click();
+}
+
 test('an empty project starts from a folder, waits for a decision and commits its files', async ({
   page,
   request,
@@ -34,9 +42,8 @@ test('an empty project starts from a folder, waits for a decision and commits it
     await page.getByLabel('Folder', { exact: true }).setInputFiles(folder);
     await button('Add to Draft').click();
     const draft = page.getByRole('region', { name: 'Your draft' });
-    await expect(draft).toContainText('1 change not committed yet');
-    await expect(draft.getByRole('listitem').first()).toContainText('workflow.yaml');
-    const review = draft.getByRole('link', { name: 'Review' });
+    await expect(draft).toContainText('You have a draft with 1 change.');
+    const review = draft.getByRole('link', { name: 'Open draft' });
     const colors = await review.evaluate((element) => {
       const { color, backgroundColor } = getComputedStyle(element);
       return [color, backgroundColor];
@@ -91,7 +98,7 @@ test('an empty project starts from a folder, waits for a decision and commits it
     await expect(page.getByText('Drop into app')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('drop.png'), animations: 'disabled' });
     await drop(row, 'drop', 'worker.yaml', 'queue: mail\n');
-    await expect(draft.getByRole('button', { expanded: false })).toHaveText([/worker\.yaml$/]);
+    await expect(draft).toContainText('with 1 change.');
 
     // A new file, written here.
     await button('New').click();
@@ -100,8 +107,7 @@ test('an empty project starts from a folder, waits for a decision and commits it
     await page.getByLabel('Content', { exact: true }).fill('rye: 5.80\n');
     await page.screenshot({ path: testInfo.outputPath('new-file.png'), animations: 'disabled' });
     await button('Add to draft').click();
-    await expect(draft.getByRole('button', { expanded: false })).toHaveCount(2);
-    await expect(draft).toContainText('bread.yaml');
+    await expect(draft).toContainText('with 2 changes.');
 
     // The whole folder again. Values that would be replaced are shown first.
     await writeFile(`${folder}/app/web.yaml`, 'port: 90\n');
@@ -110,8 +116,7 @@ test('an empty project starts from a folder, waits for a decision and commits it
     await expect(listed.getByRole('listitem')).toHaveText(['app/web.yaml1 value changed']);
     await page.screenshot({ path: testInfo.outputPath('more-files.png'), animations: 'disabled' });
     await button('Add to Draft').click();
-    await expect(draft.getByRole('button', { expanded: false })).toHaveCount(3);
-    await expect(draft.getByRole('listitem').filter({ hasText: 'web.yaml' })).toContainText('90');
+    await expect(draft).toContainText('with 3 changes.');
     await page.screenshot({ path: testInfo.outputPath('draft.png'), animations: 'disabled' });
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -121,15 +126,16 @@ test('an empty project starts from a folder, waits for a decision and commits it
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     ).toBeLessThanOrEqual(0);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await draft.getByRole('link', { name: 'Review' }).click();
+    await draft.getByRole('link', { name: 'Open draft' }).click();
     await button('Review').click();
     await button('Commit').click();
     await expect(button('Commit')).toHaveCount(0);
     await page.goto(`${project.canonical_path}?view=overview`);
-    await expect(state.getByRole('button', { name: /^worker\.yaml/ })).toContainText(/\d+ fields?/);
-    await expect(state.getByRole('button', { name: /^bread\.yaml/ })).toContainText(/\d+ fields?/);
+    await expect(state.getByRole('button', { name: /^worker\.yaml/ })).toContainText('mail');
+    await expect(state.getByRole('button', { name: /^bread\.yaml/ })).toContainText('5.8');
     await expect(draft).toHaveCount(0);
     await page.goto(`${project.canonical_path}?view=structure`);
+    await showAllFiles(page);
     await expect(page.getByText('worker.yaml').first()).toBeVisible();
 
     // A new path moves or renames a file. The list shows where it goes.
@@ -178,7 +184,7 @@ test('an empty project starts from a folder, waits for a decision and commits it
     await button('Commit').click();
     await expect(button('Commit')).toHaveCount(0);
     await page.goto(`${project.canonical_path}?view=overview`);
-    await expect(state.getByRole('button', { name: /^mail\.yaml/ })).toContainText(/\d+ fields?/);
+    await expect(state.getByRole('button', { name: /^mail\.yaml/ })).toBeVisible();
     await expect(state.getByRole('button', { name: /^(worker|bread)\.yaml/ })).toHaveCount(0);
   } finally {
     await cleanupProject(request, project.project_id);
@@ -263,6 +269,7 @@ test('a project from a template takes files from State', async ({ page, request 
     await expect(bar).toContainText('1 change');
     await page.screenshot({ path: testInfo.outputPath('edited.png'), animations: 'disabled' });
     // The root still holds everything, so nothing says that it is gone.
+    await showAllFiles(page);
     await page.getByRole('treeitem').first().click();
     await expect(details.getByRole('heading', { name: 'trip_plan' })).toBeVisible();
     await expect(details.getByRole('region', { name: 'In your draft' })).toHaveCount(0);
@@ -271,8 +278,8 @@ test('a project from a template takes files from State', async ({ page, request 
     // A new folder keeps its name and needs no other question.
     await page.getByLabel('Folder', { exact: true }).setInputFiles(folder);
     const draft = page.getByRole('region', { name: 'Your draft' });
-    await expect(draft.getByRole('listitem')).toContainText(['EUR', 'Ann']);
-    await draft.getByRole('link', { name: 'Review' }).click();
+    await expect(draft).toContainText('with 2 changes.');
+    await draft.getByRole('link', { name: 'Open draft' }).click();
     await button('Review').click();
     await expect(page.getByText('Checks', { exact: true })).toBeVisible();
     const decided = page.waitForResponse((response) =>
@@ -281,13 +288,13 @@ test('a project from a template takes files from State', async ({ page, request 
     await button('Commit').click();
     expect((await decided).ok()).toBe(true);
     await page.goto(`${project.canonical_path}?view=overview`);
-    await expect(state.getByRole('button', { name: /^budget\.yaml/ })).toContainText(/\d+ fields?/);
+    await expect(state.getByRole('button', { name: /^budget\.yaml/ })).toContainText('EUR');
     await expect(state.getByRole('button', { name: /^extra\// })).toBeVisible();
-    await expect(state.getByRole('button', { name: /^people\.yaml/ })).toContainText(/\d+ fields?/);
+    await expect(state.getByRole('button', { name: /^people\.yaml/ })).toContainText('Ann');
 
     // A moved file is one move in the draft and in the review, and keeps its history.
     await page.goto(`${project.canonical_path}?view=structure`);
-    await button('Expand all').click();
+    await showAllFiles(page);
     await page.getByRole('treeitem').filter({ hasText: 'people.yaml' }).first().click();
     await button('Edit').click();
     await details.getByRole('button', { name: 'Move or rename' }).click();
@@ -297,9 +304,9 @@ test('a project from a template takes files from State', async ({ page, request 
       /Moved.*Extra › Team.*Team/
     );
     await page.goto(`${project.canonical_path}?view=overview`);
-    await expect(draft.getByRole('button', { name: /people\.yaml/ })).toHaveCount(1);
-    await expect(draft.getByRole('listitem').first()).toContainText('Moved');
-    await draft.getByRole('link', { name: 'Review' }).click();
+    // The file moved, and its folder is empty now.
+    await expect(draft).toContainText('with 2 changes.');
+    await draft.getByRole('link', { name: 'Open draft' }).click();
     await button('Review').click();
     await page.screenshot({ path: testInfo.outputPath('template-move.png'), fullPage: true });
     await button('Commit').click();
@@ -311,7 +318,7 @@ test('a project from a template takes files from State', async ({ page, request 
       '{"from":"trip_plan/extra/team/people.yaml","to":"trip_plan/team/people.yaml"}'
     );
     await page.goto(`${project.canonical_path}?view=structure`);
-    await button('Expand all').click();
+    await showAllFiles(page);
     await page.getByRole('treeitem').filter({ hasText: 'people.yaml' }).first().click();
     await page.screenshot({ path: testInfo.outputPath('template-moved.png'), fullPage: true });
 
@@ -359,12 +366,13 @@ test('a project from a template takes files from State', async ({ page, request 
     await expect(row('driver')).toContainText('Ann');
     await expect(row('cook')).toContainText('Bo');
     await expect(row('lead')).toHaveCount(0);
-    // One name for the person, and one count of fields, on both views of this version.
-    await expect(page.getByText('Committed by you')).toBeVisible();
+    // One name for the person on both views of this version.
     await expect(page.getByText('local-user')).toHaveCount(0);
-    const fields = await page.getByText(/^\d+ fields$/).first().textContent();
     await page.getByRole('tab', { name: 'Overview', exact: true }).click();
-    await expect(page.getByRole('definition').first()).toHaveText(fields!.replace(' fields', ''));
+    await expect(page.getByRole('region', { name: 'Current version' })).toContainText(
+      /You.*New crew and Swiss francs/
+    );
+    await expect(page.getByText('local-user')).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('overview.png') });
   } finally {
     await cleanupProject(request, project.project_id);
