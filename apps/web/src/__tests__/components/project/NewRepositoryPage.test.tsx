@@ -21,8 +21,8 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/components/project/NamespaceHeader', () => ({ NamespaceHeader: () => null }));
 vi.mock('@/queries/projects', () => ({
   checkRepositoryName: async (_owner: string, name: string) => ({
-    name,
-    changed: false,
+    name: name.replaceAll(' ', '-'),
+    changed: name.includes(' '),
     valid: Boolean(name),
     available: Boolean(name) && name !== 'recipes',
     message: name ? 'This name is taken.' : 'Enter a name.',
@@ -189,4 +189,26 @@ it('returns to the exact Schema release that the person came from', async () => 
     branch: 'main',
   });
   expect(destination.searchParams.has('view')).toBe(false);
+});
+
+it('starts from a T3X file, and names the project after it', async () => {
+  render(<NewRepositoryPage />);
+  const file = new File(['zip'], 'Trip to the sea.t3x');
+  fireEvent.change(screen.getByLabelText('Choose a T3X file'), { target: { files: [file] } });
+  expect(screen.getByRole('button', { name: file.name })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('Everything in the file')).toBeVisible();
+  // Spaces became hyphens, which is not the number that a taken name gets.
+  expect(await screen.findByDisplayValue('Trip-to-the-sea')).toBeVisible();
+  expect(screen.getByText('You can change it later.')).toBeVisible();
+  await press();
+  await waitFor(() =>
+    expect(mocks.create).toHaveBeenCalledWith({
+      name: 'Trip-to-the-sea',
+      owner: 'ana',
+      visibility: 'private',
+      file,
+    })
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Empty' }));
+  expect(screen.queryByText('Everything in the file')).toBeNull();
 });

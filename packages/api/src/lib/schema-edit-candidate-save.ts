@@ -62,6 +62,7 @@ export async function saveStudioEditCandidate(
         project_id: projectId,
         composition_id: reference.compositionId,
         composition_revision: reference.compositionRevision,
+        composition_hash: reference.compositionHash,
         compiled_schema_hash: reference.schemaHash,
       });
       if (

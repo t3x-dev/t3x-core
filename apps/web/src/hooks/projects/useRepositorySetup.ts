@@ -2,6 +2,7 @@ import type { PublicRepository } from '@t3x-dev/api-client';
 import { useRef, useState } from 'react';
 import { createConversation } from '@/commands/conversations';
 import { createProject } from '@/commands/projects';
+import { importProject } from '@/commands/projects/projectFile';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import { changeProjectVisibility } from '@/infrastructure/projects';
 import { getSessionUser } from '@/infrastructure/session';
@@ -21,6 +22,8 @@ export interface RepositorySetupInput {
   source?: ProjectSource;
   /** False keeps the structure of the source and leaves its content out. */
   withContent?: boolean;
+  /** A project file from another T3X. It brings everything, so there is no source then. */
+  file?: File;
 }
 
 function startFrom(source: ProjectSource, withContent: boolean) {
@@ -77,21 +80,23 @@ export function useRepositorySetup() {
     setError(null);
     const state = progress.current;
     state.input ??= input;
-    const { name, owner, visibility, source, withContent = true } = state.input;
+    const { name, owner, visibility, source, withContent = true, file } = state.input;
     try {
-      state.project ??= await createProject(
-        name.trim(),
-        undefined,
-        owner,
-        undefined,
-        source ? startFrom(source, withContent) : undefined
-      );
+      state.project ??= file
+        ? await importProject(file, name.trim(), owner)
+        : await createProject(
+            name.trim(),
+            undefined,
+            owner,
+            undefined,
+            source ? startFrom(source, withContent) : undefined
+          );
       setStarted(true);
       const id = state.project.project_id;
       const store = useProjectStore.getState();
       if (!store.projects.some((project) => project.id === id))
         store.addToProjects(apiProjectToSummary(state.project));
-      if (!source) await openWorkspace(id, name);
+      if (!source && !file) await openWorkspace(id, name);
       if (visibility === 'public')
         await changeProjectVisibility(id, {
           expected_visibility: 'private',

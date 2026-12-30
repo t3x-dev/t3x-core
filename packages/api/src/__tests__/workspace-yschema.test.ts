@@ -11,12 +11,14 @@ import { describe, expect, it, vi } from 'vitest';
 const storageMock = vi.hoisted(() => ({
   findYSchemaArtifactVersion: vi.fn(),
   findYSchemaCompositionSnapshot: vi.fn(),
+  findImportedLibrarySchema: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock('@t3x-dev/storage', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@t3x-dev/storage')>()),
   findYSchemaArtifactVersion: storageMock.findYSchemaArtifactVersion,
   findYSchemaCompositionSnapshot: storageMock.findYSchemaCompositionSnapshot,
+  findImportedLibrarySchema: storageMock.findImportedLibrarySchema,
 }));
 
 import { resolveWorkspaceYSchema } from '../lib/workspace-yschema';
@@ -239,5 +241,33 @@ describe('Workspace YSchema resolution', () => {
       schema: null,
       version: schema.version,
     });
+  });
+
+  it('finds a library schema that an imported project brought along, by its exact content', async () => {
+    const schema = {
+      yschema: '0.1' as const,
+      name: 't3x/away',
+      version: '1.0.0',
+      strict: false,
+      nodes: { trip: { required: true, repeated: false } },
+    };
+    const schemaHash = await sha256CompositionValue(normalizeYSchemaObject(schema));
+    const resolve = () =>
+      resolveWorkspaceYSchema(
+        {
+          schemaBindings: [
+            { canonicalName: schema.name, schemaName: 'Away', version: '1.0.0', schemaHash },
+          ],
+        },
+        { select: vi.fn() } as never,
+        'proj_imported'
+      );
+    storageMock.findYSchemaArtifactVersion.mockResolvedValue(null);
+    storageMock.findImportedLibrarySchema.mockResolvedValueOnce({ schemaJson: schema });
+    expect((await resolve()).schema).toMatchObject({ name: 't3x/away' });
+    storageMock.findImportedLibrarySchema.mockResolvedValueOnce({
+      schemaJson: { ...schema, strict: true },
+    });
+    expect((await resolve()).schema).toBeNull();
   });
 });

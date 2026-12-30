@@ -32,7 +32,7 @@
     "routeFiles": 85,
     "filesUsingGetDB": 80,
     "filesUsingAssertProjectAccess": 60,
-    "filesUsingRequireTransitionAuthority": 7,
+    "filesUsingRequireTransitionAuthority": 8,
     "getDBWithoutProjectAccess": [
       "packages/api/src/routes/auth-local.openapi.ts",
       "packages/api/src/routes/auth-logout.openapi.ts",

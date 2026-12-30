@@ -926,6 +926,7 @@ export async function readStudioCompositionSnapshot(
     project_id: projectId,
     composition_id: base.compositionId,
     composition_revision: base.compositionRevision,
+    composition_hash: base.compositionHash,
     compiled_schema_hash: base.schemaHash,
   });
   if (

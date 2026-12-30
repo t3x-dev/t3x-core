@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 106;
+export const POSTGRES_SCHEMA_VERSION = 107;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -1874,7 +1874,7 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
       IF EXISTS (
         SELECT decision_digest
         FROM transition_decision_authorizations
-        GROUP BY decision_digest
+        GROUP BY project_id, decision_digest
         HAVING COUNT(*) > 1
       ) THEN
         RAISE EXCEPTION 'Cannot migrate a Decision authorized for multiple repository refs';
@@ -1907,7 +1907,7 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
       statement_issuers,
       authorized_at
     FROM transition_decision_authorizations
-    ON CONFLICT (decision_digest) DO NOTHING;
+    ON CONFLICT DO NOTHING;
 
     DO $$
     BEGIN
@@ -1916,6 +1916,7 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
         FROM transition_decision_authorizations AS source_authorization
         LEFT JOIN transition_decision_ledger AS ledger
           ON ledger.decision_digest = source_authorization.decision_digest
+          AND ledger.project_id = source_authorization.project_id
         WHERE ledger.decision_digest IS NULL
           OR ledger.project_id IS DISTINCT FROM source_authorization.project_id
           OR ledger.ref_name IS DISTINCT FROM source_authorization.ref_name
@@ -3168,6 +3169,27 @@ async function recordSchemaVersion(
         WHERE p.project_id = c.project_id AND c.owner_principal_id IS NULL;
       END IF;
     END $$;
+  `);
+  // v107. A project can come in from a file. It keeps its versions, and gets new ids of its own.
+  await sql.unsafe(`
+    ALTER TABLE transition_decision_ledger ADD COLUMN IF NOT EXISTS imported_as TEXT;
+    -- Two projects can hold the same Decision, because both came from one file.
+    DO $$ BEGIN
+      IF (
+        SELECT cardinality(conkey) FROM pg_constraint
+        WHERE conrelid = 'transition_decision_ledger'::regclass AND contype = 'p'
+      ) = 1 THEN
+        ALTER TABLE transition_decision_ledger DROP CONSTRAINT transition_decision_ledger_pkey;
+        ALTER TABLE transition_decision_ledger ADD PRIMARY KEY (project_id, decision_digest);
+      END IF;
+    END $$;
+    CREATE TABLE IF NOT EXISTS project_import_ids (
+      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      source_id TEXT NOT NULL,
+      local_id TEXT NOT NULL,
+      PRIMARY KEY (project_id, kind, source_id)
+    );
   `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)

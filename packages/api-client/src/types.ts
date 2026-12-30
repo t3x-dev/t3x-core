@@ -464,16 +464,31 @@ export interface ListPinsResponse {
   pins: Pin[];
 }
 
-// Export types
-export interface ExportCfpackInput {
+// One project as one file
+export interface ImportedProject {
   project_id: string;
-  conversation_id?: string;
-  include_commits?: boolean;
+  name: string;
+  canonical_path: string | null;
+  versions: number;
+  branches: number;
+  conversations: number;
+  files: number;
+  /** Conversations of other people that the exporter could not take along. */
+  conversations_left_out: number;
 }
 
-export interface ExportLedgerInput {
-  project_id: string;
-  format?: 'jsonl' | 'json';
+export interface AddedProjectVersions {
+  versions: number;
+  conversations: number;
+  files: number;
+  conversations_left_out: number;
+  branches: {
+    name: string;
+    /** `apart`: the versions wait on the branch `kept_as` for a pull request. */
+    outcome: 'added' | 'moved' | 'unchanged' | 'apart';
+    kept_as: string;
+    head: string | null;
+  }[];
 }
 
 // Health types
@@ -956,12 +971,6 @@ export interface UpdateWebhookInput {
 }
 
 // Import types
-export interface ImportCfpackResult {
-  project_id: string;
-  turns_imported: number;
-  commits_imported: number;
-}
-
 // Backup types
 export interface BackupResult {
   project_id: string;

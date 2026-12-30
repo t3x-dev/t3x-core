@@ -200,7 +200,8 @@ describe('project ownership on remaining HTTP project surfaces', () => {
 
   it('loads commit state only through an authorized project membership', async () => {
     const app = createAuthenticatedApp('user_owner');
-    commitSpies.listProjectIds.mockResolvedValue([ownerProjectId]);
+    // Someone else can hold the same commit, for example from the same project file.
+    commitSpies.listProjectIds.mockResolvedValue([otherProjectId, ownerProjectId]);
     commitSpies.getCommit.mockImplementation(
       async (_db: AnyDB, digest: string, projectId: string | undefined) => ({
         digest,
@@ -280,7 +281,11 @@ describe('project ownership on remaining HTTP project surfaces', () => {
   it('fails closed when a commit hash has ambiguous project memberships', async () => {
     const app = createAuthenticatedApp('user_owner');
     const encodedHash = encodeURIComponent('sha256:shared-commit');
-    commitSpies.listProjectIds.mockResolvedValue([ownerProjectId, otherProjectId]);
+    const { projectId: secondId } = await insertProject(mockDB, {
+      name: 'Second owner project',
+      ownerId: 'user_owner',
+    });
+    commitSpies.listProjectIds.mockResolvedValue([ownerProjectId, secondId]);
 
     const responses = [
       await app.request(`/v1/commits/${encodedHash}/relations`),
