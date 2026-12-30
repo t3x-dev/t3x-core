@@ -108,3 +108,54 @@
   align-items: center;
   gap: 4px 8px;
 }
+
+/* The words that led to a value, as on t3x.dev: large, on a quiet panel, without a second frame. */
+.box[data-panel] {
+  display: grid;
+  gap: 12px;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.box[data-panel] .quote {
+  padding: 0;
+  font-size: var(--panel-quote-size, 16px);
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+
+.box[data-panel] .quote mark {
+  background: none;
+}
+
+.box[data-panel] .quote mark::before {
+  content: "\201C";
+}
+
+.box[data-panel] .quote mark::after {
+  content: "\201D";
+}
+
+.box[data-panel] :is(.head, .foot) {
+  padding: 0;
+  border: 0;
+}
+
+.box[data-panel] .head strong {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.box[data-panel] :is(.head, .note, .foot) {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.box[data-panel] .note {
+  padding: 12px 0 0;
+  border-top: 1px solid var(--stroke-default);
+  background: none;
+}

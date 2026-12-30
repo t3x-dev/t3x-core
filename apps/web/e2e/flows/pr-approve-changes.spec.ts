@@ -153,8 +153,11 @@ test('take one list item, leave out another, refuse a clean change and write an 
 
     // Each side names the commit that gave its value.
     await overview.getByLabel('Where trip.packing: jacket comes from').click();
-    await expect(overview.getByRole('region', { name: 'On main' })).toContainText('Not there yet');
-    const proposed = overview.getByRole('region', { name: 'On ideas' });
+    const jacket = overview
+      .getByRole('listitem')
+      .filter({ has: page.getByLabel('Where trip.packing: jacket comes from') });
+    await expect(jacket.getByRole('region', { name: 'On main' })).toContainText('Not there yet');
+    const proposed = jacket.getByRole('region', { name: 'On ideas' });
     await expect(proposed.getByRole('link', { name: 'ideas' })).toBeVisible();
     await proposed.getByRole('link', { name: 'ideas' }).click();
     await expect(page).toHaveURL(/history/);
