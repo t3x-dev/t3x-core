@@ -113,7 +113,8 @@ it('shows the complete multiline value on request and distinguishes type-only ch
   expect(current.queryByText(/the end/)).toBeNull();
   fireEvent.click(current.getByRole('button', { name: 'Show full text' }));
   expect(current.getByText(/the end/).textContent).toBe(content);
-  expect(screen.getByText('Previous value · null')).toBeVisible();
+  // The change says what the value was, in the words of every other change.
+  expect(screen.getByRole('img', { name: 'Updated' }).parentElement).toHaveTextContent('null');
   rerender(
     <StateFieldDetails
       name="note"

@@ -1,0 +1,132 @@
+/* A change row without a change, for a tree. Its columns come from ChangeRow.module.css.
+   Spacing uses 4, 8, 12, 16 and 24. See docs/design.md. */
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 48px;
+  padding: 8px 16px;
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.line:hover {
+  background: var(--hover-bg);
+}
+
+.line[data-section] {
+  background: color-mix(in srgb, var(--surface-panel) 70%, var(--surface-card));
+}
+
+.line[data-section]:hover {
+  background: var(--hover-bg);
+}
+
+.line[aria-selected="true"] {
+  background: var(--action-soft);
+  box-shadow: inset 3px 0 var(--action);
+}
+
+.line:focus-visible,
+.toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.line > svg {
+  grid-row: 1;
+  grid-column: -2;
+  color: var(--text-secondary);
+}
+
+.line[aria-selected="true"] > svg {
+  transform: rotate(180deg);
+}
+
+.place {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.place > svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 28px;
+  border-radius: var(--corner-mark);
+  color: var(--text-secondary);
+}
+
+.toggle svg[data-open] {
+  transform: rotate(90deg);
+}
+
+/* A narrow view puts the value under the name, past the arrow and the icon. */
+.value {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding-inline-start: 56px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.aside {
+  grid-row: 1;
+  grid-column: 2;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.details {
+  padding: 12px 16px 16px;
+  border-block: 1px solid var(--stroke-divider);
+  font-size: 14px;
+}
+
+@container (min-width: 600px) {
+  .line {
+    grid-template-columns: var(--row-grid);
+  }
+
+  .value {
+    grid-row: 1;
+    grid-column: 2;
+    padding-inline-start: 0;
+  }
+
+  .aside {
+    grid-column: 3;
+  }
+
+  /* The details start under the name of the row. */
+  .details {
+    padding-inline-start: 72px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .line > svg,
+  .toggle svg {
+    transition: transform var(--duration-fast) var(--ease-out);
+  }
+}

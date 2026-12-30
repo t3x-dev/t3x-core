@@ -1,187 +1,21 @@
-.columns,
-.row {
-  display: grid;
-  grid-template-columns: minmax(190px, 3fr) 140px minmax(0, 4fr) 110px 130px;
-  align-items: center;
-  gap: 14px;
-  padding: 6px 16px;
-}
-.columns {
-  min-height: 36px;
-  border-bottom: 1px solid var(--stroke-divider);
-  background: var(--surface-panel);
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-.row {
-  min-height: 44px;
-  color: var(--text-primary);
-  font-size: 15px;
-  cursor: pointer;
-}
-.row:hover {
-  background: var(--hover-bg);
-}
-/* A section is the heading of the fields below it. */
-.row[data-node] {
-  min-height: 48px;
-  background: color-mix(in srgb, var(--surface-panel) 70%, var(--surface-card));
-}
-.row[data-node]:hover {
-  background: var(--hover-bg);
-}
-.row[data-selected] {
-  background: var(--action-soft);
-  box-shadow: inset 2px 0 var(--action);
-}
-.row:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-.name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.word,
-.type,
-.rules {
-  min-width: 0;
+.rule {
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.word {
-  font-weight: 500;
-}
-.row[data-node] .word {
-  font-size: 16px;
-  font-weight: 700;
-}
-.toggle {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 20px;
-  height: 28px;
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-}
-.toggle svg {
-  width: 14px;
-  height: 14px;
-}
-.toggle svg[data-open] {
-  transform: rotate(90deg);
-}
-.toggle:focus-visible {
-  outline: 2px solid var(--ring);
-}
-.icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-panel);
-  color: var(--text-secondary);
-}
-.icon svg {
-  width: 15px;
-  height: 15px;
-}
-.icon[data-type="node"] {
-  background: var(--action-soft);
-  color: var(--action);
-}
-.type {
-  color: var(--text-secondary);
-  font-size: 14px;
-}
-.rules {
-  font-size: 14px;
-}
-.must,
-.change {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border-radius: var(--corner-pill);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 18px;
-  white-space: nowrap;
-}
-.must {
-  padding-inline: 6px 8px;
-  background: var(--action-soft);
-  color: var(--action);
-}
-.must svg {
-  width: 12px;
-  height: 12px;
-}
-.change {
-  background: var(--diff-modified-bg);
-  color: var(--diff-modified-text);
-}
-.change[data-kind="added"] {
-  background: var(--diff-added-bg);
-  color: var(--diff-added-text);
-}
-.last {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  color: var(--text-secondary);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-.details {
-  padding: 14px 16px 16px 58px;
-  border-block: 1px solid var(--stroke-divider);
-  cursor: default;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-/* The name and rules share the left. The type and state share the right. */
-@container (max-width: 700px) {
-  .columns {
-    display: none;
-  }
-  .row {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: 2px 10px;
-    padding: 9px 12px;
-  }
-  .name {
-    grid-area: 1 / 1;
-  }
-  .required {
-    grid-area: 1 / 2;
-  }
-  .last {
-    grid-area: 1 / 3;
-  }
-  .type {
-    grid-area: 2 / 1;
-    padding-inline-start: 62px;
-    font-size: 13px;
-  }
-  .rules {
-    grid-area: 2 / 2 / 3 / 4;
-    max-width: 46cqw;
-    font-size: 13px;
-    text-align: right;
-  }
-  .details {
-    padding-inline: 12px;
-  }
-  /* The name being typed needs the room more than the mark does. */
-  .row[data-selected] .change {
-    display: none;
-  }
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.about {
+  color: var(--text-secondary);
+}
+
+.about::before {
+  content: " · ";
 }

@@ -189,8 +189,9 @@ describe('History node navigation', () => {
     expect(mocks.loadCommits).not.toHaveBeenCalled();
     expect(mocks.loadBranches).not.toHaveBeenCalled();
     expect(screen.queryByRole('region', { name: 'Commit list' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTitle('prd/title'));
     for (const target of [root, selected]) {
-      const link = screen.getByRole('link', { name: 'View in ' + target.hash.slice(7) });
+      const link = await screen.findByRole('link', { name: 'View in ' + target.hash.slice(7) });
       const version = new URL(link.getAttribute('href')!, 'http://localhost');
       expect(version.searchParams.get('commit')).toBe(target.hash);
       expect(version.searchParams.get('field')).toBe('prd/title');
@@ -289,7 +290,8 @@ describe('History node navigation', () => {
     expect(await screen.findByRole('heading', { name: 'Prd' })).toBeVisible();
     expect(screen.getByText(/The Schema still defines/)).toHaveTextContent('title');
     expect(screen.queryByText(title)).toBeNull();
-    const trace = screen.getByRole('link', { name: 'Field history' });
+    fireEvent.click(screen.getByTitle('prd/title'));
+    const trace = await screen.findByRole('link', { name: 'Field history' });
     const href = trace.getAttribute('href')!;
     expect(new URL(href, 'https://t3x.local').searchParams.get('trace')).toBe('prd/title');
     act(() => navigate(href));
@@ -341,8 +343,8 @@ describe('History node navigation', () => {
       await screen.findByRole('heading', { name: 'Added Schema for list' })
     ).toBeInTheDocument();
     const section = screen.getByRole('region', { name: 'Schema changes' });
-    expect(section).toHaveTextContent('list/title');
-    expect(section).toHaveTextContent('string · required');
+    expect(section).toHaveTextContent('List › Title');
+    expect(section).toHaveTextContent('Text · Required');
     expect(screen.queryByText('No fields changed')).toBeNull();
     expect(screen.getByText('No changes to content or relations.')).toBeInTheDocument();
   });
@@ -551,7 +553,7 @@ describe('History node navigation', () => {
     const change = (name: string) => {
       const row = within(card)
         .getAllByRole('listitem')
-        .find((item) => item.querySelector('summary strong')?.textContent === name);
+        .find((item) => item.querySelector('summary strong')?.textContent === 'Prd › ' + name);
       return Array.from(row?.querySelectorAll('[data-kind]') ?? [], (line) => [
         line.getAttribute('data-kind'),
         (line.getAttribute('data-kind') === 'edited' ? line : line.lastElementChild)?.textContent,

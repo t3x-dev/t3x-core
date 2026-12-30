@@ -308,7 +308,7 @@
   border-color: var(--stroke-strong);
 }
 .nodeRow {
-  font-weight: 500;
+  font-weight: 600;
 }
 .nodeButton {
   min-height: 28px;
@@ -552,7 +552,7 @@
 .fieldButton {
   text-align: left;
   overflow-wrap: anywhere;
-  font-weight: 500;
+  font-weight: 600;
 }
 .fieldButton:hover,
 .fieldButton[aria-pressed="true"] {

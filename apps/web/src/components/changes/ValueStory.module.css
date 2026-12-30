@@ -24,7 +24,7 @@
 .source {
   display: grid;
   align-content: start;
-  gap: 24px;
+  gap: 16px;
   min-width: 0;
   padding: 16px;
   background: var(--surface-panel);
@@ -41,7 +41,7 @@
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr);
   gap: 4px 16px;
-  padding: 12px 0;
+  padding: 8px 0;
 }
 
 .row[data-whole] {
@@ -65,6 +65,13 @@
   min-width: 0;
 }
 
+/* The person, then the commit, on one line where it fits. */
+.value:has(> .author) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
 .author {
   display: flex;
   align-items: center;
@@ -85,7 +92,18 @@
   color: var(--text-secondary);
 }
 
-.card :is(.value, .actions) :is(a, button) {
+.side {
+  margin: 0 0 4px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.message {
+  padding: 12px 0;
+  color: var(--text-secondary);
+}
+
+.card :is(.value, .actions, .message) :is(a, button) {
   justify-self: start;
   color: var(--action);
   text-align: start;
@@ -97,10 +115,22 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px 16px;
-  padding: 12px 0;
+  padding: 8px 0;
+}
+
+/* The only bright amber in a story is the block in the logo. */
+.traced {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+  font-size: 13px;
 }
 
 @container (min-width: 560px) {
+  .traced {
+    margin-inline-start: auto;
+  }
   .columns:has(> .source) {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
@@ -109,11 +139,11 @@
   .source {
     --panel-quote-size: 20px;
 
-    padding: 24px;
+    padding: 20px 24px;
   }
 
   .rows {
-    padding: 12px 24px;
+    padding: 8px 24px;
   }
 
   .row {

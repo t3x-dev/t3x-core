@@ -131,8 +131,9 @@ describe('Compare committed versions', () => {
     expect(mocks.loadCommit).toHaveBeenCalledWith(root.hash, 'proj_test');
     expect(mocks.loadCommit).toHaveBeenCalledWith(selected.hash, 'proj_test');
     expect(mocks.loadDiff).toHaveBeenCalledWith(root.hash, selected.hash, 'proj_test');
+    fireEvent.click(screen.getByTitle('prd/title'));
     for (const commit of [root, selected]) {
-      const link = screen.getByRole('link', { name: 'View in ' + commit.hash.slice(7) });
+      const link = await screen.findByRole('link', { name: 'View in ' + commit.hash.slice(7) });
       const url = new URL(link.getAttribute('href')!, origin);
       expect(url.searchParams.get('commit')).toBe(commit.hash);
       expect(url.searchParams.get('field')).toBe('prd/title');

@@ -1,7 +1,6 @@
 'use client';
 
 import type { WorkspaceMove } from '@t3x-dev/api-client';
-import { History } from 'lucide-react';
 import Link from 'next/link';
 import { ChangeDetailsRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { changeCrumbs, storedCrumbs } from '@/domain/changes/changePresentation';
@@ -13,6 +12,7 @@ import { getProjectIdHistoryPath } from '@/domain/project/repoPath';
 import type { ApiCommit } from '@/types/api';
 import { withReturnTo } from '@/utils/navigationReturn';
 import styles from './CommittedChanges.module.css';
+import { VersionStory } from './VersionStory';
 
 type Changes = CommittedStateDiff['changes'];
 
@@ -72,7 +72,6 @@ export function CommittedFields({
       url.searchParams.set('trace', path);
       return (
         <Link prefetch={false} href={url.pathname + url.search}>
-          <History size={14} aria-hidden="true" />
           Field history
         </Link>
       );
@@ -80,7 +79,6 @@ export function CommittedFields({
     if (onTrace)
       return (
         <button type="button" onClick={() => onTrace(path)}>
-          <History size={14} aria-hidden="true" />
           Field history
         </button>
       );
@@ -116,12 +114,18 @@ export function CommittedFields({
         current={focused}
         defaultOpen={focused}
       >
-        <code>{path}</code>
-        <div className={styles.fieldLinks}>
+        <VersionStory
+          before={before}
+          after={after}
+          path={path}
+          kind={change.kind === 'modified' ? 'edited' : change.kind}
+          repositoryPath={repositoryPath}
+          returnTo={returnTo}
+        >
           {change.kind !== 'added' && valueLink(before, path)}
           {change.kind !== 'removed' && valueLink(after, path)}
           {(!tracing || field !== path) && fieldHistory(path)}
-        </div>
+        </VersionStory>
       </ChangeDetailsRow>
     );
   }
@@ -133,13 +137,18 @@ export function CommittedFields({
         title={move.to}
         {...moveChange(move)}
       >
-        <p>
-          <code>{move.from}</code> to <code>{move.to}</code>
-        </p>
-        <div className={styles.fieldLinks}>
+        <VersionStory
+          before={before}
+          after={after}
+          path={move.to}
+          beforePath={move.from}
+          kind="edited"
+          repositoryPath={repositoryPath}
+          returnTo={returnTo}
+        >
           {valueLink(before, move.from)}
           {valueLink(after, move.to)}
-        </div>
+        </VersionStory>
       </ChangeDetailsRow>
     );
   }

@@ -43,6 +43,8 @@ interface ShellProps {
   links?: ReactNode;
   /** The conversation that is showing. */
   name: string;
+  /** Lets its owner give others a link to read it. */
+  share?: ReactNode;
   tools: Tool[];
   draft?: { id: string; count: number; open: () => void };
   session?: { key: string; restoreRead: (id: string) => Tool | undefined; initial?: Layout };
@@ -73,6 +75,7 @@ export function WorkspaceShell({
   status,
   links,
   name,
+  share,
   tools,
   draft,
   session,
@@ -241,6 +244,7 @@ export function WorkspaceShell({
                 {name}
               </span>
             )}
+            {share}
             {draft && (
               <button
                 type="button"

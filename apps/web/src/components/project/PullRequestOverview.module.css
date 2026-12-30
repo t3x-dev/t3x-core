@@ -2,8 +2,6 @@
 .overview {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-  container: changes / inline-size;
 }
 
 .description {
@@ -29,120 +27,10 @@
   line-height: 16px;
 }
 
-/* The same list as every other page. See PageLayout. */
-.columns,
-.row {
-  display: grid;
-  grid-template-columns: minmax(180px, 3fr) minmax(0, 6fr) 312px 16px;
-  align-items: center;
-  gap: 4px 16px;
-  padding: 8px 16px;
-}
-
-.columns {
-  min-height: 36px;
-  border-top: 1px solid var(--stroke-divider);
-  background: var(--surface-panel);
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 20px;
-}
-
-.rows {
-  margin: 0;
-  padding: 0;
-  font-size: 15px;
-  line-height: 20px;
-  list-style: none;
-}
-
-.rows > li {
-  border-top: 1px solid var(--stroke-divider);
-}
-
-.row {
-  position: relative;
-  min-height: 56px;
-}
-
-.row:has([aria-expanded]):hover {
-  background: var(--hover-bg);
-}
-
-.row > svg {
-  color: var(--text-secondary);
-}
-
-.row:has([aria-expanded="true"]) > svg {
-  transform: rotate(180deg);
-}
-
-.place {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  min-width: 0;
-  font-weight: 600;
-}
-
-.place button {
-  text-align: start;
-  overflow-wrap: anywhere;
-}
-
-/* The whole row opens the story of the change. */
-.place button::after {
-  position: absolute;
-  inset: 0;
-  content: "";
-}
-
-.change {
-  min-width: 0;
-  font-size: 14px;
-}
-
-.rows > li[data-refused] .change {
-  opacity: 0.55;
-}
-
 .note {
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 400;
-}
-
-/* Above the row's own press. */
-.decide {
-  position: relative;
-  z-index: 1;
-  justify-self: start;
-}
-
-.details {
-  border-top: 1px solid var(--stroke-divider);
-}
-
-@container changes (max-width: 860px) {
-  .columns {
-    display: none;
-  }
-
-  .row {
-    grid-template-columns: minmax(0, 1fr) 16px;
-    gap: 8px 16px;
-    padding-block: 12px;
-  }
-
-  .row > :is(.change, .decide) {
-    grid-column: 1 / -1;
-  }
-
-  .row > svg {
-    grid-row: 1;
-    grid-column: 2;
-  }
 }
 
 .more {

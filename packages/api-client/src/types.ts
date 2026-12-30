@@ -130,6 +130,9 @@ export interface ListProjectsParams extends PaginationParams {
 }
 
 // Conversation types
+/** 'private': only its owner reads it. 'project': members of the project can too, from a link. */
+export type ConversationVisibility = 'project' | 'private';
+
 export interface Conversation {
   conversation_id: string;
   project_id: string;
@@ -142,6 +145,13 @@ export interface Conversation {
   turns_count?: number;
   created_at: string;
   metadata: Record<string, unknown> | null;
+  /** Left out by servers older than conversation links. */
+  visibility?: ConversationVisibility;
+}
+
+export interface UpdateConversationInput {
+  title?: string;
+  visibility?: ConversationVisibility;
 }
 
 export interface CreateConversationInput {

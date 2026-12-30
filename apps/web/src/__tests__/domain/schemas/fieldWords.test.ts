@@ -49,13 +49,22 @@ it('marks a row by its own change, not by the fields inside it', () => {
       note: { slots: { body: { type: 'string' } }, required: false },
     },
   };
-  const { kinds, all } = schemaRowChanges(schemaFieldRows(draft), committed);
-  expect([...kinds.values()]).toEqual(['edited', 'added']);
+  const { rows, all } = schemaRowChanges(schemaFieldRows(draft), committed);
+  expect([...rows.values()].map(({ kind, before }) => [kind, before?.name])).toEqual([
+    ['edited', expect.any(String)],
+    ['added', undefined],
+  ]);
   expect(all.map(({ kind, crumbs }) => `${kind} ${crumbs.join('/')}`)).toEqual([
     'edited task/title',
     'added task/owner',
     'removed task/due',
   ]);
+  // The order in which a rule was written down is not a change.
+  const [a, b] = [
+    { type: 'string', minLength: 1 },
+    { minLength: 1, type: 'string' },
+  ].map((name) => ({ nodes: { task: { slots: { name } } } }));
+  expect(schemaRowChanges(schemaFieldRows(a!), b).rows.size).toBe(0);
   // A branch without a commit has nothing to compare with.
   expect(schemaRowChanges(schemaFieldRows(draft), null).all).toEqual([]);
 });
@@ -70,6 +79,7 @@ it('says everything a field allows on one line', () => {
     },
   });
   expect(fieldSummary(title)).toBe('Text · Required · Up to 80 characters · Short name');
+  expect(fieldSummary({ ...title, required: false })).toContain('Text · Optional');
 });
 
 it('lists one change for each field, then relations and shared rules', () => {
@@ -87,11 +97,11 @@ it('lists one change for each field, then relations and shared rules', () => {
     {
       path: 'task/cost',
       kind: 'edited',
-      before: 'Number · At least 0',
-      after: 'Whole number · At least 0',
+      before: 'Number · Optional · At least 0',
+      after: 'Whole number · Optional · At least 0',
     },
-    { path: 'task/owner', kind: 'added', before: undefined, after: 'Text' },
-    { path: 'task/due', kind: 'removed', before: 'Text' },
+    { path: 'task/owner', kind: 'added', before: undefined, after: 'Text · Optional' },
+    { path: 'task/due', kind: 'removed', before: 'Text · Optional' },
   ]);
   const others = changes.slice(3);
   expect(others.length).toBeGreaterThan(0);

@@ -34,10 +34,11 @@
   color: var(--text-secondary);
   margin: 8px 0;
 }
-.page a {
+/* A link drawn as a button keeps the colors of the button. */
+.page a:where(:not([data-slot="button"])) {
   color: var(--text-primary);
 }
-.page a:hover {
+.page a:where(:not([data-slot="button"])):hover {
   text-decoration: underline;
 }
 .back {

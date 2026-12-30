@@ -6,7 +6,7 @@
  * Records turn_map provenance for traceability (RFC §2.3.1b).
  */
 
-import type { AnyDB } from '@t3x-dev/storage';
+import type { AnyDB, WorkspaceOwner } from '@t3x-dev/storage';
 import { insertConversation, insertTurn, updateConversation } from '@t3x-dev/storage';
 import type { ImportMetadata, ParsedParagraph, PlatformMessage, TurnProvenance } from './types';
 
@@ -21,6 +21,7 @@ export type ImportProgressCallback = (current: number, total: number) => void;
 export async function createTurnsFromParagraphs(
   db: AnyDB,
   projectId: string,
+  owner: WorkspaceOwner | null,
   paragraphs: ParsedParagraph[],
   metadata: ImportMetadata,
   onProgress?: ImportProgressCallback
@@ -30,6 +31,7 @@ export async function createTurnsFromParagraphs(
   const conversation = await insertConversation(db, {
     projectId,
     title,
+    owner,
     metadata: {
       import: metadata,
     },
@@ -80,6 +82,7 @@ export async function createTurnsFromParagraphs(
 export async function createTurnsFromMessages(
   db: AnyDB,
   projectId: string,
+  owner: WorkspaceOwner | null,
   messages: PlatformMessage[],
   title: string,
   metadata: ImportMetadata,
@@ -88,6 +91,7 @@ export async function createTurnsFromMessages(
   const conversation = await insertConversation(db, {
     projectId,
     title,
+    owner,
     metadata: {
       import: metadata,
     },

@@ -126,21 +126,9 @@ button.reveal {
   font-variant-numeric: tabular-nums;
 }
 
-.path {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-
 .raw,
-.path code {
-  min-width: 0;
-  color: var(--text-secondary);
-  font-family: var(--font-mono, monospace);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+.list .exact {
+  margin: 0;
 }
 
 .exact summary {
@@ -160,23 +148,4 @@ button.reveal {
 
 .tally {
   padding: 0 16px 12px;
-}
-
-.brief {
-  margin: 0;
-  padding: 0;
-  font-size: 14px;
-  line-height: 20px;
-  list-style: none;
-}
-
-.brief li {
-  display: grid;
-  gap: 4px;
-  padding: 12px 16px;
-  border-top: 1px solid var(--stroke-divider);
-}
-
-.brief strong {
-  font-weight: 500;
 }

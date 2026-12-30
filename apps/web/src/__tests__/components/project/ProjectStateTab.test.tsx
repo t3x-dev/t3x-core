@@ -1644,7 +1644,7 @@ describe('ProjectStateTab', () => {
       within(tree)
         .getAllByRole('columnheader')
         .map((cell) => cell.textContent)
-    ).toEqual(['Field', 'Value', 'Last modified']);
+    ).toEqual(['Name', 'Value', 'Last modified']);
     const fieldTime = (path: string) =>
       within(within(tree).getByRole('table')).getByTitle(path).closest('tr')?.querySelector('time');
     await waitFor(() => {

@@ -1,13 +1,14 @@
 import type { ReviewedDraftAction } from '@t3x-dev/api-client';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
+import type { DraftWords } from '@/components/changes/DraftStory';
 import { ReportedSource } from '@/components/changes/ReportedSource';
 import { SourceBox, SourceLink } from '@/components/changes/SourceBox';
 import boxStyles from '@/components/changes/SourceBox.module.css';
+import { channels, StoryBy, StoryCard, StoryRow } from '@/components/changes/ValueStory';
+import storyStyles from '@/components/changes/ValueStory.module.css';
 import { operationCrumbs } from '@/domain/changes/changePresentation';
-import { activityChannelLabel } from '@/domain/composeActivity';
 import { delegatedActorLabel } from '@/domain/composePresentation';
-import { formatDate } from '@/domain/format/formatters';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
 import { type ChangedPlace, editsByChange, editsInPlace } from '@/domain/workspaces/changeEdits';
 import { writtenReason } from '@/domain/workspaces/manualStaging';
@@ -24,7 +25,7 @@ export interface ReviewSources {
   total: number;
   needsPerson: (path: string) => boolean;
   line: (path: string) => ReactNode;
-  details: (path: string, onVerified: () => void) => ReactNode;
+  story: (path: string, onVerified: () => void) => DraftWords;
   /** Edits that no remaining change shows, such as a value that a later edit replaced. */
   others: ReactNode;
 }
@@ -99,6 +100,7 @@ export function useReviewSources({
   const chatBoxes = (edit: ReviewedDraftAction, note?: string) =>
     edit.source?.quotes?.map((quote, index) => (
       <SourceBox
+        panel
         key={quote}
         kind="chat"
         name="Conversation in T3X"
@@ -120,7 +122,7 @@ export function useReviewSources({
       return (
         <span className={boxStyles.line}>
           <span>{sourced.length} sources</span>
-          <span>{left ? `A person needs to check ${left}` : 'All checked'}</span>
+          <span>{left ? `${left} not verified yet` : 'All verified'}</span>
         </span>
       );
     }
@@ -136,53 +138,89 @@ export function useReviewSources({
     return (
       <span className={boxStyles.line}>
         <span>Source: {open ? <SourceLink href={open.href}>{name}</SourceLink> : name}</span>
-        <span>{person ? `Verified by ${label(person)}` : 'A person needs to check it'}</span>
+        <span>{person ? `Verified by ${label(person)}` : 'Not verified yet'}</span>
       </span>
     );
   };
 
-  const details = (edit: ReviewedDraftAction | undefined, onVerified?: () => void): ReactNode => {
-    if (!edit) return null;
+  const hasWords = (edit: ReviewedDraftAction) =>
+    !!edit.reported_source || !!edit.source?.quotes?.length;
+
+  /** The exact words, with the button that records a person's check. */
+  const words = (edit: ReviewedDraftAction, onVerified?: () => void) => {
     const person = verifier(edit);
     const reason = writtenReason(edit);
     return (
       <>
-        {!edit.reported_source && !edit.source?.quotes?.length && reason && (
-          <p className="text-sm text-[var(--text-primary)]">{reason}</p>
-        )}
         {chatBoxes(edit, reason)}
-        <ReportedSource
-          action={edit}
-          projectId={projectId}
-          source={reportedBy(edit)}
-          note={reason}
-          verifiedBy={person && label(person)}
-        >
-          <button
-            type="button"
-            disabled={pending !== null}
-            onClick={async () => {
-              if (!(await confirm(edit.action_id))) return;
-              onVerified?.();
-              afterVerified?.();
-            }}
+        {edit.reported_source && (
+          <ReportedSource
+            panel
+            action={edit}
+            projectId={projectId}
+            source={reportedBy(edit)}
+            note={reason}
+            verifiedBy={person && label(person)}
           >
-            Mark as verified
-          </button>
-        </ReportedSource>
+            <button
+              type="button"
+              disabled={pending !== null}
+              onClick={async () => {
+                if (!(await confirm(edit.action_id))) return;
+                onVerified?.();
+                afterVerified?.();
+              }}
+            >
+              Mark as verified
+            </button>
+          </ReportedSource>
+        )}
         {failed === edit.action_id && <p role="alert">Could not save this. Try again.</p>}
-        <p>
-          <span title={edit.actor.id}>{delegatedActorLabel(edit.actor, label)}</span> ·{' '}
-          {activityChannelLabel(edit.channel)} ·{' '}
-          <time dateTime={edit.published_at} title={edit.published_at}>
-            {formatDate(edit.published_at)}
-          </time>
-          {edit.source && !edit.source.quotes?.length && (
-            <> · {conversation(edit, 'Open conversation')}</>
-          )}
-        </p>
       </>
     );
+  };
+
+  const author = (edit: ReviewedDraftAction) => {
+    const reason = writtenReason(edit);
+    return (
+      <>
+        <StoryBy
+          who={delegatedActorLabel(edit.actor, label)}
+          title={edit.actor.id}
+          how={channels[edit.channel]}
+          at={edit.published_at}
+        />
+        {!hasWords(edit) && reason && <p>{reason}</p>}
+        {lacksSource(edit, reportedBy(edit)) && <p>No source given.</p>}
+        {edit.source && !edit.source.quotes?.length && conversation(edit, 'Open conversation')}
+      </>
+    );
+  };
+
+  /** The words and the author of each edit. Several edits name the fields that they wrote. */
+  const story = (inside: readonly ReviewedDraftAction[], onVerified?: () => void): DraftWords => {
+    const quoted = inside.filter(hasWords);
+    const name = (edit: ReviewedDraftAction) => inside.length > 1 && changedFields(edit.paths);
+    // Stay on this change until its last source is checked.
+    const left = inside.filter((edit) => edit.reported_source && !verifier(edit)).length;
+    return {
+      source:
+        quoted.length > 0 &&
+        quoted.map((edit) => (
+          <div key={edit.action_id}>
+            {name(edit) && <p className={storyStyles.side}>{name(edit)}</p>}
+            {words(edit, left > 1 ? undefined : onVerified)}
+          </div>
+        )),
+      author:
+        inside.length > 0 &&
+        inside.map((edit) => (
+          <Fragment key={edit.action_id}>
+            {!hasWords(edit) && name(edit) && <p className={storyStyles.quiet}>{name(edit)}</p>}
+            {author(edit)}
+          </Fragment>
+        )),
+    };
   };
 
   return {
@@ -191,24 +229,7 @@ export function useReviewSources({
     needsPerson: (path) =>
       !!held.get(path)?.some((edit) => edit.reported_source && !verifier(edit)),
     line,
-    details: (path, onVerified) => {
-      const inside = held.get(path) ?? [];
-      if (inside.length < 2) return details(inside[0], onVerified);
-      const left = inside.filter((edit) => edit.reported_source && !verifier(edit)).length;
-      return (
-        <ul className="space-y-4">
-          {inside.map((edit) => (
-            <li key={edit.action_id} className="space-y-2">
-              <p className="text-sm font-medium text-[var(--text-primary)]">
-                {changedFields(edit.paths)}
-              </p>
-              {/* Stay on this change until its last source is checked. */}
-              {details(edit, left > 1 ? undefined : onVerified)}
-            </li>
-          ))}
-        </ul>
-      );
-    },
+    story: (path, onVerified) => story(held.get(path) ?? [], onVerified),
     others: others.length > 0 && (
       <details className="text-xs text-[var(--text-secondary)]">
         <summary className="cursor-pointer">Other edits · {others.length}</summary>
@@ -218,7 +239,9 @@ export function useReviewSources({
               <p className="text-sm font-medium text-[var(--text-primary)]">
                 {changedFields(edit.paths)}
               </p>
-              {details(edit)}
+              <StoryCard source={story([edit]).source}>
+                <StoryRow name="Edit">{story([edit]).author}</StoryRow>
+              </StoryCard>
             </li>
           ))}
         </ul>

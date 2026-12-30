@@ -1,8 +1,8 @@
-import { ArrowRight, ChevronDown, GitBranch, ListChecks, UserRound } from 'lucide-react';
+import { ArrowRight, GitBranch, ListChecks, UserRound } from 'lucide-react';
 import Link from 'next/link';
-import { useId, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { ChangesCard } from '@/components/changes/ChangesCard';
-import { ChangeValue } from '@/components/changes/ChangeValue';
 import { CheckBlocks, Fact, Facts } from '@/components/page/Facts';
 import { StatusLabel } from '@/components/page/PageLayout';
 import { shortHash } from '@/domain/format/formatters';
@@ -75,7 +75,6 @@ export function PullRequestOverview({
   );
   // The summary counts what the merge will do.
   const rows = items.filter(({ decision }) => decision !== 'kept');
-  const id = useId();
   const terminal = pullRequest.status === 'merged' || pullRequest.status === 'closed';
   const checks = pullRequest.checks ?? [];
   const schema = review?.schema_merge?.changes.length ?? 0;
@@ -119,89 +118,64 @@ export function PullRequestOverview({
           </div>
         )}
         {items.length > 0 && (
-          <>
-            <div className={styles.columns} aria-hidden="true">
-              <span>Name</span>
-              <span>Change</span>
-              <span>{deciding ? 'Decision' : ''}</span>
-            </div>
-            <ul className={styles.rows}>
-              {visible.map((row, index) => (
-                <li
-                  key={row.id}
-                  data-decision={row.decision}
-                  data-refused={row.decision === 'kept' || undefined}
-                >
-                  <div className={styles.row}>
-                    <div className={styles.place}>
-                      {review ? (
-                        <button
-                          type="button"
-                          aria-label={`Where ${row.name} comes from`}
-                          aria-describedby={`${id}-${index}`}
-                          aria-expanded={isOpen(row.id)}
-                          onClick={() => setToggled({ ...toggled, [row.id]: !isOpen(row.id) })}
-                        >
-                          {row.crumbs.slice(-2).join(' › ')}
-                        </button>
-                      ) : (
-                        <span>{row.crumbs.slice(-2).join(' › ')}</span>
-                      )}
-                      {row.decision === 'open' && !terminal && (
-                        <StatusLabel status="Needs decision" />
-                      )}
-                      {terminal && row.decision === 'kept' && (
+          <ChangeRows decide={deciding}>
+            {visible.map((row) => (
+              <ChangeRow
+                key={row.id}
+                crumbs={row.crumbs}
+                kind={row.kind}
+                before={row.before}
+                after={row.after}
+                decision={row.decision}
+                expanded={!!review && isOpen(row.id)}
+                toggleLabel={`Where ${row.name} comes from`}
+                onToggle={
+                  review ? () => setToggled({ ...toggled, [row.id]: !isOpen(row.id) }) : undefined
+                }
+                status={
+                  terminal
+                    ? row.decision === 'kept' && (
                         <span className={styles.note}>
                           {refusal(row, pullRequest.targetBranch) === 'Leave out'
                             ? 'Left out'
                             : `Kept ${pullRequest.targetBranch}`}
                         </span>
-                      )}
-                    </div>
-                    <div className={styles.change}>
-                      <ChangeValue
-                        id={`${id}-${index}`}
-                        kind={row.kind}
-                        before={row.before}
-                        after={row.after}
-                      />
-                    </div>
-                    {deciding && (
-                      <div className={styles.decide}>
-                        <ChangeDecision
-                          change={row}
-                          targetBranch={pullRequest.targetBranch}
-                          disabled={!decide}
-                          onChoose={(choice) => decide?.(row.id, choice)}
-                        />
-                      </div>
-                    )}
-                    {review && <ChevronDown aria-hidden="true" size={16} />}
-                  </div>
-                  {review && isOpen(row.id) && (
-                    <div className={styles.details}>
-                      <ChangeStory
-                        flush
-                        projectId={projectId}
-                        repositoryPath={repositoryPath}
-                        review={review}
-                        change={row}
-                        branches={pullRequest}
-                      >
-                        <button
-                          type="button"
-                          aria-label={`Review ${row.name}`}
-                          onClick={() => onOpenChange(row.path, row.field)}
-                        >
-                          See in Changes
-                        </button>
-                      </ChangeStory>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </>
+                      )
+                    : row.decision === 'open' && <StatusLabel status="Needs decision" />
+                }
+                aside={
+                  deciding && (
+                    <ChangeDecision
+                      change={row}
+                      targetBranch={pullRequest.targetBranch}
+                      disabled={!decide}
+                      onChoose={(choice) => decide?.(row.id, choice)}
+                    />
+                  )
+                }
+              >
+                {review && (
+                  <ChangeStory
+                    flush
+                    projectId={projectId}
+                    repositoryPath={repositoryPath}
+                    review={review}
+                    change={row}
+                    branches={pullRequest}
+                    merged={pullRequest.status === 'merged'}
+                  >
+                    <button
+                      type="button"
+                      aria-label={`Review ${row.name}`}
+                      onClick={() => onOpenChange(row.path, row.field)}
+                    >
+                      See in Changes
+                    </button>
+                  </ChangeStory>
+                )}
+              </ChangeRow>
+            ))}
+          </ChangeRows>
         )}
         {items.length > visible.length && (
           <button type="button" className={styles.more} onClick={openChanges}>

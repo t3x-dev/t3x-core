@@ -188,6 +188,67 @@ describe('PostgreSQL schema migrations', () => {
     ).rejects.toThrow('change_sources_file');
   });
 
+  it('gives older conversations an owner only where one person is possible', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      INSERT INTO users(id, email, name) VALUES
+        ('ann', 'ann@example.test', 'Ann'), ('bo', 'bo@example.test', 'Bo');
+      INSERT INTO namespaces(namespace_id, kind, slug, display_name, owner_user_id) VALUES
+        ('ns_team', 'personal', 'ann-team', 'Ann', 'ann'),
+        ('ns_solo', 'personal', 'bo-solo', 'Bo', 'bo');
+      INSERT INTO namespace_memberships(membership_id, namespace_id, principal_kind, principal_id, role)
+      VALUES ('m1', 'ns_team', 'human', 'ann', 'owner'), ('m2', 'ns_team', 'human', 'bo', 'viewer'),
+        ('m3', 'ns_solo', 'human', 'bo', 'owner');
+      INSERT INTO projects(project_id, name, namespace_id, created_at)
+      VALUES ('team', 'Team', 'ns_team', NOW()), ('solo', 'Solo', 'ns_solo', NOW());
+      INSERT INTO drafts(id, project_id, title, workspace_id, owner_principal_kind, owner_principal_id,
+        created_at, updated_at)
+      VALUES ('d_ann', 'team', 'Ann', 'w_ann', 'human', 'ann', NOW(), NOW()),
+        ('d_bo', 'team', 'Bo', 'w_bo', 'human', 'bo', NOW(), NOW());
+      INSERT INTO conversations(conversation_id, project_id, metadata_json, created_at) VALUES
+        ('started_by_ann', 'team', '{"workspace_id":"w_ann"}', NOW()),
+        ('used_by_bo', 'team', NULL, NOW()),
+        ('used_by_both', 'team', 'not json', NOW()),
+        ('unknown', 'team', NULL, NOW()),
+        ('gone_draft', 'team', '{"workspace_id":"w_gone"}', NOW()),
+        ('only_bo', 'solo', NULL, NOW());
+      INSERT INTO workspace_chat_threads(draft_id, conversation_id) VALUES
+        ('d_ann', 'started_by_ann'), ('d_bo', 'started_by_ann'), ('d_bo', 'used_by_bo'),
+        ('d_ann', 'used_by_both'), ('d_bo', 'used_by_both'), ('d_bo', 'gone_draft');
+      ALTER TABLE conversations DROP COLUMN owner_principal_kind, DROP COLUMN owner_principal_id,
+        DROP COLUMN visibility;
+      UPDATE _schema_version SET version = 104;
+    `);
+    const owners = async () =>
+      Object.fromEntries(
+        (await setup.sql`SELECT conversation_id, owner_principal_id FROM conversations`).map(
+          (row) => [row.conversation_id, row.owner_principal_id]
+        )
+      );
+    await migratePostgresStorage({ connectionString: setup.connectionString });
+    const expected = {
+      started_by_ann: 'ann',
+      used_by_bo: 'bo',
+      used_by_both: null,
+      unknown: null,
+      gone_draft: null,
+      only_bo: 'bo',
+    };
+    expect(await owners()).toEqual(expected);
+    // Nobody is shown a conversation its owner never shared.
+    expect(await setup.sql`SELECT DISTINCT visibility FROM conversations`).toMatchObject([
+      { visibility: 'private' },
+    ]);
+    // Bo leaves. A later start must not hand the rest to Ann.
+    await setup.sql.unsafe(`
+      DELETE FROM namespace_memberships WHERE membership_id = 'm2';
+      UPDATE _schema_version SET version = 105;
+    `);
+    await migratePostgresStorage({ connectionString: setup.connectionString });
+    expect(await owners()).toEqual(expected);
+  });
+
   it('adds page designs to a v103 database, one in use and one waiting', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;

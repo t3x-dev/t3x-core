@@ -122,7 +122,7 @@ export function StateFieldTable<Row extends StatePointRow>({
         >
           <thead>
             <tr className={inspectionStyles.th2}>
-              <th>Field</th>
+              <th>Name</th>
               <th>Value</th>
               <th>{getModifiedAt ? 'Last modified' : 'Type'}</th>
             </tr>

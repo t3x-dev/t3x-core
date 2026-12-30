@@ -99,6 +99,7 @@ export function saveWorkspaceChatMessage(
         const conversation = await insertConversation(writeTx, {
           projectId,
           title: message.title ?? 'New conversation',
+          owner,
           metadata: {
             workspace_id: workspaceId,
             ...(message.folder_id
