@@ -101,7 +101,7 @@ describe('Recipe webhook target', () => {
   });
 
   it('posts only enabled recipes for the event project to their configured destinations', async () => {
-    const events = ['merge.completed', 'check.failed'] as const;
+    const events = ['merge.completed', 'run.completed', 'run.failed'] as const;
     const activeProject = (await insertProject(db, testData.project())).projectId;
     const received = vi.fn();
     const receiver = createServer(async (request, response) => {

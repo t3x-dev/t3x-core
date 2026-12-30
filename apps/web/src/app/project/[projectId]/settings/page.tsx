@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Bot, Eye, GitBranch, Loader2, Sparkles, Users } from 'lucide-react';
+import { ArrowLeft, Eye, GitBranch, Loader2, Sparkles, Users } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { lazy, Suspense, useEffect, useState } from 'react';
@@ -14,7 +14,6 @@ import generalStyles from '@/components/project/settings/ProjectGeneralSettings.
 import { ProjectIntegritySettings } from '@/components/project/settings/ProjectIntegritySettings';
 import { ProjectSettingsNav } from '@/components/project/settings/ProjectSettingsNav';
 import { RepositoryIconSettings } from '@/components/project/settings/RepositoryIconSettings';
-import { SettingsSection } from '@/components/project/settings/SettingsSection';
 import {
   getCanonicalRepositoryPath,
   getDeletedRepositoriesPath,
@@ -57,9 +56,6 @@ const ProjectAiSettings = lazy(() =>
   import('@/components/project/settings/ProjectAiSettings').then((m) => ({
     default: m.ProjectAiSettings,
   }))
-);
-const AutopilotSettings = lazy(() =>
-  import('@/components/autopilot/AutopilotSettings').then((m) => ({ default: m.AutopilotSettings }))
 );
 
 export default function ProjectSettingsPage() {
@@ -235,17 +231,6 @@ function ProjectSettingsPageContent() {
                 project={project}
                 projectLoading={settings.loading}
               />
-            </DeferredSettingsSection>
-
-            <DeferredSettingsSection id="autopilot" icon={Bot} title="Autopilot">
-              <SettingsSection
-                description="Read-only extraction threshold suggestions use feedback from this repository."
-                icon={Bot}
-                id="autopilot"
-                title="Autopilot"
-              >
-                <AutopilotSettings projectId={projectId} />
-              </SettingsSection>
             </DeferredSettingsSection>
 
             <ProjectIntegritySettings onVerify={settings.verify} />

@@ -661,11 +661,11 @@ it('uses the namespace returned by the backend after a transfer', async () => {
 it('forwards a legacy Settings return source and fragment to the resolved Settings page', async () => {
   mocks.params.repoPath = ['Old', 'settings'];
   mocks.query = 'returnTo=%2Falice%2FRepo%2Fcommunity';
-  window.location.hash = '#autopilot';
+  window.location.hash = '#integrity';
   render(<OwnerRepoProjectPage />);
   await waitFor(() =>
     expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(
-      '/alice/Repo/settings?returnTo=%2Falice%2FRepo%2Fcommunity#autopilot',
+      '/alice/Repo/settings?returnTo=%2Falice%2FRepo%2Fcommunity#integrity',
       { scroll: false }
     )
   );
