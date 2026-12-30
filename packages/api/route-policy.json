@@ -630,17 +630,9 @@
       "rationale": "Authenticated user surface without a cross-project resource."
     },
     {
-      "source": "export.openapi.ts",
+      "source": "project-transfer.openapi.ts",
       "method": "GET",
-      "path": "/v1/export/cfpack",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "export.openapi.ts",
-      "method": "GET",
-      "path": "/v1/export/ledger",
+      "path": "/v1/export/project",
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",
       "action": "project:read"
@@ -705,11 +697,19 @@
       "rationale": "Authenticated user surface without a cross-project resource."
     },
     {
-      "source": "import.openapi.ts",
+      "source": "project-transfer.openapi.ts",
       "method": "POST",
-      "path": "/v1/import/cfpack",
+      "path": "/v1/import/project",
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",
+      "action": "project:edit"
+    },
+    {
+      "source": "project-transfer.openapi.ts",
+      "method": "POST",
+      "path": "/v1/projects/{projectId}/import",
+      "policy": "project",
+      "rationale": "Adding versions from a file changes one project, so it needs project write access.",
       "action": "project:edit"
     },
     {

@@ -189,14 +189,14 @@ describe('PostgreSQL schema migrations', () => {
     ).rejects.toThrow('change_sources_file');
   });
 
-  it('adds saved moves to a v106 database and preserves them on repeat migration', async () => {
+  it('adds saved moves to a v107 database and preserves them on repeat migration', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;
     await setup.sql.unsafe(`
       INSERT INTO projects(project_id, name, namespace_id, created_at)
       VALUES ('moved', 'Moved', 'ns_t3x_dev', NOW());
       DROP TABLE draft_moves;
-      UPDATE _schema_version SET version = 106;
+      UPDATE _schema_version SET version = 107;
     `);
     const config = { connectionString: setup.connectionString };
     await migratePostgresStorage(config);

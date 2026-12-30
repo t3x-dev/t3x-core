@@ -21,6 +21,7 @@ import {
   listChangeSources,
   listDraftMoves,
   resolveTransitionProposalGraph,
+  withLocalIds,
 } from '@t3x-dev/storage';
 import { diffYSchemas, normalizeYSchemaObject } from '@t3x-dev/yschema';
 import { savedActionMoves, shownDraftMoves } from './recorded-moves';
@@ -116,6 +117,11 @@ export async function readCommitChanges(
         draftContent: committed.state.value,
       };
   }
+  const generations = await withLocalIds(
+    db,
+    projectId,
+    actions.map(({ generation }) => generation ?? null)
+  );
   return {
     projectId,
     commitDigest,
@@ -123,9 +129,10 @@ export async function readCommitChanges(
     source: ledger ? 'authoring' : 'commit_diff',
     base: committed.base.value,
     current: committed.state.value,
-    actions: actions.map((action) => ({
+    actions: actions.map((action, index) => ({
       action: {
         ...action,
+        ...(generations[index] ? { generation: generations[index] } : {}),
         operations: JSON.parse(JSON.stringify(action.operations)),
         ...withReportedSource(reported, action.actionId),
       },

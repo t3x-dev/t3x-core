@@ -22,6 +22,7 @@ import {
   resolveTransitionProposalGraph,
   saveYSchemaCompositionSnapshot,
   type VerifiedTransitionCommitGraph,
+  withLocalIds,
 } from '@t3x-dev/storage';
 import {
   type CanonicalTimestamp,
@@ -214,6 +215,7 @@ async function committedSchema(
       project_id: projectId,
       composition_id: binding.compositionId,
       composition_revision: binding.compositionRevision,
+      composition_hash: String(binding.compositionHash),
       compiled_schema_hash: snapshot.schemaHash!,
     });
     if (
@@ -231,7 +233,7 @@ async function committedSchema(
   const contentSources =
     preparation?.schema === 't3x.application/workspace-authoring-preparation/v1' &&
     Array.isArray(preparation.sourceBundle)
-      ? structuredClone(preparation.sourceBundle)
+      ? await withLocalIds(db, projectId, preparation.sourceBundle)
       : [];
   return {
     schema,

@@ -130,8 +130,6 @@ it('shows a conversation at no address to another member, and at every one to it
   expect(await readsThatShowTheWords('author')).toEqual([
     '/v1/conversations',
     '/v1/conversations/{id}',
-    '/v1/export/cfpack',
-    '/v1/export/ledger',
     '/v1/projects/{projectId}/sources/conversations/{conversationId}',
     '/v1/source-text-revisions',
     '/v1/turns',

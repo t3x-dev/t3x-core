@@ -9,7 +9,6 @@ export {
   type ArchiveRepositoryRecord,
   verifyArchiveRepositoryGraph,
 } from './archive-repository-graph';
-export { backupAllProjects, backupAsCfpack, type CfpackData } from './backup';
 export {
   createProjectArchiveManifest,
   describeProjectArchiveEntry,
@@ -28,7 +27,16 @@ export {
   validateProjectArchiveManifest,
   verifyProjectArchive,
 } from './project-archive';
-export { type RestoreOptions, type RestoreResult, restoreFromCfpack } from './restore';
+export {
+  type AddedProjectRecords,
+  addProjectRecords,
+  type BranchOutcome,
+  type CollectedProjectRecords,
+  collectProjectRecords,
+  insertProjectRecords,
+  type ProjectRecords,
+  ProjectRecordsError,
+} from './project-records';
 export {
   type VerifyChainResult,
   type VerifyResult,

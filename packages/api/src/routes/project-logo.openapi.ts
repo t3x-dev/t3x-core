@@ -1,36 +1,21 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { RepositoryProfileSchema } from '@t3x-dev/api-client';
-import {
-  findProjectById,
-  findProjectLogo,
-  type ProjectLogo,
-  saveProjectLogo,
-} from '@t3x-dev/storage';
+import { findProjectById, findProjectLogo, saveProjectLogo } from '@t3x-dev/storage';
 import type { Context } from 'hono';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
-import { projectMetadataFields } from '../lib/repository-profile';
+import { MAX_LOGO_BYTES, pictureType, projectMetadataFields } from '../lib/repository-profile';
 import { ErrorResponseSchema, IdParamSchema, SuccessResponseSchema } from '../schemas/common';
 
 export const projectLogoRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
-const MAX_LOGO_BYTES = 256 * 1024;
 const error = (description: string) => ({
   description,
   content: { 'application/json': { schema: ErrorResponseSchema } },
 });
 const picture = { schema: z.any().openapi({ type: 'string', format: 'binary' }) };
 const pictures = { 'image/png': picture, 'image/jpeg': picture, 'image/webp': picture };
-
-/** The type the bytes really have. An SVG can hold scripts, so it is never accepted. */
-function pictureType(bytes: Buffer): ProjectLogo['mediaType'] | null {
-  const text = bytes.toString('latin1', 0, 12);
-  if (text.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png';
-  if (text.startsWith('\xff\xd8\xff')) return 'image/jpeg';
-  if (text.startsWith('RIFF') && text.endsWith('WEBP')) return 'image/webp';
-  return null;
-}
 
 const saveLogoRoute = createRoute({
   method: 'put',

@@ -1,7 +1,7 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 /**
  * useProjectSettings — repository-level settings commands for the project
- * settings page (identity edits, integrity checks, exports, deletion).
+ * settings page (identity edits, integrity checks, deletion).
  */
 
 import { useCallback, useState } from 'react';
@@ -9,13 +9,10 @@ import { deleteProject } from '@/commands/projects/deleteProject';
 import { updateProject } from '@/commands/projects/updateProject';
 import { useRepositoryProjectDetail } from '@/hooks/projects/useProjectDetail';
 import { dispatchProjectDeleted } from '@/hooks/shared/deleteEvents';
-import { exportCfpack, exportLedger } from '@/infrastructure/export';
 import { verifyProjectHashChain } from '@/infrastructure/projects';
 import type { ProjectDetail } from '@/infrastructure/types';
 import { useProjectStore } from '@/store/projectStore';
 import { carryRepositorySettingsReturn } from '@/utils/repositorySettingsReturn';
-
-export type ProjectExportKind = 'cfpack' | 'ledger';
 
 export function projectDescription(project: Pick<ProjectDetail, 'metadata'> | null): string {
   const description = project?.metadata?.description;
@@ -80,12 +77,6 @@ export function useProjectSettings(projectId: string) {
 
   const verify = useCallback(() => verifyProjectHashChain(projectId), [projectId]);
 
-  const exportArchive = useCallback(
-    (kind: ProjectExportKind) =>
-      kind === 'cfpack' ? exportCfpack(projectId) : exportLedger(projectId),
-    [projectId]
-  );
-
   const remove = useCallback(async () => {
     await deleteProject(projectId);
     useProjectStore.getState().removeProject(projectId);
@@ -94,7 +85,6 @@ export function useProjectSettings(projectId: string) {
 
   return {
     error: error?.message ?? null,
-    exportArchive,
     loading,
     loadStats,
     hasStats,

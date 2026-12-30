@@ -21,7 +21,7 @@
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/materialize.ts",
-      "lines": 124
+      "lines": 132
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/wire.ts",
@@ -32,7 +32,7 @@
     "routeFiles": 85,
     "filesUsingGetDB": 80,
     "filesUsingAssertProjectAccess": 60,
-    "filesUsingRequireTransitionAuthority": 7,
+    "filesUsingRequireTransitionAuthority": 8,
     "getDBWithoutProjectAccess": [
       "packages/api/src/routes/auth-local.openapi.ts",
       "packages/api/src/routes/auth-logout.openapi.ts",

@@ -434,6 +434,11 @@ export async function persistTransitionObjects(
   }
 }
 
+/** Someone who acted before the project was imported. Never an account of this T3X. */
+export function importedActorId(name: string): string {
+  return `imported:${name}`;
+}
+
 async function recordDecisionLedger(tx: AnyDB, record: RepositoryDecisionRecord): Promise<void> {
   const facts = decisionFacts(record);
   await persistTransitionObjects(tx, record.objects);
@@ -441,7 +446,12 @@ async function recordDecisionLedger(tx: AnyDB, record: RepositoryDecisionRecord)
   const [stored] = await tx
     .select()
     .from(transitionDecisionLedger)
-    .where(eq(transitionDecisionLedger.decisionDigest, facts.decisionDigest))
+    .where(
+      and(
+        eq(transitionDecisionLedger.projectId, facts.projectId),
+        eq(transitionDecisionLedger.decisionDigest, facts.decisionDigest)
+      )
+    )
     .limit(1);
   if (stored === undefined || !sameDecisionFacts(stored, facts)) {
     throw new DecisionRecordConflictError(facts.decisionDigest);
@@ -619,7 +629,8 @@ export async function resolveDecisionAuditRow(
     policyResource: { uri: row.policyUri, digest: row.policyDigest },
     actor: {
       kind: row.actorKind as RepositoryDecisionRecord['evaluation']['actor']['kind'],
-      id: row.actorId,
+      // A file can claim any account, so an imported Decision never names one of this T3X.
+      id: row.importedAs === null ? row.actorId : importedActorId(row.importedAs),
     },
     outcome: row.outcome,
     observationScope: {
@@ -692,6 +703,27 @@ export async function listRepositoryDecisionAudit(
   return Promise.all(rows.map((row) => resolveDecisionAuditRow(db, row)));
 }
 
+async function importedDecision(
+  db: AnyDB,
+  projectId: string,
+  refName: string,
+  decisionDigest: string
+) {
+  const [row] = await db
+    .select()
+    .from(transitionDecisionLedger)
+    .where(
+      and(
+        eq(transitionDecisionLedger.projectId, projectId),
+        eq(transitionDecisionLedger.refName, refName),
+        eq(transitionDecisionLedger.decisionDigest, decisionDigest),
+        isNotNull(transitionDecisionLedger.importedAs)
+      )
+    )
+    .limit(1);
+  return row;
+}
+
 /**
  * Resolve a committed Transition into the shared, non-authoritative product
  * projection. Every protocol object and every stored trust fact is verified at
@@ -707,7 +739,7 @@ export async function getTransitionViewForCommit(
   const resolver = new DatabaseTransitionObjectResolver(db, input.projectId);
   const verified = await verifyCommitV2(transition.commit, resolver);
   const decisionDigest = transition.commit.decision.digest;
-  const [authorization] = await db
+  const [authorized] = await db
     .select()
     .from(transitionDecisionAuthorizations)
     .where(
@@ -718,6 +750,9 @@ export async function getTransitionViewForCommit(
       )
     )
     .limit(1);
+  // An imported Decision can be read, but it never authorizes a commit here.
+  const authorization =
+    authorized ?? (await importedDecision(db, input.projectId, input.refName, decisionDigest));
   if (authorization === undefined) {
     throw new TransitionProjectionAuthorizationInvalidError(decisionDigest);
   }
