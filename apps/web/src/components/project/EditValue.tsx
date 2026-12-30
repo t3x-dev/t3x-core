@@ -1,0 +1,232 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { ChangeValue } from '@/components/changes/ChangeValue';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { Textarea } from '@/components/ui/textarea';
+import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
+import { valueEdits } from '@/domain/workspaces/draftFiles';
+import { type DraftNode, indexDraft } from '@/domain/workspaces/draftNodes';
+import type { DraftYValue } from '@/domain/workspaces/draftStructure';
+import { valueThatDoesNotFit } from '@/domain/workspaces/fileFit';
+import { editsAsText, readValue, valueAsText } from '@/domain/workspaces/valueEditing';
+import styles from './EditValue.module.css';
+import { OpenDraft, type OpenDraftProps, type OpenedDraft } from './OpenDraft';
+
+const IDLE = 800;
+const same = (left: unknown, right: unknown) => composeValuesEqual(left as never, right as never);
+
+interface EditValueProps {
+  /** The address of the row in State. */
+  address: string;
+  name: string;
+  committed: unknown;
+  /** The person went on to something else. The last change is saved first. */
+  leaving: boolean;
+  /** The last change could not be saved, so the person has to see it. */
+  onStay: () => void;
+  onDone: () => void;
+}
+
+/** Edits one value of State where it is shown. Every change goes into this person's draft. */
+export function EditValue({ draft, ...props }: EditValueProps & { draft: OpenDraftProps }) {
+  const { name, address, leaving, onDone } = props;
+  const [open, setOpen] = useState(false);
+  // Before a value is open there is nothing to save.
+  useEffect(() => {
+    if (leaving && !open) onDone();
+  }, [leaving, open, onDone]);
+  return (
+    <section aria-label={`Edit ${name}`} className={styles.edit} hidden={leaving}>
+      <h3>{name}</h3>
+      <OpenDraft {...draft}>
+        {(opened) => {
+          const node = indexDraft(opened.files).get(address);
+          return node ? (
+            <Editor {...props} draft={opened} node={node} onOpen={setOpen} />
+          ) : (
+            <p>This was removed or moved in your draft.</p>
+          );
+        }}
+      </OpenDraft>
+    </section>
+  );
+}
+
+function Editor({
+  name,
+  committed,
+  leaving,
+  onStay,
+  onDone,
+  draft,
+  node,
+  onOpen,
+}: EditValueProps & {
+  draft: OpenedDraft;
+  node: DraftNode;
+  onOpen: (open: boolean) => void;
+}) {
+  useEffect(() => {
+    onOpen(true);
+    return () => onOpen(false);
+  }, [onOpen]);
+  const saved = node.value;
+  const [first, setFirst] = useState(saved);
+  const [value, setValue] = useState(saved);
+  const [text, setText] = useState(() => valueAsText(name, saved));
+  const [reason, setReason] = useState('');
+  /** What the draft held when this person's last change was made. */
+  const [base, setBase] = useState({ value: saved, revision: draft.revision });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const dirty = !same(value, base.value);
+  const settled = !saving && draft.revision >= base.revision;
+  const elsewhere = settled && !same(saved, base.value);
+  const conflict = elsewhere && (dirty || !!reason);
+  const ready = dirty && settled && !elsewhere && !error && !reason;
+
+  const take = () => {
+    setFirst(saved);
+    setValue(saved);
+    setText(valueAsText(name, saved));
+    setBase({ value: saved, revision: draft.revision });
+    setReason('');
+    setError('');
+  };
+  // It changed somewhere else. Without own edits, just show it.
+  useEffect(() => {
+    if (elsewhere && !conflict) take();
+  });
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const revision = await draft.change(valueEdits(node.path, base.value, value), `Edit ${name}`);
+      setBase({ value, revision });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: every edit starts the wait again
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => void save(), leaving ? 0 : IDLE);
+    return () => clearTimeout(timer);
+  }, [value, ready, leaving]);
+  useEffect(() => {
+    if (!leaving || saving) return;
+    if (reason || conflict || error) onStay();
+    else if (!dirty) onDone();
+  }, [leaving, saving, dirty, reason, conflict, error, onStay, onDone]);
+
+  const write = (next: string) => {
+    setText(next);
+    setError('');
+    const read = readValue(name, first, next);
+    if ('reason' in read) return setReason(read.reason);
+    setReason('');
+    setValue(read.value);
+  };
+  const misfit = useMemo(
+    () => valueThatDoesNotFit(node.keys, value, draft.files, draft.schema),
+    [node.keys, value, draft.files, draft.schema]
+  );
+  const problem = conflict
+    ? 'This changed in your draft from somewhere else while you were typing.'
+    : error
+      ? `Your last change is not saved yet. ${error}`
+      : reason && `Not saved yet. ${reason}`;
+  const box = {
+    'aria-label': `New value of ${name}`,
+    'aria-invalid': problem || misfit ? true : undefined,
+    value: text,
+    onChange: (event: { target: { value: string } }) => write(event.target.value),
+    // The save starts before the next click can take the card away.
+    onBlur: () => {
+      if (ready) void save();
+    },
+  };
+  const whole = editsAsText(first);
+  const long = typeof first === 'string' && (first.length > 60 || first.includes('\n'));
+
+  return (
+    <>
+      {typeof first === 'boolean' ? (
+        <SegmentedControl
+          ariaLabel={`New value of ${name}`}
+          items={[
+            { value: 'true', label: 'true' },
+            { value: 'false', label: 'false' },
+          ]}
+          value={text}
+          onValueChange={write}
+        />
+      ) : whole || long ? (
+        <Textarea
+          {...box}
+          autoFocus
+          className={whole ? styles.text : undefined}
+          rows={whole ? 14 : 5}
+          spellCheck={!whole}
+        />
+      ) : (
+        <Input {...box} autoFocus autoComplete="off" />
+      )}
+      {problem ? (
+        <p role="alert">{problem}</p>
+      ) : (
+        <output>
+          {saving || dirty
+            ? 'Saving…'
+            : same(value, committed)
+              ? 'Same as committed'
+              : 'Saved in your draft'}
+        </output>
+      )}
+      {misfit && !problem ? <p>This will stop the review. {misfit}</p> : null}
+      {!reason && !same(value, committed) ? <DraftChange before={committed} after={value} /> : null}
+      <div className={styles.actions}>
+        {error && !conflict ? (
+          <Button size="sm" variant="outline" onClick={() => setError('')}>
+            Try again
+          </Button>
+        ) : null}
+        {problem ? (
+          <Button size="sm" variant="outline" onClick={take}>
+            {conflict ? 'Show the latest' : 'Undo it'}
+          </Button>
+        ) : dirty || saving || same(value, committed) ? null : (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => write(valueAsText(name, committed as DraftYValue))}
+          >
+            Put the committed value back
+          </Button>
+        )}
+        <Button size="sm" disabled={!!problem || saving || dirty} onClick={onDone}>
+          Done
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/** What waits in the draft at one place, next to what everyone sees. */
+export function DraftChange({ before, after }: { before: unknown; after?: unknown }) {
+  return (
+    <section aria-label="In your draft" className={styles.change}>
+      <h4>In your draft</h4>
+      <ChangeValue
+        kind={after === undefined ? 'removed' : 'edited'}
+        before={before}
+        after={after}
+      />
+    </section>
+  );
+}

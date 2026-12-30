@@ -1,20 +1,8 @@
+import { dump } from 'js-yaml';
+import { readConfigFile } from './draftFiles';
 import type { DraftYValue } from './draftStructure';
 
-export interface FileField {
-  keys: string[];
-  /** One value, or a list or group that holds nothing. */
-  value: DraftYValue;
-}
-
-/** Every single value in a file, in order. */
-export function fileFields(value: DraftYValue, keys: string[] = []): FileField[] {
-  if (value === null || typeof value !== 'object') return [{ keys, value }];
-  const entries = Object.entries(value) as [string, DraftYValue][];
-  if (!entries.length) return keys.length ? [{ keys, value }] : [];
-  return entries.flatMap(([key, child]) => fileFields(child, [...keys, key]));
-}
-
-/** The same file with one value replaced or added. */
+/** The same content with one value replaced or added. */
 export function withField(
   value: DraftYValue,
   keys: readonly string[],
@@ -49,4 +37,26 @@ export function typedValue(before: DraftYValue, text: string): DraftYValue {
   if (typeof before === 'boolean' && (trimmed === 'true' || trimmed === 'false'))
     return trimmed === 'true';
   return before === null && !trimmed ? null : text;
+}
+
+/** A list, a group or a file is edited as text. A single value is edited as it is. */
+export const editsAsText = (value: unknown) => value !== null && typeof value === 'object';
+
+export const valueAsText = (name: string, value: DraftYValue) =>
+  !editsAsText(value)
+    ? value === null
+      ? ''
+      : String(value)
+    : /\.json$/i.test(name)
+      ? `${JSON.stringify(value, null, 2)}\n`
+      : dump(value, { lineWidth: -1, noRefs: true });
+
+/** What the text in the box stands for. `first` is the value that was there. */
+export function readValue(
+  name: string,
+  first: DraftYValue,
+  text: string
+): { value: DraftYValue } | { reason: string } {
+  if (!editsAsText(first)) return { value: typedValue(first, text) };
+  return readConfigFile({ path: /\.json$/i.test(name) ? name : `${name}.yaml`, text });
 }

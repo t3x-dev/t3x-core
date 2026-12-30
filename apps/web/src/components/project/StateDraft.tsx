@@ -19,12 +19,9 @@ const count = (value: number, one: string) => `${value} ${one}${value === 1 ? ''
 export function StateDraft({
   workspace,
   reviewHref,
-  onEdit,
 }: {
   workspace: WorkspaceCandidate;
   reviewHref: string;
-  /** Opens one file to type in. */
-  onEdit?: (path: string) => void;
 }) {
   const [all, setAll] = useState(false);
   const view = useStateDraft(workspace);
@@ -63,13 +60,7 @@ export function StateDraft({
         <ul className={styles.files} aria-label="Files in your draft">
           {shown.map(({ path, kind, from }) => (
             <li key={path} data-kind={kind}>
-              {onEdit && kind !== 'Deleted' ? (
-                <button type="button" title="Edit" onClick={() => onEdit(path)}>
-                  {path}
-                </button>
-              ) : (
-                <span>{path}</span>
-              )}
+              <span>{path}</span>
               <span title={from ? `From ${from}` : undefined}>{kind}</span>
             </li>
           ))}

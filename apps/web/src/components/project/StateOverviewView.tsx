@@ -118,7 +118,7 @@ export function StateOverviewView({
   branchWorkspace?: WorkspaceCandidate;
   /** Brings a folder into this person's draft on the branch. */
   onFiles?: OnFiles;
-  /** Opens one file to type in. */
+  /** Opens one file in Structure, ready to type in. */
   onEditFile?: (path: string) => void;
   commits?: ApiCommit[];
   commit?: ApiCommit | null;

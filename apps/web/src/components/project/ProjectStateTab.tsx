@@ -16,7 +16,7 @@ import {
 import { StateNodeHistoryPanel } from '@/components/history/StateNodeHistoryPanel';
 import { AddFiles, type IncomingFiles } from '@/components/project/AddFiles';
 import filesStyles from '@/components/project/AddFiles.module.css';
-import { EditFile } from '@/components/project/EditFile';
+import { EditValue } from '@/components/project/EditValue';
 import type { OpenDraftProps } from '@/components/project/OpenDraft';
 import {
   RepositoryAddressContext,
@@ -84,8 +84,12 @@ import {
 import { draftReviewHref, stateWorkspaceHref } from '@/domain/project/workspaceEntry';
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
 import { commitSchemaHref, fieldAtBinding } from '@/domain/schemas/schemaReading';
+import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
+import { indexDraft, isEditable } from '@/domain/workspaces/draftNodes';
 import { branchDraft, withoutOthersDrafts } from '@/domain/workspaces/navigation';
+import { readProjectFiles } from '@/domain/workspaces/projectFiles';
 import { hasAuthoring } from '@/domain/workspaces/selectors';
+import { getWorkspaceYOpsRootKey } from '@/domain/workspaces/yopsPaths';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
 import { useCommitOperations } from '@/hooks/commits/useCommitOperations';
@@ -104,6 +108,7 @@ import { useSessionUserId } from '@/hooks/shared/useSession';
 import { useStateViewPreference } from '@/hooks/shared/useStateViewPreference';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useCommitTransitionView } from '@/hooks/workspaces/useCommitTransitionView';
+import { useStateDraft } from '@/hooks/workspaces/useStateDraft';
 import type { ApiCommit, Project } from '@/types/api';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { cn } from '@/utils/cn';
@@ -744,8 +749,19 @@ export function ProjectStateTab({
       : undefined;
   const [incoming, setIncoming] = useState<IncomingFiles | null>(null);
   const [editing, setEditing] = useState<{ path: string; draft: OpenDraftProps } | null>(null);
+  const endEditing = useCallback(() => {
+    setEditing(null);
+    void refreshWorkspaces();
+  }, [refreshWorkspaces]);
+  const openInStructure = (path?: string) => {
+    if (reading && path) {
+      delete reading.state.tree;
+      delete reading.state.positions.structure;
+    }
+    updateActiveView('structure', path);
+  };
   // The draft stays the one that was opened, also while the page loads again.
-  const editFile = addFiles && ((path: string) => setEditing({ path, draft: addFiles }));
+  const edit = addFiles && ((path: string) => setEditing({ path, draft: addFiles }));
   const drop = useFileDrop(focusedCommitHash || !addFiles ? undefined : setIncoming);
   const starter = getProjectWorkspaceStarterCandidate(projectId, [], inspectedBranch, null, userId);
   const ownDraft =
@@ -753,6 +769,22 @@ export function ProjectStateTab({
       ? branchDraft(withoutOthersDrafts(projectWorkspaces.workspaces, starter.id), starter, null)
           .open
       : undefined;
+  const draftView = useStateDraft(
+    activeView === 'structure' && ownDraft && hasAuthoring(ownDraft) ? ownDraft : undefined
+  );
+  const draftNodes = useMemo(
+    () =>
+      // A draft behind the branch also differs where nobody changed anything.
+      draftView && draftView.hasChanges !== false && !draftView.synchronization?.required
+        ? indexDraft(
+            readProjectFiles(
+              draftView.current,
+              getWorkspaceYOpsRootKey(ownDraft?.schemaBindings ?? [])
+            )
+          )
+        : undefined,
+    [draftView, ownDraft?.schemaBindings]
+  );
   const shareHref = workspaceEntry
     ? stateWorkspaceHref(workspaceBase, inspectedBranch, { ...workspaceEntry, intent: 'share' })
     : undefined;
@@ -1048,7 +1080,13 @@ export function ProjectStateTab({
                 historyHref={historyHref}
                 historyReturnTo={currentStateReturnTo}
                 onFiles={addFiles && setIncoming}
-                onEditFile={editFile}
+                onEditFile={
+                  edit &&
+                  ((path) => {
+                    edit(path);
+                    openInStructure(path);
+                  })
+                }
                 workspaceHref={workspaceHref}
                 branchWorkspace={
                   !headCommit && !projectWorkspaces.error && !projectWorkspaces.loading
@@ -1086,7 +1124,6 @@ export function ProjectStateTab({
                         key={ownDraft.id}
                         workspace={ownDraft}
                         reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
-                        onEdit={editFile}
                       />
                     )}
                     {headCommit && !focusedCommitHash && !snapshot.loading ? (
@@ -1105,13 +1142,7 @@ export function ProjectStateTab({
                 schemaHref={schemaFromState}
                 changedBy={changedBy}
                 branchCount={branchOptions.length}
-                onViewStructure={(path) => {
-                  if (reading && path) {
-                    delete reading.state.tree;
-                    delete reading.state.positions.structure;
-                  }
-                  updateActiveView('structure', path);
-                }}
+                onViewStructure={openInStructure}
                 runsHref={
                   headCommit?.project_id === projectId
                     ? checksHref(projectId, {
@@ -1265,6 +1296,10 @@ export function ProjectStateTab({
                   readParent={readParent}
                   rows={pointRows}
                   schemaName={schemaName}
+                  draftNodes={draftNodes}
+                  editing={editing?.draft.head === headCommit.hash ? editing : null}
+                  onEdit={focusedCommitHash ? undefined : edit}
+                  onEdited={endEditing}
                 />
               </>
             ) : null}
@@ -1276,14 +1311,6 @@ export function ProjectStateTab({
           {drop.over ? `Drop into ${drop.over}` : 'Drop to add to your draft'}
         </output>
       )}
-      {editing ? (
-        <EditFile
-          {...editing.draft}
-          path={editing.path}
-          onChanged={() => void refreshWorkspaces()}
-          onClose={() => setEditing(null)}
-        />
-      ) : null}
       {addFiles && incoming ? (
         <AddFiles {...addFiles} incoming={incoming} onClose={() => setIncoming(null)} />
       ) : null}
@@ -1383,7 +1410,16 @@ function StateStructureView({
   committedSchema,
   workspaceHref,
   schemaHref,
+  draftNodes,
+  editing,
+  onEdit,
+  onEdited,
 }: {
+  /** What this person's draft holds, by the address of each row. */
+  draftNodes?: ReturnType<typeof indexDraft>;
+  editing: { path: string; draft: OpenDraftProps } | null;
+  onEdit?: (path: string) => void;
+  onEdited: () => void;
   artifactAction?: ReactNode;
   addressedField?: string;
   onAddressChange?: (field?: string) => void;
@@ -1516,6 +1552,25 @@ function StateStructureView({
     [selectedRowId, visibleRows, unavailableField]
   );
 
+  const committedValues = useMemo(
+    () => indexStatePointValues(headCommit.content),
+    [headCommit.content]
+  );
+  const drafted = (row: StateStructureRow) => {
+    const committed = committedValues.get(row.path);
+    const node = draftNodes?.get(row.path);
+    if (!draftNodes || !committed || row.virtualGroup || node === null) return undefined;
+    return composeValuesEqual(committed.value as never, node?.value as never)
+      ? undefined
+      : { after: node?.value };
+  };
+  const stay = useCallback(() => {
+    if (!editing) return;
+    setTreeQuery('');
+    setSelectedRowId(editing.path);
+    setDetailsVisible(true);
+  }, [editing, setDetailsVisible]);
+
   const toggleRow = useCallback((row: StateStructureRow) => {
     setExpansionOverrides((current) => ({
       ...current,
@@ -1635,6 +1690,7 @@ function StateStructureView({
           showDetails();
         }}
         onToggleRow={toggleRow}
+        drafted={(row) => (row.expandable ? undefined : drafted(row))}
         onExpandAll={() =>
           setExpansionOverrides(
             Object.fromEntries(
@@ -1662,6 +1718,31 @@ function StateStructureView({
       explicitSelection={Boolean(selectedRowId)}
       row={selectedRow}
       committedSchema={committedSchema}
+      drafted={selectedRow ? drafted(selectedRow) : undefined}
+      onEdit={
+        onEdit &&
+        !editing &&
+        selectedRow &&
+        !selectedRow.virtualGroup &&
+        isEditable(selectedRow, committedValues.get(selectedRow.path)?.value)
+          ? () => onEdit(selectedRow.path)
+          : undefined
+      }
+      editing={
+        editing ? (
+          <EditValue
+            key={editing.path}
+            draft={editing.draft}
+            address={editing.path}
+            name={rows.find((row) => row.path === editing.path)?.key ?? editing.path}
+            committed={committedValues.get(editing.path)?.value}
+            leaving={selectedRow?.path !== editing.path}
+            onStay={stay}
+            onDone={onEdited}
+          />
+        ) : null
+      }
+      edited={editing?.path === selectedRow?.path}
     />
   );
 }
@@ -1695,7 +1776,17 @@ function StateFieldTracePanel({
   committedSchema,
   schemaHref,
   explicitSelection,
+  drafted,
+  onEdit,
+  editing,
+  edited,
 }: {
+  drafted?: { after?: unknown };
+  onEdit?: () => void;
+  /** Stays mounted while it saves, also when another row is selected. */
+  editing: ReactNode;
+  /** Whether it is the selected row that is being edited. */
+  edited: boolean;
   schemaHref?: string;
   readParent: ReturnType<typeof useStateFieldModifiedTimes>['readParent'];
   reading?: StateReading;
@@ -1748,6 +1839,7 @@ function StateFieldTracePanel({
     return (
       <aside ref={panelRef} aria-label="Field trace" className={inspectionStyles.trace}>
         {header}
+        {editing}
         {!row ? (
           <p>Select a field to inspect it.</p>
         ) : row.virtualGroup ? (
@@ -1785,6 +1877,8 @@ function StateFieldTracePanel({
         aria-label="Field trace"
         className={cn(inspectionStyles.trace, inspectionStyles.timeline)}
       >
+        {null}
+        {editing}
         <StateNodeHistoryPanel
           key={path}
           path={path}
@@ -1810,25 +1904,30 @@ function StateFieldTracePanel({
   return (
     <aside ref={panelRef} aria-label="Field trace" className={inspectionStyles.trace}>
       {header}
-      <StateFieldDetails
-        key={JSON.stringify([headCommit.project_id, headCommit.hash, row.id])}
-        name={row.key}
-        path={row.writtenPath ?? row.path}
-        permanentHref={
-          repositoryPath && headCommit.address_number
-            ? permanentFileHref(
-                repositoryPath,
-                headCommit.address_number,
-                row.writtenPath ?? row.path
-              )
-            : undefined
-        }
-        revision={shortHash(headCommit.hash)}
-        current={currentField.value}
-        previous={previousField?.value}
-        genesis={!headCommit.parents.length}
-        comparisonUnavailable={comparisonUnavailable}
-      />
+      {editing}
+      {edited ? null : (
+        <StateFieldDetails
+          key={JSON.stringify([headCommit.project_id, headCommit.hash, row.id])}
+          name={row.key}
+          path={row.writtenPath ?? row.path}
+          permanentHref={
+            repositoryPath && headCommit.address_number
+              ? permanentFileHref(
+                  repositoryPath,
+                  headCommit.address_number,
+                  row.writtenPath ?? row.path
+                )
+              : undefined
+          }
+          revision={shortHash(headCommit.hash)}
+          current={currentField.value}
+          previous={previousField?.value}
+          genesis={!headCommit.parents.length}
+          comparisonUnavailable={comparisonUnavailable}
+          drafted={drafted}
+          onEdit={onEdit}
+        />
+      )}
       <section
         aria-label={`Where ${row.key} comes from`}
         className={inspectionStyles.traceSupplement}

@@ -2,4 +2,4 @@
 't3x-webui': patch
 ---
 
-Open a file on State and type in it, as fields or as text. Changes are saved in your draft by themselves.
+Edit a value of State in the Details card, or a whole file as text. Changes are saved in your draft by themselves, and State shows them next to the committed value.

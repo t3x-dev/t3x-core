@@ -75,7 +75,7 @@ export function StateStructureSummary({
   rows: StatePointRow[] | null;
   content: StateTreeContent | null;
   onInspect?: (path?: string) => void;
-  /** Opens a file to type in, by its path. */
+  /** Opens a file in Structure, ready to type in. */
   onEdit?: (path: string) => void;
   changedBy?: ReadonlyMap<string, ApiCommit>;
   projectId: string;
@@ -157,11 +157,11 @@ export function StateStructureSummary({
           <div className={styles.sectionDetails}>
             <Values value={value} />
             <div className={styles.sectionActions}>
-              {onEdit && kind === 'file' && (
+              {onEdit && kind === 'file' && value !== undefined && (
                 <Button
                   size="sm"
                   aria-label={`Edit ${label ?? entry.name}`}
-                  onClick={() => onEdit(label ?? parent + entry.name)}
+                  onClick={() => onEdit(row.path)}
                 >
                   <Pencil aria-hidden="true" />
                   Edit

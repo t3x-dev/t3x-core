@@ -1,0 +1,44 @@
+.edit {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+}
+.edit[hidden] {
+  display: none;
+}
+.edit h3 {
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.edit :is(p, output) {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.edit p[role="alert"] {
+  color: var(--status-error);
+}
+.edit [role="tablist"] {
+  justify-self: start;
+}
+.text {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.change {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.change h4 {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
