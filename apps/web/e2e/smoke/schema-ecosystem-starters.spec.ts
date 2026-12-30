@@ -10,10 +10,27 @@ test('original ecosystem starters are discoverable, filterable and importable at
   try {
     await page.setViewportSize({ width: 1480, height: 960 });
     await page.goto('/explore', { waitUntil: 'networkidle' });
-    const picks = page.getByRole('region', { name: 'Editor’s picks', exact: true });
-    await expect(picks.getByText('Agree on days, bookings and budget before anyone pays.')).toBeVisible();
-    for (const title of ['Trip plan', 'Product plan', 'Weekly meeting', 'Agent skill', 'Docker Compose app', 'Kubernetes app'])
-      await expect(picks.getByRole('link', { name: new RegExp(`^${title} `) })).toBeVisible();
+    const start = page.getByRole('region', { name: 'Start here', exact: true });
+    for (const title of ['Trip plan', 'Product plan', 'Weekly meeting', 'Agent skill', 'Docker Compose app', 'Kubernetes app']) {
+      await start.getByRole('button', { name: title, exact: true }).click();
+      const inside = start.getByRole('list', { name: `Inside ${title}`, exact: true });
+      await expect(inside.getByRole('link')).toHaveCount(5);
+      await expect(inside).not.toContainText('.yaml');
+    }
+    const choice = page.getByRole('region', { name: 'Editor’s choice', exact: true });
+    await choice.getByRole('button', { name: 'What if it rains?' }).click();
+    await expect(choice.getByText('Kyoto National Museum in the morning')).toBeVisible();
+    const board = page.getByRole('region', { name: /^What/ });
+    await board.getByRole('button', { name: 'Strongest', exact: true }).click();
+    await board.getByRole('button', { name: 'Kubernetes app', exact: true }).click();
+    await expect(board.getByText('It never runs as the all-powerful user')).toBeVisible();
+    const like = board.getByRole('button', { name: 'Like Kubernetes app', exact: true });
+    await like.click();
+    await expect(like).toHaveAttribute('aria-pressed', 'true');
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(like).toHaveAttribute('aria-pressed', 'true');
+    await like.click();
+    await expect(like).toHaveAttribute('aria-pressed', 'false');
     await page.screenshot({ path: testInfo.outputPath('starters-discover.png'), animations: 'disabled' });
     await page.goto(`/explore?type=schemas&studioTarget=${projectId}`, { waitUntil: 'networkidle' });
     const search = page.getByRole('searchbox', { name: 'Search everything public', exact: true });
