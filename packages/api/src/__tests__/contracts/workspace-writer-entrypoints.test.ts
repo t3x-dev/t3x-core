@@ -7,7 +7,7 @@ const source = (relative: string) =>
 
 describe('supported Workspace writer entry points', () => {
   it.each([
-    ['Web', 'apps/web/src/hooks/workspaces/useWorkspaceAuthoring.ts'],
+    ['Web', 'apps/web/src/hooks/workspaces/useComposeActivity.ts'],
     ['CLI', 'apps/cli/src/commands/workspace.ts'],
     ['MCP/Codex', 'packages/mcp/src/tools/core/edit.ts'],
   ])('%s writes only through the shared API capability', (_surface, path) => {

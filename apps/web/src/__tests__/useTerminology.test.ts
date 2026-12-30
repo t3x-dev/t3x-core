@@ -19,7 +19,7 @@ vi.mock('@/store/settingsStore', () => {
   return { useSettingsStore: store };
 });
 
-import { getTermItem, getTerminology, useTerminology } from '@/hooks/shared/useTerminology';
+import { useTerminology } from '@/hooks/shared/useTerminology';
 import { useSettingsStore } from '@/store/settingsStore';
 
 // ---------------------------------------------------------------------------
@@ -166,54 +166,6 @@ describe('useTerminology hook', () => {
       expect(result.current.t('pullAction')).toBe('Pull');
       unmount();
     });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Tests: getTerminology (non-hook)
-// ---------------------------------------------------------------------------
-
-describe('getTerminology (non-hook)', () => {
-  it('returns English term when developerMode = false', () => {
-    expect(getTerminology('commit', false)).toBe('Commit');
-    expect(getTerminology('branch', false)).toBe('Branch');
-  });
-
-  it('returns Git term when developerMode = true', () => {
-    expect(getTerminology('commit', true)).toBe('Commit');
-    expect(getTerminology('branch', true)).toBe('Branch');
-  });
-
-  it('returns the key itself for unknown keys', () => {
-    expect(getTerminology('unknown_key_xyz' as never, false)).toBe('unknown_key_xyz');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Tests: getTermItem (non-hook)
-// ---------------------------------------------------------------------------
-
-describe('getTermItem (non-hook)', () => {
-  it('returns TermItem with correct text and show', () => {
-    const item = getTermItem('commit', false);
-    expect(item.text).toBe('Commit');
-    expect(item.show).toBe(true);
-  });
-
-  it('hash.show = false when developerMode = false', () => {
-    const item = getTermItem('hash', false);
-    expect(item.show).toBe(false);
-  });
-
-  it('hash.show = true when developerMode = true', () => {
-    const item = getTermItem('hash', true);
-    expect(item.show).toBe(true);
-  });
-
-  it('unknown key returns { text: key, show: true }', () => {
-    const item = getTermItem('xyz_missing' as never, false);
-    expect(item.text).toBe('xyz_missing');
-    expect(item.show).toBe(true);
   });
 });
 

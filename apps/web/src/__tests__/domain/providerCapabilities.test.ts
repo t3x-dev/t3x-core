@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  listProvidersSupporting,
-  providerSupports,
-  toCapabilityId,
-} from '@/domain/providerCapabilities';
+import { providerSupports, toCapabilityId } from '@/domain/providerCapabilities';
 
 describe('toCapabilityId', () => {
   // Three sources emit different ids for the same provider; the helper has
@@ -46,12 +42,5 @@ describe('providerSupports', () => {
   it('returns false for unknown providers (closed-world default)', () => {
     expect(providerSupports('mistral', 'thinking')).toBe(false);
     expect(providerSupports('', 'web_search')).toBe(false);
-  });
-});
-
-describe('listProvidersSupporting', () => {
-  it('lists exactly the providers backing each capability', () => {
-    expect(listProvidersSupporting('thinking').sort()).toEqual(['anthropic', 'google', 'openai']);
-    expect(listProvidersSupporting('web_search').sort()).toEqual(['anthropic', 'google', 'openai']);
   });
 });

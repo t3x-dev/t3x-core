@@ -1195,15 +1195,6 @@ export async function listTransitionCommits(
   return rows.flatMap((row) => commits.get(row.digest) ?? []);
 }
 
-export async function getCommitHistoryEntry(
-  db: AnyDB,
-  projectId: string,
-  id: string
-): Promise<CommitHistoryProjection | null> {
-  const transition = await getTransitionCommit(db, projectId, id);
-  return transition === null ? null : projectCommitV2(transition.commit, transition.recordedAt);
-}
-
 export async function listCommitHistory(
   db: AnyDB,
   projectId: string,

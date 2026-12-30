@@ -9,7 +9,7 @@ Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
   value: vi.fn(),
 });
 
-import { clearAllCache } from '@/hooks/shared/useQuery';
+import { clearQueryCache } from '@/hooks/shared/useQuery';
 
 const branchInventory = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/shared/useBranches', () => ({ useBranches: branchInventory }));
@@ -92,7 +92,7 @@ const emptyBaseCompareCandidate = {
 };
 
 beforeEach(() => {
-  clearAllCache();
+  clearQueryCache();
   localStorage.clear();
   sessionStorage.clear();
   vi.clearAllMocks();

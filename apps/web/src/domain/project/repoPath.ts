@@ -155,15 +155,6 @@ export function getProjectIdWorkspacePath(
   );
 }
 
-export function getProjectIdDiffPath(
-  projectId: string,
-  baseHash: string,
-  targetHash: string
-): string {
-  const params = new URLSearchParams({ base: baseHash, target: targetHash });
-  return `${getProjectIdRepoPath(projectId)}/diff?${params.toString()}`;
-}
-
 export function pullRequestsHref(
   projectId: string,
   pathname: string,

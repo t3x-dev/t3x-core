@@ -21,7 +21,3 @@ export function useCompactViewport(query = COMPACT_VIEWPORT_QUERY): boolean {
     () => false
   );
 }
-
-export function useChatCompactViewport(): boolean {
-  return useCompactViewport();
-}

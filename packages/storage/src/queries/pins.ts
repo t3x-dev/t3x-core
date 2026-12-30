@@ -13,7 +13,7 @@
 
 import type { CreatePinInput, Pin, PinType } from '@t3x-dev/core';
 import { generatePinId } from '@t3x-dev/core';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { type PinRecord, pins } from '../schema-trees';
 
@@ -92,26 +92,6 @@ export async function findPinsByProject(
 }
 
 /**
- * Find a Pin by project, type, and ref_id
- *
- * Used to check if an item is already pinned.
- */
-export async function findPinByRef(
-  db: AnyDB,
-  projectId: string,
-  type: PinType,
-  refId: string
-): Promise<Pin | null> {
-  const [row] = await db
-    .select()
-    .from(pins)
-    .where(and(eq(pins.projectId, projectId), eq(pins.type, type), eq(pins.refId, refId)))
-    .limit(1);
-
-  return row ? rowToPin(row) : null;
-}
-
-/**
  * Update selected assertion IDs for a pin
  *
  * Only applicable for leaf pins.
@@ -144,55 +124,6 @@ export async function deletePin(db: AnyDB, id: string): Promise<boolean> {
   const result = await db.delete(pins).where(eq(pins.id, id)).returning();
 
   return result.length > 0;
-}
-
-/**
- * Delete a Pin by project, type, and ref_id
- *
- * Useful for "unpin" operations where you know the item but not the pin ID.
- *
- * @returns true if deleted, false if not found
- */
-export async function deletePinByRef(
-  db: AnyDB,
-  projectId: string,
-  type: PinType,
-  refId: string
-): Promise<boolean> {
-  const result = await db
-    .delete(pins)
-    .where(and(eq(pins.projectId, projectId), eq(pins.type, type), eq(pins.refId, refId)))
-    .returning();
-
-  return result.length > 0;
-}
-
-/**
- * Get multiple Pins by IDs
- *
- * Batch query utility to avoid N+1 when fetching multiple pins.
- * Returns pins in the same order as the input IDs array.
- * Missing IDs are skipped (no nulls in result).
- */
-export async function getPinsByIds(db: AnyDB, ids: string[]): Promise<Pin[]> {
-  if (ids.length === 0) return [];
-
-  const rows = await db.select().from(pins).where(inArray(pins.id, ids));
-
-  // Create a map for O(1) lookup
-  const pinMap = new Map<string, Pin>();
-  for (const row of rows) {
-    pinMap.set(row.id, rowToPin(row));
-  }
-
-  // Return in the original order of input IDs
-  const result: Pin[] = [];
-  for (const id of ids) {
-    const pin = pinMap.get(id);
-    if (pin) result.push(pin);
-  }
-
-  return result;
 }
 
 /**

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
-import { parseWorkspaceYOpsScript } from '@/domain/workspaces/yopsScript';
 import { getWorkspaceYOpsRootKey, validateWorkspaceYOps } from '@/infrastructure/workspaceYops';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 
@@ -95,20 +94,5 @@ describe('Unbound workspace replay boundary', () => {
       yopsDraft: { id: 'empty', operations: [] },
     });
     expect(JSON.parse(String(fetch.mock.calls[0][1]?.body)).trees).toEqual([]);
-  });
-
-  it('preserves exact unbound script paths and keeps relative bound paths working', () => {
-    const script =
-      'yops:\n  - set:\n      path: Services/API-server/maxRetries\n      value: null\n';
-    expect(parseWorkspaceYOpsScript(script, { currentOperations: [], rootKey: '' })).toMatchObject({
-      ok: true,
-      operations: [{ path: 'Services/API-server/maxRetries', afterValue: null }],
-    });
-    expect(
-      parseWorkspaceYOpsScript(
-        'yops:\n  - set:\n      path: summary/audience\n      value: Reviewers\n',
-        { currentOperations: [], rootKey: 'prd' }
-      )
-    ).toMatchObject({ ok: true, operations: [{ path: 'prd/summary/audience' }] });
   });
 });

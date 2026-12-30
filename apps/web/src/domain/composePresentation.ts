@@ -39,13 +39,6 @@ export function composePathLabel(path: string | null | undefined, fallback = 'Ch
   return humanizeComposeIdentifier(candidate) || humanizeComposeIdentifier(fallback);
 }
 
-export function composePathBreadcrumb(path: string | null | undefined, fallback = 'Changed field') {
-  if (!path) return humanizeComposeIdentifier(fallback);
-  const keys = [...path.matchAll(/\[key=([^\]]+)\]/g)].map((match) => match[1]);
-  const segments = keys.length ? keys : path.split('/').filter(Boolean);
-  return segments.map(humanizeComposeIdentifier).join(' / ');
-}
-
 export function isMachineCredential(actor: string) {
   return /^(agent|service):api-key:/.test(actor);
 }

@@ -61,19 +61,6 @@ export async function getMaterialDetail(
   return handleResponse<MaterialDetail>(res);
 }
 
-export async function archiveProjectMaterial(
-  projectId: string,
-  materialId: string
-): Promise<MaterialDetail> {
-  const res = await fetchWithTimeout(
-    `${API_V1}/projects/${encodeURIComponent(projectId)}/materials/${encodeURIComponent(materialId)}`,
-    {
-      method: 'DELETE',
-    }
-  );
-  return handleResponse<MaterialDetail>(res);
-}
-
 export async function uploadDocumentMaterial(projectId: string, file: File): Promise<Material> {
   const form = new FormData();
   form.append('file', file);

@@ -43,7 +43,6 @@ export {
   issueCollaborationInvitationToken,
   verifyCollaborationInvitationToken,
 } from './lib/collaboration-invitation-token';
-export { buildCommittedCompositionOverview } from './lib/committed-composition-overview';
 // Database
 export { closeDB, getDB, getRuntimePostgresClient } from './lib/db';
 export {
