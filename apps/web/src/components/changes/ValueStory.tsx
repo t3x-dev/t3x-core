@@ -41,6 +41,15 @@ export interface StoryPlace {
 
 const isName = (step: string | { key: string }) => typeof step === 'string';
 
+/** The rules of a field for a reader. The exact pattern stays on the Schema page, one click away. */
+function plainRules({ definition }: Pick<SchemaFieldRow, 'definition'>) {
+  const { pattern, minLength, ...rules } = definition;
+  return [
+    ...ruleWords({ definition: minLength === 1 ? rules : { ...rules, minLength } }),
+    ...(pattern === undefined ? [] : ['in a set format']),
+  ];
+}
+
 /** Everything recorded about one value: its author, words, commit, approval and rule. */
 export function useValueStory(
   { projectId, repositoryPath, rule, returnTo }: StoryPlace,
@@ -80,7 +89,7 @@ export function useValueStory(
     },
     stateHref: found.value === undefined ? undefined : statePage,
     rule: field && {
-      words: [typeWords(field), field.required ? 'required' : 'optional', ...ruleWords(field)]
+      words: [typeWords(field), field.required ? 'required' : 'optional', ...plainRules(field)]
         .map((word, i) => (i ? word[0].toLowerCase() + word.slice(1) : word))
         .join(', '),
       href:

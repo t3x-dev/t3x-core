@@ -78,8 +78,18 @@ export function originAction(
         typeof entry === 'string' ? entry : typeof key === 'string' ? { key } : undefined;
       return name !== undefined && JSON.stringify(name) === place.item;
     });
+  // A project can record an edit as its whole document, so compare the value itself.
+  const inside = (whole: unknown) => {
+    const trees = (Array.isArray(whole) ? whole : (record(whole)?.trees ?? [])) as TreeNode[];
+    const value = place.steps.length
+      ? valueAtPlace(trees, { node: place.node, steps: place.steps })
+      : readStatePointValue({ trees }, place.node).value;
+    return place.item === undefined ? JSON.stringify(value) : holds(value);
+  };
   const matches = data.actions.filter(({ cards }) =>
     cards.some((card) => {
+      if (/^content(?:\/trees)?$/.test(card.path))
+        return inside(card.before) !== inside(card.after);
       const at = stateAddress(authoringSemanticPath(card.path) ?? card.path);
       if (!(`${path}/`.startsWith(`${at}/`) || `${at}/`.startsWith(`${path}/`))) return false;
       // The same list can be edited more than once. Only one edit brought or removed this item.

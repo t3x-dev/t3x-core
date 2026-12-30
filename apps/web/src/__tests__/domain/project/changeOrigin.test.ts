@@ -142,4 +142,32 @@ describe('where a change comes from', () => {
     expect(originAction(data, place('price'))).toBeUndefined();
     expect(originAction({ ...data, source: 'commit_diff' }, place('name'))).toBeUndefined();
   });
+
+  it('finds the edit when a project records the whole document for each one', () => {
+    const plan = (end: string, days: string[]) => [
+      {
+        key: 'trip_plan',
+        slots: {},
+        children: [{ key: 'trip.yaml', slots: { end, days }, children: [] }],
+      },
+    ];
+    const edit = (sequence: number, before: unknown, after: unknown, path = 'content/trees') => ({
+      action: { actionId: `a${sequence}`, sequence },
+      cards: [{ path, before, after }],
+    });
+    const data = {
+      source: 'authoring',
+      actions: [
+        edit(1, undefined, { trees: plan('13 April', ['Gion']), relations: [] }, 'content'),
+        edit(2, plan('13 April', ['Gion']), plan('14 April', ['Gion'])),
+        edit(3, plan('14 April', ['Gion']), plan('14 April', ['Gion', 'Uji'])),
+      ],
+    } as unknown as WorkspaceCommitChanges;
+    const node = 'trip_plan/trip.yaml';
+    expect(originAction(data, { node, steps: ['end'] })?.actionId).toBe('a2');
+    expect(originAction(data, { node: `${node}/end`, steps: [] })?.actionId).toBe('a2');
+    expect(originAction(data, { node, steps: ['days'], item: '"Uji"' })?.actionId).toBe('a3');
+    expect(originAction(data, { node, steps: ['days'], item: '"Gion"' })?.actionId).toBe('a1');
+    expect(originAction(data, { node, steps: ['start'] })).toBeUndefined();
+  });
 });
