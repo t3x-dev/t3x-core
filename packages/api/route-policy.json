@@ -638,22 +638,6 @@
       "action": "project:read"
     },
     {
-      "source": "export.openapi.ts",
-      "method": "GET",
-      "path": "/v1/export/cfpack",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "export.openapi.ts",
-      "method": "GET",
-      "path": "/v1/export/ledger",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
       "source": "gate.openapi.ts",
       "method": "POST",
       "path": "/v1/gate/check",
@@ -726,14 +710,6 @@
       "path": "/v1/projects/{projectId}/import",
       "policy": "project",
       "rationale": "Adding versions from a file changes one project, so it needs project write access.",
-      "action": "project:edit"
-    },
-    {
-      "source": "import.openapi.ts",
-      "method": "POST",
-      "path": "/v1/import/cfpack",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
       "action": "project:edit"
     },
     {

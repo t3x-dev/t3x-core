@@ -3,7 +3,6 @@
  *
  * Import content from URLs, documents, and platform exports.
  *
- * POST /v1/import/cfpack           - Import a cfpack JSON archive
  * POST /v1/import/url/preview      - Preview URL content
  * POST /v1/import/url              - Import from URL
  * POST /v1/import/document/preview - Preview document content
@@ -19,7 +18,6 @@ import {
   findNamespaceBySlug,
   findPersonalNamespaceByOwner,
 } from '@t3x-dev/storage';
-import { restoreFromCfpack } from '@t3x-dev/storage/backup';
 import { getDB } from '../lib/db';
 import { zodErrorHook } from '../lib/errors';
 import {
@@ -137,165 +135,6 @@ const ImportResultSchema = z.object({
   turns_imported: z.number(),
   metadata: ImportMetadataSchema,
   duplicate_warning: z.string().optional(),
-});
-
-// ============================================================
-// POST /v1/import/cfpack — Import a cfpack archive (existing)
-// ============================================================
-
-const CfpackResultSchema = z.object({
-  project_id: z.string(),
-  conversations_imported: z.number(),
-  turns_imported: z.number(),
-});
-
-const importCfpackRoute = createRoute({
-  method: 'post',
-  path: '/v1/import/cfpack',
-  tags: ['Import'],
-  summary: 'Import a cfpack archive',
-  description: 'Import a cfpack JSON archive to create a new project with all its data.',
-  request: {
-    body: {
-      content: {
-        'application/json': {
-          schema: z.strictObject({
-            version: z.string(),
-            project: z.object({
-              project_id: z.string(),
-              name: z.string(),
-              created_at: z.string(),
-            }),
-            conversations: z.array(
-              z.object({
-                conversation_id: z.string(),
-                project_id: z.string(),
-                title: z.string().nullable(),
-                created_at: z.string(),
-              })
-            ),
-            turns: z.array(
-              z.object({
-                turn_hash: z.string(),
-                parent_turn_hash: z.string().nullable(),
-                conversation_id: z.string(),
-                role: z.string(),
-                content: z.string(),
-                rings_json: z.string().nullable(),
-                created_at: z.string(),
-              })
-            ),
-            leaves: z.array(z.record(z.string(), z.unknown())).max(10000).optional().default([]),
-            pins: z.array(z.record(z.string(), z.unknown())).max(10000).optional().default([]),
-            meta: z.object({
-              exported_at: z.string(),
-              exported_by: z.string(),
-              format_version: z.string(),
-            }),
-          }),
-        },
-      },
-    },
-  },
-  responses: {
-    200: {
-      description: 'Import successful',
-      content: {
-        'application/json': {
-          schema: SuccessResponseSchema(CfpackResultSchema),
-        },
-      },
-    },
-    400: {
-      description: 'Invalid cfpack data',
-      content: {
-        'application/json': { schema: ErrorResponseSchema },
-      },
-    },
-    403: {
-      description: 'Machine credentials cannot create projects',
-      content: {
-        'application/json': { schema: ErrorResponseSchema },
-      },
-    },
-    409: {
-      description: 'Project capacity conflict',
-      content: { 'application/json': { schema: ErrorResponseSchema } },
-    },
-    429: {
-      description: 'Project admission rate limited',
-      content: { 'application/json': { schema: ErrorResponseSchema } },
-    },
-  },
-});
-
-importRoutes.openapi(importCfpackRoute, async (c) => {
-  const cfpack = c.req.valid('json');
-  const denied = assertProjectCreationAccess(c);
-  if (denied) return denied;
-
-  const db = await getDB();
-
-  try {
-    const userId = getUserId(c);
-    const namespace = userId
-      ? await findPersonalNamespaceByOwner(db, userId)
-      : await findNamespaceBySlug(db, DEFAULT_ORGANIZATION_NAMESPACE_SLUG);
-    if (!namespace) {
-      return jsonError(
-        c,
-        'NOT_FOUND',
-        userId ? 'Personal namespace not created yet' : 'Namespace not found',
-        404
-      );
-    }
-    const namespaceDenied = await assertNamespaceAccess(c, db, namespace, 'project:create');
-    if (namespaceDenied) return namespaceDenied;
-    const actor = resolveProjectLifecycleActor(c);
-    if (!actor) return jsonError(c, 'FORBIDDEN', 'A canonical actor is required', 403);
-    const projectId = generateProjectId();
-
-    const result = await getProjectLifecyclePolicy(c).execute(
-      {
-        contractVersion: PROJECT_LIFECYCLE_POLICY_VERSION,
-        operation: 'import',
-        namespaceId: namespace.namespaceId,
-        projects: [
-          {
-            projectId,
-            fromNamespaceId: null,
-            fromVisibility: null,
-            toVisibility: 'private',
-          },
-        ],
-        actor,
-      },
-      () =>
-        restoreFromCfpack(db, cfpack as Parameters<typeof restoreFromCfpack>[1], {
-          projectId,
-          ownerId: userId,
-          namespaceId: namespace.namespaceId,
-        })
-    );
-    return c.json({ success: true as const, data: result }, 200);
-  } catch (err) {
-    if (err instanceof ProjectLifecyclePolicyDeniedError) {
-      return c.json(
-        { success: false as const, error: { code: err.code, message: err.message } },
-        err.status
-      );
-    }
-    return c.json(
-      {
-        success: false as const,
-        error: {
-          code: 'IMPORT_FAILED',
-          message: err instanceof Error ? err.message : 'Import failed',
-        },
-      },
-      400
-    );
-  }
 });
 
 // ============================================================

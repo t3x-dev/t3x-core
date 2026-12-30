@@ -87,7 +87,7 @@ export type ProposalEntry = Travelling<Insert<typeof transitionProposalMembershi
 export type SchemaEntry = Travelling<Insert<typeof yschemaCompositionSnapshots>, 'snapshotId'>;
 export type PresentationEntry = Travelling<Insert<typeof statePresentations>, 'createdBy'>;
 
-type IdKind = Insert<typeof projectImportIds>['kind'];
+type IdKind = Exclude<Insert<typeof projectImportIds>['kind'], 'schema'>;
 export interface EarlierIdEntry {
   kind: IdKind;
   id: string;
@@ -423,9 +423,11 @@ export async function collectProjectRecords(
       .filter((row) => saved.has(row.commitDigest))
       .map((row) => travelling(row, 'createdBy')) as PresentationEntry[],
     pageDesign: design?.source ?? null,
-    earlierIds: importRows
-      .filter(({ kind, localId }) => travels[kind].has(localId))
-      .map(({ kind, localId, sourceId }) => ({ kind, id: localId, earlierId: sourceId })),
+    earlierIds: importRows.flatMap(({ kind, localId, sourceId }) =>
+      kind !== 'schema' && travels[kind].has(localId)
+        ? [{ kind, id: localId, earlierId: sourceId }]
+        : []
+    ),
   };
 }
 
@@ -1074,7 +1076,7 @@ async function writeRecords(
       .onConflictDoNothing();
     return [];
   });
-  if (records.schemas.length)
+  if (records.schemas.length) {
     await tx.insert(yschemaCompositionSnapshots).values(
       records.schemas.map((row) => ({
         ...row,
@@ -1083,6 +1085,18 @@ async function writeRecords(
         createdAt: day(row.createdAt as string),
       }))
     );
+    await tx
+      .insert(projectImportIds)
+      .values(
+        records.schemas.map(({ compositionHash: hash }) => ({
+          projectId,
+          kind: 'schema' as const,
+          sourceId: hash,
+          localId: hash,
+        }))
+      )
+      .onConflictDoNothing();
+  }
   if (records.presentations.length)
     await tx.insert(statePresentations).values(
       records.presentations.map((row) => ({

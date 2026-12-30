@@ -215,6 +215,7 @@ async function committedSchema(
       project_id: projectId,
       composition_id: binding.compositionId,
       composition_revision: binding.compositionRevision,
+      composition_hash: String(binding.compositionHash),
       compiled_schema_hash: snapshot.schemaHash!,
     });
     if (

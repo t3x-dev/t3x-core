@@ -11,6 +11,7 @@ import {
   drafts,
   findProjectById,
   findTransitionCommitReceipt,
+  findYSchemaCompositionSnapshot,
   getTransitionProposalMembership,
   getTransitionRefHead,
   insertBranch,
@@ -23,6 +24,7 @@ import {
   namespaceMemberships,
   projects,
   saveMaterialFile,
+  saveYSchemaCompositionSnapshot,
   transitionDecisionAuthorizations,
   transitionProposalMemberships,
   turns,
@@ -479,6 +481,33 @@ describe('bringing newer versions into a project that is already there', () => {
     // An older file changes nothing either.
     await add('ana', online, file);
     expect(await headOf(online)).toBe(newest);
+  });
+
+  it('keeps two schemas that got the same number on both sides', async () => {
+    const copy = await fresh('owner', 'Schemas');
+    const save = (id: string, letter: string) => ({
+      snapshot_id: `yscs_${id}_${letter}`,
+      project_id: id,
+      composition_id: 'composition:numbers',
+      composition_revision: 2,
+      composition_hash: `sha256:${letter.repeat(64)}`,
+      compiled_schema_hash: `sha256:${letter.repeat(63)}0`,
+      compiler_version: 'test',
+      // What is kept beside a Schema, such as the order of its fields, goes along whole.
+      manifest_json: { rootKey: letter, fieldOrder: [[letter, [['where'], ['days']]]] },
+      schema_json: { name: letter, version: 'r2', nodes: {} },
+      render_plan_json: [],
+      origins_json: {},
+    });
+    const here = save(projectId, 'a');
+    const there = save(copy, 'b');
+    await saveYSchemaCompositionSnapshot(db, here);
+    await saveYSchemaCompositionSnapshot(db, there);
+    expect((await add('owner', projectId, await exported('owner', copy))).status).toBe(200);
+    for (const { snapshot_id: _id, schema_json: schema, ...link } of [here, there])
+      expect(
+        await findYSchemaCompositionSnapshot(db, { ...link, project_id: projectId })
+      ).toMatchObject({ schemaJson: schema, manifestJson: link.manifest_json });
   });
 
   it('goes there and back, with the same conversation and source each time', async () => {

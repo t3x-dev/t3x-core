@@ -1,9 +1,9 @@
 'use client';
 
-import { ArrowLeft, Ellipsis, Plus } from 'lucide-react';
+import { ArrowLeft, Ellipsis, FileUp, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { NamespaceHeader } from '@/components/project/NamespaceHeader';
 import { Button } from '@/components/ui/button';
 import { safeExploreReturn } from '@/domain/project/exploreLocation';
@@ -36,13 +36,16 @@ export function NewRepositoryPage() {
     return owner && slug ? [{ owner, slug, title: displayName ?? canonicalName }] : [];
   });
   const [example, setExample] = useState(EMPTY);
+  const [file, setFile] = useState<File>();
+  const picker = useRef<HTMLInputElement>(null);
   const chosen = example !== EMPTY;
   const read = usePublicRepository(example.owner, example.slug, chosen);
   const use = chosen ? read.data?.use : undefined;
   const failed = chosen && !read.loading && !use;
   const form = useNewProject({
-    suggestion: example.slug,
+    suggestion: file ? file.name.replace(/\.t3x$/i, '') : example.slug,
     source: use ?? undefined,
+    file,
     routeOwner,
   });
   const locked = form.setup.pending || form.setup.started;
@@ -87,8 +90,11 @@ export function NewRepositoryPage() {
                       <button
                         key={`${item.owner}/${item.slug}`}
                         type="button"
-                        aria-pressed={item.slug === example.slug && item.owner === example.owner}
+                        aria-pressed={
+                          !file && item.slug === example.slug && item.owner === example.owner
+                        }
                         onClick={() => {
+                          setFile(undefined);
                           setExample(item);
                           form.setWithContent(true);
                         }}
@@ -103,6 +109,30 @@ export function NewRepositoryPage() {
                         {item.title || 'Empty'}
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      aria-pressed={Boolean(file)}
+                      onClick={() => picker.current?.click()}
+                    >
+                      <span className={styles.plain} aria-hidden="true">
+                        <FileUp />
+                      </span>
+                      {file?.name ?? 'A T3X file'}
+                    </button>
+                    <input
+                      ref={picker}
+                      type="file"
+                      accept=".t3x"
+                      aria-label="Choose a T3X file"
+                      hidden
+                      onChange={(event) => {
+                        const [picked] = event.target.files ?? [];
+                        event.target.value = '';
+                        if (!picked) return;
+                        setExample(EMPTY);
+                        setFile(picked);
+                      }}
+                    />
                     <Link href="/explore">
                       <span className={styles.plain} aria-hidden="true">
                         <Ellipsis />
@@ -125,7 +155,15 @@ export function NewRepositoryPage() {
               </header>
               {!chosen ? (
                 <div className={styles.blank}>
-                  {returnTo ? (
+                  {file ? (
+                    <>
+                      <strong>Everything in the file</strong>
+                      <p>
+                        All versions with who approved them, branches, schemas, sources and files.
+                        Nobody who had access to the old project gets access to this one.
+                      </p>
+                    </>
+                  ) : returnTo ? (
                     <p>It opens your Schema next, so you can add it.</p>
                   ) : (
                     <>

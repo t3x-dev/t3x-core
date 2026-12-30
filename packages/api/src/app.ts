@@ -90,7 +90,6 @@ import {
   docsYopsRoutes,
   exploreRoutes,
   exploreShowcaseRoutes,
-  exportRoutes,
   gateRoutes,
   generationRoutes,
   githubRoutes,
@@ -293,7 +292,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', generationRoutes);
   api.route('/', curateRoutes);
   api.route('/', diffRoutes);
-  api.route('/', exportRoutes);
   api.route('/', runnerRoutes);
   api.route('/', deployAgentRoutes);
   api.route('/', gateRoutes); // /v1/gate/check

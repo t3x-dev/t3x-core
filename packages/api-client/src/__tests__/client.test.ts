@@ -1219,39 +1219,28 @@ describe('T3xClient', () => {
   // Export
   // =========================================================================
   describe('export', () => {
-    it('exportCfpack returns Blob', async () => {
-      const fn = mockFetch({ version: '1.0.0' });
-      const client = createTestClient(fn);
-
-      const result = await client.exportCfpack({ project_id: 'proj_1' });
-      expect(result).toBeInstanceOf(Blob);
-      const url = (fn.mock.calls[0] as unknown[])[0] as string;
-      expect(url).toContain('/v1/export/cfpack');
-      expect(url).toContain('project_id=proj_1');
-    });
-
-    it('exportCfpack throws on failure', async () => {
-      const fn = mockFetch({}, 500, false);
-      const client = createTestClient(fn);
-
-      await expect(client.exportCfpack({ project_id: 'proj_1' })).rejects.toThrow(T3xApiError);
-    });
-
-    it('exportLedger returns string', async () => {
-      const fn = mockFetch({ type: 'project' });
-      const client = createTestClient(fn);
-
-      const result = await client.exportLedger({ project_id: 'proj_1' });
-      expect(typeof result).toBe('string');
-      const url = (fn.mock.calls[0] as unknown[])[0] as string;
-      expect(url).toContain('/v1/export/ledger');
-    });
-
-    it('exportLedger throws on failure', async () => {
-      const fn = mockFetch({}, 404, false);
-      const client = createTestClient(fn);
-
-      await expect(client.exportLedger({ project_id: 'proj_1' })).rejects.toThrow(T3xApiError);
+    it('takes a project out as a file, and brings one in', async () => {
+      const out = mockFetch({});
+      expect(await createTestClient(out).exportProject('proj_1')).toBeInstanceOf(Blob);
+      expect(String((out.mock.calls[0] as unknown[])[0])).toContain(
+        '/v1/export/project?project_id=proj_1'
+      );
+      const file = new Blob(['zip']);
+      const made = mockFetch(successResponse({ project_id: 'proj_2' }));
+      const client = createTestClient(made);
+      expect(await client.importProject(file, { name: 'Trip' })).toEqual({ project_id: 'proj_2' });
+      await client.addVersionsFromFile('proj_2', file);
+      const [first, second] = made.mock.calls as unknown as [string, RequestInit][];
+      expect(first![0]).toContain('/v1/import/project');
+      expect((first![1].body as FormData).get('name')).toBe('Trip');
+      expect(new Headers(first![1].headers).has('content-type')).toBe(false);
+      expect(second![0]).toContain('/v1/projects/proj_2/import');
+      const refused = mockFetch(
+        { success: false, error: { code: 'INVALID_REQUEST', message: 'damaged' } },
+        400,
+        false
+      );
+      await expect(createTestClient(refused).importProject(file)).rejects.toThrow('damaged');
     });
   });
 

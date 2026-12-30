@@ -8,7 +8,7 @@ import { LoadingSpinner } from '@/components/layout/ApiStatus';
 import { AgentAccessLink } from '@/components/project/agent-access/AgentAccessLink';
 import { DeferredSettingsSection } from '@/components/project/settings/DeferredSettingsSection';
 import { ProjectDangerZone } from '@/components/project/settings/ProjectDangerZone';
-import { ProjectExportSettings } from '@/components/project/settings/ProjectExportSettings';
+import { ProjectFileSettings } from '@/components/project/settings/ProjectFileSettings';
 import { ProjectGeneralSettings } from '@/components/project/settings/ProjectGeneralSettings';
 import generalStyles from '@/components/project/settings/ProjectGeneralSettings.module.css';
 import { ProjectIntegritySettings } from '@/components/project/settings/ProjectIntegritySettings';
@@ -18,6 +18,7 @@ import {
   getCanonicalRepositoryPath,
   getDeletedRepositoriesPath,
   getProjectIdRepoPath,
+  pullRequestsHref,
   repositoryAgentAccessHref,
   repositoryBranchHref,
 } from '@/domain/project/repoPath';
@@ -235,10 +236,11 @@ function ProjectSettingsPageContent() {
 
             <ProjectIntegritySettings onVerify={settings.verify} />
 
-            <ProjectExportSettings
-              onExport={settings.exportArchive}
+            <ProjectFileSettings
+              canEdit={project.can_edit === true}
               projectId={projectId}
               projectName={project.name}
+              reviewsHref={pullRequestsHref(projectId, repositoryPath)}
             />
             <ProjectDangerZone onDelete={handleDelete} project={project} />
           </>

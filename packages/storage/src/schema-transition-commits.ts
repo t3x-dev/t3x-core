@@ -459,7 +459,8 @@ export const projectImportIds = pgTable(
       .notNull()
       .references(() => projects.projectId, { onDelete: 'cascade' }),
     kind: text('kind', {
-      enum: ['project', 'conversation', 'turn', 'material', 'transition', 'workspace'],
+      // A `schema` has the same id on both sides, its hash. Its revision number may differ.
+      enum: ['project', 'conversation', 'turn', 'material', 'transition', 'workspace', 'schema'],
     }).notNull(),
     sourceId: text('source_id').notNull(),
     localId: text('local_id').notNull(),

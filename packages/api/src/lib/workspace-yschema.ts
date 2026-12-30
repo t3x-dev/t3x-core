@@ -50,6 +50,7 @@ export async function resolveWorkspaceYSchema(
         project_id: projectId,
         composition_id: compositionId,
         composition_revision: compositionRevision,
+        composition_hash: expectedCompositionHash,
         compiled_schema_hash: expectedSchemaHash,
       });
       if (snapshot?.compositionHash === expectedCompositionHash) {

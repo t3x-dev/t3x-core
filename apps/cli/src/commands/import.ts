@@ -14,6 +14,38 @@ import { createSpinner, error, getClientWithAuth, info, success } from '../utils
 export function registerImportCommands(program: Command): void {
   const imp = program.command('import').alias('i').description('Import content into a project');
 
+  imp
+    .command('project <path>')
+    .description('Import a .t3x project file as a new project, or bring newer versions into one')
+    .option('-n, --name <name>', 'Name of the new project (default: the name in the file)')
+    .option('--into <id>', 'Bring only what is new into this copy of the same project')
+    .action(async (filePath: string, options) => {
+      const spinner = createSpinner('Checking the file...');
+      spinner.start();
+
+      try {
+        const client = getClientWithAuth();
+        const file = new Blob([fs.readFileSync(path.resolve(filePath))]);
+        if (options.into) {
+          const added = await client.addVersionsFromFile(options.into, file);
+          spinner.stop();
+          success(`Added ${added.versions} version(s) to ${options.into}`);
+          for (const { name, outcome, kept_as } of added.branches)
+            if (outcome === 'apart')
+              info(`  ${name} moved on in both places. The new versions are on ${kept_as}.`);
+        } else {
+          const project = await client.importProject(file, { name: options.name });
+          spinner.stop();
+          success(`Created ${project.name} (${project.project_id})`);
+          info(`  ${project.versions} version(s) on ${project.branches} branch(es)`);
+        }
+      } catch (err) {
+        spinner.stop();
+        error(`Failed to import project: ${err instanceof Error ? err.message : String(err)}`);
+        process.exit(1);
+      }
+    });
+
   // ──────────────────────────────────────────────
   // Local import: file or directory with client-side paragraph splitting
   // ──────────────────────────────────────────────
