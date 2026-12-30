@@ -45,7 +45,9 @@ describe('giving a repository to someone else', () => {
     });
     client.createProjectInvitation.mockResolvedValue({});
     const projectId = show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Give away' }));
+    const giveAway = await screen.findByRole('button', { name: 'Give away' });
+    await waitFor(() => expect(giveAway).toBeEnabled());
+    fireEvent.click(giveAway);
     expect(screen.getByRole('button', { name: 'Send offer' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Search users'), { target: { value: 'kira' } });
     fireEvent.click(await screen.findByRole('button', { name: /@kira/ }));
