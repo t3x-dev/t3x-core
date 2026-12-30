@@ -1,0 +1,84 @@
+/* The box of a section. The rows inside are the shared change row. */
+.proposals {
+  margin-bottom: var(--page-section-gap);
+  overflow: hidden;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-surface);
+  background: var(--surface-card);
+}
+
+.proposals > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 56px;
+  padding: 12px 16px;
+}
+
+.proposals h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.proposals > header p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.proposals > header > div {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.details {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.details p,
+.choices {
+  margin: 0;
+}
+
+.details code {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 0;
+  border: 0;
+}
+
+.choices label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.error,
+.proposals > .failure {
+  color: var(--status-error);
+}
+
+.proposals > .failure {
+  margin: 0;
+  padding: 0 16px 12px;
+  font-size: 13px;
+  line-height: 20px;
+}

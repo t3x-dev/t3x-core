@@ -25,6 +25,7 @@ import { PullRequestCard } from './PullRequestCard';
 import { ToolLink } from './ReadCards';
 import { ReviewNext } from './ReviewNext';
 import styles from './RichMessage.module.css';
+import { SchemaProposalCard } from './SchemaProposalCard';
 
 const Markdown = lazy(() =>
   import('@/components/workspaces/WorkspaceMessageResponse').then(
@@ -348,6 +349,13 @@ export function RichMessage({
           block={block}
           action={saved}
           open={open}
+        />
+      )}
+      {block?.kind === 'schema' && reply.subject && (
+        <SchemaProposalCard
+          projectId={reply.subject.projectId}
+          workspaceId={reply.subject.workspaceId}
+          block={block}
         />
       )}
       {block?.kind === 'pull_request' && reply.subject && (

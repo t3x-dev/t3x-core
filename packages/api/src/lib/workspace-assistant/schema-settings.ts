@@ -183,7 +183,8 @@ export function createAssistantSchemaSettingsService(
   projectId: string,
   workspaceId: string,
   actor: DraftActionActor,
-  conversationId: string
+  /** Leave it out to read what this person's chats have proposed for the draft. */
+  conversationId?: string
 ) {
   const read = async () => {
     const draft = await findWorkspaceDraft(db, projectId, workspaceId);
@@ -194,6 +195,10 @@ export function createAssistantSchemaSettingsService(
         return null;
     }
     if (!raw) return null;
+    if (!conversationId) {
+      const { kind, id } = Stored.parse(raw).actor;
+      if (kind !== actor.kind || id !== actor.id) return null;
+    }
     const record = owned(raw, actor, conversationId);
     if (
       ['pending', 'generated'].includes(record.status) &&
@@ -220,13 +225,25 @@ export function createAssistantSchemaSettingsService(
     }
     return record;
   };
+  /** Another chat's decided proposal does not stop a new one. Its record stays in the draft. */
+  const openOrOwn = async (id: string) => {
+    const draft = await findWorkspaceDraft(db, projectId, workspaceId);
+    const other = Stored.safeParse(draft?.workspace_state?.assistantSchemaSettings).data;
+    const decided =
+      other &&
+      ['applied', 'cancelled'].includes(other.status) &&
+      !other.cards?.some((card) => card.status === 'queued');
+    return decided && other.conversationId !== id ? null : read();
+  };
   const stage = async (
     settings: AssistantSchemaSettingsInput,
     operationId: string,
     originalInstruction?: string,
     continuation?: StoredSettings
   ) => {
-    const previous = await read();
+    if (!conversationId)
+      throw new StudioError('INVALID_REQUEST', 'A Schema proposal belongs to a conversation.');
+    const previous = await openOrOwn(conversationId);
     if (previous?.settingsId === operationId) {
       if (previous.requestDigest !== (await sha256CompositionValue(settings)))
         throw new StudioError(
@@ -314,7 +331,10 @@ export function createAssistantSchemaSettingsService(
       settings: confirmedInput,
       renameMappings,
       originalInstruction,
-      currentDefinition,
+      currentDefinition:
+        currentDefinition && currentRequired !== undefined
+          ? { ...currentDefinition, required: currentRequired }
+          : currentDefinition,
       referenceRelations: live.schema.relationTypes ?? {},
       impact: await assessWorkspaceSchemaImpact(
         db,

@@ -12,7 +12,8 @@ import { notifySchemaCandidateUpdated } from '@/utils/schemaCandidateEvents';
 export function useAssistantSchemaSettings(
   projectId: string,
   workspaceId: string,
-  conversationId: string | undefined,
+  /** Null reads what any of this person's chats proposed. Undefined reads nothing. */
+  conversationId: string | null | undefined,
   refreshKey: string
 ) {
   const [record, setRecord] = useState<AssistantSchemaSettingsView | null>(null);
@@ -41,8 +42,8 @@ export function useAssistantSchemaSettings(
     const readMutation = mutation.current;
     // A revision/focus refresh is not a new request scope. In particular, the
     // confirmation write itself advances the revision while AI is still running.
-    if (conversationId)
-      void readAssistantSchemaSettings(projectId, workspaceId, conversationId).then(
+    if (conversationId !== undefined)
+      void readAssistantSchemaSettings(projectId, workspaceId, conversationId ?? undefined).then(
         (value) => {
           if (
             active &&
@@ -107,11 +108,14 @@ export function useAssistantSchemaSettings(
           notifySchemaCandidateUpdated(projectId, workspaceId);
           return saved;
         } catch (failure) {
-          const latest = conversationId
-            ? await readAssistantSchemaSettings(projectId, workspaceId, conversationId).catch(
-                () => null
-              )
-            : null;
+          const latest =
+            conversationId === undefined
+              ? null
+              : await readAssistantSchemaSettings(
+                  projectId,
+                  workspaceId,
+                  conversationId ?? undefined
+                ).catch(() => null);
           if (started === epoch.current) {
             if (latest) {
               loadedSettingsId.current = latest.settingsId;

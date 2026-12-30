@@ -26,6 +26,7 @@ export function SchemaStudioSurface({
   moreRef,
   branchControl,
   blockers,
+  proposals,
   status,
   saveStatus,
   pending = false,
@@ -55,6 +56,8 @@ export function SchemaStudioSurface({
   sections?: Omit<ComponentProps<typeof SchemaSections>, 'children'>;
   numbers?: ComponentProps<typeof SchemaPage>['numbers'];
   blockers?: ReactNode;
+  /** What a chat proposed, above the fields it would change. */
+  proposals?: ReactNode;
   empty?: boolean;
   contextLocked?: boolean;
   sourceHref?: string;
@@ -202,6 +205,7 @@ export function SchemaStudioSurface({
         </Link>
       )}
       {blockers}
+      {proposals}
       {sections ? <SchemaSections {...sections}>{editor}</SchemaSections> : editor}
     </SchemaPage>
   );

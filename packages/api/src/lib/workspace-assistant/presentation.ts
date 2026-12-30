@@ -98,6 +98,18 @@ export function blockFromResult(
       operationId,
     });
   if (
+    name === 'showSchemaChangeCard' &&
+    value.status === 'awaiting_confirmation' &&
+    'settings' in value &&
+    value.settings &&
+    typeof value.settings === 'object' &&
+    'settingsId' in value.settings
+  )
+    return WorkspaceChatBlockSchema.parse({
+      kind: 'schema',
+      settingsId: value.settings.settingsId,
+    });
+  if (
     name === 'preparePullRequest' &&
     value.status === 'available' &&
     'pullRequest' in value &&

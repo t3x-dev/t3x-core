@@ -90,6 +90,7 @@ const storageMock = vi.hoisted(() => {
                 has_authoring: false,
                 has_schema_edit: false,
                 has_schema_task: false,
+                has_schema_proposal: false,
               },
             ]
           : []
@@ -789,6 +790,7 @@ describe('Workspace routes', () => {
     expect(listBody.data.workspaces[0].schemaActivity).toEqual({
       hasEditCandidate: false,
       hasPendingTask: false,
+      hasProposal: false,
     });
     expect(listBody.data.workspaces[0].hasAuthoring).toBe(false);
 

@@ -110,10 +110,12 @@ const schemaSettingsUrl = (projectId: string, workspaceId: string) =>
 export async function readAssistantSchemaSettings(
   projectId: string,
   workspaceId: string,
-  conversationId: string
+  /** Leave it out for what any of this person's chats proposed. */
+  conversationId?: string
 ) {
   const response = await fetch(
-    `${schemaSettingsUrl(projectId, workspaceId)}?conversation_id=${encodeURIComponent(conversationId)}`,
+    schemaSettingsUrl(projectId, workspaceId) +
+      (conversationId ? `?conversation_id=${encodeURIComponent(conversationId)}` : ''),
     { headers: await injectAuthHeaders(new Headers()) }
   );
   return AssistantSchemaSettingsViewSchema.nullable().parse(

@@ -194,6 +194,7 @@ export function SchemaReading({ projectId, canEdit }: { projectId: string; canEd
     void status.edit.refresh();
   };
   const newer = fromDraft && !issue && !waiting && status.notAdopted;
+  const proposed = allowEdit && !empty && workspace?.schemaActivity?.hasProposal === true;
   useEffect(forgetDraftStart, []);
   function openEditor(event?: MouseEvent) {
     rememberStudio.current?.();
@@ -246,7 +247,7 @@ export function SchemaReading({ projectId, canEdit }: { projectId: string; canEd
           )
         }
       >
-        {((back && !(issue && !waiting)) || pinned || newer || (empty && !canEdit)) && (
+        {((back && !(issue && !waiting)) || pinned || newer || proposed || (empty && !canEdit)) && (
           <div className={page.notice}>
             {back && !(issue && !waiting) && (
               <Link prefetch={false} href={back.href} className={page.back}>
@@ -259,6 +260,11 @@ export function SchemaReading({ projectId, canEdit }: { projectId: string; canEd
               </span>
             )}
             {newer && <span>Newer changes are in the editor</span>}
+            {proposed && (
+              <Link prefetch={false} href={schemaLink(base, branch, edit)} onClick={openEditor}>
+                Your chat proposed schema changes
+              </Link>
+            )}
             {empty && !canEdit && <span>Read-only</span>}
           </div>
         )}
