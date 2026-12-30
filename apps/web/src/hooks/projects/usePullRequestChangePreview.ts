@@ -4,6 +4,7 @@ import {
   type StructuredDiffChange,
 } from '@/domain/diff/structuredStateDiff';
 import { getApiCommit } from '@/infrastructure/commits';
+import type { ApiCommit } from '@/types/api';
 
 /** Compare the exact candidate revisions; never substitute a moving branch HEAD. */
 export function usePullRequestChangePreview(
@@ -16,8 +17,8 @@ export function usePullRequestChangePreview(
     key: string;
     changes: StructuredDiffChange[];
     error: string | null;
-    headNumber?: string;
-    baselineNumber?: string;
+    head?: ApiCommit;
+    baseline?: ApiCommit;
   } | null>(null);
   useEffect(() => {
     if (!key || !projectId || !source || !base) return;
@@ -36,14 +37,15 @@ export function usePullRequestChangePreview(
         const changes = buildStructuredStateDiff({
           baseline: baseline.content,
           head: head.content,
+          literalValues: true,
         });
         if (!cancelled)
           setResult({
             key,
             changes,
             error: null,
-            headNumber: head.address_number,
-            baselineNumber: baseline.address_number,
+            head,
+            baseline,
           });
       })
       .catch(() => {
@@ -59,8 +61,8 @@ export function usePullRequestChangePreview(
     };
   }, [key, projectId, source, base]);
   return {
-    headNumber: result?.key === key ? result?.headNumber : undefined,
-    baselineNumber: result?.key === key ? result?.baselineNumber : undefined,
+    head: result?.key === key ? result?.head : undefined,
+    baseline: result?.key === key ? result?.baseline : undefined,
     changes: result?.key === key ? result?.changes : undefined,
     error: result?.key === key ? result?.error : null,
     loading: Boolean(key && result?.key !== key),

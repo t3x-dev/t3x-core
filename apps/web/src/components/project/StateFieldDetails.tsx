@@ -3,6 +3,7 @@
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
 import { Copy, Link2, Pencil } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { ChangeValue } from '@/components/changes/ChangeValue';
 import { JsonBlock } from '@/components/shared/JsonView';
 import { Button } from '@/components/ui/button';
 import { stateValueType } from '@/domain/project/stateFieldTable';
@@ -164,10 +165,7 @@ export function StateFieldDetails({
         ) : previous === undefined ? (
           <p>Added in this commit</p>
         ) : (
-          <details open={previous === null || typeof previous !== 'object'}>
-            <summary>Previous value · {stateValueType(previous)}</summary>
-            <FieldValue value={previous} />
-          </details>
+          <ChangeValue kind="edited" before={previous} after={current} />
         )}
       </section>
     </div>

@@ -3503,7 +3503,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     expect(screen.getByLabelText('Rendered result')).toBeInTheDocument();
     expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
-      'Field',
+      'Name',
       'Value',
       'Type',
     ]);
@@ -4624,7 +4624,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(screen.getAllByText('天气为晴天').length).toBeGreaterThan(0);
     expect(screen.getByRole('region', { name: 'Content result preview' })).toBeInTheDocument();
     expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
-      'Field',
+      'Name',
       'Value',
       'Type',
     ]);

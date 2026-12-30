@@ -13,6 +13,7 @@ import {
 import type { StudioCandidate } from '@t3x-dev/api-client';
 import { ChevronDown, GripVertical } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { NodeRows } from '@/components/changes/NodeRow';
 import tree from '@/components/structure/StructureTree.module.css';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -26,7 +27,6 @@ import styles from './SchemaDataEditor.module.css';
 import overlay from './SchemaEditorOverlay.module.css';
 import { SchemaEditorSelect } from './SchemaEditorSelect';
 import { type SchemaSourceItem, SchemaVisualSource } from './SchemaModuleSource';
-import { SchemaColumns } from './SchemaRow';
 
 type TransferItem = { row: SchemaFieldRow; source?: SchemaSourceItem };
 
@@ -282,6 +282,43 @@ export function SchemaFieldTree({
       </span>
     </div>
   );
+  const fieldTree = (
+    <div
+      role="tree"
+      aria-label="Schema fields"
+      className={studio ? undefined : `${tree.tree} ${styles.fieldTree}`}
+    >
+      {visible.map((row) => (
+        <DraggableRow
+          key={row.path}
+          row={row}
+          studio={studio}
+          disabled={disabled}
+          related={
+            relatedPaths.has(row.path)
+              ? 'direct'
+              : containingPaths.has(row.path)
+                ? 'contains'
+                : undefined
+          }
+          dropDisabled={disabled || !dragging || !canReceive(dragging, row)}
+          render={(handle) =>
+            renderRow(
+              row,
+              handle,
+              () => {
+                setSource(undefined);
+                setDestination('');
+                setMoveOpen(false);
+                onSelect(row);
+              },
+              studio && !source && row.path === selected ? transferToolbar : null
+            )
+          }
+        />
+      ))}
+    </div>
+  );
   const showSources = !!projectId && !unavailable && (!studio || availableSources.length > 0);
   return (
     <DndContext
@@ -382,51 +419,19 @@ export function SchemaFieldTree({
           {!studio && toolbar}
           <div ref={fieldScroll} className={styles.fieldScroll}>
             {studio ? (
-              rows.length > 0 && <SchemaColumns last="Change" />
+              rows.length > 0 && <NodeRows value="Rule">{fieldTree}</NodeRows>
             ) : (
-              <div className={styles.columns} hidden={unavailable || !rows.length}>
-                <span>Name</span>
-                <span>Type</span>
-                <span className={styles.requiredColumn}>Required</span>
-                <span className="sr-only">Actions</span>
-              </div>
+              <>
+                <div className={styles.columns} hidden={unavailable || !rows.length}>
+                  <span>Name</span>
+                  <span>Type</span>
+                  <span className={styles.requiredColumn}>Required</span>
+                  <span className="sr-only">Actions</span>
+                </div>
+                {transferToolbar}
+                {fieldTree}
+              </>
             )}
-            {!studio ? transferToolbar : null}
-            <div
-              role="tree"
-              aria-label="Schema fields"
-              className={studio ? undefined : `${tree.tree} ${styles.fieldTree}`}
-            >
-              {visible.map((row) => (
-                <DraggableRow
-                  key={row.path}
-                  row={row}
-                  studio={studio}
-                  disabled={disabled}
-                  related={
-                    relatedPaths.has(row.path)
-                      ? 'direct'
-                      : containingPaths.has(row.path)
-                        ? 'contains'
-                        : undefined
-                  }
-                  dropDisabled={disabled || !dragging || !canReceive(dragging, row)}
-                  render={(handle) =>
-                    renderRow(
-                      row,
-                      handle,
-                      () => {
-                        setSource(undefined);
-                        setDestination('');
-                        setMoveOpen(false);
-                        onSelect(row);
-                      },
-                      studio && !source && row.path === selected ? transferToolbar : null
-                    )
-                  }
-                />
-              ))}
-            </div>
             <RootDropTarget
               disabled={disabled || !dragging || !canReceive(dragging, null)}
               importing={Boolean(dragging?.source)}

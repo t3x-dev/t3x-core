@@ -34,6 +34,16 @@
   margin: 0;
   font-size: 14px;
 }
+/* The rows of the opened review share the edges and the columns of the list. */
+.changes {
+  --change-columns: minmax(190px, 3fr) minmax(0, 5fr) 150px 130px 80px;
+  --change-gap: 14px;
+  margin: 0 -16px;
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.changes:first-child {
+  margin-top: -14px;
+}
 .details footer {
   display: flex;
   flex-wrap: wrap;

@@ -1,40 +1,70 @@
 import { ChevronDown } from 'lucide-react';
-import { Fragment, type MouseEvent, type ReactNode, useId, useState } from 'react';
+import { type MouseEvent, type ReactNode, useId, useState } from 'react';
 import type { ChangeKind } from '@/domain/changes/changePresentation';
+import type { PullRequestChange } from '@/domain/project/pullRequestChanges';
 import styles from './ChangeRow.module.css';
 import { type ChangeStage, StageIcon, stageLabel } from './ChangeStatus';
 import { ChangeValue } from './ChangeValue';
 
-export function ChangeRows({ label, children }: { label?: string; children: ReactNode }) {
+/** The list of changes on every page: the place, what changed there, and what a person can do. */
+export function ChangeRows({
+  label,
+  columns = true,
+  decide,
+  children,
+}: {
+  label?: string;
+  /** Leave the names out for a few rows inside another row. That is the compact size. */
+  columns?: boolean;
+  /** Each row carries the buttons that decide it. */
+  decide?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <ul className={styles.rows} aria-label={label}>
-      {children}
-    </ul>
+    <div className={styles.list}>
+      <div
+        className={styles.table}
+        data-decide={decide || undefined}
+        data-compact={!columns || undefined}
+      >
+        {columns && (
+          <div className={styles.columns} aria-hidden="true">
+            <span>Name</span>
+            <span>Change</span>
+            {decide && <span>Decision</span>}
+          </div>
+        )}
+        <ul className={styles.rows} aria-label={label}>
+          {children}
+        </ul>
+      </div>
+    </div>
   );
 }
 
+/** The field and the part that holds it. The full place is in the title and in the opened row. */
 function Where({ crumbs }: { crumbs: readonly string[] }) {
-  return (
-    <span className={styles.where}>
-      {crumbs.slice(0, -1).map((crumb, index) => (
-        <Fragment key={crumbs.slice(0, index + 1).join('/')}>
-          {crumb}
-          <span aria-hidden="true"> › </span>
-          <span className="sr-only">, </span>
-        </Fragment>
-      ))}
-      <strong>{crumbs.at(-1)}</strong>
-    </span>
-  );
+  return <strong>{crumbs.slice(-2).join(' › ')}</strong>;
 }
 
-/** Where the change is, then what changed. Exact paths and evidence open on demand. */
+interface Change {
+  crumbs: readonly string[];
+  kind: ChangeKind;
+  /** Undefined means the value is absent. Null and empty text are values. */
+  before?: unknown;
+  after?: unknown;
+  title?: string;
+  current?: boolean;
+  children?: ReactNode;
+}
+
+/** Where the change is, then what changed. What led to it opens on demand. */
 export function ChangeRow({
   crumbs,
   kind,
   before,
   after,
-  title,
+  title = crumbs.join(' › '),
   expanded = false,
   toggleLabel,
   onToggle,
@@ -42,30 +72,28 @@ export function ChangeRow({
   changeId,
   stage,
   select,
-  link,
+  status,
+  aside,
   source,
+  decision,
   children,
-}: {
-  crumbs: readonly string[];
-  kind: ChangeKind;
-  /** Undefined means the value is absent. Null and empty text are values. */
-  before?: unknown;
-  after?: unknown;
-  title?: string;
+}: Change & {
   expanded?: boolean;
   toggleLabel?: string;
   onToggle?: (event: MouseEvent<HTMLButtonElement>) => void;
-  current?: boolean;
   changeId?: string;
   /** Where this change is. Set it in a list whose rows can be at different stages. */
   stage?: ChangeStage;
   /** A checkbox in place of the stage mark, when the person chooses which rows to act on. */
   select?: ReactNode;
-  /** One link to the place that owns this change, such as its editor. */
-  link?: ReactNode;
+  /** What a person must know beside the name, such as Needs decision. */
+  status?: ReactNode;
+  /** The decision, or one link to the place that owns this change. */
+  aside?: ReactNode;
   /** One line that says what led to the change. The opened row shows it in full. */
   source?: ReactNode;
-  children?: ReactNode;
+  /** What a person decided. A change that is kept out turns pale. */
+  decision?: PullRequestChange['decision'];
 }) {
   const valueId = useId();
   const stageId = useId();
@@ -74,37 +102,43 @@ export function ChangeRow({
       className={styles.row}
       data-change-id={changeId}
       data-focused-change={current || undefined}
+      data-decision={decision}
       aria-current={current ? 'location' : undefined}
     >
-      <div className={styles.head}>
-        {stage && (select ?? <StageIcon stage={stage} />)}
-        {onToggle ? (
-          <button
-            type="button"
-            title={title}
-            aria-label={toggleLabel}
-            // The button names the place. Its description says what changed there.
-            aria-describedby={stage ? stageId + ' ' + valueId : valueId}
-            aria-expanded={expanded}
-            onClick={onToggle}
-          >
-            <Where crumbs={crumbs} />
-            <ChevronDown size={16} aria-hidden="true" />
-          </button>
-        ) : (
-          <p title={title}>
-            <Where crumbs={crumbs} />
-          </p>
-        )}
-        {stage && (
-          <span id={stageId} className={styles.stage}>
-            {stageLabel(stage)}
-          </span>
-        )}
-        {link}
+      <div className={styles.line}>
+        <div className={styles.place}>
+          {stage && (select ?? <StageIcon stage={stage} />)}
+          {onToggle ? (
+            <button
+              type="button"
+              title={title}
+              aria-label={toggleLabel}
+              // The button names the place. Its description says what changed there.
+              aria-describedby={stage ? stageId + ' ' + valueId : valueId}
+              aria-expanded={expanded}
+              onClick={onToggle}
+            >
+              <Where crumbs={crumbs} />
+            </button>
+          ) : (
+            <span title={title}>
+              <Where crumbs={crumbs} />
+            </span>
+          )}
+          {stage && (
+            <span id={stageId} className={styles.quiet}>
+              {stageLabel(stage)}
+            </span>
+          )}
+          {status}
+        </div>
+        <div className={styles.change}>
+          <ChangeValue id={valueId} kind={kind} before={before} after={after} expanded={expanded} />
+          {!expanded && source && <div className={styles.quiet}>{source}</div>}
+        </div>
+        {aside && <div className={styles.aside}>{aside}</div>}
+        {onToggle && <ChevronDown size={16} aria-hidden="true" />}
       </div>
-      <ChangeValue id={valueId} kind={kind} before={before} after={after} expanded={expanded} />
-      {!expanded && source && <div className={styles.source}>{source}</div>}
       {expanded && children && <div className={styles.details}>{children}</div>}
     </li>
   );
@@ -121,19 +155,8 @@ export function ChangeDetailsRow({
   current,
   changeId,
   children,
-}: {
-  crumbs: readonly string[];
-  kind: ChangeKind;
-  before?: unknown;
-  after?: unknown;
-  title?: string;
-  defaultOpen?: boolean;
-  current?: boolean;
-  changeId: string;
-  children: ReactNode;
-}) {
+}: Change & { defaultOpen?: boolean; changeId: string }) {
   const [open, setOpen] = useState(defaultOpen);
-  const value = <ChangeValue kind={kind} before={before} after={after} expanded={open} />;
   return (
     <li className={styles.row}>
       <details
@@ -143,14 +166,17 @@ export function ChangeDetailsRow({
         open={open}
         onToggle={(event) => setOpen(event.currentTarget.open)}
       >
-        <summary title={title}>
-          <Where crumbs={crumbs} />
+        <summary className={styles.line} title={title}>
+          <span className={styles.place}>
+            <Where crumbs={crumbs} />
+          </span>
+          <div className={styles.change}>
+            <ChangeValue kind={kind} before={before} after={after} expanded={open} />
+          </div>
           <ChevronDown size={16} aria-hidden="true" />
         </summary>
-        {open && value}
-        <div className={styles.details}>{children}</div>
+        {open && <div className={styles.details}>{children}</div>}
       </details>
-      {!open && value}
     </li>
   );
 }
