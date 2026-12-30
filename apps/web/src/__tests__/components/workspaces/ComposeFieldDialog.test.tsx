@@ -85,6 +85,81 @@ describe('Compose field editing', () => {
     );
   });
 
+  it('keeps the next field editable when the previous save reads back the same working copy', async () => {
+    const activity = draftActivity();
+    const onSubmit = vi.fn().mockResolvedValue(true);
+    const props = {
+      initialView: 'structure' as const,
+      title: 'Release',
+      onClose: vi.fn(),
+      onDiscuss: vi.fn(),
+      onSubmit,
+    };
+    const current = { outcome: 'Faster releases', problem: '' };
+    const saving = { ...activity, savedWorkspaceRevision: 13, awaitingPublishRefresh: true };
+    const { rerender } = render(
+      <ComposeFieldDialog {...props} current={current} activity={saving} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit problem' }));
+    fireEvent.change(screen.getByLabelText('New value'), { target: { value: 'Too slow' } });
+    fireEvent.change(screen.getByLabelText('Comment (optional)'), { target: { value: 'Latency' } });
+    const refreshed = {
+      ...activity,
+      view: {
+        ...activity.view!,
+        current: { ...current },
+        workspaceRevision: 13,
+        compositionRevision: 5,
+      },
+      savedWorkspaceRevision: 13,
+      workspaceRevision: 13,
+      compositionRevision: 5,
+    };
+    rerender(<ComposeFieldDialog {...props} current={{ ...current }} activity={refreshed} />);
+    expect(screen.getByLabelText('New value')).toBeEnabled();
+    expect(screen.getByLabelText('New value')).toHaveValue('Too slow');
+    expect(screen.queryByText(/The draft changed/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save change' }));
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith(
+        [{ set: { path: 'problem', value: 'Too slow' } }],
+        'Latency'
+      )
+    );
+    expect(activity.publish).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [14, 'original'],
+    [13, 'updated'],
+  ] as const)('blocks a different workspace revision or value (%s, %s)', (workspaceRevision, problem) => {
+    const activity = draftActivity();
+    const props = {
+      initialView: 'structure' as const,
+      title: 'Release',
+      onClose: vi.fn(),
+      onDiscuss: vi.fn(),
+      onSubmit: vi.fn(),
+    };
+    const { rerender } = render(
+      <ComposeFieldDialog {...props} current={{ problem: 'original' }} activity={activity} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit problem' }));
+    fireEvent.change(screen.getByLabelText('New value'), { target: { value: 'mine' } });
+    const next = {
+      ...activity,
+      savedWorkspaceRevision: 13,
+      workspaceRevision,
+      compositionRevision: 5,
+      view: { ...activity.view!, current: { problem }, workspaceRevision, compositionRevision: 5 },
+    };
+    rerender(<ComposeFieldDialog {...props} current={{ problem }} activity={next} />);
+    expect(screen.getByLabelText('New value')).toHaveValue('mine');
+    expect(screen.getByRole('button', { name: 'Save change' })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('The draft changed');
+    expect(props.onSubmit).not.toHaveBeenCalled();
+  });
+
   it('blocks stale field edits when another action changes the draft revision', () => {
     const activity = draftActivity();
     const props = {

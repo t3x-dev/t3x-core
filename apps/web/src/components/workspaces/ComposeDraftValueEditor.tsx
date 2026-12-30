@@ -1,6 +1,7 @@
 import type { TransitionProtocolValue, WorkspaceAuthoringOutcome } from '@t3x-dev/api-client';
 import { Trash2 } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
+import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
 import type { DraftYOp, DraftYValue } from '@/domain/workspaces/draftStructure';
 import type { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
 import styles from './WorkspaceComposeSurface.module.css';
@@ -16,6 +17,7 @@ export function ComposeDraftValueEditor({
   activity,
   path,
   current,
+  workingCopy,
   onCancel,
   onSaved,
   onBusyChange,
@@ -24,6 +26,7 @@ export function ComposeDraftValueEditor({
   activity: ReturnType<typeof useComposeActivity>;
   path: string;
   current: unknown;
+  workingCopy?: TransitionProtocolValue;
   onCancel: () => void;
   onSaved: (result: Pick<WorkspaceAuthoringOutcome, 'kind'>) => void | Promise<void>;
   onBusyChange?: (busy: boolean) => void;
@@ -35,10 +38,23 @@ export function ComposeDraftValueEditor({
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [revision] = useState(activity.compositionRevision);
+  const [{ revision, openedWith }] = useState(() => ({
+    revision: activity.compositionRevision,
+    openedWith: workingCopy,
+  }));
   const identity = useRef<{ facts: string; id: string } | null>(null);
   const pending = useRef(false);
-  const stale = activity.compositionRevision !== revision;
+  // A second field can open on the first save's local preview. Accept its
+  // readback only for that acknowledged Workspace and an identical working copy.
+  const matchesSave = useMemo(
+    () =>
+      openedWith !== undefined &&
+      activity.savedWorkspaceRevision !== undefined &&
+      activity.savedWorkspaceRevision === activity.workspaceRevision &&
+      composeValuesEqual(openedWith, workingCopy),
+    [openedWith, workingCopy, activity.savedWorkspaceRevision, activity.workspaceRevision]
+  );
+  const stale = activity.compositionRevision !== revision && !(onSubmit && matchesSave);
 
   const save = async (remove: boolean) => {
     if (pending.current || stale) return;

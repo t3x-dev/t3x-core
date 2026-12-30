@@ -298,6 +298,7 @@ export function ComposeFieldDialog({
                   activity={activity}
                   path={selected.path}
                   current={selected.value}
+                  workingCopy={current}
                   onBusyChange={setSaving}
                   onSubmit={onSubmit}
                   onCancel={() => setSelected(null)}
