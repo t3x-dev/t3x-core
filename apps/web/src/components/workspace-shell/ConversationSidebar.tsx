@@ -17,6 +17,9 @@ export interface SidebarProps {
 
 const normalize = (text: string) => text.normalize('NFKC').trim().toLowerCase();
 
+/** Too narrow for the list and the chat side by side. */
+export const useSidebarDrawer = () => useCompactViewport('(max-width: 999px)');
+
 export function useConversationSidebar({
   open,
   onClose,
@@ -25,7 +28,7 @@ export function useConversationSidebar({
   allowCreate = true,
   renderList,
 }: SidebarProps) {
-  const drawer = useCompactViewport('(max-width: 999px)');
+  const drawer = useSidebarDrawer();
   const [search, setSearch] = useState('');
   const query = normalize(search);
   const pending = useRef<(() => void) | null>(null);
@@ -34,7 +37,8 @@ export function useConversationSidebar({
   const wasOpen = useRef(open);
   useEffect(() => {
     if (open && !wasOpen.current && !drawer) searchInput.current?.focus();
-    wasOpen.current = open;
+    // Neither should making the window wide enough for the sidebar.
+    wasOpen.current = open || drawer;
   }, [open, drawer]);
 
   function visit(action: () => void) {
