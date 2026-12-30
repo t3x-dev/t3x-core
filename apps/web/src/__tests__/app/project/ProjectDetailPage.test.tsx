@@ -278,8 +278,6 @@ describe('ProjectDetailPage — project-first shell states', () => {
 
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
     expect(screen.queryByRole('region', { name: 'Schema experience' })).not.toBeInTheDocument();
-    await act(() => vi.dynamicImportSettled());
-    expect(await screen.findByRole('button', { name: 'Open Draft' })).toBeVisible();
   });
 
   it('opens the requested Structure tab in the repository', async () => {
@@ -462,21 +460,15 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
-  it('renders the clean main Workspaces workbench from the query string', async () => {
+  it('sends an old Workspace link to Workspace', async () => {
     searchParamsValue = new URLSearchParams('tab=workspaces');
-
     renderProjectContent();
-
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
-    await act(() => vi.dynamicImportSettled());
-    expect(await screen.findByRole('button', { name: 'Open Draft' })).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Workspace detail' })).toHaveAccessibleDescription(
-      'Main workspace'
+    await waitFor(() =>
+      expect(replaceMock).toHaveBeenCalledWith(expect.stringContaining('workspace-shell'), {
+        scroll: false,
+      })
     );
-    expect(screen.queryByText('PRD audience handoff')).not.toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'Workspace candidates' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Chat' })).toBeInTheDocument();
-    expect(replaceMock).not.toHaveBeenCalled();
   });
 
   it('opens the Schema reader with three views and explicit setup when there is no commit', async () => {

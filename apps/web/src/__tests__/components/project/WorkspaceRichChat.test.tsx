@@ -687,10 +687,7 @@ describe('Workspace Shell before the first message', () => {
     expect(panelIsClosed()).toBe(true);
     expect(screen.queryByText('Prepare draft without chat')).toBeNull();
     const pages = within(screen.getByRole('navigation', { name: 'Other pages' }));
-    expect(pages.getAllByRole('link').map((link) => link.textContent)).toEqual([
-      'History',
-      'Classic workspace',
-    ]);
+    expect(pages.getAllByRole('link').map((link) => link.textContent)).toEqual(['History']);
     openDraft();
     expect(title()).toHaveTextContent('Draft');
     expect(title()).toHaveFocus();
@@ -2697,10 +2694,6 @@ describe('live Workspace Shell replies', () => {
     expect(url.searchParams.has('workspace')).toBe(false);
     click('Edit field');
     expect(screen.getByRole('textbox', { name: 'New value · number' })).toHaveValue('60');
-    const classic = screen.getByRole('link', { name: 'Classic workspace' });
-    expect(
-      new URL(classic.getAttribute('href')!, location.origin).searchParams.get('workspace')
-    ).toBe(api.workspaceId);
     const history = screen.getByRole('link', { name: 'History' });
     const target = new URL(history.getAttribute('href')!, location.origin).searchParams;
     expect(target.get('field')).toBe('network/timeout');
