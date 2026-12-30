@@ -11,8 +11,7 @@ import { useActorLabel } from '@/hooks/accounts/useActorLabel';
 import { useConfirmChangeSource } from '@/hooks/workspaces/useConfirmChangeSource';
 import { ToolCard } from '../ToolCard';
 import { ActionSources } from './ActionSources';
-import { LiveActivity } from './ActivityCard';
-import { LiveDraft } from './LiveDraft';
+import { LiveActivity, LiveDraft } from './LiveDraft';
 
 /** What led to the saves in this draft. Only a person can say that an outside source is right. */
 export function useDraftSources(

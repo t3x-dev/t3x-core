@@ -78,7 +78,7 @@ import {
   refPolicyForActor,
   resolveApplicableTransitionPolicy,
 } from './applicable-policy';
-import { inspectTransition, type TransitionControlPlaneView } from './index';
+import { inspectTransition, type TransitionControlPlaneView } from './inspect';
 
 type ActorRef = { kind: 'human' | 'agent' | 'service'; id: string };
 type CanonicalTimestamp = Parameters<typeof authorizeDecisionForRepository>[0]['decidedAt'];

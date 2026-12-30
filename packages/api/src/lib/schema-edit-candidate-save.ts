@@ -24,7 +24,8 @@ import {
   applySchemaSourceMappings,
   type ResolveSchemaMappingSource,
 } from './schema-source-mappings';
-import { type compileStudioSelection, StudioError } from './schema-studio-preview';
+import type { compileStudioSelection } from './schema-studio-preview';
+import { StudioError } from './studio-error';
 import type { WorkspaceSchemaEditBasis } from './workspace-schema-edit-basis';
 
 /** Shared Studio/Chat application service. Callers must authorize the exact source selection. */

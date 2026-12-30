@@ -4,7 +4,7 @@ import type {
   WorkspaceAuthoringView,
 } from '@t3x-dev/api-client';
 import { ChevronRight } from 'lucide-react';
-import { createContext, useContext, useSyncExternalStore } from 'react';
+import { useContext, useSyncExternalStore } from 'react';
 import { ReportedSource } from '@/components/changes/ReportedSource';
 import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
 import { activityChannelLabel } from '@/domain/composeActivity';
@@ -15,16 +15,14 @@ import { writtenReason } from '@/domain/workspaces/manualStaging';
 import { proposalChanges } from '@/domain/workspaces/proposalChanges';
 import { sameDraft } from '@/domain/workspaces/richMessages';
 import { useActorLabel } from '@/hooks/accounts/useActorLabel';
-import type { LiveContext } from '@/hooks/workspaces/useLiveWorkspaceChat';
 import type { Tool } from '../shell';
 import { ActionSources } from './ActionSources';
 import styles from './ActivityCard.module.css';
 import { LiveEditing } from './FieldEditor';
+import { LiveActivity } from './LiveDraft';
 import { ProposalList } from './ProposalChanges';
 import { ProposalWarnings } from './ProposalControls';
 import ui from './RichMessage.module.css';
-
-export const LiveActivity = createContext<LiveContext['activity'] | null>(null);
 
 /** For evidence and search only. People recognize a save by its change and time. */
 export function actionRange(action: Action) {

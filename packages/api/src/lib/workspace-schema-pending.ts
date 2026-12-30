@@ -15,7 +15,8 @@ import {
 } from '@t3x-dev/yschema';
 import type { Context } from 'hono';
 import { assessWorkspaceSchemaImpact } from './schema-evolution-impact';
-import { compileStudioSelection, previewStudio, StudioError } from './schema-studio-preview';
+import { compileStudioSelection, previewStudio } from './schema-studio-preview';
+import { StudioError } from './studio-error';
 import {
   resolveCompositionArtifacts,
   resolveCompositionArtifactsV2,

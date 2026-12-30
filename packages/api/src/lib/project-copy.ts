@@ -25,7 +25,8 @@ import { projectMetadataFields } from './repository-profile';
 import { shippedStarter } from './schema-ecosystem-starters';
 import { resolveStudioSource } from './schema-studio';
 import { studioSchemaBinding } from './schema-studio-binding';
-import { compileStudioSelection, StudioError } from './schema-studio-preview';
+import { compileStudioSelection } from './schema-studio-preview';
+import { StudioError } from './studio-error';
 import {
   resolveCompatibilityTransitionWriteAuthority,
   transitionApiKey,

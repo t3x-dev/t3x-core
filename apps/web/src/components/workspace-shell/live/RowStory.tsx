@@ -12,8 +12,7 @@ import type { ProposalChange } from '@/domain/workspaces/proposalChanges';
 import { lacksSource } from '@/domain/workspaces/reportedSource';
 import { useActorLabel } from '@/hooks/accounts/useActorLabel';
 import { ActionSources } from './ActionSources';
-import { LiveActivity } from './ActivityCard';
-import { LiveDraft } from './LiveDraft';
+import { LiveActivity, LiveDraft } from './LiveDraft';
 
 /** What led to a change in the draft, and the value it would replace. */
 export function RowStory({

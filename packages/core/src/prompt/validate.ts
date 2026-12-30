@@ -1,21 +1,7 @@
 import { canonicalize } from 'json-canonicalize';
 import { parsePromptPlaceholders } from './placeholders';
+import { isRecord, normalizeEndpoint, recordsAt, relationTargets } from './records';
 import type { PromptCompileIssue, PromptPolicyRelation, PromptPolicyResult } from './types';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function recordsAt(
-  tree: Record<string, unknown>,
-  key: string
-): Array<[string, Record<string, unknown>]> {
-  const value = tree[key];
-  if (!isRecord(value)) return [];
-  return Object.entries(value)
-    .filter((entry): entry is [string, Record<string, unknown>] => isRecord(entry[1]))
-    .sort(([left], [right]) => left.localeCompare(right));
-}
 
 function push(
   target: PromptCompileIssue[],
@@ -37,28 +23,6 @@ function push(
       ? { details: definedDetails }
       : {}),
   });
-}
-
-function normalizeEndpoint(value: string): string {
-  return value.replace(/^prompt\//, '').replace(/^\//, '');
-}
-
-function relationTargets(
-  relations: readonly PromptPolicyRelation[],
-  type: string,
-  from: string
-): string[] {
-  const normalizedFrom = normalizeEndpoint(from);
-  return [
-    ...new Set(
-      relations
-        .filter(
-          (relation) =>
-            relation.type === type && normalizeEndpoint(relation.from) === normalizedFrom
-        )
-        .map((relation) => normalizeEndpoint(relation.to))
-    ),
-  ].sort();
 }
 
 function relationExists(

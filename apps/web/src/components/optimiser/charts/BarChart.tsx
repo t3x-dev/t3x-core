@@ -10,6 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { getScoreColor, ScoreTooltip } from '@/components/optimiser/charts/ScoreTooltip';
 
 export interface DimensionScores {
   task_completion: number;
@@ -48,34 +49,6 @@ function transformScores(scores: DimensionScores) {
     value: Math.round(value * 100),
     originalValue: value,
   }));
-}
-
-// Get color based on score value
-function getScoreColor(value: number): string {
-  if (value >= 70) return 'var(--status-success)';
-  if (value >= 40) return 'var(--status-warning)';
-  return 'var(--status-error)';
-}
-
-// Custom tooltip component
-function CustomTooltip({
-  active,
-  payload,
-}: {
-  active?: boolean;
-  payload?: Array<{ payload: { dimension: string; value: number } }>;
-}) {
-  if (!active || !payload || payload.length === 0) return null;
-
-  const data = payload[0].payload;
-  return (
-    <div className="rounded-lg border bg-background px-3 py-2 shadow-lg">
-      <p className="text-sm font-medium">{data.dimension}</p>
-      <p className="text-lg font-bold" style={{ color: getScoreColor(data.value) }}>
-        {data.value}%
-      </p>
-    </div>
-  );
 }
 
 function renderCustomLabel(props: CustomLabelProps) {
@@ -125,7 +98,7 @@ export function BarChart({ scores, className }: BarChartProps) {
             axisLine={false}
             width={65}
           />
-          <Tooltip content={<CustomTooltip />} cursor={{ fill: 'var(--surface-app)' }} />
+          <Tooltip content={<ScoreTooltip />} cursor={{ fill: 'var(--surface-app)' }} />
           <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={24}>
             {data.map((entry) => (
               <Cell key={`cell-${entry.dimension}`} fill={getScoreColor(entry.value)} />

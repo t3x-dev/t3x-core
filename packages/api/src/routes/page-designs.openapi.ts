@@ -16,15 +16,15 @@ import {
   proposePageDesign,
   removePageDesign,
 } from '@t3x-dev/storage';
-import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { fillDesign, fillSavedDesign, pagesWithOrigins } from '../lib/page-design';
 import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
+import { requestPersonId } from '../lib/request-person';
 import { getRequestPrincipal } from '../lib/request-principal';
 import { sharePage } from '../lib/review-page';
-import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
+import { failureResponse, SuccessResponseSchema } from '../schemas/common';
 
 export const pageDesignRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
@@ -45,17 +45,7 @@ pageDesignRoutes.use(
 
 const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 const params = z.object({ projectId: z.string().min(1) });
-const failure = (description: string) => ({
-  description,
-  content: { 'application/json': { schema: ErrorResponseSchema } },
-});
 const saved = z.object({ digest });
-
-/** Only a person may choose what a shared page looks like. */
-function person(c: Context): string | null {
-  const principal = getRequestPrincipal(c);
-  return principal?.subject.kind === 'human' ? principal.actor.id : null;
-}
 
 const readRoute = createRoute({
   method: 'get',
@@ -68,8 +58,8 @@ const readRoute = createRoute({
       description: 'The design in use and the one waiting for a person',
       content: { 'application/json': { schema: SuccessResponseSchema(PageDesignsSchema) } },
     },
-    403: failure('Project access denied'),
-    404: failure('Commit not found in project'),
+    403: failureResponse('Project access denied'),
+    404: failureResponse('Commit not found in project'),
   },
 });
 
@@ -151,10 +141,10 @@ const proposeRoute = createRoute({
       description: 'Waiting for a person',
       content: { 'application/json': { schema: SuccessResponseSchema(ProposedPageDesignSchema) } },
     },
-    400: failure('The design breaks a rule. The details list every problem found'),
-    403: failure('Project access denied'),
-    404: failure('Commit not found in project'),
-    413: failure('The design is too large'),
+    400: failureResponse('The design breaks a rule. The details list every problem found'),
+    403: failureResponse('Project access denied'),
+    404: failureResponse('Commit not found in project'),
+    413: failureResponse('The design is too large'),
   },
 });
 
@@ -210,8 +200,8 @@ const approveRoute = createRoute({
       description: 'In use',
       content: { 'application/json': { schema: SuccessResponseSchema(saved) } },
     },
-    403: failure('Not a person, or no access to the project'),
-    409: failure('Another design has taken its place'),
+    403: failureResponse('Not a person, or no access to the project'),
+    409: failureResponse('Another design has taken its place'),
   },
 });
 
@@ -221,7 +211,7 @@ pageDesignRoutes.openapi(approveRoute, async (c) => {
   const db = await getDB();
   const access = await assertProjectAccess(c, db, projectId);
   if (access instanceof Response) return access;
-  const approvedBy = person(c);
+  const approvedBy = requestPersonId(c);
   if (!approvedBy) return errorResponse(c, 'FORBIDDEN', 'Only a person can approve a design');
   if (!(await approvePageDesign(db, { projectId, digest: design, approvedBy })))
     return errorResponse(c, 'CONFLICT', 'This design is no longer waiting. Load it again.');
@@ -242,8 +232,8 @@ const removeRoute = createRoute({
       description: 'Removed',
       content: { 'application/json': { schema: SuccessResponseSchema(saved) } },
     },
-    403: failure('Not a person, or no access to the project'),
-    409: failure('Another design has taken its place'),
+    403: failureResponse('Not a person, or no access to the project'),
+    409: failureResponse('Another design has taken its place'),
   },
 });
 
@@ -253,7 +243,8 @@ pageDesignRoutes.openapi(removeRoute, async (c) => {
   const db = await getDB();
   const access = await assertProjectAccess(c, db, projectId);
   if (access instanceof Response) return access;
-  if (!person(c)) return errorResponse(c, 'FORBIDDEN', 'Only a person can remove a design');
+  if (!requestPersonId(c))
+    return errorResponse(c, 'FORBIDDEN', 'Only a person can remove a design');
   if (!(await removePageDesign(db, { projectId, status, digest: design })))
     return errorResponse(c, 'CONFLICT', 'This design was already replaced. Load it again.');
   return c.json({ success: true as const, data: { digest: design } }, 200);

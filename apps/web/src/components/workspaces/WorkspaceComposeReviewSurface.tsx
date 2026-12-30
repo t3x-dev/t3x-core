@@ -103,6 +103,7 @@ import {
   getProjectIdRepoPath,
   workspaceShellLocation,
 } from '@/domain/project/repoPath';
+import { stateAddress } from '@/domain/project/stateNodeHistory';
 import {
   buildCanonicalStateYaml,
   buildStatePointRows,
@@ -5769,7 +5770,7 @@ export function buildWorkspaceReviewStructureRows(
   const addChange = (change: StructuredDiffChange) => {
     normalizedChanges.push({
       ...change,
-      path: normalizeWorkspaceReviewStructurePath(change.structurePath ?? change.path),
+      path: stateAddress(change.structurePath ?? change.path),
     });
     change.children?.forEach(addChange);
   };
@@ -5996,15 +5997,6 @@ function parentWorkspaceReviewPath(path: string): string | null {
   return separatorIndex < 0 ? null : path.slice(0, separatorIndex);
 }
 
-function normalizeWorkspaceReviewStructurePath(path: string): string {
-  return path
-    .trim()
-    .replace(/^\/+/, '')
-    .replace(/\.+/g, '/')
-    .replace(/\/{2,}/g, '/')
-    .replace(/\/$/, '');
-}
-
 function normalizeWorkspaceReviewPath(path: string, rootKey: string): string {
   const segments = path
     .trim()
@@ -6162,16 +6154,12 @@ function findWorkspaceReviewOperation(
   operations: WorkspaceYOpsDraftOperation[],
   rowPath: string
 ): WorkspaceYOpsDraftOperation | undefined {
-  const normalizedRow = normalizeWorkspaceReviewStructurePath(rowPath);
+  const normalizedRow = stateAddress(rowPath);
   return operations.find((operation) => {
-    const normalizedOperation = normalizeWorkspaceReviewStructurePath(operation.path).replace(
-      /\/-$/,
-      ''
-    );
+    const normalizedOperation = stateAddress(operation.path).replace(/\/-$/, '');
     return (
       normalizedRow === normalizedOperation ||
-      normalizedRow.replace(/\/\d+$/, '/-') ===
-        normalizeWorkspaceReviewStructurePath(operation.path) ||
+      normalizedRow.replace(/\/\d+$/, '/-') === stateAddress(operation.path) ||
       normalizedRow.startsWith(`${normalizedOperation}/`)
     );
   });

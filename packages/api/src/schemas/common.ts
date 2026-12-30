@@ -46,3 +46,8 @@ export const IdParamSchema = z.object({
 export const HashParamSchema = z.object({
   hash: z.string().min(1),
 });
+
+export const failureResponse = (description: string) => ({
+  description,
+  content: { 'application/json': { schema: ErrorResponseSchema } },
+});

@@ -1,21 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { changeProjectVisibility } from '@/commands/projects/changeProjectVisibility';
-import { formatUserFacingError } from '@/domain/format/errors';
+import { formatUserFacingError, rawCode } from '@/domain/format/errors';
 import { fetchProject } from '@/queries/projects';
 import { useProjectStore } from '@/store/projectStore';
 import type { ProjectVisibility } from '@/types/api';
-
-function errorCode(error: unknown): string | null {
-  let current = error;
-  const seen = new Set<object>();
-  while (current && typeof current === 'object' && !seen.has(current)) {
-    seen.add(current);
-    const code = (current as { code?: unknown }).code;
-    if (typeof code === 'string') return code;
-    current = (current as { cause?: unknown }).cause;
-  }
-  return null;
-}
 
 export function useProjectVisibility(projectId: string) {
   const [currentVisibility, setCurrentVisibility] = useState<ProjectVisibility | null>(null);
@@ -68,7 +56,7 @@ export function useProjectVisibility(projectId: string) {
           visibility: result.project.visibility,
         });
       } catch (saveError) {
-        if (errorCode(saveError) === 'CONFLICT') {
+        if (rawCode(saveError) === 'CONFLICT') {
           const refreshed = await load();
           setError(
             refreshed

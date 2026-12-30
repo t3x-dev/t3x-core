@@ -18,7 +18,7 @@ import { orderDocument, readFieldOrder } from '../lib/field-order';
 import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
 import { ReportedSourceError, resolveReportedSource } from '../lib/reported-source';
 import { editChannel } from '../lib/request-principal';
-import { StudioError } from '../lib/schema-studio-preview';
+import { StudioError } from '../lib/studio-error';
 import {
   requireTransitionAuthority,
   TransitionProjectScopeDeniedError,

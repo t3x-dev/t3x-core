@@ -72,7 +72,7 @@ import {
   commitRepositoryYOpsState,
   createRepositoryYOpsStateFromSemanticContent,
 } from '../lib/repository-state-transition';
-import { StudioError } from '../lib/schema-studio-preview';
+import { StudioError } from '../lib/studio-error';
 import {
   resolveCompatibilityTransitionWriteAuthority,
   transitionApiKey,
