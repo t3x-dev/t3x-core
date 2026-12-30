@@ -135,6 +135,54 @@ test('an empty project starts from a folder, waits for a decision and commits it
     await expect(draft).toHaveCount(0);
     await page.goto(`${project.canonical_path}?view=structure`);
     await expect(page.getByText('worker.yaml').first()).toBeVisible();
+
+    // A new path moves or renames a file. The list shows where it goes.
+    const details = page.getByRole('complementary', { name: 'Field trace' });
+    const line = (name: string) => page.getByRole('row').filter({ hasText: name }).first();
+    await line('worker.yaml').click();
+    await details.getByRole('button', { name: 'Move or rename' }).click();
+    const place = details.getByLabel('New path of worker.yaml');
+    await expect(place).toHaveValue('app/worker.yaml');
+    await place.fill('app/web.yaml');
+    await expect(details.getByRole('alert')).toContainText('already exists');
+    await place.fill('jobs/mail.yaml');
+    await page.screenshot({ path: testInfo.outputPath('move.png'), animations: 'disabled' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await place.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath('move-phone.png'), animations: 'disabled' });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    ).toBeLessThanOrEqual(0);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await details.getByRole('button', { name: 'Move', exact: true }).click();
+    await expect(line('worker.yaml')).toContainText('jobs/mail.yaml');
+    await expect(details.getByRole('region', { name: 'In your draft' })).toContainText(
+      /app\/worker\.yaml.*jobs\/mail\.yaml/
+    );
+    await page.screenshot({ path: testInfo.outputPath('moved.png'), animations: 'disabled' });
+
+    // A deleted file stays in the list until the commit, and can come back.
+    const remove = async () => {
+      await line('bread.yaml').click();
+      await details.getByRole('button', { name: 'Delete', exact: true }).click();
+      await details.getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(details.getByRole('button', { name: 'Put it back' })).toBeVisible();
+    };
+    await remove();
+    await page.screenshot({ path: testInfo.outputPath('deleted.png'), animations: 'disabled' });
+    await details.getByRole('button', { name: 'Put it back' }).click();
+    await details.getByRole('button', { name: 'Put back', exact: true }).click();
+    await expect(details.getByRole('button', { name: 'Move or rename' })).toBeVisible();
+    await remove();
+    await details.getByRole('link', { name: 'Review', exact: true }).click();
+    await button('Review').click();
+    await page.screenshot({ path: testInfo.outputPath('review.png'), animations: 'disabled' });
+    await button('Commit').click();
+    await expect(button('Commit')).toHaveCount(0);
+    await page.goto(`${project.canonical_path}?view=overview`);
+    await expect(state.getByRole('button', { name: /^mail\.yaml/ })).toContainText('mail');
+    await expect(state.getByRole('button', { name: /^(worker|bread)\.yaml/ })).toHaveCount(0);
   } finally {
     await cleanupProject(request, project.project_id);
   }

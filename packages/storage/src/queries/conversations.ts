@@ -167,39 +167,6 @@ export async function findConversationById(
   return conversation ?? null;
 }
 
-/**
- * Find a conversation by either its conversationId (e.g. `conv_abc123`) or
- * its alias scoped to a project. ID lookup wins; alias is the fallback.
- *
- * Returns null when neither form matches inside the given project.
- */
-export async function findConversationByAliasOrId(
-  db: AnyDB,
-  projectId: string,
-  valueOrAlias: string
-): Promise<Conversation | null> {
-  // ID-shaped lookup first (cheap and unambiguous)
-  if (valueOrAlias.startsWith('conv_')) {
-    const [byId] = await db
-      .select()
-      .from(conversations)
-      .where(
-        and(eq(conversations.conversationId, valueOrAlias), eq(conversations.projectId, projectId))
-      )
-      .limit(1);
-    if (byId) return byId;
-  }
-
-  // Alias fallback — scoped to project
-  const [byAlias] = await db
-    .select()
-    .from(conversations)
-    .where(and(eq(conversations.alias, valueOrAlias), eq(conversations.projectId, projectId)))
-    .limit(1);
-
-  return byAlias ?? null;
-}
-
 const ALIAS_FORMAT = /^[a-z][a-z0-9_]{0,63}$/;
 const MAX_COLLISION_SUFFIX = 99;
 

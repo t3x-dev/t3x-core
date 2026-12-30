@@ -1,26 +1,23 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 
 const COMPACT_VIEWPORT_QUERY = '(max-width: 767px)';
 
+/** Known in the first client render, so a phone never shows the wide layout for a moment. */
 export function useCompactViewport(query = COMPACT_VIEWPORT_QUERY): boolean {
-  const [compact, setCompact] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-
-    const mediaQuery = window.matchMedia(query);
-    const sync = () => setCompact(mediaQuery.matches);
-    sync();
-
-    mediaQuery.addEventListener('change', sync);
-    return () => mediaQuery.removeEventListener('change', sync);
-  }, [query]);
-
-  return compact;
-}
-
-export function useChatCompactViewport(): boolean {
-  return useCompactViewport();
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      if (typeof window.matchMedia !== 'function') return () => {};
+      const mediaQuery = window.matchMedia(query);
+      mediaQuery.addEventListener('change', changed);
+      return () => mediaQuery.removeEventListener('change', changed);
+    },
+    [query]
+  );
+  return useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia?.(query).matches ?? false,
+    () => false
+  );
 }

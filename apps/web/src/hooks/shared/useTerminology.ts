@@ -86,10 +86,7 @@ const TERMINOLOGY: Record<string, TermEntry> = {
   draft_committed: { default: 'Draft committed', developer: 'Draft committed' },
   commit_failed: { default: 'Commit failed', developer: 'Commit failed' },
   merge_failed: { default: 'Merge failed', developer: 'Merge failed' },
-  commit_created: { default: 'Commit Created', developer: 'Commit Created' },
   merge_completed: { default: 'Merge Completed', developer: 'Merge Completed' },
-  leaf_created: { default: 'Leaf Created', developer: 'Leaf Created' },
-  leaf_generated: { default: 'Leaf Generated', developer: 'Leaf Generated' },
   run_completed: { default: 'Run Completed', developer: 'Run Completed' },
   run_failed: { default: 'Run Failed', developer: 'Run Failed' },
 
@@ -144,25 +141,4 @@ export function useTerminology() {
   };
 
   return { t, term, isDeveloperMode };
-}
-
-/**
- * Non-hook version for use outside React components (e.g., in stores).
- */
-export function getTerminology(key: TermKey, developerMode: boolean): string {
-  const entry = TERMINOLOGY[key];
-  if (!entry) return key;
-  return developerMode ? entry.developer : entry.default;
-}
-
-/**
- * Non-hook version of term() for use outside React components.
- */
-export function getTermItem(key: TermKey, developerMode: boolean): TermItem {
-  const entry = TERMINOLOGY[key];
-  if (!entry) return { text: key, show: true };
-  return {
-    text: developerMode ? entry.developer : entry.default,
-    show: developerMode || entry.showInDefault !== false,
-  };
 }

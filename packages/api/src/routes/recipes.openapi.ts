@@ -32,6 +32,14 @@ const RecipeStepSchema = z
     config: z.record(z.string(), z.unknown()),
   })
   .superRefine((step, context) => {
+    if (step.action === 'run_eval') {
+      context.addIssue({
+        code: 'custom',
+        path: ['action'],
+        message: 'run_eval is retired; use send_webhook',
+      });
+      return;
+    }
     if (step.action !== 'send_webhook') return;
     const url = step.config.url;
     if (

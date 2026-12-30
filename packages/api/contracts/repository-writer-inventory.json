@@ -46,16 +46,6 @@
       "removal_gate": "Retain while exact-source operations need a server-owned Workspace adapter; it may not create a second commit authority."
     },
     {
-      "id": "web-workspace-transition",
-      "surface": "webui",
-      "state": "canonical_adapter",
-      "authority": "transition_control_plane",
-      "file": "apps/web/src/hooks/workspaces/useWorkspaceTransition.ts",
-      "anchors": ["reviewWorkspaceTransition(", "decideWorkspaceTransition("],
-      "replacement": null,
-      "removal_gate": "Not scheduled for removal while it remains the WebUI adapter to canonical review and decision commands."
-    },
-    {
       "id": "web-workspace-source-transition",
       "surface": "webui",
       "state": "canonical_adapter",

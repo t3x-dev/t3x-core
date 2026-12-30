@@ -3,7 +3,7 @@
  * components don't import from `@/infrastructure/turns` directly.
  */
 
-import { getTurn, listTurns } from '@/infrastructure/turns';
+import { listTurns } from '@/infrastructure/turns';
 import type { TurnDetail, TurnListData } from '@/infrastructure/types';
 
 export interface FetchTurnsOptions {
@@ -20,10 +20,6 @@ export function fetchTurns(
 ): Promise<TurnListData> {
   const { limit = 100, offset = 0, signal, order } = options ?? {};
   return listTurns(projectId, conversationId, limit, offset, { signal, order });
-}
-
-export function fetchTurn(turnHash: string): Promise<TurnDetail> {
-  return getTurn(turnHash);
 }
 
 export type { TurnDetail };

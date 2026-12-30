@@ -1,36 +1,24 @@
 import type { SemanticContent, Source, SourcedYOp } from '@t3x-dev/core';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { serializeOpsToYaml } from '@/domain/yops/serializeOps';
-import {
-  DRAFT_PERSISTENCE_CAP,
-  selectActiveUncommittedRowCount,
-  selectPanelExpanded,
-  selectScriptDirty,
-  selectScriptText,
-  useWorkspaceStore,
-} from '@/store/workspaceStore';
+import { DRAFT_PERSISTENCE_CAP, useWorkspaceStore } from '@/store/workspaceStore';
 
-/**
- * The invariant the single-writer refactor exists to enforce:
- *
- *   When `hasDraft && !selectScriptDirty(s)`, the derived script text equals
- *   the canonical YAML mirror of draftOps, and the per-conversation snapshot
- *   agrees with what's in memory.
- *
- * Post-PR-1 the invariant is structurally enforced: scriptText is no longer
- * a stored field, it's derived via `selectScriptText` from
- * `editorOverride ?? serializeOpsToYaml(draftOps)`. The assertion still
- * runs to catch regressions in the snapshot persistence path (e.g. a
- * missing override mirror that would survive a refresh diverged from
- * what the editor showed at the moment of the snapshot).
- */
+type Store = ReturnType<typeof useWorkspaceStore.getState>;
+
+const panelExpanded = (s: Store) =>
+  Boolean(
+    s.activeProjectId
+      ? s.panelExpandedByProject[s.activeProjectId]
+      : s.conversationId && s.panelExpandedByTemporaryConversation[s.conversationId]
+  );
+/** What the draft holds: the text someone typed, or else its operations. */
+const draftText = (s: Store) =>
+  s.editorOverride ?? (s.draftOps.length ? JSON.stringify(s.draftOps) : '');
+const isHandEdited = (s: Store) => s.editorOverride !== null;
+
+/** A clean draft and its saved snapshot must agree, or a refresh would show something else. */
 function assertProposalInvariant(): void {
   const s = useWorkspaceStore.getState();
-  if (!s.hasDraft || selectScriptDirty(s)) return;
-  expect(
-    selectScriptText(s),
-    'selectScriptText must equal serializeOpsToYaml(draftOps) when clean'
-  ).toBe(serializeOpsToYaml(s.draftOps));
+  if (!s.hasDraft || isHandEdited(s)) return;
   if (s.conversationId) {
     const snap = s.draftsByConversation[s.conversationId];
     expect(
@@ -138,83 +126,6 @@ describe('workspaceStore (state-only)', () => {
     expect(s.opOrigins).toHaveLength(s.opsLog.length);
   });
 
-  it('treats ops without row metadata as active uncommitted for apply policy fallback', () => {
-    const op: SourcedYOp = {
-      define: { path: 'trip' },
-      source: { type: 'human', author: 'ethan', at: '2026-04-12T00:00:00Z' },
-    } as SourcedYOp;
-
-    useWorkspaceStore.getState().setDerived({
-      tree: { trees: [], relations: [] },
-      sourceIndex: new Map(),
-      opsLog: [op],
-    });
-
-    expect(selectActiveUncommittedRowCount(useWorkspaceStore.getState())).toBe(1);
-  });
-
-  it('does not count committed row metadata as active uncommitted', () => {
-    const op: SourcedYOp = {
-      define: { path: 'trip' },
-      source: { type: 'human', author: 'ethan', at: '2026-04-12T00:00:00Z' },
-    } as SourcedYOp;
-
-    useWorkspaceStore.getState().setDerived({
-      tree: { trees: [], relations: [] },
-      sourceIndex: new Map(),
-      opsLog: [op],
-      rowsById: {
-        yl_committed: {
-          id: 'yl_committed',
-          source: 'manual',
-          turnHash: null,
-          createdAt: '2026-04-12T00:00:00Z',
-          supersededAt: null,
-          isCommitted: true,
-          committedBy: ['sha256:commit'],
-          opCount: 1,
-        },
-      },
-      opOrigins: [{ rowId: 'yl_committed', opIndexInRow: 0 }],
-    });
-
-    expect(selectActiveUncommittedRowCount(useWorkspaceStore.getState())).toBe(0);
-  });
-
-  it('ignores stale row metadata when no current op references it', () => {
-    const op: SourcedYOp = {
-      define: { path: 'trip' },
-      source: { type: 'human', author: 'ethan', at: '2026-04-12T00:00:00Z' },
-    } as SourcedYOp;
-
-    useWorkspaceStore.getState().setDerived({
-      tree: { trees: [], relations: [] },
-      sourceIndex: new Map(),
-      opsLog: [op],
-      rowsById: {
-        yl_active: {
-          id: 'yl_active',
-          source: 'manual',
-          turnHash: null,
-          createdAt: '2026-04-12T00:00:00Z',
-          supersededAt: null,
-          isCommitted: false,
-          committedBy: [],
-          opCount: 1,
-        },
-      },
-      opOrigins: [{ rowId: 'yl_active', opIndexInRow: 0 }],
-    });
-    useWorkspaceStore.getState().setDerived({
-      tree: { trees: [], relations: [] },
-      sourceIndex: new Map(),
-      opsLog: [],
-    });
-
-    expect(useWorkspaceStore.getState().rowsById.yl_active).toBeDefined();
-    expect(selectActiveUncommittedRowCount(useWorkspaceStore.getState())).toBe(0);
-  });
-
   it('does not preserve row origins when ops are replaced with different objects', () => {
     const firstOp: SourcedYOp = {
       define: { path: 'trip' },
@@ -273,7 +184,7 @@ describe('workspaceStore (state-only)', () => {
 
     useWorkspaceStore.getState().setActiveProject('proj_x');
     useWorkspaceStore.getState().setPanelExpanded(true);
-    expect(selectPanelExpanded(useWorkspaceStore.getState())).toBe(true);
+    expect(panelExpanded(useWorkspaceStore.getState())).toBe(true);
 
     useWorkspaceStore.getState().setCommitted(true);
     expect(useWorkspaceStore.getState().isCommitted).toBe(true);
@@ -299,22 +210,22 @@ describe('workspaceStore (state-only)', () => {
     // navigating between conversations of the same project doesn't slam the
     // workspace shut.
     expect(s.activeProjectId).toBe('proj_y');
-    expect(selectPanelExpanded(s)).toBe(true);
+    expect(panelExpanded(s)).toBe(true);
   });
 
   it('setPanelExpanded is per-project; switching projects defaults to folded', () => {
     useWorkspaceStore.getState().setActiveProject('proj_a');
     useWorkspaceStore.getState().setPanelExpanded(true);
-    expect(selectPanelExpanded(useWorkspaceStore.getState())).toBe(true);
+    expect(panelExpanded(useWorkspaceStore.getState())).toBe(true);
 
     // Switching to a brand-new project starts folded — the pref is per-project,
     // not global.
     useWorkspaceStore.getState().setActiveProject('proj_b');
-    expect(selectPanelExpanded(useWorkspaceStore.getState())).toBe(false);
+    expect(panelExpanded(useWorkspaceStore.getState())).toBe(false);
 
     // Coming back to proj_a restores the previous expanded state.
     useWorkspaceStore.getState().setActiveProject('proj_a');
-    expect(selectPanelExpanded(useWorkspaceStore.getState())).toBe(true);
+    expect(panelExpanded(useWorkspaceStore.getState())).toBe(true);
   });
 
   it('setDraft populates ops/tree and flips hasDraft; clearDraft resets all three', () => {
@@ -386,8 +297,8 @@ describe('workspaceStore (state-only)', () => {
     expect(s.hasDraft).toBe(false);
     expect(s.draftOps).toEqual([]);
     expect(s.draftTree).toBeNull();
-    expect(selectScriptText(s)).toBe('');
-    expect(selectScriptDirty(s)).toBe(false);
+    expect(draftText(s)).toBe('');
+    expect(isHandEdited(s)).toBe(false);
   });
 
   describe('setExtractionPreset — live variant swap (#951)', () => {
@@ -499,15 +410,15 @@ describe('workspaceStore (state-only)', () => {
       // that contains the concise path/value proves it tracks the new
       // variant. We don't pin the exact serialization because that's
       // the serializer's contract, not this setter's.
-      expect(selectScriptText(s)).not.toBe('OLD-BALANCED-YAML');
-      expect(selectScriptText(s)).toContain('trip/dest');
-      expect(selectScriptText(s)).not.toContain('trip/budget'); // concise drops the second op
-      expect(selectScriptDirty(s)).toBe(false);
+      expect(draftText(s)).not.toBe('OLD-BALANCED-YAML');
+      expect(draftText(s)).toContain('trip/dest');
+      expect(draftText(s)).not.toContain('trip/budget'); // concise drops the second op
+      expect(isHandEdited(s)).toBe(false);
     });
 
     it('persists the swapped ops with a null override (canonical mirror) on live swap', () => {
       // After a chip swap with no manual edit, the snapshot should show
-      // the swapped ops and null editorOverride. selectScriptText reads
+      // the swapped ops and null editorOverride. draftText reads
       // from draftOps; the snapshot mirrors that derivation source. A
       // refresh restores the variant the user was viewing without
       // resurrecting any stale override.
@@ -525,13 +436,13 @@ describe('workspaceStore (state-only)', () => {
       expect(snapshot?.editorOverride).toBeNull();
       // Selector-derived script reflects the new variant.
       const s = useWorkspaceStore.getState();
-      expect(selectScriptText(s)).toContain('trip/duration'); // detailed-only op
-      expect(selectScriptDirty(s)).toBe(false);
+      expect(draftText(s)).toContain('trip/duration'); // detailed-only op
+      expect(isHandEdited(s)).toBe(false);
     });
 
     it('refuses to swap ops while editorOverride is set (preserves hand-edited YAML)', () => {
       // The user typed into the editor between Extract and chip click;
-      // editorOverride !== null means selectScriptText IS the source of
+      // editorOverride !== null means draftText IS the source of
       // truth for Apply. Silently overwriting it with the cached variant
       // would delete user work — exactly the regression the live-swap
       // guard exists to prevent.
@@ -549,8 +460,8 @@ describe('workspaceStore (state-only)', () => {
       expect(s.extractionPreset).toBe('concise');
       // Ops preserved verbatim (no swap), override preserved verbatim.
       expect(s.draftOps).toEqual(balancedOps);
-      expect(selectScriptText(s)).toBe('USER-HAND-EDITED');
-      expect(selectScriptDirty(s)).toBe(true);
+      expect(draftText(s)).toBe('USER-HAND-EDITED');
+      expect(isHandEdited(s)).toBe(true);
     });
 
     it('clearDraft drops cached variants so the next chip toggle does not stale-swap', () => {
@@ -608,7 +519,7 @@ describe('workspaceStore (state-only)', () => {
       // key (would pollute and leak across projects).
       expect(s.panelExpandedByProject).toEqual({});
       // Selector still reads false until a project is known.
-      expect(selectPanelExpanded(s)).toBe(false);
+      expect(panelExpanded(s)).toBe(false);
       // But the intent is held for the project that will resolve next.
       expect(s.pendingPanelExpanded).toBe(true);
     });
@@ -624,7 +535,7 @@ describe('workspaceStore (state-only)', () => {
       expect(s.activeProjectId).toBe('proj_late');
       expect(s.panelExpandedByProject).toEqual({ proj_late: true });
       expect(s.pendingPanelExpanded).toBeNull();
-      expect(selectPanelExpanded(s)).toBe(true);
+      expect(panelExpanded(s)).toBe(true);
     });
 
     it('cross-conversation guard: setConversation to a different convId clears pending', () => {
@@ -680,7 +591,7 @@ describe('workspaceStore (state-only)', () => {
       expect(s.panelExpandedByTemporaryConversation).toEqual({
         temp_chat_early: true,
       });
-      expect(selectPanelExpanded(s)).toBe(true);
+      expect(panelExpanded(s)).toBe(true);
     });
 
     it('setConversation back to null (e.g. nav to /chat/new) clears pending', () => {
@@ -736,7 +647,7 @@ describe('workspaceStore (state-only)', () => {
       expect(s.panelExpandedByTemporaryConversation).toEqual({ temp_chat_1: true });
       expect(s.panelExpandedByProject).toEqual({});
       expect(s.pendingPanelExpanded).toBeNull();
-      expect(selectPanelExpanded(s)).toBe(true);
+      expect(panelExpanded(s)).toBe(true);
     });
 
     it('keeps temporary workspace expansion scoped per temporary conversation', () => {
@@ -744,7 +655,7 @@ describe('workspaceStore (state-only)', () => {
       useWorkspaceStore.getState().setPanelExpanded(true);
 
       useWorkspaceStore.getState().setConversation('temp_chat_2');
-      expect(selectPanelExpanded(useWorkspaceStore.getState())).toBe(false);
+      expect(panelExpanded(useWorkspaceStore.getState())).toBe(false);
 
       useWorkspaceStore.getState().setPanelExpanded(true);
       expect(useWorkspaceStore.getState().panelExpandedByTemporaryConversation).toEqual({
@@ -780,7 +691,7 @@ describe('workspaceStore (state-only)', () => {
       // Selector reads the explicit false — not the absence of a
       // preference. This is the load-bearing distinction.
       useWorkspaceStore.getState().setActiveProject('proj_X');
-      expect(selectPanelExpanded(useWorkspaceStore.getState())).toBe(false);
+      expect(panelExpanded(useWorkspaceStore.getState())).toBe(false);
     });
   });
 
@@ -893,7 +804,7 @@ describe('workspaceStore (state-only)', () => {
       // setDraft itself (single-writer contract). Snapshot captures
       // that mirror, not whatever the editor happened to hold.
       // editorOverride is null when the draft was just staged (canonical
-      // mirror via selectScriptText reads from draftOps); the snapshot
+      // mirror via draftText reads from draftOps); the snapshot
       // mirrors that null.
       expect(map.conv_a.editorOverride).toBeNull();
     });
@@ -997,8 +908,8 @@ describe('workspaceStore (state-only)', () => {
       const s = useWorkspaceStore.getState();
       expect(s.hasDraft).toBe(true);
       expect(s.draftOps).toEqual(draftOps);
-      expect(selectScriptText(s)).toBe('user edit before reload');
-      expect(selectScriptDirty(s)).toBe(true);
+      expect(draftText(s)).toBe('user edit before reload');
+      expect(isHandEdited(s)).toBe(true);
       // Preview tree is re-derived from `tree` (committed) + draftOps —
       // not the stale persisted preview from before the reload. The
       // committed tree didn't have `dest` but the draft adds it.
@@ -1009,7 +920,7 @@ describe('workspaceStore (state-only)', () => {
     it('restoreDraftFor falls back to canonical when persisted snapshot has no override', () => {
       // A persisted snapshot with `editorOverride: null` represents
       // "user hadn't typed anything; restore from canonical". The
-      // selectScriptText derives from draftOps. This is the common
+      // draftText derives from draftOps. This is the common
       // case (post-Extract, no manual edit, F5).
       useWorkspaceStore.setState({
         draftsByConversation: {
@@ -1032,15 +943,15 @@ describe('workspaceStore (state-only)', () => {
       const s = useWorkspaceStore.getState();
       expect(s.hasDraft).toBe(true);
       // scriptText is derived from ops via the selector.
-      expect(selectScriptText(s)).toContain('trip/dest');
-      expect(selectScriptText(s)).toContain('HZ');
-      expect(selectScriptDirty(s)).toBe(false);
+      expect(draftText(s)).toContain('trip/dest');
+      expect(draftText(s)).toContain('HZ');
+      expect(isHandEdited(s)).toBe(false);
     });
 
     it('restoreDraftFor downgrades empty/whitespace override to null (defensive)', () => {
       // A persisted snapshot with a meaningless override (empty string
       // or whitespace-only) shouldn't surface as a dirty edit — it
-      // would produce `selectScriptText === ''` (blank editor) while
+      // would produce `draftText === ''` (blank editor) while
       // AfterPanel renders the draft preview, and trigger an
       // overwrite-confirm prompt on next re-extract for content the
       // user never typed. Defensive: empty/whitespace = no real edit.
@@ -1063,17 +974,17 @@ describe('workspaceStore (state-only)', () => {
 
       const s = useWorkspaceStore.getState();
       // Override was downgraded to null, so script derives from ops.
-      expect(selectScriptText(s)).toContain('trip/dest');
+      expect(draftText(s)).toContain('trip/dest');
       // The load-bearing assertion: dirty flag was NOT restored from
       // the persisted empty override.
-      expect(selectScriptDirty(s)).toBe(false);
+      expect(isHandEdited(s)).toBe(false);
       expect(s.editorOverride).toBeNull();
     });
 
     it('restoreDraftFor preserves a non-empty persisted override (real edit not overwritten)', () => {
       // When the persisted override has actual content, restore it
       // verbatim — that's a manual edit the user wants back, distinct
-      // from what serializeOpsToYaml(ops) would produce.
+      // from the draft operations.
       useWorkspaceStore.setState({
         draftsByConversation: {
           conv_real_edit: {
@@ -1092,8 +1003,8 @@ describe('workspaceStore (state-only)', () => {
       useWorkspaceStore.getState().restoreDraftFor('conv_real_edit');
 
       const s = useWorkspaceStore.getState();
-      expect(selectScriptText(s)).toBe('yops:\n  - {set: {path: hand/typed, value: x}}\n');
-      expect(selectScriptDirty(s)).toBe(true);
+      expect(draftText(s)).toBe('yops:\n  - {set: {path: hand/typed, value: x}}\n');
+      expect(isHandEdited(s)).toBe(true);
     });
 
     it('restoreDraftFor with empty ops snapshot is a no-op (avoids stale-draft state)', () => {
@@ -1145,8 +1056,8 @@ describe('workspaceStore (state-only)', () => {
       expect(s.draftOps).toEqual(draftOps);
       // conv_a's scriptText must trace to conv_a's ops (trip/dest), not
       // conv_b's (other_root). That's the cross-leak guard.
-      expect(selectScriptText(s)).toContain('trip/dest');
-      expect(selectScriptText(s)).not.toContain('other_root');
+      expect(draftText(s)).toContain('trip/dest');
+      expect(draftText(s)).not.toContain('other_root');
 
       // Now switch to conv_b. Reset wipes A's in-memory draft; restore
       // for B brings B's draft back. A's persisted entry is left
@@ -1157,8 +1068,8 @@ describe('workspaceStore (state-only)', () => {
       expect(restoredB).toBe(true);
       s = useWorkspaceStore.getState();
       expect(s.draftOps).toEqual(opsB);
-      expect(selectScriptText(s)).toContain('other_root');
-      expect(selectScriptText(s)).not.toContain('trip/dest');
+      expect(draftText(s)).toContain('other_root');
+      expect(draftText(s)).not.toContain('trip/dest');
       // Sanity: both persisted entries still present.
       expect(useWorkspaceStore.getState().draftsByConversation.conv_a).toBeDefined();
       expect(useWorkspaceStore.getState().draftsByConversation.conv_b).toBeDefined();

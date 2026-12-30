@@ -1,5 +1,6 @@
 'use client';
 
+import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
 import { ArrowLeft, GitCommit, ListTree, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -18,6 +19,7 @@ import { AddFiles, type IncomingFiles } from '@/components/project/AddFiles';
 import filesStyles from '@/components/project/AddFiles.module.css';
 import { EditValue } from '@/components/project/EditValue';
 import type { OpenDraftProps } from '@/components/project/OpenDraft';
+import { type PlaceAction, PlaceFile } from '@/components/project/PlaceFile';
 import {
   RepositoryAddressContext,
   useRepositoryViewData,
@@ -85,7 +87,14 @@ import { draftReviewHref, stateWorkspaceHref } from '@/domain/project/workspaceE
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
 import { commitSchemaHref, fieldAtBinding } from '@/domain/schemas/schemaReading';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
-import { indexDraft, isEditable } from '@/domain/workspaces/draftNodes';
+import { draftMoves } from '@/domain/workspaces/draftFileChanges';
+import {
+  type Drafted,
+  followDraft,
+  hasPlace,
+  indexDraft,
+  isEditable,
+} from '@/domain/workspaces/draftNodes';
 import { branchDraft, withoutOthersDrafts } from '@/domain/workspaces/navigation';
 import { readProjectFiles } from '@/domain/workspaces/projectFiles';
 import { hasAuthoring } from '@/domain/workspaces/selectors';
@@ -748,7 +757,7 @@ export function ProjectStateTab({
         }
       : undefined;
   const [incoming, setIncoming] = useState<IncomingFiles | null>(null);
-  const [editing, setEditing] = useState<{ path: string; draft: OpenDraftProps } | null>(null);
+  const [editing, setEditing] = useState<StateEditing | null>(null);
   const endEditing = useCallback(() => {
     setEditing(null);
     void refreshWorkspaces();
@@ -761,7 +770,9 @@ export function ProjectStateTab({
     updateActiveView('structure', path);
   };
   // The draft stays the one that was opened, also while the page loads again.
-  const edit = addFiles && ((path: string) => setEditing({ path, draft: addFiles }));
+  const edit =
+    addFiles &&
+    ((path: string, action?: PlaceAction) => setEditing({ path, action, draft: addFiles }));
   const drop = useFileDrop(focusedCommitHash || !addFiles ? undefined : setIncoming);
   const starter = getProjectWorkspaceStarterCandidate(projectId, [], inspectedBranch, null, userId);
   const ownDraft =
@@ -776,12 +787,7 @@ export function ProjectStateTab({
     () =>
       // A draft behind the branch also differs where nobody changed anything.
       draftView && draftView.hasChanges !== false && !draftView.synchronization?.required
-        ? indexDraft(
-            readProjectFiles(
-              draftView.current,
-              getWorkspaceYOpsRootKey(ownDraft?.schemaBindings ?? [])
-            )
-          )
+        ? readStateDraft(draftView, getWorkspaceYOpsRootKey(ownDraft?.schemaBindings ?? []))
         : undefined,
     [draftView, ownDraft?.schemaBindings]
   );
@@ -1420,9 +1426,9 @@ function StateStructureView({
 }: {
   reviewHref: string;
   /** What this person's draft holds, by the address of each row. */
-  draftNodes?: ReturnType<typeof indexDraft>;
-  editing: { path: string; draft: OpenDraftProps } | null;
-  onEdit?: (path: string) => void;
+  draftNodes?: ReturnType<typeof readStateDraft>;
+  editing: StateEditing | null;
+  onEdit?: (path: string, action?: PlaceAction) => void;
   onEdited: () => void;
   artifactAction?: ReactNode;
   addressedField?: string;
@@ -1560,22 +1566,40 @@ function StateStructureView({
     () => indexStatePointValues(headCommit.content),
     [headCommit.content]
   );
-  const drafted = (row: StateStructureRow) => {
+  const inDraft = (path: string) => followDraft(draftNodes?.moves ?? [], path);
+  const drafted = (row: StateStructureRow): Drafted | undefined => {
     const committed = committedValues.get(row.path);
-    const node = draftNodes?.get(row.path);
-    if (!draftNodes || !committed || row.virtualGroup || node === null) return undefined;
+    if (!draftNodes || !committed || row.virtualGroup) return undefined;
+    const { address, movedTo } = inDraft(row.path);
+    const node = draftNodes.nodes.get(address);
     // The draft has no address for the root that holds everything.
-    if (!node && row.depth === 0 && row.key === headCommit.content.schemaRoot) return undefined;
-    return composeValuesEqual(committed.value as never, node?.value as never)
+    if (node === null || (!node && !draftNodes.base.has(row.path))) return undefined;
+    return movedTo === undefined &&
+      composeValuesEqual(committed.value as never, node?.value as never)
       ? undefined
-      : { after: node?.value };
+      : {
+          after: node?.value,
+          moved:
+            movedTo === undefined
+              ? undefined
+              : { from: draftNodes.base.get(row.path)?.keys.join('/') ?? row.key, to: movedTo },
+        };
   };
+  const selectedDraft = selectedRow ? drafted(selectedRow) : undefined;
+  const canChange = onEdit && !editing && selectedRow && !selectedRow.virtualGroup;
+  const selectedValue = selectedRow && committedValues.get(selectedRow.path)?.value;
   const stay = useCallback(() => {
     if (!editing) return;
     setTreeQuery('');
     setSelectedRowId(editing.path);
     setDetailsVisible(true);
   }, [editing, setDetailsVisible]);
+
+  // Nothing was confirmed, so going to another row leaves everything as it is.
+  const left = !!editing?.action && !!selectedRow && selectedRow.path !== editing.path;
+  useEffect(() => {
+    if (left) onEdited();
+  }, [left, onEdited]);
 
   const toggleRow = useCallback((row: StateStructureRow) => {
     setExpansionOverrides((current) => ({
@@ -1696,7 +1720,12 @@ function StateStructureView({
           showDetails();
         }}
         onToggleRow={toggleRow}
-        drafted={(row) => (row.expandable ? undefined : drafted(row))}
+        drafted={(row) => {
+          const draft = drafted(row);
+          // The values below say what changed inside.
+          const inside = row.expandable && draft?.after !== undefined && !draft.moved;
+          return inside ? undefined : draft;
+        }}
         onExpandAll={() =>
           setExpansionOverrides(
             Object.fromEntries(
@@ -1724,23 +1753,38 @@ function StateStructureView({
       explicitSelection={Boolean(selectedRowId)}
       row={selectedRow}
       committedSchema={committedSchema}
-      drafted={selectedRow ? drafted(selectedRow) : undefined}
+      drafted={selectedDraft}
       reviewHref={reviewHref}
       onEdit={
-        onEdit &&
-        !editing &&
-        selectedRow &&
-        !selectedRow.virtualGroup &&
-        isEditable(selectedRow, committedValues.get(selectedRow.path)?.value)
+        canChange &&
+        !(selectedDraft && selectedDraft.after === undefined) &&
+        isEditable(selectedRow, selectedValue)
           ? () => onEdit(selectedRow.path)
           : undefined
       }
+      onPlace={
+        canChange && hasPlace(selectedRow, selectedValue, headCommit.content.schemaRoot)
+          ? (action) => onEdit(selectedRow.path, action)
+          : undefined
+      }
       editing={
-        editing ? (
+        editing?.action ? (
+          editing.path === selectedRow?.path ? (
+            <PlaceFile
+              key={`${editing.path} ${editing.action}`}
+              draft={editing.draft}
+              action={editing.action}
+              address={inDraft(editing.path).address}
+              name={selectedRow.key}
+              committed={draftNodes?.base.get(editing.path) ?? undefined}
+              onDone={onEdited}
+            />
+          ) : null
+        ) : editing ? (
           <EditValue
             key={editing.path}
             draft={editing.draft}
-            address={editing.path}
+            address={inDraft(editing.path).address}
             name={rows.find((row) => row.path === editing.path)?.key ?? editing.path}
             committed={committedValues.get(editing.path)?.value}
             leaving={selectedRow?.path !== editing.path}
@@ -1754,6 +1798,24 @@ function StateStructureView({
     />
   );
 }
+
+interface StateEditing {
+  /** The address of the row in State. */
+  path: string;
+  /** Left out while its value is edited. */
+  action?: PlaceAction;
+  draft: OpenDraftProps;
+}
+
+/** What this person's draft holds, and the committed content it started from. */
+const readStateDraft = (
+  view: Pick<WorkspaceAuthoringView, 'base' | 'current' | 'moves'>,
+  rootKey: string
+) => ({
+  nodes: indexDraft(readProjectFiles(view.current, rootKey)),
+  base: indexDraft(readProjectFiles(view.base, rootKey)),
+  moves: draftMoves(view),
+});
 
 interface StateStructureRow extends StatePointRow {
   childCount?: number;
@@ -1787,12 +1849,14 @@ function StateFieldTracePanel({
   drafted,
   reviewHref,
   onEdit,
+  onPlace,
   editing,
   edited,
 }: {
   reviewHref: string;
-  drafted?: { after?: unknown };
+  drafted?: Drafted;
   onEdit?: () => void;
+  onPlace?: (action: PlaceAction) => void;
   /** Stays mounted while it saves, also when another row is selected. */
   editing: ReactNode;
   /** Whether it is the selected row that is being edited. */
@@ -1937,6 +2001,7 @@ function StateFieldTracePanel({
           drafted={drafted}
           reviewHref={reviewHref}
           onEdit={onEdit}
+          onPlace={onPlace}
         />
       )}
       <section

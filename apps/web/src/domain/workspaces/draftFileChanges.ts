@@ -25,6 +25,19 @@ function withoutFiles(value: unknown): unknown {
   return Object.fromEntries(kept);
 }
 
+/** A recorded path, as State shows it. */
+const shown = (path: string) => {
+  const names = pathNames(path.replaceAll('"', ''));
+  return (names[0] === FILES_ROOT ? names.slice(1) : names).join('/');
+};
+
+/** The files and folders that a draft moved, by the paths that State shows. */
+export const draftMoves = (view: Pick<WorkspaceAuthoringView, 'base' | 'moves'>) =>
+  placeMoves(view.base, view.moves).moves.map(({ from, to }) => ({
+    from: shown(from),
+    to: shown(to),
+  }));
+
 /** The files a draft adds, changes, moves or deletes, by the paths that State shows. */
 export function draftFileChanges(
   view: Pick<WorkspaceAuthoringView, 'base' | 'current' | 'moves'>,
@@ -33,10 +46,6 @@ export function draftFileChanges(
   const placed = placeMoves(view.base, view.moves);
   const before = readProjectFiles(placed.before, rootKey).document;
   const after = readProjectFiles(view.current, rootKey).document;
-  const shown = (path: string) => {
-    const names = pathNames(path.replaceAll('"', ''));
-    return (names[0] === FILES_ROOT ? names.slice(1) : names).join('/');
-  };
   const origin = (path: string) =>
     placed.moves.reduceRight((now, move) => {
       const to = shown(move.to);

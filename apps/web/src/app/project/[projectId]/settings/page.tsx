@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Bot, Eye, GitBranch, Loader2, Sparkles, Users } from 'lucide-react';
+import { ArrowLeft, Eye, GitBranch, Loader2, Sparkles, Users } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { lazy, Suspense, useEffect, useState } from 'react';
@@ -8,17 +8,17 @@ import { LoadingSpinner } from '@/components/layout/ApiStatus';
 import { AgentAccessLink } from '@/components/project/agent-access/AgentAccessLink';
 import { DeferredSettingsSection } from '@/components/project/settings/DeferredSettingsSection';
 import { ProjectDangerZone } from '@/components/project/settings/ProjectDangerZone';
-import { ProjectExportSettings } from '@/components/project/settings/ProjectExportSettings';
+import { ProjectFileSettings } from '@/components/project/settings/ProjectFileSettings';
 import { ProjectGeneralSettings } from '@/components/project/settings/ProjectGeneralSettings';
 import generalStyles from '@/components/project/settings/ProjectGeneralSettings.module.css';
 import { ProjectIntegritySettings } from '@/components/project/settings/ProjectIntegritySettings';
 import { ProjectSettingsNav } from '@/components/project/settings/ProjectSettingsNav';
 import { RepositoryIconSettings } from '@/components/project/settings/RepositoryIconSettings';
-import { SettingsSection } from '@/components/project/settings/SettingsSection';
 import {
   getCanonicalRepositoryPath,
   getDeletedRepositoriesPath,
   getProjectIdRepoPath,
+  pullRequestsHref,
   repositoryAgentAccessHref,
   repositoryBranchHref,
 } from '@/domain/project/repoPath';
@@ -57,9 +57,6 @@ const ProjectAiSettings = lazy(() =>
   import('@/components/project/settings/ProjectAiSettings').then((m) => ({
     default: m.ProjectAiSettings,
   }))
-);
-const AutopilotSettings = lazy(() =>
-  import('@/components/autopilot/AutopilotSettings').then((m) => ({ default: m.AutopilotSettings }))
 );
 
 export default function ProjectSettingsPage() {
@@ -237,23 +234,13 @@ function ProjectSettingsPageContent() {
               />
             </DeferredSettingsSection>
 
-            <DeferredSettingsSection id="autopilot" icon={Bot} title="Autopilot">
-              <SettingsSection
-                description="Read-only extraction threshold suggestions use feedback from this repository."
-                icon={Bot}
-                id="autopilot"
-                title="Autopilot"
-              >
-                <AutopilotSettings projectId={projectId} />
-              </SettingsSection>
-            </DeferredSettingsSection>
-
             <ProjectIntegritySettings onVerify={settings.verify} />
 
-            <ProjectExportSettings
-              onExport={settings.exportArchive}
+            <ProjectFileSettings
+              canEdit={project.can_edit === true}
               projectId={projectId}
               projectName={project.name}
+              reviewsHref={pullRequestsHref(projectId, repositoryPath)}
             />
             <ProjectDangerZone onDelete={handleDelete} project={project} />
           </>

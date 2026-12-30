@@ -134,7 +134,7 @@ new and changed WebUI links. This section records the current entry points.
   home. Old Settings links can supply `returnTo`. Opening the link consumes the
   parameter and accepts a supported view of the same repository or the main
   repository directory.
-  Settings section navigation uses a fragment such as `#autopilot` and restores
+  Settings section navigation uses a fragment such as `#integrity` and restores
   the addressed section when a direct link loads.
 - Run lists keep their older-record cursor in the browser history entry.
   Legacy list links consume `cursor` after restoring that entry. A newly opened
@@ -208,11 +208,6 @@ transport's timeout, retry and abort handling. The
 from `T3X_API_URL`, defaulting to `http://localhost:8000`. Browser requests are
 not direct requests to that upstream address. WebSocket rewriting is configured
 separately in [next.config.ts](../next.config.ts).
-
-The [development SQL route](../src/app/api/dev/sql/route.ts) uses the
-[server-only database adapter](../src/infrastructure/db.ts) directly. It
-requires development mode and `T3X_ENABLE_DEV_SQL=true`. This route is a
-development tool outside the product HTTP bridge and mutation path.
 
 The `/settings/access` capability manages the standalone API host's local shared
 configuration and provides Test Access. For that host configuration, environment

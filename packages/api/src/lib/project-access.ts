@@ -42,7 +42,7 @@ import type { Context } from 'hono';
 import type { AppEnv } from '../types';
 import { isAuthenticationDisabled } from './auth-config';
 import { logAuthorizationDenial } from './authorization-denial-audit';
-import { createError, type ErrorCode } from './errors';
+import { createError } from './errors';
 import { getRequestPrincipal } from './request-principal';
 import { resolveProjectRouteAction } from './route-action-policy';
 
@@ -483,31 +483,6 @@ export async function assertResourceProjectAccess(
 }
 
 /**
- * Resolve one resource ID to its stored project before evaluating authority.
- * Resource-ID routes use this helper so request payloads and path aliases can
- * never choose the project boundary that authorizes the loaded row.
- */
-export async function resolveProjectResourceAccess<T>(
-  c: Context,
-  db: AnyDB,
-  input: {
-    load: () => Promise<T | null | undefined>;
-    projectId: (resource: T) => string | null | undefined;
-    notFoundCode: ErrorCode;
-    notFoundMessage: string;
-  }
-): Promise<T | Response> {
-  const resource = await input.load();
-  if (resource === null || resource === undefined) {
-    return c.json(createError(input.notFoundCode, input.notFoundMessage), 404);
-  }
-
-  const access = await assertResourceProjectAccess(c, db, input.projectId(resource));
-  if (access instanceof Response) return access;
-  return resource;
-}
-
-/**
  * Machine principals must not create new, unowned projects. The current
  * identity model has no server-operator role that can own such a project.
  * Human principals and AUTH_DISABLED local development may create.
@@ -547,7 +522,23 @@ export async function assertRepositoryCommitAccess(
   if (memberships.length === 0) {
     return c.json(createError('NOT_FOUND', `Commit ${digest} not found`), 404);
   }
-  if (memberships.length > 1) {
+  // Two people can import the same file. Only projects this person can open count here.
+  const open: string[] = [];
+  if (memberships.length > 1)
+    for (const id of memberships)
+      if (
+        (
+          await evaluateProjectAccess(
+            db,
+            id,
+            getProjectAccessPrincipal(c),
+            projectActionForRequest(c),
+            { allowLocalBypass: isAuthenticationDisabled() }
+          )
+        ).allowed
+      )
+        open.push(id);
+  if (open.length > 1) {
     return c.json(
       createError(
         'INVALID_REQUEST',
@@ -557,7 +548,7 @@ export async function assertRepositoryCommitAccess(
     );
   }
 
-  const resolvedProjectId = memberships[0];
+  const resolvedProjectId = open[0] ?? memberships[0]!;
   const access = await assertProjectAccess(c, db, resolvedProjectId);
   if (access instanceof Response) return access;
   return resolvedProjectId;

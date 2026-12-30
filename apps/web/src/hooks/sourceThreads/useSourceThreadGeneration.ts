@@ -39,6 +39,8 @@ import {
 } from './workspaceOutbox';
 import { receiveWorkspaceReply } from './workspaceReply';
 
+export type { WorkspaceAssistantContext };
+
 export type { WorkspaceAssistantActivity } from '@/domain/workspaces/assistantRun';
 
 export type SourceThreadMessage = ChatMessage;

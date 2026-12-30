@@ -3,10 +3,11 @@ import { diffCommits, type SemanticContent } from '@t3x-dev/core';
 import {
   type AnyDB,
   type Branch,
-  getVerifiedTransitionCommitGraph,
   getYOpsForTransitionCommit,
   type PullRequest as StoredPullRequest,
+  TransitionHistoryReader,
 } from '@t3x-dev/storage';
+import { commitDistances } from './commit-distances';
 import { hasRepositorySchemaChanges } from './repository-schema-merge';
 import {
   getRepositoryMergeCommit,
@@ -92,54 +93,6 @@ function summarizeCommitChanges(source: RepositoryCommitView, target: Repository
   const changedNodes = diff.modified.length + diff.onlyInSource.length + diff.onlyInTarget.length;
   const changedRelations = diff.relationsAdded.length + diff.relationsRemoved.length;
   return { changedNodes, hasChanges: changedNodes > 0 || changedRelations > 0 };
-}
-
-async function collectAncestorDistances(db: AnyDB, projectId: string, startHash: string) {
-  const distances = new Map<string, number>();
-  const queue: Array<{ hash: string; distance: number }> = [{ hash: startHash, distance: 0 }];
-  while (queue.length > 0) {
-    const current = queue.shift();
-    if (!current || distances.has(current.hash)) continue;
-    const commit = await getVerifiedTransitionCommitGraph(db, projectId, current.hash);
-    if (!commit) continue;
-    distances.set(current.hash, current.distance);
-    for (const parent of commit.commit.parents) {
-      queue.push({ hash: parent.digest, distance: current.distance + 1 });
-    }
-  }
-  return distances;
-}
-
-export async function commitDistances(
-  db: AnyDB,
-  projectId: string,
-  sourceHash: string,
-  targetHash: string
-) {
-  if (sourceHash === targetHash) return { ahead: 0, behind: 0, mergeBase: sourceHash };
-  const [sourceAncestors, targetAncestors] = await Promise.all([
-    collectAncestorDistances(db, projectId, sourceHash),
-    collectAncestorDistances(db, projectId, targetHash),
-  ]);
-  let best: { hash: string; ahead: number; behind: number; total: number } | null = null;
-  for (const [hash, ahead] of sourceAncestors) {
-    const behind = targetAncestors.get(hash);
-    if (behind === undefined) continue;
-    const total = ahead + behind;
-    // Same ordering as the Repository merge so the preview and the merge share one base.
-    if (
-      !best ||
-      total < best.total ||
-      (total === best.total &&
-        (Math.max(ahead, behind) < Math.max(best.ahead, best.behind) ||
-          (Math.max(ahead, behind) === Math.max(best.ahead, best.behind) &&
-            hash.localeCompare(best.hash) < 0)))
-    )
-      best = { hash, ahead, behind, total };
-  }
-  return best
-    ? { ahead: best.ahead, behind: best.behind, mergeBase: best.hash }
-    : { ahead: sourceAncestors.size, behind: targetAncestors.size, mergeBase: null };
 }
 
 /** A branch's changes are measured from the merge base, so target-only work never reads as removed. */
@@ -244,7 +197,8 @@ export async function buildCompareCandidates(
         const distances = targetCommit
           ? await commitDistances(db, projectId, sourceCommit.hash, targetCommit.hash)
           : {
-              ahead: (await collectAncestorDistances(db, projectId, sourceCommit.hash)).size,
+              ahead: (await new TransitionHistoryReader(db, projectId).distances(sourceCommit.hash))
+                .size,
               behind: 0,
               mergeBase: null,
             };

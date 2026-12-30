@@ -1,12 +1,11 @@
 'use client';
 
 import {
-  Bot,
+  ArrowLeftRight,
   Eye,
   GitBranch,
   Info,
   type LucideIcon,
-  PackageOpen,
   Shapes,
   ShieldCheck,
   Sparkles,
@@ -35,16 +34,13 @@ export const PROJECT_SETTINGS_GROUPS: Array<{
   },
   {
     label: 'Automation',
-    items: [
-      { id: 'ai', label: 'AI defaults', icon: Sparkles },
-      { id: 'autopilot', label: 'Autopilot', icon: Bot },
-    ],
+    items: [{ id: 'ai', label: 'AI defaults', icon: Sparkles }],
   },
   {
     label: 'Trust & data',
     items: [
       { id: 'integrity', label: 'Integrity', icon: ShieldCheck },
-      { id: 'export', label: 'Export', icon: PackageOpen },
+      { id: 'export', label: 'Move or copy', icon: ArrowLeftRight },
     ],
   },
   {

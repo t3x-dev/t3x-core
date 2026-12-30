@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Tests for useApi hooks (useApiCall generic + specific hooks)
+ * Tests for useApi hooks (useTurn, and the shared request rules behind it)
  */
 
 import { renderHook as renderChangingHook, waitFor } from '@testing-library/react';
@@ -11,28 +11,10 @@ import { cleanupRoots, renderHook, waitForHook } from './renderHook';
 
 // Mock the api module before importing hooks
 vi.mock('@/infrastructure', () => ({
-  checkHealth: vi.fn(),
-  getStatus: vi.fn(),
-  listProjects: vi.fn(),
-  getProject: vi.fn(),
-  listConversations: vi.fn(),
-  listTurns: vi.fn(),
   getTurn: vi.fn(),
-  listBranches: vi.fn(),
-  getCurrentBranch: vi.fn(),
 }));
 
-import {
-  useBranches,
-  useConversations,
-  useCurrentBranch,
-  useHealth,
-  useProject,
-  useProjects,
-  useStatus,
-  useTurn,
-  useTurns,
-} from '@/hooks/shared/useApi';
+import { useTurn } from '@/hooks/shared/useApi';
 import * as api from '@/infrastructure';
 
 // ---------------------------------------------------------------------------
@@ -47,177 +29,6 @@ afterEach(() => {
   cleanupRoots();
   vi.restoreAllMocks();
 });
-
-// ---------------------------------------------------------------------------
-// useHealth / useStatus — simple zero-dep hooks
-// ---------------------------------------------------------------------------
-
-describe('useHealth', () => {
-  it('fetches health and exposes data', async () => {
-    const payload = { status: 'ok', version: '1.0.0', uptime: 100 };
-    vi.mocked(api.checkHealth).mockResolvedValue(payload);
-
-    const { result, unmount } = renderHook(() => useHealth());
-    expect(result.current.loading).toBe(true);
-
-    await waitForHook();
-
-    expect(result.current.data).toEqual(payload);
-    expect(result.current.loading).toBe(false);
-    expect(result.current.error).toBeNull();
-    expect(api.checkHealth).toHaveBeenCalledOnce();
-    unmount();
-  });
-
-  it('exposes error when API call fails', async () => {
-    vi.mocked(api.checkHealth).mockRejectedValue(new Error('network'));
-
-    const { result, unmount } = renderHook(() => useHealth());
-    await waitForHook();
-
-    expect(result.current.data).toBeNull();
-    expect(result.current.loading).toBe(false);
-    expect(result.current.error?.message).toBe('network');
-    unmount();
-  });
-});
-
-describe('useStatus', () => {
-  it('fetches status', async () => {
-    const payload = { database: 'ok' };
-    vi.mocked(api.getStatus).mockResolvedValue(payload as never);
-
-    const { result, unmount } = renderHook(() => useStatus());
-    await waitForHook();
-
-    expect(result.current.data).toEqual(payload);
-    expect(api.getStatus).toHaveBeenCalledOnce();
-    unmount();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// useProjects
-// ---------------------------------------------------------------------------
-
-describe('useProjects', () => {
-  it('passes limit and offset to API', async () => {
-    const payload = { projects: [{ project_id: 'proj_1' }], limit: 10, offset: 5 };
-    vi.mocked(api.listProjects).mockResolvedValue(payload as never);
-
-    const { result, unmount } = renderHook(() => useProjects(10, 5));
-    await waitForHook();
-
-    expect(api.listProjects).toHaveBeenCalledWith(10, 5);
-    expect(result.current.data).toEqual(payload);
-    unmount();
-  });
-
-  it('uses default limit=50, offset=0', async () => {
-    vi.mocked(api.listProjects).mockResolvedValue({ projects: [], limit: 50, offset: 0 } as never);
-
-    const { unmount } = renderHook(() => useProjects());
-    await waitForHook();
-
-    expect(api.listProjects).toHaveBeenCalledWith(50, 0);
-    unmount();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// useProject — optional projectId
-// ---------------------------------------------------------------------------
-
-describe('useProject', () => {
-  it('fetches project when id is provided', async () => {
-    const proj = { project_id: 'proj_1', name: 'Test' };
-    vi.mocked(api.getProject).mockResolvedValue(proj as never);
-
-    const { result, unmount } = renderHook(() => useProject('proj_1'));
-    await waitForHook();
-
-    expect(api.getProject).toHaveBeenCalledWith('proj_1');
-    expect(result.current.data).toEqual(proj);
-    unmount();
-  });
-
-  it('returns null without calling API when id is undefined', async () => {
-    const { result, unmount } = renderHook(() => useProject(undefined));
-    await waitForHook();
-
-    expect(api.getProject).not.toHaveBeenCalled();
-    expect(result.current.data).toBeNull();
-    expect(result.current.loading).toBe(false);
-    unmount();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// useConversations — optional projectId
-// ---------------------------------------------------------------------------
-
-describe('useConversations', () => {
-  it('fetches conversations when projectId is provided', async () => {
-    const payload = { conversations: [], limit: 50, offset: 0 };
-    vi.mocked(api.listConversations).mockResolvedValue(payload as never);
-
-    const { result, unmount } = renderHook(() => useConversations('proj_1'));
-    await waitForHook();
-
-    expect(api.listConversations).toHaveBeenCalledWith('proj_1', 50, 0);
-    expect(result.current.data).toEqual(payload);
-    unmount();
-  });
-
-  it('returns empty list when projectId is undefined', async () => {
-    const { result, unmount } = renderHook(() => useConversations(undefined));
-    await waitForHook();
-
-    expect(api.listConversations).not.toHaveBeenCalled();
-    expect(result.current.data).toEqual({ conversations: [], limit: 50, offset: 0 });
-    unmount();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// useTurns — requires projectId + conversationId
-// ---------------------------------------------------------------------------
-
-describe('useTurns', () => {
-  it('fetches turns when both ids are provided', async () => {
-    const payload = { turns: [{ turn_hash: 'sha256:abc' }], limit: 100, offset: 0 };
-    vi.mocked(api.listTurns).mockResolvedValue(payload as never);
-
-    const { result, unmount } = renderHook(() => useTurns('proj_1', 'conv_1'));
-    await waitForHook();
-
-    expect(api.listTurns).toHaveBeenCalledWith('proj_1', 'conv_1', 100, 0);
-    expect(result.current.data).toEqual(payload);
-    unmount();
-  });
-
-  it('returns empty list when projectId is undefined', async () => {
-    const { result, unmount } = renderHook(() => useTurns(undefined, 'conv_1'));
-    await waitForHook();
-
-    expect(api.listTurns).not.toHaveBeenCalled();
-    expect(result.current.data).toEqual({ turns: [], limit: 100, offset: 0 });
-    unmount();
-  });
-
-  it('returns empty list when conversationId is undefined', async () => {
-    const { result, unmount } = renderHook(() => useTurns('proj_1', undefined));
-    await waitForHook();
-
-    expect(api.listTurns).not.toHaveBeenCalled();
-    expect(result.current.data).toEqual({ turns: [], limit: 100, offset: 0 });
-    unmount();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// useTurn — optional turnHash
-// ---------------------------------------------------------------------------
 
 describe('useTurn', () => {
   it('fetches turn by hash', async () => {
@@ -242,65 +53,11 @@ describe('useTurn', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// useBranches / useCurrentBranch
-// ---------------------------------------------------------------------------
-
-describe('useBranches', () => {
-  it('fetches branches for project', async () => {
-    const payload = { branches: [{ name: 'main' }], limit: 50, offset: 0 };
-    vi.mocked(api.listBranches).mockResolvedValue(payload as never);
-
-    const { result, unmount } = renderHook(() => useBranches('proj_1'));
-    await waitForHook();
-
-    expect(api.listBranches).toHaveBeenCalledWith('proj_1');
-    expect(result.current.data).toEqual(payload);
-    unmount();
-  });
-
-  it('returns empty when projectId is undefined', async () => {
-    const { result, unmount } = renderHook(() => useBranches(undefined));
-    await waitForHook();
-
-    expect(api.listBranches).not.toHaveBeenCalled();
-    expect(result.current.data).toEqual({ branches: [], limit: 50, offset: 0 });
-    unmount();
-  });
-});
-
-describe('useCurrentBranch', () => {
-  it('fetches current branch', async () => {
-    const branch = { name: 'main', is_current: true };
-    vi.mocked(api.getCurrentBranch).mockResolvedValue(branch as never);
-
-    const { result, unmount } = renderHook(() => useCurrentBranch('proj_1'));
-    await waitForHook();
-
-    expect(api.getCurrentBranch).toHaveBeenCalledWith('proj_1');
-    expect(result.current.data).toEqual(branch);
-    unmount();
-  });
-
-  it('returns null when projectId is undefined', async () => {
-    const { result, unmount } = renderHook(() => useCurrentBranch(undefined));
-    await waitForHook();
-
-    expect(api.getCurrentBranch).not.toHaveBeenCalled();
-    expect(result.current.data).toBeNull();
-    unmount();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// useApiCall: error handling + refetch
-// ---------------------------------------------------------------------------
-
 describe('useApiCall error handling', () => {
   it('converts non-Error throws to Error instances', async () => {
-    vi.mocked(api.listProjects).mockRejectedValue('string error');
+    vi.mocked(api.getTurn).mockRejectedValue('string error');
 
-    const { result, unmount } = renderHook(() => useProjects());
+    const { result, unmount } = renderHook(() => useTurn('a'));
     await waitForHook();
 
     expect(result.current.error).toBeInstanceOf(Error);
@@ -310,61 +67,61 @@ describe('useApiCall error handling', () => {
 });
 
 describe('useApiCall refetch', () => {
-  it('does not expose or restore data from a previous project', async () => {
+  it('does not expose or restore data from a previous turn', async () => {
     const old = deferred<never>();
-    vi.mocked(api.getProject)
-      .mockResolvedValueOnce({ project_id: 'a' } as never)
+    vi.mocked(api.getTurn)
+      .mockResolvedValueOnce({ turn_hash: 'a' } as never)
       .mockReturnValueOnce(old.promise)
-      .mockResolvedValueOnce({ project_id: 'b' } as never);
-    const { result, rerender, unmount } = renderChangingHook(({ id }) => useProject(id), {
+      .mockResolvedValueOnce({ turn_hash: 'b' } as never);
+    const { result, rerender, unmount } = renderChangingHook(({ id }) => useTurn(id), {
       initialProps: { id: 'a' },
     });
-    await waitFor(() => expect(result.current.data?.project_id).toBe('a'));
+    await waitFor(() => expect(result.current.data?.turn_hash).toBe('a'));
     act(() => {
       result.current.refetch();
     });
     rerender({ id: 'b' });
     expect(result.current.data).toBeNull();
-    await waitFor(() => expect(result.current.data?.project_id).toBe('b'));
-    await act(async () => old.resolve({ project_id: 'a' } as never));
-    expect(result.current.data?.project_id).toBe('b');
+    await waitFor(() => expect(result.current.data?.turn_hash).toBe('b'));
+    await act(async () => old.resolve({ turn_hash: 'a' } as never));
+    expect(result.current.data?.turn_hash).toBe('b');
     unmount();
   });
 
   it('does not finish loading when a superseded refresh settles', async () => {
     const old = deferred<never>();
     const latest = deferred<never>();
-    vi.mocked(api.getProject).mockReturnValueOnce(old.promise).mockReturnValueOnce(latest.promise);
-    const { result } = renderHook(() => useProject('a'));
+    vi.mocked(api.getTurn).mockReturnValueOnce(old.promise).mockReturnValueOnce(latest.promise);
+    const { result } = renderHook(() => useTurn('a'));
     act(() => {
       result.current.refetch();
     });
     await act(async () => old.reject(new Error('old failure')));
     expect(result.current.loading).toBe(true);
     expect(result.current.error).toBeNull();
-    await act(async () => latest.resolve({ project_id: 'a' } as never));
+    await act(async () => latest.resolve({ turn_hash: 'a' } as never));
     expect(result.current.loading).toBe(false);
   });
 
   it('re-fetches data when refetch is called', async () => {
-    vi.mocked(api.checkHealth).mockResolvedValue({ status: 'ok', version: '1.0.0', uptime: 1 });
+    vi.mocked(api.getTurn).mockResolvedValue({ turn_hash: 'a', content: '1' } as never);
 
-    const { result, unmount } = renderHook(() => useHealth());
+    const { result, unmount } = renderHook(() => useTurn('a'));
     await waitForHook();
 
-    expect(api.checkHealth).toHaveBeenCalledTimes(1);
-    expect(result.current.data).toEqual({ status: 'ok', version: '1.0.0', uptime: 1 });
+    expect(api.getTurn).toHaveBeenCalledTimes(1);
+    expect(result.current.data).toEqual({ turn_hash: 'a', content: '1' });
 
     // Update mock return value and refetch
-    vi.mocked(api.checkHealth).mockResolvedValue({ status: 'ok', version: '1.0.0', uptime: 999 });
+    vi.mocked(api.getTurn).mockResolvedValue({ turn_hash: 'a', content: '999' } as never);
 
     await act(async () => {
       result.current.refetch();
       await new Promise((r) => setTimeout(r, 0));
     });
 
-    expect(api.checkHealth).toHaveBeenCalledTimes(2);
-    expect(result.current.data).toEqual({ status: 'ok', version: '1.0.0', uptime: 999 });
+    expect(api.getTurn).toHaveBeenCalledTimes(2);
+    expect(result.current.data).toEqual({ turn_hash: 'a', content: '999' });
     unmount();
   });
 });

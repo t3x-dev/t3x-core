@@ -31,7 +31,7 @@ function renderSettings() {
 
 it('keeps section links non-draggable and leaves modified clicks to the browser', () => {
   const { container } = renderSettings();
-  const link = screen.getByRole('link', { name: 'Export' });
+  const link = screen.getByRole('link', { name: 'Move or copy' });
   const target = document.getElementById('export')!;
   target.scrollIntoView = vi.fn();
   expect(link).toHaveAttribute('href', '#export');
@@ -56,28 +56,28 @@ it('keeps section links non-draggable and leaves modified clicks to the browser'
 });
 
 it('restores a Settings fragment when the addressed section loads', async () => {
-  window.history.replaceState(null, '', '/owner/repo/settings#autopilot');
+  window.history.replaceState(null, '', '/owner/repo/settings#integrity');
   const scroll = vi.fn();
   const view = render(<ProjectSettingsNav />);
   view.rerender(
     <>
       <ProjectSettingsNav />
       <section
-        id="autopilot"
+        id="integrity"
         ref={(node) => {
           if (node) node.scrollIntoView = scroll;
         }}
         tabIndex={-1}
       >
-        Autopilot content
+        Integrity content
       </section>
     </>
   );
   await waitFor(() =>
     expect(scroll).toHaveBeenCalledExactlyOnceWith({ behavior: 'instant', block: 'start' })
   );
-  expect(document.getElementById('autopilot')).toHaveFocus();
-  expect(window.location.hash).toBe('#autopilot');
+  expect(document.getElementById('integrity')).toHaveFocus();
+  expect(window.location.hash).toBe('#integrity');
 });
 
 it('focuses the real section after a placeholder with the same id has been replaced', async () => {
@@ -199,7 +199,7 @@ it('tracks the chosen section when multiple destinations share one scroll positi
       bottom: top + 148,
     } as DOMRect);
   }
-  for (const name of ['Export', 'Danger zone', 'Export']) {
+  for (const name of ['Move or copy', 'Danger zone', 'Move or copy']) {
     const link = screen.getByRole('link', { name });
     fireEvent.click(link);
     expect(document.activeElement?.scrollIntoView).toHaveBeenCalledWith({
@@ -242,7 +242,7 @@ it('keeps a clicked target in view through late layout changes until the reader 
   section.scrollIntoView = scroll;
   const offset = vi.spyOn(section, 'offsetTop', 'get').mockReturnValue(900);
   vi.spyOn(section, 'getBoundingClientRect').mockReturnValue({ top: 900 } as DOMRect);
-  fireEvent.click(screen.getByRole('link', { name: 'Export' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Move or copy' }));
   expect(disconnect).not.toHaveBeenCalled();
   resize();
   expect(scroll).toHaveBeenCalledExactlyOnceWith({ behavior: 'smooth', block: 'start' });

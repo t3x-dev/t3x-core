@@ -36,6 +36,7 @@ import {
   transitionYOpsLogConsumptions,
 } from '../schema-transition-commits';
 import { yopsLog } from '../schema-trees';
+import { BatchedObjectReader, listAncestorDigests } from './transition-object-reader';
 import { acquireProjectSupersedeLock } from './yops-log';
 
 type TxRunner = { transaction: (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown> };
@@ -220,33 +221,33 @@ class DatabaseTransitionObjectResolver implements ObjectResolver {
   }
 }
 
-async function verifyRepositoryCommitClosure(
-  commit: CommitV2,
-  resolver: ObjectResolver
-): Promise<VerifiedCommitIntegrity> {
-  const verified = new Map<string, VerifiedCommitIntegrity>();
-  const visiting = new Set<string>();
+/** Commits whose whole line of ancestors was verified by this process. Stored Commits never change. */
+const verifiedLines = new Set<string>();
+const VERIFIED_LINES_LIMIT = 100_000;
+/** States can be large, so only the objects of this many Commits are held at once. */
+const ANCESTORS_AT_ONCE = 25;
 
-  const visit = async (current: CommitV2): Promise<VerifiedCommitIntegrity> => {
-    const digest = describeCommitV2(current).digest;
-    const existing = verified.get(digest);
-    if (existing !== undefined) return existing;
-    if (visiting.has(digest)) {
-      throw new TransitionCommitGraphIntegrityError(digest);
-    }
+async function verifyAncestors(db: AnyDB, projectId: string, commit: CommitV2): Promise<void> {
+  const key = (digest: string) => `${projectId}:${digest}`;
+  if (commit.parents.every((parent) => verifiedLines.has(key(parent.digest)))) return;
 
-    visiting.add(digest);
-    try {
-      const graph = await verifyCommitV2(current, resolver);
-      for (const parent of graph.parents) await visit(parent);
-      verified.set(digest, graph);
-      return graph;
-    } finally {
-      visiting.delete(digest);
-    }
-  };
+  const head = describeCommitV2(commit).digest;
+  const open = (await listAncestorDigests(db, projectId, head)).filter(
+    (digest) => digest !== head && !verifiedLines.has(key(digest))
+  );
+  for (let start = 0; start < open.length; start += ANCESTORS_AT_ONCE) {
+    const reader = new BatchedObjectReader(db, projectId);
+    const page = await loadTransitionCommits(
+      db,
+      projectId,
+      open.slice(start, start + ANCESTORS_AT_ONCE)
+    );
+    // A Commit that is missing here fails the check of the Commit that names it as a parent.
+    await Promise.all([...page.values()].map((stored) => verifyCommitV2(stored.commit, reader)));
+  }
 
-  return visit(commit);
+  if (verifiedLines.size + open.length >= VERIFIED_LINES_LIMIT) verifiedLines.clear();
+  for (const digest of [head, ...open]) verifiedLines.add(key(digest));
 }
 
 function sameScope(
@@ -433,6 +434,11 @@ export async function persistTransitionObjects(
   }
 }
 
+/** Someone who acted before the project was imported. Never an account of this T3X. */
+export function importedActorId(name: string): string {
+  return `imported:${name}`;
+}
+
 async function recordDecisionLedger(tx: AnyDB, record: RepositoryDecisionRecord): Promise<void> {
   const facts = decisionFacts(record);
   await persistTransitionObjects(tx, record.objects);
@@ -440,7 +446,12 @@ async function recordDecisionLedger(tx: AnyDB, record: RepositoryDecisionRecord)
   const [stored] = await tx
     .select()
     .from(transitionDecisionLedger)
-    .where(eq(transitionDecisionLedger.decisionDigest, facts.decisionDigest))
+    .where(
+      and(
+        eq(transitionDecisionLedger.projectId, facts.projectId),
+        eq(transitionDecisionLedger.decisionDigest, facts.decisionDigest)
+      )
+    )
     .limit(1);
   if (stored === undefined || !sameDecisionFacts(stored, facts)) {
     throw new DecisionRecordConflictError(facts.decisionDigest);
@@ -618,7 +629,8 @@ export async function resolveDecisionAuditRow(
     policyResource: { uri: row.policyUri, digest: row.policyDigest },
     actor: {
       kind: row.actorKind as RepositoryDecisionRecord['evaluation']['actor']['kind'],
-      id: row.actorId,
+      // A file can claim any account, so an imported Decision never names one of this T3X.
+      id: row.importedAs === null ? row.actorId : importedActorId(row.importedAs),
     },
     outcome: row.outcome,
     observationScope: {
@@ -691,6 +703,27 @@ export async function listRepositoryDecisionAudit(
   return Promise.all(rows.map((row) => resolveDecisionAuditRow(db, row)));
 }
 
+async function importedDecision(
+  db: AnyDB,
+  projectId: string,
+  refName: string,
+  decisionDigest: string
+) {
+  const [row] = await db
+    .select()
+    .from(transitionDecisionLedger)
+    .where(
+      and(
+        eq(transitionDecisionLedger.projectId, projectId),
+        eq(transitionDecisionLedger.refName, refName),
+        eq(transitionDecisionLedger.decisionDigest, decisionDigest),
+        isNotNull(transitionDecisionLedger.importedAs)
+      )
+    )
+    .limit(1);
+  return row;
+}
+
 /**
  * Resolve a committed Transition into the shared, non-authoritative product
  * projection. Every protocol object and every stored trust fact is verified at
@@ -706,7 +739,7 @@ export async function getTransitionViewForCommit(
   const resolver = new DatabaseTransitionObjectResolver(db, input.projectId);
   const verified = await verifyCommitV2(transition.commit, resolver);
   const decisionDigest = transition.commit.decision.digest;
-  const [authorization] = await db
+  const [authorized] = await db
     .select()
     .from(transitionDecisionAuthorizations)
     .where(
@@ -717,6 +750,9 @@ export async function getTransitionViewForCommit(
       )
     )
     .limit(1);
+  // An imported Decision can be read, but it never authorizes a commit here.
+  const authorization =
+    authorized ?? (await importedDecision(db, input.projectId, input.refName, decisionDigest));
   if (authorization === undefined) {
     throw new TransitionProjectionAuthorizationInvalidError(decisionDigest);
   }
@@ -1042,26 +1078,47 @@ export async function createAuthorizedTransitionCommit(
   return result as CreatedTransitionCommit;
 }
 
-export async function getTransitionCommit(
+type StoredTransitionCommit = { commit: CommitV2; recordedAt: string };
+
+/** Read these Commits of a project with one query. A Commit it does not have is left out. */
+export async function loadTransitionCommits(
   db: AnyDB,
   projectId: string,
-  digest: string
-): Promise<{ commit: CommitV2; recordedAt: string } | null> {
-  const [row] = await db
+  digests: readonly string[]
+): Promise<Map<string, StoredTransitionCommit>> {
+  if (digests.length === 0) return new Map();
+  const rows = await db
     .select({
+      digest: transitionCommits.digest,
       canonicalJson: transitionObjects.canonicalJson,
       mediaType: transitionCommits.mediaType,
       createdAt: transitionCommits.createdAt,
     })
     .from(transitionCommits)
     .innerJoin(transitionObjects, eq(transitionCommits.digest, transitionObjects.digest))
-    .where(and(eq(transitionCommits.projectId, projectId), eq(transitionCommits.digest, digest)))
-    .limit(1);
-  if (row === undefined) return null;
-  return decodeTransitionCommit(digest, row.mediaType, row.canonicalJson, row.createdAt);
+    .where(
+      and(
+        eq(transitionCommits.projectId, projectId),
+        inArray(transitionCommits.digest, [...digests])
+      )
+    );
+  return new Map(
+    rows.map((row) => [
+      row.digest,
+      decodeTransitionCommit(row.digest, row.mediaType, row.canonicalJson, row.createdAt),
+    ])
+  );
 }
 
-export function decodeTransitionCommit(
+export async function getTransitionCommit(
+  db: AnyDB,
+  projectId: string,
+  digest: string
+): Promise<StoredTransitionCommit | null> {
+  return (await loadTransitionCommits(db, projectId, [digest])).get(digest) ?? null;
+}
+
+function decodeTransitionCommit(
   digest: string,
   mediaType: string,
   canonicalJson: string,
@@ -1107,8 +1164,9 @@ export async function getVerifiedTransitionCommitGraph(
 ): Promise<VerifiedTransitionCommitGraph | null> {
   const stored = await getTransitionCommit(db, projectId, digest);
   if (stored === null) return null;
-  const resolver = new DatabaseTransitionObjectResolver(db, projectId);
-  const verified = await verifyRepositoryCommitClosure(stored.commit, resolver);
+  const resolver = new BatchedObjectReader(db, projectId);
+  const verified = await verifyCommitV2(stored.commit, resolver);
+  await verifyAncestors(db, projectId, stored.commit);
   const result = await resolveStoredObject(resolver, verified.effect.result);
   const base = await resolveStoredObject(resolver, verified.effect.base);
   if (result.schema !== 't3x/state/v1' || base.schema !== 't3x/state/v1') {
@@ -1121,7 +1179,7 @@ export async function listTransitionCommits(
   db: AnyDB,
   projectId: string,
   options: { limit?: number; offset?: number } = {}
-): Promise<Array<{ commit: CommitV2; recordedAt: string }>> {
+): Promise<StoredTransitionCommit[]> {
   const rows = await db
     .select({ digest: transitionCommits.digest })
     .from(transitionCommits)
@@ -1129,21 +1187,12 @@ export async function listTransitionCommits(
     .orderBy(desc(transitionCommits.createdAt), desc(transitionCommits.digest))
     .limit(options.limit ?? 100)
     .offset(options.offset ?? 0);
-  const commits = await Promise.all(
-    rows.map((row) => getTransitionCommit(db, projectId, row.digest))
+  const commits = await loadTransitionCommits(
+    db,
+    projectId,
+    rows.map((row) => row.digest)
   );
-  return commits.filter(
-    (entry): entry is { commit: CommitV2; recordedAt: string } => entry !== null
-  );
-}
-
-export async function getCommitHistoryEntry(
-  db: AnyDB,
-  projectId: string,
-  id: string
-): Promise<CommitHistoryProjection | null> {
-  const transition = await getTransitionCommit(db, projectId, id);
-  return transition === null ? null : projectCommitV2(transition.commit, transition.recordedAt);
+  return rows.flatMap((row) => commits.get(row.digest) ?? []);
 }
 
 export async function listCommitHistory(

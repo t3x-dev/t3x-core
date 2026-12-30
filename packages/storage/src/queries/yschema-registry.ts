@@ -1,5 +1,5 @@
 import { normalizeCatalogTags } from '@t3x-dev/application';
-import { and, desc, eq, ilike, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, ilike, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import {
   yschemaArtifactCapabilities,
@@ -7,6 +7,7 @@ import {
   yschemaArtifactVersions,
   yschemaCompositionSnapshots,
 } from '../schema';
+import { projectImportIds } from '../schema-transition-commits';
 import { type CursorPage, decodeCursor, toCursorPage } from './pagination';
 
 export type YSchemaArtifactVisibility = 'community' | 'official' | 'private' | 'team';
@@ -566,29 +567,84 @@ export async function saveYSchemaCompositionSnapshot(
   return snapshot;
 }
 
+/** Marks a schema that was in the library of the T3X a project was imported from. */
+export const IMPORTED_LIBRARY_SCHEMA = 'library-schema@1';
+
+export async function findImportedLibrarySchema(
+  db: AnyDB,
+  projectId: string,
+  canonicalName: string,
+  schemaHash: string
+) {
+  const [row] = await db
+    .select()
+    .from(yschemaCompositionSnapshots)
+    .where(
+      and(
+        eq(yschemaCompositionSnapshots.projectId, projectId),
+        eq(yschemaCompositionSnapshots.compositionId, canonicalName),
+        eq(yschemaCompositionSnapshots.compiledSchemaHash, schemaHash),
+        eq(yschemaCompositionSnapshots.compilerVersion, IMPORTED_LIBRARY_SCHEMA)
+      )
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * One saved Schema, by its revision and hash. A Schema that came in with a project file may have
+ * another revision here, because its own was already taken, so the hash alone finds that one.
+ */
 export async function findYSchemaCompositionSnapshot(
   db: AnyDB,
   input: {
     project_id: string;
     composition_id: string;
     composition_revision: number;
+    composition_hash?: string;
     compiled_schema_hash?: string;
   }
 ) {
-  const conditions = [
-    eq(yschemaCompositionSnapshots.projectId, input.project_id),
-    eq(yschemaCompositionSnapshots.compositionId, input.composition_id),
-    eq(yschemaCompositionSnapshots.compositionRevision, input.composition_revision),
-  ];
-  if (input.compiled_schema_hash) {
-    conditions.push(eq(yschemaCompositionSnapshots.compiledSchemaHash, input.compiled_schema_hash));
-  }
-  const [row] = await db
+  const table = yschemaCompositionSnapshots;
+  const sameRevision = eq(table.compositionRevision, input.composition_revision);
+  const rows = await db
     .select()
-    .from(yschemaCompositionSnapshots)
-    .where(and(...conditions))
+    .from(table)
+    .where(
+      and(
+        eq(table.projectId, input.project_id),
+        eq(table.compositionId, input.composition_id),
+        input.compiled_schema_hash
+          ? and(
+              eq(table.compiledSchemaHash, input.compiled_schema_hash),
+              or(
+                sameRevision,
+                exists(
+                  db
+                    .select({ id: projectImportIds.sourceId })
+                    .from(projectImportIds)
+                    .where(
+                      and(
+                        eq(projectImportIds.projectId, input.project_id),
+                        eq(projectImportIds.kind, 'schema'),
+                        eq(projectImportIds.sourceId, table.compositionHash)
+                      )
+                    )
+                )
+              )
+            )
+          : sameRevision
+      )
+    )
+    .orderBy(
+      ...(input.composition_hash
+        ? [desc(sql`${table.compositionHash} = ${input.composition_hash}`)]
+        : []),
+      desc(sql`${sameRevision}`),
+      desc(table.compositionRevision)
+    )
     .limit(1);
-  return row ?? null;
+  return rows[0] ?? null;
 }
 
 /** The newest order of field names kept with a Schema of this project, if any. */

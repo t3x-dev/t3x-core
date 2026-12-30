@@ -1,5 +1,3 @@
-export type { DiffStats } from './DiffOverlay';
-export { DiffOverlay } from './DiffOverlay';
 export { RelationEdge, RelationEdgeMarkerDefs } from './RelationEdge';
 export { TreeGraphToolbar } from './TreeGraphToolbar';
 export { TreeGraphView } from './TreeGraphView';

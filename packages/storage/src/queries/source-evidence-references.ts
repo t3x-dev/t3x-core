@@ -1,11 +1,9 @@
-import { describeCommitV2, describeTransitionObject } from '@t3x-dev/core';
+import { describeCommitV2 } from '@t3x-dev/core';
 import type { EvidenceRef } from '@t3x-dev/transition';
 import type { AnyDB } from '../adapters';
-import {
-  getRepositoryDecisionAuditByDigest,
-  getVerifiedTransitionCommitGraph,
-  listTransitionCommits,
-} from './transition-commits';
+import { withLocalIds } from './project-import-ids';
+import { listTransitionCommits } from './transition-commits';
+import { TransitionHistoryReader } from './transition-history';
 
 export interface ConversationSourceCommitReference {
   commitDigest: string;
@@ -70,33 +68,31 @@ export async function listConversationCommitReferences(
   const pageSize = 200;
   for (let offset = 0; ; offset += pageSize) {
     const commits = await listTransitionCommits(db, projectId, { limit: pageSize, offset });
-    for (const stored of commits) {
-      const digest = describeCommitV2(stored.commit).digest;
-      const graph = await getVerifiedTransitionCommitGraph(db, projectId, digest);
-      if (graph === null) continue;
-      const audit = await getRepositoryDecisionAuditByDigest(
-        db,
-        projectId,
-        describeTransitionObject(graph.decision).digest
-      );
-      const evidence = uniqueEvidence([
-        ...claimEvidence(graph.proposal.predicate.intent),
-        ...claimEvidence(graph.proposal.predicate.rationale),
+    const digests = commits.map(({ commit }) => describeCommitV2(commit).digest);
+    const rows = await new TransitionHistoryReader(db, projectId).rows(digests, true);
+    // An imported project has its own ids for the conversations that its versions quote.
+    const quoted = await withLocalIds(
+      db,
+      projectId,
+      rows.map(({ proposal, audit }) => [
+        ...claimEvidence(proposal.predicate.intent),
+        ...claimEvidence(proposal.predicate.rationale),
         ...(audit?.observations.flatMap((observation) =>
           collectStatementEvidence(observation.statement.predicate)
         ) ?? []),
-      ]).filter(
+      ])
+    );
+    for (const [index, { digest, recordedAt, proposal }] of rows.entries()) {
+      const evidence = uniqueEvidence(quoted[index]!).filter(
         (reference) =>
           reference.resource.uri === prefix || reference.resource.uri.startsWith(`${prefix}/`)
       );
       if (evidence.length === 0) continue;
       references.push({
         commitDigest: digest,
-        recordedAt: new Date(stored.recordedAt),
+        recordedAt: new Date(recordedAt),
         intent:
-          graph.proposal.predicate.intent.mode === 'unspecified'
-            ? null
-            : graph.proposal.predicate.intent.value,
+          proposal.predicate.intent.mode === 'unspecified' ? null : proposal.predicate.intent.value,
         evidence,
       });
     }

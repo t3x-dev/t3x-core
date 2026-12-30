@@ -61,35 +61,6 @@ export function toYSchemaValidationSummary(
   };
 }
 
-export function getYSchemaValidationPrimaryLabel(
-  validation: YSchemaValidationSummary | null | undefined
-) {
-  if (!validation) return 'YSchema pending';
-
-  switch (validation.status) {
-    case 'verified':
-      return 'YSchema verified';
-    case 'failed':
-      return validation.gapCount > 0
-        ? `YSchema failed · ${validation.gapCount} gaps`
-        : 'YSchema failed';
-    case 'checking':
-      return 'YSchema checking';
-    case 'stale':
-      return 'YSchema stale';
-    case 'pending':
-      return 'YSchema pending';
-  }
-}
-
-export function getYSchemaValidationCommitLabel(
-  validation: YSchemaValidationSummary | null | undefined
-) {
-  if (!validation?.commitHash) return 'No verified commit';
-  const shortHash = validation.commitHash.replace(/^sha256:/, '').slice(0, 8);
-  return validation.status === 'verified' ? `Verified ${shortHash}` : `Checked ${shortHash}`;
-}
-
 function deriveYSchemaValidationStatus(run: YSchemaValidationRunLike): YSchemaValidationStatus {
   if (run.status === 'pending' || run.status === 'running') return 'checking';
   if (run.status === 'stale') return 'stale';

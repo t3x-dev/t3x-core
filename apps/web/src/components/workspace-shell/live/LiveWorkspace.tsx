@@ -31,6 +31,7 @@ import { useShellSave } from '@/hooks/workspaces/useShellSave';
 import { useWorkspaceAuthoringBootstrap } from '@/hooks/workspaces/useWorkspaceAuthoringBootstrap';
 import { useWorkspaceFlow } from '@/hooks/workspaces/useWorkspaceFlow';
 import type { WorkspaceCandidate } from '@/types/workspaces';
+import { useSidebarDrawer } from '../ConversationSidebar';
 import palette from '../palette.module.css';
 import type { Layout, Tool } from '../shell';
 import { useShellNavigation } from '../useShellNavigation';
@@ -64,9 +65,9 @@ const visibility = ['closed', 'open'] as const;
 
 function useSidebarPreference() {
   const { value, select, ready } = useViewPreference({
-    key: 't3x.workspace-shell:sidebar',
+    key: 't3x.workspace-shell:conversations',
     options: visibility,
-    defaultValue: 'closed',
+    defaultValue: 'open',
   });
   return {
     ready,
@@ -326,10 +327,10 @@ function Connected({
 
 function useChatNavigation(controls: EntryControls, session: ChatSession) {
   const sidebarPreference = useContext(LiveSidebar)!;
-  // A new chat starts closed even if the last conversation was left open.
-  const [sidebarOpen, setSidebarOpen] = useState<boolean>();
+  // Where the list covers the chat, it opens only when asked and is not remembered.
+  const drawer = useSidebarDrawer();
+  const [drawerOpen, setDrawerOpen] = useState(false);
   function startChat(folder?: ChatFolder) {
-    setSidebarOpen(false);
     workspace.current?.showConversation();
     session.history.start(folder);
   }
@@ -347,13 +348,7 @@ function useChatNavigation(controls: EntryControls, session: ChatSession) {
         onStart={(folder) => visit(() => startChat(folder))}
       />
     ),
-    sidebarPreference: {
-      open: sidebarOpen ?? (!!session.conversationId && sidebarPreference.open),
-      setOpen: (open) => {
-        setSidebarOpen(open);
-        sidebarPreference.setOpen(open);
-      },
-    },
+    sidebarPreference: drawer ? { open: drawerOpen, setOpen: setDrawerOpen } : sidebarPreference,
   });
   const open = conversations.find((thread) => thread.id === current);
   const share = open && (
