@@ -51,7 +51,7 @@
   flex: none;
   border-top: 1px solid var(--state-divider, var(--stroke-divider));
   background: var(--state-panel-bg, var(--surface-panel));
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .footerContent {
@@ -59,7 +59,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding-block: 6px;
+  padding-block: 8px;
 }
 .footerInset {
   padding-inline: 12px;
@@ -92,7 +92,7 @@
 .footer button {
   flex: none;
   min-height: 32px;
-  padding: 4px 6px;
+  padding: 4px 8px;
   border-radius: var(--radius-sm);
   font-size: 13px;
 }

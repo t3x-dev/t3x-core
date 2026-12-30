@@ -26,10 +26,10 @@
 .repositoryTitle {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  font-size: 20px;
-  font-weight: 650;
+  font-size: 24px;
+  font-weight: 600;
   line-height: 1.3;
   letter-spacing: -0.025em;
   overflow-wrap: anywhere;
@@ -53,8 +53,8 @@
 .versionActions.versionActions > button {
   min-height: 28px;
   height: auto;
-  padding: 3px 7px;
-  font-size: 12px;
+  padding: 4px 8px;
+  font-size: 13px;
   color: var(--text-secondary);
   background: transparent;
   border-color: transparent;
@@ -75,14 +75,14 @@
   display: inline-flex;
   align-items: center;
   gap: 4px 8px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .revisionContext {
   flex-wrap: wrap;
   color: var(--text-secondary);
 }
 .revisionContext a {
-  gap: 5px;
+  gap: 4px;
   min-height: 26px;
   color: var(--text-primary);
   font-weight: 500;
@@ -125,13 +125,13 @@
     height: 16px;
   }
   .repositoryTitle {
-    font-size: 1.25rem;
+    font-size: 1.5rem;
   }
 }
 .headerContext button.latest {
   color: var(--accent-commit);
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
 }
 .headerContext button.latest:hover {
   text-decoration: underline;
@@ -139,7 +139,7 @@
 .headerContext a.returnLink {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   color: var(--accent-commit);
   font-size: 13px;
 }
@@ -160,11 +160,11 @@
 .commitSummary {
   display: flex;
   align-items: center;
-  gap: 4px 10px;
+  gap: 4px 8px;
   min-height: 28px;
-  margin: 10px 0 -8px;
+  margin: 8px 0 -8px;
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
   flex-wrap: wrap;
 }
@@ -223,9 +223,9 @@
 .dataHeader {
   display: flex;
   align-items: center;
-  gap: 6px 12px;
+  gap: 8px 12px;
   flex-wrap: wrap;
-  padding: 10px 14px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--state-divider, var(--stroke-default));
 }
 .dataHeader h2 {
@@ -244,9 +244,9 @@
 }
 .dataModes button {
   min-height: 26px;
-  padding: 3px 10px;
+  padding: 4px 8px;
   border-radius: var(--radius-workbench-inner);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .dataModes button:hover {
@@ -266,7 +266,7 @@
   gap: 4px 12px;
 }
 .dataTools > button {
-  font-size: 12px;
+  font-size: 13px;
   border-radius: var(--state-button-radius);
   color: var(--text-secondary);
   border-color: transparent;
@@ -278,13 +278,13 @@
   flex-wrap: wrap;
   gap: 12px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 .detailsControl {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 32px;
   font-size: 13px;
   cursor: pointer;
@@ -328,7 +328,7 @@
 }
 .page .gb {
   border-radius: var(--state-button-radius);
-  font-size: 12px;
+  font-size: 13px;
 }
 .page .find {
   border-radius: var(--radius-sm);
@@ -367,7 +367,7 @@
 .gb {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 32px;
   padding: 4px 8px;
   border-radius: var(--radius-md);
@@ -421,8 +421,8 @@
   align-items: center;
   gap: 8px;
   border-top: 1px solid var(--stroke-divider);
-  padding: 10px 12px;
-  font-size: 12px;
+  padding: 8px 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .trace {
@@ -454,9 +454,9 @@
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
-  padding: 10px 0;
+  padding: 8px 0;
   color: var(--accent-commit);
   font-size: 13px;
   border-block: 1px solid var(--stroke-divider);
@@ -465,7 +465,7 @@
 .fieldHistory span {
   margin-left: auto;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .fieldHistory:hover {
   background: var(--hover-bg);
@@ -487,7 +487,7 @@
   padding: 16px;
 }
 .traceSupplement {
-  padding: 0 18px 18px;
+  padding: 0 16px 16px;
 }
 .traceHeader h2 {
   font-size: 14px;
@@ -518,7 +518,7 @@
   align-items: start;
   gap: 4px;
   margin-top: 8px;
-  font: 12px / 1.6 var(--font-mono);
+  font: 13px / 1.6 var(--font-mono);
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
@@ -534,10 +534,10 @@
   border-top: 1px solid var(--stroke-divider);
 }
 .l {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--text-secondary);
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 .v {
   font-size: 14px;
@@ -557,7 +557,7 @@
 }
 .ev p {
   margin-top: 4px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
@@ -566,13 +566,13 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
-  font-size: 12px;
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 .lnk {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 32px;
   margin-top: 8px;
   font-size: 13px;
@@ -640,8 +640,8 @@
 }
 .emptyContent h3 {
   font-size: var(--text-2xl);
-  font-weight: 650;
-  margin: 0 0 10px;
+  font-weight: 600;
+  margin: 0 0 8px;
 }
 .emptyContent p {
   color: var(--text-secondary);
@@ -686,7 +686,7 @@
 }
 .expectedToggle span {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
   margin-left: 8px;
 }
@@ -717,7 +717,7 @@
 }
 .expectedType {
   color: var(--text-secondary);
-  font: 12px / 1.6 var(--font-mono);
+  font: 13px / 1.6 var(--font-mono);
 }
 .schemaNote {
   font-size: 13px;
@@ -773,18 +773,18 @@
 }
 .issue {
   display: inline-block;
-  padding: 1px 5px;
+  padding: 1px 4px;
   margin-right: 8px;
   border-radius: var(--radius-workbench-inner);
   background: var(--status-warning-muted);
   color: color-mix(in srgb, var(--status-warning) 65%, var(--text-primary));
-  font: 500 12px / 1.5 var(--font-sans, system-ui);
+  font: 500 13px / 1.5 var(--font-sans, system-ui);
 }
 .fieldDetails {
   display: flow-root;
-  padding: 14px 18px;
+  padding: 16px 16px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 .fieldDetails h3 {
@@ -811,7 +811,7 @@
 .fieldDetails summary,
 .fieldValue > button {
   cursor: pointer;
-  margin-top: 6px;
+  margin-top: 8px;
   color: var(--accent-commit);
 }
 .fieldDetails summary:hover,
@@ -820,7 +820,7 @@
 }
 .fieldValue {
   min-width: 0;
-  margin-top: 6px;
+  margin-top: 8px;
   color: var(--text-primary);
   font-size: 13px;
   overflow-wrap: anywhere;
@@ -834,7 +834,7 @@
 }
 .fieldValue > button {
   min-height: 26px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .fieldValue > div,
 .fieldValue > pre {
@@ -854,17 +854,17 @@
   max-height: var(--radix-popover-content-available-height);
 }
 .versionMenu h2 {
-  padding: 10px 14px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--stroke-divider);
   font-weight: 600;
 }
 .versionMenu code {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
 }
 .versionMenu > div {
-  padding: 6px 8px 12px;
+  padding: 8px 8px 12px;
 }
 .versionMenu > div + div {
   border-top: 1px solid var(--stroke-divider);
@@ -879,7 +879,7 @@
   gap: 8px;
   min-height: 32px;
   width: 100%;
-  padding: 4px 6px;
+  padding: 4px 8px;
   border-radius: var(--radius-sm);
   font-weight: 500;
 }
@@ -897,15 +897,15 @@
 .versionMenu p,
 .versionMenu output {
   display: block;
-  padding-inline: 29px 6px;
-  font-size: 12px;
+  padding-inline: 29px 8px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .versionMenu output {
   color: color-mix(in srgb, var(--status-success) 70%, var(--text-primary));
 }
 .versionMenu [role="alert"] {
-  margin-top: 6px;
+  margin-top: 8px;
   color: var(--status-error);
 }
 .versionMenu input {
@@ -914,7 +914,7 @@
   width: calc(100% - 12px);
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-sm);
-  padding: 5px 7px;
+  padding: 4px 8px;
 }
 
 .copyValue {

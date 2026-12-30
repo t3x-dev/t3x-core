@@ -1380,7 +1380,6 @@ export function ProjectReviewsTab({
                 <option value="blocked">Blocked</option>
                 <option value="draft">Draft</option>
               </select>
-              <ChevronDown aria-hidden="true" />
             </label>
           ) : null}
           {hasListFilters && !listUnavailable ? (
@@ -2595,7 +2594,7 @@ function PullRequestDetailView({
 
 function DetailLoadingState() {
   return (
-    <div className="flex items-center gap-3 rounded-md border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-5 text-sm text-[var(--text-secondary)]">
+    <div className="flex items-center gap-3 rounded-md border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-4 text-sm text-[var(--text-secondary)]">
       <RotateCw aria-hidden="true" className="h-4 w-4 animate-spin" />
       Loading pull request details...
     </div>

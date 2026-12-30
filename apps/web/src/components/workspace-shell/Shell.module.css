@@ -23,10 +23,10 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 6px;
+  gap: 4px 8px;
   min-width: 0;
   min-height: var(--toolbar);
-  padding: 6px 14px;
+  padding: 8px 16px;
 }
 
 .barActions {
@@ -105,7 +105,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
 }
 
 .threadPicker,
@@ -114,7 +114,7 @@
   flex: none;
   border-radius: var(--corner-control);
   min-height: 34px;
-  padding: 5px 9px;
+  padding: 4px 8px;
 }
 
 .threadPicker,
@@ -134,7 +134,7 @@
 }
 
 .threadTitle {
-  padding-inline: 9px;
+  padding-inline: 8px;
 }
 
 .open,
@@ -168,8 +168,8 @@
 .welcome {
   align-self: center;
   margin-top: min(18vh, 160px);
-  font-size: 1.25rem;
-  font-weight: 550;
+  font-size: 1.125rem;
+  font-weight: 500;
 }
 
 .conversation {
@@ -277,7 +277,7 @@
 .question {
   background: var(--surface-soft);
   border-radius: var(--corner-chat);
-  padding: 10px 18px;
+  padding: 8px 16px;
 }
 
 .asked .question {
@@ -307,13 +307,13 @@
 .references button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 0.8125rem;
   font-weight: 500;
   border: 1px solid var(--stroke-default);
   background: var(--surface-card);
   border-radius: var(--corner-control);
-  padding: 5px 10px;
+  padding: 4px 8px;
 }
 
 .references button svg:last-child {
@@ -466,11 +466,11 @@
     --toolbar: 46px;
   }
   .messages {
-    gap: 14px;
-    padding-block: 14px 18px;
+    gap: 16px;
+    padding-block: 16px 16px;
   }
   .question {
-    padding-block: 7px;
+    padding-block: 8px;
   }
 }
 
@@ -508,7 +508,7 @@
   .answer > strong {
     display: block;
     position: static;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
   .references button,
   .open {

@@ -2,7 +2,7 @@
   display: grid;
   min-width: 0;
   width: 100%;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   border: none;
@@ -14,7 +14,7 @@
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 2px 10px;
+  gap: 2px 8px;
   overflow-wrap: anywhere;
 }
 .summary strong {
@@ -35,9 +35,9 @@
 .buttons button {
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-control);
-  padding: 7px 12px;
+  padding: 8px 12px;
   min-height: 38px;
-  font-weight: 550;
+  font-weight: 500;
   line-height: 1.5;
   font-size: 0.875rem;
   overflow-wrap: anywhere;
@@ -52,7 +52,7 @@ button.back {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   font-weight: 500;
   color: var(--text-secondary);
   background: var(--surface-card);

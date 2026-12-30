@@ -178,7 +178,7 @@ export function StateBranchControls({
               aria-hidden="true"
               className={`${navigationStyles.branchIcon} size-3.5 shrink-0 opacity-90`}
             />
-            <span className="min-w-0 flex-1 truncate text-left font-mono">
+            <span className="min-w-0 flex-1 truncate text-left">
               {branch || 'Select branch'}
             </span>
             <ChevronDown
@@ -311,7 +311,7 @@ export function StateBranchControls({
       </Popover>
       {showCreate && onCreateBranch ? (
         <Button
-          className="h-7 rounded-xs px-2.5 text-xs font-medium shadow-[var(--fx-shadow-sm)]"
+          className="h-7 rounded-xs px-2 text-xs font-medium shadow-[var(--fx-shadow-sm)]"
           onClick={() => {
             setOpen(false);
             setDialogOpen(true);
@@ -336,9 +336,9 @@ export function StateBranchControls({
               </DialogDescription>
             </DialogHeader>
 
-            <div className="mt-5 grid gap-4">
+            <div className="mt-4 grid gap-4">
               <label
-                className="grid gap-1.5 text-sm font-semibold text-[var(--text-primary)]"
+                className="grid gap-2 text-sm font-semibold text-[var(--text-primary)]"
                 htmlFor="new-branch-name"
               >
                 Branch name
@@ -352,17 +352,19 @@ export function StateBranchControls({
                 />
               </label>
               <div
-                className="rounded-md border border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-3 py-2.5"
+                className="rounded-md border border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-3 py-2"
                 id="new-branch-help"
               >
                 <div className="text-xs font-semibold leading-4 text-[var(--text-tertiary)]">
                   Branch source
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--text-secondary)]">
-                  <span className="font-mono font-bold text-[var(--text-primary)]">{branch}</span>
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    {branch}
+                  </span>
                   <span>{sourceCommitHash ? sourceLabel : 'latest commit'}</span>
                   {!sourceCommitHash && headCommitHash && (
-                    <span className="font-mono text-xs">Last seen {baseLabel}</span>
+                    <span className="text-xs">Last seen {baseLabel}</span>
                   )}
                 </div>
               </div>

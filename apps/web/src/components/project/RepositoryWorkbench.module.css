@@ -86,8 +86,8 @@
     grid-area: 2 / 1 / 4 / 2;
     flex-direction: column;
     align-items: stretch;
-    gap: 3px;
-    padding: 14px 8px;
+    gap: 4px;
+    padding: 16px 8px;
     overflow-y: auto;
     border-inline-end: 1px solid var(--stroke-default);
     background: var(--surface-panel);
@@ -95,7 +95,7 @@
   :global([data-design="design2"]) .shell > header > nav a {
     justify-content: flex-start;
     min-height: 36px;
-    padding: 6px 9px;
+    padding: 8px 8px;
     border: 0;
     border-radius: var(--corner-control);
   }
@@ -113,15 +113,15 @@
 }
 :global([data-design="design3"]) .shell > header > nav {
   gap: 8px;
-  padding-block: 6px;
+  padding-block: 8px;
 }
 :global([data-design="design3"]) .shell > header > nav a {
-  padding-inline: 6px;
+  padding-inline: 8px;
 }
 @media (min-width: 1200px) {
   :global([data-design="design2"]) .shell > header > nav {
     background: var(--design-paper);
-    padding-block: 18px;
+    padding-block: 16px;
   }
   :global([data-design="design2"]) .shell > header > nav a {
     color: var(--text-secondary);

@@ -1,7 +1,7 @@
 .edit {
   display: grid;
-  gap: 10px;
-  padding: 14px 18px;
+  gap: 8px;
+  padding: 16px 16px;
 }
 .edit[hidden] {
   display: none;
@@ -24,7 +24,7 @@
 }
 .place {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 .text {
   font-family: var(--font-mono);
@@ -38,7 +38,7 @@
 }
 .change {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 .change header {

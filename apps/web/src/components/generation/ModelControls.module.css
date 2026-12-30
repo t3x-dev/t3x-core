@@ -4,7 +4,7 @@
   height: 32px;
   padding-inline: 8px;
   border-radius: var(--corner-control);
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   max-width: 188px;
   font-size: 0.8125rem;
@@ -29,19 +29,19 @@
   width: min(272px, calc(100vw - 20px));
   background: var(--surface-elevated);
   border: 1px solid var(--stroke-default);
-  box-shadow: var(--fx-shadow-lg);
+  box-shadow: var(--shadow-menu);
   color: var(--text-primary);
   border-radius: var(--corner-surface);
   overflow: auto;
   max-height: var(--radix-popover-content-available-height);
-  padding: 6px;
+  padding: 8px;
   font-size: 0.8125rem;
 }
 .toolbar,
 .caption {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 .toolbar {
   border-bottom: 1px solid var(--stroke-divider);
@@ -70,11 +70,11 @@
   fill: currentColor;
 }
 .caption {
-  padding: 9px 9px 6px;
+  padding: 8px 8px 8px;
   justify-content: space-between;
 }
 .caption span {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--text-tertiary);
 }
 .options > section {
@@ -89,7 +89,7 @@
 }
 .options button[role] {
   height: 33px;
-  padding-inline: 9px;
+  padding-inline: 8px;
 }
 .options button[aria-checked="true"],
 .options button[aria-checked="true"] svg {
@@ -99,7 +99,7 @@
   border: 1px solid transparent;
   background: var(--surface-soft);
   border-radius: var(--corner-surface);
-  margin: 3px 2px 5px;
+  margin: 4px 2px 4px;
 }
 .options label:focus-within {
   border-color: var(--accent-commit);
@@ -115,7 +115,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .toolbar button {
     transition:
-      background-color 0.14s ease-out,
-      color 0.14s ease-out;
+      background-color var(--duration-open) var(--ease-out),
+      color var(--duration-open) var(--ease-out);
   }
 }

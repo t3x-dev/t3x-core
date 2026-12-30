@@ -44,18 +44,18 @@
   place-items: center;
   color: var(--text-secondary);
   background: var(--identity-slate-muted);
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 600;
 }
 .picker legend {
-  padding-bottom: 10px;
+  padding-bottom: 8px;
   color: var(--text-secondary);
   font-size: 13px;
 }
 .logos {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 .logos button,
 .colors button {

@@ -79,7 +79,7 @@
 
 .sidebar button {
   border-radius: var(--corner-control);
-  gap: 9px;
+  gap: 8px;
   min-height: 34px;
   text-align: start;
 }
@@ -99,8 +99,8 @@
 }
 
 .sidebar .create {
-  font-weight: 550;
-  padding: 8px 11px;
+  font-weight: 500;
+  padding: 8px 12px;
 }
 
 .create svg {
@@ -109,15 +109,15 @@
 
 .search,
 .rename {
-  gap: 10px;
-  padding-inline: 11px;
+  gap: 8px;
+  padding-inline: 12px;
   border: 1px solid transparent;
   border-radius: var(--corner-surface);
   color: var(--text-tertiary);
 }
 
 .search {
-  margin-block: 2px 14px;
+  margin-block: 2px 16px;
 }
 
 .search:hover {
@@ -153,33 +153,33 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  padding: 6px 12px 24px 0;
+  padding: 8px 12px 24px 0;
   margin-inline-end: -12px;
 }
 
 .scroll h3 {
-  font-size: 0.75rem;
-  font-weight: 550;
+  font-size: 0.8125rem;
+  font-weight: 500;
   color: var(--text-tertiary);
-  margin: 0 10px 6px;
+  margin: 0 8px 8px;
 }
 
 .scroll section + section {
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 .scroll output {
   display: block;
-  padding: 8px 10px;
+  padding: 8px 8px;
   color: var(--text-secondary);
 }
 
 .project button:first-child {
   flex: 1;
   min-width: 0;
-  gap: 7px;
-  font-weight: 550;
-  padding-inline-start: 5px;
+  gap: 8px;
+  font-weight: 500;
+  padding-inline-start: 4px;
   min-height: 36px;
 }
 
@@ -201,20 +201,20 @@
 .row,
 .rename {
   margin: 2px 0 2px 20px;
-  padding-inline-end: 3px;
+  padding-inline-end: 4px;
   border-radius: var(--corner-surface);
 }
 
 .row[data-active="true"] {
   background: color-mix(in srgb, var(--text-primary) 9%, transparent);
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .row .thread {
   min-width: 0;
   flex: 1;
-  gap: 6px;
-  padding: 8px 5px 8px 11px;
+  gap: 8px;
+  padding: 8px 4px 8px 12px;
 }
 
 .thread span,
@@ -229,13 +229,13 @@
 
 .thread small {
   margin-top: 2px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 400;
   color: var(--text-tertiary);
 }
 
 .rename button {
-  padding: 0 7px;
+  padding: 0 8px;
   color: var(--accent-commit);
   text-decoration: var(--link-line);
   text-underline-offset: 3px;
@@ -251,7 +251,7 @@
 
 .menu [role="menuitem"] {
   font-size: 0.875rem;
-  padding: 8px 10px;
+  padding: 8px 8px;
   gap: 8px;
   border-radius: var(--corner-control);
   cursor: pointer;

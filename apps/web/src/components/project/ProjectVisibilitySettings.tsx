@@ -66,13 +66,12 @@ function VisibilityForm({
   return (
     <>
       <label
-        className="grid gap-1.5 text-sm font-semibold text-[var(--text-primary)]"
+        className="grid gap-2 text-sm font-semibold text-[var(--text-primary)]"
         htmlFor="project-visibility"
       >
         Project visibility
         <select
           aria-describedby="visibility-scope"
-          className="h-9 rounded-[var(--radius-control)] border border-[var(--stroke-default)] bg-[var(--surface-card)] px-3 text-sm font-medium text-[var(--text-primary)] outline-none focus:border-[var(--stroke-strong)] focus:ring-2 focus:ring-[var(--ring)]/30"
           disabled={saving}
           id="project-visibility"
           onChange={(event) => {

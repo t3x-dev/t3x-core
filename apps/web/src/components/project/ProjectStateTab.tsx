@@ -1441,7 +1441,7 @@ function StateUpdateBanner({
   return (
     <output
       aria-live="polite"
-      className="flex min-h-[38px] shrink-0 flex-wrap items-center gap-2 border-b border-[var(--accent-commit)]/15 bg-[var(--accent-commit)]/5 px-3 py-1.5 text-xs leading-5 text-[var(--accent-commit)]"
+      className="flex min-h-[38px] shrink-0 flex-wrap items-center gap-2 border-b border-[var(--accent-commit)]/15 bg-[var(--accent-commit)]/5 px-3 py-2 text-xs leading-5 text-[var(--accent-commit)]"
     >
       <GitCommit aria-hidden="true" className="size-3.5" />
       <span>
@@ -1452,7 +1452,7 @@ function StateUpdateBanner({
         <span className="font-mono text-xs">{shortHash(hash)}</span>
         {' · just now'}
       </span>
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="ml-auto flex items-center gap-2">
         <Button
           className="h-7 text-xs font-medium px-2"
           onClick={onDismiss}
@@ -1461,7 +1461,7 @@ function StateUpdateBanner({
         >
           Dismiss
         </Button>
-        <Button className="h-7 text-xs font-medium px-2.5" onClick={onViewLatest} size="sm">
+        <Button className="h-7 text-xs font-medium px-2" onClick={onViewLatest} size="sm">
           View latest
         </Button>
       </div>

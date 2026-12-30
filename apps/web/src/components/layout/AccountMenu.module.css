@@ -12,14 +12,14 @@
 .menu {
   width: min(290px, calc(100vw - 24px));
   padding: 8px;
-  border-radius: var(--corner-art);
+  border-radius: var(--corner-surface);
 }
 .person {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 6px;
-  padding: 8px 10px 12px;
+  margin-bottom: 8px;
+  padding: 8px 8px 12px;
   border-bottom: 1px solid var(--stroke-divider);
 }
 .person > div {
@@ -39,7 +39,7 @@
 }
 .item {
   min-height: 40px;
-  padding: 0 10px;
+  padding: 0 8px;
   border-radius: var(--corner-surface);
   font-size: 15px;
 }
@@ -48,13 +48,13 @@
   align-items: center;
   justify-content: space-between;
   min-height: 44px;
-  padding: 0 4px 0 10px;
+  padding: 0 4px 0 8px;
   font-size: 15px;
 }
 .choices {
   display: flex;
   gap: 2px;
-  padding: 3px;
+  padding: 4px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-surface);
 }

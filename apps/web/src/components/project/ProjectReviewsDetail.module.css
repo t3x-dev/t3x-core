@@ -41,13 +41,13 @@
 .breadcrumb {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 32px;
   color: var(--text-secondary);
   font-size: 13px;
 }
 .breadcrumb + .breadcrumb {
-  margin-left: 18px;
+  margin-left: 16px;
 }
 .breadcrumb:hover {
   color: var(--accent-commit);
@@ -70,7 +70,7 @@
 .titleRow h1 {
   min-width: 0;
   font-size: 24px;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 32px;
   letter-spacing: -0.015em;
   overflow-wrap: anywhere;
@@ -106,7 +106,7 @@
 .tabs button {
   min-height: 44px;
   border-bottom: 2px solid transparent;
-  padding: 8px 0 10px;
+  padding: 8px 0 8px;
   color: var(--text-secondary);
   font-size: 14px;
 }
@@ -148,7 +148,7 @@
   font-weight: 600;
 }
 .overviewSection p {
-  margin-top: 5px;
+  margin-top: 4px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.7;
@@ -162,7 +162,7 @@
 }
 .sectionHeading > span {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .muted {
   color: var(--text-secondary);
@@ -170,7 +170,7 @@
 .textButton {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 32px;
   color: var(--accent-commit);
   text-decoration: var(--link-line);
@@ -189,12 +189,12 @@
   --tone: var(--identity-slate);
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 8px 2px 6px;
+  gap: 4px;
+  padding: 2px 8px 2px 8px;
   border-radius: var(--corner-pill);
   background: color-mix(in srgb, var(--tone) 14%, transparent);
   color: color-mix(in srgb, var(--tone) 55%, var(--text-primary));
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 18px;
   white-space: nowrap;
@@ -219,10 +219,10 @@
 }
 .checkContent h3 {
   font-size: 14px;
-  font-weight: 550;
+  font-weight: 500;
 }
 .checkContent p {
-  margin-top: 6px;
+  margin-top: 8px;
   color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.6;
@@ -232,9 +232,9 @@
 .checkEvidence summary {
   width: fit-content;
   margin-top: 8px;
-  padding: 3px 0;
+  padding: 4px 0;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
 }
 .checkEvidence[open] p {
@@ -268,7 +268,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px 16px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .viewSwitch {
   display: flex;
@@ -279,10 +279,10 @@
 }
 .viewSwitch button {
   min-height: 28px;
-  padding: 3px 10px;
+  padding: 4px 8px;
   border-radius: var(--corner-mark);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .viewSwitch .viewActive {
   background: var(--surface-card);
@@ -308,14 +308,14 @@
   padding: 12px;
   background: var(--surface-panel);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   overflow-wrap: anywhere;
 }
 .tree th code {
   display: block;
   margin-top: 4px;
-  font: 12px var(--font-mono);
+  font: 13px var(--font-mono);
 }
 .tree td {
   padding: 12px;
@@ -351,7 +351,7 @@
   overflow-wrap: anywhere;
 }
 .treeField em {
-  font-size: 12px;
+  font-size: 13px;
   font-style: normal;
   color: var(--text-secondary);
 }
@@ -389,10 +389,10 @@
 .inspectorHeader button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 28px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .inspectorHeader button:hover {
   color: var(--accent-commit);
@@ -413,9 +413,9 @@
 .decisionBadge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-top: 8px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .decisionBadge {
@@ -449,7 +449,7 @@
   align-items: center;
   gap: 12px;
   margin-top: 4px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .footerSummary small[data-state="error"] {
   color: var(--status-error);
@@ -518,11 +518,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 36px;
   border: 1px solid var(--stroke-strong);
   border-radius: var(--corner-control);
-  padding: 7px 12px;
+  padding: 8px 12px;
   font-size: 13px;
   font-weight: 500;
 }
@@ -543,7 +543,7 @@
 }
 .quietAction {
   min-height: 36px;
-  padding: 7px 12px;
+  padding: 8px 12px;
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 500;

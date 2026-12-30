@@ -22,7 +22,7 @@
 .heading p {
   margin-top: 4px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
 }
 .actions {
@@ -65,7 +65,7 @@
   gap: 16px;
 }
 .subjects button {
-  padding: 9px 4px;
+  padding: 8px 4px;
   border-bottom: 2px solid transparent;
   font-size: 13px;
   color: var(--text-secondary);
@@ -85,7 +85,7 @@
   font-weight: 600;
 }
 .views {
-  padding: 3px;
+  padding: 4px;
   border: 1px solid var(--stroke-divider);
   border-radius: var(--radius-md);
   background: var(--surface-panel);
@@ -96,8 +96,8 @@
 .views button {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
+  gap: 8px;
+  padding: 8px 8px;
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
   text-align: left;
@@ -117,7 +117,7 @@
 }
 .views strong {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
 }
 .views small {
@@ -168,18 +168,18 @@
 .selectedDetailsReason {
   padding: 12px 16px;
   border-top: 1px solid var(--stroke-divider);
-  font-size: 12px;
+  font-size: 13px;
 }
 .selectedDetailsUnavailable {
   border-top: 1px solid var(--stroke-divider);
   padding: 16px;
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .details {
   padding: 12px 0;
   border-top: 1px solid var(--stroke-divider);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .details summary {
@@ -198,12 +198,12 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: 10px 20px;
+  gap: 8px 20px;
   padding: 16px;
   border: 1px solid var(--stroke-strong);
   border-radius: var(--radius-md);
   background: var(--surface-card);
-  font-size: 12px;
+  font-size: 13px;
 }
 .draftChecks > div:first-child {
   grid-column: 1;
@@ -242,7 +242,7 @@
 }
 .selection > summary {
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .schemaView {
@@ -274,7 +274,7 @@
 }
 .yamlPair[data-single-card] > section > h2 {
   margin: 0;
-  padding: 10px 16px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--stroke-divider);
   background: var(--surface-panel);
 }
@@ -285,8 +285,8 @@
   min-width: 0;
 }
 .yamlPair h2 {
-  margin-bottom: 10px;
-  font-size: 12px;
+  margin-bottom: 8px;
+  font-size: 13px;
   font-weight: 600;
 }
 .codeFrame {
@@ -313,13 +313,13 @@
 }
 .notice {
   padding: 12px 24px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
   border-bottom: 1px solid var(--stroke-divider);
 }
 @media (max-width: 1000px) {
   .views button {
-    padding-inline: 9px;
+    padding-inline: 8px;
   }
   .yamlPair {
     grid-template-columns: minmax(0, 1fr);
@@ -340,7 +340,7 @@
   border: 1px solid var(--stroke-divider);
   border-radius: var(--radius-md);
   background: var(--surface-card);
-  font-size: 12px;
+  font-size: 13px;
 }
 .validation > summary {
   display: flex;
@@ -359,7 +359,7 @@
 }
 .validation summary small {
   margin-left: auto;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .validation [data-status="failed"] {
@@ -470,12 +470,12 @@
   width: 100%;
   table-layout: fixed;
   text-align: left;
-  font-size: 12px;
+  font-size: 13px;
   border-collapse: collapse;
 }
 .comparisonTable th,
 .comparisonTable td {
-  padding: 10px 16px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--stroke-divider);
   vertical-align: top;
   overflow-wrap: anywhere;
@@ -498,7 +498,7 @@
 }
 .comparisonTable td small {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
   margin-bottom: 4px;
 }
 .comparisonField {
@@ -531,7 +531,7 @@
   position: sticky;
   top: 12px;
   padding: 16px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .comparisonDetails header {
   display: flex;
@@ -546,14 +546,14 @@
   overflow-wrap: anywhere;
 }
 .comparisonDetails header span {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
 .exactPath {
   display: block;
   overflow-wrap: anywhere;
-  margin-block: 10px;
+  margin-block: 8px;
 }
 .comparisonValues {
   display: grid;
@@ -568,12 +568,12 @@
 }
 .comparisonValues section {
   min-width: 0;
-  padding: 10px;
+  padding: 8px;
 }
 .comparisonValues h3 {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 .comparisonValues pre {
   font: inherit;
@@ -587,10 +587,10 @@
   background: var(--status-success-muted);
 }
 .missingMetadata {
-  margin-top: 14px;
+  margin-top: 16px;
   padding-top: 12px;
   border-top: 1px solid var(--stroke-divider);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
   color: var(--text-secondary);
 }
@@ -626,7 +626,7 @@
   }
   .comparisonTable td,
   .comparisonTable th {
-    padding: 8px 6px;
+    padding: 8px 8px;
   }
   .comparisonValues {
     grid-template-columns: minmax(0, 1fr);
@@ -676,12 +676,12 @@
   gap: 12px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--stroke-divider);
-  font-size: 12px;
+  font-size: 13px;
 }
 .comparisonFilter label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   cursor: pointer;
 }
 .comparisonFilter input {
@@ -689,14 +689,14 @@
 }
 .comparisonKind {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .comparisonTable th:nth-child(2) {
   width: 18%;
 }
 .comparisonTable td,
 .comparisonTable th {
-  padding-inline: clamp(4px, 0.7vw, 10px);
+  padding-inline: clamp(4px, 0.7vw, 8px);
 }
 .comparisonTable .comparisonField {
   font-family: var(--font-mono, monospace);
@@ -706,7 +706,7 @@
 }
 
 .missingMetadata pre {
-  margin-top: 6px;
+  margin-top: 8px;
   padding: 8px;
   border-radius: var(--corner-mark);
   background: var(--surface-panel);
@@ -714,11 +714,11 @@
   overflow-wrap: anywhere;
 }
 .missingMetadata p {
-  margin-block-start: 6px;
+  margin-block-start: 8px;
 }
 
 :global(html[data-design]) .workbench {
-  padding-top: 14px;
+  padding-top: 16px;
   background: var(--design-ground);
 }
 :global(html[data-design="design1"]) .heading {
@@ -747,7 +747,7 @@
   color: var(--text-primary);
 }
 :global(html[data-design]) .comparisonFilter {
-  padding: 12px 14px;
+  padding: 12px 16px;
 }
 :global(html[data-design]) .comparisonFilter strong {
   font-size: 14px;
@@ -759,7 +759,7 @@
 .comparison[data-layout="design1"] .comparisonDetails {
   position: static;
   display: grid;
-  gap: 6px 16px;
+  gap: 8px 16px;
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
   align-items: start;
 }
@@ -784,26 +784,26 @@
 }
 .comparison[data-layout="design2"] .comparisonDetails header {
   border-bottom: 1px solid var(--stroke-default);
-  padding-bottom: 9px;
+  padding-bottom: 8px;
 }
 .comparison[data-layout="design3"] {
   grid-template-columns: minmax(0, 1fr);
 }
 .evidenceCard {
   padding: 16px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
 }
 .evidenceCard header {
   display: flex;
   gap: 8px;
   align-items: center;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   color: var(--accent-commit);
 }
 .evidenceCard h2 {
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 600;
 }
 .evidenceCard pre {
   max-height: 280px;
@@ -905,7 +905,7 @@
     gap: 8px;
   }
   .views button {
-    padding-inline: 6px;
+    padding-inline: 8px;
   }
 }
 
@@ -957,10 +957,10 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     border-top: 1px solid var(--stroke-divider);
-    padding: 6px 8px;
+    padding: 8px 8px;
   }
   .comparison[data-layout="inline"] tr:not(.inlineDetails) td {
-    padding: 4px 6px;
+    padding: 4px 8px;
     box-shadow: none;
     border: 0;
   }
@@ -974,7 +974,7 @@
   }
   .comparison[data-layout="inline"] td:nth-child(n + 3)::before {
     display: block;
-    font-size: 12px;
+    font-size: 13px;
     color: var(--text-secondary);
     content: "Before";
   }
@@ -1049,7 +1049,7 @@
 .sourceCount {
   padding: 8px 16px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 16px;
 }
 .fieldEvidence > summary {
@@ -1061,7 +1061,7 @@
   align-items: center;
   gap: 4px 16px;
   margin-top: 12px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 20px;
 }
 .committed > p {
@@ -1071,7 +1071,7 @@
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   padding: 8px 0;
   min-height: 36px;
   font-weight: 600;
@@ -1083,7 +1083,7 @@
   transform: rotate(90deg);
 }
 .expandDetails span {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
   color: var(--text-secondary);
 }

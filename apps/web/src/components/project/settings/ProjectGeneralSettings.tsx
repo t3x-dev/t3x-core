@@ -213,7 +213,7 @@ export function ProjectGeneralSettings({
             />
             {nameEdited ? <RepositoryNameFeedback check={nameCheck} /> : null}
             {slugChanges && (
-              <p className="mt-1.5 text-xs text-[var(--status-warning)]">
+              <p className="mt-2 text-xs text-[var(--status-warning)]">
                 Previous repository addresses will remain reserved and redirect to this repository.
               </p>
             )}

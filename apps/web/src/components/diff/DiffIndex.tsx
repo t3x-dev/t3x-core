@@ -59,7 +59,7 @@ function TreeRow({
     <button
       type="button"
       onClick={onClick}
-      className={`flex w-full items-start gap-1.5 rounded-md px-2 py-1.5 text-left hover:bg-[var(--hover-bg)] ${
+      className={`flex w-full items-start gap-2 rounded-md px-2 py-2 text-left hover:bg-[var(--hover-bg)] ${
         isActive ? 'bg-[var(--hover-bg)]' : ''
       }`}
     >
@@ -235,7 +235,7 @@ export function TreeDiffIndex({
         <button
           type="button"
           onClick={onToggleIdentical}
-          className="mt-2 w-full rounded-md border border-[var(--stroke-divider)] px-2 py-1.5 text-[10px] text-[var(--text-tertiary)] hover:bg-[var(--hover-bg)]"
+          className="mt-2 w-full rounded-md border border-[var(--stroke-divider)] px-2 py-2 text-[10px] text-[var(--text-tertiary)] hover:bg-[var(--hover-bg)]"
         >
           {showIdentical ? 'Hide identical' : `Show identical (${identicalCount})`}
         </button>

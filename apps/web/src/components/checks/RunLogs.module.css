@@ -27,15 +27,15 @@
 .logs header,
 .scope,
 .bar {
-  padding: 10px 15px;
+  padding: 8px 16px;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: 16px;
 }
 .logs header {
-  padding-bottom: 5px;
+  padding-bottom: 4px;
 }
 .scope {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
   gap: 8px;
   padding-top: 4px;
@@ -55,7 +55,7 @@
   cursor: pointer;
   color: var(--accent-commit);
   font-weight: 500;
-  gap: 5px;
+  gap: 4px;
   min-height: 26px;
 }
 .logs button:hover,
@@ -69,13 +69,12 @@
 .bar {
   background: var(--surface-panel);
   border-block: 1px solid var(--stroke-divider);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
-.search,
-.logs select {
+.search {
   border: 1px solid var(--stroke-default);
-  padding: 5px 9px;
+  padding: 4px 8px;
   background: var(--surface-card);
   border-radius: var(--radius-sm);
   height: 32px;
@@ -93,14 +92,14 @@
 }
 .source select {
   max-width: 460px;
-  font-weight: 550;
+  font-weight: 500;
 }
 .body {
   list-style: none;
   overflow: auto;
   max-height: 430px;
   margin: 0;
-  padding: 6px 0;
+  padding: 8px 0;
 }
 .body li {
   display: grid;
@@ -114,19 +113,19 @@
 .body button,
 .body code {
   font-family: var(--font-mono, monospace);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 20px;
-  padding-block: 3px;
+  padding-block: 4px;
 }
 .body button {
   justify-content: flex-end;
-  padding-right: 14px;
+  padding-right: 16px;
   color: var(--text-secondary);
   font-weight: 400;
   border-right: 1px solid var(--stroke-divider);
 }
 .body code {
-  padding-inline: 14px;
+  padding-inline: 16px;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

@@ -11,7 +11,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   color: var(--text-secondary);
 }
 .panel header {
@@ -56,7 +56,7 @@
 }
 .event {
   position: relative;
-  padding: 13px 0;
+  padding: 12px 0;
   scroll-margin-block: 126px;
 }
 .event + .event {
@@ -113,7 +113,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   color: var(--text-secondary);
-  gap: 4px 10px;
+  gap: 4px 8px;
 }
 .meta {
   padding-right: 112px;
@@ -121,7 +121,7 @@
 .meta strong,
 .meta h3,
 .revision b {
-  font-weight: 550;
+  font-weight: 500;
   color: var(--text-primary);
 }
 .meta h3 {
@@ -130,12 +130,12 @@
 .meta time {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+  font-size: 13px;
 }
 .status,
 .revision {
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 .status b {
   font-weight: 500;
@@ -153,14 +153,14 @@
   white-space: pre-wrap;
 }
 .versions {
-  gap: 6px 22px;
-  margin-top: 5px;
-  font-size: 12px;
+  gap: 8px 22px;
+  margin-top: 4px;
+  font-size: 13px;
 }
 .panel code,
 .panel pre {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 13px;
 }
 .panel summary {
   list-style: none;
@@ -169,7 +169,7 @@
   gap: 4px;
   cursor: pointer;
   width: fit-content;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 20px;
   color: var(--text-secondary);
 }
@@ -192,17 +192,17 @@
   max-height: 320px;
   background: var(--surface-panel);
   border-radius: var(--corner-control);
-  margin: 10px 0 0;
+  margin: 8px 0 0;
   padding: 12px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .decisions {
-  margin-top: 5px;
+  margin-top: 4px;
 }
 .decisions dl {
-  font-size: 12px;
-  margin: 4px 0 0 18px;
+  font-size: 13px;
+  margin: 4px 0 0 16px;
   display: grid;
   gap: 2px;
 }

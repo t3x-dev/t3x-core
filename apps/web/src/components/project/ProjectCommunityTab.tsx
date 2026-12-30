@@ -1,5 +1,6 @@
 'use client';
 
+import { PageTitle } from '@/components/page/PageLayout';
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -40,7 +41,7 @@ export function ProjectCommunityTab({
   const settingsPath = `${projectPath}/settings`;
   return (
     <section className={styles.page}>
-      <h2>Community</h2>
+      <PageTitle title="Community" />
       <section aria-labelledby="community-collaborators-title" className={styles.collaborators}>
         <div className={styles.headingRow}>
           <h3 id="community-collaborators-title">Collaborators</h3>

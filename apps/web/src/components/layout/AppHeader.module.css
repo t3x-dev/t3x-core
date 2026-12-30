@@ -27,7 +27,7 @@
   display: flex;
   flex: 1 1 300px;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
 }
 
@@ -35,11 +35,11 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-height: 36px;
   border-radius: var(--corner-control);
   font-size: 16px;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .separator {
@@ -52,7 +52,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: 4px 8px;
   min-width: 0;
 }
 
@@ -60,7 +60,7 @@
 .repository {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
   min-height: 36px;
   border-radius: var(--corner-mark);
@@ -110,7 +110,7 @@
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-pill);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 20px;
 }
 
@@ -154,7 +154,7 @@
 }
 
 .actions {
-  gap: 6px;
+  gap: 8px;
 }
 
 .create,
@@ -216,9 +216,9 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
   min-height: 44px;
-  padding: 9px 2px 10px;
+  padding: 8px 2px 8px;
   border-bottom: 2px solid transparent;
   color: var(--text-secondary);
   font-size: 13px;
@@ -272,12 +272,12 @@
     align-content: flex-start;
     align-items: flex-start;
     gap: 8px;
-    padding: 14px var(--header-gutter) 6px;
+    padding: 16px var(--header-gutter) 8px;
   }
 
   .identity {
     flex-basis: auto;
-    gap: 10px;
+    gap: 8px;
   }
 
   .identity:has(.context) {
@@ -317,11 +317,11 @@
   .globalNav {
     flex-wrap: wrap;
     max-width: 100%;
-    gap: 14px;
+    gap: 16px;
   }
 
   .projectNav > .tabs {
-    gap: 10px;
+    gap: 8px;
     padding-right: 8px;
     scrollbar-width: none;
   }
@@ -333,7 +333,7 @@
 
   .projectNav > .settings {
     min-width: 44px;
-    margin-right: 6px;
+    margin-right: 8px;
   }
 
   .createLabel {
@@ -369,14 +369,14 @@
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 3px;
-  padding: 3px 7px;
+  gap: 4px;
+  padding: 4px 8px;
   border: 1px solid var(--stroke-divider);
   border-radius: var(--corner-surface);
 }
 .phase > span {
   color: var(--text-secondary);
-  font: 600 10px / 1.25 var(--font-sans, system-ui);
+  font: 600 12px / 1.25 var(--font-sans, system-ui);
   letter-spacing: 0.045em;
   text-transform: uppercase;
   padding-inline: 4px;

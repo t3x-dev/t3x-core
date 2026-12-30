@@ -13,7 +13,7 @@
   align-items: center;
   gap: 12px;
   min-height: 58px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   font-size: 14px;
   line-height: 20px;
   overflow-wrap: anywhere;
@@ -48,7 +48,7 @@
 }
 .choice summary span,
 .row > span {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .choice details > p {
@@ -64,9 +64,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 32px;
-  padding: 5px 12px;
+  padding: 4px 12px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
@@ -76,7 +76,7 @@
   cursor: pointer;
 }
 .choice > :is(a, button) {
-  margin: 13px 16px 13px 0;
+  margin: 12px 16px 12px 0;
   min-width: var(--start-action-width, 116px);
 }
 .choice > :is(a, button):hover,
@@ -102,7 +102,7 @@
 }
 .row {
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   min-height: 64px;
 }
 .row > div {

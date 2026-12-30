@@ -41,17 +41,17 @@
 }
 .comparison {
   margin-top: 16px;
-  padding: 14px 16px;
+  padding: 16px 16px;
 }
 .baseline {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 20px;
+  gap: 8px 20px;
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--stroke-divider);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 .baseline code {
@@ -79,9 +79,9 @@
 .branchField small {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .branchField code {
   font-family: var(--font-mono);
@@ -90,7 +90,7 @@
 .branchSelect {
   width: 100%;
   min-width: 0;
-  padding: 8px 10px;
+  padding: 8px 8px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-workbench-group);
   background: var(--surface-card);
@@ -126,7 +126,7 @@
 .branchOption {
   min-height: 36px;
   height: auto;
-  padding: 8px 32px 8px 10px;
+  padding: 8px 32px 8px 8px;
   color: var(--text-primary);
   font-size: 13px;
   overflow-wrap: anywhere;
@@ -186,7 +186,7 @@
   display: flex;
   flex-direction: column;
   margin-top: 16px;
-  gap: 14px;
+  gap: 16px;
 }
 .formFields label {
   display: flex;
@@ -195,9 +195,9 @@
   min-width: 0;
 }
 .formFields label small {
-  margin-left: 6px;
+  margin-left: 8px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
 }
 .formFields input,
@@ -212,7 +212,7 @@
   font-family: inherit;
   font-size: 14px;
   line-height: 1.6;
-  transition: border-color 150ms;
+  transition: border-color var(--duration-open);
 }
 .formFields textarea {
   min-height: 112px;
@@ -240,10 +240,10 @@
 .sectionHeading > span,
 .preview > p {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .preview > p {
-  margin-top: 6px;
+  margin-top: 8px;
   overflow-wrap: anywhere;
 }
 .previewList {
@@ -291,12 +291,12 @@
 }
 .existing {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   margin-top: 12px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--stroke-divider);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .comparisonMessage summary {
   cursor: pointer;
@@ -305,7 +305,7 @@
 }
 .checks {
   margin-top: 12px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .actionBar {
@@ -339,7 +339,7 @@
   min-height: 32px;
   margin: 8px auto 0;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .page button:focus-visible,
 .page input:focus-visible,
@@ -449,7 +449,7 @@
   }
   .mobileStatus {
     display: block;
-    font-size: 12px;
+    font-size: 13px;
     overflow-wrap: anywhere;
   }
   .actionBar .errorMessage {

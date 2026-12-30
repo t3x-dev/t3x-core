@@ -31,7 +31,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--text-primary);
-  font: 12px / 1.6 var(--font-mono);
+  font: 13px / 1.6 var(--font-mono);
 }
 .drop {
   display: flex;
@@ -70,10 +70,10 @@
   height: 32px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-control);
-  padding: 0 10px;
+  padding: 0 8px;
   background: var(--surface-panel);
   color: var(--text-primary);
-  font: 12px var(--font-mono);
+  font: 13px var(--font-mono);
 }
 .scroll {
   flex: 1;
@@ -86,7 +86,7 @@
   margin-bottom: 12px;
   border: 1px solid var(--diff-modified-border);
   border-radius: var(--corner-control);
-  padding: 14px;
+  padding: 16px;
   background: var(--diff-modified-bg);
 }
 .questions h3 {
@@ -131,5 +131,5 @@
   color: var(--text-primary);
 }
 .files + p {
-  margin-top: 10px;
+  margin-top: 8px;
 }

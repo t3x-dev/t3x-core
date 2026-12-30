@@ -25,7 +25,7 @@
 .field label,
 .enabledRow > label {
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 18px;
 }
@@ -93,7 +93,7 @@
   max-width: 100%;
   overflow: hidden;
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 17px;
   text-overflow: ellipsis;
@@ -104,7 +104,7 @@
   max-width: 100%;
   overflow: hidden;
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 15px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -122,7 +122,7 @@
 
 .fieldHint {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 16px;
   overflow-wrap: anywhere;
 }
@@ -130,26 +130,26 @@
 .enabledRow > div {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .enabledRow span {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 16px;
 }
 
 .preview {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   padding-top: 16px;
   border-top: 1px solid var(--stroke-divider);
 }
 
 .previewTitle {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 16px;
 }
@@ -159,7 +159,7 @@
   grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
-  padding: 10px;
+  padding: 8px;
   background: var(--surface-card);
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-control);
@@ -187,7 +187,7 @@
 .previewFlow > div span {
   overflow: hidden;
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 14px;
   text-overflow: ellipsis;
@@ -229,7 +229,7 @@ fieldset.field {
 
 .field legend {
   margin-bottom: 8px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 18px;
 }
@@ -237,7 +237,7 @@ fieldset.field {
 .field label.option {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-size: 14px;
   font-weight: 400;
 }
@@ -261,6 +261,6 @@ fieldset.field {
   padding: 16px 20px;
   border-bottom: 1px solid var(--stroke-divider);
   font-size: 18px;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 24px;
 }

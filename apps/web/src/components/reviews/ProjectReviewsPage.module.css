@@ -7,7 +7,7 @@
 .states a {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-height: 44px;
   margin-bottom: -1px;
   border-bottom: 2px solid transparent;

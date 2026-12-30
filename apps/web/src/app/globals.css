@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "../styles/select.css";
 
 @source "../../node_modules/streamdown/dist/*.js";
 @source "../../node_modules/@streamdown/cjk/dist/*.js";
@@ -118,15 +119,17 @@ html[data-reduced-motion="true"] *::after {
   --color-border: #e2e8f0;
   --color-border-light: #f1f5f9;
 
-  /* Typography Scale - Semantic sizes for consistency */
-  --text-xs: 0.75rem; /* 12px - labels, timestamps */
-  --text-sm: 0.8125rem; /* 13px - secondary text */
-  --text-base: 0.875rem; /* 14px - body text */
-  --text-md: 0.9375rem; /* 15px - emphasized body */
-  --text-lg: 1rem; /* 16px - headings */
-  --text-xl: 1.125rem; /* 18px - section headers */
-  --text-2xl: 1.25rem; /* 20px - page titles */
-  --text-3xl: 1.5rem; /* 24px - hero text */
+  /* Text sizes. Six of them, each with one job. See docs/design.md. */
+  --text-sm: 0.8125rem; /* 13px - who and when */
+  --text-base: 0.875rem; /* 14px - buttons, tabs and labels */
+  --text-md: 0.9375rem; /* 15px - values and reading */
+  --text-lg: 1rem; /* 16px - card titles */
+  --text-xl: 1.125rem; /* 18px - a question or a dialog */
+  --text-2xl: 1.5rem; /* 24px - page titles and large numbers */
+
+  /* Earlier names for the same sizes. */
+  --text-xs: var(--text-sm);
+  --text-3xl: var(--text-2xl);
 
   /* Line Heights */
   --leading-tight: 1.25;
@@ -183,48 +186,42 @@ html[data-reduced-motion="true"] *::after {
   --radius-workbench-control: var(--corner-control);
   --radius-workbench-inner: var(--corner-mark);
 
-  /* Modern Shadows - softer, layered (Linear/Vercel style) */
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
-  --shadow-lg: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
-  --shadow-xl: 0 20px 40px -10px rgba(0, 0, 0, 0.1), 0 10px 20px -10px rgba(0, 0, 0, 0.04);
-  --shadow-glow:
-    0 0 0 1px color-mix(in srgb, var(--action) 10%, transparent), 0 4px 16px
-    color-mix(in srgb, var(--action) 12%, transparent);
-  --shadow-glow-lg:
-    0 0 0 1px color-mix(in srgb, var(--action) 15%, transparent), 0 8px 30px
-    color-mix(in srgb, var(--action) 18%, transparent);
+  /* Depth. A card lies on the page and has a line, not a shadow. A menu floats above the
+     page. A dialog is in front of everything. Never write a shadow in a component. */
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --shadow-dialog: 0 24px 64px rgba(0, 0, 0, 0.24), 0 4px 12px rgba(0, 0, 0, 0.08);
+  /* A surface without a border of its own draws its line with this. */
+  --shadow-line: 0 0 0 1px var(--stroke-default);
 
-  /* Transitions - smooth, intentional */
-  --transition-fast: 120ms cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-normal: 200ms cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-slow: 300ms cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-spring: 400ms cubic-bezier(0.34, 1.56, 0.64, 1);
-
-  /* Animation Timing - for Framer Motion & CSS animations */
-  --duration-instant: 100ms;
-  --duration-fast: 150ms;
-  --duration-normal: 250ms;
-  --duration-slow: 400ms;
-
-  /* Easing Curves */
-  --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
-  --ease-out: cubic-bezier(0, 0, 0.2, 1);
-  --ease-in: cubic-bezier(0.4, 0, 1, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --ease-in-out: cubic-bezier(0.45, 0, 0.55, 1);
-
-  /* Animation Timing - emphasis (long transitions) */
-  --duration-emphasis: 500ms;
-
-  /* Elevation System - for interactive states */
+  /* Earlier names for the same three levels. */
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: var(--shadow-menu);
+  --shadow-lg: var(--shadow-menu);
+  --shadow-xl: var(--shadow-dialog);
   --elevation-0: none;
-  --elevation-1: 0 1px 2px rgba(0, 0, 0, 0.04);
-  --elevation-2: 0 2px 4px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
-  --elevation-3: 0 4px 8px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.04);
-  --elevation-4: 0 8px 16px rgba(0, 0, 0, 0.1), 0 4px 8px rgba(0, 0, 0, 0.06);
-  --elevation-5: 0 16px 32px rgba(0, 0, 0, 0.12), 0 8px 16px rgba(0, 0, 0, 0.08);
+  --elevation-1: none;
+  --elevation-2: none;
+  --elevation-3: var(--shadow-menu);
+
+  /* Motion. Quick is a menu, a tip or a color. Normal is something that opens in place.
+     Moment is only the amber block that moves home after a commit or a merge. */
+  --duration-quick: 100ms;
+  --duration-open: 150ms;
+  --duration-moment: 250ms;
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+
+  /* Earlier names for the same speeds. */
+  --transition-fast: var(--duration-quick) var(--ease-out);
+  --transition-normal: var(--duration-open) var(--ease-out);
+  --transition-slow: var(--duration-open) var(--ease-out);
+  --duration-instant: var(--duration-quick);
+  --duration-fast: var(--duration-open);
+  --duration-normal: var(--duration-open);
+  --duration-slow: var(--duration-open);
+  --duration-emphasis: var(--duration-open);
+  --ease-out-soft: var(--ease-out);
+  --ease-in-out: var(--ease-out);
 
   /* ===== Diff Token System (§1.1) ===== */
   /* Added/Removed/Modified/Identical — used by all diff & merge views */
@@ -333,8 +330,6 @@ html[data-reduced-motion="true"] *::after {
   --noise: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
   /* Layout */
   --radius-xs: var(--corner-control);
-  --shadow-sm-unified: 0 1px 3px rgba(0, 0, 0, 0.06);
-  --shadow-md-unified: 0 4px 12px rgba(0, 0, 0, 0.08);
 
   /* ===== Surface System — light mode: opaque, no glass ===== */
   --surface-app: oklch(0.975 0.002 250);
@@ -359,10 +354,10 @@ html[data-reduced-motion="true"] *::after {
   /* ===== FX System — light mode: no blur, lighter shadows ===== */
   --fx-blur-panel: 0px;
   --fx-blur-card: 0px;
-  --fx-shadow-sm: 0 1px 2px oklch(0 0 0 / 5%), 0 0 0 1px oklch(0 0 0 / 5%);
-  --fx-shadow-md: 0 4px 12px oklch(0 0 0 / 8%), 0 0 0 1px oklch(0 0 0 / 5%);
-  --fx-shadow-lg: 0 8px 24px oklch(0 0 0 / 12%), 0 0 0 1px oklch(0 0 0 / 5%);
-  --fx-shadow-hover: 0 6px 16px oklch(0 0 0 / 10%), 0 0 0 1px oklch(0 0 0 / 8%);
+  --fx-shadow-sm: var(--shadow-line);
+  --fx-shadow-md: var(--shadow-menu), var(--shadow-line);
+  --fx-shadow-lg: var(--shadow-menu), var(--shadow-line);
+  --fx-shadow-hover: var(--shadow-line);
   --fx-highlight-inset: inset 0 1px 0 oklch(1 0 0 / 60%), inset 0 -1px 0 oklch(0 0 0 / 5%);
 
   /* ===== YOps IDE — workspace panels & editor (light mode) ===== */
@@ -385,10 +380,6 @@ html[data-reduced-motion="true"] *::after {
   --hover-bg: oklch(0 0 0 / 5%);
   --hover-bg-strong: oklch(0 0 0 / 8%);
   --active-bg: oklch(0 0 0 / 10%);
-  --motion-fast: 120ms;
-  --motion-base: 150ms;
-  --motion-slow: 200ms;
-  --ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
 
   /* ===== Text Hierarchy ===== */
   --text-primary: oklch(0.15 0.01 260);
@@ -409,7 +400,7 @@ html[data-reduced-motion="true"] *::after {
   --glass-bg-reading: oklch(0.98 0.002 250);
   --glass-bg-reading-soft: oklch(0.97 0.002 250);
   --glass-blur-reading: 0px;
-  --shadow-reading: 0 4px 16px oklch(0 0 0 / 8%), 0 0 0 1px oklch(0 0 0 / 5%);
+  --shadow-reading: var(--shadow-line);
 
   /* ===== Noise ===== */
   --noise-opacity: 0;
@@ -467,21 +458,9 @@ html[data-reduced-motion="true"] *::after {
   --color-border: rgba(226, 234, 248, 0.095);
   --color-border-light: rgba(226, 234, 248, 0.06);
 
-  /* Shadows for dark mode - subtle glow effect */
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.26);
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.34), 0 1px 2px rgba(0, 0, 0, 0.26);
-  --shadow-md: 0 10px 22px -9px rgba(0, 0, 0, 0.44), 0 0 0 1px rgba(226, 234, 248, 0.04);
-  --shadow-lg: 0 18px 52px -20px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(226, 234, 248, 0.045);
-  --shadow-glow:
-    0 0 0 1px color-mix(in srgb, var(--action) 22%, transparent), 0 8px 26px
-    color-mix(in srgb, var(--action) 12%, transparent);
-
-  /* Elevation for dark mode */
-  --elevation-1: 0 2px 4px rgba(0, 0, 0, 0.26), 0 0 0 1px rgba(226, 234, 248, 0.035);
-  --elevation-2: 0 8px 18px rgba(0, 0, 0, 0.34), 0 1px 2px rgba(0, 0, 0, 0.24);
-  --elevation-3: 0 16px 34px rgba(0, 0, 0, 0.38), 0 0 0 1px rgba(226, 234, 248, 0.04);
-  --elevation-4: 0 22px 52px rgba(0, 0, 0, 0.44), 0 0 0 1px rgba(226, 234, 248, 0.045);
-  --elevation-5: 0 28px 70px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(226, 234, 248, 0.05);
+  /* A shadow does not show on black, so what floats also has a lighter line around it. */
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(226, 234, 248, 0.08);
+  --shadow-dialog: 0 24px 64px rgba(0, 0, 0, 0.64), 0 0 0 1px rgba(226, 234, 248, 0.12);
 
   /* ===== Surface System — four semantic layers ===== */
   --surface-app: #111620;
@@ -506,10 +485,6 @@ html[data-reduced-motion="true"] *::after {
   /* ===== FX System ===== */
   --fx-blur-panel: 0px;
   --fx-blur-card: 0px;
-  --fx-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.24), 0 0 0 1px rgba(226, 234, 248, 0.035);
-  --fx-shadow-md: 0 10px 24px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(226, 234, 248, 0.04);
-  --fx-shadow-lg: 0 18px 52px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(226, 234, 248, 0.045);
-  --fx-shadow-hover: 0 16px 38px rgba(0, 0, 0, 0.38), 0 0 0 1px rgba(226, 234, 248, 0.075);
   --fx-highlight-inset:
     inset 0 1px 0 var(--stroke-highlight-top), inset 0 -1px 0 var(--stroke-shadow-bottom);
 
@@ -533,10 +508,6 @@ html[data-reduced-motion="true"] *::after {
   --hover-bg: rgba(226, 234, 248, 0.055);
   --hover-bg-strong: rgba(226, 234, 248, 0.085);
   --active-bg: rgba(226, 234, 248, 0.12);
-  --motion-fast: 120ms;
-  --motion-base: 150ms;
-  --motion-slow: 200ms;
-  --ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
 
   /* ===== Accent — Unified Design v2 (dark only) ===== */
   --accent-extract: #c5cad2;
@@ -634,7 +605,6 @@ html[data-reduced-motion="true"] *::after {
   --glass-bg-reading: #171e29;
   --glass-bg-reading-soft: #1b2432;
   --glass-blur-reading: 0px;
-  --shadow-reading: 0 10px 28px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(226, 234, 248, 0.055);
 
   /* ===== Noise ===== */
   --noise-opacity: 0;
@@ -651,8 +621,6 @@ html[data-reduced-motion="true"] *::after {
   --border-divider: var(--stroke-divider);
   --glass-bg: var(--surface-panel);
   --glass-blur: 0px;
-  --shadow-sm-unified: var(--shadow-sm);
-  --shadow-md-unified: var(--shadow-md);
 
   /* shadcn tokens — aligned with four-layer surface system */
   --background: var(--surface-app);

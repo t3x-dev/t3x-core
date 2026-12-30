@@ -18,8 +18,8 @@
 
 .headline > strong {
   grid-row: 2;
-  font-size: 20px;
-  font-weight: 650;
+  font-size: 18px;
+  font-weight: 600;
   line-height: 28px;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;

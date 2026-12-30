@@ -65,7 +65,7 @@
   --design-muted: var(--workbench-muted);
   --design-display: var(--font-sans, system-ui), sans-serif;
   --design-radius: var(--corner-surface);
-  --design-lift: 0 1px 3px #11182708;
+  --design-lift: none;
   --design-banner: var(--design-paper);
   --design-banner-ink: var(--design-ink);
   --design-motif: none;

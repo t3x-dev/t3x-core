@@ -7,7 +7,7 @@ const ROWS = [
   [62, 70, 80],
   [44, 52, 56],
   [70, 38, 72],
-  [52, 64, 64],
+  [52, 58, 64],
 ] as const;
 
 /** A page of a project before its content arrives: its title, then bars the size of its rows. */

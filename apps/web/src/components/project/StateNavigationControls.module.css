@@ -3,7 +3,7 @@
   flex: none;
   align-items: center;
   height: 32px;
-  padding: 3px;
+  padding: 4px;
   gap: 2px;
   border: 0;
   border-radius: var(--corner-surface);
@@ -18,7 +18,7 @@
   min-width: 0;
   height: 26px;
   padding: 0 12px;
-  gap: 7px;
+  gap: 8px;
   border: 0;
   border-radius: var(--corner-control);
   background: transparent;
@@ -32,9 +32,7 @@
 .segments.segments button[aria-selected="true"] {
   background: var(--action-soft);
   color: var(--action);
-  box-shadow:
-    0 1px 2px rgba(15, 18, 30, 0.1),
-    0 0 0 1px rgba(15, 18, 30, 0.04);
+  box-shadow: var(--shadow-line);
 }
 .segments.segments svg {
   width: 14px;
@@ -50,7 +48,7 @@
   min-width: 96px;
   max-width: 180px;
   height: 32px;
-  padding: 0 10px;
+  padding: 0 8px;
   gap: 8px;
   border: 0;
   border-radius: var(--corner-surface);
@@ -70,9 +68,9 @@
   min-width: 0;
   height: 28px;
   padding-inline: 8px;
-  gap: 6px;
+  gap: 8px;
   border-radius: var(--radius-sm);
-  font-size: 12px;
+  font-size: 13px;
   border: 1px solid var(--state-control-border, var(--stroke-default));
   background: var(--state-control-bg, var(--surface-card));
   color: var(--text-primary);
@@ -99,7 +97,7 @@
 .switcher.switcher {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   width: 344px;
   max-width: calc(100vw - 16px);
   max-height: var(--radix-popover-content-available-height);
@@ -138,12 +136,12 @@
 }
 .heading > button {
   margin-left: auto;
-  padding: 5px;
+  padding: 4px;
   color: var(--text-secondary);
 }
 .search {
   border: 1px solid var(--stroke-default);
-  padding: 7px 8px;
+  padding: 8px 8px;
   border-radius: var(--corner-control);
   color: var(--text-secondary);
 }
@@ -162,7 +160,7 @@
 .tabs button {
   border-radius: var(--corner-mark);
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .tabs button[aria-selected="true"] {
@@ -178,7 +176,7 @@
   width: 100%;
   min-height: 36px;
   border-radius: var(--corner-control);
-  padding: 5px 8px;
+  padding: 4px 8px;
   text-align: left;
   font-size: 13px;
 }
@@ -197,8 +195,8 @@
 }
 .list small {
   margin-left: auto;
-  font: 600 12px var(--font-sans);
-  gap: 3px;
+  font: 600 13px var(--font-sans);
+  gap: 4px;
 }
 .list mark {
   background: var(--identity-slate-muted);
@@ -211,7 +209,7 @@
 .hint,
 .list p {
   padding: 8px 2px 0;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .hint {

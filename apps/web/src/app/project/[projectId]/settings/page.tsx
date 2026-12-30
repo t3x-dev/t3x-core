@@ -184,7 +184,7 @@ function ProjectSettingsPageContent() {
           </output>
         ) : !project ? (
           <p
-            className="rounded-xl border border-[var(--status-error)]/25 bg-[var(--surface-elevated)] p-5 text-[13px] text-[var(--status-error)]"
+            className="rounded-xl border border-[var(--status-error)]/25 bg-[var(--surface-elevated)] p-4 text-[13px] text-[var(--status-error)]"
             role="alert"
           >
             {settings.error ?? 'Repository not found.'}
