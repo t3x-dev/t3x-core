@@ -24,7 +24,9 @@ export function DesignRequest({
   onToggle: (row: string) => void;
 }) {
   const connections = useAppConnections();
-  const { data } = useConnectedApps();
+  const { data, error } = useConnectedApps();
+  // Wait, so that one row does not turn into others while a person reads it.
+  if (connections === undefined || (!data && !error)) return null;
   const url = connections?.resourceUrl;
   const command = url && connections.clients.some(supportsCodex) ? codexCommand(url) : null;
   const offered = APPS.filter(({ id, is }) =>

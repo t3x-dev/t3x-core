@@ -150,10 +150,13 @@ const noApps = async (): ReturnType<typeof readConnectedApps> => ({ apps: [] });
 // Apps connect to an account. Asking without one would also end every other read on the page.
 const withoutAccounts = () => process.env.NEXT_PUBLIC_AUTH_DISABLED?.toLowerCase() === 'true';
 
-/** The ways to connect an app, for a page that works without them. */
+/** The ways to connect an app. Undefined until they are read, and null when there are none. */
 export function useAppConnections() {
-  const { data } = useDelegationRead('', withoutAccounts() ? noChoices : readConnectionChoices);
-  return data;
+  const { data, error } = useDelegationRead(
+    '',
+    withoutAccounts() ? noChoices : readConnectionChoices
+  );
+  return error ? null : data;
 }
 
 export function useConnectedApps() {

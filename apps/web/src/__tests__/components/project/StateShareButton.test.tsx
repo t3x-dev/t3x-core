@@ -263,7 +263,7 @@ it('says how many values match, and lists the ones that differ instead of the pa
   expect(list).toHaveTextContent('budget › total');
   expect(list).toHaveTextContent('19');
   expect(list).toHaveTextContent('20');
-  expect(screen.queryByText(/values match/)).toBeNull();
+  expect(screen.getByText('2 of 3 values match')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Use this design' })).toBeDisabled();
 });
 
