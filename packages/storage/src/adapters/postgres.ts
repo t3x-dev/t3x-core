@@ -3201,6 +3201,13 @@ async function recordSchemaVersion(
       PRIMARY KEY (project_id, workspace_id, action_id)
     );
   `);
+  // v109. When a person deleted their account, and when nothing personal was left of it.
+  await sql.unsafe(`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ(3);
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS erased_at TIMESTAMPTZ(3);
+    CREATE INDEX IF NOT EXISTS idx_users_closed ON users(closed_at)
+      WHERE closed_at IS NOT NULL AND erased_at IS NULL;
+  `);
   // v110. The order in which people wrote the names in a project, for reading only.
   await sql.unsafe(`
     CREATE TABLE IF NOT EXISTS project_field_orders (

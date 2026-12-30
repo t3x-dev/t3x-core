@@ -77,10 +77,19 @@ export const users = pgTable(
     /** User's default generation model (null = provider default model) */
     defaultModel: text('default_model'),
 
+    /** The person deleted their account. Signing in again before it is erased opens it again. */
+    closedAt: timestamp('closed_at', { withTimezone: true, precision: 3 }),
+
+    /** Nothing personal is left. The empty row stays, because history and payments point to it. */
+    erasedAt: timestamp('erased_at', { withTimezone: true, precision: 3 }),
+
     /** Creation time */
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    index('idx_users_closed')
+      .on(table.closedAt)
+      .where(sql`${table.closedAt} IS NOT NULL AND ${table.erasedAt} IS NULL`),
     uniqueIndex('idx_users_email').on(table.email).where(sql`${table.email} IS NOT NULL`),
     uniqueIndex('idx_users_username').on(table.username).where(sql`${table.username} IS NOT NULL`),
     check(

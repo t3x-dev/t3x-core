@@ -14,6 +14,7 @@ import type {
   StoredCollaborationInvitationDto,
   StoredCollaborationPrincipalKind,
 } from './collaboration-lifecycle';
+import { DELETED_USER } from './users';
 
 export interface StoredPrincipalProfile {
   kind: StoredCollaborationPrincipalKind;
@@ -51,6 +52,14 @@ function principalProfile(
   user: UserRecord | null
 ): StoredPrincipalProfile {
   const canonicalKind = kind as StoredCollaborationPrincipalKind;
+  if (user?.closedAt)
+    return {
+      kind: canonicalKind,
+      principalId,
+      displayName: DELETED_USER.name,
+      email: null,
+      avatarUrl: null,
+    };
   return {
     kind: canonicalKind,
     principalId,
