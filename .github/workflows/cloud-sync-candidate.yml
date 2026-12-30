@@ -47,15 +47,47 @@ jobs:
         with:
           path: t3x-core
           fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check Cloud credential settings
+        id: cloud_settings
+        shell: bash
+        env:
+          USE_APP: ${{ vars.CLOUD_SYNC_APP_CLIENT_ID != '' }}
+          HAS_KEY: ${{ secrets.CLOUD_SYNC_APP_PRIVATE_KEY != '' }}
+          HAS_TOKEN: ${{ secrets.CLOUD_SYNC_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+          if [[ "$USE_APP" == true && "$HAS_KEY" != true ]]; then
+            echo "::error::Cloud sync App selected but CLOUD_SYNC_APP_PRIVATE_KEY is missing."
+            exit 1
+          fi
+          if [[ "$USE_APP" != true && "$HAS_TOKEN" != true ]]; then
+            echo "::error::Configure the Cloud sync App or CLOUD_SYNC_TOKEN. See .github/cloud-sync.md."
+            exit 1
+          fi
+
+      - name: Create a Cloud installation token
+        id: cloud_token
+        if: vars.CLOUD_SYNC_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.CLOUD_SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CLOUD_SYNC_APP_PRIVATE_KEY }}
+          owner: t3x-dev
+          repositories: t3x-cloud
+          permission-contents: write
 
       - name: Checkout Cloud dev
+        id: cloud_checkout
         uses: actions/checkout@v4
         with:
           repository: t3x-dev/t3x-cloud
           ref: dev
-          token: ${{ secrets.CLOUD_SYNC_TOKEN }}
+          token: ${{ (vars.CLOUD_SYNC_APP_CLIENT_ID == '' && secrets.CLOUD_SYNC_TOKEN) || steps.cloud_token.outputs.token }}
           path: t3x-cloud
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -85,6 +117,7 @@ jobs:
         run: |
           corepack pnpm core:verify
           corepack pnpm core:web:check
+          corepack pnpm core:database:check
           corepack pnpm recovery:check
           git diff --check
 
@@ -94,12 +127,18 @@ jobs:
         shell: bash
         env:
           CORE_SHA: ${{ github.sha }}
+          # Only Git operations in this step need the Cloud credential again.
+          GH_TOKEN: ${{ (vars.CLOUD_SYNC_APP_CLIENT_ID == '' && secrets.CLOUD_SYNC_TOKEN) || steps.cloud_token.outputs.token }}
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: credential.https://github.com.helper
+          GIT_CONFIG_VALUE_0: '!gh auth git-credential'
         run: |
           set -euo pipefail
           short_sha="${CORE_SHA:0:12}"
           branch="sync/core-${short_sha}"
 
-          if git ls-remote --exit-code --heads origin "refs/heads/${branch}" >/dev/null 2>&1; then
+          existing="$(git ls-remote --heads origin "refs/heads/${branch}")"
+          if [[ -n "$existing" ]]; then
             echo "Sync branch ${branch} already exists; leaving it unchanged."
             echo "branch=${branch}" >> "$GITHUB_OUTPUT"
             echo "created=false" >> "$GITHUB_OUTPUT"
@@ -121,6 +160,18 @@ jobs:
           git push origin "HEAD:refs/heads/${branch}"
           echo "branch=${branch}" >> "$GITHUB_OUTPUT"
           echo "created=true" >> "$GITHUB_OUTPUT"
+
+      - name: Explain Cloud access failures
+        if: >-
+          failure() && (steps.cloud_token.outcome == 'failure' ||
+          steps.cloud_checkout.outcome == 'failure' || steps.push.outcome == 'failure')
+        run: |
+          {
+            echo '## Cloud sync stopped'
+            echo 'Check the failed step. For HTTP 403, verify the selected credential can read Cloud dev and write candidate branches.'
+            echo 'Check the App installation or the repository selection, approval and expiry of CLOUD_SYNC_TOKEN. See .github/cloud-sync.md.'
+            echo 'Retry from dev after correcting access. Never paste credentials into logs or a pull request.'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish operator summary
         shell: bash
