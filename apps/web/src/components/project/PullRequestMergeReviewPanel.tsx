@@ -2,7 +2,7 @@
 
 import { Tilde as PhTilde } from '@phosphor-icons/react';
 import type { MergeSchemaResolution } from '@t3x-dev/api-client';
-import { ChevronLeft, ChevronRight, Copy, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, RotateCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChangeValue } from '@/components/changes/ChangeValue';
 import { StatusLabel } from '@/components/page/PageLayout';
@@ -534,7 +534,7 @@ export function PullRequestMergeReviewPanel({
             onClick={onRerun}
             type="button"
           >
-            <RefreshCw aria-hidden="true" className={rerunning ? 'animate-spin' : undefined} />
+            <RotateCw aria-hidden="true" className={rerunning ? 'animate-spin' : undefined} />
             {rerunning ? 'Preparing…' : 'Prepare merge'}
           </button>
         ) : null}

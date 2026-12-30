@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, CircleDashed, Loader2, XCircle } from 'lucide-react';
+import { CheckCircle2, CircleAlert, CircleDashed, Loader2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { ChangeCheckRow } from '@/domain/workspaces/changeDecision';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
@@ -54,7 +54,7 @@ export function WorkspaceReviewValidation({
   const Icon = running
     ? Loader2
     : failed
-      ? XCircle
+      ? CircleAlert
       : checks.length && completed === applicable && applicable
         ? CheckCircle2
         : CircleDashed;
@@ -105,7 +105,7 @@ export function WorkspaceReviewValidation({
                       {check.status === 'passed' ? (
                         <CheckCircle2 aria-hidden="true" size={14} className="inline" />
                       ) : check.status === 'failed' ? (
-                        <XCircle aria-hidden="true" size={14} className="inline" />
+                        <CircleAlert aria-hidden="true" size={14} className="inline" />
                       ) : null}{' '}
                       {statusLabel[check.status]}
                     </span>

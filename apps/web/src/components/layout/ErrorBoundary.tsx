@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, RotateCw } from 'lucide-react';
 import { Component, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -85,7 +85,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
               <div className="mt-6 flex gap-2">
                 <Button variant="outline" size="sm" onClick={this.handleRetry}>
-                  <RefreshCw className="h-4 w-4" />
+                  <RotateCw className="h-4 w-4" />
                   Try Again
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => window.location.reload()}>

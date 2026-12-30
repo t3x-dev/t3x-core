@@ -5,7 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Plus,
-  RefreshCw,
+  RotateCw,
   Search,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -459,7 +459,7 @@ function ProjectDirectoryContent({
       size="sm"
       variant="ghost"
     >
-      <RefreshCw
+      <RotateCw
         aria-hidden="true"
         size={14}
         className={loading ? 'animate-spin motion-reduce:animate-none' : undefined}

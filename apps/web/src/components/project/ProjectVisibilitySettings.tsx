@@ -1,6 +1,6 @@
 'use client';
 
-import { Eye, Globe2, Loader2, LockKeyhole } from 'lucide-react';
+import { Eye, Globe, Loader2, LockKeyhole } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useProjectVisibility } from '@/hooks/projects/useProjectVisibility';
@@ -30,7 +30,7 @@ const VISIBILITY_OPTIONS: Array<{
     value: 'public',
     label: 'Public',
     description: PUBLIC_REPOSITORY_NOTE,
-    icon: Globe2,
+    icon: Globe,
   },
 ];
 

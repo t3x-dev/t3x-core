@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, ClipboardCheck, RefreshCw } from 'lucide-react';
+import { ArrowRight, ClipboardCheck, RotateCw } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
@@ -77,7 +77,7 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
               disabled={isLoading}
               onClick={() => refetch()}
             >
-              <RefreshCw size={14} aria-hidden="true" />
+              <RotateCw size={14} aria-hidden="true" />
             </Button>
             {repositoryPath && (
               <Button asChild size="sm">

@@ -1,6 +1,16 @@
 'use client';
 
-import { ArrowRight, CircleDashed, RefreshCw, ShieldCheck, XCircle } from 'lucide-react';
+import {
+  ArrowRight,
+  CircleAlert,
+  CircleCheck,
+  CircleDashed,
+  Clock3,
+  LoaderCircle,
+  RotateCw,
+  ShieldCheck,
+  TriangleAlert,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import { CheckBlocks } from '@/components/page/Facts';
@@ -35,15 +45,15 @@ export const CHECK_STATUS_LABELS: Record<PullRequestCheck['status'], string> = {
 
 export function CheckIcon({ status }: { status: PullRequestCheck['status'] }) {
   if (status === 'passed') {
-    return <ShieldCheck aria-hidden="true" />;
+    return <CircleCheck aria-hidden="true" />;
   }
 
   if (status === 'blocked') {
-    return <XCircle aria-hidden="true" />;
+    return <CircleAlert aria-hidden="true" />;
   }
 
   if (status === 'failed') {
-    return <XCircle aria-hidden="true" />;
+    return <CircleAlert aria-hidden="true" />;
   }
 
   if (status === 'not_verified') {
@@ -51,11 +61,13 @@ export function CheckIcon({ status }: { status: PullRequestCheck['status'] }) {
   }
 
   if (status === 'warning') {
-    return <RefreshCw aria-hidden="true" />;
+    return <TriangleAlert aria-hidden="true" />;
   }
 
-  return (
-    <RefreshCw aria-hidden="true" className={status === 'running' ? 'animate-spin' : undefined} />
+  return status === 'running' ? (
+    <LoaderCircle aria-hidden="true" className="animate-spin" />
+  ) : (
+    <Clock3 aria-hidden="true" />
   );
 }
 

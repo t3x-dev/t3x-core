@@ -1,5 +1,5 @@
 'use client';
-import { ArrowRight, RefreshCw } from 'lucide-react';
+import { ArrowRight, RotateCw } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -59,7 +59,7 @@ export function EvaluationRecords({
               onClick={refetch}
               disabled={isLoading}
             >
-              <RefreshCw size={14} />
+              <RotateCw size={14} />
               Refresh
             </Button>
           </>

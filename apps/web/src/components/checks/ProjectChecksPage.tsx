@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, ArrowRight, ListChecks, RefreshCw, Search } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ListChecks, RotateCw, Search } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
@@ -160,7 +160,7 @@ function CheckRecordsPage({
   }
   const refreshButton = (
     <Button variant="outline" size="sm" disabled={!current} onClick={refreshPage}>
-      <RefreshCw size={14} /> Refresh
+      <RotateCw size={14} /> Refresh
     </Button>
   );
   return (

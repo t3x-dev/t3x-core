@@ -9,7 +9,7 @@ import {
   ArrowRight,
   BookOpen,
   GitCommitHorizontal,
-  Globe2,
+  Globe,
   Info,
   List,
   LockKeyhole,
@@ -219,7 +219,7 @@ export function StateOverviewView({
       <span>{projectOwner}</span>
       <span className={styles.visibility}>
         {projectVisibility === 'public' ? (
-          <Globe2 aria-hidden="true" />
+          <Globe aria-hidden="true" />
         ) : (
           <LockKeyhole aria-hidden="true" />
         )}

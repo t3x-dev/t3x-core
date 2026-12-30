@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, Lightbulb, XCircle } from 'lucide-react';
+import { AlertTriangle, CircleAlert, Lightbulb } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/utils/cn';
@@ -44,7 +44,7 @@ export function AssertionsSection({ violations, suggestion, className }: Asserti
             <div className="flex items-center gap-2 text-sm">
               {errorCount > 0 && (
                 <span className="flex items-center gap-1 text-[var(--status-error)]">
-                  <XCircle className="h-3.5 w-3.5" />
+                  <CircleAlert className="h-3.5 w-3.5" />
                   {errorCount} error{errorCount > 1 ? 's' : ''}
                 </span>
               )}
@@ -72,7 +72,7 @@ export function AssertionsSection({ violations, suggestion, className }: Asserti
               )}
             >
               {v.severity === 'error' ? (
-                <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-error)]" />
+                <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-error)]" />
               ) : (
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-warning)]" />
               )}
