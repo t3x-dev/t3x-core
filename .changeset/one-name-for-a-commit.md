@@ -2,7 +2,6 @@
 "@t3x-dev/api-client": patch
 "@t3x-dev/storage": patch
 "@t3x-dev/api": patch
-"t3x-webui": patch
 ---
 
 State and History name a commit without a message by what it changed, as Reviews
