@@ -3,7 +3,13 @@ import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { AccountAvatar } from '@/components/settings/AccountAvatar';
 import { ActionSources } from '@/components/workspace-shell/live/ActionSources';
-import { commitActor, commitTitle, historyTime, itemTime } from '@/domain/format/formatters';
+import {
+  commitActor,
+  commitTitle,
+  historyTime,
+  itemTime,
+  shortHash,
+} from '@/domain/format/formatters';
 import { commitActorIds } from '@/domain/history/historySearch';
 import { type ChangeOrigin, originAction, placePath } from '@/domain/project/changeOrigin';
 import { historyCommitHref, stateVersionHref } from '@/domain/project/objectLocation';
@@ -133,7 +139,9 @@ export function StoryAuthor({ story }: { story: ValueStoryFacts }) {
         </p>
       </div>
       <Link prefetch={false} title={commit.hash} href={commitHref}>
-        {commitTitle(commit.message, commit.operation_count)}
+        {commit.message?.trim()
+          ? commitTitle(commit.message)
+          : `Commit ${commit.address_number ?? shortHash(commit.hash)}`}
       </Link>
       {action && lacksSource(action, action.reportedSource) && !action.generation && (
         <p className={styles.quiet}>No source given.</p>
