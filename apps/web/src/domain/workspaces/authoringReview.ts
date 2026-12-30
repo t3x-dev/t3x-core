@@ -1,15 +1,11 @@
 import type {
   TransitionProtocolValue,
   WorkspaceAuthoringAction,
-  WorkspaceAuthoringCard,
   WorkspaceAuthoringView,
 } from '@t3x-dev/api-client';
 import { type SemanticContent, SemanticContentSchema, yamlToTree } from '@t3x-dev/core';
 import { REPOSITORY_SEMANTIC_CONTENT_DOMAIN } from '@t3x-dev/core/semantic-content-domain';
-import { expandAuthoringCards } from '@/domain/composeActivity';
-import type { WorkspaceCandidate, WorkspaceYOpsDraftOperation } from '@/types/workspaces';
-import type { WorkspaceYOpsValidationResult, WorkspaceYOpsValue } from '@/types/workspaceYops';
-import { authoringSemanticPath } from './authoringSemanticPath';
+import type { WorkspaceYOpsValidationResult } from '@/types/workspaceYops';
 import { composeValuesEqual } from './composeObjectChanges';
 
 export type InspectedReviewDraft = Pick<
@@ -89,10 +85,6 @@ function reviewSemanticContent(value: TransitionProtocolValue | undefined): Sema
   return parsed.data as SemanticContent;
 }
 
-export function isAuthoringEnvelopePath(path: string): boolean {
-  return path === 'domain' || path === 'version' || path === 'content';
-}
-
 export function authoringReviewDocuments(
   view:
     | (Pick<WorkspaceAuthoringView, 'base' | 'current'> &
@@ -122,29 +114,6 @@ export function authoringReviewDocuments(
   return baseline && current ? { baseline, current } : null;
 }
 
-export function authoringReviewOperations(
-  cards: readonly WorkspaceAuthoringCard[],
-  ordinaryYaml = false
-): WorkspaceYOpsDraftOperation[] {
-  return cards.flatMap((card, index): WorkspaceYOpsDraftOperation[] => {
-    const path = ordinaryYaml
-      ? card.path
-      : (authoringSemanticPath(card.path) ??
-        (isAuthoringEnvelopePath(card.path) ? card.path : null));
-    if (!path || (!ordinaryYaml && path === 'content')) return [];
-    return [
-      {
-        id: card.nodeId || `authoring-change-${String(index + 1)}`,
-        op: card.after === undefined ? 'unset' : 'set',
-        path,
-        beforeValue: card.before as WorkspaceYOpsValue | undefined,
-        afterValue: card.after as WorkspaceYOpsValue | undefined,
-        summary: `Change ${path}`,
-      },
-    ];
-  });
-}
-
 export function authoringDeterministicValidation(
   documents: { baseline: SemanticContent; current: SemanticContent },
   applied: number
@@ -157,41 +126,5 @@ export function authoringDeterministicValidation(
     baselineRelations: documents.baseline.relations,
     previewTrees: documents.current.trees as WorkspaceYOpsValidationResult['previewTrees'],
     previewRelations: documents.current.relations,
-  };
-}
-
-export function buildAuthoringReviewProjection<
-  TReview extends {
-    content: unknown;
-    deterministicValidation: WorkspaceYOpsValidationResult | null;
-  },
->(
-  candidate: WorkspaceCandidate,
-  view: WorkspaceAuthoringView | null | undefined,
-  review: TReview
-): { candidate: WorkspaceCandidate; review: TReview } | null {
-  const documents = authoringReviewDocuments(view);
-  if (!view || !documents) return null;
-  const operations = authoringReviewOperations(
-    expandAuthoringCards(view.selected?.cards ?? view.netDiff),
-    !reviewSemanticContent(view.selected?.after ?? view.current)
-  );
-  return {
-    candidate: {
-      ...candidate,
-      revision: view.workspaceRevision,
-      baseCommitHash: view.basis.refHead,
-      targetBranch: view.basis.refName,
-      yopsDraft: {
-        ...candidate.yopsDraft,
-        id: `${candidate.yopsDraft.id}:authoring:${String(view.compositionRevision)}`,
-        operations,
-      },
-    },
-    review: {
-      ...review,
-      content: documents.current as TReview['content'],
-      deterministicValidation: authoringDeterministicValidation(documents, operations.length),
-    },
   };
 }

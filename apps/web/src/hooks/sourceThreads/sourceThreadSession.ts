@@ -109,6 +109,7 @@ export function useWorkspaceAssistantSession(
       void readWorkspaceChatDraft(key)
         .then((saved) => {
           if (session.forgotten) return;
+          const entered = Object.keys(session.draft).length > 0;
           for (const [field, value] of Object.entries(saved ?? {})) {
             if (!(field in session.draft)) {
               session.draft[field] = value;
@@ -116,6 +117,7 @@ export function useWorkspaceAssistantSession(
             }
           }
           session.ready.setState({ value: true });
+          if (entered) saveDraft(session);
         })
         .catch(() =>
           session.ready.setState({
@@ -260,11 +262,12 @@ export function useSourceThreadSessionState<T>(
           ? (next as (previous: T) => T)(store.getState().value as T)
           : next;
       store.setState({ value });
-      if (session?.ready.getState().value && persistedFields.has(key)) {
+      if (session && persistedFields.has(key)) {
         if (value == null || value === '' || (Array.isArray(value) && value.length === 0))
           delete session.draft[key];
         else session.draft[key] = value;
-        saveDraft(session);
+        // Until the saved draft is read, a write could replace it. Opening it saves this value.
+        if (session.ready.getState().value) saveDraft(session);
       }
     },
     [store, session, key]

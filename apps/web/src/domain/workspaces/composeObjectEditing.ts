@@ -1,6 +1,4 @@
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
-import { composeValuesEqual } from './composeObjectChanges';
-import { type DraftYOp, draftPathSegment, joinDraftPath } from './draftStructure';
 
 export function composeSlotInput(value: TransitionProtocolValue): string {
   return typeof value === 'string' ? value : JSON.stringify(value, null, 2);
@@ -42,38 +40,4 @@ export function parseSlotInput(
         : true;
   if (!finite(value)) throw new Error('JSON numbers must be finite.');
   return value;
-}
-
-/** Only existing slots are addressable here; object structure never becomes an edit operation. */
-export function composeObjectSlotEdits(
-  path: string,
-  slots: Record<string, TransitionProtocolValue>,
-  inputs: Record<string, string>
-) {
-  const operations: DraftYOp[] = [];
-  const changes: {
-    key: string;
-    before: TransitionProtocolValue;
-    after: TransitionProtocolValue;
-  }[] = [];
-  const errors: Record<string, string> = Object.create(null);
-  for (const [key, before] of Object.entries(slots)) {
-    try {
-      const after = parseSlotInput(
-        before,
-        Object.hasOwn(inputs, key) ? inputs[key] : composeSlotInput(before)
-      );
-      if (composeValuesEqual(before, after)) continue;
-      operations.push({
-        set: {
-          path: joinDraftPath(joinDraftPath(path, 'slots'), draftPathSegment(key)),
-          value: after,
-        },
-      });
-      changes.push({ key, before, after });
-    } catch (cause) {
-      errors[key] = cause instanceof Error ? cause.message : 'Could not read this value.';
-    }
-  }
-  return { operations, changes, errors };
 }

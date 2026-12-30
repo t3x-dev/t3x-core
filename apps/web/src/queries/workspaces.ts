@@ -3,8 +3,6 @@ import {
   getLatestWorkspaceTransitionReviewSnapshot,
   getWorkspaceTransitionReviewSnapshot,
   listProjectWorkspaces,
-  reviewProjectWorkspaceSourceRevert,
-  reviewProjectWorkspaceSourceTransition,
   reviewProjectWorkspaceTransition,
   saveProjectWorkspace,
   type WorkspaceSaveResponse,
@@ -18,7 +16,7 @@ import {
   type WorkspaceTransitionReviewResponse,
   type WorkspaceTransitionReviewSnapshotResponse,
 } from '@/infrastructure/workspaces';
-import type { WorkspaceCandidate, WorkspaceSourceArtifact } from '@/types/workspaces';
+import type { WorkspaceCandidate } from '@/types/workspaces';
 
 export function fetchProjectWorkspaces(
   projectId: string,
@@ -76,27 +74,6 @@ export function fetchLatestWorkspaceTransitionReviewSnapshot(
   transitionId?: string
 ): Promise<WorkspaceTransitionReviewSnapshotResponse> {
   return getLatestWorkspaceTransitionReviewSnapshot(projectId, workspaceId, transitionId);
-}
-
-export function reviewWorkspaceSourceTransition(
-  projectId: string,
-  workspaceId: string,
-  input: {
-    artifact: WorkspaceSourceArtifact;
-    change: WorkspaceSourceChange;
-    why?: string;
-    ifRevision: number;
-  }
-): Promise<WorkspaceSourceTransitionReviewResponse> {
-  return reviewProjectWorkspaceSourceTransition(projectId, workspaceId, input);
-}
-
-export function reviewWorkspaceSourceRevert(
-  projectId: string,
-  workspaceId: string,
-  input: { commitId: string; why?: string; ifRevision: number }
-): Promise<WorkspaceSourceTransitionReviewResponse> {
-  return reviewProjectWorkspaceSourceRevert(projectId, workspaceId, input);
 }
 
 export type {

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { confirmAdoption, expectFixedSchemaReview, schemaMenu } from '../fixtures/schema-review';
+import { openDraft } from '../fixtures/workspace-tools';
 import { expect, test } from '../fixtures/test';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
 
@@ -61,8 +62,9 @@ test('Studio combines exact sources, reviews apply, and returns to active diagno
     await expect(page.getByRole('region', { name: 'Schema review' })).toContainText('system_architecture');
     await expect(page.getByRole('button', { name: 'Commit', exact: true })).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath('studio-review.png'), animations: 'disabled' });
-    await page.getByRole('link', { name: 'Edit in Classic workspace', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Workspace detail' })).toBeVisible();
+    await page.getByRole('link', { name: 'Open Workspace', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Message' })).toBeVisible();
+    await expect(page).toHaveURL((url) => url.searchParams.get('draft') === workspaceId);
     const applied = (await (await request.get(`${API_BASE}/projects/${projectId}/workspaces/${workspaceId}`)).json()).data.workspace;
     expect(applied.schemaBindings[0]).toMatchObject({ mode: 'draft_override', compositionRevision: 1 });
     const candidate = (await (await request.get(`${API_BASE}/projects/${projectId}/schema-studio/edit-candidates/${workspaceId}`)).json()).data;
@@ -76,17 +78,15 @@ test('Studio combines exact sources, reviews apply, and returns to active diagno
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: testInfo.outputPath('studio-mobile.png'), animations: 'disabled' });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    const workspaceBox = await page.getByRole('region', { name: 'Workspace detail' }).boundingBox();
+    const workspaceBox = await page.getByRole('region', { name: 'Workspace', exact: true }).boundingBox();
     expect(workspaceBox!.x + workspaceBox!.width).toBeLessThanOrEqual(390);
     await page.setViewportSize({ width: 1480, height: 960 });
+    // An older link opens this same draft, with the Schema it adopted.
     await page.goto(`${branchUrl}/workspaces?workspace=${workspaceId}&workspaceMode=compose`, { waitUntil: 'networkidle' });
-    await expect(page.getByRole('region', { name: 'Workspace detail' })).toContainText('Release planning');
-    await page.getByRole('button', { name: 'Open Draft', exact: true }).click();
-    await page.getByRole('navigation', { name: 'Workspace tools' }).getByRole('button', { name: 'Structure', exact: true }).click();
-    await page.getByRole('navigation', { name: 'Draft subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
-    await expect(page.getByLabel('Workspace schema')).not.toHaveValue('');
+    await expect(page).toHaveURL((url) => url.pathname.endsWith('/workspace-shell') && url.searchParams.get('draft') === workspaceId);
+    const panel = await openDraft(page);
+    await expect(panel.getByText('Changed in this draft')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('studio-active.png'), animations: 'disabled' });
-    await expect(page.getByRole('region', { name: 'Workspace detail' })).toBeVisible();
     expect(errors).toEqual([]);
   } finally { await cleanupProject(request, projectId); }
 });

@@ -15,6 +15,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import RepositoryWorkspaceShell from '@/components/project/RepositoryWorkspaceShell';
 import { invalidateSessionReads } from '@/infrastructure/session';
+import { useChatStore } from '@/store/chatStore';
 import { usePinsStore } from '@/store/pinsStore';
 
 // A streamed reply intentionally finishes its reveal before actions become interactive.
@@ -65,6 +66,7 @@ const api = vi.hoisted(() => ({
   previewCandidate: vi.fn(),
   publish: vi.fn(),
   publishCandidate: vi.fn(),
+  confirmDeletion: vi.fn(),
   history: vi.fn(),
   listTurns: vi.fn(),
   fetch: vi.fn(),
@@ -511,6 +513,15 @@ describe('Workspace Shell before the first message', () => {
   beforeEach(() => {
     api.unprepared = true;
     api.history.mockReturnValue({ data: { conversations: [] }, workspaceChatIds: [] });
+  });
+
+  it('reads the chat list again when a new chat gets its short name', async () => {
+    const refetch = vi.fn();
+    api.history.mockReturnValue({ refetch });
+    await open();
+    const before = refetch.mock.calls.length;
+    act(() => useChatStore.getState().refreshSidebar());
+    expect(refetch).toHaveBeenCalledTimes(before + 1);
   });
 
   it('opens a writable composer and prefills examples without preparing, uploading or sending', async () => {
@@ -2674,6 +2685,45 @@ describe('live Workspace Shell replies', () => {
     expect(list).toHaveValue('timeout');
     click('network/timeout 60 Editing');
     expect(screen.getByRole('textbox', { name: 'New value · number' })).toHaveValue('95');
+  });
+  it('lets a person confirm what AI or an app deleted, in the draft', async () => {
+    const removal = {
+      ...saved,
+      operations: [{ unset: { path: 'network/timeout' } }],
+      deletionConfirmation: { status: 'required', paths: ['network/timeout'] },
+    };
+    const confirmed = {
+      ...removal,
+      deletionConfirmation: { status: 'confirmed', paths: ['network/timeout'] },
+    };
+    const cards = [{ ...changes[0], after: undefined }];
+    const draft = (action: typeof removal, workspaceRevision = 7) => ({
+      ...view,
+      workspaceRevision,
+      actions: [action],
+      selected: { action, cards },
+    });
+    api.read.mockResolvedValue(draft(removal));
+    await open();
+    openDraft();
+    const request = await screen.findByRole('region', { name: 'Deletion to confirm' });
+    expect(request).toHaveTextContent('1 deletion');
+    expect(request).toHaveTextContent('Timeout');
+    api.confirmDeletion.mockRejectedValueOnce(new Error('The draft changed.'));
+    click('Confirm deletion');
+    expect(await within(request).findByRole('alert')).toHaveTextContent('The draft changed.');
+    api.confirmDeletion.mockResolvedValueOnce({ workspaceRevision: 8 });
+    api.read.mockResolvedValue(draft(confirmed, 8));
+    click('Confirm deletion');
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Deletion to confirm' })).toBeNull()
+    );
+    expect(api.confirmDeletion).toHaveBeenLastCalledWith(
+      'project',
+      api.workspaceId,
+      'compose:candidate',
+      { expected_workspace_revision: 7, expected_revision: 2, expected_ref_head: null }
+    );
   });
   it('opens the selected State field on the private draft and links back to the pinned source', async () => {
     api.search =

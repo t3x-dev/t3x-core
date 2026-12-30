@@ -1,19 +1,29 @@
 import { describe, expect, it } from 'vitest';
+import type { DraftYOp } from '@/domain/workspaces/draftStructure';
 import {
   applyDraftOpsToCurrent,
   cardFromDraftOp,
   stageDraftOp,
-  stageDraftOps,
   stagedManualReason,
-  stagedObjectGroups,
   writtenReason,
 } from '@/domain/workspaces/manualStaging';
+
+/** Edits one after another, as a person makes them. */
+function stage(current: unknown, operations: readonly DraftYOp[]) {
+  const items: ReturnType<typeof stageDraftOp>['item'][] = [];
+  for (const operation of operations) {
+    const step = stageDraftOp(current, operation);
+    current = step.current;
+    items.push(step.item);
+  }
+  return { current, items };
+}
 
 const current = { rollout: { allocation: 25, channel: 'stable' } };
 
 describe('manualStaging', () => {
   it('applies each staged op locally and keeps a card per op', () => {
-    const staged = stageDraftOps(current, [
+    const staged = stage(current, [
       { set: { path: 'rollout/allocation', value: 30 } },
       { set: { path: 'rollout/regions', value: 'us' } },
     ]);
@@ -30,7 +40,7 @@ describe('manualStaging', () => {
   });
 
   it('describes single edits and combined batches', () => {
-    const staged = stageDraftOps(current, [
+    const staged = stage(current, [
       { set: { path: 'rollout/allocation', value: 30 } },
       { unset: { path: 'rollout/channel' } },
     ]);
@@ -64,59 +74,14 @@ describe('manualStaging', () => {
         trees: [{ key: 'candidate', slots: { priority: 'mu' }, children: [] }],
       },
     };
-    const [byIndex] = stageDraftOps(document, [
+    const [byIndex] = stage(document, [
       { set: { path: 'content/trees/[0]/slots/priority', value: 'must' } },
     ]).items;
     expect(byIndex?.card).toMatchObject({ before: 'mu', after: 'must' });
-    const [byKey] = stageDraftOps(document, [
+    const [byKey] = stage(document, [
       { set: { path: 'content/trees/[key=candidate]/slots/priority', value: 'should' } },
     ]).items;
     expect(byKey?.card).toMatchObject({ before: 'mu', after: 'should' });
-  });
-
-  it('retains mixed ancestor fragments and their shared original operation', () => {
-    const current = {
-      tasks: [{ key: 'plane', slots: { done: false }, children: [] }],
-      metadata: 'old',
-    };
-    const next = {
-      tasks: [{ key: 'plane', slots: { done: true }, children: [] }],
-      metadata: 'new',
-    };
-    const staged = stageDraftOps({ doc: current }, [{ set: { path: 'doc', value: next } }]);
-    const groups = stagedObjectGroups(staged.items, { doc: current });
-    expect(groups.map((group) => group.card.path)).toEqual([
-      'doc/tasks/[key=plane]',
-      'doc/metadata',
-    ]);
-    expect(
-      groups.every((group) => group.items.length === 1 && group.items[0] === staged.items[0])
-    ).toBe(true);
-    expect(staged.items).toHaveLength(1);
-  });
-
-  it('groups an object without changing its original operations, including net-zero edits', () => {
-    const document = {
-      tasks: [{ key: 'plane', slots: { goal: '开飞机', done: false }, children: [] }],
-    };
-    const operations = [
-      { set: { path: 'tasks/[key=plane]/slots/done', value: true } },
-      { set: { path: 'tasks/[key=plane]/slots/goal', value: '学习开飞机' } },
-    ] as const;
-    const staged = stageDraftOps(document, operations);
-    const groups = stagedObjectGroups(staged.items, document);
-    expect(groups).toHaveLength(1);
-    expect(groups[0].card.path).toBe('tasks/[key=plane]');
-    expect(groups[0].items).toEqual(staged.items);
-    expect(staged.items.map((item) => item.operation)).toEqual(operations);
-    const canceled = stageDraftOps(document, [
-      operations[0],
-      { set: { path: operations[0].set.path, value: false } },
-    ]);
-    const canceledGroups = stagedObjectGroups(canceled.items, document);
-    expect(canceledGroups).toHaveLength(1);
-    expect(canceledGroups[0].items).toHaveLength(2);
-    expect(canceledGroups[0].card.before).toEqual(canceledGroups[0].card.after);
   });
 });
 

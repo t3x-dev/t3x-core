@@ -13,7 +13,6 @@ import {
   getCanonicalRepositoryPath,
   getProjectIdHistoryPath,
   getProjectIdRepoPath,
-  workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import { draftHref } from '@/domain/project/workspaceEntry';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
@@ -495,56 +494,39 @@ export function WorkspaceSnapshotReview({
         }
         details={
           snapshot ? (
-            <>
-              <dl>
-                <dt>Snapshot</dt>
-                <dd>{snapshotId}</dd>
-                {view && view.claims.intent.mode !== 'unspecified' && view.claims.intent.value ? (
-                  <>
-                    <dt>Purpose</dt>
-                    <dd>{view.claims.intent.value}</dd>
-                  </>
-                ) : null}
-                <dt>Draft version</dt>
-                <dd>{snapshot.review.precondition.workspaceRevision}</dd>
-                {schemaReview ? (
-                  <>
-                    <dt>Base Schema</dt>
-                    <dd>{schemaReview.base.schemaHash ?? schemaReview.base.status}</dd>
-                    <dt>Reviewed Schema</dt>
-                    <dd>{schemaReview.draft.schemaHash ?? schemaReview.draft.status}</dd>
-                  </>
-                ) : null}
-                {!readOnly && (
-                  <dd>
-                    <Link
-                      href={checksHref(projectId, {
-                        repositoryPath,
-                        workspace: workspaceId,
-                        returnTo: reviewHref,
-                      })}
-                    >
-                      Workspace check history
-                    </Link>
-                  </dd>
-                )}
-                {commit && !readOnly ? (
-                  <dd>
-                    <Link
-                      prefetch={false}
-                      href={workspaceReviewHref(projectId, workspaceId, {
-                        branch,
-                        repositoryPath,
-                        tool: 'delivery',
-                        returnTo: reviewHref,
-                      })}
-                    >
-                      Open Delivery
-                    </Link>
-                  </dd>
-                ) : null}
-              </dl>
-            </>
+            <dl>
+              <dt>Snapshot</dt>
+              <dd>{snapshotId}</dd>
+              {view && view.claims.intent.mode !== 'unspecified' && view.claims.intent.value ? (
+                <>
+                  <dt>Purpose</dt>
+                  <dd>{view.claims.intent.value}</dd>
+                </>
+              ) : null}
+              <dt>Draft version</dt>
+              <dd>{snapshot.review.precondition.workspaceRevision}</dd>
+              {schemaReview ? (
+                <>
+                  <dt>Base Schema</dt>
+                  <dd>{schemaReview.base.schemaHash ?? schemaReview.base.status}</dd>
+                  <dt>Reviewed Schema</dt>
+                  <dd>{schemaReview.draft.schemaHash ?? schemaReview.draft.status}</dd>
+                </>
+              ) : null}
+              {!readOnly && (
+                <dd>
+                  <Link
+                    href={checksHref(projectId, {
+                      repositoryPath,
+                      workspace: workspaceId,
+                      returnTo: reviewHref,
+                    })}
+                  >
+                    Workspace check history
+                  </Link>
+                </dd>
+              )}
+            </dl>
           ) : null
         }
       >

@@ -1,6 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
 import { expect, test } from '../fixtures/test';
+import { openDraft } from '../fixtures/workspace-tools';
 
 const KEEP_FIXTURE = process.env.T3X_E2E_KEEP_FIXTURE === '1';
 
@@ -163,17 +164,16 @@ test('complex workspace: multiple sources flow through authoring and a safe revi
     });
     expect(seeded.ok(), await seeded.text()).toBe(true);
 
-    const workspaceUrl =
-      `/t3x-dev/${repoSlug(projectName)}/workspaces` +
-      `?workspace=${encodeURIComponent(workspaceId)}`;
+    const workspaceUrl = `/t3x-dev/${repoSlug(projectName)}/workspace-shell`;
     await page.goto(workspaceUrl);
 
-    await expect(page.getByRole('region', { name: 'Workspace detail' })).toBeVisible();
-    const sources = page.getByRole('button', { name: 'Workspace sources (3 included)' });
+    const sources = page.getByRole('button', { name: 'Files and sources · 3 workspace sources' });
     await expect(sources).toBeVisible();
     await sources.click();
     for (const source of COMPLEX_SOURCES) {
-      await expect(page.getByText(source.title, { exact: true })).toBeVisible();
+      await expect(
+        page.getByRole('menuitemcheckbox', { name: source.title })
+      ).toBeVisible();
     }
     await page.keyboard.press('Escape');
     await page.screenshot({ path: testInfo.outputPath('workspace-compose.png') });
@@ -217,20 +217,24 @@ test('complex workspace: multiple sources flow through authoring and a safe revi
     expect(authoringPayload.data.basis.refHead).toBeNull();
 
     await page.reload();
-    const reviewChanges = page.getByRole('button', { name: 'Review changes', exact: true });
-    await expect(reviewChanges).toBeEnabled();
+    const panel = await openDraft(page);
+    // The Schema keeps its content under one root, so the draft asks for that move first.
+    const gate = panel.getByRole('button', { name: 'Preview field move', exact: true });
+    await expect(gate).toBeEnabled();
+    await expect(panel.getByText(/^The Schema expects content under/)).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Review', exact: true })).toHaveCount(0);
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(reviewChanges).toBeInViewport({ ratio: 1 });
-    await page.screenshot({ path: testInfo.outputPath('workspace-review-mobile.png'), animations: 'disabled' });
+    await expect(gate).toBeInViewport({ ratio: 1 });
+    await page.screenshot({
+      path: testInfo.outputPath('workspace-draft-mobile.png'),
+      animations: 'disabled',
+    });
     await page.setViewportSize({ width: 1041, height: 1258 });
-    await page.screenshot({ path: testInfo.outputPath('workspace-review-entry.png'), animations: 'disabled' });
-    await reviewChanges.click();
-    await expect(page).toHaveURL(/\/reviews\/\d+(?:\?|$)/);
-    await page.screenshot({ path: testInfo.outputPath('workspace-review-validated.png') });
-    await expect(page.getByRole('button', { name: 'Commit', exact: true })).toBeDisabled();
-    await expect(page.getByRole('alert').filter({
-      hasText: 'The bound Schema has no conclusive validation result.',
-    })).toBeVisible();
+    await gate.click();
+    const move = page.getByRole('dialog', { name: 'Move fields into the Schema structure' });
+    await expect(move.getByRole('heading', { name: 'After move' })).toBeVisible();
+    await expect(move.getByRole('button', { name: 'Save move to draft' })).toBeEnabled();
+    await page.screenshot({ path: testInfo.outputPath('workspace-field-move.png') });
     expect(browserErrors).toEqual([]);
 
     test.info().annotations.push({

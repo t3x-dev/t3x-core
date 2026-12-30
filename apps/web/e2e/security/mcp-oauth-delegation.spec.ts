@@ -15,6 +15,7 @@ import {
   type PreparedReview,
   registerBrowser,
 } from '../fixtures/mcp-qualification';
+import { openDraft } from '../fixtures/workspace-tools';
 
 const requireMcp = createRequire(resolve(process.cwd(), '../../apps/mcp/package.json'));
 const { Client } = requireMcp('@modelcontextprotocol/sdk/client/index.js');
@@ -598,12 +599,12 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
       const reviewPage = await page.context().newPage();
       try {
         const root = `${issuer}/${identity.namespace}/reviewed`;
-        const query = new URLSearchParams({
-          workspace: protectedWorkspace.workspace_id,
-          workspaceMode: 'review',
-        });
-        await reviewPage.goto(`${root}/branches/main/workspaces?${query}`);
-        const open = reviewPage.getByRole('link', { name: 'Open review', exact: true });
+        await reviewPage.goto(
+          `${root}/workspace-shell?draft=${protectedWorkspace.workspace_id}`
+        );
+        const draft = await openDraft(reviewPage);
+        await draft.getByRole('button', { name: /^Changes / }).click();
+        const open = draft.getByRole('link', { name: 'Open in Reviews', exact: true });
         const path = '/reviews/' + protectedReview.review.address_number;
         await expect(open).toHaveAttribute('href', new RegExp(path + '(?:\\?|$)'));
         await reviewPage.screenshot({
@@ -618,15 +619,12 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
           )
             mutations.push(request.url());
         });
-        await open.click();
+        // The draft keeps its place: the fixed review opens in a tab of its own.
+        await reviewPage.goto(new URL((await open.getAttribute('href'))!, reviewPage.url()).href);
         await expect(reviewPage).toHaveURL((url) => url.pathname === new URL(root + path).pathname);
         const name = 'Review · #' + protectedReview.review.address_number;
         const fixed = reviewPage.getByRole('region', { name, exact: true });
-        await expect(fixed.getByRole('heading', { level: 2 }).first()).toBeVisible();
-        await expect(fixed.getByRole('link', { name: 'Open in Reviews' })).toHaveAttribute(
-          'href',
-          new RegExp(path + '(?:\\?|$)')
-        );
+        await expect(fixed.getByRole('heading').first()).toBeVisible();
         expect(mutations).toEqual([]);
       } finally {
         await reviewPage.close();
@@ -667,6 +665,7 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
     await expect(page.getByText(/^Revoked ·/)).toBeVisible();
     await expect(agent.call('t3x_context', {})).rejects.toMatchObject({ code: 401 });
     expect(await invoke(second, 't3x_context', {})).toMatchObject({ project_id: other.project_id });
+    await waitForRequestBudget(request, 90, owner.session);
     await authorize(page, host, 'Read the latest editorial plan.', { repository });
     expect(host.count()).toBe(3);
     await test.step('repair a pre-issued Agent token and resume its checked Draft', async () => {
@@ -1173,17 +1172,17 @@ test('reopen a fixed Review after its owner approves and commits on the Web', as
     workspace,
     await owner.evidence(project_id)
   );
-  await page.goto(
-    `${issuer}/${identity.namespace}/web-review/branches/main/workspaces?${new URLSearchParams({ workspace, workspaceMode: 'review' })}`
-  );
+  await page.goto(`${issuer}/${identity.namespace}/web-review/workspace-shell?draft=${workspace}`);
   const preparing = page.waitForResponse(
     (r) => r.request().method() === 'POST' && r.url().endsWith('/authoring/reviews')
   );
-  await page.getByRole('button', { name: 'Review changes', exact: true }).click();
+  const panel = await openDraft(page);
+  await panel.getByRole('button', { name: 'Review', exact: true }).click();
   const prepared = await preparing;
   expect(prepared.ok()).toBe(true);
-  await expect(page).toHaveURL(/\/reviews\/\d+(?:\?|$)/);
-  const url = page.url();
+  const fixed = panel.getByRole('link', { name: 'Open in Reviews' });
+  await expect(fixed).toHaveAttribute('href', /\/reviews\/\d+(?:\?|$)/);
+  const url = new URL((await fixed.getAttribute('href'))!, page.url()).href;
   const response = page.waitForResponse(
     (r) => r.request().method() === 'POST' && r.url().endsWith('/transition/decide')
   );

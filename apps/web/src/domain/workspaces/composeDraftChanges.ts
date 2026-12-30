@@ -151,7 +151,3 @@ export function composeCardsAtPath(cards: readonly WorkspaceAuthoringCard[], pat
     return projected && !unchanged(projected) ? [projected] : [];
   });
 }
-
-export function composeDraftValueAtPath(document: TransitionProtocolValue, path: string) {
-  return resolvePath(document, path);
-}

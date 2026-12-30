@@ -407,12 +407,6 @@ it('keeps the original Review and links the committed result without offering St
   );
   expect(screen.queryByRole('link', { name: /View State/i })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Commit' })).not.toBeInTheDocument();
-  const delivery = new URL(
-    screen.getByRole('link', { name: 'Open Delivery' }).getAttribute('href')!,
-    'http://localhost'
-  );
-  expect(delivery.searchParams.get('workspaceTool')).toBe('delivery');
-  expect(delivery.searchParams.get('returnTo')).toContain('reviewSnapshot=rvs_old');
   const history = new URL(
     screen.getByRole('link', { name: 'View in History' }).getAttribute('href')!,
     'http://localhost'

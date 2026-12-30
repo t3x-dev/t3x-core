@@ -6,6 +6,7 @@ import {
 } from '../fixtures/api-helpers';
 import { createRenewedWorkspaceFixture, saveWorkspaceChange } from '../fixtures/renewed-workspace';
 import { expect, test } from '../fixtures/test';
+import { prepareReview } from '../fixtures/workspace-tools';
 
 test('find the exact workspace checks, separate a receipt and return to the same filtered list', async ({
   page,
@@ -22,9 +23,9 @@ test('find the exact workspace checks, separate a receipt and return to the same
       path: 'prd/title',
       value: 'A checked Workspace change',
     });
-    await page.goto(fixture.repoPath + '/branches/main/workspaces');
-    await page.getByRole('button', { name: 'Review changes', exact: true }).click();
-    await page.getByRole('button', { name: 'Commit', exact: true }).click();
+    await page.goto(fixture.repoPath + '/workspace-shell');
+    const review = await prepareReview(page);
+    await review.getByRole('button', { name: 'Commit', exact: true }).click();
     await expect(page.getByRole('link', { name: 'View in History' })).toBeVisible();
     await page.goto(fixture.repoPath + '?view=overview');
     const runs = page.getByRole('link', { name: /^Runs for / });

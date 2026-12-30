@@ -93,7 +93,7 @@ See [MCP Operability and Qualification](operability.md) for the requirements for
 ### `delivery` · Committed artifacts
 
 - **MCP today** — `t3x_workspace_delivery` lists targets and receipts with `delivery` and prepares an exact portable bundle with `delivery:prepare`. [Tool registry](../../../packages/mcp/src/server.ts)
-- **Web Chat and reusable APIs** — Standalone Workspace Delivery lists targets and receipts, and prepares or downloads artifacts. **Export State** offers the same portable file for any version with a Schema. The shared API client exposes these operations separately. [Web Delivery](../../web/src/hooks/workspaces/useWorkspaceDelivery.ts) · [Delivery API](../../../packages/api/src/routes/workspace-deliveries.openapi.ts)
+- **Web Chat and reusable APIs** — **Export State** downloads the portable file for any version with a Schema. The shared API client lists targets and receipts, and prepares or downloads artifacts. [Delivery API](../../../packages/api/src/routes/workspace-deliveries.openapi.ts)
 - **Evidence and scope** — The portable bundle contains exact committed State and its verified Schema. Deployment to an external runtime and backup or restore are deferred. [Portable artifact contract](../../../docs/architecture/portable-artifact.md) · [Archive verification scope](../../../docs/architecture/project-archive-verification.md)
 - **Roles and permissions** — Delivery routes require Workspace access. Listing needs `project:read`. Preparation needs `project:edit`. Preparation pins the Workspace revision and Commit digest and uses an idempotency key. [Delivery API](../../../packages/api/src/routes/workspace-deliveries.openapi.ts) · [Workspace ownership](../../../packages/api/src/middleware/workspace-access.ts)
 
