@@ -56,6 +56,7 @@ import { DOCUMENT_SOURCE_ACCEPTED_TYPES } from '@/components/import/documentAcce
 import { balancedRailWidth } from '@/components/project/repositoryWorkbenchLayout';
 import { StateBranchControls } from '@/components/project/StateBranchControls';
 import { StateScrollArea } from '@/components/project/StateScrollArea';
+import { SchemaContentPreparationDialog } from '@/components/schemas/SchemaContentPreparationDialog';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -150,6 +151,7 @@ import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { WorkspaceMaterialInventoryContext } from '@/hooks/materials/useProjectMaterials';
 import { useAssistantSchemaSettings } from '@/hooks/schemas/useAssistantSchemaSettings';
 import { useProjectYSchemaVersions } from '@/hooks/schemas/useProjectYSchemaVersions';
+import type { PreparedSchemaDraft } from '@/hooks/schemas/useSchemaContentPreparation';
 import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
 import { useCompactViewport } from '@/hooks/shared/useChatCompactViewport';
 import { useSessionUserId } from '@/hooks/shared/useSession';
@@ -603,14 +605,19 @@ export function WorkspaceComposeReviewSurface({
 function WorkspaceSchemaSelect({
   candidate,
   controller,
-  unbound,
+  activity,
+  onPrepared,
   requestNavigation,
 }: {
   candidate: WorkspaceCandidate;
   controller: WorkspaceComposeReviewController;
-  unbound?: boolean;
+  activity: ReturnType<typeof useComposeActivity>;
+  onPrepared: (receipt: PreparedSchemaDraft) => Promise<void>;
   requestNavigation?: (navigate: () => void) => void;
 }) {
+  const { view } = activity;
+  const unbound = view?.currentSchema?.status === 'unbound';
+  const [inspected, setInspected] = useState<PreparedSchemaDraft>();
   const published = useProjectYSchemaVersions(candidate.projectId);
   const choices = useMemo(() => {
     const registry = mergePublishedSchemaVersions(
@@ -630,32 +637,65 @@ function WorkspaceSchemaSelect({
       : DEFAULT_WORKSPACE_SCHEMA_CHOICE_ID;
 
   return (
-    <select
-      aria-label="Workspace schema"
-      className="w-full min-w-0 truncate rounded border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2 py-1.5 text-xs text-[var(--text-secondary)]"
-      title={choices.find((choice) => choice.id === selectedId)?.label}
-      disabled={controller.isBusy || !controller.bindSchema}
-      onChange={(event) => {
-        const choice = choices.find((item) => item.id === event.target.value);
-        if (choice) {
-          const bind = () => void controller.bindSchema(choice.binding);
-          if (requestNavigation) requestNavigation(bind);
-          else bind();
-        }
-      }}
-      value={selectedId}
-    >
-      {unbound ? (
-        <option value="" disabled>
-          Choose a Schema
-        </option>
-      ) : null}
-      {choices.map((choice) => (
-        <option key={choice.id} value={choice.id}>
-          {choice.label}
-        </option>
-      ))}
-    </select>
+    <>
+      <select
+        aria-label="Workspace schema"
+        className="w-full min-w-0 truncate rounded border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2 py-1.5 text-xs text-[var(--text-secondary)]"
+        title={choices.find((choice) => choice.id === selectedId)?.label}
+        disabled={controller.isBusy || !controller.bindSchema}
+        onChange={(event) => {
+          const choice = choices.find((item) => item.id === event.target.value);
+          if (choice) {
+            const bind = () => {
+              if (unbound && view && choice.id === DEFAULT_WORKSPACE_SCHEMA_CHOICE_ID) {
+                setInspected({
+                  workspaceRevision: view.workspaceRevision,
+                  compositionRevision: view.compositionRevision,
+                  refHead: view.basis.refHead,
+                });
+                return;
+              }
+              void controller.bindSchema(choice.binding);
+            };
+            if (requestNavigation) requestNavigation(bind);
+            else bind();
+          }
+        }}
+        value={selectedId}
+      >
+        {unbound ? (
+          <option value="" disabled>
+            Choose a Schema
+          </option>
+        ) : null}
+        {choices.map((choice) => (
+          <option key={choice.id} value={choice.id}>
+            {choice.label}
+          </option>
+        ))}
+      </select>
+      {inspected && (
+        <SchemaContentPreparationDialog
+          open
+          projectId={candidate.projectId}
+          workspaceId={candidate.id}
+          revision={inspected.workspaceRevision}
+          inspectedDraft={inspected}
+          target={{ kind: 'builtin', canonicalName: 't3x/prd', version: 'v2' }}
+          superseded={Boolean(
+            activity.newActivity ||
+              view?.synchronization?.required ||
+              view?.workspaceRevision !== inspected.workspaceRevision ||
+              view.compositionRevision !== inspected.compositionRevision ||
+              view.basis.refHead !== inspected.refHead
+          )}
+          onOpenChange={(open) => {
+            if (!open) setInspected(undefined);
+          }}
+          onPrepared={onPrepared}
+        />
+      )}
+    </>
   );
 }
 
@@ -1650,6 +1690,22 @@ function ComposeSurface({
     await activity.loadLatest();
     setSchemaCandidateEpoch((value) => value + 1);
   };
+  const refreshBinding = async (receipt: PreparedSchemaDraft) => {
+    // Updating candidate.revision starts another activity read. Finish the
+    // requested read first so that background refresh cannot cancel it.
+    const latest = await activity.loadLatest();
+    if (
+      !latest ||
+      latest.workspaceRevision < receipt.workspaceRevision ||
+      (latest.workspaceRevision === receipt.workspaceRevision &&
+        (latest.compositionRevision !== receipt.compositionRevision ||
+          latest.basis.refHead !== receipt.refHead ||
+          latest.currentSchema?.status !== 'bound'))
+    )
+      throw new Error(REVIEW_DRAFT_CHANGED);
+    await controller.refreshFromServer(receipt.workspaceRevision);
+    setSchemaCandidateEpoch((value) => value + 1);
+  };
   const hasLocalContent = queue.dirty || dialogInput || nodeInput || structurePending;
   const requestNavigation: NavigationGuard = (navigate, afterSave) =>
     contentNavigation.requestNavigation(() => {
@@ -2327,7 +2383,9 @@ function ComposeSurface({
                     <WorkspaceSchemaSelect
                       candidate={candidate}
                       controller={controller}
-                      unbound={activity.view?.currentSchema?.status === 'unbound'}
+                      key={JSON.stringify([candidate.projectId, candidate.id])}
+                      activity={activity}
+                      onPrepared={refreshBinding}
                       requestNavigation={contentNavigation.requestNavigation}
                     />
                   ) : undefined

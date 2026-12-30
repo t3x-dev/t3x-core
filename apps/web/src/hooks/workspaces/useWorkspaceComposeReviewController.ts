@@ -51,6 +51,9 @@ export interface WorkspacePreparationOptions {
 type WorkspaceDraftCommand = string;
 export type WorkspaceDraftCommandName = WorkspaceDraftCommand;
 
+const REVIEW_SCHEMA_REQUIRED =
+  'Choose and save a Schema in Draft → Structure → Schema before preparing Review.';
+
 export const REVIEW_DRAFT_CHANGED =
   'The Draft or branch changed. Load the latest Draft and inspect it before preparing Review.';
 
@@ -466,7 +469,7 @@ export function useWorkspaceComposeReviewController({
           throw new Error(EMPTY_WORKSPACE_REVIEW);
         }
         if (inspected && authoringView?.currentSchema?.status === 'unbound') {
-          throw new Error('Choose and save a Schema in Compose before preparing Review.');
+          throw new Error(REVIEW_SCHEMA_REQUIRED);
         }
         const documents = authoringReviewDocuments(
           authoringView ? { ...authoringView, selected: null } : null
@@ -782,7 +785,10 @@ export function useWorkspaceComposeReviewController({
       if (minimumRevision !== undefined && (saved.workspace.revision ?? -1) < minimumRevision)
         throw new Error('The refreshed Workspace is older than the confirmed save.');
       reviewGenerationRef.current += 1;
-      setWorkingCandidate(saved.workspace as unknown as WorkspaceCandidate);
+      const refreshed = saved.workspace as unknown as WorkspaceCandidate;
+      setWorkingCandidate(refreshed);
+      if (refreshed.schemaBindings?.length)
+        setLocalError((error) => (error === REVIEW_SCHEMA_REQUIRED ? null : error));
       setReview(EMPTY_REVIEW);
     },
     [workingCandidate.projectId, workingCandidate.id, captureScope]

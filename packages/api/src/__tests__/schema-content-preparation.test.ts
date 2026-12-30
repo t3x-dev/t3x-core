@@ -11,6 +11,7 @@ import {
   getTransitionRefHead,
   insertBranch,
   insertProject,
+  listSchemaStudioCandidates,
   resolveTransitionProposalGraph,
   saveYSchemaCompositionSnapshot,
   transactWorkspaceAuthoring,
@@ -23,6 +24,11 @@ import { and, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { createBranchWorkspace } from '../lib/branch-workspace';
+import { createPrdStarterContent } from '../lib/project-starter';
+import {
+  commitRepositoryYOpsState,
+  createRepositoryYOpsStateFromSemanticContent,
+} from '../lib/repository-state-transition';
 import { commitTransition, decideTransition } from '../lib/transition-control-plane/lifecycle';
 import {
   initializeWorkspaceAuthoring,
@@ -313,6 +319,197 @@ beforeEach(() => {
 });
 
 const reviewer = { kind: 'human' as const, id: 'human:local-user' };
+it('adopts the official PRD on an unbound saved starter without replacing edits or advancing the branch', async () => {
+  const id = 'unbound-prd-starter';
+  await insertBranch(db, { projectId, name: id });
+  await commitRepositoryYOpsState({
+    db,
+    projectId,
+    refName: id,
+    expectedHead: null,
+    target: createRepositoryYOpsStateFromSemanticContent(createPrdStarterContent('A plan')),
+    actor: reviewer,
+    policyBindingSource: 'server-selected',
+    intent: 'Start with a PRD',
+  });
+  const head = await getTransitionRefHead(db, { projectId, refName: id });
+  const draft = await upsertWorkspaceDraft(db, {
+    project_id: projectId,
+    workspace_id: id,
+    target_branch: id,
+    title: id,
+    workspace_state: { title: id, targetBranch: id, schemaBindings: [] },
+  });
+  const init = await initializeWorkspaceAuthoring(db, {
+    projectId,
+    workspaceId: id,
+    expectedWorkspaceRevision: draft.revision,
+    expectedRefHead: head.head,
+    actionId: 'open-prd',
+    actor: reviewer,
+  });
+  const { draft: saved } = await publishWorkspaceAuthoringAction(db, {
+    projectId,
+    workspaceId: id,
+    actor: reviewer,
+    actionId: 'edit-problem',
+    channel: 'manual',
+    expectedRevision: init.value.ledger.compositionRevision,
+    expectedWorkspaceRevision: init.draft.revision,
+    expectedRefHead: head.head,
+    operations: [
+      {
+        set: {
+          path: 'content/trees/[key=prd]/children/[key=summary]/slots/problem',
+          value: 'Teams lose track of why a plan changed.',
+        },
+      },
+    ],
+  });
+  const original = await readWorkspaceAuthoring(db, { projectId, workspaceId: id });
+  expect(original.currentSchema?.status).toBe('unbound');
+  const input = {
+    target: { kind: 'builtin', canonicalName: 't3x/prd', version: 'v2' },
+    ifRevision: saved.revision,
+    commands: [],
+    confirmedChanges: [],
+  };
+  for (const invalid of [
+    { target: { ...input.target, canonicalName: 'test/prd' } },
+    { target: { ...input.target, version: 'latest' } },
+    { commands: [{ kind: 'set', path: 'prd/summary/problem', value: 'replace draft' }] },
+    { confirmedChanges: ['summary/problem'] },
+  ])
+    expect((await post(`${preparationPath(id)}/preview`, { ...input, ...invalid })).status).toBe(
+      400
+    );
+  const candidates = await listSchemaStudioCandidates(db, projectId);
+  const preview = await post(`${preparationPath(id)}/preview`, input);
+  const result = await preview.json();
+  expect(preview.status, JSON.stringify(result.error)).toBe(200);
+  expect(result.data.ready).toBe(false);
+  expect(result.data.issues.map((issue: { path: string }) => issue.path)).toEqual([
+    'requirements/first_requirement/acceptance',
+    'requirements/first_requirement/title',
+    'summary/audience',
+    'summary/outcome',
+  ]);
+  expect(
+    result.data.issues.every(
+      (issue: { code: string }) => issue.code === 'REQUIRED_EVIDENCE_MISSING'
+    )
+  ).toBe(true);
+  expect(result.data).toMatchObject({
+    canPrepare: true,
+    rootKey: 'prd',
+    refHead: head.head,
+    before: original.current,
+    after: original.current,
+  });
+  expect(await findWorkspaceDraft(db, projectId, id)).toEqual(saved);
+  const confirm = { ...input, previewHash: result.data.previewHash, requestId: 'adopt-prd' };
+  expect(await listSchemaStudioCandidates(db, projectId)).toEqual(candidates);
+  expect(
+    (await post(preparationPath(id), { ...confirm, previewHash: `sha256:${'0'.repeat(64)}` }))
+      .status
+  ).toBe(409);
+  expect(
+    (await post(preparationPath(id), { ...confirm, ifRevision: saved.revision - 1 })).status
+  ).toBe(409);
+  denied.add(`${projectId}:project:edit`);
+  expect((await post(preparationPath(id), confirm)).status).toBe(403);
+  denied.clear();
+  runtime.movedHead = true;
+  expect((await post(preparationPath(id), confirm)).status).toBe(409);
+  runtime.movedHead = false;
+  expect(await findWorkspaceDraft(db, projectId, id)).toEqual(saved);
+  const response = await post(preparationPath(id), confirm);
+  const applied = await response.json();
+  expect(response.status, JSON.stringify(applied.error)).toBe(200);
+  expect(applied.data).toMatchObject({
+    outcome: 'prepared',
+    workspaceRevision: saved.revision + 1,
+    compositionRevision: original.compositionRevision,
+  });
+  const bound = await readWorkspaceAuthoring(db, { projectId, workspaceId: id });
+  expect(bound.currentSchema).toMatchObject({
+    status: 'bound',
+    schemaHash: result.data.schemaHash,
+    bindings: [{ canonicalName: 't3x/prd', version: 'v2', rootKey: 'prd', mode: 'pinned' }],
+  });
+  expect(bound.current).toEqual(original.current);
+  expect(bound.actions).toEqual(original.actions);
+  expect((await (await post(preparationPath(id), confirm)).json()).data.outcome).toBe('reused');
+  expect(await listSchemaStudioCandidates(db, projectId)).toEqual(candidates);
+  expect(
+    (
+      await post(`${preparationPath(id)}/preview`, {
+        ...input,
+        ifRevision: bound.workspaceRevision,
+      })
+    ).status
+  ).toBe(409);
+  const reviewed = await fullReview(id);
+  expect(reviewed.schemaReview.base.status).toBe('unbound');
+  expect(reviewed.schemaReview.draftContent).toEqual(original.current);
+  expect(reviewed.schemaReview.draft.schemaHash).toBe(result.data.schemaHash);
+  expect((await getTransitionRefHead(db, { projectId, refName: id })).head).toBe(head.head);
+  // Binding never vouches for unchanged starter values. The ordinary Decision still requires evidence.
+  await expect(fullDecision(id, reviewed)).rejects.toMatchObject({
+    code: 'DECISION_NOT_PERMITTED',
+  });
+  const root = 'content/trees/[key=prd]/children';
+  const requirement = `${root}/[key=requirements]/children/[key=first_requirement]/slots`;
+  await publishWorkspaceAuthoringAction(db, {
+    projectId,
+    workspaceId: id,
+    actor: reviewer,
+    channel: 'manual',
+    actionId: 'supply-prd-values',
+    expectedWorkspaceRevision: bound.workspaceRevision,
+    expectedRevision: bound.compositionRevision,
+    expectedRefHead: head.head,
+    operations: [
+      { set: { path: `${root}/[key=summary]/slots/audience`, value: 'Planning teams' } },
+      { set: { path: `${root}/[key=summary]/slots/outcome`, value: 'Explain each change' } },
+      { set: { path: `${requirement}/title`, value: 'Keep a history of decisions' } },
+      { set: { path: `${requirement}/acceptance`, value: ['Show a reason per decision'] } },
+    ],
+  });
+  const ready = await fullReview(id, 'review-with-sources');
+  expect((await fullDecision(id, ready)).commit).toBeDefined();
+});
+
+it.each([
+  ['other-root', { other: { summary: { problem: 'Do not reinterpret this.' } } }, {}],
+  ['pending-source', { prd: {} }, { schemaPending: { pendingId: 'reserved' } }],
+] as const)('keeps an unbound Draft intact when official PRD adoption conflicts with %s', async (id, document, extra) => {
+  await insertBranch(db, { projectId, name: id });
+  const initial = await upsertWorkspaceDraft(db, {
+    project_id: projectId,
+    workspace_id: id,
+    target_branch: id,
+    title: id,
+    workspace_state: { title: id, targetBranch: id, schemaBindings: [], ...extra },
+  });
+  const { draft } = await initializeWorkspaceAuthoring(db, {
+    projectId,
+    workspaceId: id,
+    actor: reviewer,
+    actionId: `init:${id}`,
+    expectedWorkspaceRevision: initial.revision,
+    expectedRefHead: null,
+    legacyDocument: document,
+  });
+  const preview = await post(`${preparationPath(id)}/preview`, {
+    target: { kind: 'builtin', canonicalName: 't3x/prd', version: 'v2' },
+    ifRevision: draft.revision,
+    commands: [],
+  });
+  expect(preview.status).toBe(409);
+  expect(await findWorkspaceDraft(db, projectId, id)).toEqual(draft);
+});
+
 it('prepares an equivalent explicit repeated:false with empty migration commands and unchanged content', async () => {
   const id = 'equivalent-repeated-default';
   await seed(id, true);

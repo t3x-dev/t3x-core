@@ -218,6 +218,12 @@ vi.mock('@/hooks/workspaces/useComposeActivity', () => ({
     },
 }));
 
+const bindingMocks = vi.hoisted(() => ({ preview: vi.fn(), apply: vi.fn() }));
+vi.mock('@/infrastructure/schemaStudio', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/infrastructure/schemaStudio')>()),
+  previewSchemaContentPreparation: bindingMocks.preview,
+  applySchemaContentPreparation: bindingMocks.apply,
+}));
 const comparisonMocks = vi.hoisted(() => ({ validate: vi.fn() }));
 const schemaEditingMocks = vi.hoisted(() => ({ hasPendingEdit: vi.fn(), read: vi.fn() }));
 vi.mock('@/hooks/workspaces/useWorkspaceSchemaEditingRequests', () => ({
@@ -4475,6 +4481,104 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(bindSchema).toHaveBeenCalledWith(
       expect.objectContaining({ canonicalName: 't3x/prompt', version: 'v1' })
     );
+  });
+
+  it('previews the official PRD against the inspected unbound Draft and confirms without a legacy save', async () => {
+    enableComposeActivity();
+    const activity = activityMocks.value!;
+    const view = activity.view!;
+    view.current = { prd: { summary: { problem: 'Keep this edit' } } };
+    view.currentSchema = { status: 'unbound', definition: null, schemaHash: null, bindings: [] };
+    const candidate = getProjectWorkspaceStarterCandidate('proj_1');
+    const bindSchema = vi.fn();
+    const refreshFromServer = vi.fn().mockResolvedValue(undefined);
+    const controller = {
+      candidate,
+      bindSchema,
+      refreshFromServer,
+      isBusy: false,
+      materialSources: [],
+      review: {},
+      scenarios: { options: [] },
+    } as unknown as WorkspaceComposeReviewController;
+    const previewHash = `sha256:${'a'.repeat(64)}`;
+    const schemaHash = `sha256:${'b'.repeat(64)}` as const;
+    bindingMocks.preview.mockResolvedValue({
+      previewHash,
+      workspaceRevision: 1,
+      compositionRevision: 1,
+      refHead: null,
+      schemaHash,
+      schema: { name: 't3x/prd', version: 'v2' },
+      rootKey: 'prd',
+      before: view.current,
+      after: view.current,
+      valid: true,
+      canPrepare: true,
+      ready: false,
+      impact: { items: [] },
+      issues: [
+        {
+          code: 'REQUIRED_EVIDENCE_MISSING',
+          path: 'summary/audience',
+          message: 'Needs accepted evidence.',
+        },
+      ],
+    });
+    bindingMocks.apply.mockResolvedValue({
+      workspaceRevision: 2,
+      compositionRevision: 1,
+      schemaHash,
+    });
+    vi.mocked(activity.loadLatest).mockResolvedValue({
+      ...view,
+      workspaceRevision: 2,
+      currentSchema: { status: 'bound', definition: {}, bindings: [], schemaHash },
+    });
+    const ui = <WorkspaceComposeReviewSurface candidate={candidate} controller={controller} />;
+    const { rerender } = render(ui);
+    openInspector();
+    selectDraftTool('Structure');
+    fireEvent.click(screen.getByRole('button', { name: 'Schema', exact: true }));
+    const select = screen.getByRole('combobox', { name: 'Workspace schema' });
+    expect(select).toHaveValue('');
+    const choose = () => fireEvent.change(select, { target: { value: 'default' } });
+    choose();
+    expect(await screen.findByText('summary › audience')).toBeVisible();
+    const input = {
+      target: { kind: 'builtin', canonicalName: 't3x/prd', version: 'v2' },
+      ifRevision: 1,
+      commands: [],
+      confirmedChanges: [],
+    };
+    expect(bindingMocks.preview).toHaveBeenCalledWith(candidate.projectId, candidate.id, input);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(bindingMocks.apply).not.toHaveBeenCalled();
+    expect(select).toHaveValue('');
+    choose();
+    const confirm = await screen.findByRole('button', { name: 'Use PRD Schema' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    activity.newActivity = { ...view, workspaceRevision: 2 };
+    rerender(<WorkspaceComposeReviewSurface candidate={candidate} controller={controller} />);
+    expect(confirm).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    activity.newActivity = null;
+    rerender(ui);
+    choose();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Use PRD Schema' })).toBeEnabled()
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Use PRD Schema' }));
+    await waitFor(() => expect(activity.loadLatest).toHaveBeenCalled());
+    await waitFor(() => expect(refreshFromServer).toHaveBeenCalledWith(2));
+    expect(activity.loadLatest).toHaveBeenCalledBefore(refreshFromServer);
+    expect(bindingMocks.apply).toHaveBeenCalledExactlyOnceWith(candidate.projectId, candidate.id, {
+      ...input,
+      previewHash,
+      requestId: expect.any(String),
+    });
+    expect(bindSchema).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Use PRD Schema v2?' })).toBeNull();
   });
 
   it('renders complete authoring Draft in Review even while a single Compose action is selected', async () => {

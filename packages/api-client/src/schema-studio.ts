@@ -391,6 +391,13 @@ export const SchemaContentMigrationCommandSchema = z.discriminatedUnion('kind', 
     .strict(),
 ]);
 export const SchemaPreparationTargetSchema = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('builtin'),
+      canonicalName: z.literal('t3x/prd'),
+      version: z.literal('v2'),
+    })
+    .strict(),
   z.object({ kind: z.literal('pending'), pendingId: digest }).strict(),
   z
     .object({
@@ -410,6 +417,11 @@ export const SchemaPreparationInputSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
+    if (value.target.kind === 'builtin' && (value.commands.length || value.confirmedChanges.length))
+      ctx.addIssue({
+        code: 'custom',
+        message: 'First PRD adoption only binds the definition. Edit content in the Draft.',
+      });
     const check = StudioSampleValueSchema.safeParse({ commands: value.commands });
     if (!check.success)
       ctx.addIssue({

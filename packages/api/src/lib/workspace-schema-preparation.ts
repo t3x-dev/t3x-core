@@ -43,14 +43,19 @@ import { previewStudio } from './schema-studio-preview';
 import { StudioError } from './studio-error';
 import { buildAuthoringEffect, workspaceAuthoringState } from './workspace-authoring';
 import { workspaceProvenance } from './workspace-provenance';
-import { hasNoWorkspaceBusinessContent } from './workspace-schema-content';
+import {
+  hasNoWorkspaceBusinessContent,
+  workspaceDocumentRootKey,
+} from './workspace-schema-content';
 import {
   resolveCompositionArtifacts,
   resolveCompositionArtifactsV2,
 } from './yschema-artifact-registry';
-import { schemaRootKeyFromBinding } from './yschema-registry';
+import { resolveBuiltInYSchema, schemaRootKeyFromBinding } from './yschema-registry';
 
-type Source = WorkspaceSchemaPending['source'];
+type Source =
+  | WorkspaceSchemaPending['source']
+  | Extract<SchemaPreparationInput['target'], { kind: 'builtin' }>;
 
 async function resolveSource(
   c: Context,
@@ -60,6 +65,38 @@ async function resolveSource(
   workspace: Record<string, unknown>,
   source: Source
 ) {
+  if (source.kind === 'builtin') {
+    const schema = resolveBuiltInYSchema(source.canonicalName, source.version);
+    if (!schema) throw new StudioError('NOT_FOUND', 'The official PRD definition is unavailable.');
+    const impact = await assessWorkspaceSchemaImpact(
+      db,
+      projectId,
+      workspaceId,
+      workspace,
+      schema,
+      true,
+      undefined,
+      schemaRootKeyFromBinding(source)
+    );
+    if (impact.status === 'blocked')
+      throw new StudioError('REVIEW_REQUIRED', 'Current PRD content is unavailable.');
+    const schemaHash = await sha256CompositionValue(schema);
+    return {
+      schema,
+      schemaHash,
+      selectionHash: await sha256CompositionValue({ source, schemaHash }),
+      reviewHash: '',
+      renderPlan: [],
+      origins: {},
+      impact,
+      bindingMode: resolveWorkspaceSchemaBindingMode({ source: 'published_schema' }),
+      publishedReference: {
+        canonicalName: source.canonicalName,
+        version: source.version,
+        schemaName: 'PRD Schema',
+      },
+    };
+  }
   if (source.kind === 'studio') {
     const preview = await previewStudio(c, db, projectId, {
       workspaceId,
@@ -174,48 +211,59 @@ export async function previewWorkspaceSchemaPreparation(
       'CONFLICT',
       'The branch head changed. Reconcile the Draft before migration.'
     );
-  const pending =
-    input.target.kind === 'pending'
-      ? WorkspaceSchemaPendingSchema.safeParse(workspace.schemaPending)
-      : null;
-  if (
-    input.target.kind === 'pending' &&
-    (!pending?.success ||
-      pending.data.pendingId !== input.target.pendingId ||
-      pending.data.workspaceRevision !== draft.revision)
-  )
-    throw new StudioError('CONFLICT', 'The Pending candidate changed. Review and adopt it again.');
-  const studioTarget = input.target as Extract<
-    SchemaPreparationInput['target'],
-    { kind: 'studio' }
-  >;
-  const source: Source = pending?.success
-    ? pending.data.source
-    : {
-        kind: 'studio',
-        candidateIds: studioTarget.candidateIds,
-        ...(studioTarget.schemaEditCandidate
-          ? { schemaEditCandidate: studioTarget.schemaEditCandidate }
-          : {}),
-      };
+  const before = currentComposition(ledger);
+  let pending: WorkspaceSchemaPending | undefined;
+  let source: Source;
+  if (input.target.kind === 'pending') {
+    const parsed = WorkspaceSchemaPendingSchema.safeParse(workspace.schemaPending);
+    if (
+      !parsed.success ||
+      parsed.data.pendingId !== input.target.pendingId ||
+      parsed.data.workspaceRevision !== draft.revision
+    )
+      throw new StudioError(
+        'CONFLICT',
+        'The Pending candidate changed. Review and adopt it again.'
+      );
+    pending = parsed.data;
+    source = pending.source;
+  } else if (input.target.kind === 'builtin') {
+    if (
+      workspace.schemaPending ||
+      workspace.schemaComposition ||
+      (workspace.schemaBindings !== undefined &&
+        (!Array.isArray(workspace.schemaBindings) || workspace.schemaBindings.length))
+    )
+      throw new StudioError('CONFLICT', 'The Draft already has a Schema or a pending definition.');
+    if (workspaceDocumentRootKey(before) !== schemaRootKeyFromBinding(input.target))
+      throw new StudioError(
+        'REVIEW_REQUIRED',
+        'This Draft does not have a single PRD root. Choose a matching Schema in Studio.'
+      );
+    source = input.target;
+  } else {
+    const { reviewHash: _reviewHash, ...studioSource } = input.target;
+    source = studioSource;
+  }
   const target = await resolveSource(c, db, projectId, workspaceId, workspace, source);
   if (input.target.kind === 'studio' && target.reviewHash !== input.target.reviewHash)
     throw new StudioError('CONFLICT', 'The Studio preview changed. Review the candidate again.');
   if (
-    pending?.success &&
-    (pending.data.schemaHash !== target.schemaHash ||
-      pending.data.selectionHash !== target.selectionHash ||
-      pending.data.contentHash !== target.impact.content.hash ||
-      pending.data.bindingHash !== (await sha256CompositionValue(workspace.schemaBindings ?? [])))
+    pending &&
+    (pending.schemaHash !== target.schemaHash ||
+      pending.selectionHash !== target.selectionHash ||
+      pending.contentHash !== target.impact.content.hash ||
+      pending.bindingHash !== (await sha256CompositionValue(workspace.schemaBindings ?? [])))
   )
     throw new StudioError(
       'CONFLICT',
       'The pending preview is stale. Review and adopt the candidate again.'
     );
+  const contentWorkspace =
+    source.kind === 'builtin' ? { ...workspace, schemaBindings: [source] } : workspace;
   const rootKey = schemaRootKeyFromBinding(
-    Array.isArray(workspace.schemaBindings) ? workspace.schemaBindings[0] : undefined
+    Array.isArray(contentWorkspace.schemaBindings) ? contentWorkspace.schemaBindings[0] : undefined
   );
-  const before = currentComposition(ledger);
   const migration = compileSchemaContentMigration(before, rootKey, input.commands);
   const afterContent = schemaContentFromDocument(
     migration.document as Record<string, unknown>,
@@ -235,7 +283,7 @@ export async function previewWorkspaceSchemaPreparation(
         provenanceByPath: await workspaceProvenance(
           db,
           projectId,
-          workspace,
+          contentWorkspace,
           afterContent.tree as never,
           { workspaceId }
         ),
@@ -286,7 +334,15 @@ export async function previewWorkspaceSchemaPreparation(
     before,
     after: migration.document,
     operations: migration.operations,
+    ...(source.kind === 'builtin' ? { issues } : {}),
   });
+  // Unchanged starter values can still lack evidence. Bind only the definition and
+  // keep those gaps visible for the normal Review and Decision checks.
+  const allowInputGaps =
+    options.allowInputGaps === true ||
+    (source.kind === 'builtin' &&
+      input.commands.length === 0 &&
+      report.gaps.every((gap) => gap.code === 'REQUIRED_EVIDENCE_MISSING'));
   const view = SchemaPreparationPreviewSchema.parse({
     contentValidation: schemaOnly ? 'not_applicable' : 'required',
     previewHash,
@@ -304,10 +360,10 @@ export async function previewWorkspaceSchemaPreparation(
     ready: report.ready,
     canPrepare:
       report.valid &&
-      (report.ready || options.allowInputGaps === true) &&
+      (report.ready || allowInputGaps) &&
       issues.every(
         (issue) =>
-          options.allowInputGaps === true &&
+          allowInputGaps &&
           report.gaps.some((gap) => gap.code === issue.code && gap.path === issue.path)
       ),
     issues,

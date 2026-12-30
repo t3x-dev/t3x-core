@@ -129,13 +129,22 @@ it('retries a lost response with the same request identity and saves through the
     },
   ]);
 });
-it('retries only the refresh after the prepared Draft was saved', async () => {
-  mocks.preview.mockResolvedValue(preview(true));
+it.each([
+  { selection: target, button: 'Save prepared Draft' },
+  {
+    selection: { kind: 'builtin', canonicalName: 't3x/prd', version: 'v2' } as const,
+    button: 'Use PRD Schema',
+  },
+])('retries only the refresh after $button succeeds', async ({ selection, button }) => {
+  const checked = preview(true);
+  mocks.preview.mockResolvedValue(
+    selection.kind === 'builtin' ? { ...checked, after: checked.before } : checked
+  );
   mocks.prepared
     .mockRejectedValueOnce(new Error('Refresh unavailable'))
     .mockResolvedValueOnce(undefined);
-  render(<SchemaContentPreparationDialog {...props} />);
-  const save = screen.getByRole('button', { name: 'Save prepared Draft' });
+  render(<SchemaContentPreparationDialog {...props} target={selection} />);
+  const save = screen.getByRole('button', { name: button });
   await waitFor(() => expect(save).toBeEnabled());
   fireEvent.click(save);
   expect(

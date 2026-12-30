@@ -21,6 +21,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -258,6 +259,81 @@ export function SchemaContentPreparationDialog({
       saving.current = false;
       if (epoch.current === token) setBusy(false);
     }
+  }
+  if (target.kind === 'builtin') {
+    const checked = review?.data;
+    const evidence = checked?.issues.filter((issue) => issue.code === 'REQUIRED_EVIDENCE_MISSING');
+    const needsPreview = !checked && !busy && !saved && !superseded;
+    return (
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!saving.current) onOpenChange(next);
+        }}
+      >
+        <DialogContent className="max-h-[85dvh] overflow-y-auto" showCloseButton={!busy}>
+          <DialogHeader>
+            <DialogTitle>Use PRD Schema v2?</DialogTitle>
+            <DialogDescription>
+              Apply the official schema to saved Draft r{revision}. Your values stay the same and
+              nothing is committed.
+            </DialogDescription>
+          </DialogHeader>
+          {saved ? null : superseded ? (
+            <p role="alert">
+              This Draft changed. Load the latest version before applying the schema.
+            </p>
+          ) : busy ? (
+            <output className="flex items-center gap-2 text-sm">
+              <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+              {saving.current ? 'Saving the schema…' : 'Checking the draft…'}
+            </output>
+          ) : checked && !checked.canPrepare ? (
+            <div role="alert" className="space-y-2 text-sm">
+              <p>Resolve these issues in the Draft before applying the schema.</p>
+              {checked.issues.map((issue) => (
+                <p key={`${issue.code}:${issue.path}`}>{issue.message}</p>
+              ))}
+            </div>
+          ) : evidence?.length ? (
+            <section className={stepClass}>
+              <h3 className={stepTitleClass}>Sources needed before approval</h3>
+              <p className="text-sm text-[var(--text-secondary)]">
+                You can start a review after applying the schema. For these fields, attach
+                supporting material or enter your own values before approval.
+              </p>
+              <ul className="space-y-1 text-sm">
+                {evidence.map((item) => (
+                  <li className="break-words" key={item.path}>
+                    {readablePreparationPath(item.path)}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {error && (
+            <p role="alert" className="text-sm text-[var(--status-error)]">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button variant="outline" disabled={saving.current} onClick={() => onOpenChange(false)}>
+              {saved ? 'Close' : 'Cancel'}
+            </Button>
+            {needsPreview ? (
+              <Button onClick={() => void preview()}>Preview again</Button>
+            ) : (
+              <Button
+                disabled={busy || (!saved && (superseded || !checked?.canPrepare))}
+                onClick={() => void prepare()}
+              >
+                {saved ? 'Refresh Draft' : 'Use PRD Schema'}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
   }
   const Heading = embedded ? 'h1' : DialogTitle;
   if (continueToReview && saved) {

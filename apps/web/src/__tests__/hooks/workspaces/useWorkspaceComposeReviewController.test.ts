@@ -9,6 +9,7 @@ import { deferred } from '../deferred';
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn(),
+  get: vi.fn(),
   prepare: vi.fn(),
   latest: vi.fn(),
   decide: vi.fn(),
@@ -18,6 +19,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/infrastructure/sharedApiClient', () => ({
   getSharedApiClient: () => ({
     workspaces: {
+      get: mocks.get,
       authoring: { read: mocks.read, prepareReview: mocks.prepare },
       getLatestReviewSnapshot: mocks.latest,
     },
@@ -291,7 +293,18 @@ it('requires an explicit Schema binding before preparing the inspected Draft', a
   await act(async () => {
     expect(await result.current.prepareReview(undefined, inspected)).toBe(false);
   });
-  expect(result.current.error).toContain('Choose and save a Schema');
+  expect(result.current.error).toContain('Draft → Structure → Schema');
+  expect(mocks.prepare).not.toHaveBeenCalled();
+  mocks.get.mockResolvedValueOnce({
+    workspace: {
+      ...candidate(3),
+      schemaBindings: [{ canonicalName: 't3x/prd', version: 'v2', mode: 'pinned' }],
+    },
+  });
+  await act(async () => {
+    await result.current.refreshFromServer(3);
+  });
+  expect(result.current.error).toBeFalsy();
   expect(mocks.prepare).not.toHaveBeenCalled();
 });
 

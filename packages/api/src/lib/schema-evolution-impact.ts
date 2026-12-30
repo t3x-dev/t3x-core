@@ -176,7 +176,8 @@ export async function assessWorkspaceSchemaImpact(
   workspace: Record<string, unknown>,
   target: YSchema,
   definitionValid = true,
-  confirmedChange?: AssistantSchemaSettingsInput
+  confirmedChange?: AssistantSchemaSettingsInput,
+  unboundRootKey?: string
 ): Promise<SchemaEvolutionImpact> {
   const items: ImpactItem[] = [];
   let changes: SchemaEvolutionImpact['changes'] = [];
@@ -197,7 +198,13 @@ export async function assessWorkspaceSchemaImpact(
       throw new TypeError('The currently bound Schema cannot be resolved.');
     const base = resolution.schema ?? EMPTY_SCHEMA;
     changes = diffYSchemas(base, target);
-    const content = workspaceContent(workspace);
+    // First adoption reads the same Draft at its authored root. Keep the old
+    // definition unbound when computing the Schema diff.
+    const contentWorkspace =
+      !resolution.schema && unboundRootKey
+        ? { ...workspace, schemaBindings: [{ rootKey: unboundRootKey }] }
+        : workspace;
+    const content = workspaceContent(contentWorkspace);
     const hash = await sha256CompositionValue({ tree: content.tree, relations: content.relations });
     if (!definitionValid) {
       items.push({
@@ -249,7 +256,7 @@ export async function assessWorkspaceSchemaImpact(
     const provenanceByPath = await workspaceProvenance(
       db,
       projectId,
-      workspace,
+      contentWorkspace,
       content.tree as never,
       { workspaceId }
     );

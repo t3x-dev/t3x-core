@@ -286,6 +286,13 @@ Label their outcomes separately; completing one does not imply the others.
    an explicit adoption confirms that preview only. Changed inputs invalidate
    the confirmation. Zero Content changes still require an explicit adoption
    action, not background replacement of the effective Schema.
+   For an unbound saved PRD, preview the official `t3x/prd` v2 directly.
+   Cancelling leaves the Draft and shared Studio candidates untouched.
+   Confirming binds only that definition and preserves saved values and
+   actions. Show missing source evidence before confirmation. Review still
+   checks the evidence, and adopting the Schema never approves a change.
+   Verify that the same saved edit is present after adoption and on reloading
+   the fixed Review, with no change to the branch head.
 4. Public publication targets an exact saved, checked candidate using the API's
    candidate reference, Workspace precondition and review hash. Do not add a
    requirement to Commit the Workspace first. Show the definition inspection
