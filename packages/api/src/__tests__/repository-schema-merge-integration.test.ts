@@ -60,7 +60,7 @@ async function commit(
   projectId: string,
   branch: string,
   definition: YSchema,
-  document: SemanticContent | { candidate: { requirements: { title: string } } }
+  document: SemanticContent | { candidate: { requirements: { title: string } } } | null
 ) {
   const head = await getTransitionRefHead(db, { projectId, refName: branch });
   const hash = await sha256CompositionValue(definition);
@@ -101,21 +101,22 @@ async function commit(
       })
     );
     const { ledger } = workspaceAuthoringState(updated.draft.workspace_state!);
-    await publishWorkspaceAuthoringAction(db, {
-      projectId,
-      workspaceId: ws,
-      actionId: `edit:${hash}`,
-      actor,
-      channel: 'manual',
-      operations: [
-        'candidate' in document
-          ? { set: { path: 'candidate', value: document.candidate } }
-          : { set: { path: 'content', value: document as never } },
-      ],
-      expectedRevision: ledger.compositionRevision,
-      expectedWorkspaceRevision: updated.draft.revision,
-      expectedRefHead: head.head,
-    });
+    if (document)
+      await publishWorkspaceAuthoringAction(db, {
+        projectId,
+        workspaceId: ws,
+        actionId: `edit:${hash}`,
+        actor,
+        channel: 'manual',
+        operations: [
+          document && 'candidate' in document
+            ? { set: { path: 'candidate', value: document.candidate } }
+            : { set: { path: 'content', value: document as never } },
+        ],
+        expectedRevision: ledger.compositionRevision,
+        expectedWorkspaceRevision: updated.draft.revision,
+        expectedRefHead: head.head,
+      });
   } else {
     const saved = await upsertWorkspaceDraft(db, {
       project_id: projectId,
@@ -147,8 +148,9 @@ async function commit(
       actor,
       expectedWorkspaceRevision: saved.revision,
       expectedRefHead: head.head,
-      legacyDocument:
-        'candidate' in document
+      legacyDocument: !document
+        ? {}
+        : 'candidate' in document
           ? document
           : (createRepositorySemanticState(document).value as never),
     });
@@ -624,6 +626,94 @@ describe('Schema/content merge across verified Commits', () => {
         })
       )?.checks.validation.runs
     ).toHaveLength(1);
+  });
+
+  it('opens and merges the first values into a project that has a Schema but no content yet', async () => {
+    const projectId = (await insertProject(db, { name: 'Schema before values' })).projectId;
+    await ensureMainBranch(db, projectId);
+    const targetDigest = await commit(projectId, 'main', base, null);
+    const before = await getTransitionViewForCommit(db, {
+      projectId,
+      refName: 'main',
+      commitId: targetDigest,
+    });
+    expect(before?.checks.validation.runs).toHaveLength(0);
+    await insertBranch(db, { projectId, name: 'dev', parentBranch: 'main' });
+    const sourceDigest = await commit(projectId, 'dev', base, {
+      candidate: { requirements: { title: 'First value' } },
+    });
+    const app = new Hono().route('/', pullRequestRoutes);
+    const post = (path: string, body: unknown) =>
+      app.request(`/v1/projects/${projectId}/pull-requests${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const heads = {
+      expected_source_commit_id: sourceDigest,
+      expected_target_commit_id: targetDigest,
+    };
+    const response = await post('', {
+      title: 'First values',
+      source_branch: 'dev',
+      target_branch: 'main',
+      ...heads,
+    });
+    expect(response.status).toBe(201);
+    const opened = (await response.json()).data;
+    expect(opened.status).toBe('ready');
+    const merge = await post(`/${opened.number}/merge`, {
+      ...heads,
+      strategy: 'deterministic_merge',
+    });
+    expect(merge.status).toBe(200);
+    const head = await getTransitionRefHead(db, { projectId, refName: 'main' });
+    expect(head.state.value).toEqual({ candidate: { requirements: { title: 'First value' } } });
+    const merged = await getTransitionViewForCommit(db, {
+      projectId,
+      refName: 'main',
+      commitId: head.head!,
+    });
+    expect(merged?.checks.validation.runs[0]?.predicate).toMatchObject({ outcome: 'passed' });
+  });
+
+  it('opens and merges a new Schema rule while the project still has no content', async () => {
+    const projectId = (await insertProject(db, { name: 'Rules before values' })).projectId;
+    await ensureMainBranch(db, projectId);
+    const targetDigest = await commit(projectId, 'main', base, null);
+    await insertBranch(db, { projectId, name: 'dev', parentBranch: 'main' });
+    const next = schema({ owner: { type: 'string' } });
+    const sourceDigest = await commit(projectId, 'dev', next, null);
+    const app = new Hono().route('/', pullRequestRoutes);
+    const post = (path: string, body: unknown) =>
+      app.request(`/v1/projects/${projectId}/pull-requests${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const heads = {
+      expected_source_commit_id: sourceDigest,
+      expected_target_commit_id: targetDigest,
+    };
+    const response = await post('', {
+      title: 'New rule',
+      source_branch: 'dev',
+      target_branch: 'main',
+      ...heads,
+    });
+    expect(response.status).toBe(201);
+    const opened = (await response.json()).data;
+    expect(opened.status).toBe('ready');
+    const merge = await post(`/${opened.number}/merge`, {
+      ...heads,
+      strategy: 'deterministic_merge',
+    });
+    expect(merge.status).toBe(200);
+    const main = (await findWorkspaceDraft(db, projectId, 'fixture:main'))!;
+    expect(
+      (await resolveWorkspaceYSchema(main.workspace_state!, db, projectId)).schema?.nodes
+        .requirements?.slots.owner
+    ).toMatchObject({ type: 'string' });
   });
 
   it('does not overwrite a target workspace with unpublished edits', async () => {
