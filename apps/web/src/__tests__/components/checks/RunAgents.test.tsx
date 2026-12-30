@@ -19,7 +19,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/components/optimiser/E2ETestCard', () => ({ E2ETestCard: () => null }));
 
 import { RunAgents } from '@/components/checks/RunAgents';
-import { clearAllCache } from '@/hooks/shared/useQuery';
+import { clearQueryCache } from '@/hooks/shared/useQuery';
 
 const agent = {
   deploy_agent_id: 'bot',
@@ -34,7 +34,7 @@ const agent = {
 };
 
 beforeEach(() => {
-  clearAllCache();
+  clearQueryCache();
   vi.clearAllMocks();
   api.checkRunnerHealth.mockRejectedValue(new Error('offline'));
   api.listDeployAgents.mockResolvedValue({ deploy_agents: [agent] });

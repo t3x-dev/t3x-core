@@ -56,10 +56,6 @@ export function getProjectTabLabel(tabId: ProjectTabId): string {
   return PROJECT_TAB_BY_ID.get(tabId)?.label ?? tabId;
 }
 
-export function isProjectTabSegment(value: string | null): boolean {
-  return Boolean(value && PROJECT_TAB_ID_BY_SEGMENT.has(value));
-}
-
 export function parseProjectTab(value: string | null): ProjectTabId {
   if (value) return PROJECT_TAB_ID_BY_SEGMENT.get(value) ?? 'state';
   return 'state';

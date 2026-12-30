@@ -96,9 +96,6 @@ services:
     ports:
       - "${WEBUI_PORT:-3000}:3000"
     environment:
-      - DATABASE_ADAPTER=postgres
-      - DATABASE_URL=postgresql://t3x:t3x_dev_password@postgres:5432/t3x
-      - T3X_POSTGRES_STARTUP_MODE=runtime
       # Server-side BFF and WebSocket rewrite target; never exposed to browser JavaScript.
       - T3X_API_URL=http://t3x-api:8000
       # HOSTNAME must be 0.0.0.0 to override Docker's default container hostname
@@ -109,8 +106,6 @@ services:
       - AUTH_DISABLED=${AUTH_DISABLED:-false}
       - NEXT_PUBLIC_AUTH_DISABLED=${AUTH_DISABLED:-false}
     depends_on:
-      postgres:
-        condition: service_healthy
       t3x-api:
         condition: service_healthy
     restart: unless-stopped

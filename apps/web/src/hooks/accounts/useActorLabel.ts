@@ -2,6 +2,7 @@
 
 import {
   composeActorLabel,
+  isImportedActor,
   isMachineCredential,
   machineActorLabel,
 } from '@/domain/composePresentation';
@@ -72,7 +73,7 @@ export function useActorName(actorIds: readonly (string | undefined)[] = [], pro
   return (id: string): string | undefined => {
     const actor = actors?.find((entry) => entry.actor_id === id);
     if (actor) return machineActorLabel(actor.name, actor.delegator?.username);
-    if (isMachineCredential(id)) return composeActorLabel(id);
+    if (isMachineCredential(id) || isImportedActor(id)) return composeActorLabel(id);
     const profile = profiles?.find((user) => id === `user:${user.user_id}`);
     return profile && `@${profile.username}`;
   };

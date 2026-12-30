@@ -13,10 +13,7 @@ import {
   buildWorkspaceReviewStructureRows,
   WorkspaceComposeReviewSurface,
 } from '@/components/workspaces/WorkspaceComposeReviewSurface';
-import {
-  getProjectWorkspaceStarterCandidate,
-  getWorkspacePreviewCandidates,
-} from '@/data/workspaceCandidates';
+import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import { buildStructuredStateDiff } from '@/domain/diff/structuredStateDiff';
 import { buildStatePointRows } from '@/domain/project/stateViewModel';
 import type { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
@@ -24,6 +21,7 @@ import type { WorkspaceComposeReviewController } from '@/hooks/workspaces/useWor
 import { setSessionUser } from '@/infrastructure/session';
 import { useProjectStore } from '@/store/projectStore';
 import type { ApiCommit } from '@/types/api';
+import { exampleWorkspace } from './exampleWorkspace';
 
 const loadDraftAccount = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/shared/useAuthMe', () => ({
@@ -3349,7 +3347,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     const starter = getProjectWorkspaceStarterCandidate('proj_1');
     const candidate = {
       ...starter,
-      schemaBindings: getWorkspacePreviewCandidates('proj_1')[0]!.schemaBindings,
+      schemaBindings: exampleWorkspace.schemaBindings,
       yopsDraft: {
         ...starter.yopsDraft,
         operations: [
@@ -4163,7 +4161,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     ['sha256:abcdef0123456789', 'Base commit abcdef0 (empty Content)'],
     [null, 'Empty base'],
   ])('identifies the comparison baseline %s without confusing the hash prefix or an imported base', (baseCommitHash, label) => {
-    const candidate = { ...getWorkspacePreviewCandidates('proj_1')[0], baseCommitHash };
+    const candidate = { ...exampleWorkspace, baseCommitHash };
     const controller = {
       candidate,
       scenarios: { options: [] },
@@ -4197,7 +4195,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     0,
     7,
   ])('does not invent a revision for a draft YAML preview: %s', (revision) => {
-    const candidate = { ...getWorkspacePreviewCandidates('proj_1')[0], revision };
+    const candidate = { ...exampleWorkspace, revision };
     const controller = {
       candidate,
       scenarios: { options: [] },
@@ -4484,7 +4482,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
       ...getProjectWorkspaceStarterCandidate('proj_1'),
       title: 'Main workspace',
       summary: 'Collect source evidence and build the next structured state commit.',
-      schemaBindings: getWorkspacePreviewCandidates('proj_1')[0]!.schemaBindings,
+      schemaBindings: exampleWorkspace.schemaBindings,
     };
     const weatherTree = [
       {
@@ -4645,7 +4643,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     const candidate = {
       ...getProjectWorkspaceStarterCandidate('proj_1'),
       targetBranch: 'dev4',
-      schemaBindings: getWorkspacePreviewCandidates('proj_1')[0]!.schemaBindings,
+      schemaBindings: exampleWorkspace.schemaBindings,
     };
     const inherited = {
       domain: 't3x.dev/semantic-content',

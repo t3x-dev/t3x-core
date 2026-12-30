@@ -90,38 +90,6 @@ const SuccessResponse = <T extends z.ZodType>(dataSchema: T) =>
   });
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Constraint Schema
-// ═══════════════════════════════════════════════════════════════════════════
-
-export const ConstraintSourceFrameSchema = z.object({
-  frame_type: z.string(),
-  slot_key: z.string().optional(),
-});
-
-export const ConstraintSchema = z.object({
-  id: z.string().optional(), // Optional on create, required on response
-  type: z.enum(['require', 'exclude']),
-  match_mode: z.enum(['exact', 'semantic']),
-  value: z.string().min(1).max(5000),
-  description: z.string().max(2000).optional(),
-  /** Link to source frame + slot (frame-based traceability) */
-  source_frame: ConstraintSourceFrameSchema.optional(),
-  reason: z.string().max(2000).optional(), // For exclude constraints
-});
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Assertion Schema
-// ═══════════════════════════════════════════════════════════════════════════
-
-export const AssertionSchema = z.object({
-  id: z.string(),
-  constraint_id: z.string(),
-  passed: z.boolean(),
-  details: z.string(),
-  lesson: z.string().optional(),
-});
-
-// ═══════════════════════════════════════════════════════════════════════════
 // Commit API
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -212,9 +180,6 @@ export const CommitResponse = z.object({
     .nullable()
     .optional(),
 });
-
-export const CreateCommitResponse = SuccessResponse(CommitResponse);
-export const GetCommitResponse = SuccessResponse(CommitResponse);
 export const ListCommitsResponse = SuccessResponse(z.array(CommitResponse));
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -239,25 +204,12 @@ export const PinResponse = z.object({
   pinned_at: z.string(),
   pinned_by: z.string().nullable(),
 });
-
-export const CreatePinResponse = SuccessResponse(PinResponse);
-export const GetPinResponse = SuccessResponse(PinResponse);
 export const ListPinsResponse = SuccessResponse(z.array(PinResponse));
 
 // PATCH /v1/pins/:id/assertions
 export const UpdatePinAssertionsRequest = z.strictObject({
   selected_assertion_ids: z.array(z.string()),
 });
-
-export const UpdatePinAssertionsResponse = SuccessResponse(PinResponse);
-
-// DELETE /v1/pins/:id
-export const DeletePinResponse = SuccessResponse(
-  z.object({
-    deleted: z.literal(true),
-    id: z.string(),
-  })
-);
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Conversation Context API
@@ -270,16 +222,10 @@ export const ConversationContextResponse = z.object({
   updated_at: z.string(),
 });
 
-export const GetConversationContextResponse = SuccessResponse(
-  ConversationContextResponse.nullable() // null response = no explicit context config
-);
-
 // PUT /v1/conversations/:id/context
 export const UpdateConversationContextRequest = z.object({
   selected_pin_ids: z.array(z.string()).nullable(), // null = use all pins
 });
-
-export const UpdateConversationContextResponse = SuccessResponse(ConversationContextResponse);
 
 // GET /v1/conversations/:id/memory
 export const ConversationMemorySchema = z

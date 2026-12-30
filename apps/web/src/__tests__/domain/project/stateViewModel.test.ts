@@ -4,7 +4,6 @@ import { buildStoredStateRows } from '@/domain/project/stateFieldTable';
 import {
   buildCanonicalStateYaml,
   buildStatePointRows,
-  countStateYOps,
   indexStatePointValues,
   readStatePointValue,
   selectPrdRenderModel,
@@ -457,23 +456,6 @@ describe('stateViewModel', () => {
       ])
     );
     expect(model.sections.some((section) => section.key === 'root_metadata')).toBe(false);
-  });
-
-  it('counts nested YOps rather than operation-log envelopes', () => {
-    expect(
-      countStateYOps([
-        {
-          created_at: '2026-07-09T00:00:00.000Z',
-          id: 'op_1',
-          source: 'pipeline',
-          turn_hash: 'turn_1',
-          yops: [
-            { populate: { path: 'prd', values: { title: 'Checkout recovery' } } },
-            { populate: { path: 'prd.summary', values: { audience: ['Customers'] } } },
-          ],
-        },
-      ])
-    ).toBe(2);
   });
 
   it('builds PRD reader evidence and materialized change rows from committed YOps', () => {

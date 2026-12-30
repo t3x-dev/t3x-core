@@ -15,11 +15,7 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AnyDB } from '../adapters';
-import {
-  deleteConversationContext,
-  getConversationContext,
-  setConversationContext,
-} from '../queries/conversation-contexts';
+import { getConversationContext, setConversationContext } from '../queries/conversation-contexts';
 import { insertConversation } from '../queries/conversations';
 import { insertProject } from '../queries/projects';
 import { conversationContexts } from '../schema-trees';
@@ -166,54 +162,6 @@ describe('Conversation Contexts Storage', () => {
       expect(rows).toHaveLength(1);
       expect(rows[0].conversationId).toBe(conversation.conversationId);
       expect(rows[0].selectedPinIds).toEqual(['pin_db_1', 'pin_db_2']);
-    });
-  });
-
-  describe('deleteConversationContext', () => {
-    it('deletes existing context and returns true', async () => {
-      const conversation = await insertConversation(
-        db,
-        testData.conversation(testProjectId, { title: 'Delete Context Test' })
-      );
-
-      // Create a context first
-      await setConversationContext(db, conversation.conversationId, ['pin_x']);
-
-      // Delete it
-      const deleted = await deleteConversationContext(db, conversation.conversationId);
-      expect(deleted).toBe(true);
-
-      // Verify it's gone
-      const result = await getConversationContext(db, conversation.conversationId);
-      expect(result).toBeNull();
-    });
-
-    it('returns false when no context exists', async () => {
-      const conversation = await insertConversation(
-        db,
-        testData.conversation(testProjectId, { title: 'Delete Nonexistent Test' })
-      );
-
-      const deleted = await deleteConversationContext(db, conversation.conversationId);
-      expect(deleted).toBe(false);
-    });
-
-    it('removes the row from the database', async () => {
-      const conversation = await insertConversation(
-        db,
-        testData.conversation(testProjectId, { title: 'Delete DB Test' })
-      );
-
-      await setConversationContext(db, conversation.conversationId, ['pin_del']);
-      await deleteConversationContext(db, conversation.conversationId);
-
-      // Verify database effect
-      const rows = await db
-        .select()
-        .from(conversationContexts)
-        .where(eq(conversationContexts.conversationId, conversation.conversationId));
-
-      expect(rows).toHaveLength(0);
     });
   });
 

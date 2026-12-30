@@ -289,24 +289,6 @@ export async function updateDraft(
 }
 
 /**
- * Update preview output cache
- */
-export async function updateDraftPreview(
-  db: AnyDB,
-  draftId: string,
-  output: string
-): Promise<void> {
-  await db
-    .update(drafts)
-    .set({
-      previewOutput: output,
-      previewGeneratedAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .where(eq(drafts.id, draftId));
-}
-
-/**
  * Mark a Draft as committed
  */
 export async function commitDraft(
@@ -326,64 +308,6 @@ export async function commitDraft(
     .where(and(eq(drafts.id, draftId), eq(drafts.status, 'editing')))
     .returning();
   return result.length > 0;
-}
-
-/**
- * Mark a Draft as abandoned
- */
-export async function abandonDraft(db: AnyDB, draftId: string): Promise<void> {
-  await db
-    .update(drafts)
-    .set({
-      status: 'abandoned',
-      updatedAt: new Date(),
-    })
-    .where(eq(drafts.id, draftId));
-}
-
-/**
- * Fork a committed Draft into a new editing Draft
- *
- * @throws Error if source draft is not committed
- */
-export async function forkDraft(db: AnyDB, sourceDraftId: string): Promise<Draft> {
-  const source = await findDraftById(db, sourceDraftId);
-  if (!source) {
-    throw new Error(`Draft not found: ${sourceDraftId}`);
-  }
-  if (source.status !== 'committed') {
-    throw new Error(`Cannot fork draft with status '${source.status}' (must be 'committed')`);
-  }
-
-  const id = generateDraftId();
-  const now = new Date();
-
-  const [row] = await db
-    .insert(drafts)
-    .values({
-      id,
-      projectId: source.project_id,
-      title: `${source.title} (fork)`,
-      goal: source.goal ?? null,
-      parentCommitHash: source.committed_as ?? null,
-      forkedFrom: source.id,
-      nodesJson: source.nodes as DraftRecord['nodesJson'],
-      constraintsJson: source.constraints as DraftRecord['constraintsJson'],
-      instructions: source.instructions ?? null,
-      previewType: source.preview_type ?? null,
-      previewOutput: null,
-      previewGeneratedAt: null,
-      status: 'editing',
-      committedAs: null,
-      committedLeafId: null,
-      targetBranch: source.target_branch ?? 'main',
-      revision: 1,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .returning();
-
-  return rowToDraft(row);
 }
 
 /**
@@ -740,118 +664,6 @@ export async function deleteDraft(db: AnyDB, draftId: string): Promise<void> {
     throw new DraftAuthoringConflictError(
       'Authoring history must be retained; abandon the Draft instead'
     );
-}
-
-// ============================================================
-// Auto-Draft Functions (Upgrade #7)
-// ============================================================
-
-/**
- * Create an auto-draft for a conversation.
- *
- * Auto-drafts are created with status='auto' and store the conversation_id
- * in the `goal` field for reverse lookup.
- */
-export async function insertAutoDraft(
-  db: AnyDB,
-  input: {
-    project_id: string;
-    conversation_id: string;
-    title: string;
-    nodes: unknown[];
-    parent_commit_hash?: string;
-    target_branch?: string;
-  }
-): Promise<Draft> {
-  const id = generateDraftId();
-  const now = new Date();
-
-  const [row] = await db
-    .insert(drafts)
-    .values({
-      id,
-      projectId: input.project_id,
-      title: input.title,
-      goal: `auto:${input.conversation_id}`,
-      parentCommitHash: input.parent_commit_hash ?? null,
-      forkedFrom: null,
-      nodesJson: input.nodes as DraftRecord['nodesJson'],
-      constraintsJson: [],
-      instructions: null,
-      previewType: null,
-      previewOutput: null,
-      previewGeneratedAt: null,
-      status: 'auto',
-      committedAs: null,
-      committedLeafId: null,
-      targetBranch: input.target_branch ?? 'main',
-      revision: 1,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .returning();
-
-  return rowToDraft(row);
-}
-
-/**
- * Find auto-drafts for a conversation.
- *
- * Uses the `goal` field pattern `auto:<conversation_id>` for lookup.
- *
- * Fix 18 (index note): The equality filter `eq(drafts.goal, 'auto:<id>')` performs a
- * full scan of drafts filtered to the project. For workloads with many
- * drafts per project, consider adding a partial index on (project_id, goal)
- * WHERE status = 'auto'. Example migration:
- *   CREATE INDEX IF NOT EXISTS idx_drafts_auto_goal
- *   ON drafts (project_id, goal) WHERE status = 'auto';
- */
-export async function findAutoDraftsByConversation(
-  db: AnyDB,
-  projectId: string,
-  conversationId: string
-): Promise<Draft[]> {
-  const rows = await db
-    .select()
-    .from(drafts)
-    .where(
-      and(
-        eq(drafts.projectId, projectId),
-        eq(drafts.status, 'auto'),
-        eq(drafts.goal, `auto:${conversationId}`)
-      )
-    )
-    .orderBy(desc(drafts.updatedAt));
-
-  return rows.map(rowToDraft);
-}
-
-/**
- * Promote an auto-draft to editing status (for user review before commit).
- *
- * @throws Error if draft is not in 'auto' status
- */
-export async function promoteDraft(db: AnyDB, draftId: string): Promise<Draft> {
-  // Atomic check-and-update: WHERE id AND status='auto' prevents TOCTOU race
-  const rows = await db
-    .update(drafts)
-    .set({
-      status: 'editing',
-      updatedAt: new Date(),
-    })
-    .where(and(eq(drafts.id, draftId), eq(drafts.status, 'auto')))
-    .returning();
-
-  if (rows.length === 0) {
-    // Distinguish "not found" from "wrong status"
-    const existing = await findDraftById(db, draftId);
-    if (!existing) {
-      throw new Error(`Draft not found: ${draftId}`);
-    }
-    throw new Error(`Cannot promote draft with status '${existing.status}' (must be 'auto')`);
-  }
-
-  return rowToDraft(rows[0]);
 }
 
 export class DraftAuthoringConflictError extends Error {

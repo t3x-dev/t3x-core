@@ -7,10 +7,10 @@ const NUMBERS_TO_TRY = 20;
 async function findFreeName(owner: string, wanted: string, stopped: () => boolean) {
   for (let number = 1; number <= NUMBERS_TO_TRY && !stopped(); number++) {
     const check = await checkRepositoryName(owner, number === 1 ? wanted : `${wanted}-${number}`);
-    if (check.available) return check.name;
+    if (check.available) return { name: check.name, numbered: number > 1 };
     if (!check.valid) return;
   }
-  return `${wanted}-${crypto.randomUUID().slice(0, 6)}`;
+  return { name: `${wanted}-${crypto.randomUUID().slice(0, 6)}`, numbered: true };
 }
 
 /**
@@ -19,7 +19,7 @@ async function findFreeName(owner: string, wanted: string, stopped: () => boolea
  */
 export function useFreeProjectName(owner: string, suggestion: string) {
   const [typed, setTyped] = useState<string>();
-  const [found, setFound] = useState<{ key: string; name?: string }>();
+  const [found, setFound] = useState<{ key: string; name?: string; numbered?: boolean }>();
   const wanted = typed ?? suggestion;
   const key = JSON.stringify([owner, wanted]);
   const result = found?.key === key ? found : undefined;
@@ -32,7 +32,7 @@ export function useFreeProjectName(owner: string, suggestion: string) {
     let stopped = false;
     void findFreeName(owner, wanted, () => stopped).then(
       (free) => {
-        if (!stopped) setFound({ key, name: free });
+        if (!stopped) setFound({ key, ...free });
       },
       () => {
         if (!stopped) setFound({ key });
@@ -52,7 +52,7 @@ export function useFreeProjectName(owner: string, suggestion: string) {
       looking || check.canSubmit ? undefined : (check.error ?? check.result?.message ?? undefined),
     /** The next name that is not taken. */
     free: taken && result?.name !== name ? result?.name : undefined,
-    numbered: typed === undefined && !!result?.name && result.name !== suggestion,
+    numbered: typed === undefined && result?.numbered === true,
     ready: !looking && check.canSubmit,
   };
 }

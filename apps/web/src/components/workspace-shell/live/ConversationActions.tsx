@@ -3,10 +3,11 @@ import {
   ArchiveRestore,
   Check,
   Ellipsis,
+  FileText,
   Folder,
   FolderInput,
   FolderMinus,
-  MessageSquare,
+  Link2,
   Pencil,
   Pin,
   PinOff,
@@ -27,10 +28,12 @@ import {
 } from '@/components/ui/dropdown-menu';
 import type { ChatFolder, ConversationItem } from '@/domain/workspaces/shellConversations';
 import { useWorkspaceChatDraftSummary } from '@/hooks/sourceThreads/sourceThreadSession';
+import { useCopyChat } from '@/hooks/workspaces/useCopyChat';
 import type { ShellConversations } from '@/hooks/workspaces/useShellConversations';
 import sidebar from '../ConversationSidebar.module.css';
 import palette from '../palette.module.css';
 import styles from './ConversationList.module.css';
+import { canShareChat, ShareChatDialog } from './ShareChat';
 
 type Edit = 'rename' | 'delete' | undefined;
 const menuStyle = palette.scope + ' ' + sidebar.menu;
@@ -223,7 +226,9 @@ export function ChatRow({
   query,
 }: RowProps & { sending?: boolean }) {
   const [edit, setEdit] = useState<Edit>();
-  const { id, name, archived, draftKey, folder } = item;
+  const [sharing, setSharing] = useState(false);
+  const whole = useCopyChat(h.projectId);
+  const { id, name, archived, draftKey, folder, pinned } = item;
   const cancel = () => setEdit(undefined);
   const busy = h.busy || !!sending;
   if (query && !name.normalize('NFKC').toLowerCase().includes(query)) return null;
@@ -272,20 +277,32 @@ export function ChatRow({
           aria-label={name}
           onClick={select}
         >
-          {draftKey ? <SquarePen size={14} /> : <MessageSquare size={14} />}
+          {draftKey && <SquarePen size={14} />}
           {title}
+          {item.visibility === 'project' && <Link2 size={14} aria-label="Shared" />}
         </button>
       )}
       {h.canEdit && (
         <Actions label={`Actions for ${name}`} disabled={busy}>
           {!draftKey && (
             <>
-              <DropdownMenuItem onSelect={() => void h.archive(id, !archived)}>
-                {archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
-                {archived ? 'Restore' : 'Archive'}
-              </DropdownMenuItem>
               {!archived && (
                 <>
+                  {canShareChat(item, h.canEdit) && (
+                    <DropdownMenuItem onSelect={() => setSharing(true)}>
+                      <Link2 size={15} />
+                      Share
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onSelect={() => void whole.copyChat(id, name)}>
+                    <FileText size={15} />
+                    Copy as text
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => void h.pinChat(id, !pinned)}>
+                    {pinned ? <PinOff size={15} /> : <Pin size={15} />}
+                    {pinned ? 'Unpin' : 'Pin'}
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => setEdit('rename')}>
                     <Pencil size={15} />
                     Rename
@@ -318,6 +335,10 @@ export function ChatRow({
                   )}
                 </>
               )}
+              <DropdownMenuItem onSelect={() => void h.archive(id, !archived)}>
+                {archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
+                {archived ? 'Restore' : 'Archive'}
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
             </>
           )}
@@ -326,6 +347,23 @@ export function ChatRow({
             {draftKey ? 'Discard unsent chat' : 'Delete'}
           </DropdownMenuItem>
         </Actions>
+      )}
+      {sharing && (
+        <ShareChatDialog
+          chat={item}
+          history={h}
+          projectId={h.projectId}
+          close={() => setSharing(false)}
+        />
+      )}
+      {whole.state && (
+        <output className={styles.copied} data-failed={whole.state === 'failed' || undefined}>
+          {whole.state === 'copying'
+            ? 'Copying…'
+            : whole.state === 'copied'
+              ? 'Copied'
+              : 'Could not copy'}
+        </output>
       )}
     </li>
   );

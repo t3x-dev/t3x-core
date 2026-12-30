@@ -62,3 +62,29 @@
 .card button:disabled {
   opacity: 0.55;
 }
+.text {
+  padding-top: 10px;
+  border-top: 1px solid var(--stroke-divider);
+}
+.card .text button {
+  padding-inline: 0;
+  border: none;
+  color: var(--text-secondary);
+}
+.card .text button:hover {
+  background: none;
+  color: var(--text-primary);
+}
+.dialog {
+  width: min(400px, calc(100vw - 24px));
+  gap: 12px;
+}
+.dialog .card {
+  width: 100%;
+}
+.dialog .name {
+  padding-inline-end: 28px;
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}

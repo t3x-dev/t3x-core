@@ -142,24 +142,3 @@ export function useTerminology() {
 
   return { t, term, isDeveloperMode };
 }
-
-/**
- * Non-hook version for use outside React components (e.g., in stores).
- */
-export function getTerminology(key: TermKey, developerMode: boolean): string {
-  const entry = TERMINOLOGY[key];
-  if (!entry) return key;
-  return developerMode ? entry.developer : entry.default;
-}
-
-/**
- * Non-hook version of term() for use outside React components.
- */
-export function getTermItem(key: TermKey, developerMode: boolean): TermItem {
-  const entry = TERMINOLOGY[key];
-  if (!entry) return { text: key, show: true };
-  return {
-    text: developerMode ? entry.developer : entry.default,
-    show: developerMode || entry.showInDefault !== false,
-  };
-}

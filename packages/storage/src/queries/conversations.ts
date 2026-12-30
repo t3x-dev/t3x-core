@@ -5,7 +5,7 @@
  */
 
 import { generateConversationId } from '@t3x-dev/core';
-import { and, desc, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, lt, max, or, type SQL, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import {
   type Conversation,
@@ -48,6 +48,8 @@ export interface ListConversationsOptions {
   reader?: ConversationReader;
   limit?: number;
   offset?: number;
+  /** 'recent' puts the chat with the newest message first. Only without a cursor. */
+  sort?: 'created' | 'recent';
   /** Opaque cursor for keyset pagination. Empty string = first page in cursor mode. */
   cursor?: string;
 }
@@ -165,39 +167,6 @@ export async function findConversationById(
     .limit(1);
 
   return conversation ?? null;
-}
-
-/**
- * Find a conversation by either its conversationId (e.g. `conv_abc123`) or
- * its alias scoped to a project. ID lookup wins; alias is the fallback.
- *
- * Returns null when neither form matches inside the given project.
- */
-export async function findConversationByAliasOrId(
-  db: AnyDB,
-  projectId: string,
-  valueOrAlias: string
-): Promise<Conversation | null> {
-  // ID-shaped lookup first (cheap and unambiguous)
-  if (valueOrAlias.startsWith('conv_')) {
-    const [byId] = await db
-      .select()
-      .from(conversations)
-      .where(
-        and(eq(conversations.conversationId, valueOrAlias), eq(conversations.projectId, projectId))
-      )
-      .limit(1);
-    if (byId) return byId;
-  }
-
-  // Alias fallback — scoped to project
-  const [byAlias] = await db
-    .select()
-    .from(conversations)
-    .where(and(eq(conversations.alias, valueOrAlias), eq(conversations.projectId, projectId)))
-    .limit(1);
-
-  return byAlias ?? null;
 }
 
 const ALIAS_FORMAT = /^[a-z][a-z0-9_]{0,63}$/;
@@ -328,6 +297,12 @@ export async function markProjectConversationsCommitted(
   return updated.map((row) => row.conversationId);
 }
 
+/** When a chat was last written in. A chat without messages counts from its start. */
+const lastActivity = sql`coalesce(
+  (select max(${turns.createdAt}) from ${turns}
+    where ${turns.conversationId} = ${conversations.conversationId}),
+  ${conversations.createdAt})`;
+
 /**
  * Find conversations by project
  *
@@ -388,7 +363,11 @@ export async function findConversationsByProject(
     .select()
     .from(conversations)
     .where(and(eq(conversations.projectId, options.projectId), ownConversations(options.reader)))
-    .orderBy(desc(conversations.createdAt))
+    .orderBy(
+      ...(options.sort === 'recent' ? [desc(lastActivity)] : []),
+      desc(conversations.createdAt),
+      desc(conversations.conversationId)
+    )
     .limit(limit)
     .offset(offset);
 }
@@ -558,21 +537,26 @@ export async function getConversationTurnCount(db: AnyDB, conversationId: string
   return Number(result?.count ?? 0);
 }
 
-/** Return turn counts for a page of conversations with one grouped query. */
-export async function getConversationTurnCounts(
+/** Count the messages of a page of conversations, and date the last one, in one grouped query. */
+export async function getConversationActivity(
   db: AnyDB,
   conversationIds: string[]
-): Promise<Map<string, number>> {
+): Promise<Map<string, { turns: number; lastMessageAt: Date }>> {
   if (conversationIds.length === 0) return new Map();
 
   const rows = await db
     .select({
       conversationId: turns.conversationId,
       count: sql<number>`count(*)::int`,
+      lastMessageAt: max(turns.createdAt),
     })
     .from(turns)
     .where(inArray(turns.conversationId, conversationIds))
     .groupBy(turns.conversationId);
 
-  return new Map(rows.map((row) => [row.conversationId, Number(row.count)]));
+  return new Map(
+    rows.flatMap(({ conversationId, count, lastMessageAt }) =>
+      lastMessageAt ? [[conversationId, { turns: Number(count), lastMessageAt }] as const] : []
+    )
+  );
 }

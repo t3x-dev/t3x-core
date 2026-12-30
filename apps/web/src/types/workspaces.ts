@@ -4,10 +4,6 @@ import type { WorkspaceYOpsValue } from './workspaceYops';
 
 export type WorkspaceStatus = 'draft' | 'ready_for_yops' | 'schema_review' | 'committed';
 
-export type WorkspaceStatusFilter = 'all' | WorkspaceStatus;
-
-export type WorkspaceSortKey = 'updated_desc' | 'title_asc';
-
 export type SourceBundleType = 'chat' | 'document' | 'text' | 'prompt_run' | 'import';
 
 export interface SourceBundleItem {
@@ -131,8 +127,6 @@ export interface WorkspaceValidationOverride {
   reason: string;
   blockers: string[];
 }
-
-export type WorkspaceStatusCounts = Record<WorkspaceStatusFilter, number>;
 
 export type WorkspaceSchemaReviewVerdict = 'ready' | 'needs_review';
 

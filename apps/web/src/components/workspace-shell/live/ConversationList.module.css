@@ -48,6 +48,17 @@
 .list .edit button:disabled {
   opacity: 0.5;
 }
+.day + .day {
+  margin-top: 14px;
+}
+.list .copied {
+  flex: none;
+  padding: 0 8px 0 0;
+  font-size: 0.75rem;
+}
+.list .copied[data-failed] {
+  color: var(--danger);
+}
 .unsent:has(> .rows:empty),
 .results .rows:not(:empty) + output {
   display: none;

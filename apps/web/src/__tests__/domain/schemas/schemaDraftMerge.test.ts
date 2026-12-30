@@ -1,10 +1,6 @@
 import { expect, it } from 'vitest';
 import { mergeSchemaDraft } from '@/domain/schemas/schemaDraftMerge';
-import {
-  addSchemaRelation,
-  moveSchemaField,
-  schemaFieldRows,
-} from '@/domain/schemas/schemaFieldEditing';
+import { moveSchemaField, schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 
 it('preserves local additions when sources add nodes and adopts the new root metadata', () => {
   const base = {
@@ -75,12 +71,4 @@ it('moves required fields atomically and refuses duplicate destinations and refe
   expect(() =>
     moveSchemaField({ nodes: { ...schema.nodes, b: { slots: { title: {} } } } }, field, target)
   ).toThrow('already');
-});
-it('creates a relationship definition with repeated-node endpoint patterns', () => {
-  const schema = { nodes: { tasks: { repeated: true, slots: {} }, owner: { slots: {} } } };
-  const rows = schemaFieldRows(schema);
-  expect(addSchemaRelation(schema, rows[0]!, rows[1]!)).toHaveProperty('relationTypes.relates_to', {
-    from: 'tasks/*',
-    to: 'owner',
-  });
 });

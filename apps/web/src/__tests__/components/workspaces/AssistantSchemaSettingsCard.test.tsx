@@ -4,7 +4,6 @@ import type { AssistantSchemaSettingsView } from '@t3x-dev/api-client';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  AssistantSchemaSettingsCard,
   AssistantSchemaSettingsDetails,
   AssistantSchemaSettingsTimeline,
   SettingsForm,
@@ -17,9 +16,18 @@ const hook = vi.hoisted(() => ({
   error: undefined as string | undefined,
   generating: false,
 }));
-vi.mock('@/hooks/schemas/useAssistantSchemaSettings', () => ({
-  useAssistantSchemaSettings: () => hook,
-}));
+
+function SettingsCard({ onChanged }: { onChanged?: () => void }) {
+  return (
+    <AssistantSchemaSettingsTimeline
+      projectId="p"
+      workspaceId="w"
+      disabled={false}
+      onChanged={onChanged}
+      state={hook as never}
+    />
+  );
+}
 
 const record: AssistantSchemaSettingsView = {
   settingsId: 's',
@@ -303,9 +311,7 @@ describe('Assistant settings reuse the Studio property controls', () => {
 
   it('keeps the applied card to a title row, inline summary and shared details/link row', () => {
     hook.record = { ...record, status: 'applied' };
-    render(
-      <AssistantSchemaSettingsCard projectId="p" workspaceId="w" refreshKey="1" disabled={false} />
-    );
+    render(<SettingsCard />);
     const card = screen.getByRole('region', { name: 'Schema saved to Draft' });
     const header = card.querySelector('header')!;
     expect(within(header).getByRole('heading', { name: 'Advantage' })).toBeVisible();
@@ -330,9 +336,7 @@ describe('Assistant settings reuse the Studio property controls', () => {
         intent: 'Add owner',
       },
     };
-    render(
-      <AssistantSchemaSettingsCard projectId="p" workspaceId="w" refreshKey="1" disabled={false} />
-    );
+    render(<SettingsCard />);
     expect(screen.getByText('product/owner')).toBeVisible();
     const summary = screen.getByRole('list', { name: 'Schema change summary' });
     expect(within(summary).getByText('Node')).toBeVisible();
@@ -355,9 +359,7 @@ describe('Assistant settings reuse the Studio property controls', () => {
         definition: { type: 'string', maxWords: 50, minLength: 0 },
       },
     };
-    render(
-      <AssistantSchemaSettingsCard projectId="p" workspaceId="w" refreshKey="1" disabled={false} />
-    );
+    render(<SettingsCard />);
     const summary = screen.getByRole('list', { name: 'Schema change summary' });
     const words = within(summary).getByText('maxWords').closest('li')!;
     expect(within(words).getByText('24')).toBeVisible();
@@ -379,9 +381,7 @@ describe('Assistant settings reuse the Studio property controls', () => {
       currentDefinition: { type: 'string', maxWords: 24 },
       settings: { ...record.settings, action: 'remove_slot', definition: {} },
     };
-    render(
-      <AssistantSchemaSettingsCard projectId="p" workspaceId="w" refreshKey="1" disabled={false} />
-    );
+    render(<SettingsCard />);
     const summary = screen.getByRole('list', { name: 'Schema change summary' });
     expect(within(summary).getByText('Removed')).toBeVisible();
     expect(within(summary).queryByText('maxWords')).not.toBeInTheDocument();
@@ -402,9 +402,7 @@ describe('Assistant settings reuse the Studio property controls', () => {
         definition: {},
       },
     };
-    render(
-      <AssistantSchemaSettingsCard projectId="p" workspaceId="w" refreshKey="1" disabled={false} />
-    );
+    render(<SettingsCard />);
     expect(screen.getByRole('heading', { name: 'Owner phone' })).toBeVisible();
     const row = within(screen.getByRole('list', { name: 'Schema change summary' }))
       .getByText('path')
@@ -425,9 +423,7 @@ describe('Assistant settings reuse the Studio property controls', () => {
         definition: { type: 'string' },
       },
     };
-    render(
-      <AssistantSchemaSettingsCard projectId="p" workspaceId="w" refreshKey="1" disabled={false} />
-    );
+    render(<SettingsCard />);
     const row = within(screen.getByRole('list', { name: 'Schema change summary' }))
       .getByText('maxWords')
       .closest('li')!;
@@ -466,18 +462,14 @@ describe('Assistant settings reuse the Studio property controls', () => {
   it('keeps the actual failure visible after the confirmed record is restored', () => {
     hook.record = { ...record, status: 'confirmed', revision: 2 };
     hook.error = 'Provider temporarily unavailable';
-    render(
-      <AssistantSchemaSettingsCard projectId="p" workspaceId="w" refreshKey="r2" disabled={false} />
-    );
+    render(<SettingsCard />);
     expect(screen.getByRole('alert')).toHaveTextContent('Provider temporarily unavailable');
     hook.error = undefined;
   });
   it('shows processing rather than Retry when a refreshed confirmed card is still running', () => {
     hook.record = { ...record, status: 'confirmed', revision: 2 };
     hook.generating = true;
-    render(
-      <AssistantSchemaSettingsCard projectId="p" workspaceId="w" refreshKey="r1" disabled={false} />
-    );
+    render(<SettingsCard />);
     expect(screen.queryByRole('button', { name: 'Retry Confirm' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Applying…' })).toBeDisabled();
     expect(screen.queryByText(/previous attempt did not finish/)).not.toBeInTheDocument();
@@ -612,16 +604,7 @@ describe('Assistant settings reuse the Studio property controls', () => {
     };
     hook.generate.mockReset().mockResolvedValue({ ...hook.record, status: 'applied' });
     const changed = vi.fn();
-    render(
-      <AssistantSchemaSettingsCard
-        projectId="p"
-        workspaceId="w"
-        conversationId="c"
-        refreshKey="1"
-        disabled={false}
-        onChanged={changed}
-      />
-    );
+    render(<SettingsCard onChanged={changed} />);
     fireEvent.click(screen.getByRole('button', { name: 'Save Schema to Draft' }));
     await waitFor(() =>
       expect(hook.generate).toHaveBeenCalledWith(record.settings, undefined, hook.record)
@@ -645,15 +628,7 @@ describe('Assistant settings reuse the Studio property controls', () => {
         ],
       },
     };
-    render(
-      <AssistantSchemaSettingsCard
-        projectId="p"
-        workspaceId="w"
-        conversationId="c"
-        refreshKey="1"
-        disabled={false}
-      />
-    );
+    render(<SettingsCard />);
     expect(screen.getByRole('region', { name: 'Schema saved to Draft' })).toBeVisible();
     expect(screen.getByText(/YAML content is unchanged/)).not.toBeVisible();
     expect(screen.getByText('1 required value to fill')).toBeVisible();
@@ -702,9 +677,7 @@ describe('Assistant settings reuse the Studio property controls', () => {
         })),
       },
     };
-    render(
-      <AssistantSchemaSettingsCard projectId="p" workspaceId="w" refreshKey="1" disabled={false} />
-    );
+    render(<SettingsCard />);
     expect(screen.getByRole('heading', { name: 'Owner phone' })).toBeVisible();
     expect(screen.getByText('Added field in Requirements')).not.toBeVisible();
     expect(
@@ -754,9 +727,7 @@ describe('Assistant settings reuse the Studio property controls', () => {
         ],
       },
     };
-    render(
-      <AssistantSchemaSettingsCard projectId="p" workspaceId="w" refreshKey="1" disabled={false} />
-    );
+    render(<SettingsCard />);
     expect(screen.getByRole('region', { name: 'Content needs attention' })).toBeVisible();
     expect(screen.queryByText(/required values? to fill/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('View affected items (1)'));
@@ -779,9 +750,7 @@ describe('Assistant settings reuse the Studio property controls', () => {
         required: false,
       },
     };
-    render(
-      <AssistantSchemaSettingsCard projectId="p" workspaceId="w" refreshKey="1" disabled={false} />
-    );
+    render(<SettingsCard />);
     expect(screen.getByText('Not applied')).toBeVisible();
     expect(screen.getByText('Add Node ·')).toBeVisible();
     expect(

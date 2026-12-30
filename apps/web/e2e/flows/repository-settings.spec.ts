@@ -67,26 +67,30 @@ test('Settings keeps saves, branch rules and downloads with the selected section
     await page.reload();
     await expect(rule).toHaveValue('review');
 
-    for (const name of ['Integrity', 'Export', 'Danger zone', 'Export']) await select(name);
-    const download = page.getByRole('button', { name: /Download \.jsonl/ });
-    await page.route('**/api/v1/export/ledger?*', (route) =>
+    for (const name of ['Integrity', 'Move or copy', 'Danger zone', 'Move or copy'])
+      await select(name);
+    const section = page.getByRole('region', { name: 'Move or copy', exact: true });
+    const download = section.getByRole('button', { name: 'Download project file' });
+    await page.route('**/api/v1/export/project?*', (route) =>
       route.fulfill({
         status: 503,
         json: { success: false, error: { code: 'UNAVAILABLE', message: 'Export unavailable' } },
       })
     );
     await download.click();
-    const section = page.getByRole('region', { name: 'Export', exact: true });
-    await expect(section.getByRole('alert')).toContainText('Audit ledger');
-    await page.unroute('**/api/v1/export/ledger?*');
+    await expect(section.getByRole('alert')).toBeVisible();
+    await page.unroute('**/api/v1/export/project?*');
     const pending = page.waitForEvent('download');
     await download.click();
     const file = await pending;
-    expect(file.suggestedFilename()).toMatch(/\.jsonl$/);
-    expect(await file.failure()).toBeNull();
+    expect(file.suggestedFilename()).toMatch(/\.t3x$/);
+    const saved = testInfo.outputPath('project.t3x');
+    await file.saveAs(saved);
     await expect(section.getByRole('alert')).toHaveCount(0);
-    await expect(section.getByText('Audit ledger download started.')).toBeVisible();
-    await expect(navigation.getByRole('link', { name: 'Export' })).toHaveAttribute(
+    await expect(section.getByText('Download started.')).toBeVisible();
+    await section.getByLabel('Choose a file with newer versions').setInputFiles(saved);
+    await expect(section.getByText(/^Nothing new\./)).toBeVisible();
+    await expect(navigation.getByRole('link', { name: 'Move or copy' })).toHaveAttribute(
       'aria-current',
       'true'
     );

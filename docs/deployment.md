@@ -116,7 +116,7 @@ At least one provider key is required for live extraction or chat:
 
 Common deployment variables:
 
-- `DATABASE_URL` for Postgres-backed API and WebUI storage.
+- `DATABASE_URL` for the API's Postgres storage. The WebUI never opens the database.
 - `T3X_POSTGRES_STARTUP_MODE` selects `runtime` (read-only schema validation) or
   `bootstrap` (schema migration and built-in seed work) for external Postgres.
 - `T3X_API_URL` for the WebUI server-side BFF and WebSocket rewrite target.
@@ -239,8 +239,8 @@ should use `createPostgresRuntimeStorage`, `createPostgresBootstrapStorage`, or
 the standalone migration function by intent.
 
 Docker Compose keeps its fresh-install behavior by explicitly putting the API in
-`bootstrap` mode. The WebUI waits for the API readiness check and starts in
-`runtime` mode. Operators moving beyond the bundled self-hosted evaluation path
+`bootstrap` mode. The WebUI waits for the API readiness check.
+Operators moving beyond the bundled self-hosted evaluation path
 should replace API bootstrap mode with a one-shot migration job and runtime-only
 application credentials.
 

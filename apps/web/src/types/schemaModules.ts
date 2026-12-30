@@ -1,16 +1,5 @@
-import type { SchemaReleasePresentationReference } from '@t3x-dev/api-client';
 export type SchemaArtifactKind = 'core' | 'module';
 export type YSchemaArtifactFamily = 'esphome-device' | 'prd' | 'prompt' | 'skill';
-
-export interface SchemaArtifactInstance {
-  title: string;
-  description: string;
-  useCases: Array<{
-    title: string;
-    description: string;
-  }>;
-  value: Record<string, unknown>;
-}
 
 export interface SchemaModuleRulePreview {
   id: string;
@@ -44,27 +33,6 @@ export interface SchemaArtifactPreview {
   tags?: string[];
 }
 
-export interface SchemaCompositionIssuePreview {
-  code: string;
-  message: string;
-  blocking: boolean;
-  module?: string;
-  path?: string;
-}
-
-export interface SchemaCompositionPreviewResult {
-  report: { valid: boolean; issues: SchemaCompositionIssuePreview[] };
-  compiledSchemaHash: string;
-  compositionHash: string;
-  renderPlan: Array<{
-    artifact: string;
-    version: string;
-    order: number;
-    slot: string;
-    nodePaths: string[];
-  }>;
-}
-
 export interface SchemaCompositionDraftV1 {
   apiVersion: 't3x.dev/yschema-composition/v1';
   id: string;
@@ -95,46 +63,6 @@ export interface SchemaCompositionDraftV2 {
 }
 
 export type SchemaCompositionDraft = SchemaCompositionDraftV1 | SchemaCompositionDraftV2;
-
-export interface WorkspaceSchemaCompositionResult {
-  composition: SchemaCompositionDraft | null;
-  workspaceRevision: number;
-  preview?: SchemaCompositionPreviewResult;
-  binding?: {
-    canonicalName: string;
-    schemaName: string;
-    version: string;
-    mode: 'draft_override';
-    schemaHash: string;
-    compositionId: string;
-    compositionRevision: number;
-    compositionHash: string;
-  };
-}
-
-export interface SchemaCompositionWorkspaceContext {
-  projectId: string;
-  workspaceId: string;
-  workspaceTitle: string;
-  workspaceRevision: number;
-  composition?: SchemaCompositionDraft;
-  onSaved?: (result: WorkspaceSchemaCompositionResult) => void | Promise<void>;
-  onPublished?: (version: PublishedSchemaVersionManifest) => void | Promise<void>;
-  appliedCompositionRevision?: number;
-  appliedSchemaHash?: string;
-}
-
-export interface PublishSchemaCompositionInput {
-  presentationRef?: SchemaReleasePresentationReference;
-  compositionRevision: number;
-  compositionHash: string;
-  canonicalName: string;
-  version: string;
-  title: string;
-  description?: string;
-  releaseNotes?: string;
-  tags?: string[];
-}
 
 export interface PublishedSchemaVersionManifest extends Record<string, unknown> {
   apiVersion:

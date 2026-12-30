@@ -1,4 +1,5 @@
-export const MAX_CONVERSATION_TITLE_LENGTH = 25;
+// Lists shorten a name to the space they have, so a stored name keeps its last words.
+export const MAX_CONVERSATION_TITLE_LENGTH = 60;
 const PLACEHOLDER_TITLES = new Set([
   'new chat',
   'new conversation',

@@ -90,7 +90,6 @@ import {
   docsYopsRoutes,
   exploreRoutes,
   exploreShowcaseRoutes,
-  exportRoutes,
   gateRoutes,
   generationRoutes,
   githubRoutes,
@@ -107,6 +106,7 @@ import {
   projectLogoRoutes,
   projectReviewsRoutes,
   projectRoutes,
+  projectTransferRoutes,
   promptCompileRoutes,
   providersRoutes,
   pullRequestRoutes,
@@ -292,7 +292,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', generationRoutes);
   api.route('/', curateRoutes);
   api.route('/', diffRoutes);
-  api.route('/', exportRoutes);
   api.route('/', runnerRoutes);
   api.route('/', deployAgentRoutes);
   api.route('/', gateRoutes); // /v1/gate/check
@@ -325,6 +324,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', webhooksRoutes);
   api.route('/', recipesRoutes);
   api.route('/', automationsRoutes);
+  api.route('/', projectTransferRoutes);
   api.route('/', importRoutes);
   api.route('/', materialsRoutes);
   api.route('/', ingestRoutes);

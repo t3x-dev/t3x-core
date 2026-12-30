@@ -2,8 +2,6 @@ import {
   type AddStudioCandidate,
   RepositorySchemaStartupSchema,
   type SaveStudioSchemaEditCandidateInput,
-  StudioAdoptResultSchema,
-  type StudioApplyInput,
   StudioCandidateListSchema,
   StudioCandidateSchema,
   StudioSchemaEditCandidateReadSchema,
@@ -174,20 +172,6 @@ export async function previewStudioSelection(
     await handleResponse(
       await fetchWithTimeout(
         `${API_V1}/projects/${encodeURIComponent(projectId)}/schema-studio/preview`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(input),
-        }
-      )
-    )
-  );
-}
-export async function applyStudioSelection(projectId: string, input: StudioApplyInput) {
-  return StudioAdoptResultSchema.parse(
-    await handleResponse(
-      await fetchWithTimeout(
-        `${API_V1}/projects/${encodeURIComponent(projectId)}/schema-studio/apply`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

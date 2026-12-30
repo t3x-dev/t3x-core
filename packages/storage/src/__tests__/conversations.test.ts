@@ -10,11 +10,10 @@ import type { AnyDB } from '../adapters';
 import {
   ConversationHistoryReferencedError,
   deleteConversation,
-  findConversationByAliasOrId,
   findConversationById,
   findConversationsByProject,
+  getConversationActivity,
   getConversationTurnCount,
-  getConversationTurnCounts,
   insertConversation,
   markConversationCommitted,
   markProjectConversationsCommitted,
@@ -561,13 +560,44 @@ describe('Conversations Storage', () => {
         testData.turn(testProjectId, withTurn.conversationId, { content: 'Only turn' })
       );
 
-      const counts = await getConversationTurnCounts(db, [
+      const counts = await getConversationActivity(db, [
         withTurn.conversationId,
         empty.conversationId,
       ]);
 
-      expect(counts.get(withTurn.conversationId)).toBe(1);
-      expect(counts.get(empty.conversationId) ?? 0).toBe(0);
+      expect(counts.get(withTurn.conversationId)).toEqual({
+        turns: 1,
+        lastMessageAt: expect.any(Date),
+      });
+      expect(counts.has(empty.conversationId)).toBe(false);
+    });
+
+    it('lists the chat with the newest message first on request', async () => {
+      const project = await insertProject(db, testData.project({ name: 'Recent chats' }));
+      const chat = async (title: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        return insertConversation(db, { projectId: project.projectId, title });
+      };
+      const first = await chat('First');
+      await chat('Second');
+      await chat('Third');
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await insertTurn(
+        db,
+        testData.turn(project.projectId, first.conversationId, { content: 'Again' })
+      );
+      const titles = async (sort?: 'recent', offset = 0) =>
+        (
+          await findConversationsByProject(db, {
+            projectId: project.projectId,
+            sort,
+            offset,
+            limit: 2,
+          })
+        ).map(({ title }) => title);
+      expect(await titles()).toEqual(['Third', 'Second']);
+      expect(await titles('recent')).toEqual(['First', 'Third']);
+      expect(await titles('recent', 2)).toEqual(['Second']);
     });
   });
 
@@ -668,35 +698,6 @@ describe('Conversations Storage', () => {
 
       expect(Array.isArray(result)).toBe(true);
       expect((result as Conversation[]).length).toBeGreaterThanOrEqual(1);
-    });
-  });
-
-  describe('findConversationByAliasOrId', () => {
-    it('finds by conversation_id', async () => {
-      const created = await insertConversation(db, { projectId: testProjectId });
-
-      const found = await findConversationByAliasOrId(db, testProjectId, created.conversationId);
-
-      expect(found).not.toBeNull();
-      expect(found?.conversationId).toBe(created.conversationId);
-    });
-
-    it('finds by alias scoped to project', async () => {
-      const created = await insertConversation(db, { projectId: testProjectId });
-      await db
-        .update(conversations)
-        .set({ alias: 'lookup_me' })
-        .where(eq(conversations.conversationId, created.conversationId));
-
-      const found = await findConversationByAliasOrId(db, testProjectId, 'lookup_me');
-
-      expect(found?.conversationId).toBe(created.conversationId);
-    });
-
-    it('returns null when alias does not exist in project', async () => {
-      const found = await findConversationByAliasOrId(db, testProjectId, 'nonexistent_alias');
-
-      expect(found).toBeNull();
     });
   });
 
