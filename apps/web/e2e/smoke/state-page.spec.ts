@@ -145,6 +145,7 @@ test('State page smoke: repository controls, snapshot views, and History remain 
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('state-code-mobile.png') });
     await page.setViewportSize({ width: 1280, height: 720 });
 
+    await page.getByRole('button', { name: 'Version actions', exact: true }).click();
     await page.getByRole('link', { name: 'History', exact: true }).click();
     await expect(page).toHaveURL((url) => url.pathname.endsWith('/branches/feature%2Fprd-audience/history'));
     await expect(page.locator(`[data-item-id="${commitHash}"]`)).toBeVisible();
