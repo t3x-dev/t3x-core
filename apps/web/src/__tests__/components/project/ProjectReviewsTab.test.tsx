@@ -2213,7 +2213,9 @@ describe('ProjectReviewsTab', () => {
     await openChanges();
     await screen.findByRole('heading', { name: 'Resolve conflict' });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
-    within(await screen.findByRole('tabpanel', { name: 'Overview' })).getByText('3 included, not reviewed yet');
+    within(await screen.findByRole('tabpanel', { name: 'Overview' })).getByText(
+      '3 included, not reviewed yet'
+    );
     fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Inspect candidate.long' }));
     const inspector = screen.getByRole('complementary', { name: 'Change inspector' });
