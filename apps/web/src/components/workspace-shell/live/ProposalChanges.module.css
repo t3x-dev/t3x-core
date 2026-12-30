@@ -116,3 +116,8 @@ button.reveal {
 .tally {
   padding: 0 16px 12px;
 }
+
+/* The panel is narrow and each row has one short link, so the values get the space. */
+.draft {
+  --change-columns: minmax(136px, 2fr) minmax(0, 5fr) 40px 16px;
+}
