@@ -2,7 +2,8 @@
 
 import { Check, Copy, Download, Link2, Share2 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -13,7 +14,9 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { stateYamlLinePaths } from '@/domain/diff/stateYamlReview';
 import { shortHash } from '@/domain/format/formatters';
+import { pageCheckResult, plainNumber, sharedLine } from '@/domain/project/pageCheck';
 import { usePageDesigns } from '@/hooks/commits/usePageDesigns';
 import { type StateShareFormat, useStateShare } from '@/hooks/commits/useStateShare';
 import { useClipboard } from '@/hooks/shared/useClipboard';
@@ -43,8 +46,10 @@ export function StateShareButton({
   commitDigest: string;
   canCreateLink: boolean;
 }) {
-  // A proposed design arrives as a link that opens this dialog.
-  const opened = useSearchParams()?.get('share') === 'page';
+  // A proposed design, and the line behind a value, arrive as links that open this dialog.
+  const search = useSearchParams();
+  const line = sharedLine(search);
+  const opened = search?.get('share') === 'page' || line !== null;
   return (
     <Dialog defaultOpen={opened}>
       <DialogTrigger asChild>
@@ -64,6 +69,7 @@ export function StateShareButton({
           projectName={projectName}
           commitDigest={commitDigest}
           canCreateLink={canCreateLink}
+          line={line}
         />
       </DialogContent>
     </Dialog>
@@ -75,13 +81,15 @@ function ShareFile({
   projectName,
   commitDigest,
   canCreateLink,
+  line,
 }: {
   projectId: string;
   projectName: string;
   commitDigest: string;
   canCreateLink: boolean;
+  line: string | null;
 }) {
-  const [format, setFormat] = useState<StateShareFormat>('html');
+  const [format, setFormat] = useState<StateShareFormat>(line === null ? 'html' : 'yaml');
   const [copied, setCopied] = useState<{ format: StateShareFormat; ok: boolean } | null>(null);
   const { artifact, error, retry, download } = useStateShare(projectId, commitDigest, format);
   const {
@@ -145,6 +153,25 @@ function ShareFile({
                 Try again
               </Button>
             </div>
+          ) : design && !design.page && design.check?.different.length ? (
+            <div className="size-full overflow-auto p-4">
+              <p role="alert" className="mb-3 text-sm">
+                These values differ from the approved version, so this page is not shared. The
+                approved value comes first.
+              </p>
+              <ChangeRows label="Values that differ">
+                {design.check.different.map(({ place, shown, approved }, index) => (
+                  <ChangeRow
+                    // biome-ignore lint/suspicious/noArrayIndexKey: one place can be shown twice
+                    key={index}
+                    crumbs={place.length ? place : ['Unknown field']}
+                    kind={approved === null ? 'added' : shown === null ? 'removed' : 'edited'}
+                    before={plainNumber(approved)}
+                    after={plainNumber(shown)}
+                  />
+                ))}
+              </ChangeRows>
+            </div>
           ) : design && !design.page ? (
             <p className="p-4 text-sm">
               This version no longer fits the design. The simple page is shared instead.
@@ -161,10 +188,7 @@ function ShareFile({
               className="size-full"
             />
           ) : (
-            // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to scroll the file.
-            <pre tabIndex={0} className="size-full overflow-auto p-4 text-xs whitespace-pre-wrap">
-              <code>{file.content}</code>
-            </pre>
+            <FileText text={file.content} line={format === 'yaml' ? line : null} />
           )}
         </div>
         <div className="flex shrink-0 flex-col gap-4 lg:w-72 lg:overflow-y-auto lg:p-1">
@@ -178,6 +202,17 @@ function ShareFile({
               Point at a value to see who approved it and why.
               {canCreateLink ? ' Readers outside the project only see the date.' : null}
             </p>
+          ) : null}
+          {design?.check && design.page ? (
+            <div className="grid gap-1">
+              <p className="flex items-center gap-2 text-sm font-medium">
+                <Check aria-hidden="true" size={16} /> {pageCheckResult(design.check)}
+              </p>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Compared with version {shortHash(commitDigest)}. Other words are the designer’s, so
+                read them.
+              </p>
+            </div>
           ) : null}
           {design ? <DesignFacts missing={design.missing} notShown={design.not_shown} /> : null}
           {design && look !== 'simple' && canCreateLink ? (
@@ -208,7 +243,9 @@ function ShareFile({
               <p className="basis-full text-xs text-[var(--text-secondary)]">
                 {look === 'proposed'
                   ? 'T3X fills it with the values of each version, also behind public links.'
-                  : 'In use for every version and public link.'}
+                  : design.page
+                    ? 'In use for every version and public link.'
+                    : 'Public links show the simple page for this version.'}
               </p>
             </div>
           ) : null}
@@ -252,6 +289,43 @@ function ShareFile({
         </div>
       </div>
     </>
+  );
+}
+
+/** The file as it is, with the line of one value marked when a page led here. */
+function FileText({ text, line }: { text: string; line: string | null }) {
+  const marked = useRef<HTMLElement>(null);
+  const rows = useMemo(() => text.split('\n'), [text]);
+  const [from, to] = useMemo(() => {
+    if (line === null) return [-1, -1];
+    const paths = stateYamlLinePaths(text);
+    const inside = (path: string | null) => path === line || path?.startsWith(`${line}/`);
+    return [paths.findIndex(inside), paths.findLastIndex(inside)];
+  }, [text, line]);
+  useEffect(() => {
+    // Newer browsers answer with a promise, so do not hand the answer to React.
+    void marked.current?.scrollIntoView?.({ block: 'center' });
+  }, []);
+  return (
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to scroll the file.
+    <pre tabIndex={0} className="size-full overflow-auto p-4 text-xs whitespace-pre-wrap">
+      <code>
+        {from < 0 ? (
+          text
+        ) : (
+          <>
+            {rows.slice(0, from).map((row) => `${row}\n`)}
+            <mark
+              ref={marked}
+              className="-mx-4 block bg-[var(--highlight-yellow-bg)] px-4 text-inherit"
+            >
+              {rows.slice(from, to + 1).join('\n')}
+            </mark>
+            {rows.slice(to + 1).join('\n')}
+          </>
+        )}
+      </code>
+    </pre>
   );
 }
 

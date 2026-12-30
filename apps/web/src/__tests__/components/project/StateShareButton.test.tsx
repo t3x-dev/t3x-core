@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { StateShareButton } from '@/components/project/StateShareButton';
 import { ApiError } from '@/infrastructure/core';
@@ -222,4 +222,58 @@ it('shows names and links only in the window, never in the file', async () => {
   );
   fireEvent.click(screen.getByRole('button', { name: 'Download' }));
   expect(mocks.download).toHaveBeenCalledWith(expect.objectContaining({ content: 'open page' }));
+});
+
+const checked = (different: unknown[]) => ({
+  check: { total: 3, matched: 3 - different.length, different },
+});
+
+it('says how many values match, and lists the ones that differ instead of the page', async () => {
+  mocks.list.mockResolvedValue([]);
+  mocks.designs.mockResolvedValueOnce({ approved: null, proposed: design('good', checked([])) });
+  open(true);
+  expect(await screen.findByText('3 of 3 values match')).toBeVisible();
+  cleanup();
+  mocks.fetch.mockClear();
+
+  const wrong = { place: ['budget', 'total'], shown: '20', approved: '19' };
+  const bad = design('bad', { page: null, checked_page: null, ...checked([wrong]) });
+  mocks.designs.mockResolvedValue({ approved: null, proposed: bad });
+  open(true);
+  expect(await screen.findByText(/differ from the approved version/)).toBeVisible();
+  const list = screen.getByRole('list', { name: 'Values that differ' });
+  expect(list).toHaveTextContent('budget › , total');
+  expect(list).toHaveTextContent('19');
+  expect(list).toHaveTextContent('20');
+  expect(screen.queryByText(/values match/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Use this design' })).toBeDisabled();
+});
+
+it('opens the YAML at the lines of one value', async () => {
+  const content = 'trip:\n  days:\n    - "one"\n    - "two"\n  total: 19\n';
+  mocks.fetch.mockResolvedValue({ format: 'yaml', scope: 'document', content });
+  const show = (line: string) => {
+    mocks.search.mockReturnValue(new URLSearchParams({ share: 'yaml', line }).toString());
+    render(
+      <StateShareButton
+        projectId="p"
+        projectName="Kyoto trip"
+        commitDigest={digest}
+        canCreateLink={false}
+      />
+    );
+    return screen.findByRole('dialog');
+  };
+  const marked = (dialog: HTMLElement) => dialog.querySelector('mark')?.textContent;
+  let dialog = await show('["trip","total"]');
+  await waitFor(() => expect(marked(dialog)).toBe('  total: 19'));
+  // The file itself does not change.
+  expect(dialog.querySelector('pre')?.textContent).toBe(content.replace('19\n', '19'));
+  cleanup();
+  dialog = await show('["trip","days","1"]');
+  await waitFor(() => expect(marked(dialog)).toBe('    - "two"'));
+  cleanup();
+  dialog = await show('nonsense');
+  await waitFor(() => expect(dialog.querySelector('pre')?.textContent).toBe(content));
+  expect(marked(dialog)).toBeUndefined();
 });

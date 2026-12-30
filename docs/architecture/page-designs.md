@@ -23,7 +23,12 @@ page always shows approved values.
 - **Each value shows its origin.** Point at a value, or tap it, to see the field, the day of the
   commit that last changed it and that a person approved it. People in the project also see who, the
   saved words behind it and a link to the change. The public link and the downloaded file never carry
-  those. The notes are T3X's own styles, without scripts, and a design cannot restyle them.
+  those. For them a second link opens the YAML at the line of that value. The notes are T3X's own styles, without scripts, and a design cannot restyle them.
+- **Read back before anyone sees it.** T3X parses the finished page again and compares every value
+  that carries a note with the version. Share and Run say how many match. If one differs, nobody
+  gets that page: public links show the simple page, and Share lists the values. The check covers
+  values only. Words the author typed are for the person who approves the design to read, and the
+  widths of bars are not compared.
 - **A person decides.** `page_designs` keeps at most one design in use and one that waits for each
   project. An app can propose, but only a person can approve or remove one. Approval names the exact
   design, so a newer proposal is never approved by accident.
