@@ -32,7 +32,6 @@ export function SchemaStudioSurface({
   onEditDefinition,
   onModules,
   onCompose,
-  classic = false,
   onPublish,
   publishBlocker,
   onReview,
@@ -68,7 +67,6 @@ export function SchemaStudioSurface({
   onEditDefinition?: () => void;
   onModules?: () => void;
   onCompose?: () => void;
-  classic?: boolean;
   onPublish?: () => void;
   publishBlocker?: string;
   onReview?: () => void;
@@ -165,7 +163,7 @@ export function SchemaStudioSurface({
             </DropdownMenuItem>
           )}
           <DropdownMenuItem disabled={!onCompose || pending} onSelect={onCompose}>
-            {classic ? 'Classic workspace' : 'Open workspace'}
+            Open workspace
           </DropdownMenuItem>
           {onPublish && (
             <>

@@ -14,11 +14,10 @@ import {
   getProjectIdRepoPath,
   pullRequestsHref,
   workspaceLocation,
-  workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import type { runOverview } from '@/domain/project/runOverview';
 import { recordLabel, reviewTarget } from '@/domain/project/runRecords';
-import { isBranchDraft } from '@/domain/project/workspaceEntry';
+import { draftHref } from '@/domain/project/workspaceEntry';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { useSessionUserId } from '@/hooks/shared/useSession';
 import { withReturnTo } from '@/utils/navigationReturn';
@@ -50,7 +49,6 @@ export function RunSummary({
   const execution = !pr && !review;
   const base = repositoryPath ?? getProjectIdRepoPath(projectId);
   const userId = useSessionUserId();
-  const shell = isBranchDraft(view.workspace, view.branch, userId);
   const snapshot = object(p.snapshot);
   const precondition = object(object(snapshot.review).precondition);
   const decision = object(object(snapshot.transition).decision);
@@ -193,12 +191,12 @@ export function RunSummary({
           {view.workspace ? (
             <Link
               href={
-                shell
-                  ? workspaceShellLocation(base, view.branch)
-                  : workspaceLocation(base, view.branch || null, workspaceQuery)
+                view.branch
+                  ? draftHref(base, view.branch, view.workspace, userId)
+                  : workspaceLocation(base, null, workspaceQuery)
               }
             >
-              {shell ? 'Open current Workspace' : 'Open Classic workspace'}
+              Open current Workspace
             </Link>
           ) : null}
           {view.commit ? (

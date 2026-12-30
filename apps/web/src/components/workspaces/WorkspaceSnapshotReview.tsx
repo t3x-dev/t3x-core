@@ -15,7 +15,7 @@ import {
   getProjectIdRepoPath,
   workspaceShellLocation,
 } from '@/domain/project/repoPath';
-import { draftReviewHref, isBranchDraft } from '@/domain/project/workspaceEntry';
+import { draftHref } from '@/domain/project/workspaceEntry';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import {
   changeCheckRows,
@@ -159,16 +159,14 @@ export function WorkspaceSnapshotReview({
   const branch = snapshot?.review.precondition.refName;
   const refHead = snapshot?.review.precondition.refHead;
   const userId = useSessionUserId();
-  const shell = isBranchDraft(workspaceId, branch, userId);
   const base = repositoryPath ?? getProjectIdRepoPath(projectId);
-  const workspaceHref =
-    shell && branch
-      ? draftReviewHref(base, branch)
-      : workspaceReviewHref(projectId, workspaceId, {
-          branch,
-          pane,
-          repositoryPath,
-        });
+  const workspaceHref = branch
+    ? draftHref(base, branch, workspaceId, userId, 'review')
+    : workspaceReviewHref(projectId, workspaceId, {
+        branch,
+        pane,
+        repositoryPath,
+      });
   const reviewHref = workspaceReviewHref(projectId, workspaceId, {
     branch,
     pane,
@@ -206,8 +204,8 @@ export function WorkspaceSnapshotReview({
         snapshotNumber: state.laterResult?.address_number,
       })
     : null;
-  const composeHref = shell
-    ? workspaceShellLocation(base, branch)
+  const composeHref = branch
+    ? draftHref(base, branch, workspaceId, userId)
     : workspaceReviewHref(projectId, workspaceId, {
         branch,
         mode: 'compose',
@@ -646,11 +644,7 @@ export function WorkspaceSnapshotReview({
                   {!readOnly && view && !outOfDate && (
                     <Button asChild size="sm" variant="canvas-outline">
                       <Link prefetch={false} href={composeHref}>
-                        {shell
-                          ? commit
-                            ? 'Continue on ' + branch
-                            : 'Open Workspace'
-                          : 'Edit in Classic workspace'}
+                        {commit ? 'Continue on ' + branch : 'Open Workspace'}
                       </Link>
                     </Button>
                   )}
