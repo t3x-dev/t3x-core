@@ -6,6 +6,7 @@ import {
   type DraftStructureNode,
   draftPathSegment,
   isSemanticEnvelope,
+  versionsByShownPath,
   walkDraftStructure,
 } from './draftStructure';
 
@@ -82,8 +83,11 @@ export function reviewChangedFields(
   after: unknown,
   moves?: readonly WorkspaceMove[]
 ): ReviewComparisonRow[] {
-  const placed = placeMoves(before, moves);
-  const rows = reviewComparisonRows(placed.before, after);
+  const versions = moves?.length ? versionsByShownPath(before, after) : null;
+  const placed = placeMoves(versions?.before ?? before, versions ? moves : []);
+  const rows = placed.moves.length
+    ? reviewComparisonRows(placed.before, versions!.after)
+    : reviewComparisonRows(before, after);
   const changed = rows.filter((row) => row.kind !== 'unchanged');
   const parents = new Set(changed.map((row) => row.node.parentPath));
   const moved = placed.moves.flatMap((move) => {

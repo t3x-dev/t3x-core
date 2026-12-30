@@ -155,6 +155,30 @@ export const changeSources = pgTable(
   ]
 );
 
+/**
+ * Where one saved Draft edit moved entries, when its stored operations cannot say so because the
+ * document is stored as trees. Kept beside the authoring ledger, for as long as the project.
+ */
+export const savedDraftMoves = pgTable(
+  'draft_moves',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    // No reference: a commit keeps its moves after its Workspace is deleted.
+    workspaceId: text('workspace_id').notNull(),
+    actionId: text('action_id').notNull(),
+    moves: jsonb('moves').$type<SavedMove[]>().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.projectId, table.workspaceId, table.actionId] })]
+);
+
+/** The names that led to an entry before and after it moved. */
+export interface SavedMove {
+  from: string[];
+  to: string[];
+}
+
 export const namespaces = pgTable(
   'namespaces',
   {

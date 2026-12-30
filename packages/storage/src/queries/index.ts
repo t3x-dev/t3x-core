@@ -157,6 +157,7 @@ export {
   updateDeployAgent,
   updateDeployAgentRunStatus,
 } from './deployAgents';
+export { insertDraftMoves, listDraftMoves } from './draft-moves';
 // Drafts (Workbench)
 export {
   abandonDraft,

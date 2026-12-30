@@ -286,6 +286,33 @@ test('a project from a template takes files from State', async ({ page, request 
     await expect(state.getByRole('button', { name: /^budget\.yaml/ })).toContainText('EUR');
     await expect(state.getByRole('button', { name: /^extra\// })).toBeVisible();
     await expect(state.getByRole('button', { name: /^people\.yaml/ })).toContainText('Ann');
+
+    // A moved file is one move in the draft and in the review, and keeps its history.
+    await page.goto(`${project.canonical_path}?view=structure`);
+    await row('people.yaml').click();
+    await details.getByRole('button', { name: 'Move or rename' }).click();
+    await details.getByLabel('New path of people.yaml').fill('team/people.yaml');
+    await details.getByRole('button', { name: 'Move', exact: true }).click();
+    await expect(details.getByRole('region', { name: 'In your draft' })).toContainText(
+      /extra\/team\/people\.yaml.*team\/people\.yaml/
+    );
+    await page.goto(`${project.canonical_path}?view=overview`);
+    await expect(draft.getByRole('listitem')).toHaveCount(1);
+    await expect(draft.getByRole('listitem')).toContainText('Moved');
+    await draft.getByRole('link', { name: 'Review' }).click();
+    await button('Review').click();
+    await page.screenshot({ path: testInfo.outputPath('template-move.png'), fullPage: true });
+    await button('Commit').click();
+    await expect(button('Commit')).toHaveCount(0);
+    const commits = await (
+      await request.get(`${API}/projects/${project.project_id}/commits`)
+    ).json();
+    expect(JSON.stringify(commits)).toContain(
+      '{"from":"trip_plan/extra/team/people.yaml","to":"trip_plan/team/people.yaml"}'
+    );
+    await page.goto(`${project.canonical_path}?view=structure`);
+    await row('people.yaml').click();
+    await page.screenshot({ path: testInfo.outputPath('template-moved.png'), fullPage: true });
   } finally {
     await cleanupProject(request, project.project_id);
   }

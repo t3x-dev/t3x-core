@@ -3,8 +3,7 @@ import {
   type WorkspaceCommitChanges,
 } from '@t3x-dev/api-client';
 import {
-  actionMoves,
-  draftMoves,
+  type DraftDocument,
   listDraftActions,
   netDiffCards,
   parseDraftActionLedger,
@@ -20,9 +19,11 @@ import {
   getTransitionProposalMembership,
   getVerifiedTransitionCommitGraph,
   listChangeSources,
+  listDraftMoves,
   resolveTransitionProposalGraph,
 } from '@t3x-dev/storage';
 import { diffYSchemas, normalizeYSchemaObject } from '@t3x-dev/yschema';
+import { savedActionMoves, shownDraftMoves } from './recorded-moves';
 import { buildAuthoringEffect, withReportedSource } from './workspace-authoring';
 import {
   frozenWorkspaceSchemaReview,
@@ -67,7 +68,7 @@ export async function readCommitChanges(
     : [];
   // Recorded beside the ledger. Everything else here comes from immutable Commit evidence.
   const membership =
-    receipt && actions.length
+    receipt && ledger
       ? await getTransitionProposalMembership(db, projectId, receipt.transitionId)
       : null;
   const reported = membership
@@ -77,6 +78,10 @@ export async function readCommitChanges(
         actions.map((action) => action.actionId)
       )
     : new Map();
+  const savedMoves =
+    ledger && membership
+      ? await listDraftMoves(db, { projectId, workspaceId: membership.workspaceId })
+      : new Map();
   let schemaReview = graph ? frozenWorkspaceSchemaReview(graph) : null;
   if (!schemaReview) {
     const recover = async (hash: string, decisionDigest: string) => {
@@ -127,7 +132,7 @@ export async function readCommitChanges(
       cards: [...selectedActionView(ledger!, action.actionId)!.cards],
       before: replayToRevision(ledger!, action.beforeRevision),
       after: replayToRevision(ledger!, action.afterRevision),
-      moves: actionMoves(ledger!, action),
+      moves: savedActionMoves(ledger!, action, savedMoves),
     })),
     nextBeforeSequence: actions.length === 20 ? actions.at(-1)!.sequence : null,
     netDiff: ledger
@@ -140,7 +145,9 @@ export async function readCommitChanges(
             after: committed.state.value,
           },
         ],
-    moves: ledger ? draftMoves(ledger) : [],
+    moves: ledger
+      ? shownDraftMoves(ledger, committed.state.value as DraftDocument, savedMoves)
+      : [],
     schemaCards: (preparation?.schemaCards ?? []).map((card: unknown) =>
       AssistantSchemaSettingsViewSchema.parse(card)
     ),

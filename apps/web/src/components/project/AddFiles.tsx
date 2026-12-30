@@ -197,7 +197,6 @@ function FilesToDraft({
           misfits={(dropped) => filesThatDoNotFit(dropped, files, schema)}
           document={files.document}
           rootKey={files.rootKey}
-          moves={files.moves}
           pending={saving}
           onSelectionChange={(selected) => {
             if (!selected) onClose();

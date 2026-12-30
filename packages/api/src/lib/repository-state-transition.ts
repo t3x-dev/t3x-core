@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { MergeSchemaResolutionSchema, type MergeWorkspaceDecision } from '@t3x-dev/api-client';
 import {
   compileSchemaContentMigration,
+  type DraftDocument,
   mergeContentInputs,
   prepareCheckedMerge,
   prepareRepositoryYOpsMergeWrite,
@@ -14,6 +15,7 @@ import {
   readRepositoryMergeContent,
   TransitionReviewStaleError,
   writeRepositoryMergeContent,
+  writtenDocument,
 } from '@t3x-dev/application';
 import {
   type CommitV2,
@@ -379,10 +381,17 @@ interface RepositoryMergeContext {
  * edited, they would leave part of it at the old path, so stop and say how to line the branches up.
  */
 function assertMergeKeepsMovedEntries(
-  states: { base: State; source: State; target: State },
+  stored: { base: State; source: State; target: State },
   sourceMoves: readonly RecordedMove[],
   targetMoves: readonly RecordedMove[]
 ) {
+  if (!sourceMoves.length && !targetMoves.length) return;
+  const read = (state: State) => ({ value: writtenDocument(state.value as DraftDocument) });
+  const states = {
+    base: read(stored.base),
+    source: read(stored.source),
+    target: read(stored.target),
+  };
   const apart = movedApart(
     movesOfShared(states.base.value, sourceMoves),
     movesOfShared(states.base.value, targetMoves)
@@ -391,7 +400,12 @@ function assertMergeKeepsMovedEntries(
     throw new RepositoryMergeInvalidError(
       `"${apart.from}" was moved to "${apart.left}" on the source branch and to "${apart.right}" on the target branch. Move it to the same path on both, then merge again.`
     );
-  const check = (moves: readonly RecordedMove[], other: State, moved: string, edited: string) => {
+  const check = (
+    moves: readonly RecordedMove[],
+    other: { value: unknown },
+    moved: string,
+    edited: string
+  ) => {
     for (const [index, move] of moves.entries()) {
       const from = traceMoves(moves.slice(0, index), move.from);
       const to = followMoves(moves, from);

@@ -9,7 +9,7 @@
 
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { WorkspaceFullSchemaReviewSchema } from '@t3x-dev/api-client';
-import { type DraftActionLedger, draftMoves } from '@t3x-dev/application';
+import { currentComposition, type DraftActionLedger } from '@t3x-dev/application';
 import {
   type Draft,
   describeTransitionObject,
@@ -29,6 +29,7 @@ import {
   getTransitionReviewSnapshot,
   insertYOpsLogEntry,
   listChangeSources,
+  listDraftMoves,
   listTransitionReviewSnapshots,
   listWorkspaceSummaries,
   NotFoundError,
@@ -43,7 +44,7 @@ import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { openWorkspace } from '../lib/open-workspace';
 import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
-import { ReservedFileNameError } from '../lib/recorded-moves';
+import { ReservedFileNameError, shownDraftMoves } from '../lib/recorded-moves';
 import { getRequestPrincipal } from '../lib/request-principal';
 import { reviewedDraftActions, reviewPage } from '../lib/review-page';
 import {
@@ -1457,7 +1458,9 @@ async function transitionReviewSnapshotToWire(db: AnyDB, record: StoredTransitio
   return {
     ...page,
     draft_actions: reviewedDraftActions(record.projectId, ledger, reported),
-    moves: ledger && draftMoves(ledger),
+    moves:
+      ledger &&
+      shownDraftMoves(ledger, currentComposition(ledger), await listDraftMoves(db, record)),
     address_number: address?.number,
     snapshot_id: record.snapshotId,
     snapshot_digest: record.snapshotDigest,

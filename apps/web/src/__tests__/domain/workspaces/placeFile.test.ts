@@ -3,7 +3,7 @@ import { applyYOps } from '@t3x-dev/yops';
 import { expect, it } from 'vitest';
 import { deleteFile, moveFile, restoreFile } from '@/domain/workspaces/draftFiles';
 import { followDraft, hasPlace } from '@/domain/workspaces/draftNodes';
-import type { DraftYOp } from '@/domain/workspaces/draftStructure';
+import { type DraftYOp, isSemanticEnvelope } from '@/domain/workspaces/draftStructure';
 import { contentThatDoesNotFit } from '@/domain/workspaces/fileFit';
 import { readProjectFiles } from '@/domain/workspaces/projectFiles';
 
@@ -28,10 +28,12 @@ function run(
   const read = readProjectFiles(document, rootKey);
   const planned = plan(read);
   if ('reason' in planned) throw new Error(planned.reason);
-  const result = applyYOps(document as never, read.toDraft(planned.operations) as never);
+  // The server places the same paths where a template project stores them.
+  const shown = isSemanticEnvelope(document) ? rooted : document;
+  const result = applyYOps(shown as never, read.toDraft(planned.operations) as never);
   if (!result.ok) throw new Error(JSON.stringify(result));
-  const after = readProjectFiles(result.doc, rootKey).document;
-  expect(after).toEqual(planned.next);
+  const after = planned.next;
+  expect(result.doc).toEqual(read.wrap(after));
   return (rootKey ? (after as Record<string, unknown>)[rootKey] : after) as typeof files;
 }
 const kinds = [

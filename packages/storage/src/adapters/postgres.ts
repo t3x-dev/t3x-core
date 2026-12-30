@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 105;
+export const POSTGRES_SCHEMA_VERSION = 106;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -3108,6 +3108,16 @@ async function recordSchemaVersion(
       CONSTRAINT explore_likes_one_target CHECK ((project_id IS NULL) <> (template_name IS NULL)),
       CONSTRAINT explore_likes_project_once UNIQUE (project_id, person_id),
       CONSTRAINT explore_likes_template_once UNIQUE (template_name, person_id)
+    );
+  `);
+  // v106. Moves of files in a document stored as trees, so that a file keeps its history.
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS draft_moves (
+      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+      workspace_id TEXT NOT NULL,
+      action_id TEXT NOT NULL,
+      moves JSONB NOT NULL,
+      PRIMARY KEY (project_id, workspace_id, action_id)
     );
   `);
   await sql.unsafe(`
