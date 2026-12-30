@@ -1,7 +1,6 @@
 'use client';
 
 import type { WorkspaceMove } from '@t3x-dev/api-client';
-
 import Link from 'next/link';
 import { ChangeDetailsRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { changeCrumbs, storedCrumbs } from '@/domain/changes/changePresentation';
