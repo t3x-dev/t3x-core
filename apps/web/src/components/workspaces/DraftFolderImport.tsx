@@ -120,10 +120,13 @@ export function DraftFolderImport({
 
   const notes = useMemo(() => {
     const found = new Map(plan && misfits ? misfits(plan.values) : []);
-    for (const [path, reason] of found) found.set(path, `Does not fit the schema. ${reason}`);
+    for (const [path, reason] of found) found.set(path, `This will stop the review. ${reason}`);
     for (const { path, value } of plan?.values ?? [])
       if (isSchemaFile(value))
-        found.set(path, 'A schema. It is kept as a file, and the schema in use stays.');
+        found.set(
+          path,
+          'This file describes a schema. It is added as a file, and the schema of the project stays the same.'
+        );
     return found;
   }, [plan, misfits]);
   // A new file never replaces one that has the same name.
@@ -234,7 +237,15 @@ export function DraftFolderImport({
         : blocked;
   const asking = new Set(unanswered.map(({ to }) => to));
   const changes = new Map(
-    plan.changed.map(({ path, values }) => [path, `${count(values, 'value')} changed`])
+    plan.changed.map(({ path, values, removed }) => [
+      path,
+      [
+        values ? `${count(values, 'value')} changed` : '',
+        removed ? `${count(removed, 'value')} removed` : '',
+      ]
+        .filter(Boolean)
+        .join(', '),
+    ])
   );
   const rows = [
     ...(readme ? [{ path: 'README.md', tone: 'added', label: 'The README of the project' }] : []),

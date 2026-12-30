@@ -17,7 +17,7 @@ export interface FileMoveQuestion {
 
 export interface FolderPlan {
   added: string[];
-  changed: { path: string; values: number }[];
+  changed: { path: string; values: number; removed: number }[];
   moved: FileMoveQuestion[];
   /** Files that look moved. Nothing is recorded as a move until a person says so. */
   questions: FileMoveQuestion[];
@@ -270,7 +270,8 @@ export function planFolder(input: {
     const before = sourceOf.get(file)?.value ?? valueAt(document, file.keys);
     const changes = valueChanges(address(file.keys), before, file.value);
     if (changes.length) {
-      changed.push({ path: written(file.keys), values: changes.length });
+      const removed = changes.filter((change) => 'unset' in change).length;
+      changed.push({ path: written(file.keys), values: changes.length - removed, removed });
       edits.push({ file, operations: changes });
     } else if (!sourceOf.has(file)) unchanged++;
   }

@@ -165,7 +165,7 @@ it('says that a file does not fit the schema, before it is added', async () => {
   open({ found: found({ 'budget.yaml': 'currency: yen' }) });
   const notes = await screen.findByRole('region', { name: 'Before you add them' });
   expect(notes).toHaveTextContent('budget.yaml');
-  expect(notes).toHaveTextContent('Does not fit the schema. currency');
+  expect(notes).toHaveTextContent('This will stop the review. currency');
   expect(mocks.publish).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: 'Add to Draft' })).toBeEnabled();
   cleanup();
@@ -176,7 +176,7 @@ it('says that a file does not fit the schema, before it is added', async () => {
 it('keeps a dropped schema as a file and says so', async () => {
   mocks.workspace = { schemaBindings: [] };
   open({ found: found({ 'shop.yaml': "yschema: '0.1'\nname: shop\nnodes: {}" }) });
-  expect(await screen.findByText(/the schema in use stays/)).toBeVisible();
+  expect(await screen.findByText(/schema of the project stays the same/)).toBeVisible();
   expect(mocks.publish).not.toHaveBeenCalled();
 });
 

@@ -174,7 +174,7 @@ test('a project from a template takes files from State', async ({ page, request 
       buffer: Buffer.from('currency: yen\nlimit: 2000\n'),
     });
     const notes = page.getByRole('region', { name: 'Before you add them' });
-    await expect(notes).toContainText('Does not fit the schema.');
+    await expect(notes).toContainText('This will stop the review.');
     await page.screenshot({ path: testInfo.outputPath('misfit.png'), animations: 'disabled' });
     await button('Cancel').click();
     await expect(notes).toHaveCount(0);

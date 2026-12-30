@@ -27,28 +27,32 @@ export function filesThatDoNotFit(
 ): Map<string, string> {
   const found = new Map<string, string>();
   if (schema?.status !== 'bound' || !files.length) return found;
-  const check = (document: unknown) =>
-    issues(
-      validateTree({
-        schema: schema.definition as unknown as YSchema,
-        tree: project.wrap(document) as YValue,
-      })
-    );
+  const definition = schema.definition as unknown as YSchema;
+  // The content sits inside one name. Most schemas describe what is inside that name.
+  const inside = (document: unknown) => {
+    const whole = project.wrap(document);
+    const [root, ...more] = isMapping(whole) ? Object.keys(whole) : [];
+    const named = root !== undefined && !more.length && !Object.hasOwn(definition.nodes, root);
+    return { tree: named ? (whole as Mapping)[root] : whole, prefix: named ? `${root}/` : '' };
+  };
+  const check = (tree: unknown) =>
+    issues(validateTree({ schema: definition, tree: (tree ?? {}) as YValue }));
   try {
-    const known = new Set(check(project.document).map(({ path, message }) => path + message));
+    const known = new Set(
+      check(inside(project.document).tree).map(({ path, message }) => path + message)
+    );
     const next = files.reduce(
       (content, { path, value }) => placed(content, pathNames(path), value),
       project.document
     );
-    const root = Object.keys((project.wrap(null) as object | null) ?? {})[0];
-    for (const { path, message } of check(next)) {
-      if (known.has(path + message)) continue;
-      const shown = root && path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
-      const file = files.find((item) => shown === item.path || shown.startsWith(`${item.path}/`));
-      if (file && !found.has(file.path)) {
-        const words = message.replaceAll(`${path}`, shown.slice(file.path.length + 1) || 'It');
-        found.set(file.path, words);
-      }
+    const { tree, prefix } = inside(next);
+    const problems = check(tree).filter(({ path, message }) => !known.has(path + message));
+    const wrapped = Object.keys(project.wrap({}) as object)[0];
+    for (const file of files) {
+      const whole = wrapped === undefined ? file.path : `${wrapped}/${file.path}`;
+      const path = whole.startsWith(prefix) ? whole.slice(prefix.length) : whole;
+      const issue = problems.find((item) => item.path === path || item.path.startsWith(`${path}/`));
+      if (issue) found.set(file.path, issue.message.replaceAll(`${path}/`, ''));
     }
   } catch {
     // The review checks the same schema on the server and says what is wrong.
@@ -58,6 +62,4 @@ export function filesThatDoNotFit(
 
 /** A T3X schema definition. In the content it is an ordinary file, never the schema in use. */
 export const isSchemaFile = (value: unknown) =>
-  isMapping(value) &&
-  ((typeof value.apiVersion === 'string' && value.apiVersion.startsWith('t3x.dev/yschema')) ||
-    (typeof value.yschema === 'string' && isMapping(value.nodes)));
+  isMapping(value) && Object.hasOwn(value, 'yschema') && isMapping(value.nodes);
