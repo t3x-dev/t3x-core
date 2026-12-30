@@ -63,7 +63,7 @@ export const phases = [
       'state',
       'delivery',
     ],
-    'Web-authorized MCP Source to Commit and preview rollback',
+    'Web-authorized MCP Source to Commit and portable artifact',
     'loopback model',
   ],
   ['source-artifact', 'source-artifact', ['sources', 'state', 'transitions']],

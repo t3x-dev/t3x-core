@@ -104,12 +104,6 @@ const GROUPS = {
   },
   'runs:repository:trigger': { tools: ['t3x_trigger_repository_run'] },
   delivery: { operations: { t3x_workspace_delivery: { parameter: 'action', values: ['list'] } } },
-  'delivery:deploy': {
-    operations: { t3x_workspace_delivery: { parameter: 'action', values: ['deploy'] } },
-  },
-  'delivery:rollback': {
-    operations: { t3x_workspace_delivery: { parameter: 'action', values: ['rollback'] } },
-  },
   'state:presentation:revise': { tools: ['t3x_revise_state_presentation'] },
   'pages:propose': { tools: ['t3x_propose_page_design'] },
   'state:restore': { tools: ['t3x_restore_content'] },

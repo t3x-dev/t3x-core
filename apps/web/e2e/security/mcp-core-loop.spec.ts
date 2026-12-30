@@ -88,7 +88,6 @@ async function qualifyCore(input: {
     readonly,
     delivery,
     deliveryReader,
-    rollback,
     foreignDelivery,
   ] = [
     mcpClient(input.operatorSession),
@@ -100,11 +99,10 @@ async function qualifyCore(input: {
       agent.key,
       qualificationPhase === 'restore'
         ? 'state:restore'
-        : 'delivery,delivery:prepare,delivery:deploy'
+        : 'delivery,delivery:prepare'
     ),
     mcpClient(input.operatorSession, 'delivery'),
-    mcpClient(agent.key, 'delivery:rollback'),
-    mcpClient(input.outsiderSession, 'delivery:deploy,delivery:rollback,state:restore'),
+    mcpClient(input.outsiderSession, 'delivery:prepare,state:restore'),
   ];
   const revokeAgent = async () => {
     if (input.web) {
@@ -127,7 +125,6 @@ async function qualifyCore(input: {
         readonly,
         delivery,
         deliveryReader,
-        rollback,
         foreignDelivery,
       ].map((client) => client.connect())
     );
@@ -719,18 +716,7 @@ async function qualifyCore(input: {
       workspace_id,
       request_id: randomUUID(),
     });
-    const deployArgs = {
-      ...listArgs,
-      action: 'deploy',
-      request_id: randomUUID(),
-      delivery_id: portable.receipt.id,
-    };
-    await denied(deliveryReader, deliveryTool, deployArgs);
-    await denied(rollback, deliveryTool, deployArgs);
-    await denied(foreignDelivery, deliveryTool, deployArgs);
-    await denied(delivery, deliveryTool, { ...deployArgs, environment: 'production' });
-    const first = await invoke<{ deployment: { id: string } }>(delivery, deliveryTool, deployArgs);
-    expect(await invoke(delivery, deliveryTool, deployArgs)).toEqual(first);
+    await denied(foreignDelivery, deliveryTool, { ...prepareArgs, request_id: randomUUID() });
     // Two fixed Reviews observe one basis. Advancing it invalidates the loser.
     await write({
       ...valid,
@@ -765,41 +751,6 @@ async function qualifyCore(input: {
       request_id: randomUUID(),
     });
     expect(next.artifact.byteDigest).not.toBe(portable.artifact.byteDigest);
-    await denied(delivery, deliveryTool, { ...deployArgs, delivery_id: next.receipt.id });
-    const second = await invoke<{ deployment: { id: string } }>(delivery, deliveryTool, {
-      ...deployArgs,
-      delivery_id: next.receipt.id,
-      request_id: randomUUID(),
-    });
-    expect(second.deployment).toMatchObject({
-      previousArtifactDigest: portable.artifact.byteDigest,
-      actualArtifactDigest: next.artifact.byteDigest,
-    });
-    const rollbackArgs = {
-      ...listArgs,
-      action: 'rollback',
-      deployment_id: first.deployment.id,
-      request_id: randomUUID(),
-    };
-    await denied(delivery, deliveryTool, rollbackArgs);
-    await denied(foreignDelivery, deliveryTool, rollbackArgs);
-    await denied(rollback, deliveryTool, { ...rollbackArgs, deployment_id: randomUUID() });
-    const restored = await invoke<{ deployment: { id: string } }>(
-      rollback,
-      deliveryTool,
-      rollbackArgs
-    );
-    expect(restored.deployment).toMatchObject({
-      kind: 'rollback',
-      previousArtifactDigest: next.artifact.byteDigest,
-      desiredArtifactDigest: portable.artifact.byteDigest,
-      actualArtifactDigest: portable.artifact.byteDigest,
-    });
-    expect(await invoke(rollback, deliveryTool, rollbackArgs)).toEqual(restored);
-    expect(await invoke(deliveryReader, deliveryTool, listArgs)).toMatchObject({
-      current_deployment: restored.deployment,
-      deployments: [restored.deployment, second.deployment, first.deployment],
-    });
     await denied(machine, 'decide_transition', decideArgs(losingReview, 'accepted'));
     const historical = await invoke(machine, 't3x_commit_result', {
       project_id,
@@ -821,7 +772,6 @@ async function qualifyCore(input: {
         readonly,
         delivery,
         deliveryReader,
-        rollback,
         foreignDelivery,
       ].map((client) => client.close())
     );
