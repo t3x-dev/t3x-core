@@ -1,113 +1,29 @@
 import {
   type CommitV2,
-  type ObjectDescriptor,
   type ObjectResolver,
   type State,
   type VerifiedDecisionGraph,
   verifyCommitV2,
   verifyDecisionGraph,
 } from '@t3x-dev/core';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
-import {
-  transitionCommits,
-  transitionDecisionLedger,
-  transitionObjects,
-} from '../schema-transition-commits';
+import { transitionDecisionLedger } from '../schema-transition-commits';
 import {
   findTransitionCommitReceipts,
   type TransitionCommandReceipt,
 } from './transition-command-receipts';
 import {
-  decodeTransitionCommit,
+  loadTransitionCommits,
   type RepositoryDecisionAuditEntry,
   resolveDecisionAuditRow,
   resolveStoredObject,
   TransitionCommitGraphIntegrityError,
 } from './transition-commits';
+import { BatchedObjectReader, listAncestorDigests } from './transition-object-reader';
 
 /** States can be large, so only this many full rows are held at once. */
 const FULL_ROWS_AT_ONCE = 10;
-
-type Waiting = {
-  descriptor: ObjectDescriptor;
-  resolve: (bytes: Uint8Array | undefined) => void;
-  reject: (error: unknown) => void;
-};
-
-/** Join object reads that are asked for together into one query, and keep the answers. */
-class BatchedObjectReader implements ObjectResolver {
-  private readonly encoder = new TextEncoder();
-  private readonly known = new Map<string, Promise<Uint8Array | undefined>>();
-  private waiting: Waiting[] = [];
-
-  constructor(
-    private readonly db: AnyDB,
-    private readonly projectId: string
-  ) {}
-
-  get(descriptor: ObjectDescriptor): Promise<Uint8Array | undefined> {
-    const key = `${descriptor.kind}:${descriptor.digest}`;
-    const known = this.known.get(key);
-    if (known) return known;
-    const read = new Promise<Uint8Array | undefined>((resolve, reject) => {
-      if (this.waiting.length === 0) setImmediate(() => void this.flush());
-      this.waiting.push({ descriptor, resolve, reject });
-    });
-    this.known.set(key, read);
-    return read;
-  }
-
-  /** Forget everything read so far. */
-  clear() {
-    this.known.clear();
-  }
-
-  private async flush() {
-    const batch = this.waiting;
-    this.waiting = [];
-    try {
-      const digests = (commits: boolean) => [
-        ...new Set(
-          batch
-            .filter(({ descriptor }) => (descriptor.kind === 'commit') === commits)
-            .map(({ descriptor }) => descriptor.digest as string)
-        ),
-      ];
-      const commits = digests(true);
-      const others = digests(false);
-      const columns = {
-        digest: transitionObjects.digest,
-        canonicalJson: transitionObjects.canonicalJson,
-      };
-      const [commitRows, otherRows] = await Promise.all([
-        commits.length
-          ? this.db
-              .select(columns)
-              .from(transitionCommits)
-              .innerJoin(transitionObjects, eq(transitionCommits.digest, transitionObjects.digest))
-              .where(
-                and(
-                  eq(transitionCommits.projectId, this.projectId),
-                  inArray(transitionCommits.digest, commits)
-                )
-              )
-          : [],
-        others.length
-          ? this.db.select(columns).from(transitionObjects).where(inArray(columns.digest, others))
-          : [],
-      ]);
-      const inProject = new Map(commitRows.map((row) => [row.digest, row.canonicalJson]));
-      const stored = new Map(otherRows.map((row) => [row.digest, row.canonicalJson]));
-      for (const { descriptor, resolve } of batch) {
-        const json = (descriptor.kind === 'commit' ? inProject : stored).get(descriptor.digest);
-        resolve(json === undefined ? undefined : this.encoder.encode(json));
-      }
-    } catch (error) {
-      for (const { reject } of batch) reject(error);
-    }
-  }
-}
 
 type CommitRecord = { commit: CommitV2; recordedAt: string };
 
@@ -125,8 +41,8 @@ export interface TransitionHistoryRow extends VerifiedDecisionGraph {
  * Read history for one request with a small, fixed number of queries per page.
  *
  * Every row checks its own Commit, Decision, Proposal and Effect. Full rows also
- * check their States and direct parents. Opening one Commit still verifies all of
- * its ancestors through `getVerifiedTransitionCommitGraph`.
+ * check their States and direct parents. Opening one Commit also verifies its
+ * ancestors, through `getVerifiedTransitionCommitGraph`.
  */
 export class TransitionHistoryReader {
   private readonly commits = new Map<string, CommitRecord | null>();
@@ -138,7 +54,7 @@ export class TransitionHistoryReader {
 
   /** Commit digests from `head`, nearest first, following every parent. */
   async walk(head: string, count: number): Promise<string[]> {
-    await this.loadAncestors(head, count);
+    await this.loadCommits(await listAncestorDigests(this.db, this.projectId, head, count));
     const found: string[] = [];
     const seen = new Set<string>();
     const queue = [head];
@@ -162,27 +78,26 @@ export class TransitionHistoryReader {
   async loadCommits(digests: string[]): Promise<void> {
     const missing = [...new Set(digests)].filter((digest) => !this.commits.has(digest));
     if (missing.length === 0) return;
-    const rows = await this.db
-      .select({
-        digest: transitionCommits.digest,
-        mediaType: transitionCommits.mediaType,
-        createdAt: transitionCommits.createdAt,
-        canonicalJson: transitionObjects.canonicalJson,
-      })
-      .from(transitionCommits)
-      .innerJoin(transitionObjects, eq(transitionCommits.digest, transitionObjects.digest))
-      .where(
-        and(
-          eq(transitionCommits.projectId, this.projectId),
-          inArray(transitionCommits.digest, missing)
-        )
-      );
-    for (const digest of missing) this.commits.set(digest, null);
-    for (const row of rows)
-      this.commits.set(
-        row.digest,
-        decodeTransitionCommit(row.digest, row.mediaType, row.canonicalJson, row.createdAt)
-      );
+    const rows = await loadTransitionCommits(this.db, this.projectId, missing);
+    for (const digest of missing) this.commits.set(digest, rows.get(digest) ?? null);
+  }
+
+  /** Every Commit that `head` builds on, itself included, with the shortest way to it. */
+  async distances(head: string): Promise<Map<string, number>> {
+    await this.loadCommits(await listAncestorDigests(this.db, this.projectId, head));
+    const found = new Map<string, number>();
+    let level = [head];
+    for (let distance = 0; level.length > 0; distance++) {
+      const parents: string[] = [];
+      for (const digest of level) {
+        const record = found.has(digest) ? null : await this.commit(digest);
+        if (!record) continue;
+        found.set(digest, distance);
+        parents.push(...record.commit.parents.map((parent) => parent.digest));
+      }
+      level = parents;
+    }
+    return found;
   }
 
   async rows(digests: string[], summary: boolean): Promise<TransitionHistoryRow[]> {
@@ -262,23 +177,5 @@ export class TransitionHistoryReader {
     const state = await resolveStoredObject(reader, effect.result);
     if (state.schema !== 't3x/state/v1') throw new TransitionCommitGraphIntegrityError(digest);
     return { decision, proposal, effect, state };
-  }
-
-  /** One query finds the nearest ancestors, so a long line needs no query per Commit. */
-  private async loadAncestors(head: string, count: number): Promise<void> {
-    const rows = (await this.db.execute(sql`
-      WITH RECURSIVE history(digest) AS (
-        SELECT ${head}::text
-        UNION
-        SELECT parent.value ->> 'digest'
-        FROM history
-        JOIN transition_commits member
-          ON member.project_id = ${this.projectId} AND member.digest = history.digest
-        JOIN transition_objects object ON object.digest = member.digest
-        CROSS JOIN LATERAL jsonb_array_elements(object.canonical_json::jsonb -> 'parents') parent
-      )
-      SELECT digest FROM history LIMIT ${count}
-    `)) as unknown as { digest: string }[] | { rows: { digest: string }[] };
-    await this.loadCommits((Array.isArray(rows) ? rows : rows.rows).map(({ digest }) => digest));
   }
 }
