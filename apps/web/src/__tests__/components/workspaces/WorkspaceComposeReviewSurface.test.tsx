@@ -3500,11 +3500,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     expect(screen.getByLabelText('Rendered result')).toBeInTheDocument();
-    expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
-      'Name',
-      'Value',
-      'Type',
-    ]);
+    expect(screen.getByText('Type')).toBeInTheDocument();
     expect(screen.getAllByText('Auditable rollout outcome').length).toBeGreaterThan(0);
     expect(screen.queryByText('No rollout plan recorded.')).not.toBeInTheDocument();
     expect(screen.queryByText('internal-preview')).not.toBeInTheDocument();
@@ -4089,7 +4085,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     fireEvent.click(
       within(preview)
         .getByTitle('content/trees/[key=prd]/children/[key=summary]/slots/priority')
-        .closest('tr')!
+        .closest('[role=treeitem]')!
     );
     expect(screen.getByRole('complementary', { name: 'Review Details' })).toHaveTextContent(
       'prd/summary/priority'
@@ -4621,11 +4617,7 @@ describe('WorkspaceComposeReviewSurface composer', () => {
     expect(screen.getByLabelText('Rendered result')).toBeInTheDocument();
     expect(screen.getAllByText('天气为晴天').length).toBeGreaterThan(0);
     expect(screen.getByRole('region', { name: 'Content result preview' })).toBeInTheDocument();
-    expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
-      'Name',
-      'Value',
-      'Type',
-    ]);
+    expect(screen.getByText('Type')).toBeInTheDocument();
     expect(screen.queryByText('Selected action only')).not.toBeInTheDocument();
     expect(screen.queryByText('No outcome has been recorded.')).not.toBeInTheDocument();
     expect(screen.queryByText(candidate.summary)).not.toBeInTheDocument();

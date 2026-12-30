@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PublicRepositoryPage } from '@/components/project/PublicRepositoryPage';
 
@@ -66,7 +66,16 @@ beforeEach(() => {
 
 it('shows a visitor the values, with only the parts that everyone may open', async () => {
   render(page());
+  // A visitor has no Structure view, so the file opens in place.
   expect(await screen.findByText('$3,200')).toBeVisible();
+  const file = screen.getByRole('button', { name: /^trip\.yaml/ });
+  fireEvent.click(file);
+  expect(screen.queryByText('$3,200')).toBeNull();
+  fireEvent.click(file);
+  fireEvent.click(screen.getByRole('treeitem', { name: /budget/ }));
+  // The value shows once, open or not.
+  expect(screen.getAllByText('$3,200')).toHaveLength(1);
+  expect(screen.getByRole('treeitem', { name: /budget/ })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByRole('heading', { level: 1, name: 'kyoto' })).toBeVisible();
   const tabs = screen.getByRole('navigation', { name: 'Project views' });
   expect([...tabs.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual([

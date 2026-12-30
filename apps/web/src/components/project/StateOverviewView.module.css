@@ -294,39 +294,8 @@
   border: 0;
   border-radius: 0;
 }
-.sectionDetails {
-  display: grid;
-  justify-items: start;
-  gap: 12px;
-}
-.sectionActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.values {
-  display: grid;
-  gap: 6px;
-  width: 100%;
-  margin: 0;
-  font-size: 14px;
-}
-.values > div {
-  display: grid;
-  grid-template-columns: 160px minmax(0, 1fr);
-  gap: 14px;
-}
-.values dt {
-  color: var(--text-secondary);
-}
-.values dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
 .fullValue {
   max-width: 80ch;
-  max-height: 320px;
-  overflow: auto;
   font-size: 14px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

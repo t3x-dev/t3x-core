@@ -1691,7 +1691,7 @@ describe('live Workspace Shell replies', () => {
     click('Structure');
     const panel = within(shown());
     expect(
-      panel.getByTitle('content/trees/[key=report]/slots/value').closest('tr')
+      panel.getByTitle('content/trees/[key=report]/slots/value').closest('[role=treeitem]')
     ).toHaveTextContent('"false"');
     expect(panel.getByTitle('content/relations')).toBeVisible();
     click('YAML');

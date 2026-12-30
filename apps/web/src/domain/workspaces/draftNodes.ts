@@ -44,6 +44,8 @@ export function indexDraft(files: Pick<ProjectFiles, 'document' | 'wrap'>) {
 
 /** What a draft holds where State shows a committed value, when that is something else. */
 export interface Drafted {
+  /** The committed value. Left out when only the draft has it. */
+  before?: unknown;
   /** Left out when the draft removes it. */
   after?: unknown;
   /** The old and the new path of a file or folder that the draft moved. */

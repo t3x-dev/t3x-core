@@ -603,9 +603,9 @@ describe('ProjectStateTab', () => {
       );
       const trigger = await screen.findByRole('button', { name: 'Version actions' });
       await waitFor(() =>
-        expect(screen.getByRole('table').querySelector('tr[aria-selected=true]')).toHaveTextContent(
-          'summary'
-        )
+        expect(
+          screen.getByRole('tree').querySelector('[role=treeitem][aria-selected=true]')
+        ).toHaveTextContent('summary')
       );
       act(() => trigger.focus());
       expect(trigger).toHaveFocus();
@@ -743,7 +743,7 @@ describe('ProjectStateTab', () => {
     const { updateSearch } = renderStateTab(null, 'The project description.');
 
     const structure = await screen.findByRole('region', { name: 'State structure' });
-    const row = within(structure).getByText('problem').closest('tr')!;
+    const row = within(structure).getByText('problem').closest('[role=treeitem]')!;
     fireEvent.click(row);
     expect(within(structure).queryByRole('button', { name: 'View share card' })).toBeNull();
     const trigger = screen.getByRole('button', { name: 'Version actions' });
@@ -1640,13 +1640,12 @@ describe('ProjectStateTab', () => {
       'tabindex',
       '0'
     );
-    expect(
-      within(tree)
-        .getAllByRole('columnheader')
-        .map((cell) => cell.textContent)
-    ).toEqual(['Name', 'Value', 'Last modified']);
+    expect(within(tree).getByText('Last modified')).toBeInTheDocument();
     const fieldTime = (path: string) =>
-      within(within(tree).getByRole('table')).getByTitle(path).closest('tr')?.querySelector('time');
+      within(within(tree).getByRole('tree'))
+        .getByTitle(path)
+        .closest('[role=treeitem]')
+        ?.querySelector('time');
     await waitFor(() => {
       expect(fieldTime('prd/summary/problem')).toHaveAttribute('datetime', PRD_COMMIT.committed_at);
       expect(fieldTime('prd/summary/audience')).toHaveAttribute(
@@ -1660,7 +1659,7 @@ describe('ProjectStateTab', () => {
   it('keeps tree expansion separate from inspection and restores it after searching', async () => {
     renderStateTab();
     const tree = within(await screen.findByRole('region', { name: 'State structure' }));
-    const toggle = tree.getByRole('button', { name: 'Collapse summary' });
+    const toggle = tree.getByRole('button', { name: /^Collapse (.*\/)?summary$/ });
     fireEvent.keyDown(toggle, { key: 'Enter' });
     fireEvent.click(toggle);
     expect(tree.queryByTitle('prd/summary/problem')).toBeNull();
@@ -1668,16 +1667,17 @@ describe('ProjectStateTab', () => {
     const search = tree.getByRole('textbox', { name: 'Find a field or value' });
     fireEvent.change(search, { target: { value: 'problem' } });
     expect(tree.getByTitle('prd/summary/problem')).toBeVisible();
-    expect(tree.getByRole('button', { name: 'Collapse summary' })).toBeDisabled();
+    // Search shows every matching path, so nothing folds.
+    expect(tree.queryByRole('button', { name: /^Collapse .*summary$/ })).toBeNull();
     fireEvent.click(tree.getByRole('button', { name: 'Clear search' }));
     expect(search).toHaveFocus();
     expect(tree.queryByTitle('prd/summary/problem')).toBeNull();
-    const summary = tree.getByTitle('prd/summary').closest('tr')!;
+    const summary = tree.getByTitle('prd/summary').closest('[role=treeitem]')!;
     fireEvent.keyDown(summary, { key: 'Enter' });
     expect(tree.getByRole('complementary', { name: 'Field trace' })).toHaveTextContent(
       'prd/summary'
     );
-    expect(tree.getByRole('button', { name: 'Expand summary' })).toBeVisible();
+    expect(tree.getByRole('button', { name: /^Expand (.*\/)?summary$/ })).toBeVisible();
     fireEvent.click(tree.getByRole('button', { name: 'Hide details' }));
     expect(summary).toHaveFocus();
     fireEvent.change(search, { target: { value: 'abc-xyz-none' } });
@@ -1691,7 +1691,7 @@ describe('ProjectStateTab', () => {
     const tree = within(await screen.findByRole('region', { name: 'State structure' }));
     const find = tree.getByRole('textbox', { name: 'Find a field or value' });
     const details = tree.getByRole('checkbox', { name: 'Details' });
-    fireEvent.click(tree.getByTitle('prd/summary/problem').closest('tr')!);
+    fireEvent.click(tree.getByTitle('prd/summary/problem').closest('[role=treeitem]')!);
     expect(details).toBeChecked();
     fireEvent.change(find, { target: { value: 'abc-xyz-none' } });
     expect(tree.getByText('No matching fields.')).toBeVisible();
@@ -1718,7 +1718,7 @@ describe('ProjectStateTab', () => {
     hookMocks.loadCommit.mockResolvedValue(original);
     renderStateTab();
     const tree = within(await screen.findByRole('region', { name: 'State structure' }));
-    const field = tree.getByTitle('prd/summary/problem').closest('tr')!;
+    const field = tree.getByTitle('prd/summary/problem').closest('[role=treeitem]')!;
     await waitFor(() =>
       expect(field.querySelector('time')).toHaveAttribute('datetime', original.committed_at)
     );
@@ -1758,7 +1758,7 @@ describe('ProjectStateTab', () => {
     navigationMocks.search = 'view=structure&field=prd%2Fretired';
     renderStateTab();
     const tree = within(await screen.findByRole('region', { name: 'State structure' }));
-    const title = tree.getByTitle('prd/title').closest('tr')!;
+    const title = tree.getByTitle('prd/title').closest('[role=treeitem]')!;
     await waitFor(() =>
       expect(title.querySelector('time')).toHaveAttribute('datetime', PARENT_COMMIT.committed_at)
     );
@@ -1776,9 +1776,9 @@ describe('ProjectStateTab', () => {
     renderStateTab();
     const tree = await screen.findByRole('region', { name: 'State structure' });
     expect(await within(tree).findByText('Parent commit unavailable.')).toBeInTheDocument();
-    const field = within(tree).getByTitle('prd/summary/problem').closest('tr')!;
+    const field = within(tree).getByTitle('prd/summary/problem').closest('[role=treeitem]')!;
     expect(
-      within(field).getByRole('cell', { name: 'Last modified time unavailable' })
+      within(field).getByRole('img', { name: 'Last modified time unavailable' })
     ).toHaveTextContent('—');
     expect(field.querySelector('time')).toBeNull();
     fireEvent.click(field);
@@ -1792,7 +1792,7 @@ describe('ProjectStateTab', () => {
   it('keeps empty text identifiable in both the stored field and its details', async () => {
     renderStateTab();
     const tree = within(await screen.findByRole('region', { name: 'State structure' }));
-    const field = tree.getByTitle('prd/summary/audience').closest('tr')!;
+    const field = tree.getByTitle('prd/summary/audience').closest('[role=treeitem]')!;
     expect(field).toHaveTextContent('""');
     fireEvent.click(field);
     const current = tree.getByRole('region', { name: 'Value at this Commit' });
@@ -1851,7 +1851,9 @@ describe('ProjectStateTab', () => {
     };
     renderStateTab();
     const tree = await screen.findByRole('region', { name: 'State structure' });
-    const row = within(within(tree).getByRole('table')).getByText('problem').closest('tr')!;
+    const row = within(within(tree).getByRole('tree'))
+      .getByText('problem')
+      .closest('[role=treeitem]')!;
     fireEvent.click(row);
     expect(row).toHaveAttribute('aria-selected', 'true');
     const details = screen.getByRole('complementary', { name: 'Field trace' });
@@ -1868,20 +1870,20 @@ describe('ProjectStateTab', () => {
     renderStateTab();
     await screen.findByRole('region', { name: 'State structure' });
     const table = () =>
-      within(screen.getByRole('region', { name: 'State structure' })).getByRole('table');
-    fireEvent.click(within(table()).getByTitle('prd').closest('tr')!);
+      within(screen.getByRole('region', { name: 'State structure' })).getByRole('tree');
+    fireEvent.click(within(table()).getByTitle('prd').closest('[role=treeitem]')!);
     const trace = screen.getByRole('complementary', { name: 'Field trace' });
     expect(trace).toHaveTextContent('Value at this Commit');
     expect(trace).toHaveTextContent('Parent → Result');
     trace.scrollTop = 280;
-    const expandRoot = within(table()).queryByRole('button', { name: 'Expand prd' });
+    const expandRoot = within(table()).queryByRole('button', { name: /^Expand (.*\/)?prd$/ });
     if (expandRoot) fireEvent.click(expandRoot);
-    fireEvent.click(within(table()).getByText('summary').closest('tr')!);
+    fireEvent.click(within(table()).getByText('summary').closest('[role=treeitem]')!);
     expect(trace).toHaveTextContent('prd/summary');
     expect(trace.scrollTop).toBe(0);
-    const expand = within(table()).queryByRole('button', { name: 'Expand summary' });
+    const expand = within(table()).queryByRole('button', { name: /^Expand (.*\/)?summary$/ });
     if (expand) fireEvent.click(expand);
-    fireEvent.click(within(table()).getByTitle('prd/summary/audience').closest('tr')!);
+    fireEvent.click(within(table()).getByTitle('prd/summary/audience').closest('[role=treeitem]')!);
     expect(trace).toHaveTextContent('prd/summary/audience');
     expect(trace).toHaveTextContent('Matches Base · no change');
   });
@@ -1912,10 +1914,9 @@ describe('ProjectStateTab', () => {
     view.updateSearch(params.toString());
     const tree = within(await screen.findByRole('region', { name: 'State structure' }));
     expect(tree.getByRole('textbox', { name: 'Find a field or value' })).toHaveValue('');
-    expect(within(tree.getByRole('table')).getByTitle('prd/summary').closest('tr')).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
+    expect(
+      within(tree.getByRole('tree')).getByTitle('prd/summary').closest('[role=treeitem]')
+    ).toHaveAttribute('aria-selected', 'true');
     expect(tree.getByTitle('prd/title')).toBeVisible();
     const trace = within(tree.getByRole('complementary', { name: 'Field trace' }));
     await trace.findByText(/One item, required/);
@@ -1930,7 +1931,7 @@ describe('ProjectStateTab', () => {
         '/t3x-dev/test-project/commits/45?view=structure&field=prd%2Fsummary'
       );
     }
-    fireEvent.click(tree.getByTitle('prd/summary/problem').closest('tr')!);
+    fireEvent.click(tree.getByTitle('prd/summary/problem').closest('[role=treeitem]')!);
     expect(trace.getByRole('region', { name: 'Value at this Commit' })).toHaveTextContent(
       'You: i need food and drink'
     );
@@ -1942,7 +1943,7 @@ describe('ProjectStateTab', () => {
     const find = () => screen.getByRole('textbox', { name: 'Find a field or value' });
     await screen.findByRole('region', { name: 'State structure' });
     fireEvent.change(find(), { target: { value: 'audience' } });
-    fireEvent.click(screen.getByTitle('prd/summary/audience').closest('tr')!);
+    fireEvent.click(screen.getByTitle('prd/summary/audience').closest('[role=treeitem]')!);
     const viewport = screen.getByTestId('state-page-scroll');
     fireEvent.scroll(viewport, { target: { scrollTop: 235 } });
     fireEvent.click(screen.getByRole('button', { name: 'Code', exact: true }));
@@ -1980,7 +1981,7 @@ describe('ProjectStateTab', () => {
     hookMocks.committedSchema.snapshot = SUMMARY_SCHEMA;
     const view = renderStateTab();
     await screen.findByRole('region', { name: 'State structure' });
-    fireEvent.click(screen.getByTitle('prd/summary/outcome').closest('tr')!);
+    fireEvent.click(screen.getByTitle('prd/summary/outcome').closest('[role=treeitem]')!);
     fireEvent.change(screen.getByRole('textbox', { name: 'Find a field or value' }), {
       target: { value: 'outcome' },
     });
@@ -1995,7 +1996,9 @@ describe('ProjectStateTab', () => {
     expect(screen.getByRole('textbox', { name: 'Find a field or value' })).toHaveValue('outcome');
     reopened.updateSearch('view=structure&field=unknown');
     expect(screen.getByText(/requested field is unavailable/)).toBeVisible();
-    expect(screen.getByRole('table').querySelector('tr[aria-selected=true]')).toBeNull();
+    expect(
+      screen.getByRole('tree').querySelector('[role=treeitem][aria-selected=true]')
+    ).toBeNull();
     expect(screen.queryByRole('complementary', { name: 'Field trace' })).toBeNull();
   });
 
@@ -2014,7 +2017,9 @@ describe('ProjectStateTab', () => {
       'Overview',
       'Structure',
     ]);
-    const row = within(within(data).getByRole('table')).getByText('problem').closest('tr')!;
+    const row = within(within(data).getByRole('tree'))
+      .getByText('problem')
+      .closest('[role=treeitem]')!;
     fireEvent.click(row);
     expect(screen.getByRole('checkbox', { name: 'Details', exact: true })).toBeChecked();
     const loads = hookMocks.loadCommits.mock.calls.length;
@@ -2036,12 +2041,12 @@ describe('ProjectStateTab', () => {
 
     await screen.findByText('PRD must conditions committed');
     const structureView = screen.getByRole('region', { name: 'State structure' });
-    expect(within(structureView).getAllByRole('columnheader')).toHaveLength(3);
+    expect(within(structureView).getByText('Last modified')).toBeInTheDocument();
 
     const mustToggle = within(structureView).getByRole('button', {
-      name: 'Expand Must conditions',
+      name: /^Expand .*must.?conditions$/i,
     });
-    expect(mustToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(mustToggle.closest('[role=treeitem]')).toHaveAttribute('aria-expanded', 'false');
     for (const key of MUST_CONDITION_KEYS) {
       expect(within(structureView).queryByText(key)).not.toBeInTheDocument();
     }
@@ -2050,48 +2055,52 @@ describe('ProjectStateTab', () => {
       target: { value: 'degradation_path' },
     });
     expect(
-      within(within(structureView).getByRole('table')).getByText(
+      within(within(structureView).getByRole('tree')).getByText(
         'for_every_relevant_case_must_define_degradation_path'
       )
     ).toBeInTheDocument();
     expect(
-      within(structureView).getByRole('button', { name: 'Collapse Must conditions' })
+      within(structureView)
+        .getByTitle(/must.?conditions$/i)
+        .closest('[role=treeitem]')
     ).toHaveAttribute('aria-expanded', 'true');
 
     fireEvent.change(screen.getByPlaceholderText('Find a field or value...'), {
       target: { value: '' },
     });
     const collapsedMustToggle = within(structureView).getByRole('button', {
-      name: 'Expand Must conditions',
+      name: /^Expand .*must.?conditions$/i,
     });
     fireEvent.click(collapsedMustToggle);
     expect(
-      within(structureView).getByRole('button', { name: 'Collapse Must conditions' })
+      within(structureView)
+        .getByRole('button', { name: /^Collapse .*must.?conditions$/i })
+        .closest('[role=treeitem]')
     ).toHaveAttribute('aria-expanded', 'true');
     for (const key of MUST_CONDITION_KEYS) {
-      expect(within(within(structureView).getByRole('table')).getByText(key)).toBeInTheDocument();
+      expect(within(within(structureView).getByRole('tree')).getByText(key)).toBeInTheDocument();
     }
 
     const problemToggle = within(structureView).getByRole('button', {
-      name: 'Collapse summary',
+      name: /^Collapse (.*\/)?summary$/,
     });
     fireEvent.click(problemToggle);
     expect(
-      within(within(structureView).getByRole('table')).queryByText('problem')
+      within(within(structureView).getByRole('tree')).queryByText('problem')
     ).not.toBeInTheDocument();
 
-    const rootToggle = within(structureView).getByRole('button', { name: 'Collapse prd' });
+    const rootToggle = within(structureView).getByRole('button', { name: /^Collapse (.*\/)?prd$/ });
     fireEvent.click(rootToggle);
     expect(
-      within(structureView).queryByRole('button', { name: 'Collapse Must conditions' })
+      within(structureView).queryByRole('button', { name: /^Collapse .*must.?conditions$/i })
     ).not.toBeInTheDocument();
     expect(
-      within(within(structureView).getByRole('table')).queryByText('title')
+      within(within(structureView).getByRole('tree')).queryByText('title')
     ).not.toBeInTheDocument();
 
-    fireEvent.click(within(structureView).getByRole('button', { name: 'Expand prd' }));
+    fireEvent.click(within(structureView).getByRole('button', { name: /^Expand (.*\/)?prd$/ }));
     expect(
-      within(structureView).getByRole('button', { name: 'Collapse Must conditions' })
+      within(structureView).getByRole('button', { name: /^Collapse .*must.?conditions$/i })
     ).toBeInTheDocument();
   });
 
@@ -2102,14 +2111,14 @@ describe('ProjectStateTab', () => {
     await screen.findByText('Dense rule groups committed');
     const structureView = screen.getByRole('region', { name: 'State structure' });
     const constraintsToggle = within(structureView).getByRole('button', {
-      name: 'Expand constraints',
+      name: /^Expand (.*\/)?constraints$/,
     });
     const retryToggle = within(structureView).getByRole('button', {
-      name: 'Expand retry_eligibility',
+      name: /^Expand (.*\/)?retry_eligibility$/,
     });
 
-    expect(constraintsToggle).toHaveAttribute('aria-expanded', 'false');
-    expect(retryToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(constraintsToggle.closest('[role=treeitem]')).toHaveAttribute('aria-expanded', 'false');
+    expect(retryToggle.closest('[role=treeitem]')).toHaveAttribute('aria-expanded', 'false');
     expect(within(structureView).getByText('4 rules · all enabled')).toBeInTheDocument();
     expect(within(structureView).getByText('5 fields · 4/4 rules enabled')).toBeInTheDocument();
     for (const key of DENSE_RULE_KEYS) {
@@ -2119,17 +2128,19 @@ describe('ProjectStateTab', () => {
     fireEvent.change(screen.getByPlaceholderText('Find a field or value...'), {
       target: { value: 'delivery_must_be_incremental' },
     });
-    const longKey = within(within(structureView).getByRole('table')).getByText(
+    const longKey = within(within(structureView).getByRole('tree')).getByText(
       'delivery_must_be_incremental'
     );
     expect(longKey).toBeInTheDocument();
     expect(longKey).not.toHaveClass('line-clamp-2', '[overflow-wrap:anywhere]');
-    expect(longKey).toHaveAttribute(
+    expect(longKey.closest('[title]')).toHaveAttribute(
       'title',
       expect.stringContaining('delivery_must_be_incremental')
     );
     expect(
-      within(structureView).getByRole('button', { name: 'Collapse constraints' })
+      within(structureView)
+        .getByTitle(/(^|\/)constraints$/)
+        .closest('[role=treeitem]')
     ).toHaveAttribute('aria-expanded', 'true');
   });
 
@@ -2687,7 +2698,7 @@ describe('ProjectStateTab', () => {
       />
     );
     const tree = within(await screen.findByRole('region', { name: 'State structure' }));
-    const field = tree.getByTitle('prd/summary/audience').closest('tr')!;
+    const field = tree.getByTitle('prd/summary/audience').closest('[role=treeitem]')!;
     expect(within(field).getByText('missing')).toBeVisible();
     expect(field).toHaveTextContent('""');
     expect(screen.queryByRole('button', { name: 'Run validation' })).toBeNull();

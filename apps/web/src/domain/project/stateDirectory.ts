@@ -82,6 +82,27 @@ export function buildStateDirectory(
   return sections.map((node) => entry(node, 'section'));
 }
 
+/** The file level of a project. Content without files is one YAML file, named like its root. */
+export function buildStateFiles(
+  rows: StatePointRow[],
+  projectName: string,
+  schemaRoot?: string
+): StateDirectoryEntry[] {
+  const entries = buildStateDirectory(rows, schemaRoot);
+  if (!entries.length || entries.some((item) => item.fileCount > 0)) return entries;
+  const roots = toTree(rows);
+  const root = roots.length === 1 ? roots[0]! : undefined;
+  const name = root?.row.key || projectName;
+  return [
+    {
+      ...entry(root ?? roots[0]!, 'file'),
+      // Several roots share one file, so no single row stands for it.
+      row: root?.row ?? { ...roots[0]!.row, id: 'document', key: '', path: '' },
+      name: `${name}.yaml`,
+    },
+  ];
+}
+
 export function flattenStateDirectory(entries: StateDirectoryEntry[]): StateDirectoryEntry[] {
   return entries.flatMap((item) => [item, ...flattenStateDirectory(item.children)]);
 }

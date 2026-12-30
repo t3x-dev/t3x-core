@@ -385,181 +385,36 @@
 .located {
   max-height: max(250px, calc(100dvh - 594px));
 }
-.located thead {
-  background: var(--surface-panel);
+/* The compact size, because people scan many fields here. */
+.treeScroll [role="treeitem"] {
+  min-height: 40px;
+  padding-block: 4px;
+  scroll-margin-block: 40px 16px;
+  font-size: 14px;
+}
+@media (pointer: coarse) {
+  .treeScroll [role="treeitem"] {
+    min-height: 44px;
+  }
+}
+/* The names of the columns stay in view. */
+.treeScroll div[aria-hidden="true"] {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
 }
-.located tr {
-  scroll-margin-block: 36px 16px;
+.treeScroll [role="treeitem"] + [role="treeitem"] {
+  border-top: 1px solid var(--stroke-divider);
 }
 .page .treeScroll {
   overflow: visible;
   background: var(--state-card-bg, var(--surface-card));
 }
-.tree {
-  --tree-indent: 22px;
-  /* The columns of a change row, without a change. */
-  --tree-columns: minmax(160px, 3fr) minmax(0, 6fr) var(--tree-meta-width, 72px);
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-}
-.th2,
-.rw {
-  display: grid;
-  grid-template-columns: var(--tree-columns);
-  gap: 16px;
-  align-items: center;
-  padding: 0 16px;
-}
-.th2 {
-  min-height: 36px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  border-bottom: 1px solid var(--stroke-divider);
-}
-.page thead {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-}
-.page .th2 {
-  background: var(--state-panel-bg, var(--surface-panel));
-}
-.th2 th {
-  font-weight: 400;
-  text-align: left;
-}
-.th2 th:last-child {
-  text-align: right;
-}
-/* The compact size, because people scan many fields here. */
-.rw {
-  min-height: 40px;
-  border-bottom: 1px solid var(--stroke-divider);
-  font-size: 14px;
-  cursor: pointer;
-}
-.containerRow {
-  background: var(--surface-panel);
-}
-.page .containerRow:not(:hover, [aria-selected="true"]) {
-  background: color-mix(
-    in srgb,
-    var(--state-panel-bg, var(--surface-panel)) 62%,
-    var(--surface-card)
-  );
-}
-.page .ti {
-  color: var(--text-tertiary);
-}
-.page .rw {
-  scroll-margin-block: 40px 18px;
-}
-.page .rw:last-child {
-  border-bottom: 0;
-}
-.page .rw[aria-selected="true"] {
-  box-shadow: inset 3px 0 var(--accent-commit);
-}
-.page .rw[aria-selected="true"] .nm {
-  color: var(--state-accent-text, var(--accent-commit));
-}
-.page .containerRow .ti {
-  color: var(--identity-slate);
-}
-.page .chev button {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 28px;
-  border-radius: var(--radius-workbench-inner);
-  outline-offset: -3px;
-}
-.page .chev button:enabled:hover,
 .page .traceHeader button:hover,
 .page .crumb button:hover,
 .dataTools > button:enabled:hover {
   color: var(--text-primary);
   background: var(--state-control-hover, var(--hover-bg));
-}
-.page .chev button:disabled {
-  opacity: 0.5;
-}
-.rw:hover {
-  background: var(--hover-bg);
-}
-.page .rw:hover {
-  background: var(--state-control-hover, var(--hover-bg));
-}
-.page .rw[aria-selected="true"],
-.rw[aria-selected="true"] {
-  background: var(--accent-commit-soft);
-}
-.rw:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-.k {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-}
-.chev {
-  width: 16px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  color: var(--text-secondary);
-}
-.chev svg {
-  width: 16px;
-  height: 16px;
-}
-.ti {
-  color: var(--text-secondary);
-  display: grid;
-  flex: none;
-}
-.ti svg {
-  width: 16px;
-  height: 16px;
-}
-.nm,
-.val {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.nm {
-  font-weight: 600;
-}
-.val {
-  font-size: 14px;
-}
-.val.em {
-  color: var(--text-secondary);
-  font-style: italic;
-}
-.modifiedTree {
-  --tree-meta-width: 100px;
-}
-.ty,
-.modifiedAt {
-  justify-self: end;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-.ty {
-  font-family: var(--font-mono);
-}
-.modifiedAt {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
 }
 .tnote {
   display: flex;
@@ -736,48 +591,7 @@
 .find input:focus-visible {
   outline: none;
 }
-@container (max-width: 680px) {
-  .tree {
-    --tree-indent: 14px;
-    --tree-columns: minmax(0, 1.3fr) minmax(0, 1fr) var(--tree-meta-width, 52px);
-  }
-  .modifiedTree {
-    --tree-meta-width: 84px;
-  }
-  .th2,
-  .rw {
-    gap: 8px;
-    padding-inline: 8px;
-  }
-  .k {
-    gap: 4px;
-  }
-}
 @container (max-width: 510px) {
-  .page .rw,
-  .page .th2 {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 4px 8px;
-    padding: 8px 16px;
-  }
-  .page .rw .val {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    padding-left: 22px;
-  }
-  .page .rw .val:empty {
-    display: none;
-  }
-  .page .rw .val > span {
-    display: block;
-  }
-  .page .th2 th:nth-child(2) {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-  .page .th2 th:first-child::after {
-    content: " / Value";
-  }
   .page .tb {
     gap: 2px;
   }
@@ -790,11 +604,6 @@
   .find {
     flex-basis: 100%;
     max-width: none;
-  }
-}
-@media (pointer: coarse) {
-  .rw {
-    min-height: 44px;
   }
 }
 @media (max-width: 800px) {
@@ -959,8 +768,7 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.storedValue:is([data-type="array"], [data-type="object"], [data-type="unknown"]),
-.containerRow .storedValue {
+.storedValue:is([data-type="array"], [data-type="object"], [data-type="unknown"]) {
   color: var(--text-secondary);
 }
 .issue {
@@ -1124,32 +932,15 @@
   height: 13px;
 }
 
-.storedValue :is(del, ins) {
-  padding: 2px 8px;
-  border-radius: var(--corner-mark);
-  background: var(--diff-removed-bg);
-  color: var(--text-primary);
-  text-decoration: none;
-}
-.storedValue del:last-child {
-  text-decoration: line-through;
-}
-.storedValue em {
-  margin-left: 12px;
+.storedValue[data-empty] {
   color: var(--text-secondary);
-  font-style: normal;
+  font-style: italic;
 }
-.storedValue [aria-label="Added"]:has(+ ins) {
-  margin-left: 0;
-  color: var(--diff-added-text);
-}
-.storedValue ins {
-  background: var(--diff-added-bg);
-}
-.storedValue span:has(+ ins) {
-  margin-inline: 8px;
-  color: var(--diff-modified-text);
-  font-weight: 600;
+.movedValue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
 }
 .placeActions {
   display: flex;

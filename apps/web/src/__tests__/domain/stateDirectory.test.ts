@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   buildStateDirectory,
+  buildStateFiles,
   findStateFiles,
   indexStateParents,
   indexWrittenStatePaths,
@@ -76,4 +77,15 @@ it('keeps the parent of a field inside a file whose name has a dot', () => {
 it('lists single values beside sections, so nothing committed is left out', () => {
   const only = { trip: { title: 'Kyoto', budget: { total: 'A$4,700' } } };
   expect(outline(buildStateDirectory(rows(only)))).toEqual(['title', 'budget']);
+});
+
+it('shows content without files as one YAML file', () => {
+  const trip = rows({ trip: { title: 'Kyoto', budget: { total: 'A$4,700' } } });
+  expect(outline(buildStateFiles(trip, 'Holidays'))).toEqual(['trip.yaml']);
+  expect(outline(buildStateFiles(rows({ a: { x: 1 }, b: { y: 2 } }), 'Holidays'))).toEqual([
+    'Holidays.yaml',
+  ]);
+  const files = rows({ app: { 'web.yaml': { port: 80 } } });
+  expect(outline(buildStateFiles(files, 'Shop'))).toEqual([['app/', ['web.yaml']]]);
+  expect(buildStateFiles([], 'Shop')).toEqual([]);
 });
