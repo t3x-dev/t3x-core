@@ -130,6 +130,7 @@ test('Workspace centers chat alone and gives an open panel the remaining width',
     const chat = workspace.getByRole('region', { name: 'Chat', exact: true });
     const opened = workspace.getByRole('region', { name: 'Panel', exact: true });
     const pane = await bounds(page.locator('[data-project-view="workspace-shell"]'));
+    await workspace.getByRole('button', { name: 'Close conversations' }).click();
     await expectCentered(chat, pane, 800);
     await workspace.getByRole('button', { name: 'Draft', exact: true }).click();
     await expect(opened).toBeVisible();

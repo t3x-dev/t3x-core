@@ -2,7 +2,7 @@
  * L3 — typed errors for the projects aggregate (v2 §2.4 contract).
  *
  * Source policy: NONE. Project metadata writes (name / model selection /
- * description / autopilot) carry no LLMSource / HumanSource concept.
+ * description) carry no LLMSource / HumanSource concept.
  *
  * Optimistic-update style: mixed.
  *   - createProject: all-or-nothing; the calling hook (useProjectCrud.add)

@@ -56,28 +56,28 @@ it('keeps section links non-draggable and leaves modified clicks to the browser'
 });
 
 it('restores a Settings fragment when the addressed section loads', async () => {
-  window.history.replaceState(null, '', '/owner/repo/settings#autopilot');
+  window.history.replaceState(null, '', '/owner/repo/settings#integrity');
   const scroll = vi.fn();
   const view = render(<ProjectSettingsNav />);
   view.rerender(
     <>
       <ProjectSettingsNav />
       <section
-        id="autopilot"
+        id="integrity"
         ref={(node) => {
           if (node) node.scrollIntoView = scroll;
         }}
         tabIndex={-1}
       >
-        Autopilot content
+        Integrity content
       </section>
     </>
   );
   await waitFor(() =>
     expect(scroll).toHaveBeenCalledExactlyOnceWith({ behavior: 'instant', block: 'start' })
   );
-  expect(document.getElementById('autopilot')).toHaveFocus();
-  expect(window.location.hash).toBe('#autopilot');
+  expect(document.getElementById('integrity')).toHaveFocus();
+  expect(window.location.hash).toBe('#integrity');
 });
 
 it('focuses the real section after a placeholder with the same id has been replaced', async () => {

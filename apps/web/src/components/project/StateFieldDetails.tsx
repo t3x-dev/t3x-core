@@ -1,16 +1,18 @@
 'use client';
 
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
-import { Copy, Link2, Pencil } from 'lucide-react';
+import { Copy, FolderInput, Link2, Pencil, Trash2, Undo2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ChangeValue } from '@/components/changes/ChangeValue';
 import { JsonBlock } from '@/components/shared/JsonView';
 import { Button } from '@/components/ui/button';
 import { stateValueType } from '@/domain/project/stateFieldTable';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
+import type { Drafted } from '@/domain/workspaces/draftNodes';
 import { useClipboard } from '@/hooks/shared/useClipboard';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { DraftChange } from './EditValue';
+import type { PlaceAction } from './PlaceFile';
 import styles from './StateInspection.module.css';
 import { StateValueReader } from './StateValueReader';
 
@@ -66,6 +68,7 @@ export function StateFieldDetails({
   drafted,
   reviewHref,
   onEdit,
+  onPlace,
 }: {
   name: string;
   path: string;
@@ -77,9 +80,11 @@ export function StateFieldDetails({
   genesis: boolean;
   comparisonUnavailable: boolean;
   /** What this person's draft holds here, when that is something else. */
-  drafted?: { after?: unknown };
+  drafted?: Drafted;
   reviewHref?: string;
   onEdit?: () => void;
+  /** Only a file or a folder has a place of its own. */
+  onPlace?: (action: PlaceAction) => void;
 }) {
   const { copy } = useClipboard();
   const [notice, setNotice] = useState('');
@@ -119,7 +124,7 @@ export function StateFieldDetails({
             <Pencil aria-hidden="true" />
             Edit
           </Button>
-        ) : (
+        ) : onPlace ? null : (
           <span>Commit {revision} · Read-only</span>
         )}
       </div>
@@ -133,6 +138,24 @@ export function StateFieldDetails({
         <button type="button" className={styles.copyValue} onClick={copyLink}>
           <Link2 aria-hidden="true" /> Copy permanent link
         </button>
+      ) : null}
+      {onPlace ? (
+        <div className={styles.placeActions}>
+          {drafted && drafted.after === undefined ? (
+            <button type="button" className={styles.copyValue} onClick={() => onPlace('restore')}>
+              <Undo2 aria-hidden="true" /> Put it back
+            </button>
+          ) : (
+            <>
+              <button type="button" className={styles.copyValue} onClick={() => onPlace('move')}>
+                <FolderInput aria-hidden="true" /> Move or rename
+              </button>
+              <button type="button" className={styles.copyValue} onClick={() => onPlace('delete')}>
+                <Trash2 aria-hidden="true" /> Delete
+              </button>
+            </>
+          )}
+        </div>
       ) : null}
       {notice ? <output>{notice}</output> : null}
       <section aria-label="Value at this Commit" className={styles.big}>
@@ -153,7 +176,12 @@ export function StateFieldDetails({
       </section>
       {drafted ? (
         <div className={styles.big}>
-          <DraftChange before={current} after={drafted.after} reviewHref={reviewHref} />
+          <DraftChange
+            before={current}
+            after={drafted.after}
+            moved={drafted.moved}
+            reviewHref={reviewHref}
+          />
         </div>
       ) : null}
       <section className={styles.big}>
