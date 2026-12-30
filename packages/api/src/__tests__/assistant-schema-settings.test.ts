@@ -1729,6 +1729,35 @@ describe('Assistant Schema settings using Studio', () => {
     await run(ws, (s) => s.confirm(shown.settingsId, 1, null));
     expect((await run(ws, (s) => s.read()))!.status).toBe('cancelled');
   });
+  it('shows the Schema page what a chat proposed, without naming the chat', async () => {
+    const ws = await fixture();
+    const shown = await run(ws, (s) => s.show(slot, `page-${ws}`));
+    const read = () =>
+      app.request(
+        `/v1/projects/${projectId}/workspaces/${ws}/source-chat/assistant/schema-settings`
+      );
+    const { data } = await (await read()).json();
+    expect(data).toMatchObject({
+      settingsId: shown.settingsId,
+      conversationId: 'conversation',
+      status: 'pending',
+    });
+    // Another person's proposal is not an error here. There is nothing for them to decide.
+    const service = (id: string) =>
+      createAssistantSchemaSettingsService({} as never, db, projectId, ws, { ...actor, id });
+    expect(await service('other').read()).toBeNull();
+    await expect(service(actor.id).show(slot, 'no-chat')).rejects.toThrow('conversation');
+  });
+
+  it('lets another chat propose once the earlier proposal is decided', async () => {
+    const ws = await fixture();
+    const first = await run(ws, (s) => s.show(slot, `first-${ws}`));
+    const second = () => run(ws, (s) => s.show(slot, `second-${ws}`), actor, 'second');
+    await expect(second()).rejects.toThrow('another user or conversation');
+    await run(ws, (s) => s.confirm(first.settingsId, 1, null));
+    expect(await second()).toMatchObject({ status: 'pending', conversationId: 'second' });
+  });
+
   it('blocks stale content but permits cancelling a stale pending card', async () => {
     const ws = await fixture();
     const shown = await run(ws, (s) => s.show(slot, 'stale'));

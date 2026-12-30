@@ -48,6 +48,7 @@ const api = vi.hoisted(() => ({
   commitChanges: vi.fn(),
   listCommits: vi.fn(),
   definition: vi.fn(),
+  decideSchema: vi.fn(),
   viewer: vi.fn(),
   me: vi.fn(),
   refreshBranches: vi.fn(),
@@ -112,6 +113,7 @@ vi.mock('@/infrastructure/commits', () => ({
 vi.mock('@/infrastructure/workspaceAssistant', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/infrastructure/workspaceAssistant')>()),
   readAssistantSchemaSettings: api.definition,
+  confirmAssistantSchemaSettings: api.decideSchema,
 }));
 vi.mock('@/queries/commitByHash', () => ({ fetchCommitByHash: api.commit }));
 vi.mock('@/hooks/workspaces/useWorkspaceYOps', () => ({
@@ -2214,12 +2216,23 @@ describe('live Workspace Shell replies', () => {
     expect(changes.getAllByRole('listitem').length).toBeGreaterThan(0);
     const facts = within(panel.getByRole('list', { name: 'Draft' })).getAllByRole('listitem');
     expect(facts.map((fact) => fact.textContent?.split(' ')[0])).toEqual([
+      'Schema',
       'Checks',
       'Sources',
       'Branch',
     ]);
+    // This draft has other rules than its base, and nothing about them is left to decide.
+    expect(facts[0]).toHaveTextContent('Changed in this draft');
     fireEvent.click(changes.getByRole('button', { name: /^Changes/ }));
     expect(title()).toHaveTextContent('Changes');
+  });
+  it('leaves the schema out of the draft summary when it is the same as the base', async () => {
+    api.read.mockResolvedValue({ ...inspected, schemaHasChanges: false });
+    await open();
+    openDraft();
+    const facts = await within(shown()).findByRole('list', { name: 'Draft' });
+    expect(facts).toHaveTextContent('Checks');
+    expect(facts).not.toHaveTextContent('Schema');
   });
   it('opens the linked current review scope without preparing or deciding a snapshot', async () => {
     api.read.mockResolvedValue(inspected);
@@ -3452,6 +3465,117 @@ describe('live Workspace Shell replies', () => {
       const card = await prepare();
       expect(await within(card).findByRole('alert')).toHaveTextContent('Check GitHub first.');
       expect(within(card).queryByRole('button')).toBeNull();
+    });
+  });
+
+  describe('schema changes proposed in chat', () => {
+    const phone = {
+      settingsId: 'phone',
+      revision: 1,
+      status: 'pending',
+      conversationId: 'first',
+      workspaceRevision: 8,
+      schemaHash: 'hash',
+      settings: {
+        action: 'add_slot',
+        nodePath: 'network',
+        name: 'phone',
+        definition: { type: 'string' },
+        required: true,
+        intent: 'Add a phone number',
+      },
+    };
+    async function propose(record: unknown) {
+      api.definition.mockResolvedValue(record);
+      api.fetch.mockImplementation(async () =>
+        turn('Review it in the draft.', {
+          kind: 'schema',
+          settingsId: 'phone',
+          intent: 'Add a phone number',
+          workspaceRevision: 8,
+        })
+      );
+      await open(true);
+      send('Add a phone number to the schema');
+      return screen.findByRole('region', { name: 'Schema proposal' });
+    }
+
+    it('shows them in the shared row and opens the draft beside the chat to decide', async () => {
+      const card = await propose(phone);
+      expect(await within(card).findByText('Schema · Proposed')).toBeVisible();
+      expect(card).toHaveTextContent('Add Phone in Network');
+      expect(card).toHaveTextContent('Text · Required');
+      // The card shows the proposal. The draft is the one place that applies it.
+      expect(within(card).queryByRole('button', { name: /Apply|Decline/ })).toBeNull();
+      expect(within(card).queryByRole('link')).toBeNull();
+      fireEvent.click(within(card).getByRole('button', { name: 'Review changes' }));
+      const list = within(shown()).getByRole('region', { name: 'Schema changes' });
+      expect(list).toHaveTextContent('1 schema change1 to decide');
+      // The same status mark as a changed value.
+      expect(within(list).getByText('Proposed')).toBeVisible();
+
+      const applied = { ...phone, status: 'applied' };
+      api.decideSchema.mockResolvedValue(applied);
+      api.definition.mockResolvedValue(applied);
+      const reads = api.read.mock.calls.length;
+      fireEvent.click(within(list).getByRole('button', { name: 'Apply network/phone to draft' }));
+      expect(await within(list).findByText('Applied to the draft')).toBeVisible();
+      expect(api.decideSchema.mock.calls[0]?.[4]).toMatchObject({ applyToDraft: true });
+      // The card follows at once, and the draft is read again with its new Schema.
+      expect(within(card).getByText('Schema · 1 of 1 applied to draft')).toBeVisible();
+      await waitFor(() => expect(api.read.mock.calls.length).toBeGreaterThan(reads));
+    });
+
+    it('counts as a decision that the draft still needs', async () => {
+      await propose(phone);
+      openDraft();
+      const fact = await within(shown()).findByRole('button', {
+        name: /^Schema 1 proposed change Needs decision$/,
+      });
+      fireEvent.click(fact);
+      expect(within(shown()).getByRole('region', { name: 'Schema changes' })).toBeVisible();
+    });
+
+    it('keeps the chat going, because the proposal is its own write', async () => {
+      const card = await propose(phone);
+      await within(card).findByText('Schema · Proposed');
+      type('And a mail address');
+      await waitFor(() => expect(get('Send message')).toBeEnabled());
+      click('Send message');
+      await waitFor(() =>
+        expect(JSON.parse(api.fetch.mock.calls[1]?.[1].body ?? '{}')).toMatchObject({
+          if_revision: 8,
+        })
+      );
+      expect(screen.queryByText(/A newer draft is available/)).toBeNull();
+    });
+
+    it('reads the proposal of each message, not the one an earlier message read', async () => {
+      await propose(phone);
+      const mail = { ...phone, settingsId: 'mail', settings: { ...phone.settings, name: 'mail' } };
+      api.definition.mockResolvedValue(mail);
+      api.fetch.mockImplementation(async () =>
+        turn('And this one.', { kind: 'schema', settingsId: 'mail', workspaceRevision: 9 })
+      );
+      type('And a mail address');
+      await waitFor(() => expect(get('Send message')).toBeEnabled());
+      click('Send message');
+      expect(await screen.findByText('Add Mail in Network')).toBeVisible();
+    });
+
+    it('says when the person declined it, and still shows what it was', async () => {
+      const card = await propose({ ...phone, status: 'cancelled' });
+      expect(await within(card).findByText('Schema · Declined')).toBeVisible();
+      expect(card).toHaveTextContent('Add Phone in Network');
+      expect(within(card).queryByRole('button', { name: 'Review changes' })).toBeNull();
+    });
+
+    it('says when another proposal has taken its place', async () => {
+      const card = await propose({ ...phone, settingsId: 'later' });
+      expect(await within(card).findByText('Schema · Earlier proposal')).toBeVisible();
+      expect(card).toHaveTextContent('Add a phone number');
+      expect(card).not.toHaveTextContent('Text · Required');
+      expect(within(card).queryByRole('button', { name: 'Review changes' })).toBeNull();
     });
   });
 

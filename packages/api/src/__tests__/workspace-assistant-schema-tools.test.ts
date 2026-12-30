@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ProposalGenerationNoChangeError } from '../lib/proposal-generation';
 import { createAssistantCapabilities } from '../lib/workspace-assistant/capabilities';
-import { ASSISTANT_SYSTEM } from '../lib/workspace-assistant/policy';
+import { ASSISTANT_SYSTEM, RICH_ASSISTANT_SYSTEM } from '../lib/workspace-assistant/policy';
+import { blockFromResult } from '../lib/workspace-assistant/presentation';
 
 const mocks = vi.hoisted(() => ({
   guard: vi.fn(async (_db: unknown, _context: unknown, authorize: () => Promise<void>) =>
@@ -16,8 +17,12 @@ vi.mock(import('../lib/proposal-generation'), async (importOriginal) => ({
   ...(await importOriginal()),
   generateTransitionProposal: mocks.generate,
 }));
-function fixture(confirmedSettingsId?: string, signal?: AbortSignal) {
-  const show = vi.fn(async () => ({ settingsId: 'card', status: 'pending' }));
+function fixture(confirmedSettingsId?: string, signal?: AbortSignal, richMessages = false) {
+  const show = vi.fn(async () => ({
+    settingsId: 'card',
+    status: 'pending',
+    workspaceRevision: 5,
+  }));
   const propose = vi.fn(async () => ({
     kind: 'schema',
     candidateId: 'schema-candidate',
@@ -28,10 +33,11 @@ function fixture(confirmedSettingsId?: string, signal?: AbortSignal) {
     db: {},
     signal,
     prepared: {
-      input: { projectId: 'p', workspaceId: 'ws', userTurnHash: 'turn' },
+      input: { projectId: 'p', workspaceId: 'ws', userTurnHash: 'turn', richMessages },
       workspaceRevision: 2,
       compositionRevision: 1,
       manifestDigest: 'hash',
+      basis: { refName: 'main', refHead: null },
       sources: [],
       images: [],
       turns: [
@@ -100,6 +106,32 @@ describe('Schema tool confirmation boundary', () => {
     expect(ASSISTANT_SYSTEM).toContain('never silently relocate');
     expect(ASSISTANT_SYSTEM).toContain('never invent the missing parent');
     expect(ASSISTANT_SYSTEM).toContain('Do not change repeatedness');
+  });
+  it('lets the new chat propose a Schema change that only the person can apply', async () => {
+    const { capabilities, show, propose } = fixture(undefined, undefined, true);
+    const tool = capabilities.showSchemaChangeCard;
+    expect(tool.definition.description).toContain('review in the Draft beside the chat');
+    const result = await tool.execute(
+      {
+        action: 'add_slot',
+        nodePath: 'trip',
+        name: 'budget',
+        definition: { type: 'integer' },
+        intent: 'Add a budget',
+      },
+      'op'
+    );
+    expect(show).toHaveBeenCalledOnce();
+    expect(propose).not.toHaveBeenCalled();
+    // The message only points at the proposal. The page reads it again before anyone decides.
+    expect(blockFromResult('showSchemaChangeCard', 'op', result)).toEqual({
+      kind: 'schema',
+      settingsId: 'card',
+      intent: 'Add a budget',
+      workspaceRevision: 5,
+    });
+    expect(RICH_ASSISTANT_SYSTEM).toContain('reviews each change in the Draft beside the chat');
+    expect(RICH_ASSISTANT_SYSTEM).toContain('Preserve the parent explicitly named by the user');
   });
   it('tells the model the native nested Node grammar before it stages a card', () => {
     const { capabilities } = fixture();

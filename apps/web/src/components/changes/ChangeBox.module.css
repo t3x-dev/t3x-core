@@ -1,0 +1,37 @@
+/* The box around a list of changes in the draft. The rows are the shared change row. */
+.box {
+  /* Every list in one panel starts its changes at the same place. */
+  --change-name: 192px;
+
+  margin-block: 16px;
+  overflow: hidden;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-surface);
+  background: var(--surface-card);
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: 48px;
+  padding: 8px 16px;
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.counts strong {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}

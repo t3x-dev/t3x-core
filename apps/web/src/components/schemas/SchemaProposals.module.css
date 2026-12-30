@@ -1,0 +1,86 @@
+/* A sentence about the whole list, between its counts and its rows. */
+.note {
+  margin: 0;
+  padding: 0 16px 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.inputs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.inputs > :first-child:not(label, select) {
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+
+.inputs input:not([type="checkbox"]),
+.inputs select {
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-control);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.inputs label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.inputs input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--action);
+}
+
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.details {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.details p,
+.choices,
+.details.details h3 {
+  margin: 0;
+}
+
+.details code {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 0;
+  border: 0;
+}
+
+.choices label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.error.error {
+  color: var(--status-error);
+}

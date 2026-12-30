@@ -24,7 +24,7 @@ export function Fact({
   name: string;
   value: string;
   icon: ReactNode;
-  tone: 'checks' | 'sources' | 'branch';
+  tone: 'schema' | 'checks' | 'sources' | 'branch';
   status?: ItemStatus;
   onOpen?: () => void;
   children?: ReactNode;

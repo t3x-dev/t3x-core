@@ -12,7 +12,10 @@
 
 /* Every size of the row shares these columns. See NodeRow.module.css. */
 .table {
-  --row-grid: var(--change-columns, minmax(160px, 3fr) minmax(0, 6fr) var(--aside, 0) 16px);
+  --row-grid: var(
+    --change-columns,
+    var(--change-name, minmax(160px, 3fr)) minmax(0, 6fr) var(--aside, 0) 16px
+  );
 }
 
 /* The right side is as wide as its buttons or its link, so the columns line up. */
@@ -106,6 +109,11 @@ summary.line:hover {
 
 .place strong {
   font-weight: 600;
+}
+
+/* A long name breaks beside its status mark, not under it. */
+.place > :is(svg, input) + * {
+  max-width: calc(100% - 24px);
 }
 
 .place > input {
