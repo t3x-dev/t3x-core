@@ -88,6 +88,16 @@ export const ProjectWithStatsSchema = ProjectSchema.extend({
 
 // Create project request
 export const CreateProjectSchema = z.strictObject({
+  visibility: z
+    .enum(['private', 'public'])
+    .optional()
+    .describe(
+      'Defaults to private. Public creation requires an empty project and explicit publication confirmation.'
+    ),
+  confirm_publication: z.boolean().optional(),
+  public_reading: ProjectPublicReadingSchema.optional().describe(
+    'Public projects show only their introduction unless values are explicitly shared.'
+  ),
   initialize_readme: z
     .boolean()
     .describe(

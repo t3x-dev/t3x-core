@@ -1,18 +1,14 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
-import {
-  changeProjectVisibility,
-  type ProjectVisibilityActorKind,
-  ProjectVisibilityConflictError,
-} from '@t3x-dev/storage';
+import { type ProjectVisibilityActorKind, ProjectVisibilityConflictError } from '@t3x-dev/storage';
 import type { Context } from 'hono';
 import { isAuthenticationDisabled } from '../lib/auth-config';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
-import { GuestPolicyDeniedError, getGuestPolicy, guestPolicyDenied } from '../lib/guest-policy';
+import { GuestPolicyDeniedError, guestPolicyDenied } from '../lib/guest-policy';
 import { assertProjectAccess, getProjectAccessPrincipal } from '../lib/project-access';
 import {
   allowAllProjectVisibilityPolicy,
-  PROJECT_VISIBILITY_POLICY_VERSION,
+  applyProjectVisibility,
   type ProjectVisibilityPolicy,
   ProjectVisibilityPolicyDeniedError,
 } from '../lib/project-visibility-policy';
@@ -140,9 +136,11 @@ export function createProjectVisibilityRoutes(
     const actor = resolveActor(c);
     if (!actor) return errorResponse(c, 'FORBIDDEN', 'A canonical actor is required');
 
-    const mutate = () =>
-      getGuestPolicy(c).execute(db, { namespaceId }, (guarded) =>
-        changeProjectVisibility(guarded, {
+    try {
+      const result = await applyProjectVisibility(
+        c,
+        db,
+        {
           projectId: project.projectId,
           namespaceId,
           expectedVisibility: body.expected_visibility,
@@ -150,25 +148,9 @@ export function createProjectVisibilityRoutes(
           publicReading: body.public_reading,
           actor,
           publicationConfirmed: body.confirm_publication,
-        })
+        },
+        policy
       );
-
-    try {
-      const result =
-        body.visibility === project.visibility
-          ? await mutate()
-          : await policy.execute(
-              {
-                contractVersion: PROJECT_VISIBILITY_POLICY_VERSION,
-                projectId: project.projectId,
-                namespaceId,
-                fromVisibility: project.visibility,
-                toVisibility: body.visibility,
-                actor,
-                publicationConfirmed: body.confirm_publication,
-              },
-              mutate
-            );
       if (!result) return errorResponse(c, 'NOT_FOUND', `Project ${id} not found`);
       return c.json(
         {
