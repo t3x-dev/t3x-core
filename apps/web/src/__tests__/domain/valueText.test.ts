@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { itemTime, perDay } from '@/domain/format/formatters';
 import {
+  changeInPlace,
   changePlaces,
   changeValues,
   countFields,
@@ -55,6 +56,49 @@ it('names a change by its places and shows only what is there now', () => {
   expect(changeValues(changes)).toBe('A$4,700, Tea');
   expect(changeValues([change('Day 2')])).toBe('Removed');
   expect(changePlaces([])).toBe('No content changes');
+});
+
+it('names a change inside a file by its field, and shows both values of a short update', () => {
+  const change = (crumbs: string[], before?: unknown, after?: unknown) => ({
+    kind:
+      before === undefined
+        ? ('added' as const)
+        : after === undefined
+          ? ('removed' as const)
+          : ('edited' as const),
+    crumbs,
+    before,
+    after,
+  });
+  const read = (...changes: ReturnType<typeof change>[]) =>
+    `${changePlaces(changes)}: ${changeValues(changes)}`;
+  const flights = change(['Trip plan', 'budget.yaml', 'Flights'], 1900, 1850);
+  expect(read(flights)).toBe('Flights: 1900 → 1850');
+  expect(read(flights, change(['budget.yaml', 'Hotel'], 960, 900))).toBe(
+    'Flights and Hotel: 1900 → 1850, 960 → 900'
+  );
+  expect(read(change(['budget.yaml', 'Insurance'], undefined, 150))).toBe('Insurance: 150');
+  expect(read(change(['budget.yaml', 'Insurance'], 150))).toBe('Insurance: Removed');
+  expect(read(change(['trip.yaml', 'Cities', 'Item 2'], 'Osaka', 'Nara'))).toBe(
+    'Cities: Osaka → Nara'
+  );
+  // A section inside a file is a place that a person named, and so is a new file.
+  expect(read(change(['bookings.yaml', 'Hotel', 'Status'], 'to_book', 'booked'))).toBe(
+    'Hotel: to_book → booked'
+  );
+  expect(read(change(['Trip plan', 'notes.yaml'], undefined, { visa: 'No' }))).toBe(
+    'notes.yaml: No'
+  );
+  // Of a long text, the row shows what it says now.
+  const long = 'Meet at the hotel in the evening and walk to dinner together.';
+  expect(read(change(['Day 2', 'Body'], long, 'Meet at the station.'))).toBe(
+    'Day 2: Meet at the station.'
+  );
+  // Under the heading of its file, a value still says which field it is.
+  expect(changeInPlace(flights)).toBe('Flights: 1900 → 1850');
+  expect(changeInPlace(change(['Trip', 'Budget', 'Total'], 'A$5,000', 'A$4,700'))).toBe(
+    'A$5,000 → A$4,700'
+  );
 });
 
 it('names a whole added or removed item by itself, not by the group that holds it', () => {

@@ -25,7 +25,8 @@ import { useSettingsNamespace } from '@/hooks/settings/useSettingsNamespace';
 import { AccountAvatar } from './AccountAvatar';
 import { PlanAction, type PlanUse, useAccountPlan, usePlanUse } from './accountPlan';
 import { NamespaceSettingsRecovery } from './NamespaceSettingsRecovery';
-import { Meter, RowButton, SettingsList, SettingsRow, type Tone } from './SettingsList';
+import { QuotaBar, quotaState } from './QuotaBar';
+import { RowButton, SettingsList, SettingsRow, type Tone } from './SettingsList';
 import styles from './SettingsOverview.module.css';
 
 const DAYS = 30;
@@ -97,12 +98,8 @@ function AiCard({
   const total = usage ? usage.ai.total.input_tokens + usage.ai.total.output_tokens : null;
   let value: ReactNode = '…';
   if (plan?.ai) {
-    value = (
-      <>
-        {formatShare(plan.ai.month)} <small>of the limit</small>
-      </>
-    );
-  } else if (plan) value = 'Not available';
+    value = quotaState(plan.ai.month).words;
+  } else if (plan) value = quotaState(undefined).words;
   else if (plan === null && total !== null) value = formatCount(total);
   else if (plan === null && failed) value = 'Not available';
   return (
@@ -126,7 +123,7 @@ function AiCard({
           />
         ))}
       </div>
-      {plan?.ai && <Meter used={plan.ai.month} />}
+      {plan?.ai && <QuotaBar used={plan.ai.month} small />}
     </section>
   );
 }

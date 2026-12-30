@@ -14,6 +14,12 @@ import {
 } from '@t3x-dev/storage';
 import { normalizeYSchemaObject, sha256CompositionValue } from '@t3x-dev/yschema';
 import type { Context } from 'hono';
+import {
+  fieldOrderOfSchema,
+  fieldOrderOfValue,
+  mergeFieldOrder,
+  readFieldOrder,
+} from './field-order';
 import { readSharedMain, sharesValues } from './public-repository';
 import { projectMetadataFields } from './repository-profile';
 import { shippedStarter } from './schema-ecosystem-starters';
@@ -86,14 +92,28 @@ async function prepareTemplate(
   if (!selection.report.valid)
     throw new StudioError('INVALID_REQUEST', 'This template needs others to work on its own.');
   const rootKey = templateRootKey(view.canonicalName);
+  const shipped = await shippedStarter(view.canonicalName, view.version, view.artifactHash);
+  const starter = shipped?.starter ?? view.manifest.starter;
   const { binding, saveSnapshot } = await studioSchemaBinding(projectId, selection, {
     rootKey,
     published: selection.modules.length === 0,
+    // Only the source file still has the order. The registry stores a template without it.
+    ...(shipped
+      ? {
+          fieldOrder: [
+            [
+              rootKey,
+              mergeFieldOrder(
+                fieldOrderOfSchema(shipped.contribution.nodes ?? {}),
+                fieldOrderOfValue(starter)
+              ),
+            ],
+          ],
+        }
+      : {}),
   });
   await saveSnapshot(db);
   const title = view.displayName ?? view.canonicalName;
-  const shipped = await shippedStarter(view.canonicalName, view.version, view.artifactHash);
-  const starter = shipped?.starter ?? view.manifest.starter;
   return {
     binding,
     content: isRecord(starter)
@@ -145,6 +165,7 @@ async function prepareProject(
     const hash = await sha256CompositionValue(schema);
     const compositionId = `copied:${hash}`;
     const rootKey = typeof shared.identity?.rootKey === 'string' ? shared.identity.rootKey : null;
+    const fieldOrder = await readFieldOrder(db, project.projectId);
     await saveYSchemaCompositionSnapshot(db, {
       snapshot_id: `copied_${projectId}_${hash.slice(7)}`,
       project_id: projectId,
@@ -153,7 +174,10 @@ async function prepareProject(
       composition_hash: hash,
       compiled_schema_hash: hash,
       compiler_version: 'copied-schema@1',
-      manifest_json: rootKey ? { rootKey } : {},
+      manifest_json: {
+        ...(rootKey ? { rootKey } : {}),
+        ...(fieldOrder.length ? { fieldOrder } : {}),
+      },
       schema_json: { ...schema },
       render_plan_json: [],
       origins_json: {},

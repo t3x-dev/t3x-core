@@ -1,6 +1,9 @@
 import { displayName, type NamedChange } from '@/domain/changes/changePresentation';
+import { isConfigFileName } from '@/domain/project/stateDirectory';
 
 const LONGEST = 160;
+/** Two values up to this length read well beside each other. The change card uses it too. */
+export const SIDE_BY_SIDE = 40;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
@@ -77,31 +80,52 @@ function itemName(key: string, value: Record<string, unknown>): string {
 }
 
 /** A position in a list is not a place that a person named. */
+const namedCrumbs = (crumbs: readonly string[]) =>
+  /^Item \d+$/.test(crumbs.at(-1) ?? '') ? crumbs.slice(0, -1) : crumbs;
+
+/** The section or file that holds the change. */
 export function placeOf({ kind, crumbs, before, after }: NamedChange) {
   // An item that is added or removed as a whole is itself the place.
   const item = kind === 'added' ? after : kind === 'removed' ? before : undefined;
   if (isObject(item) && crumbs.length && !/^Item \d+$/.test(crumbs.at(-1)!))
     return itemName(crumbs.at(-1)!, item);
-  const named = /^Item \d+$/.test(crumbs.at(-1) ?? '') ? crumbs.slice(0, -1) : crumbs;
+  const named = namedCrumbs(crumbs);
   return named.at(-2) ?? named[0] ?? 'Document';
+}
+
+/** A file name only says where a value is stored. Inside a file, the field names the change. */
+function nameOf(change: NamedChange) {
+  const place = placeOf(change);
+  return isConfigFileName(place) ? (namedCrumbs(change.crumbs).at(-1) ?? place) : place;
 }
 
 /** A change is named by the places it touches. */
 export function changePlaces(changes: readonly NamedChange[]) {
-  const places = [...new Set(changes.map(placeOf))];
+  const places = [...new Set(changes.map(nameOf))];
   if (!places.length) return 'No content changes';
   if (places.length <= 2) return places.join(' and ');
   return `${places.slice(0, 2).join(', ')} and ${places.length - 2} more`;
 }
 
-/** What the changed fields hold now. */
+/** A short update shows both values. Of a longer one, a row shows what it holds now. */
+function updateText(change: ValuedChange) {
+  const [before, after] = [change.before, change.after].map((value) =>
+    valueText(value, nameOf(change))
+  ) as [string, string];
+  const both = before && before !== after;
+  return both && before.length <= SIDE_BY_SIDE && after.length <= SIDE_BY_SIDE
+    ? `${before} → ${after}`
+    : after;
+}
+
+/** What the change did to the values. */
 export function changeValues(changes: readonly ValuedChange[]) {
   const values = changes.flatMap((change) =>
     change.kind === 'removed'
       ? []
       : change.kind === 'moved' || change.kind === 'renamed'
         ? [`${change.kind === 'moved' ? 'Moved' : 'Renamed'} to ${change.after}`]
-        : [valueText(change.after, placeOf(change))]
+        : [updateText(change)]
   );
   // A new title is often already the name of the row.
   const place = changePlaces(changes);
@@ -116,4 +140,10 @@ export function changeValues(changes: readonly ValuedChange[]) {
     : changes.length
       ? 'Removed'
       : '';
+}
+
+/** One change under the heading of its place. In a file, the value needs the name of its field. */
+export function changeInPlace(change: ValuedChange) {
+  const [name, value] = [nameOf(change), changeValues([change])];
+  return name === placeOf(change) ? value : `${name}: ${value}`;
 }

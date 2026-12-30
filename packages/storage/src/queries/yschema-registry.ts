@@ -591,6 +591,18 @@ export async function findYSchemaCompositionSnapshot(
   return row ?? null;
 }
 
+/** The newest order of field names kept with a Schema of this project, if any. */
+export async function findProjectFieldOrder(db: AnyDB, projectId: string): Promise<unknown> {
+  const order = sql<unknown>`${yschemaCompositionSnapshots.manifestJson}->'fieldOrder'`;
+  const [row] = await db
+    .select({ order })
+    .from(yschemaCompositionSnapshots)
+    .where(and(eq(yschemaCompositionSnapshots.projectId, projectId), sql`${order} is not null`))
+    .orderBy(desc(yschemaCompositionSnapshots.createdAt))
+    .limit(1);
+  return row?.order ?? null;
+}
+
 function joinedArtifactView(
   artifact: typeof yschemaArtifacts.$inferSelect,
   version: typeof yschemaArtifactVersions.$inferSelect,

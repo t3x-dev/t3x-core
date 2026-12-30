@@ -1,6 +1,7 @@
 import { resolveWorkspaceSchemaBindingMode } from '@t3x-dev/application';
 import { type AnyDB, saveYSchemaCompositionSnapshot } from '@t3x-dev/storage';
 import { sha256CompositionValue } from '@t3x-dev/yschema';
+import type { FieldOrder } from './field-order';
 import type { compileStudioSelection } from './schema-studio-preview';
 
 type Selection = Pick<
@@ -18,7 +19,7 @@ type Selection = Pick<
 export async function studioSchemaBinding(
   projectId: string,
   selection: Selection,
-  options: { rootKey: string; published: boolean }
+  options: { rootKey: string; published: boolean; fieldOrder?: FieldOrder }
 ) {
   const { rootKey } = options;
   const compositionHash = await sha256CompositionValue({
@@ -55,6 +56,7 @@ export async function studioSchemaBinding(
           apiVersion: 't3x.dev/studio-selection/v1',
           // A later read of the commit must find the content under the same name.
           ...(rootKey === 'candidate' ? {} : { rootKey }),
+          ...(options.fieldOrder?.length ? { fieldOrder: options.fieldOrder } : {}),
           sources: selection.sources,
           selectionHash: selection.selectionHash,
           studioComposition: selection.composition,

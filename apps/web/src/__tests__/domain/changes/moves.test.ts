@@ -75,7 +75,7 @@ describe('moved items', () => {
     ]);
     expect(counts).toEqual({ added: 0, edited: 1, moved: 1, renamed: 1, removed: 0 });
     expect(total).toBe(3);
-    expect(changeValues(rows)).toBe('Renamed to Share link, Moved to Later, could');
+    expect(changeValues(rows)).toBe('Renamed to Share link, Moved to Later, must → could');
   });
 
   it('reads the two places of a saved edit when the server sent no list', () => {

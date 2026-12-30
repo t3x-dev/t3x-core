@@ -1,0 +1,110 @@
+import { REPOSITORY_SEMANTIC_CONTENT_DOMAIN, type SemanticContent } from '@t3x-dev/core';
+import { type AnyDB, findProjectFieldOrder } from '@t3x-dev/storage';
+import type { NodeSchema, SlotSchema } from '@t3x-dev/yschema';
+
+/**
+ * The order people wrote names in, kept as lists because stored State sorts its names and a JSONB
+ * mapping does not keep them in order. It only changes how values are shown, never what is stored.
+ */
+export type FieldOrder = [name: string, inside?: FieldOrder][];
+
+/** Stands for every item whose name is not listed, such as a new entry in a repeated part. */
+const ANY_ITEM = '*';
+
+type Mapping = Record<string, unknown>;
+const isMapping = (value: unknown): value is Mapping =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+const entry = (name: string, inside: FieldOrder): FieldOrder[number] =>
+  inside.length ? [name, inside] : [name];
+
+/** Names of the first order, then what only the second one has. */
+export function mergeFieldOrder(first: FieldOrder, second: FieldOrder): FieldOrder {
+  const inside = new Map(second.map(([name, own = []]) => [name, own]));
+  const known = new Set(first.map(([name]) => name));
+  return [
+    ...first.map(([name, own = []]) => entry(name, mergeFieldOrder(own, inside.get(name) ?? []))),
+    ...second.filter(([name]) => !known.has(name)),
+  ];
+}
+
+export function fieldOrderOfValue(value: unknown): FieldOrder {
+  if (Array.isArray(value))
+    return value.reduce<FieldOrder>(
+      (order, item) => mergeFieldOrder(order, fieldOrderOfValue(item)),
+      []
+    );
+  if (!isMapping(value)) return [];
+  return Object.entries(value).map(([name, item]) => entry(name, fieldOrderOfValue(item)));
+}
+
+function fieldOrderOfSlot(slot: SlotSchema): FieldOrder {
+  const properties = Object.entries(slot.properties ?? {}).map(([name, property]) =>
+    entry(name, fieldOrderOfSlot(property))
+  );
+  return slot.items ? mergeFieldOrder(properties, fieldOrderOfSlot(slot.items)) : properties;
+}
+
+export function fieldOrderOfSchema(nodes: Record<string, NodeSchema>): FieldOrder {
+  return Object.entries(nodes).map(([name, node]) => {
+    if (node.value) return entry(name, fieldOrderOfSlot(node.value));
+    const inside: FieldOrder = [
+      ...Object.entries(node.slots ?? {}).map(([slot, spec]) =>
+        entry(slot, fieldOrderOfSlot(spec))
+      ),
+      ...(node.children && node.children !== 'any' ? fieldOrderOfSchema(node.children) : []),
+    ];
+    return entry(name, node.repeated && inside.length ? [[ANY_ITEM, inside]] : inside);
+  });
+}
+
+const inside = (order: FieldOrder, name: string): FieldOrder =>
+  (order.find(([known]) => known === name) ?? order.find(([known]) => known === ANY_ITEM))?.[1] ??
+  [];
+
+/** The same value with its names in this order. Names it does not list keep their place after. */
+export function orderValue<T>(value: T, order: FieldOrder): T {
+  if (!order.length) return value;
+  if (Array.isArray(value)) return value.map((item) => orderValue(item, order)) as T;
+  if (!isMapping(value)) return value;
+  const listed = order.map(([name]) => name).filter((name) => Object.hasOwn(value, name));
+  const known = new Set(listed);
+  return Object.fromEntries(
+    [...listed, ...Object.keys(value).filter((name) => !known.has(name))].map((name) => [
+      name,
+      orderValue(value[name], inside(order, name)),
+    ])
+  ) as T;
+}
+
+type Tree = SemanticContent['trees'][number];
+const orderTree = (tree: Tree, order: FieldOrder): Tree => ({
+  ...tree,
+  slots: orderValue(tree.slots, order),
+  children: tree.children.map((child) => orderTree(child, inside(order, child.key))),
+});
+
+/** Children are a list, so their own order is already kept. Only the fields inside them move. */
+export function orderContent<T extends Pick<SemanticContent, 'trees'>>(
+  content: T,
+  order: FieldOrder
+): T {
+  if (!order.length) return content;
+  return {
+    ...content,
+    trees: content.trees.map((tree) => orderTree(tree, inside(order, tree.key))),
+  };
+}
+
+/** A whole stored document, in either form. */
+export function orderDocument(document: unknown, order: FieldOrder): unknown {
+  if (!order.length || !isMapping(document)) return document;
+  if (document.domain !== REPOSITORY_SEMANTIC_CONTENT_DOMAIN) return orderValue(document, order);
+  const content = document.content as SemanticContent | undefined;
+  return Array.isArray(content?.trees)
+    ? { ...document, content: orderContent(content, order) }
+    : document;
+}
+
+export const readFieldOrder = async (db: AnyDB, projectId: string): Promise<FieldOrder> =>
+  ((await findProjectFieldOrder(db, projectId)) as FieldOrder | null) ?? [];

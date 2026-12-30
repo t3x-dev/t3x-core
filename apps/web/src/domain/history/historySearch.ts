@@ -53,6 +53,7 @@ export function historyParticipants(commit: ApiCommit) {
 }
 
 type Change = Pick<StructuredDiffChange, 'kind' | 'path' | 'structurePath' | 'item'> & {
+  before?: unknown;
   after?: unknown;
 };
 const schemaMessage = 'Review Schema changes and the complete Workspace Draft.';
@@ -61,6 +62,7 @@ function named(changes: readonly Change[]): ValuedChange[] {
   return changes.map((change) => ({
     kind: change.kind === 'modified' ? 'edited' : change.kind,
     crumbs: storedCrumbs(change),
+    before: change.before,
     after: change.after,
   }));
 }
@@ -189,6 +191,14 @@ export function matchesHistory(
   );
 }
 
+/** A message that a person wrote does not say which values changed, so the values say it. */
+function changedValues(title: string, changes: readonly ValuedChange[]) {
+  const values = changeValues(changes);
+  if (!values) return 'No content changes';
+  const places = changePlaces(changes);
+  return title === places ? values : `${places}: ${values}`;
+}
+
 // Pagination follows API traversal order. Only sort the display projection, never the cursor.
 export function historyRows(revisions: ApiCommit[]) {
   const byHash = new Map(revisions.map((commit) => [commit.hash, commit]));
@@ -201,11 +211,12 @@ export function historyRows(revisions: ApiCommit[]) {
         (!commit.parents.length || (parent && !parent.contentUnavailable))
           ? structuredChangeIndex(parent?.content ?? { trees: [], relations: [] }, commit.content)
           : undefined;
+      const title = historyTitle(commit, changes);
       return {
         commit,
-        title: historyTitle(commit, changes),
-        /** What the changed fields hold now. Empty when the change is not known. */
-        value: changes ? changeValues(named(changes)) || 'No content changes' : '',
+        title,
+        /** What the commit changed. Empty when that is not known. */
+        value: changes ? changedValues(title, named(changes)) : '',
         paths: changes?.map((change) => change.path) ?? [],
       };
     });

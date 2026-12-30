@@ -778,7 +778,7 @@ function CommitHistoryContent({
             commits.length > 0 &&
             (visibleCommits.length > 0 ? (
               <div data-intro-target="history-timeline">
-                <ItemList label="Commits" columns={['Name', 'Now', 'Branch', 'Status', 'Time']}>
+                <ItemList label="Commits" columns={['Name', 'Change', 'Branch', 'Status', 'Time']}>
                   {visibleCommits.map((item) => {
                     const { hash } = item.commit;
                     return (

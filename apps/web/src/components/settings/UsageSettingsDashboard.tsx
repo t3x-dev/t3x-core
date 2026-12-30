@@ -15,6 +15,7 @@ import {
 import { type AccountUsage, useAccountUsage } from '@/hooks/settings/useAccountUsage';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { PlanCard, PlanPayments, type PlanUse, useAccountPlan, usePlanUse } from './accountPlan';
+import { QuotaRow } from './QuotaBar';
 import { RowButton, SettingsGroup, SettingsList, SettingsNote, SettingsRow } from './SettingsList';
 import styles from './UsageSettingsDashboard.module.css';
 
@@ -94,83 +95,69 @@ function UsageRows({
     const amount = kept.reduce((sum, repository) => sum + repository[id], 0);
     return { id, label, amount, shown: formatBytes(amount) };
   };
-  const row = (
-    name: string,
-    detail: string,
-    details: ReactNode,
-    used?: number,
-    status?: string
-  ) => (
-    <SettingsRow
-      name={name}
-      detail={detail}
-      used={used}
-      status={status}
-      action={
-        details && (
-          <RowButton
-            aria-label={`Details of ${name}`}
-            aria-expanded={open === name}
-            onClick={() => setOpen(open === name ? undefined : name)}
-          >
-            Details
-          </RowButton>
-        )
-      }
+  const button = (name: string) => (
+    <RowButton
+      aria-label={`Details of ${name}`}
+      aria-expanded={open === name}
+      onClick={() => setOpen(open === name ? undefined : name)}
     >
-      {open === name && details && <div className={styles.details}>{details}</div>}
+      Details
+    </RowButton>
+  );
+  const opened = (name: string, details: ReactNode) =>
+    open === name && details && <div className={styles.details}>{details}</div>;
+  const row = (name: string, detail: string, details: ReactNode, used?: number) => (
+    <SettingsRow name={name} detail={detail} used={used} action={details && button(name)}>
+      {opened(name, details)}
     </SettingsRow>
+  );
+  const aiDetails = ai.total.requests > 0 && (
+    <>
+      <Days
+        label={`${plan ? 'AI use' : 'Tokens'}, last ${days} days`}
+        values={tokensPerDay(ai.summary, days)}
+        shown={aiAmount}
+      />
+      <Bars
+        title="By repository"
+        bars={ai.by_project.map((project) => {
+          const amount = project.input_tokens + project.output_tokens;
+          return {
+            id: project.project_id ?? '',
+            label: project.name ?? 'Outside a repository',
+            amount,
+            shown: aiAmount(amount),
+          };
+        })}
+      />
+      <Bars
+        title="By model"
+        bars={ai.by_model.map((model) => ({
+          id: model.model,
+          label: settingsModelLabel(model.model),
+          amount: model.input_tokens + model.output_tokens,
+          shown: aiAmount(model.input_tokens + model.output_tokens),
+        }))}
+      />
+    </>
   );
 
   return (
     <SettingsList label="Usage" columns="summary">
-      {plan?.ai?.today !== undefined &&
-        row(
-          'AI today',
-          `${formatShare(plan.ai.today)} of the limit`,
-          null,
-          plan.ai.today,
-          'Resets every day'
-        )}
-      {row(
-        plan ? 'AI this month' : 'AI tokens',
-        plan
-          ? plan.ai
-            ? `${formatShare(plan.ai.month)} of the limit`
-            : 'Not available right now'
-          : formatCount(tokens),
-        ai.total.requests > 0 && (
-          <>
-            <Days
-              label={`${plan ? 'AI use' : 'Tokens'}, last ${days} days`}
-              values={tokensPerDay(ai.summary, days)}
-              shown={aiAmount}
-            />
-            <Bars
-              title="By repository"
-              bars={ai.by_project.map((project) => {
-                const amount = project.input_tokens + project.output_tokens;
-                return {
-                  id: project.project_id ?? '',
-                  label: project.name ?? 'Outside a repository',
-                  amount,
-                  shown: aiAmount(amount),
-                };
-              })}
-            />
-            <Bars
-              title="By model"
-              bars={ai.by_model.map((model) => ({
-                id: model.model,
-                label: settingsModelLabel(model.model),
-                amount: model.input_tokens + model.output_tokens,
-                shown: aiAmount(model.input_tokens + model.output_tokens),
-              }))}
-            />
-          </>
-        ),
-        plan?.ai?.month,
-        plan?.ai && `Resets ${resetDay.format(new Date(plan.ai.resets))}`
+      {plan?.ai?.today !== undefined && (
+        <QuotaRow name="AI today" used={plan.ai.today} resets="Resets every day" />
+      )}
+      {plan ? (
+        <QuotaRow
+          name="AI this month"
+          used={plan.ai?.month}
+          resets={plan.ai && `Resets ${resetDay.format(new Date(plan.ai.resets))}`}
+          action={aiDetails && button('AI this month')}
+        >
+          {opened('AI this month', aiDetails)}
+        </QuotaRow>
+      ) : (
+        row('AI tokens', formatCount(tokens), aiDetails)
       )}
       {plan
         ? row(
