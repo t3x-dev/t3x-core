@@ -4,13 +4,12 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { ChangeCard } from '@/components/changes/ChangeCard';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
-import { changeHeadline } from '@/domain/changes/changePresentation';
 import {
   getCanonicalRepositoryPath,
   getProjectIdRepoPath,
   repositoryBranch,
 } from '@/domain/project/repoPath';
-import { isUndecided, schemaProposals } from '@/domain/schemas/schemaProposals';
+import { isUndecided, proposalHeadline, schemaProposals } from '@/domain/schemas/schemaProposals';
 import { schemaLink } from '@/domain/schemas/schemaReading';
 import { useProposedSchema } from '@/hooks/schemas/useProposedSchema';
 import styles from './RichMessage.module.css';
@@ -29,7 +28,11 @@ export function SchemaProposalCard({
 }) {
   const pathname = usePathname();
   const params = useSearchParams();
-  const { data, isLoading, error, refetch } = useProposedSchema(projectId, workspaceId);
+  const { data, isLoading, error, refetch } = useProposedSchema(
+    projectId,
+    workspaceId,
+    block.settingsId
+  );
   const all = schemaProposals(data);
   // The draft keeps one proposal at a time. A later one takes the place of this one.
   const rows = all.some(({ card }) => card.settingsId === block.settingsId) ? all : [];
@@ -56,7 +59,7 @@ export function SchemaProposalCard({
             ? 'Schema · Checking'
             : 'Schema · Earlier proposal'
       }
-      title={rows.length ? changeHeadline(rows) : 'Schema changes'}
+      title={rows.length ? proposalHeadline(rows) : 'Schema changes'}
       notice={
         error && (
           <p role="alert">

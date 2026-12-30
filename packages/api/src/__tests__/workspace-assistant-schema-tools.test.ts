@@ -18,7 +18,11 @@ vi.mock(import('../lib/proposal-generation'), async (importOriginal) => ({
   generateTransitionProposal: mocks.generate,
 }));
 function fixture(confirmedSettingsId?: string, signal?: AbortSignal, richMessages = false) {
-  const show = vi.fn(async () => ({ settingsId: 'card', status: 'pending' }));
+  const show = vi.fn(async () => ({
+    settingsId: 'card',
+    status: 'pending',
+    workspaceRevision: 5,
+  }));
   const propose = vi.fn(async () => ({
     kind: 'schema',
     candidateId: 'schema-candidate',
@@ -123,6 +127,7 @@ describe('Schema tool confirmation boundary', () => {
     expect(blockFromResult('showSchemaChangeCard', 'op', result)).toEqual({
       kind: 'schema',
       settingsId: 'card',
+      workspaceRevision: 5,
     });
     expect(RICH_ASSISTANT_SYSTEM).toContain('reviews each change on the Schema page');
     expect(RICH_ASSISTANT_SYSTEM).toContain('Preserve the parent explicitly named by the user');

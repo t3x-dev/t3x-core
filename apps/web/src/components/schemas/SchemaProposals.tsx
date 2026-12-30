@@ -22,8 +22,8 @@ import {
 import { useAssistantSchemaSettings } from '@/hooks/schemas/useAssistantSchemaSettings';
 import { notifySchemaCandidateUpdated } from '@/utils/schemaCandidateEvents';
 import { EditButton } from './EditButton';
-import { SchemaChangeSettingsEditor } from './SchemaDefinitionStructure';
 import { SchemaFieldFacts } from './SchemaFieldFacts';
+import { SchemaProposalEditor } from './SchemaProposalEditor';
 import s from './SchemaProposals.module.css';
 
 type Settings = AssistantSchemaSettingsInput;
@@ -130,13 +130,7 @@ export function SchemaProposals({
     });
 
   if (!undecided.length)
-    return done || (known && error) ? (
-      <output className={s.proposals}>
-        <header>
-          <p>{done || error}</p>
-        </header>
-      </output>
-    ) : null;
+    return done || (known && error) ? <output className={s.note}>{done || error}</output> : null;
   const locked = !!blocked || !!working;
   const many = undecided.length > 1;
   return (
@@ -146,8 +140,13 @@ export function SchemaProposals({
           <h2 id="schema-proposals">Proposed in your chat</h2>
           <p>
             {blocked ??
-              (done ||
-                `${undecided.length} ${many ? 'changes wait' : 'change waits'} for you. Nothing is applied yet.`)}
+              [
+                done,
+                `${undecided.length} ${many ? 'changes wait' : 'change waits'} for you.`,
+                !done && 'Nothing is applied yet.',
+              ]
+                .filter(Boolean)
+                .join(' ')}
           </p>
         </div>
         {many && !undecided.some(({ card }) => card.studioConflict) && !!ready.length && (
@@ -257,7 +256,8 @@ export function SchemaProposals({
                 )}
                 {edit &&
                   (adds(settings.action) ? (
-                    <SchemaChangeSettingsEditor
+                    <SchemaProposalEditor
+                      path={path}
                       value={settings}
                       referenceRelations={card.referenceRelations}
                       onChange={(value) => setEdits((all) => ({ ...all, [id]: value }))}

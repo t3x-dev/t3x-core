@@ -1,5 +1,5 @@
 import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import {
   type ChatScope,
   chatFields,
@@ -109,6 +109,12 @@ export function useLiveWorkspaceChat({
   }, [chat.messages, scope]);
   const last = chat.messages.at(-1);
   const latest = last?.role === 'assistant' ? replies.get(last.id) : undefined;
+  // Storing a Schema proposal is this chat's own write, so it is not a newer draft.
+  const stored = latest?.block?.kind === 'schema' ? latest.block.workspaceRevision : undefined;
+  useEffect(() => {
+    if (stored)
+      acknowledge({ previous_workspace_revision: stored - 1, workspace_revision: stored });
+  }, [stored, acknowledge]);
   const active =
     !blocked &&
     !sources.busy &&

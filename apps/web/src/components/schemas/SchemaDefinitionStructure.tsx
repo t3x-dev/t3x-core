@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { fieldConstraintLabels, fieldPropertyLabels } from '@/domain/schemas/fieldValidation';
+import { editedSettings } from '@/domain/schemas/schemaProposals';
 import styles from './SchemaDefinitionStructure.module.css';
 
 type Definition = Record<string, unknown>;
@@ -285,21 +286,8 @@ export function SchemaChangeSettingsEditor({
     onValidationChange(Object.values(errors)[0]);
   }, [errors, onValidationChange]);
   const path = [value.nodePath, value.name].filter(Boolean).join('/');
-  const changeDefinition = (name: string, definition: Definition) => {
-    const removed = [
-      ...new Set([
-        ...(value.unsetAttributes ?? []),
-        ...Object.keys(value.definition).filter((key) => !Object.hasOwn(definition, key)),
-      ]),
-    ].filter((key) => !Object.hasOwn(definition, key));
-    onChange({
-      ...value,
-      name: value.action.startsWith('add_') ? name : value.name,
-      definition,
-      ...(value.action.endsWith('_node') ? { required: undefined } : {}),
-      ...(removed.length ? { unsetAttributes: removed } : { unsetAttributes: undefined }),
-    });
-  };
+  const changeDefinition = (name: string, definition: Definition) =>
+    onChange(editedSettings(value, name, definition));
   if (value.action.endsWith('_relation') || value.action.endsWith('_rule')) {
     const relation = value.action.endsWith('_relation');
     return (

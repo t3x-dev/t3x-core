@@ -82,7 +82,12 @@ export const WorkspaceChatBlockSchema = z.discriminatedUnion('kind', [
     operationId: identifier,
   }),
   // Proposed Schema changes. The Schema page reads and decides them by this id.
-  z.strictObject({ kind: z.literal('schema'), settingsId: identifier }),
+  z.strictObject({
+    kind: z.literal('schema'),
+    settingsId: identifier,
+    /** The revision that storing the proposal gave the draft. */
+    workspaceRevision: z.number().int().positive(),
+  }),
   // A prepared change on GitHub. The server runs exactly this saved block, once, on the person's click.
   z.strictObject({ kind: z.literal('github'), change: GitHubChangeSchema }),
   // A prepared pull request. The person's own request creates it, against these exact commits.

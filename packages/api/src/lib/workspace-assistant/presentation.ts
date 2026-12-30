@@ -103,11 +103,13 @@ export function blockFromResult(
     'settings' in value &&
     value.settings &&
     typeof value.settings === 'object' &&
-    'settingsId' in value.settings
+    'settingsId' in value.settings &&
+    'workspaceRevision' in value.settings
   )
     return WorkspaceChatBlockSchema.parse({
       kind: 'schema',
       settingsId: value.settings.settingsId,
+      workspaceRevision: value.settings.workspaceRevision,
     });
   if (
     name === 'preparePullRequest' &&

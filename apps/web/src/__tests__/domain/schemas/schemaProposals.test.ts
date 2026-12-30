@@ -3,7 +3,12 @@ import type {
   AssistantSchemaSettingsView,
 } from '@t3x-dev/api-client';
 import { describe, expect, it } from 'vitest';
-import { isUndecided, proposalEffect, schemaProposals } from '@/domain/schemas/schemaProposals';
+import {
+  isUndecided,
+  proposalEffect,
+  proposalHeadline,
+  schemaProposals,
+} from '@/domain/schemas/schemaProposals';
 
 const change = (
   settings: Partial<AssistantSchemaSettingsInput>,
@@ -99,6 +104,22 @@ describe('Schema changes proposed in a chat', () => {
     const next = schemaProposals({ ...applied, cards: [applied, inside, other] });
     expect(next.map(({ state }) => state)).toEqual(['applied', 'open', 'open']);
     expect(next.filter(isUndecided)).toHaveLength(2);
+  });
+
+  it('names the whole proposal once', () => {
+    const section = change({
+      action: 'add_node',
+      nodePath: '',
+      name: 'hotels',
+      definition: { slots: {} },
+    });
+    const field = change({ nodePath: 'hotels', name: 'mail' }, { status: 'queued' });
+    const other = change({ name: 'price' }, { status: 'queued' });
+    const headline = (...cards: AssistantSchemaSettingsView[]) =>
+      proposalHeadline(schemaProposals({ ...cards[0]!, cards }));
+    expect(headline(other)).toBe('Add Price in Product');
+    expect(headline(section, field)).toBe('Add Hotels with 1 field');
+    expect(headline(section, field, other)).toBe('3 schema changes');
   });
 
   it('has nothing to show for a declined proposal', () => {

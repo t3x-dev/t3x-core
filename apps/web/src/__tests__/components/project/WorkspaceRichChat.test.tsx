@@ -3444,6 +3444,84 @@ describe('live Workspace Shell replies', () => {
     });
   });
 
+  describe('schema changes proposed in chat', () => {
+    const phone = {
+      settingsId: 'phone',
+      revision: 1,
+      status: 'pending',
+      conversationId: 'first',
+      workspaceRevision: 8,
+      schemaHash: 'hash',
+      settings: {
+        action: 'add_slot',
+        nodePath: 'network',
+        name: 'phone',
+        definition: { type: 'string' },
+        required: true,
+        intent: 'Add a phone number',
+      },
+    };
+    async function propose(record: unknown) {
+      api.definition.mockResolvedValue(record);
+      api.fetch.mockImplementation(async () =>
+        turn('Review it on the Schema page.', {
+          kind: 'schema',
+          settingsId: 'phone',
+          workspaceRevision: 8,
+        })
+      );
+      await open(true);
+      send('Add a phone number to the schema');
+      return screen.findByRole('region', { name: 'Schema proposal' });
+    }
+
+    it('shows them in the shared row and sends the person to the Schema page to decide', async () => {
+      const card = await propose(phone);
+      expect(await within(card).findByText('Schema · Proposed')).toBeVisible();
+      expect(card).toHaveTextContent('Add Phone in Network');
+      expect(card).toHaveTextContent('Text · Required');
+      expect(within(card).getByRole('link', { name: 'Review in Schema' })).toHaveAttribute(
+        'href',
+        expect.stringMatching(/schemaMode=edit&workspace=.*tab=schemas/)
+      );
+      expect(within(card).queryByRole('button', { name: /Apply|Decline/ })).toBeNull();
+    });
+
+    it('keeps the chat going, because the proposal is its own write', async () => {
+      const card = await propose(phone);
+      await within(card).findByText('Schema · Proposed');
+      type('And a mail address');
+      await waitFor(() => expect(get('Send message')).toBeEnabled());
+      click('Send message');
+      await waitFor(() =>
+        expect(JSON.parse(api.fetch.mock.calls[1]?.[1].body ?? '{}')).toMatchObject({
+          if_revision: 8,
+        })
+      );
+      expect(screen.queryByText(/A newer draft is available/)).toBeNull();
+    });
+
+    it('reads the proposal of each message, not the one an earlier message read', async () => {
+      await propose(phone);
+      const mail = { ...phone, settingsId: 'mail', settings: { ...phone.settings, name: 'mail' } };
+      api.definition.mockResolvedValue(mail);
+      api.fetch.mockImplementation(async () =>
+        turn('And this one.', { kind: 'schema', settingsId: 'mail', workspaceRevision: 9 })
+      );
+      type('And a mail address');
+      await waitFor(() => expect(get('Send message')).toBeEnabled());
+      click('Send message');
+      expect(await screen.findByText('Add Mail in Network')).toBeVisible();
+    });
+
+    it('says when another proposal has taken its place', async () => {
+      const card = await propose({ ...phone, settingsId: 'later' });
+      expect(await within(card).findByText('Schema · Earlier proposal')).toBeVisible();
+      expect(card).not.toHaveTextContent('Text · Required');
+      expect(within(card).queryByRole('link', { name: 'Review in Schema' })).toBeNull();
+    });
+  });
+
   describe('a pull request prepared in chat', () => {
     const block = {
       kind: 'pull_request',

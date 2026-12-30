@@ -68,9 +68,21 @@ it('opens a proposed change to read and shows its inputs only after Edit', () =>
   expect(screen.getByText('Where to call')).toBeVisible();
   expect(screen.queryByRole('textbox')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Edit product/phone' }));
-  expect(screen.getAllByRole('textbox').length).toBeGreaterThan(0);
+  expect(screen.getByRole('textbox', { name: 'Name product/phone' })).toHaveValue('phone');
+  fireEvent.change(screen.getByRole('combobox', { name: 'Type product/phone' }), {
+    target: { value: 'integer' },
+  });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Required' }));
+  // The row says what the person will apply, and nothing is saved until they press the button.
+  expect(screen.getByText('Whole number · Optional · Where to call')).toBeVisible();
   expect(hook.generate).not.toHaveBeenCalled();
   expect(hook.save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Apply product/phone to draft' }));
+  expect(hook.generate.mock.calls[0][0]).toMatchObject({
+    name: 'phone',
+    definition: { type: 'integer', description: 'Where to call' },
+    required: false,
+  });
 });
 
 it('applies or declines only when the person presses the button', async () => {
