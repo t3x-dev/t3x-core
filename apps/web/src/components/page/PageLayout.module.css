@@ -10,7 +10,7 @@ header.title h1 {
   min-height: 0;
   margin: 0;
   font-size: 24px;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 32px;
   letter-spacing: -0.015em;
   overflow-wrap: anywhere;
@@ -80,7 +80,7 @@ header.title h1 {
 .days {
   display: flex;
   align-items: flex-end;
-  gap: 3px;
+  gap: 4px;
   height: 30px;
   margin-top: 2px;
 }
@@ -98,7 +98,7 @@ header.title h1 {
 .meter {
   display: block;
   height: 6px;
-  margin-block: 6px 4px;
+  margin-block: 8px 4px;
   border-radius: 999px;
   background: var(--hover-bg);
   overflow: hidden;
@@ -133,9 +133,9 @@ header.title h1 {
   display: grid;
   grid-template-columns: minmax(190px, 3fr) minmax(0, 5fr) 150px 130px 80px;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   width: 100%;
-  padding: 6px 16px;
+  padding: 8px 16px;
   text-align: left;
 }
 .columns {
@@ -206,6 +206,14 @@ a.row:hover {
   vertical-align: -2px;
   color: var(--text-secondary);
 }
+.mark {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 8px;
+  vertical-align: 1px;
+  background: var(--diff-modified-accent);
+}
 .quiet,
 .who,
 .time {
@@ -219,12 +227,12 @@ a.row:hover {
   font-variant-numeric: tabular-nums;
 }
 .details {
-  padding: 14px 16px 16px;
+  padding: 16px 16px 16px;
   border-top: 1px solid var(--stroke-divider);
 }
 .value > span {
   max-width: 220px;
-  margin-top: 3px;
+  margin-top: 4px;
 }
 .list li[data-select] {
   position: relative;
@@ -270,12 +278,12 @@ a.row:hover {
   --tone: var(--identity-slate);
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 8px 2px 6px;
+  gap: 4px;
+  padding: 2px 8px 2px 8px;
   border-radius: var(--corner-pill);
   background: color-mix(in srgb, var(--tone) 14%, transparent);
   color: color-mix(in srgb, var(--tone) 55%, var(--text-primary));
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 18px;
   white-space: nowrap;
@@ -311,6 +319,14 @@ a.row:hover {
     border-top: 1px solid var(--stroke-divider);
   }
 }
+@container (min-width: 701px) {
+  .list[data-without-status] :is(.columns, .row) {
+    grid-template-columns: minmax(180px, 2fr) minmax(0, 4fr) 80px 80px;
+  }
+}
+.list[data-without-status] :is(.columns > span:nth-child(4), .statusCell) {
+  display: none;
+}
 /* The name and status share the first line. The value and time share the second. */
 @container (max-width: 700px) {
   .columns,
@@ -320,7 +336,7 @@ a.row:hover {
   .row {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 2px 12px;
-    padding-block: 9px;
+    padding-block: 8px;
   }
   .list:not(:has(.columns, :is(.who, .statusCell, .time):not(:empty))) .row {
     grid-template-columns: minmax(0, 1fr);

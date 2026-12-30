@@ -16,27 +16,27 @@
 .toolbar h2 {
   margin: 0;
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .toolbar p {
   margin: 4px 0 0;
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 .actions button {
   min-height: 32px;
-  padding: 5px 9px;
+  padding: 4px 8px;
   border: 1px solid var(--stroke-divider);
   border-radius: var(--corner-control);
   background: var(--surface-app);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
 }
 .actions button[aria-pressed="true"] {
@@ -47,7 +47,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   min-inline-size: 9em;
   background: var(--surface-card);
   white-space: nowrap;
@@ -65,20 +65,20 @@
 }
 .body {
   display: grid;
-  gap: 14px;
+  gap: 12px;
   padding: 16px;
 }
 .metadata {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
 }
 .metadata div {
   display: grid;
   grid-template-columns: minmax(100px, 150px) minmax(0, 1fr);
-  gap: 10px;
+  gap: 8px;
   padding: 4px 0;
-  font-size: 12px;
+  font-size: 13px;
 }
 .metadata dt {
   color: var(--text-tertiary);
@@ -92,14 +92,14 @@
 }
 .search {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .search input {
   width: 100%;
   min-height: 36px;
-  padding: 6px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--stroke-divider);
   border-radius: var(--corner-control);
   background: var(--surface-panel);
@@ -121,8 +121,8 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 6px;
-  padding: 10px 12px;
+  gap: 8px;
+  padding: 12px 12px;
   cursor: pointer;
 }
 .node summary strong,
@@ -133,7 +133,7 @@
 .node summary span,
 .field summary span {
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .nodeBody {
   display: grid;
@@ -160,7 +160,7 @@
   max-height: 540px;
   overflow: auto;
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.55;
 }
 .source {
@@ -177,11 +177,11 @@
 .attributes summary {
   color: var(--text-secondary);
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
 }
 .reader[data-compact] .toolbar,
 .reader[data-compact] .body {
-  gap: 9px;
+  gap: 8px;
   padding: 12px;
 }
 .reader[data-compact] .toolbar h2 {

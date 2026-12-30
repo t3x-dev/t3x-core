@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { RowsSkeleton } from '@/components/page/PageSkeleton';
 import { useRepositoryViewData } from '@/components/project/RepositoryRouteContext';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
@@ -16,7 +17,6 @@ import {
 import { compareCandidate, type SchemaComparisonData } from '@/domain/schemas/schemaComparison';
 import { schemaBrowseHref } from '@/domain/schemas/schemaNavigation';
 import { bindingFields, schemaLink, schemaReadingReturn } from '@/domain/schemas/schemaReading';
-import { sharedRules } from '@/domain/schemas/schemaRules';
 import { type SchemaSection, setSchemaSection } from '@/domain/schemas/schemaSections';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import { resolveStudioWorkspaceId } from '@/domain/workspaces/studioTargets';
@@ -91,7 +91,7 @@ export function SchemaReading({ projectId, canEdit }: { projectId: string; canEd
     !stale &&
       !workspaces.error &&
       !workspaces.loading &&
-      (fromDraft || empty || section === 'Changes' || section === 'Versions')
+      (fromDraft || empty || canEdit || section === 'Changes' || section === 'Versions')
   );
   const { draft, effective, candidate } = status;
   const waiting = fromDraft
@@ -194,6 +194,13 @@ export function SchemaReading({ projectId, canEdit }: { projectId: string; canEd
     void status.edit.refresh();
   };
   const newer = fromDraft && !issue && !waiting && status.notAdopted;
+  // The page shows the last commit. What waits in the draft opens with Edit.
+  const unsaved =
+    !fromDraft &&
+    !empty &&
+    allowEdit &&
+    !!workspace &&
+    (status.hasCandidate || draft.view?.schemaHasChanges === true);
   useEffect(forgetDraftStart, []);
   function openEditor(event?: MouseEvent) {
     rememberStudio.current?.();
@@ -204,15 +211,17 @@ export function SchemaReading({ projectId, canEdit }: { projectId: string; canEd
       <SchemaPage
         branch={branch}
         status={fromDraft ? 'Draft' : undefined}
-        numbers={
-          fields && { rows: fields.rows, rules: sharedRules(bound?.definition ?? {}).length }
-        }
         action={
           allowEdit &&
           !empty && (
             <Button size="sm" className={page.main} asChild>
-              <Link prefetch={false} href={schemaLink(base, branch, edit)} onClick={openEditor}>
-                Edit schema
+              <Link
+                prefetch={false}
+                href={schemaLink(base, branch, edit)}
+                onClick={openEditor}
+                aria-label="Edit schema"
+              >
+                Edit
               </Link>
             </Button>
           )
@@ -246,7 +255,11 @@ export function SchemaReading({ projectId, canEdit }: { projectId: string; canEd
           )
         }
       >
-        {((back && !(issue && !waiting)) || pinned || newer || (empty && !canEdit)) && (
+        {((back && !(issue && !waiting)) ||
+          pinned ||
+          newer ||
+          (unsaved && section !== 'Changes') ||
+          (empty && !canEdit)) && (
           <div className={page.notice}>
             {back && !(issue && !waiting) && (
               <Link prefetch={false} href={back.href} className={page.back}>
@@ -259,14 +272,27 @@ export function SchemaReading({ projectId, canEdit }: { projectId: string; canEd
               </span>
             )}
             {newer && <span>Newer changes are in the editor</span>}
+            {unsaved && section !== 'Changes' && (
+              <span>
+                Your draft has schema changes that are not saved yet.{' '}
+                <button type="button" onClick={() => selectSection('Changes')}>
+                  See changes
+                </button>
+              </span>
+            )}
             {empty && !canEdit && <span>Read-only</span>}
           </div>
         )}
         {waiting ? (
-          <output className={s.feedback}>Loading the schema…</output>
+          <>
+            <output className="sr-only">Loading the schema…</output>
+            <RowsSkeleton />
+          </>
         ) : issue ? (
           <div className={s.feedback} role="alert">
-            <h2>{stale ? 'The draft has changed' : 'Cannot verify the binding'}</h2>
+            <h2>
+              {stale ? 'The draft has changed' : 'The schema did not load. Your work is safe.'}
+            </h2>
             <p>{issue}</p>
             <div className={s.actions}>
               {back && (
@@ -288,7 +314,7 @@ export function SchemaReading({ projectId, canEdit }: { projectId: string; canEd
                     } else committed.retry();
                   }}
                 >
-                  Retry
+                  Try again
                 </button>
               )}
             </div>
@@ -333,10 +359,10 @@ export function SchemaReading({ projectId, canEdit }: { projectId: string; canEd
                   <output>Checking the Workspace…</output>
                 ) : comparison.error ? (
                   <div role="alert">
-                    <strong>Couldn’t load the definition</strong>
+                    <strong>The schema did not load. Your work is safe.</strong>
                     <span>{comparison.error}</span>
                     <button type="button" onClick={retryDraft}>
-                      Retry
+                      Try again
                     </button>
                   </div>
                 ) : (
@@ -355,11 +381,15 @@ export function SchemaReading({ projectId, canEdit }: { projectId: string; canEd
               </div>
             ) : !bound?.definition || !fields ? (
               <div className={s.feedback}>
-                <h2>{binding?.status === 'unbound' ? 'No schema yet' : 'Schema unavailable'}</h2>
+                <h2>
+                  {binding?.status === 'unbound'
+                    ? 'No schema yet'
+                    : 'This version has no schema to show'}
+                </h2>
                 <p>
                   {binding?.status === 'unbound'
                     ? 'This commit was made without a schema.'
-                    : 'This version has no verifiable definition. Its stored values remain available in State.'}
+                    : 'Its values are still on State.'}
                 </p>
               </div>
             ) : (

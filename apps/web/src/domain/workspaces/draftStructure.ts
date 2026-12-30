@@ -100,20 +100,6 @@ export function versionsByShownPath(before: unknown, after: unknown) {
   return { before: shown(before), after: shown(after) };
 }
 
-export function parseDraftValue(raw: string): DraftYValue {
-  const text = raw.trim();
-  if (text === '') return '';
-  if (text === 'true') return true;
-  if (text === 'false') return false;
-  if (text === 'null') return null;
-  if (/^-?\d+(?:\.\d+)?$/.test(text)) return Number(text);
-  if (text.startsWith('{') || text.startsWith('[')) {
-    const parsed: unknown = JSON.parse(text);
-    return parsed as DraftYValue;
-  }
-  return raw;
-}
-
 export function formatDraftValue(value: unknown): string {
   if (value === undefined) return '';
   if (typeof value === 'string') return value;
@@ -167,14 +153,6 @@ export function parentDraftPath(path: string) {
   return parts.length > 1 ? parts.slice(0, -1).join('/') : '';
 }
 
-export function isMatchSegment(segment: string) {
-  return /^\[[^=\]]+=/.test(segment);
-}
-
-export function isIndexSegment(segment: string) {
-  return /^\[\d+\]$/.test(segment);
-}
-
 export function walkDraftStructure(current: unknown): DraftStructureNode[] {
   if (isSemanticEnvelope(current)) {
     return walkValue(current.content.trees, 'content/trees', 'trees', 0, 'content');
@@ -216,234 +194,6 @@ export function draftStructureRows(current: unknown): DraftStructureNode[] {
   return rows;
 }
 
-/** Extra row-menu ops. Pencil / trash / + already cover set, unset, drop, append, and define. */
-export function availableDraftOps(node: DraftStructureNode): DraftYOpName[] {
-  const segment = lastDraftPathSegment(node.path);
-  const ops: DraftYOpName[] = [];
-  if (node.path && !isMatchSegment(segment) && !isIndexSegment(segment)) ops.push('rename');
-  // List entries have no name to follow, so only named entries can move.
-  if (node.path && !node.path.includes('[') && node.kind !== 'sequence') ops.push('move');
-  if (node.kind === 'sequence') ops.push('sort', 'unique');
-  if ((node.kind === 'mapping' || node.kind === 'tree') && node.childKeys.length === 1)
-    ops.push('fold');
-  return ops;
-}
-
-/** The path as a person writes it, with a slash between names. */
-export function writtenDraftPath(node: DraftStructureNode, nodes: readonly DraftStructureNode[]) {
-  const keys = [node.key];
-  for (let parent = node.parentPath; parent; ) {
-    const found = nodes.find((candidate) => candidate.path === parent);
-    if (!found) break;
-    keys.unshift(found.key);
-    parent = found.parentPath;
-  }
-  return keys.join('/');
-}
-
-/** Move an entry to a typed path, and leave no empty folder behind. */
-export function moveDraftOps(
-  node: DraftStructureNode,
-  destination: string,
-  nodes: readonly DraftStructureNode[]
-): DraftYOp[] {
-  const names = destination.split('/').map((name) => name.trim());
-  if (!destination.trim() || names.some((name) => !name))
-    throw new TypeError('Enter a path such as apps/checkout.yaml.');
-  const from = writtenDraftPath(node, nodes);
-  const target = names.join('/');
-  if (target === from) throw new TypeError('Enter a different path.');
-  if (target.startsWith(`${from}/`)) throw new TypeError('An entry cannot move inside itself.');
-  // Some documents keep the whole path in one name. Keep that layout.
-  if (node.key.includes('/')) return [{ rename: { path: node.path, to: target } }];
-  const operations: DraftYOp[] = [
-    { move: { from: node.path, to: names.map(draftPathSegment).join('/') } },
-  ];
-  let emptied: string | null = null;
-  for (let parent = node.parentPath; parent; ) {
-    const found = nodes.find((candidate) => candidate.path === parent);
-    if (
-      !found ||
-      found.childKeys.length !== 1 ||
-      target.startsWith(`${writtenDraftPath(found, nodes)}/`)
-    )
-      break;
-    emptied = found.path;
-    parent = found.parentPath;
-  }
-  if (emptied) operations.push({ unset: { path: emptied } });
-  return operations;
-}
-
-export function deleteDraftOp(path: string): DraftYOp {
-  const segment = lastDraftPathSegment(path);
-  if (isMatchSegment(segment) || isIndexSegment(segment)) return { drop: { path } };
-  return { unset: { path } };
-}
-
-export function draftPathExists(current: unknown, path: string) {
-  return walkDraftStructure(current).some((node) => node.path === path);
-}
-
-export function matchKeyFromSegment(segment: string) {
-  const matched = segment.match(/^\[[^=\]]+=(?:"([^"]+)"|([^\]]+))\]$/);
-  return matched?.[1] ?? matched?.[2] ?? null;
-}
-
-export function editDraftOp(path: string, value: DraftYValue, current?: unknown): DraftYOp {
-  const segment = lastDraftPathSegment(path);
-  const exists = current === undefined || draftPathExists(current, path);
-  if (isMatchSegment(segment) || isIndexSegment(segment)) {
-    if (!exists) {
-      const key = matchKeyFromSegment(segment) ?? 'item';
-      return {
-        append: {
-          path: parentDraftPath(path),
-          value:
-            value && typeof value === 'object' && !Array.isArray(value)
-              ? value
-              : treeItem(key, value),
-        },
-      };
-    }
-    if (typeof value !== 'object' || value === null) {
-      return { set: { path: joinDraftPath(path, 'slots/title'), value } };
-    }
-  }
-  return { set: { path, value } };
-}
-
-export function createDraftChildOp(
-  parent: DraftStructureNode,
-  name: string,
-  kind: 'field' | 'node' | 'item',
-  value: DraftYValue
-): DraftYOp {
-  const key = name.trim();
-  if (kind === 'item' || parent.kind === 'sequence') {
-    return {
-      append: {
-        path: parent.path,
-        value: kind === 'node' ? treeItem(key, value) : value,
-      },
-    };
-  }
-  if (parent.kind === 'tree') {
-    if (kind === 'node') {
-      return {
-        append: {
-          path: joinDraftPath(parent.path, 'children'),
-          value: treeItem(key, value),
-        },
-      };
-    }
-    return { set: { path: joinDraftPath(parent.path, `slots/${draftPathSegment(key)}`), value } };
-  }
-  if (kind === 'node') {
-    return { define: { path: joinDraftPath(parent.path, draftPathSegment(key)) } };
-  }
-  return { set: { path: joinDraftPath(parent.path, draftPathSegment(key)), value } };
-}
-
-export function buildDraftOp(
-  name: DraftYOpName,
-  input: {
-    path: string;
-    to?: string;
-    value?: DraftYValue;
-    values?: Record<string, DraftYValue>;
-    keys?: string[];
-    under?: string;
-    into?: string | Record<string, string[]>;
-    by?: string;
-    order?: 'asc' | 'desc';
-    equals?: DraftYValue;
-    exists?: boolean;
-    type?: 'mapping' | 'sequence' | 'scalar';
-    from?: string;
-  }
-): DraftYOp {
-  const path = input.path;
-  switch (name) {
-    case 'define':
-      return { define: { path } };
-    case 'drop':
-      return { drop: { path } };
-    case 'rename':
-      return { rename: { path, to: required(input.to, 'rename needs a new key') } };
-    case 'set':
-      return { set: { path, value: input.value ?? '' } };
-    case 'unset':
-      return { unset: { path } };
-    case 'populate':
-      return { populate: { path, values: input.values ?? {} } };
-    case 'append':
-      return { append: { path, value: input.value ?? '' } };
-    case 'move':
-      return {
-        move: { from: input.from ?? path, to: required(input.to, 'move needs a destination') },
-      };
-    case 'clone':
-      return {
-        clone: { from: input.from ?? path, to: required(input.to, 'clone needs a destination') },
-      };
-    case 'nest':
-      return {
-        nest: {
-          path,
-          keys: input.keys ?? [],
-          under: required(input.under, 'nest needs a wrapper key'),
-        },
-      };
-    case 'split':
-      return {
-        split: {
-          path,
-          into:
-            input.into && typeof input.into === 'object' && !Array.isArray(input.into)
-              ? input.into
-              : {},
-        },
-      };
-    case 'fold':
-      return { fold: { path } };
-    case 'merge':
-      return {
-        merge: {
-          path,
-          keys: input.keys ?? [],
-          into: required(
-            typeof input.into === 'string' ? input.into : undefined,
-            'merge needs a target key'
-          ),
-        },
-      };
-    case 'sort':
-      return {
-        sort: {
-          path,
-          ...(input.by ? { by: input.by } : {}),
-          ...(input.order ? { order: input.order } : {}),
-        },
-      };
-    case 'unique':
-      return { unique: { path, ...(input.by ? { by: input.by } : {}) } };
-    case 'pick':
-      return { pick: { path, keys: input.keys ?? [] } };
-    case 'omit':
-      return { omit: { path, keys: input.keys ?? [] } };
-    case 'assert':
-      return {
-        assert: {
-          path,
-          ...(input.equals !== undefined ? { equals: input.equals } : {}),
-          ...(input.exists !== undefined ? { exists: input.exists } : {}),
-          ...(input.type ? { type: input.type } : {}),
-        },
-      };
-  }
-}
-
 export function draftOpReason(op: DraftYOp) {
   const name = Object.keys(op)[0] ?? 'edit';
   const body = Object.values(op)[0] as { path?: string; from?: string };
@@ -452,11 +202,6 @@ export function draftOpReason(op: DraftYOp) {
 
 export function nextAuthoringRequestId() {
   return `manual-${crypto.randomUUID()}`;
-}
-
-function required(value: string | undefined, message: string) {
-  if (!value?.trim()) throw new TypeError(message);
-  return value.trim();
 }
 
 function isTreeNode(value: unknown): value is {
@@ -470,13 +215,6 @@ function isTreeNode(value: unknown): value is {
     keys.every((key) => key === 'key' || key === 'slots' || key === 'children') &&
     keys.includes('slots')
   );
-}
-
-function treeItem(key: string, value: DraftYValue): DraftYValue {
-  if (value && typeof value === 'object' && !Array.isArray(value))
-    return { key, slots: value, children: [] };
-  if (value === '') return { key, slots: {}, children: [] };
-  return { key, slots: { value }, children: [] };
 }
 
 function walkValue(

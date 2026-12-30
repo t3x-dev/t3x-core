@@ -43,6 +43,8 @@ it('keeps local and machine actors without looking up a user profile', () => {
   const { result } = renderHook(() => useActorLabel(['human:local-user', 'service:generator']));
   expect(result.current('human:local-user')).toBe('You');
   expect(result.current('service:generator')).toBe('Generator');
+  const name = renderHook(() => useActorName(['human:local-user']));
+  expect(name.result.current('human:local-user')).toBe('You');
   expect(identity.resolveCollaborationUsers).not.toHaveBeenCalled();
 });
 

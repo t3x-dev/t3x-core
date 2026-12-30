@@ -4,27 +4,29 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  ChevronDown,
   CircleAlert,
   CircleDashed,
   GitBranch,
   GitPullRequest,
   GitPullRequestArrow,
-  RefreshCw,
+  RotateCw,
   Search,
   SearchX,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { T3XHome } from '@/components/layout/T3XMark';
 import { ItemList, ItemRow, PageTitle, StatusLabel } from '@/components/page/PageLayout';
 import { ReviewSections } from '@/components/reviews/ReviewSections';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
+import { changeHeadline } from '@/domain/changes/changePresentation';
 import { shortHash } from '@/domain/format/formatters';
 import type { ItemStatus } from '@/domain/format/itemStatus';
-import { describePullRequestCheck, isUnverifiedPullRequestCheck } from '@/domain/project/checks';
+import { describePullRequestCheck, isEmptyPullRequestCheck } from '@/domain/project/checks';
 import { communityLocation } from '@/domain/project/community';
 import type { PullRequestActivity } from '@/domain/project/pullRequestActivity';
+import { pullRequestChanges } from '@/domain/project/pullRequestChanges';
 import type { MergeChoiceDecision } from '@/domain/project/pullRequestMergeReview';
 import {
   getProjectIdHistoryPath,
@@ -54,7 +56,7 @@ import createStyles from './ProjectReviewsCreate.module.css';
 import detailStyles from './ProjectReviewsDetail.module.css';
 import listStyles from './ProjectReviewsList.module.css';
 import { PullRequestActivityPanel } from './PullRequestActivityPanel';
-import { PullRequestChangePreview } from './PullRequestChangePreview';
+import { PullRequestChangePreview, previewChanges } from './PullRequestChangePreview';
 import { type PullRequestCheck, PullRequestChecksPanel } from './PullRequestChecksPanel';
 import { PullRequestFinishActions } from './PullRequestFinishActions';
 import {
@@ -101,6 +103,8 @@ interface ProjectPullRequest {
   updatedAt: string;
   updatedAtIso?: string;
   checks?: PullRequestCheck[];
+  /** Every recorded check, also one that is not listed. A merge confirms exactly these. */
+  checkIds?: string[];
   activity?: PullRequestActivity[];
   diffSummary?: PullRequestDiffSummary;
 }
@@ -111,8 +115,7 @@ function decisionsCanUnblock(pr: ProjectPullRequest) {
     Boolean(pr.checks?.length) &&
     pr.checks?.every(
       (check) =>
-        check.kind === 'conflict_resolution' ||
-        ['passed', 'warning', 'not_verified'].includes(check.status)
+        check.kind === 'conflict_resolution' || ['passed', 'warning'].includes(check.status)
     )
   );
 }
@@ -217,22 +220,21 @@ function toProjectPullRequestDetail(api: ApiProjectPullRequestDetail): ProjectPu
       kind: item.type,
       createdAtIso: item.created_at,
       ...(item.details ? { audit: item.details } : {}),
-      createdAt: new Date(item.created_at).toLocaleString(),
       detail: item.message,
       id: item.id,
       label: ACTIVITY_LABELS[item.type] ?? item.type,
     })),
-    checks: api.checks.map((check) => ({
-      kind: check.kind,
-      completedAt: check.completed_at,
-      detail: describePullRequestCheck(check.message ?? 'No additional details.'),
-      id: check.id,
-      label: check.title,
-      status:
-        check.status === 'passed' && isUnverifiedPullRequestCheck(check.message ?? '')
-          ? 'not_verified'
-          : check.status,
-    })),
+    checkIds: api.checks.map((check) => check.id),
+    checks: api.checks
+      .filter((check) => check.status !== 'passed' || !isEmptyPullRequestCheck(check.message ?? ''))
+      .map((check) => ({
+        kind: check.kind,
+        completedAt: check.completed_at,
+        detail: describePullRequestCheck(check.message ?? 'No additional details.'),
+        id: check.id,
+        label: check.title,
+        status: check.status,
+      })),
     diffSummary: {
       changedNodes: api.diff_summary.changed_nodes,
       outputImpacts: api.diff_summary.output_impacts,
@@ -313,6 +315,7 @@ export function ProjectReviewsTab({
   repositoryPath,
   initialPullRequestNumber,
   startNew = false,
+  startFrom,
   reviewSource,
   initialDetailTab,
   initialCheckId,
@@ -325,6 +328,8 @@ export function ProjectReviewsTab({
   initialPullRequestNumber?: number;
   /** Open the form for a new pull request instead of the list. */
   startNew?: boolean;
+  /** The branch that the new pull request brings in. */
+  startFrom?: string;
   reviewSource?: string | null;
   initialDetailTab?: string;
   initialCheckId?: string;
@@ -734,6 +739,9 @@ export function ProjectReviewsTab({
         candidate.branch === createForm.sourceBranch &&
         candidate.baseBranch === createForm.targetBranch
     ) ??
+    (createForm.sourceBranch
+      ? undefined
+      : visibleCompareCandidates.find((candidate) => candidate.branch === startFrom)) ??
     availableCompareCandidates[0] ??
     visibleCompareCandidates[0] ??
     null;
@@ -775,7 +783,11 @@ export function ProjectReviewsTab({
     setConflictDecision(null);
     setConflictProgress(null);
     setResolutionError(null);
-    if (!refresh) setDetailTab(preferredDetailTab);
+    // Conflicts are decided in Changes, so a blocked pull request opens there.
+    if (!refresh)
+      setDetailTab(
+        hasPreferredDetailTab || pullRequest.status === 'blocked' ? preferredDetailTab : 'overview'
+      );
 
     if (!refresh && onPullRequestNumberChange) {
       // The route loads the full record. A list row cannot authorize detail actions.
@@ -871,18 +883,8 @@ export function ProjectReviewsTab({
         setPullRequests((items) => [mapped, ...items]);
         invalidateList();
         markCompareCandidateOpened(mapped.sourceBranch, mapped.targetBranch, mapped.number);
-        setApiError(null);
-        if (mapped.status === 'blocked') {
-          openPullRequest(mapped);
-          return;
-        }
-        setSelectedId(mapped.id);
-        setHighlightedId(mapped.id);
         showMode('open');
-        status.show('all');
-        setQuery('');
-        setView('list');
-        setApiError(null);
+        openPullRequest(mapped);
       })
       .catch((err) => {
         if (
@@ -946,7 +948,7 @@ export function ProjectReviewsTab({
       expected_review: {
         draft_id: pullRequest.mergeDraftId!,
         decision_revision: revision!,
-        check_ids: pullRequest.checks?.map((check) => check.id) ?? [],
+        check_ids: pullRequest.checkIds ?? [],
       },
       expected_source_commit_id: pullRequest.sourceCommitId,
       expected_target_commit_id: pullRequest.targetBaseCommitId,
@@ -1014,6 +1016,34 @@ export function ProjectReviewsTab({
       });
   };
 
+  const firstPullRequest = (
+    <div className={listStyles.listFrame}>
+      <FirstPullRequest
+        key={JSON.stringify([userId, readEpoch, projectId, compareRefreshKey])}
+        projectId={projectId}
+        base={repositoryPath ?? getProjectIdRepoPath(projectId)}
+        canEdit={canEdit}
+        preferredBase={createForm.targetBranch}
+        onCompare={(targetBranch) => {
+          setApiError(null);
+          setCreateForm((form) => ({ ...form, targetBranch }));
+          setView('create');
+        }}
+      />
+    </div>
+  );
+
+  const onlyOneBranch = baseBranches.length === 1 && !compareCandidates.length;
+  // With one branch there is nothing to compare, so the form would only be a dead end.
+  if (view === 'create' && !compareLoading && !compareError && onlyOneBranch) {
+    return (
+      <section className={listStyles.listPage}>
+        <PageTitle title="New pull request" />
+        {firstPullRequest}
+      </section>
+    );
+  }
+
   if (view === 'create') {
     return (
       <PullRequestCreateView
@@ -1045,6 +1075,9 @@ export function ProjectReviewsTab({
             targetBranch: candidate.baseBranch,
             title: editedCreateFields.current.title ? form.title : candidate.title,
           }));
+        }}
+        onSuggestTitle={(title) => {
+          if (!editedCreateFields.current.title) setCreateForm((form) => ({ ...form, title }));
         }}
         onOpenExisting={openExistingPullRequest}
         onCreate={createPullRequest}
@@ -1102,7 +1135,7 @@ export function ProjectReviewsTab({
         onRefresh={() => openPullRequest(selectedPullRequest, true)}
         verifyVersions={async () => {
           const fresh = await fetchProjectPullRequest(projectId, selectedPullRequest.number);
-          const ids = new Set(selectedPullRequest.checks?.map((check) => check.id));
+          const ids = new Set(selectedPullRequest.checkIds);
           if (
             fresh.id !== selectedPullRequest.id ||
             fresh.status !== selectedPullRequest.status ||
@@ -1240,20 +1273,7 @@ export function ProjectReviewsTab({
         <PageTitle title="Pull requests">
           <ReviewSections repositoryPath={repositoryPath} pullRequests />
         </PageTitle>
-        <div className={listStyles.listFrame}>
-          <FirstPullRequest
-            key={JSON.stringify([userId, readEpoch, projectId, compareRefreshKey])}
-            projectId={projectId}
-            base={repositoryPath ?? getProjectIdRepoPath(projectId)}
-            canEdit={canEdit}
-            preferredBase={createForm.targetBranch}
-            onCompare={(targetBranch) => {
-              setApiError(null);
-              setCreateForm((form) => ({ ...form, targetBranch }));
-              setView('create');
-            }}
-          />
-        </div>
+        {firstPullRequest}
       </section>
     );
   }
@@ -1286,6 +1306,7 @@ export function ProjectReviewsTab({
         completed.id === highlightedId &&
         mode === completed.status && (
           <output aria-live="polite" className={listStyles.receipt}>
+            {completed.status === 'merged' && <T3XHome />}
             <span>
               PR #{completed.number}{' '}
               {completed.status === 'merged'
@@ -1380,7 +1401,6 @@ export function ProjectReviewsTab({
                 <option value="blocked">Blocked</option>
                 <option value="draft">Draft</option>
               </select>
-              <ChevronDown aria-hidden="true" />
             </label>
           ) : null}
           {hasListFilters && !listUnavailable ? (
@@ -1654,6 +1674,7 @@ function PullRequestCreateView({
   onOpenExisting,
   onRefresh,
   onSelectCandidate,
+  onSuggestTitle,
   selectedCandidate,
 }: {
   projectId: string;
@@ -1683,6 +1704,8 @@ function PullRequestCreateView({
   onOpenExisting: (number: number) => void;
   onRefresh: () => void;
   onSelectCandidate: (candidate: PullRequestCompareCandidate) => void;
+  /** Names the pull request by what it changes, until a person writes a title. */
+  onSuggestTitle: (title: string) => void;
   selectedCandidate: PullRequestCompareCandidate | null;
 }) {
   const createId = useId();
@@ -1697,6 +1720,15 @@ function PullRequestCreateView({
   const baseline = comparable?.mergeBaseCommitId ?? comparable?.baseCommitId;
   const diverged = Boolean(baseline && baseline !== comparable?.baseCommitId);
   const fieldPreview = usePullRequestChangePreview(projectId, comparable?.headCommitId, baseline);
+  // A branch that was described keeps its own words.
+  const suggestion =
+    selectedCandidate?.title === `Merge ${selectedCandidate?.branch}` &&
+    fieldPreview.changes?.length
+      ? changeHeadline(previewChanges(fieldPreview.changes))
+      : undefined;
+  useEffect(() => {
+    if (suggestion) onSuggestTitle(suggestion);
+  }, [suggestion, form.sourceBranch]);
   const update = (patch: Partial<typeof form>) => onChange({ ...form, ...patch });
   const sourceOptions =
     candidates.length > 0
@@ -1740,7 +1772,7 @@ function PullRequestCreateView({
     : [];
   const StateIcon =
     state.tone === 'pending'
-      ? RefreshCw
+      ? RotateCw
       : state.tone === 'ready'
         ? CheckCircle2
         : state.tone === 'warning'
@@ -1822,7 +1854,7 @@ function PullRequestCreateView({
               type="button"
               variant="canvas-ghost"
             >
-              <RefreshCw
+              <RotateCw
                 aria-hidden="true"
                 className={compareLoading ? createStyles.spinning : undefined}
               />
@@ -2003,7 +2035,7 @@ function PullRequestCreateView({
                 disabled={compareLoading || creating}
                 onClick={onRefresh}
               >
-                <RefreshCw
+                <RotateCw
                   aria-hidden="true"
                   className={compareLoading ? createStyles.spinning : undefined}
                 />
@@ -2022,7 +2054,7 @@ function PullRequestCreateView({
               type="button"
             >
               {creating ? (
-                <RefreshCw aria-hidden="true" className={createStyles.spinning} />
+                <RotateCw aria-hidden="true" className={createStyles.spinning} />
               ) : (
                 <GitPullRequest aria-hidden="true" />
               )}
@@ -2291,8 +2323,16 @@ function PullRequestDetailView({
         ? 'conflict'
         : 'merge';
   const passedChecks = checks.filter((check) => check.status === 'passed').length;
-  const unverified = checks.filter((check) => check.status === 'not_verified');
   const progress = reviewState.review ? conflictProgress : null;
+  const unreviewed = useMemo(
+    () =>
+      reviewState.review
+        ? pullRequestChanges(reviewState.review, reviewState.choices).filter(
+            ({ decision }) => decision === 'included'
+          ).length
+        : 0,
+    [reviewState.review, reviewState.choices]
+  );
   const readinessMessage = terminal
     ? pullRequest.status === 'merged'
       ? `Merged into ${pullRequest.targetBranch}.`
@@ -2320,11 +2360,9 @@ function PullRequestDetailView({
                 : pullRequest.status === 'blocked'
                   ? 'Review the blocked checks and unresolved changes.'
                   : ready
-                    ? unverified.length
-                      ? `The server reports this PR as ready. No verification was recorded for ${unverified.map((c) => c.label).join(', ')}.`
-                      : checks.length
-                        ? `${passedChecks} of ${checks.length} checks passed. Ready to merge.`
-                        : 'No checks were recorded.'
+                    ? checks.length
+                      ? `${passedChecks} of ${checks.length} checks passed. Ready to merge.`
+                      : 'No checks were recorded.'
                     : pullRequest.status === 'checking'
                       ? 'Checks are running.'
                       : 'Run checks to confirm merge readiness.';
@@ -2342,7 +2380,6 @@ function PullRequestDetailView({
     checks.some((item) => item.kind === 'conflict_resolution' && item.status === 'blocked')
       ? 'Conflict check blocked earlier · decisions saved since then'
       : '',
-    unverified.length ? `Not verified: ${unverified.map((item) => item.label).join(', ')}` : '',
     ...checks.filter((item) => item.status === 'warning').map((item) => 'Warning: ' + item.label),
   ]
     .filter(Boolean)
@@ -2396,6 +2433,7 @@ function PullRequestDetailView({
               Boolean(ready) && !detailError && !mustFinishChanges && revision !== undefined
             }
             checkSummary={checkSummary}
+            unreviewed={unreviewed}
             localOnly={Boolean(progress?.schemaInvalid || saveState === 'error')}
             verify={verifyVersions}
             onMerge={() => onMerge(revision)}
@@ -2419,10 +2457,7 @@ function PullRequestDetailView({
                   onClick={checkResult ?? onRerun}
                   type="button"
                 >
-                  <RefreshCw
-                    aria-hidden="true"
-                    className={rerunning ? 'animate-spin' : undefined}
-                  />
+                  <RotateCw aria-hidden="true" className={rerunning ? 'animate-spin' : undefined} />
                   {rerunning ? 'Checking…' : checkResult ? 'Check result' : checkAction}
                 </button>
               ) : null
@@ -2598,8 +2633,8 @@ function PullRequestDetailView({
 
 function DetailLoadingState() {
   return (
-    <div className="flex items-center gap-3 rounded-md border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-5 text-sm text-[var(--text-secondary)]">
-      <RefreshCw aria-hidden="true" className="h-4 w-4 animate-spin" />
+    <div className="flex items-center gap-3 rounded-md border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-4 text-sm text-[var(--text-secondary)]">
+      <RotateCw aria-hidden="true" className="h-4 w-4 animate-spin" />
       Loading pull request details...
     </div>
   );

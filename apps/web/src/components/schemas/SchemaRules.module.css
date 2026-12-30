@@ -21,7 +21,7 @@
   flex-wrap: wrap;
 }
 .rules header {
-  padding: 10px 16px;
+  padding: 12px 16px;
   min-height: 52px;
 }
 .rules h2 {
@@ -50,7 +50,7 @@
   text-decoration: underline;
 }
 .rules .add {
-  padding: 5px 10px;
+  padding: 4px 12px;
   margin-left: auto;
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-sm);
@@ -63,11 +63,11 @@
 .rules section > p,
 .form p,
 .guidance {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .sectionTitle {
-  padding: 10px 16px;
+  padding: 12px 16px;
   border-block: 1px solid var(--stroke-divider);
   background: var(--surface-panel);
 }
@@ -95,7 +95,7 @@
   white-space: pre-wrap;
 }
 .rules section > p {
-  padding: 18px 16px;
+  padding: 16px 16px;
 }
 .missing {
   display: block;
@@ -108,14 +108,9 @@
   color: var(--status-error);
 }
 .guidance {
-  margin-top: 10px;
+  margin-top: 12px;
   gap: 16px;
 }
 .guidance select {
-  background: var(--surface-card);
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-sm);
-  padding: 5px 8px;
-  color: var(--text-primary);
   max-width: 380px;
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
 import { bindSchemaFixture, data } from '../fixtures/schema-definition';
-import { openField, schemaMenu } from '../fixtures/schema-review';
+import { openField, saveSchemaButton, schemaMenu } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 
 const definition = {
@@ -161,7 +161,7 @@ test('trace a guideline to its fields, save a candidate rule and resume it', asy
     await shared.getByRole('button', { name: 'Done editing rule check_owner' }).click();
     await shared.getByRole('button', { name: 'Open tasks/title in the fields' }).click();
     await openField(page, 'tasks/title');
-    await expect(page.getByLabel('Length ≥ for slot tasks/title')).toHaveValue('1');
+    await expect(page.getByLabel('Fewest characters for slot tasks/title')).toHaveValue('1');
     await capture('rules-in-structure');
     const saved = await data(await saving);
     expect(saved.candidate.revision).toBeGreaterThan(0);
@@ -223,7 +223,7 @@ test('count stored values separately from the paths that need a new required fie
     await expect(selected).toContainText('Tina');
     await page.screenshot({ path: testInfo.outputPath('adoption-value.png'), animations: 'disabled' });
     await page.getByRole('link', { name: 'Back to Schema' }).click();
-    const preview = page.getByRole('button', { name: 'Review changes', exact: true });
+    const preview = saveSchemaButton(page);
     await expect(assessment).toBeVisible();
     await expect(preview).toBeEnabled();
     await parent.click();

@@ -13,6 +13,17 @@ const kinds = { added: 'added', modified: 'edited', removed: 'removed' } as cons
   ChangeKind
 >;
 
+export const previewChanges = (changes: readonly StructuredDiffChange[]) =>
+  changes.map((change) => ({
+    id: change.id,
+    path: change.structurePath ?? change.path,
+    kind: kinds[change.kind],
+    crumbs: storedCrumbs(change),
+    // Undefined says that the value is absent. Older comparisons keep only its text.
+    before: change.values ? change.values.before : change.beforeValue || undefined,
+    after: change.values ? change.values.after : change.afterValue || undefined,
+  }));
+
 /** What the new pull request would propose, by its real values. */
 export function PullRequestChangePreview({
   changes,
@@ -29,15 +40,7 @@ export function PullRequestChangePreview({
   const [opened, setOpened] = useState<string>();
   if (!changes.length)
     return <p className={styles.previewEmpty}>No field changes between these revisions.</p>;
-  const rows = changes.map((change) => ({
-    id: change.id,
-    path: change.structurePath ?? change.path,
-    kind: kinds[change.kind],
-    crumbs: storedCrumbs(change),
-    // Undefined says that the value is absent. Older comparisons keep only its text.
-    before: change.values ? change.values.before : change.beforeValue || undefined,
-    after: change.values ? change.values.after : change.afterValue || undefined,
-  }));
+  const rows = previewChanges(changes);
   const shown = all ? rows : rows.slice(0, page);
   return (
     <div className={styles.changes}>

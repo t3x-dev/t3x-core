@@ -297,7 +297,7 @@ test('shared Review: a repository viewer can only read the pinned Run evidence',
     await expect(
       page.getByRole('link', { name: /Compose|Current draft|Workspace check history|Delivery/ })
     ).toHaveCount(0);
-    await expect(page.getByRole('textbox', { name: 'Workspace instruction' })).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: 'Message' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Refresh' }).click();
     await expect(page.getByRole('heading', { name: 'Read-only review' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Refresh' })).toBeEnabled();

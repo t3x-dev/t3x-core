@@ -12,9 +12,6 @@ const RULE_OPTIONS = [
   { value: 'review', label: 'Require another reviewer' },
 ] as const;
 
-const SELECT_CLASS =
-  'h-9 w-full rounded-[var(--radius-control)] border border-[var(--stroke-default)] bg-[var(--surface-card)] px-3 text-sm font-medium text-[var(--text-primary)] outline-none focus:border-[var(--stroke-strong)] focus:ring-2 focus:ring-[var(--ring)]/30 disabled:opacity-60';
-
 export function ProjectBranchRulesSettings({ projectId }: { projectId: string }) {
   const { branches, error, loading, save, savingBranch, feedback, clearFeedback } =
     useBranchRules(projectId);
@@ -58,7 +55,7 @@ export function ProjectBranchRulesSettings({ projectId }: { projectId: string })
           <>
             <SettingsField htmlFor="branch-rule-branch" label="Branch">
               <select
-                className={`${SELECT_CLASS} font-mono`}
+                className="w-full"
                 disabled={savingBranch !== null}
                 id="branch-rule-branch"
                 onChange={(event) => {
@@ -86,7 +83,7 @@ export function ProjectBranchRulesSettings({ projectId }: { projectId: string })
               <div className="flex items-center gap-2">
                 <select
                   aria-describedby="branch-rule-timing"
-                  className={SELECT_CLASS}
+                  className="w-full"
                   disabled={savingBranch !== null}
                   id="branch-rule-mode"
                   onChange={(event) =>

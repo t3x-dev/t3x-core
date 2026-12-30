@@ -7,9 +7,9 @@
 .selection {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-height: 48px;
-  padding: 6px 16px;
+  padding: 8px 16px;
   margin-bottom: 8px;
   color: var(--text-secondary);
   font-size: 13px;
@@ -17,7 +17,7 @@
 .selection button {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   background: var(--surface-panel);
   border: 1px solid var(--stroke-default);
   color: var(--text-primary);
@@ -41,16 +41,16 @@
   background: var(--accent-commit);
   color: var(--on-accent);
   border-radius: var(--radius-sm);
-  padding: 6px 12px;
+  padding: 8px 12px;
 }
 
 .pick {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   cursor: pointer;
 }
 .pick strong {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--accent-commit);
 }

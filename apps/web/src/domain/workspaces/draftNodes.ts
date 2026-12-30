@@ -1,6 +1,6 @@
 import { isConfigFileName } from '@/domain/project/stateDirectory';
 import { normalizePath } from '@/domain/project/stateViewModel';
-import { FILES_ROOT, filesIn } from './draftFiles';
+import { FILES_ROOT, filesIn, insideFile } from './draftFiles';
 import { type DraftYValue, draftPathSegment } from './draftStructure';
 import type { ProjectFiles } from './projectFiles';
 
@@ -44,10 +44,36 @@ export function indexDraft(files: Pick<ProjectFiles, 'document' | 'wrap'>) {
 
 /** What a draft holds where State shows a committed value, when that is something else. */
 export interface Drafted {
+  /** The committed value. Left out when only the draft has it. */
+  before?: unknown;
   /** Left out when the draft removes it. */
   after?: unknown;
   /** The old and the new path of a file or folder that the draft moved. */
   moved?: { from: string; to: string };
+  /** Only the draft has it. */
+  added?: true;
+}
+
+/** What only the draft holds directly inside a committed mapping, without what was moved there. */
+export function addedInDraft(
+  committed: unknown,
+  drafted: unknown,
+  address: string,
+  moves: readonly { to: string }[]
+): { key: string; address: string; value: unknown }[] {
+  const isMapping = (value: unknown): value is Record<string, unknown> =>
+    value !== null && typeof value === 'object' && !Array.isArray(value);
+  if (!isMapping(committed) || !isMapping(drafted)) return [];
+  const targets = moves.map(({ to }) => normalizePath(to));
+  return Object.entries(drafted).flatMap(([key, value]) => {
+    if (Object.hasOwn(committed, key)) return [];
+    const at = `${address}/${normalizePath(key)}`;
+    // State can name the root that holds everything in front.
+    const brought = targets.some((to) =>
+      [at, at.slice(at.indexOf('/') + 1)].some((path) => to === path || to.startsWith(`${path}/`))
+    );
+    return brought ? [] : [{ key, address: at, value }];
+  });
 }
 
 /** Where the draft keeps what State shows at an address. */
@@ -72,10 +98,35 @@ export function followDraft(
   return { address: now, ...(movedTo && now !== address ? { movedTo } : {}) };
 }
 
-/** A file or a folder of files has a path to change. The root of a project has none. */
-export const hasPlace = (row: { depth: number; key: string }, value: unknown, root?: string) =>
-  (isConfigFileName(row.key) || holdsFiles(value)) &&
-  !(row.depth === 0 && (row.key === root || row.key === FILES_ROOT));
+/** What a person can do with the place of a file, a folder or a field. */
+export function placeActions(
+  row: { depth: number; key: string },
+  value: unknown,
+  {
+    names,
+    inList,
+    onlyRoot,
+    filesOnly,
+  }: {
+    /** The names that lead to it. */
+    names: readonly string[];
+    /** An item of a list has a position, not a name. The list itself is edited as text. */
+    inList: boolean;
+    /** It holds the whole project, so it cannot go anywhere. */
+    onlyRoot: boolean;
+    /** The project keeps its fields in files. */
+    filesOnly: boolean;
+  }
+): ('add' | 'move' | 'delete')[] {
+  if (inList) return [];
+  const mapping = value !== null && typeof value === 'object' && !Array.isArray(value);
+  const file = isConfigFileName(row.key) || insideFile(names);
+  const root = row.depth === 0 && !file && (onlyRoot || row.key === FILES_ROOT);
+  return [
+    ...(mapping && (file || !filesOnly) ? (['add'] as const) : []),
+    ...(root ? [] : (['move', 'delete'] as const)),
+  ];
+}
 
 /** A folder of files is not one value, so it is not edited as one. */
 export const holdsFiles = (value: unknown) => filesIn(value).length > 0;

@@ -130,7 +130,7 @@ export function LoginForm({
           </div>
         )}
         <form onSubmit={handleSubmit} className="space-y-3">
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <label htmlFor="username" className="text-sm font-medium">
               Username
             </label>
@@ -149,7 +149,7 @@ export function LoginForm({
             />
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <label htmlFor="password" className="text-sm font-medium">
               Password
             </label>
@@ -173,7 +173,7 @@ export function LoginForm({
           </div>
 
           {registering && (
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <label htmlFor="name" className="text-sm font-medium">
                 Display name{' '}
                 <span className="font-normal text-[var(--text-secondary)]">(optional)</span>
@@ -209,7 +209,7 @@ export function LoginForm({
                 : 'Sign in'}
           </Button>
         </form>
-        <p className="mt-3.5 text-center text-[13px] text-[var(--text-secondary)]">
+        <p className="mt-4 text-center text-[13px] text-[var(--text-secondary)]">
           {registering ? 'Already have an account?' : 'New to T3X?'}{' '}
           <Link
             href={accountAccessHref(alternateMode, callbackUrl)}

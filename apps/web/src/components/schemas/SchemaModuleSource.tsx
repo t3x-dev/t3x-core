@@ -2,8 +2,9 @@
 
 import { useDraggable } from '@dnd-kit/core';
 import type { StudioCandidate, StudioPreview } from '@t3x-dev/api-client';
-import { Box, Braces, ClipboardList, Layers2, Link2, Plus } from 'lucide-react';
+import { Box, ClipboardList, Layers2, Link2, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { SchemaMark } from '@/components/icons/SchemaMark';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -65,7 +66,7 @@ function SourceItem({
               <Box size={15} aria-hidden="true" />
             )
           ) : (
-            <Braces size={15} aria-hidden="true" />
+            <SchemaMark size={16} aria-hidden="true" />
           )
         ) : null}
         <span>{item.row.semanticPath}</span>
@@ -164,7 +165,7 @@ export function SchemaVisualSource({
                 aria-label="Retry source"
                 onClick={preview.refresh}
               >
-                Retry
+                Try again
               </Button>
             }
           >

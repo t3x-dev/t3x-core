@@ -1,0 +1,107 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useMemo, useState } from 'react';
+import { SaveBar } from '@/components/shared/SaveBar';
+import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
+import { proposalChanges } from '@/domain/workspaces/proposalChanges';
+import { changeMessage } from '@/domain/workspaces/reviewTitle';
+import { type DraftSession, useDraftSession } from '@/hooks/workspaces/useDraftSession';
+import { useCommitOnce, useSaveDraft } from '@/hooks/workspaces/useSaveDraft';
+import type { OpenDraftProps } from './OpenDraft';
+
+/** What the card with the open value still holds back from the draft. */
+export type Unsaved = 'saving' | 'open' | null;
+
+/** Keeps this person's draft open while State is in Edit mode, and saves all of it at once. */
+export function StateEditBar({
+  draft,
+  unsaved,
+  reviewHref,
+  onSession,
+  onLeave,
+  onSaved,
+}: {
+  draft: OpenDraftProps;
+  unsaved: Unsaved;
+  reviewHref: string;
+  onSession: (session: DraftSession | null) => void;
+  onLeave: () => void;
+  onSaved: (commit: string) => void;
+}) {
+  const session = useDraftSession(draft);
+  useEffect(() => onSession(session), [onSession, session]);
+  useEffect(() => () => onSession(null), [onSession]);
+  const { view, workspace } = session;
+  const [title, setTitle] = useState('');
+  const changes = useMemo(
+    () =>
+      view && view.hasChanges !== false
+        ? proposalChanges(
+            composeDraftChangeCards(view.netDiff, view.base, view.current, view.moves)
+          )
+        : undefined,
+    [view]
+  );
+  const { save, reset, saving, problem, commit } = useSaveDraft({
+    projectId: workspace.projectId,
+    workspaceId: workspace.id,
+    onSaved,
+  });
+  const revision = view?.compositionRevision;
+  useEffect(() => {
+    if (revision !== undefined) reset();
+  }, [revision, reset]);
+  // Pressing Save also ends the typing. What was typed last belongs to this save.
+  const [asked, setAsked] = useState<'save' | 'leave'>();
+  const settled = session.settled && unsaved === null;
+  useEffect(() => {
+    if (!asked) return;
+    const stopped = unsaved === 'open' || !!session.error;
+    if (!stopped && (!settled || !view)) return;
+    setAsked(undefined);
+    if (asked === 'leave') onLeave();
+    else if (!stopped && view) void save(view, title);
+  }, [asked, settled, unsaved, session.error, view, title, save, onLeave]);
+  // The schema can be the only thing that changed.
+  const count = changes?.total || (view?.schemaHasChanges ? 1 : 0);
+  return (
+    <>
+      <SaveBar
+        changes={count}
+        title={title}
+        suggestedTitle={changes ? changeMessage(changes, view?.schemaHasChanges) : ''}
+        onTitleChange={setTitle}
+        onSave={() => setAsked('save')}
+        onLeave={() => setAsked('leave')}
+        saving={saving || asked === 'save'}
+        blocked={unsaved === 'open' || session.behind || !!session.error}
+      >
+        {session.behind && !session.follow ? (
+          <span>
+            {draft.branch} has newer commits. <Link href={draft.draftHref}>Update your draft</Link>
+          </span>
+        ) : unsaved === 'open' && count ? (
+          <span>Finish what you are changing first.</span>
+        ) : problem && !saving ? (
+          <p role="alert">
+            {problem.message.replace(/\.?$/, '.')}{' '}
+            {problem.retry ? (
+              <button type="button" onClick={problem.retry}>
+                Check again
+              </button>
+            ) : problem.review ? (
+              <Link href={reviewHref}>See why</Link>
+            ) : null}
+          </p>
+        ) : undefined}
+      </SaveBar>
+      {commit ? <Commit key={commit.snapshotId} {...commit} /> : null}
+    </>
+  );
+}
+
+function Commit(props: Parameters<typeof useCommitOnce>[0]) {
+  useCommitOnce(props);
+  return null;
+}

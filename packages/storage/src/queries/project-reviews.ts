@@ -30,6 +30,8 @@ export interface ProjectReviewRecord extends Record<string, unknown> {
   status: ProjectReviewStatus;
   /** A recorded check does not allow this Draft to be committed as it is. */
   blocked: boolean;
+  /** For a changed Draft: what was reviewed is still the same, only something around it changed. */
+  same_changes?: boolean;
   /** The complete content before and after a Draft, frozen when it was sent for review. */
   content: {
     base: unknown;
@@ -86,7 +88,7 @@ const reviewStates = (scope: SQL) => sql`workspaces AS (
       FROM transition_review_snapshots
       WHERE project_id IN (${scope})
       ORDER BY project_id, transition_id, created_at DESC, snapshot_id DESC
-    ), drafts AS (
+    ), draft_reviews AS (
       SELECT latest.*, first_value(latest.snapshot_id) OVER (
           PARTITION BY latest.project_id, latest.workspace_id ORDER BY latest.created_at DESC, latest.snapshot_id DESC
         ) = latest.snapshot_id AS newest,
@@ -117,7 +119,7 @@ const reviewStates = (scope: SQL) => sql`workspaces AS (
           ELSE 'waiting'
         END AS status,
         COALESCE(d.denied, FALSE) AS denied
-      FROM drafts d
+      FROM draft_reviews d
       LEFT JOIN branches b ON b.project_id = d.project_id AND b.name = d.branch
       LEFT JOIN workspaces w ON w.project_id = d.project_id AND w.workspace_id = d.workspace_id
       UNION ALL
@@ -165,6 +167,15 @@ const reviewRows = sql`rows AS (
               WHERE old."fromRevision" = 0
             )
           ) ELSE '{}'::jsonb END END AS content,
+        -- A new chat, file or schema proposal also gives the Draft a new revision.
+        page.status = 'draft_changed' AND EXISTS (
+          SELECT 1 FROM drafts now
+          WHERE now.project_id = page.project_id AND now.workspace_id = page.workspace_id
+            AND prep.canonical_json::jsonb -> 'ledger' = now.workspace_state_json -> 'authoringLedger'
+            AND prep.canonical_json::jsonb -> 'basis' = now.workspace_state_json -> 'authoringBasis'
+            AND prep.canonical_json::jsonb -> 'schemaBindings'
+              = COALESCE(now.workspace_state_json -> 'schemaBindings', '[]'::jsonb)
+        ) AS same_changes,
         COALESCE(p.author_id, last_action.actor->>'id') AS actor_id,
         COALESCE(p.author_delegator_id, last_action.actor #>> '{delegator,id}') AS delegator_id
       FROM page

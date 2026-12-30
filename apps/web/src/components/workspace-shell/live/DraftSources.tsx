@@ -39,7 +39,6 @@ export function useDraftSources(
     })
     // What a person still has to check comes first.
     .sort((a, b) => Number(b.waiting) - Number(a.waiting) || b.action.sequence - a.action.sequence);
-  const names = [...new Set(edits.flatMap((edit) => edit.names))];
   const status: ItemStatus | undefined = edits.some((edit) => edit.waiting)
     ? 'Needs decision'
     : edits.some((edit) => edit.action.reportedSource)
@@ -48,22 +47,36 @@ export function useDraftSources(
   return {
     edits,
     status,
-    line: names.length
-      ? names[0] + (names.length > 1 ? ` and ${names.length - 1} more` : '')
-      : edits.length
-        ? 'No source given'
-        : 'No sources yet',
     ...confirmation,
   };
 }
 
+/** Record that a person checked this source. */
+export function ConfirmSource({
+  action: { actionId },
+  sources: { pending, failed, confirm },
+}: {
+  action: { actionId: string };
+  sources: ReturnType<typeof useDraftSources>;
+}) {
+  return (
+    <>
+      <button type="button" disabled={pending !== null} onClick={() => void confirm(actionId)}>
+        Mark as verified
+      </button>
+      {failed === actionId && <span role="alert">Could not save this. Try again.</span>}
+    </>
+  );
+}
+
 export function SourcesView({
   projectId,
-  sources: { edits, status, pending, failed, confirm },
+  sources,
 }: {
   projectId: string;
   sources: ReturnType<typeof useDraftSources>;
 }) {
+  const { edits, status } = sources;
   const { canEdit } = useContext(LiveDraft)!;
   const cards = useContext(LiveActivity)?.cards ?? {};
   const label = useActorLabel(
@@ -85,17 +98,8 @@ export function SourcesView({
               note={reason || undefined}
               verifiedBy={verifier && label(verifier)}
             >
-              {canEdit && (
-                <button
-                  type="button"
-                  disabled={pending !== null}
-                  onClick={() => void confirm(action.actionId)}
-                >
-                  Mark as verified
-                </button>
-              )}
+              {canEdit && <ConfirmSource action={action} sources={sources} />}
             </ReportedSource>
-            {failed === action.actionId && <p role="alert">Could not save this. Try again.</p>}
             <ActionSources expanded projectId={projectId} action={action} />
           </section>
         );

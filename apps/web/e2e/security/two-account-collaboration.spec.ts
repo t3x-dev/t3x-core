@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { waitForRequestBudget } from '../fixtures/api-helpers';
-import { openWorkspaceTool } from '../fixtures/workspace-tools';
+import { prepareReview, saveField } from '../fixtures/workspace-tools';
 
 const authEnabled = process.env.T3X_E2E_AUTH_ENABLED === '1';
 const runId = `${Date.now()}-${process.pid}`;
@@ -18,12 +18,13 @@ const accountB = {
   namespace: `collab-b-${runId}`,
 };
 
-// Source upload and the authoring dialog still live in Classic workspace.
-async function openClassicWorkspace(page: Page, branch: string) {
-  await page.getByRole('link', { name: 'Classic workspace', exact: true }).click();
-  await expect(page).toHaveURL((url) =>
-    url.pathname.endsWith(`/branches/${encodeURIComponent(branch)}/workspaces`)
-  );
+/** The files a chat can use again are added under the message box. */
+async function addSource(page: Page, name: string, text: string, total: RegExp) {
+  await page.getByRole('button', { name: /^Files and sources/ }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('menuitem', { name: 'Add to workspace' }).click();
+  await (await chooser).setFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+  await expect(page.getByRole('button', { name: total })).toBeVisible();
 }
 
 // The page creates empty projects and copies examples. This scenario needs product requirements.
@@ -116,52 +117,25 @@ test.describe('two-account browser collaboration', () => {
       await pageA.goto(`/${accountA.namespace}/${repositoryName}?view=overview`);
       await pageA.getByRole('link', { name: 'Workspace', exact: true }).click();
       await expect(pageA).toHaveURL((url) => url.pathname.endsWith('/workspace-shell'));
-      await openClassicWorkspace(pageA, 'main');
       await pageA.screenshot({
         path: testInfo.outputPath('01-account-a-created-repository.png'),
         fullPage: true,
         animations: 'disabled',
       });
 
-      const initialSourcesButton = pageA.getByRole('button', { name: /Workspace sources/ });
-      await initialSourcesButton.press('Enter');
-      const initialFileChooser = pageA.waitForEvent('filechooser');
-      await pageA.getByRole('menuitem', { name: 'Add source', exact: true }).click();
-      await (await initialFileChooser).setFiles({
-        name: `prd-starter-evidence-${runId}.txt`,
-        mimeType: 'text/plain',
-        buffer: Buffer.from(
-          'The initial PRD records product collaborators and provides a reviewed baseline for account B.'
-        ),
-      });
-      await expect(
-        pageA.getByText(/prd-starter-evidence-.* added as source evidence/)
-      ).toBeVisible();
-
-      await openWorkspaceTool(pageA, 'Edit Draft');
-      const initialDraftDialog = pageA.getByRole('dialog', { name: 'Edit Workspace Draft' });
-      await initialDraftDialog.getByRole('button', { name: 'Edit audience', exact: true }).click();
-      await initialDraftDialog
-        .getByRole('textbox', { name: 'New value', exact: true })
-        .fill('Product collaborators');
-      await initialDraftDialog.getByLabel('Comment (optional)').fill('Establish the collaboration baseline');
-      const saveInitialDraft = pageA.waitForResponse(
-        (response) =>
-          /\/workspaces\/[^/]+\/authoring\/actions$/.test(new URL(response.url()).pathname) &&
-          response.request().method() === 'POST'
+      await saveField(pageA, 'audience', 'Product collaborators');
+      await addSource(
+        pageA,
+        `prd-starter-evidence-${runId}.txt`,
+        'The initial PRD records product collaborators and provides a reviewed baseline for account B.',
+        /· 1 workspace source$/
       );
-      await initialDraftDialog.getByRole('button', { name: 'Save change', exact: true }).click();
-      await expect(initialDraftDialog.getByRole('button', { name: 'Edit audience' })).toBeVisible();
-      await initialDraftDialog.getByRole('button', { name: 'Close', exact: true }).click();
-      expect((await saveInitialDraft).ok()).toBe(true);
-      await expect(pageA.getByText(/\d+ unsaved/, { exact: false })).toHaveCount(0);
-      await openWorkspaceTool(pageA, 'Draft preview');
       const prepareInitialReview = pageA.waitForResponse(
         (response) =>
           /\/workspaces\/[^/]+\/authoring\/reviews$/.test(new URL(response.url()).pathname) &&
           response.request().method() === 'POST'
       );
-      await pageA.getByRole('button', { name: 'Review changes', exact: true }).click();
+      await prepareReview(pageA);
       expect((await prepareInitialReview).ok()).toBe(true);
       const commitInitialReview = pageA.waitForResponse(
         (response) =>
@@ -233,60 +207,28 @@ test.describe('two-account browser collaboration', () => {
         .click();
       expect((await createBranch).status()).toBe(201);
       await expect(pageB).toHaveURL((url) =>
+        url.pathname.endsWith(`/branches/${encodeURIComponent(branchName)}`)
+      );
+      await pageB.getByRole('link', { name: 'Propose change', exact: true }).click();
+      await expect(pageB).toHaveURL((url) =>
         url.pathname.endsWith(`/branches/${encodeURIComponent(branchName)}/workspace-shell`)
       );
-      await openClassicWorkspace(pageB, branchName);
 
-      const evidenceFileName = `browser-collaboration-${runId}.txt`;
-      const sourcesButton = pageB.getByRole('button', { name: /Workspace sources/ });
-      await expect(sourcesButton).toBeEnabled();
-      await sourcesButton.press('Enter');
-      const fileChooser = pageB.waitForEvent('filechooser');
-      await pageB.getByRole('menuitem', { name: 'Add source', exact: true }).click();
-      await (await fileChooser).setFiles({
-        name: evidenceFileName,
-        mimeType: 'text/plain',
-        buffer: Buffer.from(
-          'Product collaborators need account B to author a reviewed change and account A to merge its pull request.'
-        ),
-      });
-      await expect(pageB.getByText(`${evidenceFileName} added as source evidence.`)).toBeVisible();
-
-      await openWorkspaceTool(pageB, 'Edit Draft');
-      const draftDialog = pageB.getByRole('dialog', { name: 'Edit Workspace Draft' });
-      await expect(draftDialog).toBeVisible();
-      await draftDialog.getByRole('button', { name: 'Edit outcome', exact: true }).click();
-      await draftDialog
-        .getByRole('region', { name: 'Edit current Draft value' })
-        .getByLabel('New value')
-        .fill(changeText);
-      await draftDialog.getByLabel('Comment (optional)').fill('Verify two-account browser collaboration');
-      const saveDraft = pageB.waitForResponse(
-        (response) =>
-          /\/workspaces\/[^/]+\/authoring\/actions$/.test(new URL(response.url()).pathname) &&
-          response.request().method() === 'POST'
+      await saveField(pageB, 'outcome', changeText);
+      await addSource(
+        pageB,
+        `browser-collaboration-${runId}.txt`,
+        'Product collaborators need account B to author a reviewed change and account A to merge its pull request.',
+        // Sources belong to the project, so the first one is here too.
+        /· 2 workspace sources$/
       );
-      await draftDialog.getByRole('button', { name: 'Save change', exact: true }).click();
-      await expect(draftDialog.getByRole('button', { name: 'Edit outcome' })).toBeVisible();
-      await draftDialog.getByRole('button', { name: 'Close', exact: true }).click();
-
-      const loadLatest = pageB.getByRole('button', { name: 'Load latest', exact: true });
-      await loadLatest.click();
-      await expect(loadLatest).toBeHidden();
-      const savedDraft = await saveDraft;
-      expect(savedDraft.ok(), await savedDraft.text()).toBe(true);
-
-      const prepareReview = pageB.waitForResponse(
+      const prepareReviewB = pageB.waitForResponse(
         (response) =>
           /\/workspaces\/[^/]+\/authoring\/reviews$/.test(new URL(response.url()).pathname) &&
           response.request().method() === 'POST'
       );
-      await expect(pageB.getByText(/\d+ unsaved/, { exact: false })).toHaveCount(0);
-      await openWorkspaceTool(pageB, 'Draft preview');
-      const prepareButton = pageB.getByRole('button', { name: 'Review changes', exact: true });
-      await expect(prepareButton).toBeVisible();
-      await prepareButton.click();
-      expect((await prepareReview).ok()).toBe(true);
+      await prepareReview(pageB);
+      expect((await prepareReviewB).ok()).toBe(true);
       const approveAndCommit = pageB.getByRole('button', {
         name: 'Commit',
         exact: true,
@@ -517,7 +459,7 @@ test.describe('two-account browser collaboration', () => {
           directoryReads++;
       });
       await pageB.getByRole('link', { name: 'Community', exact: true }).click();
-      await expect(pageB.getByText(/Namespace members unavailable/)).toBeVisible();
+      await expect(pageB.getByText(/The organization's people did not load/)).toBeVisible();
       await pageB.getByRole('link', { name: 'Manage project access' }).click();
       const guestAccess = pageB.getByRole('region', { name: 'Project access' });
       await expect(guestAccess).toBeFocused();

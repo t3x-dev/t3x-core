@@ -10,7 +10,7 @@
   border-radius: var(--radius-sm);
   background: var(--surface-card);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 .badge:hover {
@@ -35,8 +35,8 @@
   width: auto;
   max-width: 132px;
   height: 23px;
-  gap: 5px;
-  padding: 2px 6px;
+  gap: 4px;
+  padding: 2px 8px;
   border-color: transparent;
   background: var(--surface-app);
   font-weight: 400;
@@ -77,7 +77,7 @@
   color: var(--text-secondary);
 }
 .header h3 {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
 }
 .header code {
@@ -86,15 +86,15 @@
 }
 .details code {
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .details p {
-  margin-top: 10px;
+  margin-top: 12px;
 }
 .source {
   display: grid;
-  gap: 3px;
+  gap: 4px;
   overflow-wrap: anywhere;
 }
 .source + .source {
@@ -113,7 +113,7 @@
   font-weight: 600;
 }
 .version {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .sourceName {
@@ -122,7 +122,7 @@
 .local {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 8px;
 }
 .local svg {
   width: 14px;
@@ -154,8 +154,8 @@
   justify-content: space-between;
   gap: 8px 12px;
   flex-wrap: wrap;
-  padding-top: 10px;
-  margin-top: 14px;
+  padding-top: 12px;
+  margin-top: 16px;
   border-top: 1px solid var(--stroke-divider);
 }
 .actions > .links {
@@ -180,9 +180,9 @@
 }
 .expandedDetails {
   border-top: 1px solid var(--stroke-divider);
-  margin-top: 10px;
+  margin-top: 12px;
   padding-top: 12px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .traceSource {

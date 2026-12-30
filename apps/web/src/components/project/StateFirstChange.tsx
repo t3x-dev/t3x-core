@@ -1,12 +1,7 @@
 'use client';
 
-import {
-  Braces,
-  FolderUp,
-  GitCommitHorizontal,
-  LockKeyhole,
-  MessageSquareText,
-} from 'lucide-react';
+import { FolderUp, GitCommitHorizontal, LockKeyhole, MessageSquareText } from 'lucide-react';
+import { SchemaMark } from '@/components/icons/SchemaMark';
 import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { useBranchSchema } from '@/hooks/schemas/useBranchSchema';
 import type { WorkspaceCandidate } from '@/types/workspaces';
@@ -96,7 +91,7 @@ export function StateFirstChange({
           )}
           {schemaHref && (
             <StartChoice
-              icon={Braces}
+              icon={SchemaMark}
               title={definition.title}
               detail={definition.detail}
               href={schemaHref}

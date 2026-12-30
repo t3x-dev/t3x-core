@@ -13,10 +13,10 @@
   flex-wrap: wrap;
 }
 .heading h1 {
-  font-size: 20px;
+  font-size: 24px;
   line-height: 30px;
   letter-spacing: -0.025em;
-  font-weight: 650;
+  font-weight: 600;
 }
 .heading a {
   font-size: 13px;
@@ -33,15 +33,15 @@
   color: var(--text-secondary);
 }
 .toolbar strong {
-  font-weight: 550;
+  font-weight: 500;
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }
 .toolbar fieldset {
-  gap: 3px;
+  gap: 4px;
 }
 .toolbar button {
-  padding: 6px 12px;
+  padding: 8px 12px;
   border-radius: var(--radius-sm);
   font-weight: 500;
   cursor: pointer;
@@ -65,10 +65,10 @@ button.columns:hover {
   grid-template-columns: minmax(0, 2.8fr) minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 0.8fr) 16px;
   align-items: center;
   gap: 12px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   width: 100%;
   text-align: left;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--text-secondary);
   background: var(--surface-panel);
@@ -91,7 +91,7 @@ button.columns:focus-visible {
 .columns small {
   display: block;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   margin-top: 2px;
 }
 .columns svg {

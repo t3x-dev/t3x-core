@@ -131,7 +131,7 @@ export function InvitationsPageContent() {
               return (
                 <section
                   key={item.invitation.invitation_id}
-                  className="rounded-2xl border border-[var(--stroke-divider)] bg-[var(--surface-primary)] p-5"
+                  className="rounded-2xl border border-[var(--stroke-divider)] bg-[var(--surface-primary)] p-4"
                 >
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
                     <div className="min-w-0 flex-1">

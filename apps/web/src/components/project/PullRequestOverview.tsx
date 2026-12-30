@@ -1,18 +1,15 @@
 import { ArrowRight, GitBranch, ListChecks, UserRound } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
-import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
+import { useMemo } from 'react';
 import { ChangesCard } from '@/components/changes/ChangesCard';
 import { CheckBlocks, Fact, Facts } from '@/components/page/Facts';
-import { StatusLabel } from '@/components/page/PageLayout';
 import { shortHash } from '@/domain/format/formatters';
 import type { ItemStatus } from '@/domain/format/itemStatus';
 import { changePlaces } from '@/domain/format/valueText';
 import { passedCheckCount } from '@/domain/project/checks';
-import { pullRequestChanges, refusal } from '@/domain/project/pullRequestChanges';
-import { ChangeDecision } from './ChangeDecision';
-import { ChangeStory } from './ChangeStory';
+import { pullRequestChanges } from '@/domain/project/pullRequestChanges';
 import { DecisionTally } from './DecisionTally';
+import { PullRequestChangeRows } from './PullRequestChangeRows';
 import type { PullRequestCheck } from './PullRequestChecksPanel';
 import type { MergeReviewLoadState } from './PullRequestMergeReviewPanel';
 import styles from './PullRequestOverview.module.css';
@@ -30,10 +27,7 @@ function checksStatus(checks: readonly PullRequestCheck[], outdated: boolean) {
 
 function checksValue(checks: readonly PullRequestCheck[]) {
   if (!checks.length) return 'Not run yet';
-  const unverified = checks.filter(({ status }) => status === 'not_verified').length;
-  return [passedCheckCount(checks), unverified && `${unverified} not verified`]
-    .filter(Boolean)
-    .join(', ');
+  return passedCheckCount(checks);
 }
 
 export function PullRequestOverview({
@@ -91,12 +85,6 @@ export function PullRequestOverview({
       : terminal
         ? 'No comparison was recorded'
         : 'Not compared yet';
-  // A change that waits shows its story at once. A person opens the others.
-  const [toggled, setToggled] = useState<Record<string, boolean>>({});
-  const waiting = deciding ? items.find(({ decision }) => decision === 'open')?.id : undefined;
-  const [first, setFirst] = useState(waiting);
-  if (!first && waiting) setFirst(waiting);
-  const isOpen = (rowId: string) => toggled[rowId] ?? rowId === first;
   const openChanges = () => onOpenTab('structured-diff');
   return (
     <div className={styles.overview}>
@@ -108,7 +96,7 @@ export function PullRequestOverview({
       >
         {(items.length > 0 || schema > 0) && (
           <div className={styles.tally}>
-            <DecisionTally changes={items}>
+            <DecisionTally changes={items} reviewing={!terminal}>
               {schema > 0 && (
                 <span className={styles.schema}>
                   {schema} schema {schema === 1 ? 'change' : 'changes'}
@@ -118,64 +106,16 @@ export function PullRequestOverview({
           </div>
         )}
         {items.length > 0 && (
-          <ChangeRows decide={deciding}>
-            {visible.map((row) => (
-              <ChangeRow
-                key={row.id}
-                crumbs={row.crumbs}
-                kind={row.kind}
-                before={row.before}
-                after={row.after}
-                decision={row.decision}
-                expanded={!!review && isOpen(row.id)}
-                toggleLabel={`Where ${row.name} comes from`}
-                onToggle={
-                  review ? () => setToggled({ ...toggled, [row.id]: !isOpen(row.id) }) : undefined
-                }
-                status={
-                  terminal
-                    ? row.decision === 'kept' && (
-                        <span className={styles.note}>
-                          {refusal(row, pullRequest.targetBranch) === 'Leave out'
-                            ? 'Left out'
-                            : `Kept ${pullRequest.targetBranch}`}
-                        </span>
-                      )
-                    : row.decision === 'open' && <StatusLabel status="Needs decision" />
-                }
-                aside={
-                  deciding && (
-                    <ChangeDecision
-                      change={row}
-                      targetBranch={pullRequest.targetBranch}
-                      disabled={!decide}
-                      onChoose={(choice) => decide?.(row.id, choice)}
-                    />
-                  )
-                }
-              >
-                {review && (
-                  <ChangeStory
-                    flush
-                    projectId={projectId}
-                    repositoryPath={repositoryPath}
-                    review={review}
-                    change={row}
-                    branches={pullRequest}
-                    merged={pullRequest.status === 'merged'}
-                  >
-                    <button
-                      type="button"
-                      aria-label={`Review ${row.name}`}
-                      onClick={() => onOpenChange(row.path, row.field)}
-                    >
-                      See in Changes
-                    </button>
-                  </ChangeStory>
-                )}
-              </ChangeRow>
-            ))}
-          </ChangeRows>
+          <PullRequestChangeRows
+            projectId={projectId}
+            repositoryPath={repositoryPath}
+            pullRequest={pullRequest}
+            review={review}
+            changes={visible}
+            deciding={deciding}
+            decide={decide}
+            onOpenChange={onOpenChange}
+          />
         )}
         {items.length > visible.length && (
           <button type="button" className={styles.more} onClick={openChanges}>

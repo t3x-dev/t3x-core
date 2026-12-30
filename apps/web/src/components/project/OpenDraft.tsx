@@ -2,11 +2,9 @@
 
 import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
 import Link from 'next/link';
-import { type ReactNode, useEffect, useMemo, useRef } from 'react';
-import type { DraftYOp } from '@/domain/workspaces/draftStructure';
-import { type ProjectFiles, readProjectFiles } from '@/domain/workspaces/projectFiles';
-import { getWorkspaceYOpsRootKey } from '@/domain/workspaces/yopsPaths';
-import { useBranchDraft } from '@/hooks/workspaces/useBranchDraft';
+import { createContext, type ReactNode, useContext } from 'react';
+import type { ProjectFiles } from '@/domain/workspaces/projectFiles';
+import { type DraftSession, useDraftSession } from '@/hooks/workspaces/useDraftSession';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import styles from './AddFiles.module.css';
 
@@ -24,46 +22,43 @@ export interface OpenedDraft {
   schema: WorkspaceAuthoringView['currentSchema'];
   /** Goes up with every change of the draft. */
   revision: number;
+  /** Nothing is on its way, so what is shown is what the draft holds. */
+  settled: boolean;
   /** Resolves with the revision that holds the change. */
-  change: (operations: readonly DraftYOp[], reason: string) => Promise<number>;
+  change: DraftSession['change'];
 }
 
-/** Opens this person's draft and brings it up to date before anything is written to it. */
-export function OpenDraft({
+/** The draft that is open while a page is in Edit mode. Null while it opens. */
+export const EditSession = createContext<DraftSession | null | undefined>(undefined);
+
+type Children = { children: (draft: OpenedDraft) => ReactNode };
+
+/** Opens this person's draft, or uses the one that Edit mode has open. */
+export function OpenDraft(props: OpenDraftProps & Children) {
+  const session = useContext(EditSession);
+  if (session === undefined) return <OwnDraft {...props} />;
+  return <Opened {...props} session={session} />;
+}
+
+function OwnDraft(props: OpenDraftProps & Children) {
+  return <Opened {...props} session={useDraftSession(props)} />;
+}
+
+function Opened({
+  session,
+  branch,
   draftHref,
   children,
-  ...input
-}: OpenDraftProps & { children: (draft: OpenedDraft) => ReactNode }) {
-  const { branch } = input;
-  const { workspace, draft, activity } = useBranchDraft(input);
-  const { view, reconcile } = activity;
-  const behind = view?.synchronization?.required === true;
-  // Without edits there is nothing to choose, so the draft can follow the branch.
-  const follow = behind && view.hasChanges === false;
-  const followed = useRef(false);
-  useEffect(() => {
-    if (!follow || followed.current) return;
-    followed.current = true;
-    void reconcile();
-  }, [follow, reconcile]);
-  const document = view?.current;
-  const files = useMemo(
-    () => readProjectFiles(document, getWorkspaceYOpsRootKey(workspace.schemaBindings)),
-    [document, workspace.schemaBindings]
-  );
-  const error =
-    draft.error ??
-    (document === undefined ? activity.error : null) ??
-    (behind ? activity.reconciliationError : null);
-  if (error)
+}: OpenDraftProps & Children & { session: DraftSession | null }) {
+  if (session?.error)
     return (
       <p role="alert" className={styles.message}>
-        {error}
+        {session.error}
       </p>
     );
-  if (!view || document === undefined || follow)
+  if (!session?.view || session.view.current === undefined || session.follow)
     return <output className={styles.message}>Opening your draft…</output>;
-  if (behind)
+  if (session.behind)
     return (
       <p className={styles.message}>
         {branch} has newer commits than your draft. <Link href={draftHref}>Update your draft</Link>{' '}
@@ -71,16 +66,10 @@ export function OpenDraft({
       </p>
     );
   return children({
-    files,
-    schema: view.currentSchema,
-    revision: view.compositionRevision,
-    change: async (operations, reason) => {
-      const saved = await activity.publish({
-        request_id: crypto.randomUUID(),
-        operations: files.toDraft(operations),
-        reason,
-      });
-      return saved.compositionRevision;
-    },
+    files: session.files,
+    schema: session.view.currentSchema,
+    revision: session.view.compositionRevision,
+    settled: session.settled,
+    change: session.change,
   });
 }

@@ -48,7 +48,7 @@ export function ProjectDangerZone({
 
   return (
     <SettingsSection
-      description="Actions here affect everyone with access to this repository."
+      description="Actions here affect everyone with access to this project."
       icon={TriangleAlert}
       id="danger"
       title="Danger zone"
@@ -101,7 +101,7 @@ export function ProjectDangerZone({
             </DialogDescription>
           </DialogHeader>
           <Input
-            aria-label="Repository name confirmation"
+            aria-label="Project name confirmation"
             autoComplete="off"
             disabled={deleting}
             onChange={(event) => setConfirmation(event.target.value)}

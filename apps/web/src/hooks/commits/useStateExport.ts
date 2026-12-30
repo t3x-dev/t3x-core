@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   downloadStateExport,
+  fetchBundleExport,
   fetchStateExport,
   supportsExactStateExport,
 } from '@/infrastructure/stateExport';
+
+export type ExportContents = Parameters<typeof fetchStateExport>[3] | 'with-schema';
 
 export function useStateExport(projectId: string, commitDigest: string) {
   const [pending, setPending] = useState(false);
@@ -21,7 +24,7 @@ export function useStateExport(projectId: string, commitDigest: string) {
   }, [projectId, commitDigest]);
   const supported = supportsExactStateExport(projectId, commitDigest);
 
-  async function download(format: 'json' | 'yaml', scope: Parameters<typeof fetchStateExport>[3]) {
+  async function download(format: 'json' | 'yaml', contents: ExportContents) {
     if (requestInFlight.current || !supported) return;
     const request = new AbortController();
     requestInFlight.current = request;
@@ -29,13 +32,10 @@ export function useStateExport(projectId: string, commitDigest: string) {
     setError(null);
     setDownloaded(false);
     try {
-      const artifact = await fetchStateExport(
-        projectId,
-        commitDigest,
-        format,
-        scope,
-        request.signal
-      );
+      const artifact =
+        contents === 'with-schema'
+          ? await fetchBundleExport(projectId, commitDigest, request.signal)
+          : await fetchStateExport(projectId, commitDigest, format, contents, request.signal);
       if (request.signal.aborted) return;
       downloadStateExport(artifact);
       setDownloaded(true);

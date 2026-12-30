@@ -22,7 +22,6 @@ function setup(initial: Record<string, unknown>, studio = false) {
             value={value}
             onChange={setValue}
             studio={studio}
-            ruleTest={studio ? <div data-testid="value-test">Try a sample</div> : undefined}
           />
         </SchemaFieldValidation>
         <button disabled={!!error} onClick={() => save(value)} type="button">
@@ -64,10 +63,8 @@ it('shows configured false, zero and null values and preserves untouched attribu
   expect(screen.getByLabelText('Default value for slot task/title')).not.toBeVisible();
   fireEvent.click(screen.getByText('Advanced settings · 1'));
   expect(screen.getByLabelText('Default value for slot task/title')).toHaveValue('null');
-  expect(screen.getByLabelText('Number ≥ for slot task/title')).toHaveValue('0');
-  expect(screen.getByLabelText('Require supporting evidence for slot task/title')).toHaveValue(
-    'false'
-  );
+  expect(screen.getByLabelText('Lowest number for slot task/title')).toHaveValue('0');
+  expect(screen.getByLabelText('Needs a source for slot task/title')).toHaveValue('false');
   fireEvent.change(screen.getByLabelText('Description for slot task/title'), {
     target: { value: 'Task title' },
   });
@@ -98,15 +95,15 @@ it('groups Studio rule creation beside validation and keeps lower-frequency sett
   expect(within(addRule).getByRole('option', { name: 'Allowed values' })).toBeVisible();
   expect(within(addRule).queryByRole('option', { name: 'Default value' })).not.toBeInTheDocument();
   expect(screen.getByLabelText('Add a setting')).not.toBeVisible();
-  const trial = screen.getByTestId('value-test');
   const advanced = screen.getByText('Advanced settings · 1').closest('details')!;
-  expect(rules.compareDocumentPosition(trial) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(trial.compareDocumentPosition(advanced) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(rules.compareDocumentPosition(advanced) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.click(screen.getByText('Advanced settings · 1'));
   const settings = screen.getByLabelText('Add a setting');
   expect(settings).toBeVisible();
   expect(within(settings).getByRole('option', { name: 'Format hint' })).toBeVisible();
-  expect(within(settings).queryByRole('option', { name: 'Length ≤' })).not.toBeInTheDocument();
+  expect(
+    within(settings).queryByRole('option', { name: 'Most characters' })
+  ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
   expect(save).toHaveBeenLastCalledWith(initial);
 });

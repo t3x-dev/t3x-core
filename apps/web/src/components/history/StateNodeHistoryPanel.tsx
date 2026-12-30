@@ -108,7 +108,7 @@ export function StateNodeHistoryPanel({
           >
             {writtenPath}
           </p>
-          <p className="mt-2 flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+          <p className="mt-2 flex items-center gap-2 text-xs text-[var(--text-secondary)]">
             <History aria-hidden="true" className="size-3.5 text-[var(--text-tertiary)]" />
             First-parent changes through{' '}
             <span title={commit.hash} className="font-mono">
@@ -122,7 +122,7 @@ export function StateNodeHistoryPanel({
         label="Field history entries"
         className="min-h-0 flex-1 [&>[data-slot=state-scroll-area-scrollbar]]:hidden"
       >
-        <div className="px-4 py-5">
+        <div className="px-4 py-4">
           <div className="relative before:absolute before:bottom-0 before:left-[7px] before:top-2 before:w-px before:bg-[var(--stroke-divider)]">
             {entries.map((entry) => (
               <HistoryEntry

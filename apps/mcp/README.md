@@ -168,7 +168,6 @@ capabilities:
 | `state:presentation:revise` | Commit a complete author presentation on a ref at an expected head |
 | `pages:propose` | Offer a design for the shared page that a person approves in Share |
 | `state:restore` | Restore historical structured Content to a fresh owned Draft |
-| `delivery:deploy`, `delivery:rollback` | Independently enable preview assignment and rollback |
 | `delivery`, `delivery:prepare` | List targets and receipts, or prepare a portable artifact in an owned Workspace |
 | `runs:repository` | List saved repository evaluation Runs and read one by Run ID |
 | `transitions` | Inspect Transition, read fixed Review or Commit result, Transition resource |
@@ -300,14 +299,6 @@ A prepared receipt includes the portable bundle in `artifact.content`,
 with its UTF-8 byte length, SHA-256 digest and committed Schema digest.
 A failed preparation returns a failed receipt and a null artifact.
 
-Use `action=deploy` with a prepared portable receipt's `delivery_id` and a
-UUID `request_id` to assign it to the built-in `preview` slot. To roll back,
-use `action=rollback` with the historical `deployment_id` and a fresh UUID.
-Both actions require project edit access to the owned Workspace. Replay a
-write with its original UUID. The list response includes recent preview
-deployment records and `current_deployment`. Its `actualArtifactDigest`
-identifies the artifact currently assigned to the slot.
-
 ### Repository Runs
 
 Use `t3x_repository_runs` with `action=list` and `project_id`, optionally
@@ -418,7 +409,7 @@ node tools/mcp-qualification.mjs --run journey workspace-validation-oci
 
 Proposal Generation and the Web-authorized journey use a deterministic
 OpenAI-compatible server on loopback. The journey follows a Source-backed change
-through a fixed Web Review, exact Commit read-back, and built-in preview rollback.
+through a fixed Web Review, exact Commit read-back, and a portable artifact.
 The exact-source phase verifies byte preservation and parsed attachment
 reads. Commit validation checks persisted findings and separate read and
 trigger permissions. `workspace-validation` simulates a missing OCI runtime.

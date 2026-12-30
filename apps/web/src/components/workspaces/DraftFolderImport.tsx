@@ -117,7 +117,7 @@ export function DraftFolderImport({
 
   const notes = useMemo(() => {
     const found = new Map(plan && misfits ? misfits(plan.values) : []);
-    for (const [path, reason] of found) found.set(path, `This will stop the review. ${reason}`);
+    for (const [path, reason] of found) found.set(path, `This cannot be saved yet. ${reason}`);
     for (const { path, value } of plan?.values ?? [])
       if (isSchemaFile(value))
         found.set(

@@ -14,6 +14,8 @@ type Props = {
   sourceId: string;
   targetId: string;
   checkSummary: string;
+  /** Changes that go in without an answer from anyone. */
+  unreviewed: number;
   mergeAllowed: boolean;
   busy: boolean;
   closing: boolean;
@@ -41,6 +43,7 @@ export function PullRequestFinishActions({
   sourceId,
   targetId,
   checkSummary,
+  unreviewed,
   mergeAllowed,
   busy,
   closing,
@@ -148,7 +151,12 @@ export function PullRequestFinishActions({
           <>
             <strong>
               Merge #{number} into {target}?
-            </strong>
+            </strong>{' '}
+            {unreviewed > 0 && (
+              <span>
+                Includes {unreviewed} {unreviewed === 1 ? 'change' : 'changes'} not reviewed yet.
+              </span>
+            )}
             <span className={styles.versionPair}>
               {source} <code title={sourceId}>{shortHash(sourceId)}</code> → {target}{' '}
               <code title={targetId}>{shortHash(targetId)}</code>

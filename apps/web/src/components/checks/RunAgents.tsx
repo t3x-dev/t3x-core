@@ -1,6 +1,6 @@
 'use client';
 
-import { Bot, Plus, RefreshCw } from 'lucide-react';
+import { Bot, Plus, RotateCw } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
@@ -77,7 +77,16 @@ export function RunAgents({
       <section className={s.runner} aria-label="Runner">
         <strong>Runner</strong>
         <RunStatus
-          status={runner.isLoading ? 'pending' : connected ? 'passed' : 'failed'}
+          // Without an agent nothing is broken. It is only not set up yet.
+          status={
+            runner.isLoading
+              ? 'pending'
+              : connected
+                ? 'passed'
+                : agents.data?.length
+                  ? 'failed'
+                  : 'not_observed'
+          }
           label={runner.isLoading ? 'Connecting' : connected ? 'Connected' : 'Not connected'}
         />
         {!runner.isLoading && !connected ? (
@@ -88,7 +97,7 @@ export function RunAgents({
           </span>
         ) : null}
         <Button variant="ghost" size="sm" onClick={runner.refetch} disabled={runner.isLoading}>
-          <RefreshCw size={14} /> Check again
+          <RotateCw size={14} /> Check again
         </Button>
       </section>
       {failure ? (
@@ -116,7 +125,8 @@ export function RunAgents({
       ) : null}
       {agents.error && !agents.data ? (
         <div role="alert" className={styles.empty}>
-          <h2>Agents unavailable</h2>
+          <h2>Agents did not load</h2>
+          <p>Your work is safe.</p>
           <Button variant="outline" onClick={agents.refetch}>
             Try again
           </Button>

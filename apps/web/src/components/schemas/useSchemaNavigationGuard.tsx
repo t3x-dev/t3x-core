@@ -18,7 +18,6 @@ export type SchemaEditorNavigation = {
   openField?: (path: string) => void;
   undo?: () => void;
   openRules?: () => void;
-  describeChanges?: () => void;
   discard?: () => void;
 };
 

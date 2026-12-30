@@ -212,7 +212,7 @@ function WorkspaceImportConfirmation({
             <Button variant="outline" onClick={onChooseProject}>
               Choose a project
             </Button>
-            <Button onClick={destination.refetch}>Retry</Button>
+            <Button onClick={destination.refetch}>Try again</Button>
           </>
         ) : (
           <Button
@@ -280,7 +280,7 @@ function Destination({
       </form>
       <select
         aria-label="Destination project"
-        className="h-10 w-full rounded-md border border-[var(--stroke-default)] bg-[var(--surface-card)] px-2 text-sm"
+        className="w-full"
         value={selected ? projectId : ''}
         onChange={(event) => setProjectId(event.target.value)}
         disabled={targets.loading}
@@ -298,7 +298,7 @@ function Destination({
         <div role="alert" className="text-xs text-[var(--status-error)]">
           {targets.error}
           <button type="button" onClick={targets.retry} className="ml-2 underline">
-            Retry
+            Try again
           </button>
         </div>
       )}
@@ -424,7 +424,7 @@ function CandidateConfirmation({
           {error || studio.error}
           {studio.error && (
             <button type="button" onClick={() => void studio.refresh()} className="ml-2 underline">
-              Retry
+              Try again
             </button>
           )}
         </p>

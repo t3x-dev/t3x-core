@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle, ChevronRight, Loader2, Tag, X, XCircle } from 'lucide-react';
+import { CheckCircle, ChevronRight, CircleAlert, Loader2, Tag, X } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -211,7 +211,7 @@ export function ReportHeader({
         {/* Status badge */}
         <Badge variant="outline" className={cn('shrink-0', statusColor)}>
           {status === 'completed' && <CheckCircle className="mr-1 h-3 w-3" />}
-          {status === 'failed' && <XCircle className="mr-1 h-3 w-3" />}
+          {status === 'failed' && <CircleAlert className="mr-1 h-3 w-3" />}
           {status === 'running' && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
           Run status · {status}
         </Badge>

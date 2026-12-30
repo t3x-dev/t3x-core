@@ -25,7 +25,7 @@
     "chalk": "^5.4.1",
     "commander": "^13.1.0",
     "glob": "^13.0.0",
-    "js-yaml": "^4.3.1",
+    "js-yaml": "^4.3.3",
     "json-canonicalize": "2.0.0",
     "nanoid": "^5.1.16",
     "ora": "^8.1.1",

@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import styles from './QuotaBar.module.css';
 
 const BLOCKS = 24;
@@ -37,7 +37,6 @@ export function QuotaBar({ used, small = false }: { used?: number; small?: boole
           key={index}
           data-filled={index < filled || undefined}
           data-newest={index === filled - 1 || undefined}
-          style={{ '--place': index } as CSSProperties}
         />
       ))}
     </span>

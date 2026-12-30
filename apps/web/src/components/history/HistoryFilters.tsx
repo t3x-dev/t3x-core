@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, GitBranch, Search, SlidersHorizontal, UserRound } from 'lucide-react';
+import { GitBranch, Search, SlidersHorizontal, UserRound } from 'lucide-react';
 import styles from './HistoryList.module.css';
 
 export function HistoryFilters({
@@ -55,7 +55,6 @@ export function HistoryFilters({
               )
             )}
           </select>
-          <ChevronDown size={13} aria-hidden="true" />
         </label>
         <button
           type="button"
@@ -96,7 +95,6 @@ export function HistoryFilters({
                 )
               )}
             </select>
-            <ChevronDown size={13} aria-hidden="true" />
           </label>
           <label className={styles.filterControl}>
             From

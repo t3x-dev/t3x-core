@@ -42,7 +42,8 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
       .getByRole('list', { name: 'Pull requests' })
       .getByRole('button', { name: /^Finish the delivery checklist/ });
     const shortcut = page.getByRole('link', { name: 'Checks for PR #' + number, exact: true });
-    await expect(row).toContainText(author);
+    // Your own work says You. Its identity stays on the name.
+    await expect(row.getByText('You', { exact: true })).toHaveAttribute('title', author);
     await expect(row).toContainText('review-checklist');
     await expect(row).toContainText('main');
     await row.click();
@@ -84,9 +85,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     const field = page.getByRole('button', { name: 'Inspect r.value', exact: true });
     await overview.click();
     await expect(page).toHaveURL(/prTab=overview/);
-    // The way to the full change sits in the story of the value, which opens on demand.
-    const story = page.getByRole('button', { name: 'Where r.value comes from', exact: true });
-    await story.click();
+    // The way to the full change sits in the story of the value. The first story is open.
     await page.getByRole('button', { name: 'Review r.value', exact: true }).click();
     await expect(field).toHaveAttribute('aria-pressed', 'true');
     await expect(field).toBeFocused();
@@ -99,8 +98,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await expect(page).toHaveURL(/prTab=overview/);
     await page.reload();
     const changes = page.getByRole('region', { name: 'Changes in this pull request' });
-    await expect(changes).toContainText('1 approved');
-    await story.click();
+    await expect(changes).toContainText('1 included, not reviewed yet');
     await expect(changes.getByRole('button', { name: 'Review r.value' })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('proverview-resume.png'),
@@ -447,7 +445,11 @@ test('create from the inspected revisions only and reopen the existing PR', asyn
       .filter({ has: page.getByRole('heading', { name: 'Closed', exact: true }) });
     await expect(row).toContainText('closed without merging');
     const closer = after.activity.find((item: { type: string }) => item.type === 'closed').actor_id;
-    await expect(row).toContainText(closer === 'current-user' ? 'Actor not recorded' : closer);
+    await expect(row).toContainText(closer === 'current-user'
+        ? 'Actor not recorded'
+        : closer === 'human:local-user'
+          ? 'You'
+          : closer);
     await expect(trail.getByRole('link', { name: /result commit/i })).toHaveCount(0);
     await page.screenshot({
       path: testInfo.outputPath('prfinish-activity-closed.png'),

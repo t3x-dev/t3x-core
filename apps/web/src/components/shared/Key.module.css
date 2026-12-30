@@ -1,0 +1,9 @@
+.key {
+  padding-inline: 4px;
+  border: 1px solid var(--stroke-default);
+  border-bottom-width: 2px;
+  border-radius: var(--corner-mark);
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  font: 0.8125rem / 1.4 var(--font-mono);
+}

@@ -8,7 +8,7 @@
 }
 .timeline button {
   width: 100%;
-  padding: 14px 10px;
+  padding: 16px 8px;
   border-radius: var(--corner-control);
   text-align: start;
   overflow-wrap: anywhere;
@@ -21,7 +21,7 @@
 .range {
   display: flex;
   align-items: center;
-  gap: 6px 14px;
+  gap: 8px 16px;
   flex-wrap: wrap;
   font-size: 0.8125rem;
   color: var(--text-secondary);
@@ -41,7 +41,7 @@
   flex: none;
 }
 .byline {
-  margin: 6px 0 8px;
+  margin: 8px 0 8px;
 }
 .range {
   font-variant-numeric: tabular-nums;
@@ -52,7 +52,7 @@
 }
 .operation {
   margin-inline-start: 12px;
-  padding-block: 5px;
+  padding-block: 4px;
 }
 .operation pre {
   white-space: pre-wrap;

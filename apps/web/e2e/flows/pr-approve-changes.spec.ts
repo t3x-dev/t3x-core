@@ -148,7 +148,7 @@ test('take one list item, leave out another, refuse a clean change and write an 
     await page.getByRole('button', { name: 'Keep main: trip.price' }).click();
     await expect(page.getByText('Decisions saved', { exact: true })).toBeVisible();
     const overview = page.getByRole('tabpanel', { name: 'Overview' });
-    for (const count of ['1 approved', '1 rewritten', '2 not approved'])
+    for (const count of ['1 included, not reviewed yet', '1 rewritten', '2 not approved'])
       await expect(overview).toContainText(count);
 
     // Each side names the commit that gave its value.

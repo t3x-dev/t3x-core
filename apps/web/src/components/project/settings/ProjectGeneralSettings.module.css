@@ -28,9 +28,9 @@
 .returnLink {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 30px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   padding-inline: 4px;
   color: var(--accent-commit);
   font-size: 13px;
@@ -51,7 +51,7 @@
   color: var(--text-primary);
 }
 .pageHeading h1 {
-  font: 600 22px / 1.45 var(--design-display, system-ui);
+  font: 600 24px / 1.45 var(--design-display, system-ui);
   letter-spacing: -0.025em;
 }
 .content {
@@ -76,7 +76,7 @@
 .identifiers,
 .contents {
   min-width: 0;
-  padding: var(--settings-pad, 18px);
+  padding: var(--settings-pad, 16px);
   border: 1px solid var(--stroke-default);
   border-radius: var(--design-radius, var(--corner-surface));
   background: var(--surface-card);
@@ -118,7 +118,7 @@
   display: grid;
   align-items: start;
   gap: 12px;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .details > div {
   max-width: none;
@@ -147,11 +147,11 @@
 }
 .general textarea {
   min-height: 76px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   line-height: 1.6;
 }
 .descriptionField > p {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 .actions {
   display: flex;
@@ -163,7 +163,7 @@
 }
 .unsaved {
   order: 1;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .copyField {
@@ -198,7 +198,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 .statIcon {
@@ -215,7 +215,7 @@
 }
 .stats dt {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
   color: var(--text-secondary);
 }
@@ -300,8 +300,8 @@
   :global([data-design="design3"]) .stats > div {
     display: grid;
     grid-template-columns: auto 1fr;
-    padding: 10px;
-    gap: 2px 6px;
+    padding: 8px;
+    gap: 2px 8px;
     background: var(--design-panel);
     border-radius: var(--corner-surface);
   }
@@ -309,7 +309,7 @@
     grid-column: 1 / -1;
   }
   :global([data-design="design3"]) .stats dd {
-    font-size: 20px;
+    font-size: 18px;
   }
 }
 @media (max-width: 760px) {

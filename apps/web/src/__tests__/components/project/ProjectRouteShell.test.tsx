@@ -84,7 +84,7 @@ describe('ProjectRouteShell', () => {
     expect(screen.getByRole('navigation', { name: 'Project views' }).closest('header')).toBe(
       screen.getByRole('banner')
     );
-    expect(await screen.findByRole('heading', { name: 'Test Project' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Test Project' })).toBeInTheDocument();
     await waitFor(() =>
       expect(navigation.replace).toHaveBeenCalledWith(
         '/team/Test-Project/branches/main/history?view=list',
@@ -122,7 +122,7 @@ describe('ProjectRouteShell', () => {
       </ProjectRouteShell>
     );
 
-    expect(screen.getByRole('heading', { name: 'Test Project' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Test Project' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Project', exact: true })).not.toBeInTheDocument();
     expect(navigation.replace).not.toHaveBeenCalled();
   });

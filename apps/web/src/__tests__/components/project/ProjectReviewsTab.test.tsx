@@ -11,6 +11,8 @@ Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
 
 import { clearQueryCache } from '@/hooks/shared/useQuery';
 
+const push = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 const branchInventory = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/shared/useBranches', () => ({ useBranches: branchInventory }));
 
@@ -115,6 +117,7 @@ configure({ asyncUtilTimeout: 5000 });
 
 describe('first pull request', () => {
   const props = { projectId: 'fresh', repositoryPath: '/owner/fresh' };
+  const createBranch = vi.fn();
   function inventory(branchHeads: Record<string, string | null>) {
     return {
       branches: Object.keys(branchHeads),
@@ -123,6 +126,7 @@ describe('first pull request', () => {
       loading: false,
       error: null,
       refresh: vi.fn(),
+      create: createBranch,
     };
   }
   const emptyPage = {
@@ -140,12 +144,6 @@ describe('first pull request', () => {
       { main: null },
       'No commits yet',
       'Commit to main before comparing branches.',
-      '/owner/fresh/workspace-shell',
-    ],
-    [
-      { main: 'a' },
-      'Create a second branch',
-      'Open tools → Branches',
       '/owner/fresh/workspace-shell',
     ],
     [
@@ -171,6 +169,57 @@ describe('first pull request', () => {
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
     expect(pullRequestApi.fetchCompareCandidates).not.toHaveBeenCalled();
     expect(pullRequestApi.createPullRequest).not.toHaveBeenCalled();
+  });
+
+  it('starts the second branch in place of a form that cannot be used', async () => {
+    createBranch.mockResolvedValue({ name: 'new-prices' });
+    branchInventory.mockReturnValue(inventory({ main: 'a' }));
+    pullRequestApi.fetchCompareCandidates.mockResolvedValue({
+      base_branches: ['main'],
+      compare_branches: [],
+    });
+    render(<ProjectReviewsTab {...props} startNew />);
+    expect(await screen.findByRole('heading', { name: 'Start with a branch' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Create pull request' })).toBeNull();
+    const name = screen.getByLabelText('Name of the new branch');
+    fireEvent.change(name, { target: { value: 'main' } });
+    expect(screen.getByRole('alert')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Create branch' })).toBeDisabled();
+    fireEvent.change(name, { target: { value: 'new-prices' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create branch' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/owner/fresh/branches/new-prices'));
+    expect(createBranch).toHaveBeenCalledWith('new-prices', 'main');
+  });
+
+  it('names a pull request by its changes, until a person writes a title', async () => {
+    pullRequestApi.fetchCompareCandidates.mockResolvedValue({
+      base_branches: ['main', 'real/feature'],
+      compare_branches: [
+        { ...realCompareCandidate, title: `Merge ${realCompareCandidate.branch}`, description: '' },
+      ],
+    });
+    changePreview.mockReturnValue({
+      changes: [
+        {
+          id: 'end',
+          kind: 'modified',
+          op: 'set',
+          path: 'trip.yaml/end',
+          beforeValue: '14',
+          afterValue: '15',
+          values: { before: '14', after: '15' },
+          reason: '',
+          summary: '',
+        },
+      ],
+      error: null,
+      loading: false,
+    });
+    render(<ProjectReviewsTab {...props} startNew startFrom={realCompareCandidate.branch} />);
+    const title = await screen.findByLabelText('Title');
+    await waitFor(() => expect(title).toHaveValue('Update End in trip.yaml'));
+    fireEvent.change(title, { target: { value: 'One more day' } });
+    expect(title).toHaveValue('One more day');
   });
 
   it('keeps an empty read-only list free of write actions', async () => {
@@ -1017,7 +1066,7 @@ describe('ProjectReviewsTab', () => {
 
   it('refreshes branch comparisons when a workspace commit is created', async () => {
     pullRequestApi.fetchCompareCandidates
-      .mockResolvedValueOnce({ base_branches: ['main'], compare_branches: [] })
+      .mockResolvedValueOnce({ base_branches: ['main', 'real/feature'], compare_branches: [] })
       .mockResolvedValue({
         base_branches: ['main'],
         compare_branches: [realCompareCandidate],
@@ -1118,11 +1167,11 @@ describe('ProjectReviewsTab', () => {
     pullRequestApi.fetchCompareCandidates.mockImplementation((_projectId: string, base: string) =>
       base === 'main'
         ? Promise.resolve({
-            base_branches: ['feature/prd-audience'],
+            base_branches: ['feature/prd-audience', 'feature/empty'],
             compare_branches: [],
           })
         : Promise.resolve({
-            base_branches: ['feature/prd-audience'],
+            base_branches: ['feature/prd-audience', 'feature/empty'],
             compare_branches: [],
           })
     );
@@ -1595,9 +1644,9 @@ describe('ProjectReviewsTab', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     const overview = screen.getByRole('tabpanel', { name: 'Overview' });
     // The counts come from the comparison, not from the stored summary.
-    expect(within(overview).getByText('2 approved')).toBeVisible();
+    expect(within(overview).getByText('2 included, not reviewed yet')).toBeVisible();
     expect(within(overview).getByText('3 to decide')).toBeVisible();
-    expect(within(overview).getByText('0 of 4 passed, 1 not verified')).toBeVisible();
+    expect(within(overview).getByText('0 of 3 passed')).toBeVisible();
 
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Overview' }), { key: 'End' });
     expect(screen.getByRole('tab', { name: 'Activity' })).toHaveFocus();
@@ -1605,9 +1654,8 @@ describe('ProjectReviewsTab', () => {
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Activity' }), { key: 'ArrowLeft' });
     expect(screen.getByRole('tab', { name: 'Checks' })).toHaveFocus();
     expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
-    // Its status says enough. Only a problem gets a sentence.
-    expect(screen.getByText('Not verified')).toBeVisible();
-    expect(screen.queryByText(/No CommitV2 Statement constraint provider/)).toBeNull();
+    // Older pull requests saved a line that never checked anything.
+    expect(screen.queryByText('Constraints')).toBeNull();
     expect(screen.getByText('Failed')).toBeVisible();
     const evidence = screen.getByText('View full evidence');
     fireEvent.click(evidence);
@@ -1789,7 +1837,7 @@ describe('ProjectReviewsTab', () => {
     expect(pullRequestApi.mergePullRequest).not.toHaveBeenCalled();
   });
 
-  it('distinguishes missing observations from permission to merge and from checks in progress', async () => {
+  it('does not count an old line that never checked anything', async () => {
     pullRequestApi.fetchPullRequest.mockResolvedValue({
       ...blockedPullRequestDetail,
       status: 'ready',
@@ -1814,8 +1862,19 @@ describe('ProjectReviewsTab', () => {
         initialDetailTab="overview"
       />
     );
-    expect(await screen.findByText('0 of 1 passed, 1 not verified')).toBeVisible();
     await waitFor(() => expect(prStatus()).toBe('Ready'));
+    expect(await screen.findByText('Not run yet')).toBeVisible();
+    // It does not count as a check that changed either.
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge PR' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Confirm merge' })).toBeEnabled()
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm merge' }));
+    await waitFor(() => expect(pullRequestApi.mergePullRequest).toHaveBeenCalled());
+    // The server compares every recorded check, also the one that is not listed.
+    expect(JSON.stringify(pullRequestApi.mergePullRequest.mock.calls)).toContain(
+      `"check_ids":["${blockedPullRequestDetail.checks[0].id}"]`
+    );
     expect(screen.queryByText('Passed')).not.toBeInTheDocument();
   });
 
@@ -1850,11 +1909,11 @@ describe('ProjectReviewsTab', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Approve plan.hotel.name' }));
     expect(screen.queryByRole('button', { name: 'Merge PR' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Keep main: plan.hotel.price' }));
-    // A change without a conflict counts as approved, and can still be refused.
+    // A change without a conflict goes in. Nobody has approved it, and it can still be refused.
     fireEvent.click(screen.getByRole('button', { name: 'Keep main: plan.hotel.rooms' }));
     expect(screen.getByRole('button', { name: 'Approve plan.taxi' })).toHaveAttribute(
       'aria-pressed',
-      'true'
+      'false'
     );
     fireEvent.click(screen.getByRole('button', { name: 'Leave out: plan.taxi' }));
 
@@ -2213,7 +2272,9 @@ describe('ProjectReviewsTab', () => {
     await openChanges();
     await screen.findByRole('heading', { name: 'Resolve conflict' });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
-    within(await screen.findByRole('tabpanel', { name: 'Overview' })).getByText('3 approved');
+    within(await screen.findByRole('tabpanel', { name: 'Overview' })).getByText(
+      '3 included, not reviewed yet'
+    );
     fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Inspect candidate.long' }));
     const inspector = screen.getByRole('complementary', { name: 'Change inspector' });

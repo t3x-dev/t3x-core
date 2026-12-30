@@ -24,7 +24,8 @@ export default function RepositoryWorkspaceShell({
   branch = 'main',
   onBranchChange,
 }: ShellProps) {
-  const entry = parseStateEntry(useSearchParams());
+  const params = useSearchParams();
+  const entry = parseStateEntry(params);
   return (
     <div lang="en" className={`${palette.scope} ${styles.page}`}>
       <div className={styles.live}>
@@ -32,6 +33,7 @@ export default function RepositoryWorkspaceShell({
           <LiveWorkspace
             projectId={projectId}
             entry={entry}
+            draftId={params.get('draft') ?? undefined}
             projectName={name}
             branch={branch}
             canEdit={canEdit}

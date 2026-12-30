@@ -8,8 +8,8 @@
   border-radius: var(--radius-control);
   padding: 0 4px;
   color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 450;
+  font-size: 13px;
+  font-weight: 400;
   line-height: 18px;
 }
 .trigger:hover,
@@ -52,14 +52,14 @@
 .effortPanel {
   border: 1px solid var(--stroke-default);
   background: var(--surface-elevated);
-  box-shadow: var(--fx-shadow-lg);
+  box-shadow: var(--shadow-menu);
 }
 .settingsPanel {
   height: var(--model-panel-height);
   width: 228px;
   flex: 0 0 228px;
   border-radius: var(--corner-surface);
-  padding: 6px;
+  padding: 8px;
 }
 .settingsRow,
 .selectorRow {
@@ -70,7 +70,7 @@
   justify-content: space-between;
   gap: 12px;
   border-radius: var(--corner-control);
-  padding: 0 6px;
+  padding: 0 8px;
   text-align: left;
   line-height: 18px;
 }
@@ -92,7 +92,7 @@
   display: inline-flex;
   min-width: 0;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   overflow: hidden;
   color: var(--text-tertiary);
   white-space: nowrap;
@@ -149,16 +149,16 @@
   min-height: 72px;
   flex: 0 0 196px;
   border-radius: var(--corner-surface);
-  padding: 6px;
+  padding: 8px;
 }
 .searchBox {
   display: flex;
   height: 32px;
   flex: none;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   border-bottom: 1px solid var(--stroke-divider);
-  padding: 0 10px;
+  padding: 0 8px;
 }
 .searchBox svg {
   width: 13px;
@@ -184,7 +184,7 @@
   min-height: 0;
   flex: 1;
   overflow-y: auto;
-  padding: 5px 6px;
+  padding: 4px 8px;
   scrollbar-width: none;
 }
 .option {
@@ -196,7 +196,7 @@
   justify-content: space-between;
   gap: 8px;
   border-radius: var(--corner-control);
-  padding: 0 6px;
+  padding: 0 8px;
   text-align: left;
   line-height: 18px;
 }
@@ -221,14 +221,14 @@
 .empty {
   padding: 16px 8px;
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: 13px;
   text-align: center;
 }
 .addModels {
   height: 32px;
   flex: none;
   border-top: 1px solid var(--stroke-divider);
-  padding: 0 11px;
+  padding: 0 12px;
   text-align: left;
   color: var(--text-secondary);
   font-size: 13px;

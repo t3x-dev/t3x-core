@@ -48,6 +48,13 @@ it.each([
   expect(destination.searchParams.get('catalogProjectId')).toBe('p');
   expect(destination.searchParams.get('q')).toBe('care');
 });
+it('opens for reading also for a person who can edit, until they press Edit', () => {
+  const { rerender } = render(<SchemaCatalogExperience projectId="p" canEdit />);
+  expect(screen.getByText('Read definition')).toBeInTheDocument();
+  mocks.query = 'schemaMode=edit';
+  rerender(<SchemaCatalogExperience projectId="p" canEdit />);
+  expect(screen.getByText('Project Studio')).toBeInTheDocument();
+});
 it('opens the editor from a historical Bindings URL', () => {
   mocks.query = 'schemaView=active&workspace=w&branch=release';
   render(<SchemaCatalogExperience projectId="p">{null}</SchemaCatalogExperience>);

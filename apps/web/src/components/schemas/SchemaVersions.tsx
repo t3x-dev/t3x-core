@@ -1,16 +1,9 @@
 'use client';
 
-import {
-  ArrowRight,
-  Braces,
-  ChevronDown,
-  ChevronRight,
-  GitCompare,
-  Globe,
-  Tags,
-} from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronRight, GitCompare, Globe, Tags } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useRef } from 'react';
+import { SchemaMark } from '@/components/icons/SchemaMark';
 import { StartRow } from '@/components/project/RepositoryStart';
 import { historyTime, shortHash } from '@/domain/format/formatters';
 import {
@@ -74,7 +67,7 @@ function WorkspaceVersion({
       </header>
       {emptyBranch && !pending && !error && !adopted ? (
         <StartRow
-          icon={Braces}
+          icon={SchemaMark}
           title={hasAuthoring(workspace) || hasCandidate ? 'No schema yet' : 'No draft yet'}
         />
       ) : (
@@ -93,7 +86,7 @@ function WorkspaceVersion({
         <p role="alert" className={s.feedback}>
           {error}{' '}
           <button type="button" onClick={onRetry}>
-            Retry
+            Try again
           </button>
         </p>
       ) : emptyBranch && !hasCandidate ? null : !workspace && !hasCandidate ? (
@@ -187,7 +180,7 @@ function Versions(props: Props) {
           <div className={s.feedback} role="alert">
             {history.error}{' '}
             <button type="button" onClick={() => void history.refresh()}>
-              Retry
+              Try again
             </button>
           </div>
         ) : noReleases ? (

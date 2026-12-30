@@ -12,7 +12,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { WorkspaceYOpsEditor } from '@/components/workspaces/WorkspaceYOpsEditor';
 import { schemaDefinitionError } from '@/domain/schemas/fieldValidation';
 import type { SchemaSaveState } from '@/types/schemas';
@@ -26,7 +25,6 @@ export function SchemaYamlEditor({
   autoSavePaused = false,
   workspaceTitle,
   onSave,
-  onReview,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -36,14 +34,12 @@ export function SchemaYamlEditor({
   autoSavePaused?: boolean;
   workspaceTitle: string;
   onSave: (definition: Record<string, unknown>, intent: string) => Promise<void>;
-  onReview: () => Promise<void>;
 }) {
   const [yaml, setYaml] = useState('');
   const [baseline, setBaseline] = useState('');
   const [needsSave, setNeedsSave] = useState(false);
-  const [intent, setIntent] = useState('');
   const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState<'save' | 'review'>();
+  const [busy, setBusy] = useState<'save'>();
   const [confirmClose, setConfirmClose] = useState(false);
   const initialized = useRef(false);
   const saving = useRef(false);
@@ -69,7 +65,6 @@ export function SchemaYamlEditor({
     setYaml(source);
     setBaseline(source);
     setNeedsSave(initiallyDirty);
-    setIntent('');
     setError(undefined);
     setConfirmClose(false);
     hasSaved.current = false;
@@ -120,17 +115,18 @@ export function SchemaYamlEditor({
     if (yaml !== baseline) setConfirmClose(true);
     else onOpenChange(false);
   }
-  async function save(review = false, closeAfter = false) {
+  async function save(closeAfter = false) {
     if (saving.current || !parsed.definition) return;
     saving.current = true;
     const epoch = editorEpoch.current;
-    setBusy(review ? 'review' : 'save');
+    setBusy('save');
     setError(undefined);
     setSaveFailure(undefined);
-    let saved = hasSaved.current && !dirty;
+    // Without an edit there is nothing to keep.
+    let saved = !dirty;
     try {
       if (!saved) {
-        await onSave(parsed.definition, intent.trim() || 'Edit Schema YAML.');
+        await onSave(parsed.definition, 'Edit Schema YAML.');
         if (editorEpoch.current !== epoch) return;
         setBaseline(yaml);
         setNeedsSave(false);
@@ -138,13 +134,12 @@ export function SchemaYamlEditor({
         saved = true;
       }
       if (latestYaml.current !== yaml) return;
-      if (review) await onReview();
-      else if (closeAfter) onOpenChange(false);
+      if (closeAfter) onOpenChange(false);
       setConfirmClose(false);
     } catch (cause) {
       if (editorEpoch.current !== epoch) return;
       const message = cause instanceof Error ? cause.message : 'Please try again.';
-      setError(saved && review ? `Saved. Could not open Review: ${message}` : message);
+      setError(message);
       if (!saved)
         setSaveFailure({
           status:
@@ -176,17 +171,7 @@ export function SchemaYamlEditor({
       return;
     const timer = window.setTimeout(() => void saveCurrent.current(), 800);
     return () => window.clearTimeout(timer);
-  }, [
-    autoSave,
-    autoSavePaused,
-    open,
-    dirty,
-    parsed.definition,
-    busy,
-    saveFailure,
-    confirmClose,
-    intent,
-  ]);
+  }, [autoSave, autoSavePaused, open, dirty, parsed.definition, busy, saveFailure, confirmClose]);
   function download() {
     const url = URL.createObjectURL(new Blob([yaml], { type: 'application/yaml' }));
     const anchor = document.createElement('a');
@@ -225,19 +210,17 @@ export function SchemaYamlEditor({
             <div className="min-w-0 space-y-2">
               <h3 className="font-medium">Status</h3>
               <output className="block text-[var(--text-secondary)]" aria-live="polite">
-                {busy === 'review'
-                  ? 'Opening review…'
-                  : busy
-                    ? 'Saving…'
-                    : saveFailure
-                      ? `${saveFailure.status === 'conflict' ? 'Conflict' : 'Save failed'} · edits kept`
-                      : dirty
-                        ? autoSavePaused
-                          ? 'Unsaved · resolve Schema checks'
-                          : 'Unsaved changes'
-                        : hasSaved.current
-                          ? 'Saved'
-                          : 'No unsaved changes'}
+                {busy
+                  ? 'Saving…'
+                  : saveFailure
+                    ? `${saveFailure.status === 'conflict' ? 'Conflict' : 'Save failed'} · edits kept`
+                    : dirty
+                      ? autoSavePaused
+                        ? 'Unsaved · resolve Schema checks'
+                        : 'Unsaved changes'
+                      : hasSaved.current
+                        ? 'Saved'
+                        : 'No unsaved changes'}
               </output>
             </div>
             <Button
@@ -255,7 +238,7 @@ export function SchemaYamlEditor({
               <WorkspaceYOpsEditor
                 ariaLabel="Schema definition YAML editor"
                 value={yaml}
-                readOnly={busy === 'review' || (!!busy && !autoSave)}
+                readOnly={!!busy && !autoSave}
                 onChange={(value) => {
                   setYaml(value);
                   if (!saveFailure) setError(undefined);
@@ -269,22 +252,6 @@ export function SchemaYamlEditor({
               >
                 {parsed.error || error}
               </p>
-            ) : null}
-            {!confirmClose ? (
-              <label
-                className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-[var(--stroke-divider)] px-4 py-2 text-xs text-[var(--text-secondary)]"
-                htmlFor="schema-yaml-intent"
-              >
-                <span>Change description (optional)</span>
-                <Input
-                  id="schema-yaml-intent"
-                  className="h-8 min-w-48 flex-1 bg-[var(--surface-panel)] text-xs shadow-none"
-                  value={intent}
-                  disabled={!!busy}
-                  onChange={(event) => setIntent(event.target.value)}
-                  placeholder="Describe this change"
-                />
-              </label>
             ) : null}
           </div>
         </div>
@@ -313,29 +280,19 @@ export function SchemaYamlEditor({
               <Button
                 size="sm"
                 disabled={!!busy || !parsed.definition}
-                onClick={() => void save(false, true)}
+                onClick={() => void save(true)}
               >
                 Save and close
               </Button>
             </>
           ) : (
-            <>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!!busy || !parsed.definition || !dirty}
-                onClick={() => void save()}
-              >
-                {saveFailure ? 'Retry save' : autoSave ? 'Save now' : 'Save'}
-              </Button>
-              <Button
-                size="sm"
-                disabled={!!busy || !parsed.definition}
-                onClick={() => void save(true)}
-              >
-                Review changes
-              </Button>
-            </>
+            <Button
+              size="sm"
+              disabled={!!busy || !parsed.definition}
+              onClick={() => void save(true)}
+            >
+              Done
+            </Button>
           )}
         </div>
       </DialogContent>

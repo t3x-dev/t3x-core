@@ -36,6 +36,7 @@ export interface ProjectShellProject {
   outputsCount?: number;
   visibility?: 'private' | 'unlisted' | 'public';
   repositoryProfile?: RepositoryProfile;
+  canEdit?: boolean;
   yschemaValidation?: YSchemaValidationSummary | null;
 }
 
@@ -116,7 +117,7 @@ export function ProjectShell({
 
   return (
     <div
-      className={`${workbench.shell} flex h-dvh ${activeTab === 'schemas' ? '' : 'min-h-[680px]'} flex-col overflow-hidden bg-[var(--surface-app)] text-[var(--text-primary)] [--text-base:14px] [--text-lg:16px] [--text-sm:13px] [--text-xs:12px]`}
+      className={`${workbench.shell} flex h-dvh ${activeTab === 'schemas' ? '' : 'min-h-[680px]'} flex-col overflow-hidden bg-[var(--surface-app)] text-[var(--text-primary)]`}
       style={repositoryWorkbenchTracks}
     >
       <AppHeader
@@ -137,14 +138,19 @@ export function ProjectShell({
                 name={project.name}
                 className={headerStyles.repositoryMark}
               />
-              <h1>{project.name}</h1>
+              <span>{project.name}</span>
             </Link>
             {visibilityLabel && (
               <span className={headerStyles.contextBadge}>{visibilityLabel}</span>
             )}
           </>
         }
-        end={<AppHeaderControls action={<RepositoryShortcut owner={actualOwner} />} />}
+        end={
+          <AppHeaderControls
+            action={<RepositoryShortcut owner={actualOwner} />}
+            newProjectOwner={actualOwner}
+          />
+        }
         secondaryNavigation={
           <RepositoryNavigation
             activeTab={selectedTab === 'history' ? 'state' : selectedTab}
@@ -154,6 +160,7 @@ export function ProjectShell({
               if (project.id) rememberRepositorySettingsReturn(project.id, settingsHref);
             }}
             projectId={idNavigation ? undefined : project.id}
+            canDecide={project.canEdit === true}
             projectIdNavigation={idNavigation}
             branch={branch}
             workspaceId={workspaceId}

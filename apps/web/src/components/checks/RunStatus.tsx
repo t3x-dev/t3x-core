@@ -1,10 +1,10 @@
 import {
   CheckCircle2,
+  CircleAlert,
   CircleDashed,
   CircleMinus,
   Clock3,
   TriangleAlert,
-  XCircle,
 } from 'lucide-react';
 import { resultLabel } from '@/domain/project/runRecords';
 import styles from './RunStatus.module.css';
@@ -17,7 +17,7 @@ export function RunStatus({ status, label }: { status: string; label?: string })
     status === 'passed'
       ? CheckCircle2
       : failed
-        ? XCircle
+        ? CircleAlert
         : warning
           ? TriangleAlert
           : active

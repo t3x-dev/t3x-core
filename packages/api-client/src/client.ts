@@ -39,10 +39,6 @@ import {
   WorkspaceDeliveryListSchema,
   type WorkspaceDeliveryResult,
   WorkspaceDeliveryResultSchema,
-  type WorkspaceDeploymentInput,
-  type WorkspaceDeploymentResult,
-  WorkspaceDeploymentResultSchema,
-  type WorkspaceRollbackInput,
 } from './workspace-delivery.js';
 import {
   type RunWorkspaceValidationInput,
@@ -112,7 +108,12 @@ import {
   RepositoryRunsPageSchema,
   type RepositoryRunTriggerInput,
 } from './repository-runs.js';
-import { type StateExportArtifact, StateExportArtifactSchema } from './state-export.js';
+import {
+  type PortableArtifact,
+  PortableArtifactSchema,
+  type StateExportArtifact,
+  StateExportArtifactSchema,
+} from './state-export.js';
 import { transitionResponseSchemas } from './transition-runtime.js';
 import type {
   AddedProjectVersions,
@@ -1316,36 +1317,6 @@ export class T3xClient {
     );
   }
 
-  async deployWorkspaceArtifact(
-    projectId: string,
-    workspaceId: string,
-    input: WorkspaceDeploymentInput
-  ): Promise<WorkspaceDeploymentResult> {
-    return this.request(
-      'POST',
-      `/v1/projects/${encodeURIComponent(projectId)}/workspaces/${encodeURIComponent(workspaceId)}/deployments`,
-      input,
-      undefined,
-      undefined,
-      WorkspaceDeploymentResultSchema
-    );
-  }
-
-  async rollbackWorkspaceArtifact(
-    projectId: string,
-    workspaceId: string,
-    input: WorkspaceRollbackInput
-  ): Promise<WorkspaceDeploymentResult> {
-    return this.request(
-      'POST',
-      `/v1/projects/${encodeURIComponent(projectId)}/workspaces/${encodeURIComponent(workspaceId)}/deployments/rollback`,
-      input,
-      undefined,
-      undefined,
-      WorkspaceDeploymentResultSchema
-    );
-  }
-
   async exportCommitState(
     projectId: string,
     digest: string,
@@ -1361,6 +1332,22 @@ export class T3xClient {
       { project_id: projectId, format, state_digest: expectedStateDigest, scope },
       options,
       StateExportArtifactSchema
+    );
+  }
+
+  /** One version with the Schema it was committed under, as a single JSON file. */
+  async exportCommitBundle(
+    projectId: string,
+    digest: string,
+    options?: T3xRequestOptions
+  ): Promise<PortableArtifact> {
+    return this.request<PortableArtifact>(
+      'GET',
+      `/v1/commits/${encodeURIComponent(digest)}/export`,
+      undefined,
+      { project_id: projectId, format: 'bundle' },
+      options,
+      PortableArtifactSchema
     );
   }
 

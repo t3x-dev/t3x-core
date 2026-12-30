@@ -15,6 +15,7 @@ import {
   type PreparedReview,
   registerBrowser,
 } from '../fixtures/mcp-qualification';
+import { openDraft } from '../fixtures/workspace-tools';
 
 const seed = promisify(execFile);
 const deletedPath = 'prd/requirements/retired';
@@ -213,17 +214,12 @@ test('MCP applies a governed candidate and a signed-in Web reviewer confirms its
     const unconfirmed = await prepare(after);
     expect(JSON.stringify(unconfirmed)).toContain('SOURCE_REPLACEMENT_NOT_ALLOWED');
 
-    await page.goto(
-      `${repository.canonical_path}/branches/main/workspaces?workspace=${workspace_id}&workspaceMode=compose`
-    );
-    const openDraft = page.getByRole('button', { name: 'Open Draft', exact: true });
-    await openDraft.click();
-    await page.getByRole('button', { name: 'Changes', exact: true }).click();
-    await expect(openDraft).toHaveAttribute('aria-expanded', 'true');
-    const confirmation = page.getByRole('button', { name: 'Confirm deletion', exact: true });
-    await expect(confirmation).toBeVisible();
-    await page.locator('details summary').filter({ hasText: '删除范围' }).click();
-    await expect(page.locator('details[open] code').filter({ hasText: deletedPath })).toBeVisible();
+    await page.goto(`${repository.canonical_path}/workspace-shell?draft=${workspace_id}`);
+    const panel = await openDraft(page);
+    const deletion = panel.getByRole('region', { name: 'Deletion to confirm' });
+    await expect(deletion).toContainText('1 deletion');
+    const confirmation = deletion.getByRole('button', { name: 'Confirm deletion', exact: true });
+    await expect(confirmation).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath('candidate-deletion-confirmation.png') });
     const receiptResponse = page.waitForResponse(
       (response) =>
@@ -232,6 +228,7 @@ test('MCP applies a governed candidate and a signed-in Web reviewer confirms its
     );
     await confirmation.click();
     const receipt = await receiptResponse;
+    await expect(deletion).toHaveCount(0);
     expect(receipt.ok()).toBe(true);
     expect((await receipt.json()).data.authorization).toMatchObject({
       actionId: args.request_id,

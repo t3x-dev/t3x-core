@@ -165,7 +165,7 @@ it('says that a file does not fit the schema, before it is added', async () => {
   open({ found: found({ 'budget.yaml': 'currency: yen' }) });
   const notes = await screen.findByRole('list', { name: 'Files to add' });
   expect(notes).toHaveTextContent('budget.yaml');
-  expect(notes).toHaveTextContent('This will stop the review. currency');
+  expect(notes).toHaveTextContent('This cannot be saved yet. currency');
   expect(mocks.publish).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: 'Add to Draft' })).toBeEnabled();
   cleanup();

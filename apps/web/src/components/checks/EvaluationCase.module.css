@@ -10,7 +10,7 @@
 .facts {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  padding: 14px 0;
+  padding: 16px 0;
 }
 .facts div {
   padding: 0 16px;
@@ -22,7 +22,7 @@
 .facts dt,
 .report header span,
 .report time {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .facts dd {
@@ -74,7 +74,7 @@
 .report > .pair,
 .inspector section,
 .inspector > p {
-  padding: 14px 16px;
+  padding: 16px 16px;
 }
 .pair {
   display: grid;
@@ -82,16 +82,16 @@
   gap: 16px;
 }
 .pair pre {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   background: var(--surface-panel);
   border-radius: var(--radius-sm);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 15rem;
   overflow: auto;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 20px;
-  padding: 10px 12px;
+  padding: 8px 12px;
 }
 .inspector {
   display: grid;
@@ -99,7 +99,7 @@
 }
 .inspector section {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   align-content: start;
   grid-template-columns: minmax(0, 1fr);
 }
@@ -109,7 +109,7 @@
 .inspector nav button {
   display: flex;
   align-items: baseline;
-  gap: 14px;
+  gap: 16px;
   justify-content: space-between;
   width: 100%;
   padding: 12px 16px;
@@ -128,7 +128,7 @@
 }
 .inspector nav button span:last-child {
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: 13px;
 }
 .inspector p {
   color: var(--text-secondary);
@@ -137,7 +137,7 @@
   width: 100%;
   display: flex;
   justify-content: flex-start;
-  gap: 10px;
+  gap: 8px;
   border-bottom: 1px solid var(--stroke-default);
   border-radius: 0;
   background: transparent;
@@ -146,7 +146,7 @@
 }
 .tabs button[role="tab"] {
   font-size: 13px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: none;
   border-radius: 0;
   height: 40px;

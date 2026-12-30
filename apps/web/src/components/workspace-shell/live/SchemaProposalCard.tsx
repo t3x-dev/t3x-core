@@ -61,6 +61,7 @@ export function SchemaProposalCard({
         <ChangeRows label="Proposed schema changes" columns={false}>
           {rows.slice(0, preview).map(({ card, path, kind, crumbs, before, after }) => (
             <ChangeRow
+              rule
               key={card.settingsId}
               title={path}
               kind={kind}
