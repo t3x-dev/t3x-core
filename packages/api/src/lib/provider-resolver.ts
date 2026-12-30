@@ -1,17 +1,14 @@
 import {
   type AnyProvider,
-  createProviderForModel,
   GENERATION_RUNTIME_PROVIDER_IDS,
   type GenerationRuntimeProviderId,
   getCanonicalModelId,
   getModelInfo,
-  type LLMProvider,
   normalizeRuntimeProviderId,
   type RegistryConfig,
   runtimeProviderIdForPublic,
 } from '@t3x-dev/core';
 import { type AnyDB, findConversationById, findProjectById, findUserById } from '@t3x-dev/storage';
-import { loadResolvedProviderConfig } from './provider-config';
 import { getProviderRegistry } from './provider-registry';
 
 export type RuntimeProviderId = GenerationRuntimeProviderId;
@@ -320,13 +317,4 @@ export async function resolveProviderAndModel(
   }
 
   return { ok: true, registry, providerId, provider, model };
-}
-
-export async function createModelBoundProvider(model: string): Promise<LLMProvider | null> {
-  const overrides = await loadResolvedProviderConfig();
-  return createProviderForModel(model, {
-    anthropic: overrides.ANTHROPIC_API_KEY ?? process.env.ANTHROPIC_API_KEY,
-    openai: overrides.OPENAI_API_KEY ?? process.env.OPENAI_API_KEY,
-    google: overrides.GOOGLE_AI_STUDIO_KEY ?? process.env.GOOGLE_AI_STUDIO_KEY,
-  });
 }

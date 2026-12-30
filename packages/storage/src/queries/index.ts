@@ -7,24 +7,16 @@
 
 export {
   type AgentDraftStatus,
-  adoptAgentDraft,
   type CreateAgentDraftInput,
-  deleteAgentDraft,
   findAgentDraftById,
   findAgentDraftsByProject,
-  getAgentDraftTextHash,
   insertAgentDraft,
   type ListAgentDraftsOptions,
-  supersedeAgentDraft,
-  type UpdateAgentDraftInput,
-  updateAgentDraft,
-  updateAgentDraftStatus,
 } from './agent-drafts';
 // API Keys
 export {
   type CreateApiKeyInput,
   createApiKey,
-  findActiveApiKeyByName,
   findApiKeyById,
   findApiKeyByValue,
   isAppConnectionKey,
@@ -44,7 +36,6 @@ export {
   type CreateBranchInput,
   deleteBranch,
   ensureMainBranch,
-  findBranchById,
   findBranchByName,
   findBranchesByProject,
   findCurrentBranch,
@@ -120,11 +111,7 @@ export {
 export * from './connected-app-requests';
 export * from './content-snapshots';
 // Conversation Contexts (per-conversation context customization)
-export {
-  deleteConversationContext,
-  getConversationContext,
-  setConversationContext,
-} from './conversation-contexts';
+export { getConversationContext, setConversationContext } from './conversation-contexts';
 // Conversations
 export {
   ConversationHistoryReferencedError,
@@ -132,7 +119,6 @@ export {
   type CreateConversationInput,
   deleteConversation,
   deleteConversationAndUnlinkSources,
-  findConversationByAliasOrId,
   findConversationById,
   findConversationsByProject,
   findWithheldConversation,
@@ -159,24 +145,19 @@ export {
   type ListDeployAgentsOptions,
   type UpdateDeployAgentInput,
   updateDeployAgent,
-  updateDeployAgentRunStatus,
 } from './deployAgents';
 // Drafts (Workbench)
 export {
-  abandonDraft,
   advanceCleanWorkspaceAfterMerge,
   ConflictError,
   commitDraft,
   DraftAuthoringConflictError,
   deleteDraft,
-  findAutoDraftsByConversation,
   findDraftById,
   findSchemaStartupWorkspace,
   findWorkspaceDraft,
   findWorkspaceDraftForOwner,
   findWorkspaceDraftOwner,
-  forkDraft,
-  insertAutoDraft,
   insertDraft,
   type ListDraftOptions,
   listDraftsByProject,
@@ -185,7 +166,6 @@ export {
   listWorkspaceDraftsForOwner,
   listWorkspaceSummaries,
   NotFoundError,
-  promoteDraft,
   renewWorkspaceAuthoring,
   saveWorkspaceSchemaPreparation,
   sealWorkspaceAuthoring,
@@ -193,7 +173,6 @@ export {
   transactWorkspaceReconciliation,
   type UpdateDraftInput,
   updateDraft,
-  updateDraftPreview,
   upsertWorkspaceDraft,
   type WorkspaceDraftInput,
   type WorkspaceOwner,
@@ -205,59 +184,22 @@ export {
   type PublicCatalogTagKind,
 } from './explore-tag-suggestions';
 // Extraction Feedback (Anchoring L4)
-export {
-  type AdaptiveFeedbackStats,
-  type ExtractionFeedbackStats,
-  getAdaptiveFeedbackStats,
-  getExtractionFeedbackStats,
-  type InsertExtractionFeedbackInput,
-  insertExtractionFeedback,
-  listExtractionFeedback,
-} from './extraction-feedback';
+export { type AdaptiveFeedbackStats, getAdaptiveFeedbackStats } from './extraction-feedback';
 // Global Settings (key-value config store)
-export {
-  deleteGlobalSetting,
-  getGlobalSetting,
-  listGlobalSettings,
-  setGlobalSetting,
-} from './global-settings';
+export { deleteGlobalSetting, getGlobalSetting, setGlobalSetting } from './global-settings';
 export * from './last-seen-versions';
 // Leaf History (generation history for leaves)
-export {
-  type CreateLeafHistoryInputExtended,
-  countHistoryByLeafId,
-  createLeafHistory,
-  deleteHistoryByLeafId,
-  deleteLeafHistory,
-  findHistoryByLeafId,
-  findHistoryByLeafIdOrderedByAttempt,
-  findLeafHistoryById,
-  type ListLeafHistoryOptions,
-} from './leaf-history';
 // Leaf Output Edits (Item 17 — Constraint Reverse Learning)
-export {
-  type CreateLeafOutputEditInput,
-  deleteEditsByLeafId,
-  findEditsByLeafId,
-  findEditsByProject,
-  insertLeafOutputEdit,
-  type ListLeafOutputEditsOptions,
-} from './leaf-output-edits';
 // Leaves (owns constraints, output, validation)
 export {
   createLeaf,
-  deleteLeaf,
   findLeafById,
   findLeavesByCommit,
   findLeavesByProject,
-  getLeavesByIds,
   type ListLeavesOptions,
   type UpdateLeafInput,
   updateLeaf,
-  updateLeafAssertions,
-  updateLeafAtomic,
   updateLeafOutput,
-  updateLeafRunnerAssertions,
 } from './leaves';
 export {
   findMaterialFile,
@@ -291,15 +233,6 @@ export {
 } from './merge-drafts';
 // Observable Metrics (event tracking)
 export {
-  getMetricsByProject,
-  getMetricsInTimeRange,
-  getMetricsSummary,
-  type MetricsEventOutput,
-  type MetricsSummaryRow,
-  type RecordMetricInput,
-  recordMetric,
-} from './metrics';
-export {
   findNamespaceMembershipForPrincipal,
   findProjectAuthorityFacts,
   findProjectsAuthorityFacts,
@@ -317,11 +250,6 @@ export {
   insertPersonalNamespace,
 } from './namespaces';
 // Node Modifications (audit trail)
-export {
-  findModificationsByDraft,
-  type InsertNodeModificationInput,
-  insertNodeModification,
-} from './node-modifications';
 export * from './page-designs';
 // Cursor Pagination
 export { type CursorPage, decodeCursor, encodeCursor, toCursorPage } from './pagination';
@@ -329,12 +257,9 @@ export { type CursorPage, decodeCursor, encodeCursor, toCursorPage } from './pag
 export {
   createPin,
   deletePin,
-  deletePinByRef,
   findPinById,
-  findPinByRef,
   findPinsByProject,
   findPinsByType,
-  getPinsByIds,
   type ListPinsOptions,
   updatePinAssertions,
 } from './pins';
@@ -464,17 +389,6 @@ export {
   bufferToFloat32Array,
   type CreateSegmentEmbeddingInput,
   type CreateSegmentEmbeddingsBatchInput,
-  deleteSegmentEmbeddingsByTurn,
-  findEmbeddingsByModel,
-  findSegmentEmbeddingById,
-  findSegmentEmbeddingsByTurn,
-  findSegmentEmbeddingsByTurns,
-  float32ArrayToBuffer,
-  generateSegmentId,
-  getEmbeddingsCountForTurn,
-  hasEmbeddingsForTurn,
-  insertSegmentEmbedding,
-  insertSegmentEmbeddingsBatch,
 } from './segmentEmbeddings';
 // Browser sessions
 export {
@@ -570,7 +484,6 @@ export {
   DecisionNotAuthorizedError,
   DecisionRecordConflictError,
   DecisionRecordIntegrityError,
-  getCommitHistoryEntry,
   getRepositoryDecisionAudit,
   getRepositoryDecisionAuditByDigest,
   getTransitionCommit,
@@ -621,21 +534,6 @@ export {
 export * from './transition-review-snapshots';
 export * from './transition-verification-receipts';
 // Tree State (source-of-truth for current trees)
-export {
-  clearManualEditedFlags,
-  deleteTree,
-  deleteTreeRelationByKey,
-  deleteTreeRelationsByConversation,
-  deleteTreeRelationsByTreeId,
-  deleteTreesByConversation,
-  getTreeByKey,
-  listTreeRelationsByConversation,
-  listTreesByConversation,
-  type UpsertTreeInput,
-  type UpsertTreeRelationInput,
-  upsertTree,
-  upsertTreeRelation,
-} from './tree-state';
 // Turns
 export {
   type CreateTurnInput,
@@ -644,10 +542,7 @@ export {
   findTurnChain,
   findTurnsByConversation,
   findTurnsByHashes,
-  findTurnsByProject,
-  findTurnsInWindow,
   insertTurn,
-  type ListTurnsByProjectOptions,
   type ListTurnsOptions,
   lockTurnsForAuthoring,
   TurnWindowError,
@@ -713,7 +608,6 @@ export {
   archiveYOpsLogEntryForUndo,
   deleteYOpsLogEntry,
   findCommitHashesByYOpsLogIds,
-  getYOpsForCommit,
   getYOpsForTransitionCommit,
   getYOpsLogEntry,
   type InsertYOpsLogInput,
@@ -721,7 +615,6 @@ export {
   listActiveYOpsLogByConversation,
   listLegacyYOpsEvidencePage,
   listYOpsLogByConversation,
-  listYOpsLogByTopic,
   supersedeActiveLLMSuggestions,
   supersedeActiveUncommittedYOpsLogEntries,
   supersedeYOpsLogEntryForRepair,

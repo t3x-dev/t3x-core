@@ -256,19 +256,3 @@ export async function deleteDeployAgent(db: AnyDB, deployAgentId: string): Promi
 
   return result.length > 0;
 }
-
-/**
- * Update deploy agent run status
- */
-export async function updateDeployAgentRunStatus(
-  db: AnyDB,
-  deployAgentId: string,
-  status: 'idle' | 'running' | 'error',
-  lastRunId?: string
-): Promise<DeployAgent | null> {
-  return updateDeployAgent(db, deployAgentId, {
-    status,
-    lastRunId,
-    lastRunAt: lastRunId ? new Date() : undefined,
-  });
-}

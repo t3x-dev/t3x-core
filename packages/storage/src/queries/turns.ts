@@ -8,7 +8,6 @@ import { type ContentBlock, computeTurnHash } from '@t3x-dev/core';
 import { and, asc, desc, eq, gt, inArray, isNull, lt, or } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { conversations, type Turn, turns } from '../schema';
-import { type ConversationReader, ownConversations } from './conversations';
 import { type CursorPage, decodeCursor, toCursorPage } from './pagination';
 import { SourceIngestionConflictError } from './source-ingestion';
 
@@ -30,14 +29,6 @@ export interface ListTurnsOptions {
   order?: 'asc' | 'desc';
   /** Opaque cursor for keyset pagination. Empty string = first page in cursor mode. */
   cursor?: string;
-}
-
-export interface ListTurnsByProjectOptions {
-  projectId: string;
-  /** Lists only turns of conversations this person started. */
-  reader?: ConversationReader;
-  limit?: number;
-  offset?: number;
 }
 
 /**
@@ -223,38 +214,6 @@ export async function findTurnsByConversation(
 }
 
 /**
- * Find turns by project
- */
-export async function findTurnsByProject(
-  db: AnyDB,
-  options: ListTurnsByProjectOptions
-): Promise<Turn[]> {
-  const limit = options.limit ?? 100;
-  const offset = options.offset ?? 0;
-
-  return db
-    .select()
-    .from(turns)
-    .where(
-      and(
-        eq(turns.projectId, options.projectId),
-        options.reader === undefined
-          ? undefined
-          : inArray(
-              turns.conversationId,
-              db
-                .select({ id: conversations.conversationId })
-                .from(conversations)
-                .where(ownConversations(options.reader))
-            )
-      )
-    )
-    .orderBy(desc(turns.createdAt))
-    .limit(limit)
-    .offset(offset);
-}
-
-/**
  * Find last turn in conversation
  */
 export async function findLastTurnInConversation(
@@ -321,35 +280,6 @@ export class TurnWindowError extends Error {
     super(message);
     this.name = 'TurnWindowError';
   }
-}
-
-/**
- * Get turns in a window (from start to end hash)
- */
-export async function findTurnsInWindow(
-  db: AnyDB,
-  startTurnHash: string,
-  endTurnHash: string
-): Promise<Turn[]> {
-  // Verify end turn exists
-  const endTurn = await findTurnByHash(db, endTurnHash);
-  if (!endTurn) {
-    throw new TurnWindowError(`End turn ${endTurnHash} not found`, 'END_NOT_FOUND');
-  }
-
-  // Get the chain ending at end_turn_hash
-  const chain = await findTurnChain(db, endTurnHash, 1000);
-
-  // Find the start index - it MUST be in the chain
-  const startIndex = chain.findIndex((t) => t.turnHash === startTurnHash);
-  if (startIndex === -1) {
-    throw new TurnWindowError(
-      `Start turn ${startTurnHash} is not an ancestor of end turn ${endTurnHash}`,
-      'START_NOT_IN_CHAIN'
-    );
-  }
-
-  return chain.slice(startIndex);
 }
 
 /** Retain exact original turn bytes through authoring publication. */

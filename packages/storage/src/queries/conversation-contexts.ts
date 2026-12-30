@@ -77,27 +77,6 @@ export async function setConversationContext(
   return rowToConversationContext(row);
 }
 
-/**
- * Delete conversation context
- *
- * After deletion, the conversation will use default behavior (all project pins).
- *
- * @param db - Database instance
- * @param conversationId - The conversation ID
- * @returns true if deleted, false if not found
- */
-export async function deleteConversationContext(
-  db: AnyDB,
-  conversationId: string
-): Promise<boolean> {
-  const result = await db
-    .delete(conversationContexts)
-    .where(eq(conversationContexts.conversationId, conversationId))
-    .returning();
-
-  return result.length > 0;
-}
-
 // ============================================================
 // Helpers
 // ============================================================

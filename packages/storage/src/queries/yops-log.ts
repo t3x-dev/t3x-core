@@ -5,7 +5,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { transitionYOpsLogConsumptions } from '../schema-transition-commits';
 import { type YOpsLogInsert, type YOpsLogRecord, yopsLog } from '../schema-trees';
@@ -184,34 +184,6 @@ export async function archiveYOpsLogEntryForUndo(
       .returning();
     return archived;
   })) as YOpsLogRecord | undefined;
-}
-
-/**
- * List yops log entries filtered by conversation AND topic.
- */
-export async function listYOpsLogByTopic(
-  db: AnyDB,
-  conversationId: string,
-  topicId: string
-): Promise<YOpsLogRecord[]> {
-  return db
-    .select()
-    .from(yopsLog)
-    .where(and(eq(yopsLog.conversationId, conversationId), eq(yopsLog.topicId, topicId)))
-    .orderBy(asc(yopsLog.createdAt));
-}
-
-/**
- * Retrieve YOps log entries by their IDs (for commit operations lookup).
- * Returns entries ordered by createdAt ASC.
- */
-export async function getYOpsForCommit(db: AnyDB, yopsLogIds: string[]): Promise<YOpsLogRecord[]> {
-  if (yopsLogIds.length === 0) return [];
-  return db
-    .select()
-    .from(yopsLog)
-    .where(inArray(yopsLog.id, yopsLogIds))
-    .orderBy(asc(yopsLog.createdAt));
 }
 
 /**

@@ -18,7 +18,7 @@ import type {
   LeafType,
 } from '@t3x-dev/core';
 import { generateAssertionId, generateConstraintId, generateLeafId } from '@t3x-dev/core';
-import { and, desc, eq, inArray, lt, or } from 'drizzle-orm';
+import { and, desc, eq, lt, or } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { type LeafRecord, leaves } from '../schema-trees';
 import { type CursorPage, decodeCursor, toCursorPage } from './pagination';
@@ -311,127 +311,6 @@ export async function updateLeafOutput(
   const [updated] = await db.update(leaves).set(setData).where(eq(leaves.id, id)).returning();
 
   return updated ? rowToLeaf(updated) : null;
-}
-
-/**
- * Atomically update a leaf with optional output in a single transaction.
- *
- * Combines updateLeaf + updateLeafOutput into one transaction to prevent
- * partial state (e.g., constraints updated but output write fails).
- */
-export async function updateLeafAtomic(
-  db: AnyDB,
-  id: string,
-  updates: UpdateLeafInput & { output?: string | null }
-): Promise<Leaf | null> {
-  // Drizzle ORM transaction — all AnyDB types (Postgres, Supabase) support .transaction()
-  // biome-ignore lint/suspicious/noExplicitAny: AnyDB union doesn't expose .transaction() but all concrete types do
-  return (db as any).transaction(async (tx: AnyDB) => {
-    const { output: outputValue, ...rest } = updates;
-
-    // Update non-output fields first
-    let leaf = await updateLeaf(tx, id, rest);
-    if (!leaf) return null;
-
-    // Update output if provided
-    if (outputValue !== undefined) {
-      leaf = (await updateLeafOutput(tx, id, outputValue)) ?? leaf;
-    }
-
-    return leaf;
-  });
-}
-
-/**
- * Update leaf assertions (local validation results)
- *
- * Convenience method for setting validation results.
- * Generates IDs for assertions if not provided.
- */
-export async function updateLeafAssertions(
-  db: AnyDB,
-  id: string,
-  assertions: Assertion[]
-): Promise<Leaf | null> {
-  // Generate IDs for assertions if not provided
-  const assertionsWithIds = assertions.map((a) => ({
-    ...a,
-    id: a.id || generateAssertionId(),
-  }));
-
-  const [updated] = await db
-    .update(leaves)
-    .set({ assertions: assertionsWithIds })
-    .where(eq(leaves.id, id))
-    .returning();
-
-  return updated ? rowToLeaf(updated) : null;
-}
-
-/**
- * Update leaf runner assertions (Runner evaluation results)
- *
- * Writes runner evaluation assertions to the separate runner_assertions column,
- * so they don't overwrite local validation results in the assertions column.
- * Generates IDs for assertions if not provided.
- */
-export async function updateLeafRunnerAssertions(
-  db: AnyDB,
-  id: string,
-  assertions: Assertion[]
-): Promise<Leaf | null> {
-  // Generate IDs for assertions if not provided
-  const assertionsWithIds = assertions.map((a) => ({
-    ...a,
-    id: a.id || generateAssertionId(),
-  }));
-
-  const [updated] = await db
-    .update(leaves)
-    .set({ runnerAssertions: assertionsWithIds })
-    .where(eq(leaves.id, id))
-    .returning();
-
-  return updated ? rowToLeaf(updated) : null;
-}
-
-/**
- * Delete a Leaf by ID
- *
- * @returns true if deleted, false if not found
- */
-export async function deleteLeaf(db: AnyDB, id: string): Promise<boolean> {
-  const result = await db.delete(leaves).where(eq(leaves.id, id)).returning();
-
-  return result.length > 0;
-}
-
-/**
- * Get multiple Leaves by IDs
- *
- * Batch query utility to avoid N+1 when fetching multiple leaves.
- * Returns leaves in the same order as the input IDs array.
- * Missing IDs are skipped (no nulls in result).
- */
-export async function getLeavesByIds(db: AnyDB, ids: string[]): Promise<Leaf[]> {
-  if (ids.length === 0) return [];
-
-  const rows = await db.select().from(leaves).where(inArray(leaves.id, ids));
-
-  // Create a map for O(1) lookup
-  const leafMap = new Map<string, Leaf>();
-  for (const row of rows) {
-    leafMap.set(row.id, rowToLeaf(row));
-  }
-
-  // Return in the original order of input IDs
-  const result: Leaf[] = [];
-  for (const id of ids) {
-    const leaf = leafMap.get(id);
-    if (leaf) result.push(leaf);
-  }
-
-  return result;
 }
 
 // ============================================================
