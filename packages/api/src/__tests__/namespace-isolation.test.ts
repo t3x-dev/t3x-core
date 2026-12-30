@@ -1,5 +1,13 @@
 import type { AnyDB } from '@t3x-dev/storage';
-import { findNamespaceBySlug, findProjects, namespaceMemberships } from '@t3x-dev/storage';
+import {
+  closeAccount,
+  createUser,
+  findNamespaceBySlug,
+  findProjects,
+  insertPersonalNamespace,
+  namespaceMemberships,
+  reopenAccount,
+} from '@t3x-dev/storage';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setupTestDB } from './setup';
@@ -58,6 +66,18 @@ describe('Namespace persistence and project isolation', () => {
   });
 
   afterAll(async () => cleanup());
+
+  it('hides the address of a closed account until it is opened again', async () => {
+    const user = await createUser(mockDB, { email: 'gone@example.test', name: 'Gone' });
+    await insertPersonalNamespace(mockDB, { slug: 'gone-space', ownerUserId: user.id });
+    const status = async () =>
+      (await createAppWithUser('user_visitor').request('/v1/namespaces/gone-space')).status;
+    expect(await status()).toBe(200);
+    await closeAccount(mockDB, user.id, new Date());
+    expect(await status()).toBe(404);
+    await reopenAccount(mockDB, user.id);
+    expect(await status()).toBe(200);
+  });
 
   it('persists a personal namespace and separates it from t3x-dev', async () => {
     const app = createAppWithUser('user_namespace_owner');
