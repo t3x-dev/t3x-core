@@ -23,3 +23,33 @@
   padding: 40px 0;
   color: var(--text-secondary);
 }
+.scope {
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+}
+.preview {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  container: state-page / inline-size;
+  border-top: 1px solid var(--stroke-divider);
+  background: var(--surface-card);
+  color: var(--text-primary);
+}
+.previewTabs {
+  display: flex;
+  padding-inline: 12px;
+  gap: 4px;
+  border-bottom: 1px solid var(--stroke-divider);
+}
+.previewTabs button {
+  padding: 10px 12px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  cursor: pointer;
+}
+.previewTabs button[aria-pressed="true"] {
+  color: var(--text-primary);
+  box-shadow: inset 0 -2px var(--accent-commit);
+}

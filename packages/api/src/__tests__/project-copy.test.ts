@@ -1,5 +1,6 @@
 import { PortableArtifactSchema } from '@t3x-dev/api-client';
 import type { ApiKey } from '@t3x-dev/core';
+import * as storage from '@t3x-dev/storage';
 import {
   type AnyDB,
   findProjectOrigin,
@@ -9,6 +10,7 @@ import {
   getVerifiedTransitionCommitGraph,
   insertPersonalNamespace,
   permanentDeleteProject,
+  projectGrants,
   projects,
   saveWrittenFieldOrder,
   users,
@@ -27,11 +29,13 @@ import {
 import { prepareWorkspaceAuthoringReview } from '../lib/workspace-authoring-review';
 import { readCommittedSchemaBinding } from '../lib/workspace-schema-review';
 import { ensureBuiltInYSchemaArtifacts } from '../lib/yschema-artifact-registry';
+import { authMiddleware } from '../middleware/auth';
 import { commitRoutes } from '../routes/commits.openapi';
 import { exploreRoutes } from '../routes/explore.openapi';
 import { projectFileRoutes } from '../routes/project-files.openapi';
 import { projectRoutes } from '../routes/projects.openapi';
 import { shareRoutes } from '../routes/share.openapi';
+import type { AppEnv } from '../types';
 import { setupTestDB } from './setup';
 
 let db: AnyDB;
@@ -45,23 +49,27 @@ describe('starting a project from something public', () => {
     ({ canonicalName }) => canonicalName === 't3x/care-checklist'
   )!;
 
-  const app = new Hono();
-  app.use('*', async (c, next) => {
+  function signedIn(userId: string) {
+    const client = new Hono();
     const apiKey: ApiKey = {
-      id: `ak_${owner}`,
-      user_id: owner,
+      id: `ak_${userId}`,
+      user_id: userId,
       project_id: null,
       principal_kind: 'human',
       transition_scopes: [],
       key_prefix: 'test',
       name: 'test',
     };
-    c.set('apiKey', apiKey);
-    return next();
-  });
+    client.use('*', async (c, next) => {
+      c.set('apiKey', apiKey);
+      return next();
+    });
+    client.route('/', exploreRoutes);
+    return client;
+  }
+  const app = signedIn(owner);
   app.route('/', projectRoutes);
   app.route('/', projectFileRoutes);
-  app.route('/', exploreRoutes);
   app.route('/', commitRoutes);
   app.route('/', shareRoutes);
 
@@ -377,6 +385,145 @@ describe('starting a project from something public', () => {
       use: null,
     });
     expect((await visit('t3x/nothing-here')).status).toBe(404);
+  });
+
+  it('keeps the public reading identical as a reader gains and loses repository access', async () => {
+    const { data } = await create('Reading', {
+      name: checklist.canonicalName,
+      version: checklist.version,
+      with_content: true,
+    });
+    const projectId = data.project_id;
+    const project = await storage.findProjectById(db, projectId);
+    const publish = (publicReading: 'introduction' | 'values') =>
+      db
+        .update(projects)
+        .set({ visibility: 'public', publicReading })
+        .where(eq(projects.projectId, projectId));
+    const anonymous = new Hono<AppEnv>();
+    anonymous.use('*', authMiddleware);
+    anonymous.route('/api', exploreRoutes);
+    const user = 'outside-reader';
+    const reader = signedIn(user);
+    const path = '/v1/public/explore/repositories/template-owner/Reading';
+    const publicView = async () => (await reader.request(path)).json();
+    const access = async () =>
+      (await (await reader.request(`/v1/explore/projects/${projectId}`)).json()).data;
+    await publish('introduction');
+    expect(await publicView()).toMatchObject({ data: { values: null, use: null } });
+    await publish('values');
+    const response = await anonymous.request('/api' + path);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    const shared = await response.json();
+    expect(shared.data.values.content.trees[0].key).toBe('care_checklist');
+    expect(shared.data.project.repositoryPath).toBeNull();
+    expect(await publicView()).toEqual(shared);
+    expect((await access()).repositoryPath).toBeNull();
+
+    const grantId = 'public-reader';
+    await db.insert(projectGrants).values({
+      grantId,
+      projectId,
+      namespaceId: project!.namespaceId!,
+      principalKind: 'human',
+      principalId: user,
+      role: 'viewer',
+      status: 'active',
+    });
+    const grant = eq(projectGrants.grantId, grantId);
+    for (const role of ['viewer', 'editor', 'admin'] as const) {
+      await db.update(projectGrants).set({ role }).where(grant);
+      expect((await access()).repositoryPath).toBe(`/project/${projectId}`);
+      expect(await publicView()).toEqual(shared);
+    }
+    await db.update(projectGrants).set({ status: 'revoked', revokedAt: new Date() }).where(grant);
+    expect((await access()).repositoryPath).toBeNull();
+    expect(await publicView()).toEqual(shared);
+    await publish('introduction');
+    expect(await publicView()).toMatchObject({ data: { values: null, use: null } });
+    await db
+      .update(projects)
+      .set({ visibility: 'unlisted' })
+      .where(eq(projects.projectId, projectId));
+    expect((await anonymous.request('/api' + path)).status).toBe(404);
+    expect((await reader.request(path)).status).toBe(404);
+  });
+
+  it('reads public fields, schema and history from the same main even when the ref moves', async () => {
+    const { data: source } = await create('Changing', {
+      name: checklist.canonicalName,
+      version: checklist.version,
+      with_content: true,
+    });
+    const id = source.project_id;
+    const share = (visibility: 'private' | 'public') =>
+      db
+        .update(projects)
+        .set({ visibility, publicReading: visibility === 'public' ? 'values' : 'introduction' })
+        .where(eq(projects.projectId, id));
+    await share('public');
+    const head = await getTransitionRefHead(db, { projectId: id, refName: 'main' });
+    // A second lookup by name would see another main.
+    const ref = vi
+      .spyOn(storage, 'getTransitionRefHead')
+      .mockResolvedValueOnce(head)
+      .mockResolvedValue({ format: 'empty', head: null, refName: 'main' });
+    try {
+      const result = await visit('template-owner/Changing');
+      expect(result.status).toBe(200);
+      expect(result.data.values.content.trees[0].key).toBe('care_checklist');
+      expect(result.data.values.schema.definition.nodes).toHaveProperty('items');
+      expect(result.data.values.commits[0]?.hash).toBe(head.head);
+      expect(result.data.project.updatedAt).toBe(result.data.values.commits[0].at);
+      expect(result.data.project.fields).toBe(6);
+      expect(ref).toHaveBeenCalledTimes(1);
+    } finally {
+      ref.mockRestore();
+    }
+    await share('private');
+    expect(await visit('template-owner/Changing')).toEqual(await visit('template-owner/Missing'));
+    expect((await copy('Revoked-copy', id)).status).toBe(404);
+  });
+
+  it('does not return a public read or finish a copy after sharing is withdrawn during the read', async () => {
+    const { data: source } = await create('Withdrawing', {
+      name: checklist.canonicalName,
+      version: checklist.version,
+      with_content: true,
+    });
+    const id = source.project_id;
+    const head = await getTransitionRefHead(db, { projectId: id, refName: 'main' });
+    const setSharing = (
+      visibility: 'public' | 'private',
+      publicReading: 'values' | 'introduction'
+    ) => db.update(projects).set({ visibility, publicReading }).where(eq(projects.projectId, id));
+    const ref = vi.spyOn(storage, 'getTransitionRefHead');
+    async function withdrawDuringRead(visibility: 'private' | 'public') {
+      await setSharing('public', 'values');
+      ref.mockImplementationOnce(async () => {
+        await setSharing(visibility, 'introduction');
+        return head;
+      });
+    }
+    try {
+      await withdrawDuringRead('public');
+      expect((await visit('template-owner/Withdrawing')).data).toMatchObject({
+        values: null,
+        use: null,
+      });
+      await withdrawDuringRead('private');
+      expect(await visit('template-owner/Withdrawing')).toEqual(
+        await visit('template-owner/Missing')
+      );
+      await withdrawDuringRead('private');
+      expect((await copy('Withdrawn-copy', id)).status).toBe(404);
+      // The target name is still free because the denied operation rolled back.
+      await setSharing('public', 'values');
+      expect((await copy('Withdrawn-copy', id)).status).toBe(201);
+    } finally {
+      ref.mockRestore();
+    }
   });
 
   it('uses any public project the same way, and only what its page shows', async () => {

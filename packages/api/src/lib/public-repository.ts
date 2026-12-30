@@ -1,15 +1,21 @@
-import { type PublicRepository, PublicRepositorySchema } from '@t3x-dev/api-client';
+import {
+  type PublicRepository,
+  PublicRepositorySchema,
+  type PublicTreeNode,
+} from '@t3x-dev/api-client';
 import { parseSerializedTransitionObject } from '@t3x-dev/core';
 import {
   type AnyDB,
   findMainStateDocuments,
+  findProjectById,
   findUserProfilesByIds,
   getTransitionRefHead,
   getVerifiedTransitionCommitGraph,
   type Project,
+  TransitionRefHeadIntegrityError,
   TransitionRefNotFoundError,
 } from '@t3x-dev/storage';
-import { listCommitHistoryForRef, semanticContentFromTransitionState } from './commit-reading';
+import { listCommitHistoryFromHead, semanticContentFromTransitionState } from './commit-reading';
 import { orderContent, readFieldOrder } from './field-order';
 import { publicCard } from './public-project-card';
 import { visitorDefinition } from './public-schema-projection';
@@ -29,8 +35,8 @@ function countValues(value: unknown): number {
 }
 
 type Content = ReturnType<typeof semanticContentFromTransitionState>;
-export function countContent(content: Content): number {
-  const inTree = (node: Content['trees'][number]): number =>
+export function countContent(content: Content | NonNullable<Values['content']>): number {
+  const inTree = (node: PublicTreeNode): number =>
     countValues(node.slots) + node.children.reduce((sum, child) => sum + inTree(child), 0);
   return (
     content.trees.reduce((sum, tree) => sum + inTree(tree), 0) +
@@ -80,7 +86,7 @@ export async function readSharedMain(db: AnyDB, projectId: string) {
     readCommittedSchemaBinding(db, projectId, head),
     readFieldOrder(db, projectId),
   ]);
-  if (!graph) return null;
+  if (!graph) throw new TransitionRefHeadIntegrityError(projectId, 'main', head);
   const { trees, rootValues } = orderContent(
     semanticContentFromTransitionState(graph.state),
     order
@@ -97,15 +103,15 @@ export async function readSharedMain(db: AnyDB, projectId: string) {
 }
 
 async function readSharedValues(db: AnyDB, projectId: string): Promise<Values> {
-  const [main, history] = await Promise.all([
-    readSharedMain(db, projectId),
-    listCommitHistoryForRef(db, projectId, 'main', {
-      limit: COMMITS_SHOWN + 1,
-      offset: 0,
-      summary: true,
-    }),
-  ]);
+  const main = await readSharedMain(db, projectId);
   if (!main) return { content: null, schema: null, commits: [], moreCommits: false };
+  const history = await listCommitHistoryFromHead(db, projectId, main.head, {
+    limit: COMMITS_SHOWN + 1,
+    offset: 0,
+    summary: true,
+  });
+  if (history[0]?.id !== main.head)
+    throw new TransitionRefHeadIntegrityError(projectId, 'main', main.head);
   const { content, definition, identity } = main;
   const commits = history.slice(0, COMMITS_SHOWN);
   const actors = commits.map((commit) => commit.committed_by ?? commit.decided_by);
@@ -141,19 +147,23 @@ async function readSharedValues(db: AnyDB, projectId: string): Promise<Values> {
 /** The only repository reading that needs no access. The caller resolves a public project first. */
 export async function readPublicRepository(
   db: AnyDB,
-  project: Project,
+  resolved: Project,
   address: { namespace: string | null; canonical_path: string | null },
   introductionOnly = false
-): Promise<PublicRepository> {
-  const shared = !introductionOnly && sharesValues(project);
-  const [counts, values] = shared
-    ? await Promise.all([
-        countMainFields(db, [project.projectId]),
-        readSharedValues(db, project.projectId),
-      ])
-    : [undefined, null];
+): Promise<PublicRepository | null> {
+  const shared = !introductionOnly && sharesValues(resolved);
+  const snapshot = shared ? await readSharedValues(db, resolved.projectId) : null;
+  // The main read can outlive the permission to share it.
+  const project = shared ? await findProjectById(db, resolved.projectId) : resolved;
+  if (project?.visibility !== 'public') return null;
+  const values = sharesValues(project) ? snapshot : null;
+  const head = values?.commits[0];
+  const details =
+    values?.content && head
+      ? { fields: countContent(values.content), updatedAt: head.at }
+      : undefined;
   return PublicRepositorySchema.parse({
-    project: publicCard(project, address, false, counts?.get(project.projectId)),
+    project: publicCard(project, address, false, details),
     readme: projectMetadataFields(project).repository_profile.readme,
     values,
     use:

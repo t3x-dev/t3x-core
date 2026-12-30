@@ -337,6 +337,12 @@ export async function copyIntoProject(
     checkpointCommit: describeCommitV2(decided.commit).digest,
   });
   if (about) await introduce(db, projectId, about);
+  if (source.kind === 'project') {
+    // A withdrawal during preparation must roll back the entire new repository.
+    const current = await findProjectById(db, source.projectId, { lock: 'share' });
+    if (!current || !sharesValues(current))
+      throw new StudioError('NOT_FOUND', 'This project is not available.');
+  }
 }
 
 /** Fills in only what the person left out when they made the project. */

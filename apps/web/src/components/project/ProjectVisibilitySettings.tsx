@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useProjectVisibility } from '@/hooks/projects/useProjectVisibility';
 import type { ProjectVisibility } from '@/types/api';
+import { PublicRepositoryPreview } from './PublicRepositoryPreview';
 import { PUBLIC_REPOSITORY_NOTE } from './repositoryVisibilityText';
 import { SettingsSection } from './settings/SettingsSection';
 
@@ -117,7 +118,8 @@ function VisibilityForm({
             onChange={(event) => setPublicationConfirmed(event.target.checked)}
             type="checkbox"
           />
-          I understand that anyone can read the values, Schema and history of main.
+          I understand that anyone can read the current values, public Schema and up to 30 recent
+          commit summaries on main.
         </label>
       ) : null}
 
@@ -162,7 +164,15 @@ function VisibilityForm({
   );
 }
 
-export function ProjectVisibilitySettings({ projectId }: { projectId: string }) {
+export function ProjectVisibilitySettings({
+  projectId,
+  owner,
+  name,
+}: {
+  projectId: string;
+  owner?: string | null;
+  name?: string;
+}) {
   const {
     sharesValues,
     clearError,
@@ -189,16 +199,26 @@ export function ProjectVisibilitySettings({ projectId }: { projectId: string }) 
             Loading visibility…
           </div>
         ) : currentVisibility ? (
-          <VisibilityForm
-            sharesValues={sharesValues}
-            clearError={clearError}
-            currentVisibility={currentVisibility}
-            error={error}
-            key={`${currentVisibility}:${sharesValues}`}
-            save={save}
-            saved={saved}
-            saving={saving}
-          />
+          <>
+            <VisibilityForm
+              sharesValues={sharesValues}
+              clearError={clearError}
+              currentVisibility={currentVisibility}
+              error={error}
+              key={`${currentVisibility}:${sharesValues}`}
+              save={save}
+              saved={saved}
+              saving={saving}
+            />
+            {currentVisibility === 'public' && owner && name && (
+              <PublicRepositoryPreview
+                key={projectId}
+                projectId={projectId}
+                owner={owner}
+                name={name}
+              />
+            )}
+          </>
         ) : error ? (
           <p
             className="rounded-[var(--radius-control)] bg-[var(--status-danger)]/10 px-3 py-2 text-xs leading-5 text-[var(--status-danger)]"

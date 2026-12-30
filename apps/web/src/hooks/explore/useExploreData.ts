@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ExploreViewer } from '@/domain/exploreViewer';
+import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import {
   fetchExploreRelease,
   fetchGuestProject,
@@ -18,10 +19,12 @@ import {
 export function useExploreResource<T>(
   load: (key: string, signal: AbortSignal) => Promise<T>,
   key: string,
-  enabled = true
+  enabled = true,
+  scope = ''
 ) {
   const [result, setResult] = useState<{
     key: string;
+    scope: string;
     load: typeof load;
     data?: T;
     error?: string;
@@ -33,20 +36,24 @@ export function useExploreResource<T>(
     const request = new AbortController();
     void load(key, request.signal).then(
       (data) => {
-        if (!request.signal.aborted) setResult({ key, load, data });
+        if (!request.signal.aborted) setResult({ key, scope, load, data });
       },
       (error: unknown) => {
         if (!request.signal.aborted)
           setResult({
             key,
+            scope,
             load,
             error: error instanceof Error ? error.message : 'Could not load this content.',
           });
       }
     );
     return () => request.abort();
-  }, [load, key, enabled, attempt]);
-  const current = enabled && result?.key === key && result.load === load ? result : undefined;
+  }, [load, key, enabled, attempt, scope]);
+  const current =
+    enabled && result?.key === key && result.scope === scope && result.load === load
+      ? result
+      : undefined;
   return {
     data: current?.data,
     error: current?.error,
@@ -135,13 +142,35 @@ export function usePublicProject(projectId: string, viewer: ExploreViewer) {
 export function useOwnRecentProjects(scope: string, enabled: boolean) {
   return useExploreResource(fetchOwnRecentProjects, scope, enabled);
 }
-export function usePublicRepository(owner: string, name: string, enabled = true) {
+export function usePublicRepository(owner: string, name: string, enabled = true, scope = '') {
   const { data, ...read } = useExploreResource(
     fetchPublicRepository,
     JSON.stringify([owner, name]),
-    enabled
+    enabled,
+    scope
   );
   return { ...read, data: data ?? undefined, notFound: data === null };
+}
+/** An address can stay the same across sign-out, a restored page or a withdrawn publication. */
+export function usePublicReading(owner: string, name: string, view: string) {
+  const epoch = useSessionReadEpoch();
+  const user = useSessionUserId();
+  const [visit, setVisit] = useState(0);
+  useEffect(() => {
+    function refresh() {
+      if (!document.hidden) setVisit((previous) => previous + 1);
+    }
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) refresh();
+    }
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('pageshow', restore);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('pageshow', restore);
+    };
+  }, []);
+  return usePublicRepository(owner, name, true, JSON.stringify([view, epoch, user, visit]));
 }
 export function usePublicCatalogTags(
   type: 'schemas' | 'content' | 'projects',

@@ -2,7 +2,7 @@
 
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectVisibilitySettings } from '@/components/project/ProjectVisibilitySettings';
 
 const mocks = vi.hoisted(() => ({
@@ -26,6 +26,10 @@ const privateProject = {
 };
 
 describe('ProjectVisibilitySettings', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.fetchProject.mockResolvedValue(privateProject);
@@ -54,7 +58,7 @@ describe('ProjectVisibilitySettings', () => {
     const save = screen.getByRole('button', { name: 'Save visibility' });
     expect(save).toBeDisabled();
     expect(select).toHaveAccessibleDescription(
-      /Anyone can read the introduction, values, Schema and history of main/
+      /Anyone can read the introduction, values from the latest commit on main, the public Schema and up to 30 recent commit summaries/
     );
     expect(screen.getByText(/Currently Private/)).toBeVisible();
 
@@ -102,6 +106,92 @@ describe('ProjectVisibilitySettings', () => {
       })
     );
     await waitFor(() => expect(screen.queryByText(/people see only the introduction/)).toBeNull());
+  });
+
+  it('never previews a pending publication or changes the current sharing decision', async () => {
+    render(<ProjectVisibilitySettings projectId="project-1" owner="dana" name="notes" />);
+    const select = await screen.findByRole('combobox');
+    fireEvent.change(select, { target: { value: 'public' } });
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(screen.queryByRole('button', { name: 'View as visitor' })).toBeNull();
+    expect(mocks.changeProjectVisibility).not.toHaveBeenCalled();
+  });
+
+  it('previews only anonymous data for this project and rechecks each opening', async () => {
+    mocks.fetchProject.mockResolvedValue({
+      ...privateProject,
+      visibility: 'public',
+      public_reading: 'introduction',
+    });
+    const project = {
+      projectId: 'project-1',
+      name: 'notes',
+      namespace: 'dana',
+      description: 'Visitor introduction',
+      tags: [],
+      createdAt: privateProject.created_at,
+      updatedAt: null,
+      repositoryPath: null,
+      path: '/dana/notes',
+      fields: null,
+    };
+    const intro = { project, readme: '', values: null, use: null };
+    const values = {
+      schema: null,
+      moreCommits: false,
+      content: { trees: [], rootValues: { day: 'Visible on main' } },
+      commits: [
+        {
+          hash: 'sha256:aa',
+          message: 'Notes',
+          operations: 1,
+          at: privateProject.created_at,
+          who: null,
+        },
+      ],
+    };
+    let data: unknown = intro;
+    const request = vi.fn(async (url: string, _init: RequestInit) =>
+      Response.json({
+        success: true,
+        data: url.includes('/repositories/')
+          ? data
+          : { items: [], next_cursor: null, has_more: false },
+      })
+    );
+    vi.stubGlobal('fetch', request);
+    render(<ProjectVisibilitySettings projectId="project-1" owner="dana" name="notes" />);
+    const open = await screen.findByRole('button', { name: 'View as visitor' });
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.click(open);
+    expect(await screen.findByText('The owner shares only the introduction')).toBeVisible();
+    expect(screen.queryByRole('navigation', { name: 'Public preview' })).toBeNull();
+    expect(screen.queryByText('Private project')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('button', { name: 'Share values' })).toBeDisabled();
+    data = { ...intro, values };
+    fireEvent.click(open);
+    expect(await screen.findByText('Visible on main')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Structure' }));
+    expect(screen.getByLabelText('Selected field')).toHaveTextContent('Visible on main');
+    expect(localStorage.getItem('t3x.public.state')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    expect(await screen.findByText('Recent commit summaries on main')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    data = { ...intro, project: { ...project, projectId: 'other' } };
+    fireEvent.click(open);
+    expect(await screen.findByText('Public view unavailable')).toBeVisible();
+    expect(mocks.changeProjectVisibility).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledWith(
+      '/api/v1/public/explore/repositories/dana/notes',
+      expect.objectContaining({ credentials: 'omit' })
+    );
+    for (const [url, init] of request.mock.calls) {
+      expect(url).toMatch(/^\/api\/v1\/public\/explore\//);
+      expect(init.credentials).toBe('omit');
+      expect(init.method ?? 'GET').toBe('GET');
+      expect(new Headers(init.headers).has('authorization')).toBe(false);
+    }
   });
 
   it('renders a useful hosted capacity denial without copying plan numbers', async () => {

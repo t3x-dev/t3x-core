@@ -145,16 +145,18 @@ export async function insertProject(db: AnyDB, input: CreateProjectInput): Promi
   return project;
 }
 
-/**
- * Find project by ID
- */
-export async function findProjectById(db: AnyDB, projectId: string): Promise<Project | null> {
-  const [project] = await db
+/** A shared lock keeps a final authorization check valid until the caller's transaction ends. */
+export async function findProjectById(
+  db: AnyDB,
+  projectId: string,
+  options?: { lock: 'share' }
+): Promise<Project | null> {
+  const query = db
     .select()
     .from(projects)
     .where(and(eq(projects.projectId, projectId), isNull(projects.deletedAt)))
     .limit(1);
-
+  const [project] = await (options?.lock ? query.for(options.lock) : query);
   return project ?? null;
 }
 

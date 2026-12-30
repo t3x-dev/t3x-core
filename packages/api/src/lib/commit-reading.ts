@@ -149,8 +149,18 @@ export async function listCommitHistoryForRef(
 ) {
   const head = await getTransitionRefHead(db, { projectId, refName });
   if (head.format === 'empty') return [];
+  return listCommitHistoryFromHead(db, projectId, head.head, { limit, offset, summary });
+}
+
+/** Reuse the resolved head when a response also includes its State or Schema. */
+export async function listCommitHistoryFromHead(
+  db: RepositoryDB,
+  projectId: string,
+  head: string,
+  { limit, offset, summary }: HistoryPage
+) {
   const reader = new TransitionHistoryReader(db, projectId);
-  const digests = await reader.walk(head.head, limit + offset);
+  const digests = await reader.walk(head, limit + offset);
   return historyRows(db, projectId, reader, digests.slice(offset), summary);
 }
 

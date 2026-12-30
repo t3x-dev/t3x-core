@@ -214,7 +214,11 @@ function ProjectSettingsPageContent() {
         {project ? (
           <>
             <DeferredSettingsSection id="visibility" icon={Eye} title="Visibility">
-              <ProjectVisibilitySettings projectId={projectId} />
+              <ProjectVisibilitySettings
+                projectId={projectId}
+                owner={project.namespace}
+                name={project.name}
+              />
             </DeferredSettingsSection>
             <DeferredSettingsSection id="access" icon={Users} title="Access">
               <ProjectCollaborationPanel

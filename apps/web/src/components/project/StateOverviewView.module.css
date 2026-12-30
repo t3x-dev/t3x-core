@@ -933,3 +933,28 @@
 .numbers {
   margin-top: 16px;
 }
+
+.numbers[data-public] > dl {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@container state-page (width > 760px) {
+  .numbers[data-public] > dl:has(> div:nth-child(3)) {
+    grid-template-columns: 1fr 1fr 2fr;
+  }
+}
+@container state-page (max-width: 760px) {
+  .numbers[data-public] > dl {
+    margin-bottom: 0;
+  }
+  .numbers[data-public] > dl > div:nth-child(3) {
+    display: none;
+  }
+}
+@container state-page (width > 860px) {
+  .sidebar[data-contents] {
+    position: sticky;
+    top: 76px;
+    max-height: calc(100dvh - 210px);
+    overflow: auto;
+  }
+}

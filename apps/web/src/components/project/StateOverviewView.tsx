@@ -97,7 +97,15 @@ export function StateOverviewView({
   lead,
 }: {
   /** For people without access, who read main from what the owner shares. */
-  visitor?: { times: string[]; moreTimes: boolean; empty: string; works: ReactNode };
+  visitor?: {
+    times: string[];
+    moreTimes: boolean;
+    empty: string;
+    works: ReactNode;
+    fields: ReactNode;
+    contents: ReactNode;
+    count?: number;
+  };
   /** What concerns the person reading, above everything else. */
   lead?: ReactNode;
   introductionSource?: 'repository' | 'version';
@@ -160,7 +168,7 @@ export function StateOverviewView({
   const rootRef = useRef<HTMLDivElement>(null);
   const readmeHeaderRef = useRef<HTMLElement>(null);
   const [editing, setEditing] = useState(false);
-  const actorName = useActorName(commitActorIds(currentCommit), projectId);
+  const actorName = useActorName(visitor ? [] : commitActorIds(currentCommit), projectId);
   useEffect(() => setEditing(false), [projectId, introductionSource]);
   useEffect(() => {
     setContentsOpen(false);
@@ -193,8 +201,8 @@ export function StateOverviewView({
   const semantic =
     committedContent ?? (data?.reading?.kind === 'semantic-content' ? data.reading.value : null);
   const structureRows = useMemo(
-    () => (semantic ? buildStoredStateRows(semantic) : null),
-    [semantic]
+    () => (semantic && !visitor ? buildStoredStateRows(semantic) : null),
+    [semantic, visitor]
   );
   const readActivity = useStateActivity(
     projectId,
@@ -238,13 +246,15 @@ export function StateOverviewView({
   const firstChange = !visitor && empty && !stateLoading && !failed && !version;
   const compactReadme =
     !hasReadme && !(editing && canEdit) && !(version && (introductionLoading || introductionError));
-  const showSidebar = showAbout || showFacts || firstChange || (historyHref && !embedded);
+  const showSidebar =
+    visitor?.contents || showAbout || showFacts || firstChange || (historyHref && !embedded);
   const retryContent = stateError ? onRetryState : error ? retry : undefined;
   return (
     <div
       ref={rootRef}
       className={`${styles.root} ${embedded ? styles.embedded : ''}`}
       data-testid="state-overview"
+      data-public-reader={visitor ? true : undefined}
     >
       <div className={styles.page}>
         {!hideHeader ? projectHeader : null}
@@ -263,13 +273,18 @@ export function StateOverviewView({
         )}
         {lead}
         {currentCommit && semantic && !stateLoading && !failed ? (
-          <div className={styles.numbers}>
+          <div className={styles.numbers} data-public={visitor ? true : undefined}>
             <PageNumbers
               items={[
-                { label: 'Fields', value: countFields(semanticContentToPlain(semantic)) },
+                {
+                  label: 'Fields',
+                  value: visitor?.count ?? countFields(semanticContentToPlain(semantic)),
+                },
                 ...(visitor ? [] : [{ label: 'Branches', value: branchCount ?? 1 }]),
                 { label: 'Commits', value: commitCount },
-                { label: 'Commits a day', value: perDay(activity.times ?? []) },
+                ...(visitor?.moreTimes
+                  ? []
+                  : [{ label: 'Commits a day', value: perDay(activity.times ?? []) }]),
               ]}
             />
           </div>
@@ -325,7 +340,7 @@ export function StateOverviewView({
                   </dl>
                 </section>
               ) : null}
-              <h2 className="sr-only">Structure</h2>
+              {!visitor && <h2 className="sr-only">Structure</h2>}
               {stateLoading || (!hasCommittedContent && loading) ? (
                 <output className={styles.feedback}>Loading committed State…</output>
               ) : failed ? (
@@ -348,6 +363,8 @@ export function StateOverviewView({
                   workspaceHref={workspaceHref}
                   onFiles={onFiles}
                 />
+              ) : visitor ? (
+                visitor.fields
               ) : (
                 <StateStructureSummary
                   rows={structureRows}
@@ -507,7 +524,12 @@ export function StateOverviewView({
             {visitor?.works}
           </div>
           {showSidebar ? (
-            <aside className={styles.sidebar} aria-label="State information">
+            <aside
+              className={styles.sidebar}
+              data-contents={visitor?.contents ? true : undefined}
+              aria-label="State information"
+            >
+              {visitor?.contents}
               {showAbout || firstChange ? (
                 <section
                   className={styles.about}

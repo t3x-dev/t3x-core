@@ -79,18 +79,26 @@ export function SchemaDefinitionReader({
   version,
   sourceLabel = 'Definition YAML',
   compact = false,
+  audience = 'member',
 }: {
   definition: Record<string, unknown>;
   version: string;
   sourceLabel?: string;
   compact?: boolean;
+  audience?: 'member' | 'public' | 'preview';
 }) {
   const [query, setQuery] = useState('');
-  const { value: view, select: setView } = useViewPreference({
-    key: 't3x.schema.definition',
+  const {
+    value: view,
+    select,
+    show,
+  } = useViewPreference({
+    key: audience === 'member' ? 't3x.schema.definition' : 't3x.public.schema.definition',
+    initialValue: audience === 'preview' ? 'structured' : undefined,
     options: ['structured', 'yaml'],
     defaultValue: 'structured',
   });
+  const setView = audience === 'preview' ? show : select;
   const id = useId().replaceAll(':', '');
   const nodes = useMemo(() => nodesOf(definition.nodes), [definition]);
   const yaml = useMemo(
@@ -126,7 +134,8 @@ export function SchemaDefinitionReader({
         <div>
           <h2>Definition · {version}</h2>
           <p>
-            {nodes.length} {nodes.length === 1 ? 'node' : 'nodes'} · exact version
+            {nodes.length} {nodes.length === 1 ? 'node' : 'nodes'} ·{' '}
+            {audience === 'member' ? 'exact version' : 'public definition'}
           </p>
           <p>{describeSchemaMode(definition)}</p>
         </div>
