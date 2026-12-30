@@ -416,6 +416,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
       { name: 'Extraction', description: 'Extraction workflows and generated YOps plans' },
       { name: 'Curation', description: 'Source selection and curation previews' },
       { name: 'Gate', description: 'Quality gate checks (structure, semantic, business)' },
+      { name: 'Issues', description: 'Questions about a value or a whole project' },
       { name: 'Pull requests', description: 'Branch review and deterministic merge workflows' },
       { name: 'Reviews', description: 'Prepared drafts and pull requests by decision status' },
       { name: 'Export', description: 'Export operations' },
