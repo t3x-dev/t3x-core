@@ -37,7 +37,6 @@ test('a saved draft field survives a visit to History while State stays on the l
     await capture('working');
     expect((await readWorkspace(request, fixture)).authoringLedger.compositionRevision).toBe(0);
 
-    await page.getByRole('button', { name: 'Version actions', exact: true }).click();
     await page.getByRole('link', { name: 'History', exact: true }).click();
     const guard = page.getByRole('dialog', { name: 'Unsaved Content changes' });
     await expect(guard).toBeVisible();
