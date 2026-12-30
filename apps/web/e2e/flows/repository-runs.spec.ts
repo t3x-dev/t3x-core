@@ -55,6 +55,7 @@ test('find the exact workspace checks, separate a receipt and return to the same
     await expect(page.getByRole('link', { name: /^View commit / }).first()).toContainText('#2');
     const path = fixture.repoPath + '/checks';
     await page.goto(path);
+    await page.getByRole('button', { name: 'Find a run' }).click();
     const list = page.getByRole('region', { name: 'Run records' });
     const q = page.getByRole('searchbox', { name: 'Search run records' });
     const kind = page.getByRole('combobox', { name: 'Record type' });
