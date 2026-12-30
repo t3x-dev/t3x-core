@@ -41,6 +41,7 @@ export function StatePageToolbar({
   workspaceHref,
   onFiles,
   historical,
+  editing,
   canProposeChanges,
   canManageAgentAccess,
 }: {
@@ -50,6 +51,8 @@ export function StatePageToolbar({
   repositoryPath?: string;
   repositoryIcon?: RepositoryIcon | null;
   historical: boolean;
+  /** The page is in Edit mode, which ends with its own Save. */
+  editing?: boolean;
   branch: string;
   branchOptions: string[];
   headCommit: ApiCommit | null;
@@ -91,7 +94,7 @@ export function StatePageToolbar({
             </Link>
             {canManageAgentAccess && <AgentAccessLink href={agentAccessHref} />}
             {headCommit && !historical && onFiles && <NewFilesMenu onFiles={onFiles} />}
-            {canProposeChanges ? (
+            {editing ? null : canProposeChanges ? (
               headCommit || historical ? (
                 <Link
                   href={workspaceHref}
@@ -135,7 +138,7 @@ export function StatePageToolbar({
                   ) : null}
                   <code>{shortHash(headCommit.hash)}</code>
                 </Link>
-                <span>{versionStatus} · Read-only</span>
+                <span>{editing ? 'Editing' : `${versionStatus} · Read-only`}</span>
               </span>
             ) : null}
             {historical && (

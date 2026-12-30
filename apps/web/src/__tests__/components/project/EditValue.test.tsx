@@ -16,6 +16,7 @@ vi.mock('@/hooks/workspaces/useBranchDraft', () => ({
 
 const done = vi.fn();
 const stay = vi.fn();
+const unsaved = vi.fn();
 const holds = (value: unknown, revision: number) => {
   mocks.view = { compositionRevision: revision, current: { files: { 'bread.yaml': value } } };
 };
@@ -28,6 +29,8 @@ const edit = (name = 'rye', committed: unknown = 5.8, leaving = false) => (
     leaving={leaving}
     onStay={stay}
     onDone={done}
+    onUnsaved={unsaved}
+    tools={(blocked) => <button disabled={blocked}>Move</button>}
   />
 );
 const box = (name = 'rye') => screen.getByLabelText(`New value of ${name}`);
@@ -47,7 +50,7 @@ it('saves what is typed without a Save button, and shows the old value next to i
   expect(mocks.publish).not.toHaveBeenCalled();
   await waitFor(() => expect(mocks.publish).toHaveBeenCalledOnce(), { timeout: 2000 });
   expect(operations()).toEqual([{ set: { path: 'files/bread.yaml/rye', value: 6.1 } }]);
-  expect(await screen.findByText('Saved in your draft')).toBeVisible();
+  await waitFor(() => expect(screen.getByRole('status')).toBeEmptyDOMElement());
   expect(screen.getByRole('region', { name: 'In your draft' })).toHaveTextContent(/5\.8.*6\.1/);
 });
 
@@ -66,8 +69,9 @@ it('keeps text that cannot be read in view instead of leaving it behind', async 
   const { rerender } = render(edit('bread.yaml', file));
   expect(box('bread.yaml')).toHaveValue('rye: 5.8\nnote: soft\n');
   type('rye: [5', 'bread.yaml');
-  expect(screen.getByRole('alert')).toHaveTextContent('Not saved yet.');
-  expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
+  expect(screen.getByRole('alert')).toHaveTextContent('Not in your draft yet.');
+  expect(screen.getByRole('button', { name: 'Move' })).toBeDisabled();
+  expect(unsaved).toHaveBeenLastCalledWith('open');
   rerender(edit('bread.yaml', file, true));
   await waitFor(() => expect(stay).toHaveBeenCalled());
   expect(done).not.toHaveBeenCalled();

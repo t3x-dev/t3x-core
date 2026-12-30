@@ -28,6 +28,9 @@ type Reading = {
 // handoff in memory. Neither the link nor local preferences contain search text.
 let returning: { href: string; reading: Reading } | undefined;
 
+// Saving moves the page to its next commit. The person stays at the same place.
+let carried: Reading | undefined;
+
 export function useStateReading(project: string, branch: string, digest?: string) {
   const scope = JSON.stringify([project, branch, digest]);
   useEffect(() => {
@@ -40,7 +43,9 @@ export function useStateReading(project: string, branch: string, digest?: string
     const saved =
       returning?.href === pathname + search && returning.reading.scope === scope
         ? returning.reading
-        : entry;
+        : entry?.scope !== scope && carried?.scope === scope
+          ? carried
+          : entry;
     const reading: Reading =
       saved?.scope === scope && saved.positions
         ? { ...saved, positions: { ...saved.positions } }
@@ -55,6 +60,13 @@ export function useStateReading(project: string, branch: string, digest?: string
           // A browser history quota must never prevent inspection.
         }
       },
+      continueAt(next: string) {
+        carried = {
+          ...reading,
+          scope: JSON.stringify([project, branch, next]),
+          fieldHistory: undefined,
+        };
+      },
       rememberReturn(href: string) {
         const url = new URL(href, window.location.href);
         const destination = url.searchParams.get('returnTo');
@@ -64,7 +76,7 @@ export function useStateReading(project: string, branch: string, digest?: string
         }
       },
     };
-  }, [scope, digest]);
+  }, [scope, project, branch, digest]);
 }
 
 export type StateReading = NonNullable<ReturnType<typeof useStateReading>>;
