@@ -557,6 +557,18 @@ describe('ProjectReviewsTab', () => {
       expect(screen.getByRole('tab', { name: /Open/ })).toHaveAttribute('aria-selected', 'true');
     });
 
+    it('goes back to the list while a pull request is still loading', async () => {
+      pullRequestApi.fetchPullRequest.mockReturnValue(new Promise(() => {}));
+      render(<ProjectReviewsTab projectId="list" />);
+      await screen.findByText('Release note cleanup');
+      openPullRequest();
+      const back = screen.getByRole('button', { name: /Pull requests \/ #17/ });
+      expect(back).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Close PR' })).toBeDisabled();
+      fireEvent.click(back);
+      expect(status()).toBeInTheDocument();
+    });
+
     it('moves between groups by keyboard and tells an empty group from a filtered one', async () => {
       render(<ProjectReviewsTab projectId="list" />);
       await screen.findByText('Release note cleanup');
@@ -1721,7 +1733,10 @@ describe('ProjectReviewsTab', () => {
       />
     );
     const view = render(<Page />);
-    const target = await screen.findByRole('button', { name: 'Review candidate.product.owner' });
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Where candidate.product.owner comes from' })
+    );
+    const target = screen.getByRole('button', { name: 'Review candidate.product.owner' });
     fireEvent.click(target);
     const field = screen.getByRole('button', { name: 'Inspect candidate.product.owner' });
     expect(field).toHaveAttribute('aria-pressed', 'true');
