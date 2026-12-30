@@ -1018,6 +1018,7 @@ workspaceRoutes.openapi(saveWorkspaceRoute, async (c) => {
     schemaPreparations: _ignoredSchemaPreparations,
     authoringDeletionAuthorizations: _ignoredDeletionAuthorizations,
     workspaceSchemaBase: _ignoredWorkspaceSchemaBase,
+    fieldOrder: _ignoredFieldOrder,
     status,
     ...clientWorkspace
   } = workspace;

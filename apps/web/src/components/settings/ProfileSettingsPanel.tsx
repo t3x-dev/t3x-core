@@ -18,7 +18,7 @@ import { useSettingsNamespace } from '@/hooks/settings/useSettingsNamespace';
 import { useSession, useSessionUser } from '@/hooks/shared/useSession';
 import { resolveLocalWorkspaceName, useSettingsStore } from '@/store/settingsStore';
 import { AccountAvatar } from './AccountAvatar';
-import { useAccountPlan } from './accountPlan';
+import { DeleteAccount, useAccountPlan } from './accountPlan';
 import { BrandMark } from './BrandMark';
 import { PicturePicker } from './PicturePicker';
 import {
@@ -207,6 +207,8 @@ export function ProfileSettingsPanel() {
           </SettingsList>
         </SettingsGroup>
       )}
+
+      {data && <DeleteAccount />}
 
       {editing === 'photo' && (
         <PicturePicker

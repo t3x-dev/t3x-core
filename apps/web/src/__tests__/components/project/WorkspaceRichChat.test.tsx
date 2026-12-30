@@ -495,13 +495,13 @@ describe('Workspace Shell opening conversation', () => {
     }));
     api.history.mockReturnValue({ data: { conversations: [] }, workspaceChatIds: [] });
     await open();
-    expect(screen.queryByRole('dialog', { name: 'Conversations' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Chats' })).toBeNull();
     click('Open conversations');
-    expect(screen.getByRole('dialog', { name: 'Conversations' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Chats' })).toBeVisible();
     cleanup();
 
     await open();
-    expect(screen.queryByRole('dialog', { name: 'Conversations' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Chats' })).toBeNull();
   });
 });
 
@@ -1244,7 +1244,7 @@ describe('Workspace Shell view preferences', () => {
 
     await open();
     expect(get('Close conversations')).toBeVisible();
-    expect(screen.getByRole('searchbox', { name: 'Search conversations' })).not.toHaveFocus();
+    expect(screen.getByRole('searchbox', { name: 'Search chats' })).not.toHaveFocus();
     expect(title()).toHaveTextContent('All content');
     expect(get('Back to Draft')).toBeVisible();
     click('Close panel');

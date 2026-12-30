@@ -36,14 +36,14 @@ it('loads a single page for the visible sidebar and appends the next page once o
   expect(fetchConversations).not.toHaveBeenCalled();
   rerender({ visible: true });
   await waitFor(() => expect(result.current.hasMore).toBe(true));
-  expect(fetchConversations).toHaveBeenCalledExactlyOnceWith('p', 20, 0);
+  expect(fetchConversations).toHaveBeenCalledExactlyOnceWith('p', 20, 0, 'recent');
   act(() => {
     result.current.loadMore();
     result.current.loadMore();
   });
   await waitFor(() => expect(result.current.data?.conversations).toEqual([...first, last]));
   expect(fetchConversations).toHaveBeenCalledTimes(2);
-  expect(fetchConversations).toHaveBeenLastCalledWith('p', 20, 20);
+  expect(fetchConversations).toHaveBeenLastCalledWith('p', 20, 20, 'recent');
   expect(result.current.hasMore).toBe(false);
 });
 

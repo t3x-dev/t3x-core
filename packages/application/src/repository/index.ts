@@ -5,6 +5,7 @@ export * from './exportState';
 export * from './factNotes';
 export * from './merge-content';
 export * from './merge-paths';
+export * from './pageCheck';
 export * from './pageDesign';
 export * from './statePresentation';
 export * from './workspaceDelivery';

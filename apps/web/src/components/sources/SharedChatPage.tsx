@@ -1,12 +1,14 @@
 'use client';
 
-import { Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { LoadingSpinner } from '@/components/layout/ApiStatus';
+import { T3XMark } from '@/components/layout/T3XMark';
 import { SentAttachments } from '@/components/workspace-shell/live/ChatAttachments';
+import { MessageActions } from '@/components/workspace-shell/live/MessageActions';
 import palette from '@/components/workspace-shell/palette.module.css';
 import shell from '@/components/workspace-shell/Shell.module.css';
 import { WorkspaceMessageResponse } from '@/components/workspaces/WorkspaceMessageResponse';
+import { copyableReply } from '@/domain/workspaces/chatCopy';
 import { attachmentMessageParts } from '@/hooks/conversations/useChatHistory';
 import { useSourceEvidenceReader } from '@/hooks/sources/useSourceEvidenceReader';
 import type { ConversationSourceEvidence } from '@/types/sourceEvidence';
@@ -65,22 +67,25 @@ export function SharedChatPage({
           <div className={shell.messages}>
             {chat.turns.map((turn) =>
               turn.role === 'user' ? (
-                <div key={turn.turn_hash} className={shell.question}>
-                  <SentAttachments
-                    message={{
-                      id: turn.turn_hash,
-                      role: 'user',
-                      content: turn.content,
-                      ...attachmentMessageParts(projectId, turn.content_blocks),
-                    }}
-                  />
-                  {turn.content}
+                <div key={turn.turn_hash} className={shell.asked}>
+                  <div className={shell.question}>
+                    <SentAttachments
+                      message={{
+                        id: turn.turn_hash,
+                        role: 'user',
+                        content: turn.content,
+                        ...attachmentMessageParts(projectId, turn.content_blocks),
+                      }}
+                    />
+                    {turn.content}
+                  </div>
+                  {turn.content && <MessageActions own text={turn.content} />}
                 </div>
               ) : turn.role === 'assistant' ? (
                 <div key={turn.turn_hash} className={shell.answer}>
                   <strong>
-                    <Sparkles size={17} data-tone="purple" />
-                    T3X
+                    <T3XMark size={16} />
+                    <span className="sr-only">T3X</span>
                   </strong>
                   <div className={styles.reply}>
                     {/* References open tools of the owner's own draft, so here they are plain words. */}
@@ -88,6 +93,7 @@ export function SharedChatPage({
                       {turn.content}
                     </WorkspaceMessageResponse>
                   </div>
+                  <MessageActions text={copyableReply(turn.content)} />
                 </div>
               ) : null
             )}

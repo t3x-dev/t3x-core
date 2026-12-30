@@ -101,6 +101,7 @@ pageDesignRoutes.openapi(readRoute, async (c) => {
       approved_at: design.approvedAt?.toISOString() ?? null,
       page: pages?.page ?? null,
       checked_page: pages?.checked ?? null,
+      check: pages?.check ?? null,
       missing: filled?.missing ?? [],
       not_shown: filled?.notShown ?? [],
     };

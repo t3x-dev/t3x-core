@@ -5,6 +5,17 @@
  * All functions take a database instance as first parameter.
  */
 
+// Closing and erasing an account
+export {
+  closeAccount,
+  DELETION_GRACE_DAYS,
+  deletionCutoff,
+  eraseAccount,
+  eraseDeletedProjects,
+  findAccountsToErase,
+  isAccountClosed,
+  reopenAccount,
+} from './account-closure';
 export {
   type AgentDraftStatus,
   type CreateAgentDraftInput,
@@ -122,8 +133,8 @@ export {
   findConversationById,
   findConversationsByProject,
   findWithheldConversation,
+  getConversationActivity,
   getConversationTurnCount,
-  getConversationTurnCounts,
   insertConversation,
   isConversationOwner,
   type ListConversationsOptions,
@@ -186,6 +197,7 @@ export {
 } from './explore-tag-suggestions';
 // Extraction Feedback (Anchoring L4)
 export { type AdaptiveFeedbackStats, getAdaptiveFeedbackStats } from './extraction-feedback';
+export * from './field-order';
 // Global Settings (key-value config store)
 export { deleteGlobalSetting, getGlobalSetting, setGlobalSetting } from './global-settings';
 export * from './last-seen-versions';
@@ -555,6 +567,7 @@ export {
   createAccount,
   createLocalUser,
   createUser,
+  DELETED_USER,
   findAccountByProvider,
   findAccountsByUser,
   findOrCreateUser,

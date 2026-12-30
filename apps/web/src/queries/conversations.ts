@@ -11,9 +11,10 @@ import type { Conversation, ConversationListData } from '@/infrastructure/types'
 export function fetchConversations(
   projectId: string,
   limit = 100,
-  offset = 0
+  offset = 0,
+  sort?: 'recent'
 ): Promise<ConversationListData> {
-  return listConversations(projectId, limit, offset);
+  return listConversations(projectId, limit, offset, sort);
 }
 
 export function fetchConversation(conversationId: string): Promise<Conversation> {

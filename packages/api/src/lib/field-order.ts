@@ -1,5 +1,10 @@
 import { REPOSITORY_SEMANTIC_CONTENT_DOMAIN, type SemanticContent } from '@t3x-dev/core';
-import { type AnyDB, findProjectFieldOrder } from '@t3x-dev/storage';
+import {
+  type AnyDB,
+  findProjectFieldOrder,
+  findWrittenFieldOrder,
+  saveWrittenFieldOrder,
+} from '@t3x-dev/storage';
 import type { NodeSchema, SlotSchema } from '@t3x-dev/yschema';
 
 /**
@@ -15,7 +20,7 @@ type Mapping = Record<string, unknown>;
 const isMapping = (value: unknown): value is Mapping =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
-const entry = (name: string, inside: FieldOrder): FieldOrder[number] =>
+export const entry = (name: string, inside: FieldOrder): FieldOrder[number] =>
   inside.length ? [name, inside] : [name];
 
 /** Names of the first order, then what only the second one has. */
@@ -58,7 +63,7 @@ export function fieldOrderOfSchema(nodes: Record<string, NodeSchema>): FieldOrde
   });
 }
 
-const inside = (order: FieldOrder, name: string): FieldOrder =>
+export const inside = (order: FieldOrder, name: string): FieldOrder =>
   (order.find(([known]) => known === name) ?? order.find(([known]) => known === ANY_ITEM))?.[1] ??
   [];
 
@@ -106,5 +111,45 @@ export function orderDocument(document: unknown, order: FieldOrder): unknown {
     : document;
 }
 
-export const readFieldOrder = async (db: AnyDB, projectId: string): Promise<FieldOrder> =>
-  ((await findProjectFieldOrder(db, projectId)) as FieldOrder | null) ?? [];
+/** What people wrote in this project, then what its template or Schema says. */
+export async function readFieldOrder(db: AnyDB, projectId: string): Promise<FieldOrder> {
+  const [written, provided] = await Promise.all([
+    findWrittenFieldOrder(db, projectId),
+    findProjectFieldOrder(db, projectId),
+  ]);
+  return mergeFieldOrder(asFieldOrder(written), asFieldOrder(provided));
+}
+
+const asFieldOrder = (stored: unknown): FieldOrder =>
+  Array.isArray(stored) ? (stored as FieldOrder) : [];
+
+/** The order in one Draft: its own edits first, then the project. */
+export const draftFieldOrder = async (
+  db: AnyDB,
+  projectId: string,
+  workspace: Record<string, unknown> | null | undefined
+): Promise<FieldOrder> =>
+  mergeFieldOrder(asFieldOrder(workspace?.fieldOrder), await readFieldOrder(db, projectId));
+
+/** A Draft's order becomes the project's, in the transaction that commits its change. */
+export async function commitFieldOrder(
+  tx: AnyDB,
+  projectId: string,
+  written: unknown,
+  { keepKnown = false }: { keepKnown?: boolean } = {}
+): Promise<void> {
+  const order = asFieldOrder(written);
+  if (!order.length) return;
+  const known = asFieldOrder(await findWrittenFieldOrder(tx, projectId, { lock: true }));
+  await saveWrittenFieldOrder(
+    tx,
+    projectId,
+    keepKnown ? mergeFieldOrder(known, order) : mergeFieldOrder(order, known)
+  );
+}
+
+/** For pages and Markdown files, which people read from top to bottom. */
+export async function arrangeAsWritten(db: AnyDB, projectId: string) {
+  const order = await readFieldOrder(db, projectId);
+  return (document: unknown) => orderDocument(document, order);
+}
