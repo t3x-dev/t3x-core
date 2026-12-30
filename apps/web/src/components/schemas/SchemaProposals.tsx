@@ -33,7 +33,7 @@ const describes = (action: string) => action.endsWith('_slot') || action.endsWit
 
 function problem(failure: unknown) {
   if (failure instanceof Error && 'code' in failure && failure.code === 'CONFLICT')
-    return 'The draft changed after the chat proposed this. Decline it, then ask the chat again.';
+    return 'The draft changed after the chat proposed this. Try again, or decline it and ask the chat for a new one.';
   return failure instanceof Error ? failure.message : 'This change could not be saved.';
 }
 
