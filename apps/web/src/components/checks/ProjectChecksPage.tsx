@@ -135,6 +135,8 @@ function CheckRecordsPage({
     }
   }
   function clearFilters() {
+    // The search stays, so the next one can start right away.
+    setFinding(true);
     kind.select('');
     result.select('');
     const next = new URLSearchParams(pagination.cleanQuery);
