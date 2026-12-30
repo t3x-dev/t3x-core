@@ -425,8 +425,13 @@ export function readStatePointValue(
 }
 
 export function buildCanonicalStateYaml(content: SemanticContent): string {
+  return stateYaml(semanticContentToPlain(content));
+}
+
+/** The YAML of the State, or of one file in it. */
+export function stateYaml(value: unknown): string {
   return yaml
-    .dump(semanticContentToPlain(content), {
+    .dump(value, {
       forceQuotes: false,
       lineWidth: -1,
       noRefs: true,

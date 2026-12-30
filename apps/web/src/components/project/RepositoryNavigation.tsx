@@ -6,7 +6,7 @@ import styles from '@/components/layout/AppHeader.module.css';
 import { NavigationFeedback } from '@/components/layout/NavigationFeedback';
 import { branchOfDraft } from '@/domain/workspaces/navigation';
 import { prefetchProjectCheckList } from '@/hooks/projects/useProjectChecks';
-import { prefetchProjectReviews } from '@/hooks/projects/useProjectReviews';
+import { prefetchProjectReviews, useWaitingReviewCount } from '@/hooks/projects/useProjectReviews';
 import { useSettingsStore } from '@/store/settingsStore';
 import { beginNavigationTiming } from '@/utils/navigationTiming';
 import { tabIcons } from './projectTabIcons';
@@ -24,6 +24,7 @@ export function RepositoryNavigation({
   settingsHref,
   onSettingsNavigate,
   projectId,
+  canDecide = false,
   projectIdNavigation,
   branch,
   workspaceId: draftId,
@@ -33,6 +34,8 @@ export function RepositoryNavigation({
   settingsHref: string;
   onSettingsNavigate: () => void;
   projectId?: string;
+  /** Only people who can decide see how much waits. */
+  canDecide?: boolean;
   projectIdNavigation: boolean;
   branch?: string | null;
   workspaceId?: string | null;
@@ -40,6 +43,7 @@ export function RepositoryNavigation({
 }) {
   const design = useSettingsStore((state) => state.designVariant);
   const prefetchSchema = usePrefetchRepositorySchema();
+  const waiting = useWaitingReviewCount(canDecide ? projectId : undefined);
   const [prefetchHref, setPrefetchHref] = useState<string>();
 
   function renderTab(tab: ProjectTabDefinition) {
@@ -86,11 +90,18 @@ export function RepositoryNavigation({
         }}
         scroll={false}
         className={tab.id === 'settings' ? `${styles.tab} ${styles.settings}` : styles.tab}
-        aria-label={tab.label}
+        aria-label={
+          tab.id === 'reviews' && waiting ? `${tab.label}, ${waiting} waiting` : tab.label
+        }
         aria-current={selected ? 'page' : undefined}
       >
         <Icon aria-hidden="true" />
         <span>{tab.label}</span>
+        {tab.id === 'reviews' && !!waiting && (
+          <span className={styles.count} aria-hidden="true">
+            {waiting}
+          </span>
+        )}
         <NavigationFeedback />
       </Link>
     );

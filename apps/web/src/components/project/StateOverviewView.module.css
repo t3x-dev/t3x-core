@@ -302,38 +302,81 @@
 }
 .version {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 12px 16px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  min-height: 48px;
+  padding: 8px 16px;
   font-size: 13px;
   color: var(--text-secondary);
   background: var(--state-panel-bg, var(--surface-panel));
   border-bottom: 1px solid var(--state-divider, var(--stroke-divider));
 }
-.version > svg {
-  align-self: flex-start;
-  flex: none;
-  width: 16px;
-  height: 20px;
-}
-.version dl {
-  flex: 1;
+.version p {
+  flex: 1 1 16rem;
   min-width: 0;
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 16px;
   overflow-wrap: anywhere;
 }
-.version .commitMessage {
-  flex: 1 1 16rem;
+.version strong {
+  margin-right: 4px;
   color: var(--text-primary);
-  font-size: 13px;
+  font-weight: 600;
+}
+.version > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-primary);
+}
+.version > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--state-control-border, var(--stroke-default));
+  border-radius: var(--state-button-radius, var(--corner-control));
+  background: var(--state-control-bg, var(--surface-card));
+  color: var(--text-primary);
   font-weight: 500;
 }
-.commitMessage a:hover {
-  color: var(--accent-commit);
+.version > button:hover {
+  background: var(--state-control-hover, var(--hover-bg));
+}
+@media (pointer: coarse) {
+  .version > :is(a, button) {
+    min-height: 44px;
+  }
+}
+/* An open folder is not a selection. */
+.stateContent li > [aria-expanded="true"]:not(:hover) {
+  background: transparent;
+}
+.version svg {
+  width: 14px;
+  height: 14px;
+}
+.version a:hover {
   text-decoration: underline;
+}
+.lastChange.lastChange {
+  max-width: none;
+  margin-top: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.lastChange > span:not(.lastText) {
+  flex: none;
+  color: var(--text-secondary);
+}
+.lastText {
+  min-width: 0;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .sidebarLink {
   display: inline-flex;
@@ -438,9 +481,6 @@
   margin: 0;
   color: var(--text-primary);
   overflow-wrap: anywhere;
-}
-.metadata .validated {
-  color: var(--state-success, var(--text-primary));
 }
 .metadata a {
   color: var(--action);
@@ -898,9 +938,6 @@
     border-top: 0;
     border-inline-start: 1px solid var(--state-divider, var(--stroke-divider));
   }
-}
-.numbers {
-  margin-top: 16px;
 }
 
 @media (pointer: coarse) {

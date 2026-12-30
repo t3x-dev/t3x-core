@@ -36,6 +36,7 @@ export interface ProjectShellProject {
   outputsCount?: number;
   visibility?: 'private' | 'unlisted' | 'public';
   repositoryProfile?: RepositoryProfile;
+  canEdit?: boolean;
   yschemaValidation?: YSchemaValidationSummary | null;
 }
 
@@ -159,6 +160,7 @@ export function ProjectShell({
               if (project.id) rememberRepositorySettingsReturn(project.id, settingsHref);
             }}
             projectId={idNavigation ? undefined : project.id}
+            canDecide={project.canEdit === true}
             projectIdNavigation={idNavigation}
             branch={branch}
             workspaceId={workspaceId}

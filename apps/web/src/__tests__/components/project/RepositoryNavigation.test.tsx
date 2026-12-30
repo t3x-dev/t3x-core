@@ -10,7 +10,8 @@ import { RepositoryViewData } from '@/components/project/RepositoryRouteContext'
 import { useStudioPreview } from '@/hooks/schemas/useStudioPreview';
 import { previewStudioSelection } from '@/infrastructure/schemaStudio';
 
-const mocks = vi.hoisted(() => ({ workspaces: vi.fn() }));
+const mocks = vi.hoisted(() => ({ workspaces: vi.fn(), reviews: vi.fn() }));
+vi.mock('@/queries/reviews', () => ({ fetchProjectReviews: mocks.reviews }));
 vi.mock('next/link', () => ({
   useLinkStatus: () => ({ pending: false }),
   default: ({
@@ -190,4 +191,34 @@ it('prefetches an explicitly selected Workspace on the same branch as the startu
     candidateIds: [],
     workspaceId: other.id,
   });
+});
+
+it('shows how many reviews wait, and only to people who can decide', async () => {
+  const counts = { open: 4, done: 0, needs_decision: 2, blocked: 1, ready: 1 };
+  mocks.reviews.mockResolvedValue({ reviews: [], counts, finished: [], next_cursor: null });
+  const tabs = (projectId: string, canDecide: boolean) => (
+    <RepositoryNavigation
+      activeTab="state"
+      repoPath="/team/repo"
+      settingsHref="/team/repo/settings"
+      onSettingsNavigate={() => {}}
+      projectId={projectId}
+      canDecide={canDecide}
+      projectIdNavigation={false}
+    />
+  );
+  const view = render(tabs('reader', false));
+  expect(screen.getByRole('link', { name: 'Reviews' })).toBeVisible();
+  expect(mocks.reviews).not.toHaveBeenCalled();
+  view.rerender(tabs('waiting', true));
+  expect(await screen.findByRole('link', { name: 'Reviews, 3 waiting' })).toHaveTextContent('3');
+
+  mocks.reviews.mockResolvedValue({
+    reviews: [],
+    counts: { ...counts, needs_decision: 0, ready: 0 },
+    finished: [],
+    next_cursor: null,
+  });
+  view.rerender(tabs('nothing', true));
+  expect(await screen.findByRole('link', { name: 'Reviews' })).toBeVisible();
 });

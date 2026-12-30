@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  AlignLeft,
   Box,
   Eye,
   FileText,
@@ -12,12 +13,13 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { useLayoutEffect, useRef } from 'react';
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import { ChangeValue } from '@/components/changes/ChangeValue';
 import { NodeRow, NodeRows } from '@/components/changes/NodeRow';
 import { moveChange } from '@/domain/changes/moves';
 import type { StructuredDiffKind } from '@/domain/diff/structuredStateDiff';
 import { formatDate, relativeTime } from '@/domain/format/formatters';
+import { isConfigFileName } from '@/domain/project/stateDirectory';
 import type { StatePointRow } from '@/domain/project/stateViewModel';
 import type { Drafted } from '@/domain/workspaces/draftNodes';
 import { cn } from '@/utils/cn';
@@ -26,6 +28,8 @@ import inspectionStyles from './StateInspection.module.css';
 export function StateFieldTable<Row extends StatePointRow>({
   rows,
   getModifiedAt,
+  getWho,
+  details,
   query,
   onQueryChange,
   onExpandAll,
@@ -40,10 +44,14 @@ export function StateFieldTable<Row extends StatePointRow>({
 }: {
   rows: Row[];
   getModifiedAt?: (row: Row) => string | undefined;
+  getWho?: (row: Row) => string | undefined;
+  /** The details of the selected row, under it instead of at the side. */
+  details?: ReactNode;
   query: string;
   onQueryChange: (query: string) => void;
-  onExpandAll: () => void;
-  onCollapseAll: () => void;
+  /** Leave these out where the page has its own search and menu. */
+  onExpandAll?: () => void;
+  onCollapseAll?: () => void;
   selectedRowId?: string;
   locateOnOpen?: boolean;
   isExpanded: (row: Row) => boolean;
@@ -53,7 +61,6 @@ export function StateFieldTable<Row extends StatePointRow>({
   drafted?: (row: Row) => Drafted | undefined;
   note?: string;
 }) {
-  const searchInput = useRef<HTMLInputElement>(null);
   const viewport = useRef<HTMLElement>(null);
   const initialSelection = useRef(locateOnOpen && selectedRowId);
   useLayoutEffect(() => {
@@ -69,47 +76,21 @@ export function StateFieldTable<Row extends StatePointRow>({
     }
   }, [selectedRowId]);
   const filtering = Boolean(onToggleRow && query.trim());
-  const clearSearch = () => {
-    onQueryChange('');
-    searchInput.current?.focus();
-  };
   return (
     <div className={inspectionStyles.dataTable}>
-      <div className={inspectionStyles.tb}>
-        <label className={inspectionStyles.find}>
-          <Search />
-          <input
-            ref={searchInput}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && query) {
-                event.preventDefault();
-                clearSearch();
-              }
-            }}
-            aria-label="Find a field or value"
-            placeholder="Find a field or value..."
-            value={query}
-            onChange={(event) => onQueryChange(event.target.value)}
-          />
-        </label>
-        {filtering ? (
-          <button type="button" className={inspectionStyles.gb} onClick={clearSearch}>
-            <X aria-hidden="true" />
-            Clear search
+      {onExpandAll && onCollapseAll && (
+        <div className={inspectionStyles.tb}>
+          <StateFieldSearch query={query} onQueryChange={onQueryChange} />
+          <button className={inspectionStyles.gb} type="button" onClick={onExpandAll}>
+            <Maximize2 />
+            Expand all
           </button>
-        ) : (
-          <>
-            <button className={inspectionStyles.gb} type="button" onClick={onExpandAll}>
-              <Maximize2 />
-              Expand all
-            </button>
-            <button className={inspectionStyles.gb} type="button" onClick={onCollapseAll}>
-              <Minus />
-              Collapse all
-            </button>
-          </>
-        )}
-      </div>
+          <button className={inspectionStyles.gb} type="button" onClick={onCollapseAll}>
+            <Minus />
+            Collapse all
+          </button>
+        </div>
+      )}
       <section
         ref={viewport}
         className={cn(inspectionStyles.treeScroll, locateOnOpen && inspectionStyles.located)}
@@ -117,7 +98,7 @@ export function StateFieldTable<Row extends StatePointRow>({
         // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users must be able to scroll this region.
         tabIndex={0}
       >
-        <NodeRows value="Value" aside={getModifiedAt ? 'Last modified' : 'Type'}>
+        <NodeRows value="Value" aside={getModifiedAt ? 'Who and when' : 'Type'}>
           <div role="tree" aria-label="Fields">
             {rows.map((row) => {
               const isContainer = row.expandable || row.type === 'object' || row.type === 'array';
@@ -127,16 +108,20 @@ export function StateFieldTable<Row extends StatePointRow>({
                 row.type === 'array'
                   ? List
                   : !isContainer
-                    ? FileText
-                    : !onToggleRow
-                      ? Box
-                      : expanded
-                        ? FolderOpen
-                        : Folder;
+                    ? onToggleRow
+                      ? AlignLeft
+                      : FileText
+                    : isConfigFileName(row.key)
+                      ? FileText
+                      : !onToggleRow
+                        ? Box
+                        : expanded
+                          ? FolderOpen
+                          : Folder;
               return (
                 <NodeRow
                   key={row.id}
-                  beside
+                  beside={!details}
                   name={row.key}
                   path={row.path}
                   depth={row.depth}
@@ -157,7 +142,7 @@ export function StateFieldTable<Row extends StatePointRow>({
                   aside={
                     modifiedAt ? (
                       <time dateTime={modifiedAt} title={formatDate(modifiedAt)}>
-                        {relativeTime(modifiedAt)}
+                        {[getWho?.(row), relativeTime(modifiedAt)].filter(Boolean).join(' · ')}
                       </time>
                     ) : getModifiedAt ? (
                       <span role="img" aria-label="Last modified time unavailable">
@@ -167,7 +152,9 @@ export function StateFieldTable<Row extends StatePointRow>({
                       row.type
                     )
                   }
-                />
+                >
+                  {details}
+                </NodeRow>
               );
             })}
           </div>
@@ -178,14 +165,50 @@ export function StateFieldTable<Row extends StatePointRow>({
           </p>
         ) : null}
       </section>
-      <footer className={inspectionStyles.tnote}>
-        <Eye />
-        {note ??
-          (onToggleRow
-            ? 'Field tree only. For relations, use Version actions → Export State → Full State.'
-            : 'Values are shown as stored. Schema details explain their meaning.')}
-      </footer>
+      {!onToggleRow && (
+        <footer className={inspectionStyles.tnote}>
+          <Eye />
+          {note ?? 'Values are shown as stored. Schema details explain their meaning.'}
+        </footer>
+      )}
     </div>
+  );
+}
+
+export function StateFieldSearch({
+  query,
+  onQueryChange,
+}: {
+  query: string;
+  onQueryChange: (query: string) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const clear = () => {
+    onQueryChange('');
+    input.current?.focus();
+  };
+  return (
+    <label className={inspectionStyles.find}>
+      <Search aria-hidden="true" />
+      <input
+        ref={input}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && query) {
+            event.preventDefault();
+            clear();
+          }
+        }}
+        aria-label="Find a field or value"
+        placeholder="Find a value"
+        value={query}
+        onChange={(event) => onQueryChange(event.target.value)}
+      />
+      {query.trim() && (
+        <button type="button" aria-label="Clear search" onClick={clear}>
+          <X aria-hidden="true" />
+        </button>
+      )}
+    </label>
   );
 }
 
