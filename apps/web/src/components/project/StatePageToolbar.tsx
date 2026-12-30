@@ -7,6 +7,7 @@ import { PublishContentButton } from '@/components/content/PublishContentButton'
 import { AgentAccessLink } from '@/components/project/agent-access/AgentAccessLink';
 import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { commitTitle, shortHash } from '@/domain/format/formatters';
+import { checksHref } from '@/domain/project/checks';
 import { stateReturnLabel } from '@/domain/project/historyLocation';
 import { historyCommitHref } from '@/domain/project/objectLocation';
 import type { ApiCommit } from '@/types/api';
@@ -117,6 +118,11 @@ export function StatePageToolbar({
                 href={versionHref}
                 shareHref={shareHref}
                 historyHref={historyHref}
+                runsHref={checksHref(projectId, {
+                  repositoryPath,
+                  commit: headCommit.hash,
+                  returnTo: versionHref,
+                })}
                 projectId={projectId}
                 commitDigest={headCommit.hash}
               />

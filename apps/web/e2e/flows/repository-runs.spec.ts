@@ -28,8 +28,8 @@ test('find the exact workspace checks, separate a receipt and return to the same
     await review.getByRole('button', { name: 'Commit', exact: true }).click();
     await expect(page.getByRole('link', { name: 'View in History' })).toBeVisible();
     await page.goto(fixture.repoPath + '?view=overview');
-    const runs = page.getByRole('link', { name: /^Runs for / });
-    await runs.click();
+    await page.getByRole('button', { name: 'Version actions', exact: true }).click();
+    await page.getByRole('link', { name: 'Checks of this version' }).click();
     await expect(page).toHaveURL(
       (url) => url.pathname.endsWith('/checks') && url.searchParams.has('commit')
     );
@@ -51,7 +51,6 @@ test('find the exact workspace checks, separate a receipt and return to the same
       (url) => url.pathname.endsWith('/checks') && url.searchParams.get('commit') === commitFilter
     );
     await page.getByRole('link', { name: 'Back to State at #2' }).click();
-    await expect(runs).toBeVisible();
     await expect(page).toHaveURL((url) => url.pathname.endsWith('/commits/2'));
     await expect(page.getByRole('link', { name: /^View commit / }).first()).toContainText('#2');
     const path = fixture.repoPath + '/checks';
