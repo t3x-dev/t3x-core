@@ -902,3 +902,10 @@
 .numbers {
   margin-top: 16px;
 }
+
+@media (pointer: coarse) {
+  .actions a,
+  .actions button {
+    min-height: 44px;
+  }
+}

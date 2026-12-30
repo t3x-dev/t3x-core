@@ -396,6 +396,9 @@
   .treeScroll [role="treeitem"] {
     min-height: 44px;
   }
+  .surface .versionRow :is(a, button) {
+    min-height: 44px;
+  }
 }
 /* The names of the columns stay in view. */
 .treeScroll div[aria-hidden="true"] {
