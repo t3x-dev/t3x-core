@@ -21,7 +21,7 @@ import {
   schemaOriginSources,
 } from './schema-node-provenance';
 import { resolveStudioSource, schemaSourceAdoptionReason } from './schema-studio';
-import { StudioError } from './schema-studio-preview';
+import { StudioError } from './studio-error';
 import type { WorkspaceYSchemaResolution } from './workspace-yschema';
 
 export interface WorkspaceSchemaEditBasis {

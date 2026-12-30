@@ -10,7 +10,7 @@ import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
 import { SchemaSourceUnavailableError } from '../lib/schema-studio';
-import { StudioError } from '../lib/schema-studio-preview';
+import { StudioError } from '../lib/studio-error';
 import {
   requireTransitionAuthority,
   TransitionProjectScopeDeniedError,

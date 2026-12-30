@@ -29,7 +29,8 @@ import {
 } from './schema-node-provenance';
 import { resolveSchemaPublisher } from './schema-publisher';
 import { resolveStudioSource } from './schema-studio';
-import { previewStudio, StudioError } from './schema-studio-preview';
+import { previewStudio } from './schema-studio-preview';
+import { StudioError } from './studio-error';
 
 /** Publish the verified candidate bytes, not an editable upstream artifact or client-supplied schema. */
 export async function previewStudioSchemaPublication(
