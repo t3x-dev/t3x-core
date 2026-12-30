@@ -6,7 +6,7 @@
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-surface);
   background: var(--surface-card);
-  container-type: inline-size;
+  container: story / inline-size;
   font-size: 14px;
   line-height: 20px;
 }
@@ -31,6 +31,7 @@
 }
 
 .rows {
+  container: facts / inline-size;
   display: grid;
   align-content: start;
   min-width: 0;
@@ -127,7 +128,7 @@
   font-size: 13px;
 }
 
-@container (min-width: 560px) {
+@container story (min-width: 560px) {
   .traced {
     margin-inline-start: auto;
   }
@@ -163,6 +164,13 @@
 @media (pointer: coarse) {
   .card :is(.value > a, .actions > *) {
     padding-block: 8px;
+  }
+}
+
+/* Beside the words the facts are narrow, so a rule stands under its name and takes the full width. */
+@container facts (max-width: 420px) {
+  .row:has(.guard) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
