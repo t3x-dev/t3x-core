@@ -511,9 +511,9 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
           `${issuer}/${repository}/commits/${commit.address_number}?view=overview`
         );
         const version = versionPage.getByRole('region', { name: 'Viewed version' });
-        await expect(version).toContainText(byline);
+        await expect(version).toContainText(agentName);
         // Without a message, State names the commit by what it changed. History says the same.
-        const named = version.locator('dd').first();
+        const named = version.locator('p').getByRole('link');
         await expect(named).not.toHaveText(/^No (commit )?message/);
         const title = commit.message?.trim() || (await named.innerText());
         await expect(named).toHaveText(title);
@@ -644,6 +644,7 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
         ref: 'main',
       })
     ).toMatchObject({ head_commit_hash: protectedBase });
+    await waitForRequestBudget(request, 90, owner.session);
     await page.goto(issuer + '/' + repository + '/settings?view=agent-access');
     const management = page.getByRole('region', { name: 'Agent access' });
     await expect(management.getByRole('button', { name: 'Revoke access' })).toBeVisible();

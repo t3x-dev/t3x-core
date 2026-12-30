@@ -459,7 +459,7 @@ test.describe('two-account browser collaboration', () => {
           directoryReads++;
       });
       await pageB.getByRole('link', { name: 'Community', exact: true }).click();
-      await expect(pageB.getByText(/Namespace members unavailable/)).toBeVisible();
+      await expect(pageB.getByText(/The organization's people did not load/)).toBeVisible();
       await pageB.getByRole('link', { name: 'Manage project access' }).click();
       const guestAccess = pageB.getByRole('region', { name: 'Project access' });
       await expect(guestAccess).toBeFocused();
