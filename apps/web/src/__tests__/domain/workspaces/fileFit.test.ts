@@ -30,7 +30,9 @@ const trip = readProjectFiles(
 it('names the reason in a project from a template, whose schema describes the inside', () => {
   const nodes = { 'budget.yaml': budget };
   const reasons = filesThatDoNotFit([{ path: 'budget.yaml', value: bad }], trip, schema(nodes));
-  expect([...reasons]).toEqual([['budget.yaml', 'currency must match ^[A-Z]{3}$.']]);
+  expect([...reasons]).toEqual([
+    ['budget.yaml', 'currency is not written the way the schema asks.'],
+  ]);
   const missing = [{ path: 'budget.yaml', value: { currency: 'AUD' } }];
   expect([...filesThatDoNotFit(missing, trip, schema(nodes)).values()]).toEqual([
     'limit is required before commit.',

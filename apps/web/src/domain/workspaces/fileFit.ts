@@ -19,6 +19,10 @@ function placed(content: unknown, keys: readonly string[], value: unknown): unkn
 const issues = ({ errors, gaps }: ValidationResult) =>
   [...errors, ...gaps].map(({ path, message }) => ({ path: String(path), message }));
 
+/** Few people read a pattern. The schema itself still shows it. */
+const plain = (message: string) =>
+  message.replace(/ must match [\s\S]+$/, ' is not written the way the schema asks.');
+
 /** Why dropped files would stop a commit under the schema in use, by the path of each file. */
 export function filesThatDoNotFit(
   files: readonly { path: string; value: unknown }[],
@@ -52,7 +56,7 @@ export function filesThatDoNotFit(
       const whole = wrapped === undefined ? file.path : `${wrapped}/${file.path}`;
       const path = whole.startsWith(prefix) ? whole.slice(prefix.length) : whole;
       const issue = problems.find((item) => item.path === path || item.path.startsWith(`${path}/`));
-      if (issue) found.set(file.path, issue.message.replaceAll(`${path}/`, ''));
+      if (issue) found.set(file.path, plain(issue.message.replaceAll(`${path}/`, '')));
     }
   } catch {
     // The review checks the same schema on the server and says what is wrong.

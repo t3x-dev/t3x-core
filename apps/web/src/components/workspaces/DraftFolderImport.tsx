@@ -262,6 +262,8 @@ export function DraftFolderImport({
       .filter((path) => !asking.has(path))
       .map((path) => ({ path, tone: 'added', label: 'New' })),
   ];
+  // A long list still shows every file that needs a look.
+  rows.sort((left, right) => Number(notes.has(right.path)) - Number(notes.has(left.path)));
   return (
     <div className={styles.panel}>
       <label className={styles.folder}>
@@ -316,6 +318,7 @@ export function DraftFolderImport({
             <li key={row.path} data-tone={row.tone}>
               <code>{row.path}</code>
               <span>{row.label}</span>
+              {notes.has(row.path) ? <p>{notes.get(row.path)}</p> : null}
             </li>
           ))}
         </ul>
@@ -332,17 +335,6 @@ export function DraftFolderImport({
             .join(' · ')}
         </p>
       </div>
-      {notes.size ? (
-        <section className={styles.questions} aria-label="Before you add them">
-          {[...notes].slice(0, LIST_LIMIT).map(([path, note]) => (
-            <p key={path}>
-              <code>{path}</code>
-              <br />
-              {note}
-            </p>
-          ))}
-        </section>
-      ) : null}
       <div className={styles.end}>
         <output>
           {waiting ??

@@ -173,7 +173,7 @@ test('a project from a template takes files from State', async ({ page, request 
       mimeType: 'text/yaml',
       buffer: Buffer.from('currency: yen\nlimit: 2000\n'),
     });
-    const notes = page.getByRole('region', { name: 'Before you add them' });
+    const notes = page.getByRole('list', { name: 'Files to add' });
     await expect(notes).toContainText('This will stop the review.');
     await page.screenshot({ path: testInfo.outputPath('misfit.png'), animations: 'disabled' });
     await button('Cancel').click();
