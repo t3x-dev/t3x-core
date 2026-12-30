@@ -217,7 +217,9 @@ test.describe('Open-source workbench visual smoke', () => {
           path: () =>
             `${repoRoot}/pull-requests?pr=${reviewNumber}&prTab=structured-diff`,
           ready: async (p) => {
-            await expect(p.getByRole('radio').first()).toBeVisible({ timeout: 15000 });
+            await expect(p.getByRole('button', { name: /^Approve / }).first()).toBeVisible({
+              timeout: 15000,
+            });
           },
         },
       ];
