@@ -1,24 +1,8 @@
 import type { ProtocolValue } from './contracts';
 import { NonCanonicalValueError, SchemaInvalidError } from './errors';
+import { assertWellFormedUnicode } from './unicode';
 
 const textDecoder = new TextDecoder('utf-8', { fatal: true });
-
-function assertDecodedUnicode(value: string, path: string): void {
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    if (code >= 0xd800 && code <= 0xdbff) {
-      const next = value.charCodeAt(index + 1);
-      if (!(next >= 0xdc00 && next <= 0xdfff)) {
-        throw new NonCanonicalValueError('String contains an unpaired high surrogate', path);
-      }
-      index += 1;
-      continue;
-    }
-    if (code >= 0xdc00 && code <= 0xdfff) {
-      throw new NonCanonicalValueError('String contains an unpaired low surrogate', path);
-    }
-  }
-}
 
 class StrictJsonParser {
   private position = 0;
@@ -106,7 +90,7 @@ class StrictJsonParser {
         } catch {
           return this.fail('Invalid JSON string', path);
         }
-        assertDecodedUnicode(value, path);
+        assertWellFormedUnicode(value, path);
         return value;
       }
       if (code < 0x20) this.fail('Unescaped control character in JSON string', path);

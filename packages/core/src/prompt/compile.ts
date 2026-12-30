@@ -9,6 +9,7 @@ import {
 import { canonicalize } from 'json-canonicalize';
 import { sha256 } from '../common';
 import { parsePromptPlaceholders, renderPromptTemplate } from './placeholders';
+import { isRecord, normalizeEndpoint, recordsAt, relationTargets } from './records';
 import type {
   CompiledPromptMessage,
   CompiledPromptOutput,
@@ -23,43 +24,6 @@ import type {
 import { validatePromptPolicy } from './validate';
 
 export const PROMPT_COMPILER_VERSION = 't3x-prompt-compiler@0.1.0';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function recordsAt(
-  tree: Record<string, unknown>,
-  key: string
-): Array<[string, Record<string, unknown>]> {
-  const value = tree[key];
-  if (!isRecord(value)) return [];
-  return Object.entries(value)
-    .filter((entry): entry is [string, Record<string, unknown>] => isRecord(entry[1]))
-    .sort(([left], [right]) => left.localeCompare(right));
-}
-
-function normalizeEndpoint(value: string): string {
-  return value.replace(/^prompt\//, '').replace(/^\//, '');
-}
-
-function relationTargets(
-  relations: readonly PromptPolicyRelation[],
-  type: string,
-  from: string
-): string[] {
-  const normalizedFrom = normalizeEndpoint(from);
-  return [
-    ...new Set(
-      relations
-        .filter(
-          (relation) =>
-            relation.type === type && normalizeEndpoint(relation.from) === normalizedFrom
-        )
-        .map((relation) => normalizeEndpoint(relation.to))
-    ),
-  ].sort();
-}
 
 function relationSources(
   relations: readonly PromptPolicyRelation[],

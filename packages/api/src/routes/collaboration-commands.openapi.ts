@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import {
   CollaborationMutationResultSchema,
@@ -14,7 +13,6 @@ import {
   assertProjectGrantExpiry,
   buildNamespaceOwnershipTransferPlan,
   buildProjectTransferPlan,
-  type CollaborationCommandKind,
   CollaborationInvariantError,
 } from '@t3x-dev/application';
 import {
@@ -23,8 +21,8 @@ import {
   findNamespaceById,
   findNamespaceMembershipForPrincipal,
   repositoryPathError,
-  type StoredCollaborationPrincipalDto,
 } from '@t3x-dev/storage';
+import { mutation, principalView } from '../lib/collaboration-command-view';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { GuestPolicyDeniedError, getGuestPolicy, guestPolicyDenied } from '../lib/guest-policy';
@@ -64,35 +62,6 @@ class CollaborationCommandRouteError extends Error {
   ) {
     super(message);
   }
-}
-
-function principalView(principal: StoredCollaborationPrincipalDto) {
-  return principal.kind === 'human'
-    ? {
-        kind: 'human' as const,
-        principal_id: principal.principal_id,
-        display_name: null,
-        email: null,
-        avatar_url: null,
-      }
-    : {
-        kind: principal.kind,
-        principal_id: principal.principal_id,
-        display_name: null,
-      };
-}
-
-function mutation(
-  kind: CollaborationCommandKind,
-  evaluatedAt: string,
-  outcome: 'applied' | 'unchanged' = 'applied'
-) {
-  return {
-    request_id: `req_${randomUUID()}`,
-    kind,
-    outcome,
-    evaluated_at: evaluatedAt,
-  };
 }
 
 function commandError(c: Parameters<typeof errorResponse>[0], error: unknown) {

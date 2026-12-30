@@ -17,8 +17,6 @@ import {
   type CanonicalPrincipalDto,
   evaluateProjectAction,
   MEMBERSHIP_STATUSES,
-  NAMESPACE_ROLES,
-  type NamespaceMembershipDto,
   PRINCIPAL_KINDS,
   PROJECT_ACTIONS,
   PROJECT_GRANT_ROLES,
@@ -34,7 +32,6 @@ import {
   findProjectByIdIncludingDeleted,
   findProjectsAuthorityFacts,
   listTransitionCommitProjectIds,
-  type NamespaceMembershipRecord,
   type ProjectGrantRecord,
   type StoredProjectAuthorityFacts,
 } from '@t3x-dev/storage';
@@ -43,6 +40,7 @@ import type { AppEnv } from '../types';
 import { isAuthenticationDisabled } from './auth-config';
 import { logAuthorizationDenial } from './authorization-denial-audit';
 import { createError } from './errors';
+import { includesValue, membershipDto } from './namespace-access';
 import { getRequestPrincipal } from './request-principal';
 import { resolveProjectRouteAction } from './route-action-policy';
 
@@ -70,35 +68,11 @@ export type ProjectAccessDecision =
       deniedAction?: ProjectAction;
     };
 
-function includesValue<T extends string>(values: readonly T[], value: string): value is T {
-  return values.includes(value as T);
-}
-
 function canonicalPrincipal(principal: ProjectAccessPrincipal): CanonicalPrincipalDto | null {
   const kind = principal.principalKind ?? 'human';
   if (!includesValue(PRINCIPAL_KINDS, kind)) return null;
   const principalId = kind === 'human' ? principal.userId : principal.keyId;
   return principalId ? { kind, principal_id: principalId } : null;
-}
-
-function membershipDto(record: NamespaceMembershipRecord | null): NamespaceMembershipDto | null {
-  if (!record) return null;
-  if (
-    !includesValue(PRINCIPAL_KINDS, record.principalKind) ||
-    !includesValue(NAMESPACE_ROLES, record.role) ||
-    !includesValue(MEMBERSHIP_STATUSES, record.status)
-  ) {
-    return null;
-  }
-  return {
-    membership_id: record.membershipId,
-    namespace_id: record.namespaceId,
-    principal: { kind: record.principalKind, principal_id: record.principalId },
-    role: record.role,
-    status: record.status,
-    created_at: record.createdAt.toISOString(),
-    updated_at: record.updatedAt.toISOString(),
-  };
 }
 
 function projectGrantDto(record: ProjectGrantRecord | null): ProjectGrantDto | null {

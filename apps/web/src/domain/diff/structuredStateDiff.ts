@@ -1,4 +1,5 @@
 import * as yaml from 'js-yaml';
+import { stateAddress } from '@/domain/project/stateNodeHistory';
 import {
   type StateTreeContent,
   type StateTreeNode,
@@ -271,9 +272,9 @@ function findOperation(
   operations: WorkspaceYOpsDraftOperation[],
   changePath: string
 ): WorkspaceYOpsDraftOperation | undefined {
-  const normalizedChange = normalizePath(changePath);
+  const normalizedChange = stateAddress(changePath);
   return operations.find((operation) => {
-    const normalizedOperation = normalizePath(operation.path).replace(/\/-$/, '');
+    const normalizedOperation = stateAddress(operation.path).replace(/\/-$/, '');
     return (
       normalizedChange === normalizedOperation ||
       normalizedChange.replace(/\/-$/, '') === normalizedOperation ||
@@ -294,15 +295,6 @@ function sourceExcerpt(source: SourceBundleItem): string | undefined {
   const userTurn = source.previewTurns?.find((turn) => turn.role === 'user');
   const previewTurn = userTurn ?? source.previewTurns?.at(-1);
   return previewTurn?.content ?? source.previewText ?? source.description;
-}
-
-function normalizePath(path: string): string {
-  return path
-    .trim()
-    .replace(/^\/+/, '')
-    .replace(/\.+/g, '/')
-    .replace(/\/{2,}/g, '/')
-    .replace(/\/$/, '');
 }
 
 function humanizeField(path: string): string {
