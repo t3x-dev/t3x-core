@@ -12,21 +12,10 @@ interface DividerProps {
   max: number;
   value: number;
   onResize: (value?: number) => void;
-  // A centered sidebar and chat move as a unit until they fill the row.
-  centeredSlack?: number;
   property: string;
 }
 
-function PaneDivider({
-  label,
-  className,
-  min,
-  max,
-  value,
-  onResize,
-  centeredSlack = 0,
-  property,
-}: DividerProps) {
+function PaneDivider({ label, className, min, max, value, onResize, property }: DividerProps) {
   const handle = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const parent = handle.current?.parentElement;
@@ -68,10 +57,7 @@ function PaneDivider({
       onPointerMove={(event) => {
         const origin = drag.current;
         if (!origin || origin.id !== event.pointerId) return;
-        const delta = event.clientX - origin.x;
-        // Centering splits spare room equally between the two outer margins.
-        const edge = origin.start + Math.max(0, centeredSlack - origin.start) / 2 + delta;
-        origin.next = clamp(edge - Math.max(0, centeredSlack - edge), min, max);
+        origin.next = clamp(origin.start + event.clientX - origin.x, min, max);
         // Keep high-frequency moves out of React and storage. Commit on release.
         event.currentTarget.parentElement?.style.setProperty(property, `${origin.next}px`);
         event.currentTarget.setAttribute('aria-valuenow', String(Math.round(origin.next)));
@@ -140,7 +126,6 @@ export function usePanelLayout(panelOpen: boolean, sidebarOpen: boolean) {
         max={sidebarMax}
         value={sidebar}
         property="--drag-sidebar"
-        centeredSlack={panelOpen ? 0 : Math.max(0, width - 800)}
         onResize={(sidebar) => sizing.resize({ sidebar })}
       />
     ),

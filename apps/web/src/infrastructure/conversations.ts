@@ -11,9 +11,10 @@ import type { WorkspaceChatRevisionReceipt } from './workspaceChatMessages';
 export async function listConversations(
   projectId: string,
   limit = 50,
-  offset = 0
+  offset = 0,
+  sort?: 'recent'
 ): Promise<ConversationListData> {
-  const query = buildQueryString({ project_id: projectId, limit, offset });
+  const query = buildQueryString({ project_id: projectId, limit, offset, sort });
   const res = await fetchWithTimeout(`${API_V1}/conversations?${query}`);
   return handleResponse<ConversationListData>(res);
 }

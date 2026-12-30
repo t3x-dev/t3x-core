@@ -143,6 +143,8 @@ export interface Conversation {
   committed_at?: string | null;
   has_pending_changes?: boolean;
   turns_count?: number;
+  /** When the newest message was written. Null before the first one. */
+  last_message_at?: string | null;
   created_at: string;
   metadata: Record<string, unknown> | null;
   /** Left out by servers older than conversation links. */

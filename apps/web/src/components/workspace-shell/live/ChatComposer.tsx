@@ -1,6 +1,7 @@
 import { ArrowUp, GitBranch, ListChecks, NotebookPen, Square } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { GenerationModelSelector } from '@/components/generation/GenerationModelSelector';
+import { T3XMark } from '@/components/layout/T3XMark';
 import { providerSupports } from '@/domain/providerCapabilities';
 import type { ChatSession, LiveContext } from '@/hooks/workspaces/useLiveWorkspaceChat';
 import type { useWorkspaceAuthoringBootstrap } from '@/hooks/workspaces/useWorkspaceAuthoringBootstrap';
@@ -27,6 +28,7 @@ const meetingNotesExample =
 export function ChatWelcome({ branch, children }: { branch: string; children?: ReactNode }) {
   return (
     <div className={styles.greeting}>
+      <T3XMark size={30} />
       <h2>What would you like to change?</h2>
       <div>
         <GitBranch size={14} aria-hidden="true" />

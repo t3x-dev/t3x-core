@@ -76,6 +76,7 @@ export interface Conversation {
   position_x?: number;
   position_y?: number;
   created_at: string;
+  last_message_at?: string | null;
   turns_count?: number;
   provider?: string | null;
   model?: string | null;
