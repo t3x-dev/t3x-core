@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2563eb" alt="Apache 2.0 license" /></a>
-  <img src="https://img.shields.io/badge/alpha-v1.15.0%20public-green" alt="public alpha v1.15.0" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-3a3e46" alt="Apache 2.0 license" /></a>
+  <img src="https://img.shields.io/badge/alpha-v1.15.0%20public-3a3e46" alt="public alpha v1.15.0" />
 </p>
 
 ## Everything important changes
@@ -34,7 +34,10 @@ it. T3X remembers what changed, why, and who agreed.
 **Say what should change. Stay in control of what does.**
 
 <p align="center">
-  <img src=".github/assets/t3x-how-it-works.svg" alt="Any idea becomes one clear change, and then shared truth that keeps evolving." width="960" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/t3x-how-it-works-dark.svg" />
+    <img src=".github/assets/t3x-how-it-works-light.svg" alt="Any idea becomes one clear change, and then shared truth that keeps evolving." width="960" />
+  </picture>
 </p>
 
 ## When to use T3X
@@ -58,10 +61,14 @@ One simple rule: **if it has to stay right while it changes, it belongs in T3X.*
 - **Nothing is forgotten.** Look back at any change, understand it, and undo it.
 - **People and AI work the same way.** Every suggestion gets the same review.
 
-Here is a change in T3X today:
+Here is a trip plan in T3X. You tell Claude you want one more night. T3X shows the
+three values that change and the exact words behind them. You decide on each one.
 
 <p align="center">
-  <img src=".github/assets/t3x-change-history.png" alt="A launch plan in T3X, showing the date and budget before and after a change" width="960" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/t3x-review-dark.png" />
+    <img src=".github/assets/t3x-review-light.png" alt="A trip plan in T3X. Three values change, with the exact words behind the change and a choice to approve each one." width="960" />
+  </picture>
 </p>
 
 ## Our vision
