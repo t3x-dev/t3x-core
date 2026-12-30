@@ -246,7 +246,9 @@ test('reviews a real published upgrade and retains the exact target Workspace th
     );
     await expect(page.getByRole('button', { name: 'Current branch target' })).toBeVisible();
     const draft = await openDraft(page);
-    await expect(draft.getByText('Changed in this draft')).toBeVisible();
+    // Saving made one commit of the Schema, so nothing of it is left to decide in the draft.
+    await expect(draft).toBeVisible();
+    await expect(draft.getByText('Changed in this draft')).toHaveCount(0);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({
       path: testInfo.outputPath('upgrade-mobile.png'),
