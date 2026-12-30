@@ -1,81 +1,60 @@
 import type { WorkspaceChatBlock } from '@t3x-dev/api-client';
-import { ArrowUpRight } from 'lucide-react';
-import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { useContext } from 'react';
 import { ChangeCard } from '@/components/changes/ChangeCard';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
-import {
-  getCanonicalRepositoryPath,
-  getProjectIdRepoPath,
-  repositoryBranch,
-} from '@/domain/project/repoPath';
-import { isUndecided, proposalHeadline, schemaProposals } from '@/domain/schemas/schemaProposals';
-import { schemaLink } from '@/domain/schemas/schemaReading';
-import { useProposedSchema } from '@/hooks/schemas/useProposedSchema';
+import { isUndecided, proposalHeadline } from '@/domain/schemas/schemaProposals';
+import type { ConversationSurface } from '../WorkspaceShell';
+import { LiveDraft } from './LiveDraft';
 import styles from './RichMessage.module.css';
 
 const preview = 3;
 
-/** Schema changes proposed in chat. The Schema page is the one place where they are decided. */
+/** Schema changes proposed in chat. The draft beside the chat is where they are decided. */
 export function SchemaProposalCard({
-  projectId,
-  workspaceId,
   block,
+  visibleTool,
+  open,
 }: {
-  projectId: string;
-  workspaceId: string;
   block: Extract<WorkspaceChatBlock, { kind: 'schema' }>;
+  visibleTool?: string | null;
+  open: ConversationSurface['open'];
 }) {
-  const pathname = usePathname();
-  const params = useSearchParams();
-  const { data, isLoading, error, refetch } = useProposedSchema(
-    projectId,
-    workspaceId,
-    block.settingsId
-  );
-  const all = schemaProposals(data);
+  const draft = useContext(LiveDraft);
+  const all = draft?.schema.proposals ?? [];
   // The draft keeps one proposal at a time. A later one takes the place of this one.
   const rows = all.some(({ card }) => card.settingsId === block.settingsId) ? all : [];
-  const open = rows.filter(isUndecided).length;
+  const undecided = rows.filter(isUndecided).length;
   const applied = rows.filter(({ state }) => state === 'applied').length;
-  const href = schemaLink(
-    getCanonicalRepositoryPath(pathname) ?? getProjectIdRepoPath(projectId),
-    repositoryBranch(pathname, params) ?? 'main',
-    new URLSearchParams({ schemaMode: 'edit', workspace: workspaceId })
-  );
   const hidden = rows.length - preview;
+  const changes = rows.length ? draft?.changes : undefined;
   return (
     <ChangeCard
       label="Schema proposal"
-      stage={open ? 'proposed' : applied ? 'draft' : 'earlier'}
+      stage={undecided ? 'proposed' : applied ? 'draft' : 'earlier'}
       stageLabel={
-        rows.length
-          ? open
+        !rows.length
+          ? 'Schema · Earlier proposal'
+          : undecided
             ? 'Schema · Proposed'
             : applied
               ? `Schema · ${applied} of ${rows.length} applied to draft`
               : 'Schema · Declined'
-          : isLoading
-            ? 'Schema · Checking'
-            : 'Schema · Earlier proposal'
       }
       title={rows.length ? proposalHeadline(rows) : 'Schema changes'}
-      notice={
-        error && (
-          <p role="alert">
-            Could not read this proposal.{' '}
-            <button type="button" className={styles.link} onClick={refetch}>
-              Try again
-            </button>
-          </p>
-        )
-      }
-      proof={open ? 'Nothing is applied yet.' : undefined}
+      open={!!changes && visibleTool === changes.id}
+      onOpen={changes && ((source) => open(changes, source))}
+      proof={undecided ? 'Nothing is applied yet.' : undefined}
       action={
-        <Link prefetch={false} className={open ? styles.primary : styles.link} href={href}>
-          {open ? 'Review in Schema' : 'Open Schema'}
-          <ArrowUpRight aria-hidden="true" size={14} />
-        </Link>
+        changes &&
+        undecided > 0 && (
+          <button
+            type="button"
+            className={styles.primary}
+            onClick={(event) => open(changes, event.currentTarget)}
+          >
+            Review changes
+          </button>
+        )
       }
     >
       {!!rows.length && (

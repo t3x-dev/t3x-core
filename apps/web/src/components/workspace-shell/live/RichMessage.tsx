@@ -357,12 +357,8 @@ export function RichMessage({
           open={open}
         />
       )}
-      {block?.kind === 'schema' && reply.subject && (
-        <SchemaProposalCard
-          projectId={reply.subject.projectId}
-          workspaceId={reply.subject.workspaceId}
-          block={block}
-        />
+      {block?.kind === 'schema' && (
+        <SchemaProposalCard block={block} visibleTool={visibleTool} open={open} />
       )}
       {block?.kind === 'pull_request' && reply.subject && (
         <PullRequestCard projectId={reply.subject.projectId} block={block} active={active} />

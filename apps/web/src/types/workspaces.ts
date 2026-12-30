@@ -93,12 +93,7 @@ export interface WorkspaceCandidate {
   targetBranch: string;
   sourceBundle: SourceBundleItem[];
   schemaBindings: WorkspaceSchemaBinding[];
-  schemaActivity?: {
-    hasEditCandidate: boolean;
-    hasPendingTask: boolean;
-    /** Left out by a read that did not look. */
-    hasProposal?: boolean;
-  };
+  schemaActivity?: { hasEditCandidate: boolean; hasPendingTask: boolean };
   schemaComposition?: SchemaCompositionDraft;
   schemaCandidate: WorkspaceSchemaCandidate;
   schemaReview: WorkspaceSchemaReview;

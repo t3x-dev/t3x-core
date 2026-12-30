@@ -868,7 +868,6 @@ workspaceRoutes.openapi(listWorkspacesRoute, async (c) => {
     schemaActivity: {
       hasEditCandidate: summary.has_schema_edit,
       hasPendingTask: summary.has_schema_task,
-      hasProposal: summary.has_schema_proposal,
     },
   }));
 

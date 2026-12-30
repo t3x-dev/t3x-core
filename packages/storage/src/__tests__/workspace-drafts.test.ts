@@ -191,19 +191,15 @@ describe('workspace drafts', () => {
   });
 
   it('lists Workspaces without the records that grow with every change', async () => {
-    const save = (id: string, branch: string, state: Record<string, unknown>, revision?: number) =>
-      upsertWorkspaceDraft(
-        db,
-        {
-          project_id: projectId,
-          workspace_id: id,
-          title: id,
-          target_branch: branch,
-          owner: ownerA,
-          workspace_state: { ...workspaceState('draft', projectId), id, ...state },
-        },
-        revision
-      );
+    const save = (id: string, branch: string, state: Record<string, unknown>) =>
+      upsertWorkspaceDraft(db, {
+        project_id: projectId,
+        workspace_id: id,
+        title: id,
+        target_branch: branch,
+        owner: ownerA,
+        workspace_state: { ...workspaceState('draft', projectId), id, ...state },
+      });
     await save('workspace_long', 'summary/long', {
       authoringReconciliations: ['x'.repeat(500_000)],
       schemaPreparations: { old: 'x'.repeat(500_000) },
@@ -237,28 +233,9 @@ describe('workspace drafts', () => {
       has_authoring: false,
       has_schema_edit: false,
       has_schema_task: false,
-      has_schema_proposal: false,
     });
     await expect(
       listWorkspaceSummaries(db, projectId, { owner: ownerB, branch: 'summary/new' })
     ).resolves.toEqual([]);
-    let { revision } = (await findWorkspaceDraft(db, projectId, 'workspace_new'))!;
-    for (const [assistantSchemaSettings, open] of [
-      [{ status: 'pending' }, true],
-      [{ status: 'applied', cards: [{ status: 'applied' }, { status: 'queued' }] }, true],
-      [{ status: 'applied', cards: [{ status: 'applied' }, { status: 'cancelled' }] }, false],
-      [{ status: 'cancelled' }, false],
-    ] as const) {
-      const saved = await save(
-        'workspace_new',
-        'summary/new',
-        { assistantSchemaSettings },
-        revision
-      );
-      revision = saved.revision;
-      const [summary] = await listWorkspaceSummaries(db, projectId, { branch: 'summary/new' });
-      expect(summary.has_schema_proposal).toBe(open);
-      expect(summary.workspace_state).not.toHaveProperty('assistantSchemaSettings');
-    }
   });
 });

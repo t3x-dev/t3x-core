@@ -308,7 +308,7 @@ workspaceAssistantRoutes.get(
   '/v1/projects/:projectId/workspaces/:workspaceId/source-chat/assistant/schema-settings',
   async (c) => {
     const { projectId, workspaceId } = Params.parse(c.req.param());
-    // The Schema page has no chat open. It reads what the person's own chats have proposed.
+    // The Draft belongs to no single chat. It reads what the person's own chats have proposed.
     const conversationId = z.string().min(1).optional().parse(c.req.query('conversation_id'));
     const db = await getDB();
     const access = await assertProjectAccess(c, db, projectId);

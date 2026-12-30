@@ -48,6 +48,7 @@ const api = vi.hoisted(() => ({
   commitChanges: vi.fn(),
   listCommits: vi.fn(),
   definition: vi.fn(),
+  decideSchema: vi.fn(),
   viewer: vi.fn(),
   me: vi.fn(),
   refreshBranches: vi.fn(),
@@ -112,6 +113,7 @@ vi.mock('@/infrastructure/commits', () => ({
 vi.mock('@/infrastructure/workspaceAssistant', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/infrastructure/workspaceAssistant')>()),
   readAssistantSchemaSettings: api.definition,
+  confirmAssistantSchemaSettings: api.decideSchema,
 }));
 vi.mock('@/queries/commitByHash', () => ({ fetchCommitByHash: api.commit }));
 vi.mock('@/hooks/workspaces/useWorkspaceYOps', () => ({
@@ -3475,7 +3477,7 @@ describe('live Workspace Shell replies', () => {
     async function propose(record: unknown) {
       api.definition.mockResolvedValue(record);
       api.fetch.mockImplementation(async () =>
-        turn('Review it on the Schema page.', {
+        turn('Review it in the draft.', {
           kind: 'schema',
           settingsId: 'phone',
           workspaceRevision: 8,
@@ -3486,16 +3488,38 @@ describe('live Workspace Shell replies', () => {
       return screen.findByRole('region', { name: 'Schema proposal' });
     }
 
-    it('shows them in the shared row and sends the person to the Schema page to decide', async () => {
+    it('shows them in the shared row and opens the draft beside the chat to decide', async () => {
       const card = await propose(phone);
       expect(await within(card).findByText('Schema · Proposed')).toBeVisible();
       expect(card).toHaveTextContent('Add Phone in Network');
       expect(card).toHaveTextContent('Text · Required');
-      expect(within(card).getByRole('link', { name: 'Review in Schema' })).toHaveAttribute(
-        'href',
-        expect.stringMatching(/schemaMode=edit&workspace=.*tab=schemas/)
-      );
+      // The card shows the proposal. The draft is the one place that applies it.
       expect(within(card).queryByRole('button', { name: /Apply|Decline/ })).toBeNull();
+      expect(within(card).queryByRole('link')).toBeNull();
+      fireEvent.click(within(card).getByRole('button', { name: 'Review changes' }));
+      const list = within(shown()).getByRole('region', { name: 'Schema changes' });
+      expect(list).toHaveTextContent('Proposed in your chat. Nothing is applied yet.');
+
+      const applied = { ...phone, status: 'applied' };
+      api.decideSchema.mockResolvedValue(applied);
+      api.definition.mockResolvedValue(applied);
+      const reads = api.read.mock.calls.length;
+      fireEvent.click(within(list).getByRole('button', { name: 'Apply network/phone to draft' }));
+      expect(await within(list).findByText('Applied to the draft.')).toBeVisible();
+      expect(api.decideSchema.mock.calls[0]?.[4]).toMatchObject({ applyToDraft: true });
+      // The card follows at once, and the draft is read again with its new Schema.
+      expect(within(card).getByText('Schema · 1 of 1 applied to draft')).toBeVisible();
+      await waitFor(() => expect(api.read.mock.calls.length).toBeGreaterThan(reads));
+    });
+
+    it('counts as a decision that the draft still needs', async () => {
+      await propose(phone);
+      openDraft();
+      const fact = await within(shown()).findByRole('button', {
+        name: /^Schema 1 proposed change Needs decision$/,
+      });
+      fireEvent.click(fact);
+      expect(within(shown()).getByRole('region', { name: 'Schema changes' })).toBeVisible();
     });
 
     it('keeps the chat going, because the proposal is its own write', async () => {
@@ -3529,7 +3553,7 @@ describe('live Workspace Shell replies', () => {
       const card = await propose({ ...phone, settingsId: 'later' });
       expect(await within(card).findByText('Schema · Earlier proposal')).toBeVisible();
       expect(card).not.toHaveTextContent('Text · Required');
-      expect(within(card).queryByRole('link', { name: 'Review in Schema' })).toBeNull();
+      expect(within(card).queryByRole('button', { name: 'Review changes' })).toBeNull();
     });
   });
 

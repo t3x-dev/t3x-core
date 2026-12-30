@@ -1,4 +1,4 @@
-import { Check, FileDiff, GitBranch, Link2, ListChecks } from 'lucide-react';
+import { Braces, Check, FileDiff, GitBranch, Link2, ListChecks } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
@@ -8,6 +8,7 @@ import { ChangesCard } from '@/components/changes/ChangesCard';
 import { CheckBlocks, Fact, Facts } from '@/components/page/Facts';
 import { StatusLabel } from '@/components/page/PageLayout';
 import { StateValueReader } from '@/components/project/StateValueReader';
+import { SchemaProposals } from '@/components/schemas/SchemaProposals';
 import { DraftRootDialog } from '@/components/workspaces/DraftRootDialog';
 import {
   type ReviewTarget,
@@ -324,6 +325,7 @@ function DraftCard() {
     commit,
     history,
     request,
+    schema: proposed,
   } = useContext(LiveDraft)!;
   const { dirty, inputs, items, saving, open } = useContext(LiveEditing)!;
   const panel = useContext(PanelChrome);
@@ -431,6 +433,15 @@ function DraftCard() {
         view.fixedReview.snapshotId !== target.snapshotId &&
         view.fixedReview.snapshotId !== target.previousSnapshotId));
 
+  // The chat proposes a Schema change. This draft is where the person decides about it.
+  const undecided = proposed.undecided.length;
+  const proposalsWait = !canEdit
+    ? 'Deciding requires edit access.'
+    : dirty || saving.frozen
+      ? 'Save or discard your own edits first.'
+      : working
+        ? 'Wait for the chat to finish.'
+        : undefined;
   const schema = view.currentSchema;
   const rootKey = schema?.bindings[0]?.rootKey;
   const placement =
@@ -502,9 +513,10 @@ function DraftCard() {
       : undefined;
   // A review prepared here counts before the draft is read again.
   const fixedReview = target && !invalid ? target.snapshotId : view.fixedReview?.snapshotId;
-  const waiting = placement || hasSavedSchema || sources.status === 'Needs decision';
+  const waiting =
+    placement || hasSavedSchema || undecided > 0 || sources.status === 'Needs decision';
   const status: ItemStatus | undefined =
-    !count && !hasSavedSchema
+    !count && !hasSavedSchema && !undecided
       ? undefined
       : failed || error
         ? 'Blocked'
@@ -589,6 +601,7 @@ function DraftCard() {
         ) : part === 'changes' ? (
           <ToolCard title="Changes" action={action} note={note}>
             {notices}
+            <SchemaProposals schema={proposed} blocked={proposalsWait} />
             <ChangeList saved={saved} />
             {(schema?.status !== 'bound' || view.schemaHasChanges !== false) && (
               <p>
@@ -669,6 +682,20 @@ function DraftCard() {
               {notices}
               <ChangesSummary saved={saved} onOpen={() => show('changes')} />
               <Facts label="Draft">
+                {(undecided > 0 || view.schemaHasChanges) && (
+                  <Fact
+                    name="Schema"
+                    value={
+                      undecided
+                        ? `${undecided} proposed ${undecided === 1 ? 'change' : 'changes'}`
+                        : 'Changed in this draft'
+                    }
+                    icon={<Braces />}
+                    tone="schema"
+                    status={undecided ? 'Needs decision' : undefined}
+                    onOpen={() => show('changes')}
+                  />
+                )}
                 {fixedReview ? (
                   <ReviewedChecks key={fixedReview} snapshotId={fixedReview} {...checks} />
                 ) : (

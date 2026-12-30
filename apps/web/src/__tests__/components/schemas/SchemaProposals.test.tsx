@@ -4,6 +4,7 @@ import type { AssistantSchemaSettingsView } from '@t3x-dev/api-client';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { SchemaProposals } from '@/components/schemas/SchemaProposals';
+import { useSchemaProposals } from '@/hooks/schemas/useSchemaProposals';
 
 const hook = vi.hoisted(() => ({
   record: null as AssistantSchemaSettingsView | null,
@@ -11,6 +12,7 @@ const hook = vi.hoisted(() => ({
   save: vi.fn(),
   error: undefined as string | undefined,
   scope: undefined as unknown,
+  decided: vi.fn(),
 }));
 vi.mock('@/hooks/schemas/useAssistantSchemaSettings', () => ({
   useAssistantSchemaSettings: (_project: string, _workspace: string, conversation: unknown) => {
@@ -41,8 +43,11 @@ const card = (
   },
   ...view,
 });
-const show = (props: Partial<Parameters<typeof SchemaProposals>[0]> = {}) =>
-  render(<SchemaProposals projectId="p" workspaceId="w" revision={2} known {...props} />);
+function Proposals({ blocked }: { blocked?: string }) {
+  const schema = useSchemaProposals('p', 'w', '2', hook.decided);
+  return <SchemaProposals schema={schema} blocked={blocked} />;
+}
+const show = (blocked?: string) => render(<Proposals blocked={blocked} />);
 const open = (name: RegExp) =>
   fireEvent.click(screen.getByRole('button', { name, expanded: false }));
 
@@ -60,9 +65,10 @@ beforeEach(() => {
 
 it('opens a proposed change to read and shows its inputs only after Edit', () => {
   show();
-  expect(screen.getByRole('region', { name: 'Proposed in your chat' })).toHaveTextContent(
-    '1 change waits for you. Nothing is applied yet.'
+  expect(screen.getByRole('region', { name: 'Schema changes' })).toHaveTextContent(
+    'Proposed in your chat. Nothing is applied yet.'
   );
+  expect(hook.scope).toBeNull();
   expect(screen.queryByText('Where to call')).toBeNull();
   open(/Phone/);
   expect(screen.getByText('Where to call')).toBeVisible();
@@ -93,6 +99,19 @@ it('applies or declines only when the person presses the button', async () => {
   );
   fireEvent.click(await screen.findByRole('button', { name: 'Decline product/phone' }));
   await waitFor(() => expect(hook.save).toHaveBeenCalledWith(null, hook.record));
+  // Either one gives the draft a new version, so the page reads it again.
+  await waitFor(() => expect(hook.decided).toHaveBeenCalledTimes(2));
+});
+
+it('keeps an applied change in the list and drops a declined one', () => {
+  hook.record = card('phone', { status: 'applied' });
+  const applied = show();
+  const list = screen.getByRole('region', { name: 'Schema changes' });
+  expect(list).toHaveTextContent('Applied to the draft.');
+  expect(within(list).queryByRole('button', { name: /Apply|Decline/ })).toBeNull();
+  applied.unmount();
+  hook.record = card('phone', { status: 'cancelled' });
+  expect(show().container).toBeEmptyDOMElement();
 });
 
 it('keeps the order that several changes need, and applies them all in that order', async () => {
@@ -178,8 +197,8 @@ it('says which draft values a removal takes with it, and lets a rename keep or c
 });
 
 it('waits for the edits a person has not saved, and explains a proposal that is out of date', async () => {
-  const waiting = show({ blocked: 'Your own edits must be saved first.' });
-  expect(screen.getByText('Your own edits must be saved first.')).toBeVisible();
+  const waiting = show('Save or discard your own edits first.');
+  expect(screen.getByText('Save or discard your own edits first.')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Apply product/phone to draft' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Decline product/phone' })).toBeDisabled();
   waiting.unmount();
@@ -193,9 +212,7 @@ it('waits for the edits a person has not saved, and explains a proposal that is 
   expect(screen.getByRole('button', { name: 'Decline product/phone' })).toBeEnabled();
 });
 
-it('shows nothing and asks for nothing when the draft has no proposal', () => {
+it('shows nothing when no chat proposed a change', () => {
   hook.record = null;
-  const { container } = show({ known: false });
-  expect(container).toBeEmptyDOMElement();
-  expect(hook.scope).toBeUndefined();
+  expect(show().container).toBeEmptyDOMElement();
 });

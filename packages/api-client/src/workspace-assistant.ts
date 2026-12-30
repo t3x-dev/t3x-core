@@ -81,7 +81,7 @@ export const WorkspaceChatBlockSchema = z.discriminatedUnion('kind', [
     transitionId: identifier,
     operationId: identifier,
   }),
-  // Proposed Schema changes. The Schema page reads and decides them by this id.
+  // Proposed Schema changes. The Draft beside the chat reads and decides them by this id.
   z.strictObject({
     kind: z.literal('schema'),
     settingsId: identifier,

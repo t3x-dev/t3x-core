@@ -16,6 +16,7 @@ import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath
 import { branchDraft } from '@/domain/workspaces/navigation';
 import { hasAuthoring } from '@/domain/workspaces/selectors';
 import type { ChatFolder } from '@/domain/workspaces/shellConversations';
+import { useSchemaProposals } from '@/hooks/schemas/useSchemaProposals';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
@@ -462,6 +463,15 @@ function LiveShell({
     save: saving.save,
     discard: saving.discard,
   });
+  const schema = useSchemaProposals(
+    session.scope.projectId,
+    session.scope.workspaceId,
+    JSON.stringify([session.revision, session.latest?.block]),
+    () =>
+      void activity.loadLatest().catch(() => {
+        // Activity owns its read error and offers to refresh.
+      })
+  );
   const [request, setRequest] = useState<DraftRequest>({ view: 'brief', count: 0 });
   const ask = (view: DraftRequest['view']) =>
     setRequest(({ count }) => ({ view, count: count + 1 }));
@@ -598,6 +608,7 @@ function LiveShell({
             commit: catalog.commit,
             history: catalog.history,
             changes: catalog.changes,
+            schema,
             request,
             browse: catalog.browse,
             working:

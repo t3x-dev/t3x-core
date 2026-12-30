@@ -93,7 +93,6 @@ import { SchemaBlockers } from './SchemaBlockers';
 import type { SchemaTargetInfo } from './SchemaContentPreparationDialog';
 import { SchemaDataEditor } from './SchemaDataEditor';
 import page from './SchemaPage.module.css';
-import { SchemaProposals } from './SchemaProposals';
 import { SchemaSourceManager } from './SchemaSourceManager';
 import { SchemaStudioSurface } from './SchemaStudioSurface';
 import type { SchemaEditorNavigation } from './useSchemaNavigationGuard';
@@ -1792,22 +1791,6 @@ export function SchemaStudioExperience({
               live={Boolean(unreadable)}
             />
           )
-        }
-        proposals={
-          persistedTarget && !readOnly ? (
-            <SchemaProposals
-              key={persistedTarget.id}
-              projectId={projectId}
-              workspaceId={persistedTarget.id}
-              revision={persistedTarget.revision}
-              known={schemaActivity?.hasProposal}
-              blocked={
-                dataDirty || editorInvalid || saveState.status === 'saving'
-                  ? 'Your own edits must be saved first.'
-                  : undefined
-              }
-            />
-          ) : undefined
         }
         empty={
           noSchema &&

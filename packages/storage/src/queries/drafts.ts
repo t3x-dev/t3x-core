@@ -412,8 +412,6 @@ export interface WorkspaceSummary {
   has_authoring: boolean;
   has_schema_edit: boolean;
   has_schema_task: boolean;
-  /** A chat has proposed Schema changes that nobody has applied or declined yet. */
-  has_schema_proposal: boolean;
 }
 
 /**
@@ -441,7 +439,6 @@ export async function listWorkspaceSummaries(
       hasAuthoring: has('authoringLedger'),
       hasSchemaEdit: has('schemaEditCandidate'),
       hasSchemaTask: sql<boolean>`${state}->'schemaPending' IS NOT NULL`,
-      hasSchemaProposal: sql<boolean>`COALESCE(${state}->'assistantSchemaSettings'->>'status' IN ('pending', 'confirmed', 'generated') OR ${state}->'assistantSchemaSettings'->'cards' @> '[{"status":"queued"}]'::jsonb, false)`,
     })
     .from(drafts)
     .where(
@@ -464,7 +461,6 @@ export async function listWorkspaceSummaries(
     has_authoring: row.hasAuthoring,
     has_schema_edit: row.hasSchemaEdit,
     has_schema_task: row.hasSchemaTask,
-    has_schema_proposal: row.hasSchemaProposal,
   }));
 }
 

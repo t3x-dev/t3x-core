@@ -13,7 +13,6 @@ const data = vi.hoisted(() => ({
   uses: vi.fn(),
   head: 'sha256:head' as string | null,
   prepared: true,
-  proposal: false,
 }));
 vi.mock('@/hooks/projects/useRepositoryObjectAddress', () => ({
   useRepositoryObjectAddress: (_p: string, _kind: string, number: string) =>
@@ -36,7 +35,6 @@ vi.mock('@/components/project/RepositoryRouteContext', () => ({
           revision: 4,
           authoringLedger: data.prepared ? {} : undefined,
           status: 'draft',
-          schemaActivity: { hasProposal: data.proposal },
         },
       ],
     },
@@ -79,7 +77,6 @@ describe('Read a specific Schema version', () => {
     data.versions.mockReturnValue({ versions: [] });
     data.head = 'sha256:head';
     data.prepared = true;
-    data.proposal = false;
     data.query = '';
     data.commit.mockReturnValue({ snapshot, loading: false });
     data.draft.mockReturnValue({ view, loading: false });
@@ -100,17 +97,6 @@ describe('Read a specific Schema version', () => {
     another.unmount();
     render(reader);
     expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true');
-  });
-
-  it('leads to the changes a chat proposed, for people who can decide', () => {
-    data.proposal = true;
-    const page = render(<SchemaReading projectId="p" canEdit />);
-    expect(screen.getByRole('link', { name: 'Your chat proposed schema changes' })).toHaveAttribute(
-      'href',
-      expect.stringContaining('schemaMode=edit')
-    );
-    page.rerender(<SchemaReading projectId="p" canEdit={false} />);
-    expect(screen.queryByRole('link', { name: 'Your chat proposed schema changes' })).toBeNull();
   });
 
   it('keeps the three entry points usable with optional details and a local example', () => {
