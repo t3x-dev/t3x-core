@@ -604,7 +604,6 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
           `${root}/workspace-shell?draft=${protectedWorkspace.workspace_id}`
         );
         const draft = await openDraft(reviewPage);
-        await draft.getByRole('button', { name: /^Changes / }).click();
         const open = draft.getByRole('link', { name: 'Open in Reviews', exact: true });
         const path = '/reviews/' + protectedReview.review.address_number;
         await expect(open).toHaveAttribute('href', new RegExp(path + '(?:\\?|$)'));

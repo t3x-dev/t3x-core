@@ -50,7 +50,7 @@ import { ConversationList } from './ConversationList';
 import { draftId } from './DraftCard';
 import { editTools, LiveEditing } from './FieldEditor';
 import { LiveConversation } from './LiveConversation';
-import { type DraftRequest, LiveActivity, LiveDraft } from './LiveDraft';
+import { LiveActivity, LiveDraft } from './LiveDraft';
 import { liveTools } from './liveTools';
 import { manageTool } from './ManageChanges';
 import { type OpeningDraft, openingTools, resumeTools } from './OpeningTools';
@@ -508,13 +508,11 @@ function LiveShell({
   useEffect(() => {
     if (stored) followDraft();
   }, [stored, followDraft]);
-  const [request, setRequest] = useState<DraftRequest>({ view: 'brief', count: 0 });
-  const ask = (view: DraftRequest['view']) =>
-    setRequest(({ count }) => ({ view, count: count + 1 }));
+  const [request, setRequest] = useState(0);
+  const askDraft = () => setRequest((count) => count + 1);
   const open = (target: string | Tool) => {
     const id = typeof target === 'string' ? target : target.id;
-    if (id === 'brief') ask('brief');
-    if (id === draftId || id === 'save') ask('changes');
+    if (id === 'brief' || id === draftId || id === 'save') askDraft();
     workspace.current?.openTool(target);
   };
   const user = useSessionUserId();
@@ -588,7 +586,7 @@ function LiveShell({
         id: draftId,
         count: edits.inputs.size + edits.items.length + catalog.total,
         open: () => {
-          ask('brief');
+          askDraft();
           const brief = catalog.tools.find((tool) => tool.id === draftId);
           if (brief) workspace.current?.openEntry(brief);
         },
@@ -617,7 +615,7 @@ function LiveShell({
           catalog={catalog}
           {...surface}
           open={(tool, source) => {
-            if (tool.id === draftId) ask('changes');
+            if (tool.id === draftId) askDraft();
             surface.open(tool, source);
           }}
         />
