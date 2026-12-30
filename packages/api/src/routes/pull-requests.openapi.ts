@@ -37,6 +37,7 @@ import {
 } from '@t3x-dev/storage';
 import type { ActorRef } from '@t3x-dev/transition';
 import { getAuthorFromContext } from '../lib/auth';
+import { commitDistances } from '../lib/commit-distances';
 import { getDB } from '../lib/db';
 import { zodErrorHook } from '../lib/errors';
 import { computeMergeChecks } from '../lib/merge-checks';
@@ -44,7 +45,6 @@ import { readMergeDraftDecision, type StoredMergeDecision } from '../lib/merge-d
 import { assertProjectAccess, getUserId } from '../lib/project-access';
 import {
   buildCompareCandidates,
-  commitDistances,
   loadRepositoryCommit,
   PullRequestCompareCandidateSchema,
   type RepositoryCommitView,

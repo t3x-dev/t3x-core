@@ -876,6 +876,28 @@ describe('CommitV2 repository', () => {
       const full = await read(9, false);
       expect(full.queries).toBe((await read(2, false)).queries);
       expect(full.rows[0]!.state).toEqual(state({ version: 9 }));
+
+      const reader = new TransitionHistoryReader(db, project.projectId);
+      select.mockClear();
+      execute.mockClear();
+      expect([...(await reader.distances(digests[0]!))]).toEqual(
+        digests.map((digest, distance) => [digest, distance])
+      );
+      expect(select.mock.calls.length + execute.mock.calls.length).toBe(2);
+
+      // Opening a version checks its ancestors together, and each of them once.
+      const open = async (digest: string) => {
+        select.mockClear();
+        execute.mockClear();
+        const graph = await getVerifiedTransitionCommitGraph(db, project.projectId, digest);
+        expect(describeCommitV2(graph!.commit).digest).toBe(digest);
+        return select.mock.calls.length + execute.mock.calls.length;
+      };
+      const first = await open(digests[0]!);
+      const again = await open(digests[0]!);
+      expect(first).toBeLessThan(20);
+      expect(again).toBeLessThan(10);
+      expect(await open(digests[4]!)).toBe(again);
     } finally {
       select.mockRestore();
       execute.mockRestore();
@@ -891,6 +913,9 @@ describe('CommitV2 repository', () => {
         code: 'OBJECT_NOT_FOUND',
       });
     }
+    await expect(
+      getVerifiedTransitionCommitGraph(db, project.projectId, digests[0]!)
+    ).rejects.toMatchObject({ code: 'OBJECT_NOT_FOUND' });
   });
 
   it('recursively verifies every ancestor Transition graph', async () => {

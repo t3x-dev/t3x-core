@@ -24,7 +24,6 @@ import {
   createYOpsState,
   decisionFromChoices,
   decodeRepositorySemanticState,
-  describeCommitV2,
   describeTransitionObject,
   executeMerge,
   flattenTrees,
@@ -51,6 +50,7 @@ import {
   type VerifiedTransitionCommitGraph,
 } from '@t3x-dev/storage';
 import type { CanonicalTimestamp, EvidenceRef, ProtocolValue } from '@t3x-dev/transition';
+import { commitDistances } from './commit-distances';
 import {
   followMoves,
   movedApart,
@@ -360,11 +360,6 @@ export class RepositoryMergeInvalidError extends Error {
   }
 }
 
-interface CommitDistance {
-  graph: VerifiedTransitionCommitGraph;
-  distance: number;
-}
-
 interface RepositoryMergeContext {
   source: VerifiedTransitionCommitGraph;
   target: VerifiedTransitionCommitGraph;
@@ -437,57 +432,22 @@ async function loadRepositoryMergeContext(input: {
   if (input.sourceDigest === input.targetDigest) {
     throw new RepositoryMergeInvalidError('Source and target CommitV2 must be different');
   }
-  const cache = new Map<string, VerifiedTransitionCommitGraph>();
   const load = async (digest: string): Promise<VerifiedTransitionCommitGraph> => {
-    const cached = cache.get(digest);
-    if (cached !== undefined) return cached;
     const graph = await getVerifiedTransitionCommitGraph(input.db, input.projectId, digest);
     if (graph === null) throw new RepositoryMergeCommitNotFoundError(digest);
-    cache.set(digest, graph);
     return graph;
   };
   const source = await load(input.sourceDigest);
   const target = await load(input.targetDigest);
-
-  const collectAncestors = async (
-    start: VerifiedTransitionCommitGraph
-  ): Promise<Map<string, CommitDistance>> => {
-    const distances = new Map<string, CommitDistance>();
-    const queue: CommitDistance[] = [{ graph: start, distance: 0 }];
-    for (let index = 0; index < queue.length; index++) {
-      const current = queue[index]!;
-      const digest = describeCommitV2(current.graph.commit).digest;
-      const previous = distances.get(digest);
-      if (previous !== undefined && previous.distance <= current.distance) continue;
-      distances.set(digest, current);
-      for (const parent of current.graph.commit.parents) {
-        queue.push({ graph: await load(parent.digest), distance: current.distance + 1 });
-      }
-    }
-    return distances;
-  };
-
-  const sourceAncestors = await collectAncestors(source);
-  const targetAncestors = await collectAncestors(target);
-  const candidates = [...sourceAncestors.entries()]
-    .filter(([digest]) => targetAncestors.has(digest))
-    .map(([digest, sourceDistance]) => ({
-      digest,
-      graph: sourceDistance.graph,
-      sourceDistance: sourceDistance.distance,
-      targetDistance: targetAncestors.get(digest)!.distance,
-    }))
-    .sort(
-      (left, right) =>
-        left.sourceDistance + left.targetDistance - (right.sourceDistance + right.targetDistance) ||
-        Math.max(left.sourceDistance, left.targetDistance) -
-          Math.max(right.sourceDistance, right.targetDistance) ||
-        left.digest.localeCompare(right.digest)
-    );
-  const mergeBase = candidates[0]?.graph ?? null;
+  const { mergeBase: mergeBaseDigest } = await commitDistances(
+    input.db,
+    input.projectId,
+    input.sourceDigest,
+    input.targetDigest
+  );
+  const mergeBase = mergeBaseDigest === null ? null : await load(mergeBaseDigest);
   const mergeBaseState =
     mergeBase?.state ?? createRepositorySemanticState({ trees: [], relations: [] });
-  const mergeBaseDigest = candidates[0]?.digest ?? null;
   const [sourceMoves, targetMoves] = await Promise.all(
     [input.sourceDigest, input.targetDigest].map((digest) =>
       movesSince(input.db, input.projectId, digest, mergeBaseDigest)

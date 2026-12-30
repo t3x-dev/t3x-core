@@ -8,10 +8,6 @@
  * ban is defined in biome.json under `overrides`.
  */
 
-export type {
-  AdaptiveResult,
-  AutopilotConfig,
-} from '@/infrastructure/autopilot';
 export type { Citation } from '@/infrastructure/chat';
 export type {
   ApiCommit,

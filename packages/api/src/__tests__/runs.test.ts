@@ -21,6 +21,7 @@ vi.mock('../lib/db', () => ({
 const mockFetchFn = vi.fn();
 vi.stubGlobal('fetch', mockFetchFn);
 
+import { webhookDispatcher } from '../lib/webhook-dispatcher';
 import { comparisonsRoutes } from '../routes/comparisons.openapi';
 import { runsRoutes } from '../routes/runs.openapi';
 
@@ -377,6 +378,7 @@ describe('Runs Routes', () => {
           body: JSON.stringify(body),
         });
       const runIds: string[] = [];
+      const dispatch = vi.spyOn(webhookDispatcher, 'dispatch').mockReturnValue();
       for (const prompt_version of versions) {
         const runnerId = `runner-${prompt_version}`;
         mockFetchFn.mockResolvedValueOnce(
@@ -405,7 +407,13 @@ describe('Runs Routes', () => {
           true
         );
         expect(ingest.status).toBe(200);
+        expect(dispatch).toHaveBeenLastCalledWith(
+          prompt_version === 'v1' ? 'run.failed' : 'run.completed',
+          expect.objectContaining({ run_id, project_id: projectId }),
+          projectId
+        );
       }
+      dispatch.mockRestore();
 
       await insertRun(mockDB, {
         run_id: 'other-project-sample',

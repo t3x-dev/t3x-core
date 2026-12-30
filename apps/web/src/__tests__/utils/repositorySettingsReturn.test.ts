@@ -22,9 +22,9 @@ it('keeps the source on the Settings history entry, including after a section ch
   rememberRepositorySettingsReturn('project', settings);
   window.history.pushState(null, '', settings);
   expect(readRepositorySettingsReturn('project')).toBe(source);
-  window.history.replaceState(repositorySettingsHistoryData(), '', '#autopilot');
+  window.history.replaceState(repositorySettingsHistoryData(), '', '#integrity');
   expect(readRepositorySettingsReturn('project')).toBe(source);
-  expect(window.location.href).toMatch(/\/settings#autopilot$/);
+  expect(window.location.href).toMatch(/\/settings#integrity$/);
 
   window.history.pushState(null, '', settings);
   expect(readRepositorySettingsReturn('project')).toBe('');
@@ -35,11 +35,11 @@ it('cleans a legacy Settings bookmark while preserving its source, query and fra
   window.history.replaceState(
     null,
     '',
-    `/team/Repo/settings?keep=yes&returnTo=${encodeURIComponent(source)}#autopilot`
+    `/team/Repo/settings?keep=yes&returnTo=${encodeURIComponent(source)}#integrity`
   );
   expect(readRepositorySettingsReturn('project')).toBe(source);
   expect(window.location.search).toBe('?keep=yes');
-  expect(window.location.hash).toBe('#autopilot');
+  expect(window.location.hash).toBe('#integrity');
   expect(readRepositorySettingsReturn('another-project')).toBe('');
 });
 

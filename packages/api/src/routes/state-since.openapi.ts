@@ -3,13 +3,10 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { type StateSince, StateSinceSchema } from '@t3x-dev/api-client';
 import {
   type AnyDB,
-  findTransitionCommitReceipt,
-  getCommitHistoryEntry,
   getLastSeenVersion,
-  getRepositoryDecisionAuditByDigest,
   getTransitionRefHead,
-  getVerifiedTransitionCommitGraph,
   setLastSeenVersion,
+  TransitionHistoryReader,
 } from '@t3x-dev/storage';
 import type { Context } from 'hono';
 import { getDB } from '../lib/db';
@@ -34,29 +31,22 @@ function personId(c: Context): string | null {
 }
 
 async function commitsAfter(db: AnyDB, projectId: string, head: string, seen: string) {
-  const commits: StateSince['commits'] = [];
+  const history = new TransitionHistoryReader(db, projectId);
+  await history.walk(head, COMMITS_LISTED);
+  const digests: string[] = [];
   let digest: string | undefined = head;
-  while (digest && digest !== seen && commits.length < COMMITS_LISTED) {
-    const current: string = digest;
-    const [entry, graph, receipt] = await Promise.all([
-      getCommitHistoryEntry(db, projectId, current),
-      getVerifiedTransitionCommitGraph(db, projectId, current),
-      findTransitionCommitReceipt(db, projectId, current),
-    ]);
-    if (!entry || !graph) break;
-    const audit = await getRepositoryDecisionAuditByDigest(
-      db,
-      projectId,
-      graph.commit.decision.digest
-    );
-    commits.push({
-      digest: current,
-      committed_at: entry.recordedAt,
-      committed_by: receipt?.actor ?? null,
-      decided_by: audit?.actor ?? null,
-    });
-    digest = entry.parents[0];
+  while (digest && digest !== seen && digests.length < COMMITS_LISTED) {
+    const record = await history.commit(digest);
+    if (!record) break;
+    digests.push(digest);
+    digest = record.commit.parents[0]?.digest;
   }
+  const commits: StateSince['commits'] = (await history.rows(digests, true)).map((row) => ({
+    digest: row.digest,
+    committed_at: row.recordedAt,
+    committed_by: row.receipt?.actor ?? null,
+    decided_by: row.audit?.actor ?? null,
+  }));
   return { commits, complete: digest === seen };
 }
 
