@@ -289,7 +289,8 @@ test('a project from a template takes files from State', async ({ page, request 
 
     // A moved file is one move in the draft and in the review, and keeps its history.
     await page.goto(`${project.canonical_path}?view=structure`);
-    await row('people.yaml').click();
+    await button('Expand all').click();
+    await row('Collapse people.yaml').click();
     await details.getByRole('button', { name: 'Move or rename' }).click();
     await details.getByLabel('New path of people.yaml').fill('team/people.yaml');
     await details.getByRole('button', { name: 'Move', exact: true }).click();
@@ -311,7 +312,8 @@ test('a project from a template takes files from State', async ({ page, request 
       '{"from":"trip_plan/extra/team/people.yaml","to":"trip_plan/team/people.yaml"}'
     );
     await page.goto(`${project.canonical_path}?view=structure`);
-    await row('people.yaml').click();
+    await button('Expand all').click();
+    await row('Collapse people.yaml').click();
     await page.screenshot({ path: testInfo.outputPath('template-moved.png'), fullPage: true });
   } finally {
     await cleanupProject(request, project.project_id);
