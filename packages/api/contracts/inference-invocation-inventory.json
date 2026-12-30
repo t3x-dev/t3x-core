@@ -14,7 +14,7 @@
     "packages/core/src/providers/embedding",
     "packages/core/src/providers/llm"
   ],
-  "totalObservedCalls": 23,
+  "totalObservedCalls": 24,
   "sources": [
     {
       "file": "packages/api/src/lib/proposal-generation.ts",
@@ -115,6 +115,14 @@
       "coveredCount": 2,
       "observedCount": 2,
       "note": "Managed chat and structured Proposal generation reuse the admitted attempt identity and report upstream evidence; local credentials are never consulted."
+    },
+    {
+      "file": "packages/api/src/lib/page-design-generation.ts",
+      "feature": "project-page-design",
+      "status": "migrated",
+      "coveredCount": 1,
+      "observedCount": 1,
+      "note": "A person starts each design. Both tries use trusted project scope, pre-invocation admission, provider-reported usage, and terminal receipts."
     }
   ]
 }

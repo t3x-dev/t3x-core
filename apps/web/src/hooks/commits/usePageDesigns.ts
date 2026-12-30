@@ -67,6 +67,7 @@ export function usePageDesigns(projectId: string, digest: string) {
     designs,
     error,
     busy,
+    reload: () => run(async () => {}),
     approve: (design: string) => run(() => approvePageDesign(projectId, design)),
     remove: (status: 'proposed' | 'approved', design: string) =>
       run(() => removePageDesign(projectId, status, design)),

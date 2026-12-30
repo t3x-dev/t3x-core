@@ -1055,6 +1055,14 @@
     {
       "source": "page-designs.openapi.ts",
       "method": "POST",
+      "path": "/v1/projects/{projectId}/page-designs/generate",
+      "policy": "project",
+      "rationale": "Project ownership or project-scoped resource boundary.",
+      "action": "project:edit"
+    },
+    {
+      "source": "page-designs.openapi.ts",
+      "method": "POST",
       "path": "/v1/projects/{projectId}/page-designs/approve",
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",

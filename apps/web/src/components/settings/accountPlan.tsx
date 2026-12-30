@@ -45,6 +45,11 @@ export function PlanAction(): ReactNode {
   return null;
 }
 
+/** The button beside something that needs a better plan. `null` when nothing better can be bought. */
+export function useUpgradeAction(): ReactNode {
+  return null;
+}
+
 /** The plan itself, above what the account uses. It also says when the plan cannot be read. */
 export function PlanCard(): ReactNode {
   return null;
