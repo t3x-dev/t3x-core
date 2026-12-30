@@ -944,7 +944,7 @@ it('reads every field first and leaves the inputs when another row opens', () =>
           trip: {
             slots: {
               budget: { type: 'integer', description: 'In dollars.', examples: [4200, 5000] },
-              title: { type: 'string' },
+              deposit: { type: 'integer', examples: [4200] },
             },
           },
         },
@@ -959,7 +959,9 @@ it('reads every field first and leaves the inputs when another row opens', () =>
   expect(screen.queryByLabelText('Type trip/budget')).not.toBeInTheDocument();
   editSchemaRow('trip/budget');
   expect(screen.getByLabelText('Type trip/budget')).toBeVisible();
-  openSchemaRow('trip/title');
+  openSchemaRow('trip/deposit');
+  // One number stays a number, without quotation marks.
+  expect(screen.getByText('4200')).toBeVisible();
   expect(screen.queryByLabelText(/^Type trip/)).not.toBeInTheDocument();
   openSchemaRow('trip/budget');
   expect(screen.queryByLabelText(/^Type trip/)).not.toBeInTheDocument();

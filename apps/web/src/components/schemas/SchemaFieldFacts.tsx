@@ -5,11 +5,14 @@ import s from './SchemaFieldFacts.module.css';
 
 const inRow = ['slots', 'requiredSlots', 'required', 'type', 'repeated', 'provenanceRequired'];
 
-/** A short list of plain values reads as one line. */
-function listed(value: unknown) {
-  return Array.isArray(value) && value.every((item) => item === null || typeof item !== 'object')
-    ? value.map(String).join(', ')
-    : value;
+/** A list of plain values reads as one line. Anything else keeps the reader every value has. */
+function Fact({ value }: { value: unknown }) {
+  return Array.isArray(value) &&
+    value.every((item) => item === null || typeof item !== 'object') ? (
+    value.map(String).join(', ')
+  ) : (
+    <StateValueReader value={value} compact />
+  );
 }
 
 /**
@@ -33,7 +36,7 @@ export function SchemaFieldFacts({ definition }: { definition: SchemaDefinition 
         <div key={key}>
           <dt>{fieldConstraintLabels[key] ?? fieldPropertyLabels[key] ?? key}</dt>
           <dd>
-            <StateValueReader value={listed(value)} compact />
+            <Fact value={value} />
           </dd>
         </div>
       ))}
