@@ -151,7 +151,7 @@ export function SchemaSourceComposition({
                   : `Definition conflict: ${conflict.path}`}
                 <select
                   aria-label={`Source for ${conflict.path}`}
-                  className="mt-2 h-9 w-full rounded-md border px-2"
+                  className="mt-2 w-full"
                   value={composition[conflict.path] ?? ''}
                   onChange={(event) => {
                     setComposition((current) => {

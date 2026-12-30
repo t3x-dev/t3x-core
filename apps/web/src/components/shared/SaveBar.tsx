@@ -47,7 +47,9 @@ export function SaveBar({
         </strong>
         {children ?? (
           <span>
-            {changes ? 'Only you see them until you save.' : 'Pick anything to change it.'}
+            {changes
+              ? `Only you see ${changes === 1 ? 'it' : 'them'} until you save.`
+              : 'Pick anything to change it.'}
           </span>
         )}
       </div>

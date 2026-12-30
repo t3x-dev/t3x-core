@@ -80,6 +80,7 @@ export function StateDraft({
                 path={semantic(row.path)}
                 beforePath={row.beforePath === undefined ? undefined : semantic(row.beforePath)}
                 added={row.kind === 'added'}
+                after={row.after}
               />
             </ChangeRow>
           ))}

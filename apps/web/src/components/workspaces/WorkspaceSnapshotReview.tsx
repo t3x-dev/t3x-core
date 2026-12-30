@@ -1,11 +1,12 @@
 'use client';
 
-import { ArrowLeft, Clock, Loader2, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Clock, Loader2, RotateCw } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useMemo } from 'react';
 import { PageNumbers, PageTitle, StatusLabel } from '@/components/page/PageLayout';
 import { Button } from '@/components/ui/button';
+import { reviewedSchema } from '@/domain/diff/committedSchemaDiff';
 import { countedMessage, shortHash, workspaceMessage } from '@/domain/format/formatters';
 import type { ItemStatus } from '@/domain/format/itemStatus';
 import { checksHref, checksReturnTo } from '@/domain/project/checks';
@@ -15,6 +16,7 @@ import {
   getProjectIdRepoPath,
   workspaceShellLocation,
 } from '@/domain/project/repoPath';
+import { SAME_CHANGES } from '@/domain/project/reviews';
 import { draftReviewHref, isBranchDraft } from '@/domain/project/workspaceEntry';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import {
@@ -33,6 +35,7 @@ import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceRevie
 import { ChangeDecisionPanel, type DecisionParts } from './ChangeDecisionPanel';
 import { ChangeReviewChanges } from './ChangeReviewChanges';
 import { changedPlace, ReviewChangeList } from './ReviewChangeList';
+import { ReviewSchemaChanges } from './ReviewSchemaChanges';
 import { useReviewSources } from './ReviewSources';
 import type { ReviewTarget } from './useDraftReviewPreparation';
 import { WorkspaceReviewComparison } from './WorkspaceReviewComparison';
@@ -130,6 +133,7 @@ export function WorkspaceSnapshotReview({
         : undefined,
     [schemaReview?.baseContent, schemaReview?.draftContent, state.data?.moves]
   );
+  const schemaParts = useMemo(() => reviewedSchema(schemaReview), [schemaReview]);
   const laterSnapshot = state.laterResult?.snapshot;
   const outcomeSnapshot = laterSnapshot ?? snapshot;
   const outcomeView = outcomeSnapshot?.transition;
@@ -293,7 +297,9 @@ export function WorkspaceSnapshotReview({
       ? 'This snapshot does not match the inspected draft.'
       : (tool?.staleReason ??
         (state.data?.outdated === 'draft'
-          ? 'The draft has changed since this review was prepared.'
+          ? state.data.same_changes
+            ? SAME_CHANGES
+            : 'The draft has changed since this review was prepared.'
           : state.data?.outdated === 'branch'
             ? 'The branch has moved since this review was prepared.'
             : undefined));
@@ -312,7 +318,7 @@ export function WorkspaceSnapshotReview({
       {state.loading ? (
         <Loader2 aria-hidden="true" className="size-4 animate-spin" />
       ) : (
-        <RefreshCw aria-hidden="true" className="size-4" />
+        <RotateCw aria-hidden="true" className="size-4" />
       )}{' '}
       {state.recovery ? 'Check original result' : iconRefresh ? null : 'Refresh'}
     </Button>
@@ -337,7 +343,7 @@ export function WorkspaceSnapshotReview({
     ? changeCheckRows(view, contentValidation).filter((check) => check.status !== 'not_applicable')
     : [];
   const passed = checks.filter((check) => check.status === 'passed').length;
-  const changeCount = changes?.total || schemaReview?.changes.length;
+  const changeCount = changes && changes.total + (subjectChanges.schema ? schemaParts.total : 0);
   // T3X writes the name of the change as its reason, and older reviews say Edit for Update.
   // Only show what someone else wrote.
   const reason =
@@ -386,22 +392,13 @@ export function WorkspaceSnapshotReview({
   ) : view && state.loading ? (
     <output>Checking for a decision update…</output>
   ) : null;
-  const schemaChanges =
-    subjectChanges.schema && schemaReview?.changes.length ? (
-      <details className="text-xs">
-        <summary className="cursor-pointer">
-          Schema · {schemaReview.changes.length}{' '}
-          {schemaReview.changes.length === 1 ? 'change' : 'changes'}
-        </summary>
-        <ul className="mt-1">
-          {schemaReview.changes.map((change) => (
-            <li key={change.path + change.summary}>
-              <code>{change.path}</code> · {change.summary}
-            </li>
-          ))}
-        </ul>
-      </details>
-    ) : null;
+  const reviewBase =
+    branch && refHead
+      ? { projectId, repositoryPath, head: refHead, branch, newTab: !!tool }
+      : undefined;
+  const schemaChanges = subjectChanges.schema && (
+    <ReviewSchemaChanges {...schemaParts} base={reviewBase} />
+  );
   function renderReview({ facts, primary, more, checks: checkList }: DecisionParts) {
     const workbench = (
       <WorkspaceReviewWorkbench
@@ -417,11 +414,7 @@ export function WorkspaceSnapshotReview({
                 changes={changes.rows}
                 operations={view.change.operations}
                 sources={reviewSources}
-                base={
-                  branch && refHead
-                    ? { projectId, repositoryPath, head: refHead, branch, newTab: !!tool }
-                    : undefined
-                }
+                base={reviewBase}
               />
               {schemaChanges}
               {reviewSources.others}

@@ -233,18 +233,41 @@ export function ChangeValue({
   kind,
   before,
   after,
+  rule,
   expanded = false,
   id,
+  input,
 }: {
   kind: ChangeKind;
   before?: unknown;
   after?: unknown;
+  /** The two sides are rules of a schema. A rule keeps its outline while it changes. */
+  rule?: boolean;
+  /** The box a person writes the new value in, on the side of the new value. */
+  input?: ReactNode;
   expanded?: boolean;
   id?: string;
 }) {
   return (
-    <div id={id} className={styles.value} data-expanded={expanded || undefined}>
-      {kind === 'moved' || kind === 'renamed' ? (
+    <div
+      id={id}
+      className={styles.value}
+      data-expanded={expanded || undefined}
+      data-rule={rule || undefined}
+    >
+      {input ? (
+        kind === 'edited' ? (
+          <Update
+            inline={isShort(before)}
+            before={<Value value={before} expanded={expanded} />}
+            after={input}
+          />
+        ) : (
+          <Line kind={kind} inline>
+            {input}
+          </Line>
+        )
+      ) : kind === 'moved' || kind === 'renamed' ? (
         <Update
           word={signs[kind][1]}
           inline={isShort(before) && isShort(after)}

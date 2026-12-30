@@ -1,5 +1,5 @@
 .header {
-  padding: 20px 48px 17px 22px;
+  padding: 20px 48px 16px 24px;
   border-bottom: 1px solid var(--stroke-default);
 }
 .heading,
@@ -7,7 +7,7 @@
 .actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .heading svg {
   color: var(--accent-commit);
@@ -22,7 +22,7 @@
 .visitor,
 .receipt {
   display: grid;
-  gap: 14px;
+  gap: 12px;
   align-content: start;
   grid-auto-rows: max-content;
   font-size: 13px;
@@ -31,7 +31,7 @@
 }
 .fields,
 .preview {
-  padding: 18px 22px;
+  padding: 16px 24px;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -62,14 +62,13 @@
 .fields textarea {
   min-height: 62px;
 }
-.fields :is(input, textarea, select) {
+.fields :is(input, textarea) {
   font-size: 13px;
   border-color: var(--stroke-default);
   border-radius: var(--radius-sm);
 }
-.fields input,
-.fields select {
-  height: 34px;
+.fields input {
+  height: 32px;
 }
 .fields [aria-invalid="true"] {
   border-color: var(--status-error);
@@ -80,7 +79,7 @@
 .hint,
 .receipt details {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.55;
 }
 .preview > section[aria-label^="Schema definition"],
@@ -98,9 +97,8 @@
   color: var(--on-accent);
 }
 .fields input:focus-visible,
-.fields textarea:focus-visible,
-.fields select:focus-visible {
-  outline: 2px solid var(--accent-commit);
+.fields textarea:focus-visible {
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
   box-shadow: none;
 }
@@ -115,7 +113,7 @@
 .footer {
   border-top: 1px solid var(--stroke-default);
   justify-content: space-between;
-  padding: 14px 22px;
+  padding: 16px 24px;
   overflow-wrap: anywhere;
   max-height: 20vh;
   overflow-y: auto;

@@ -18,8 +18,8 @@
   color: var(--accent-commit);
   text-decoration: var(--link-line);
   text-underline-offset: 3px;
-  margin-bottom: 10px;
-  font-size: 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
   cursor: pointer;
 }
 .relatedRules:hover {
@@ -37,36 +37,8 @@
 }
 .schemaSettings > output {
   display: block;
-  padding: 18px;
+  padding: 16px;
   color: var(--text-secondary);
-}
-.changeDescription {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  flex: none;
-  padding: 10px 16px;
-  border-top: 1px solid var(--stroke-divider);
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-.changeDescription textarea {
-  flex: 1;
-  min-width: 200px;
-  min-height: 32px;
-  max-height: 96px;
-  resize: vertical;
-  padding: 6px 10px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--corner-control);
-  background: var(--surface-panel);
-  color: var(--text-primary);
-  font: inherit;
-}
-.changeDescription textarea:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 .toolbar,
 .footer {
@@ -75,7 +47,7 @@
   flex-wrap: wrap;
   gap: 12px;
   padding: 12px;
-  font-size: 12px;
+  font-size: 13px;
   border-bottom: 1px solid var(--stroke-divider);
 }
 .toolbar input,
@@ -85,7 +57,7 @@
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-control);
   background: var(--surface-card);
-  padding: 0 10px;
+  padding: 0 12px;
   color: var(--text-primary);
 }
 .toolbar input {
@@ -121,9 +93,9 @@
       --field-actions-width
     );
   gap: 8px;
-  padding: 10px;
+  padding: 12px;
   border-bottom: 1px solid var(--stroke-divider);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .inline {
@@ -133,13 +105,6 @@
 .inline select {
   min-width: 0;
   width: 100%;
-  height: 34px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--corner-control);
-  background: var(--surface-card);
-  color: var(--text-primary);
-  padding: 0 6px;
-  font-size: 13px;
 }
 .inline input {
   width: 16px;
@@ -179,7 +144,7 @@
 }
 .dragRow[data-drop-target],
 .rootDrop[data-drop-target] {
-  outline: 2px solid var(--accent-commit);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 .rootDrop,
@@ -196,7 +161,7 @@
   gap: 12px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--stroke-divider);
-  font-size: 12px;
+  font-size: 13px;
 }
 .moveToolbar > span {
   overflow-wrap: anywhere;
@@ -206,7 +171,7 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 10px;
+  gap: 8px;
   padding: 12px;
   border-right: 1px solid var(--stroke-divider);
   background: var(--surface-app);
@@ -241,16 +206,16 @@
 }
 .ruleCount {
   flex: none;
-  padding: 2px 5px;
+  padding: 2px 4px;
   border-radius: var(--radius-sm);
   background: var(--accent-commit-soft);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   white-space: nowrap;
 }
 .importSources p {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .importSources button {
   padding: 8px;
@@ -355,7 +320,7 @@
   display: grid;
   color: var(--text-secondary);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 13px;
 }
 .fieldControls {
   display: none;
@@ -393,7 +358,7 @@
 .editor .toolbar,
 .editor .footer {
   gap: 8px;
-  padding: 10px 12px;
+  padding: 12px 12px;
 }
 .editor .toolbar button,
 .editor .moveToolbar button,
@@ -408,7 +373,7 @@
 }
 .moveToolbar {
   min-height: 44px;
-  padding-block: 6px;
+  padding-block: 8px;
 }
 .selectionHint {
   color: var(--text-secondary);
@@ -422,13 +387,10 @@
   min-height: 36px;
   border-radius: var(--radius-sm);
 }
-.fieldName input,
-.inline select {
-  height: 30px;
+.fieldName input {
+  height: 32px;
   border-radius: var(--radius-sm);
   box-shadow: none;
-}
-.fieldName input {
   font-size: 13px;
 }
 .treeGuide {
@@ -438,9 +400,8 @@
   .dragRow [role="treeitem"] {
     min-height: 44px;
   }
-  .fieldName input,
-  .inline select {
-    height: 36px;
+  .fieldName input {
+    height: 44px;
   }
 }
 
@@ -493,14 +454,14 @@
 }
 .editor[data-workbench-footer] .fieldScroll {
   border: 1px solid var(--stroke-default);
-  border-radius: var(--corner-surface);
+  border-radius: 2px;
   background: var(--surface-card);
   overflow: clip;
   container-type: inline-size;
 }
 .editor[data-workbench-footer] .toolbar {
-  gap: 10px;
-  padding: 0 0 14px;
+  gap: 8px;
+  padding: 0 0 16px;
   border: 0;
 }
 .editor[data-workbench-footer] .search {
@@ -511,7 +472,7 @@
   min-width: min(200px, 100%);
   max-width: 420px;
   min-height: 36px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-workbench-group);
   background: var(--surface-card);
@@ -537,7 +498,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 10px;
+  gap: 8px;
 }
 .bar .toolbar {
   flex: 1;
@@ -548,7 +509,7 @@
 }
 .editor[data-workbench-footer] .importSources {
   max-height: 340px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-surface);
   background: var(--surface-card);
@@ -566,45 +527,14 @@
 .dragRow[data-related] {
   box-shadow: inset 3px 0 var(--source);
 }
-.rowName {
+.rowTools select {
   flex: 1;
   min-width: 0;
-}
-.rowName input {
-  font-family: var(--font-sans, inherit);
-  width: 100%;
-  min-width: 0;
-  height: 32px;
-  padding-inline: 6px;
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-  color: var(--text-primary);
-  font-size: 15px;
-  font-weight: 600;
-}
-.rowName input:hover {
-  border-color: var(--stroke-default);
-}
-.rowName input:focus {
-  border-color: var(--ring);
-  background: var(--surface-card);
-}
-.dragRow [role="treeitem"] select {
-  width: 100%;
-  min-width: 0;
-  height: 32px;
-  padding: 0 6px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--corner-control);
-  background: var(--surface-card);
-  color: var(--text-primary);
-  font-size: 14px;
 }
 .rowRequired {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   color: var(--text-primary);
   font-size: 13px;
   cursor: pointer;
@@ -639,10 +569,6 @@
 .dragRow:focus-within .rowActions button {
   opacity: 1;
 }
-.rowDetails {
-  display: grid;
-  gap: 12px;
-}
 .rowTools {
   display: flex;
   flex-wrap: wrap;
@@ -653,18 +579,6 @@
   min-width: 0;
   min-height: 0;
   padding: 0;
-  border: 0;
-}
-.changeNote {
-  padding: 12px 2px;
-  font-size: 13px;
-}
-.changeNote summary {
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.changeNote .changeDescription {
-  padding: 10px 0 0;
   border: 0;
 }
 .editor[data-workbench-footer] .schemaSettings {

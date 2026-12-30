@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { SchemaDataEditor } from '@/components/schemas/SchemaDataEditor';
@@ -373,7 +373,7 @@ describe('Schema data editor', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(
-      await screen.findByRole('complementary', { name: 'Could not save Schema' })
+      await screen.findByRole('complementary', { name: 'Your changes are not saved yet' })
     ).toHaveTextContent('Save failed');
     expect(screen.getByLabelText('Type checklist/title')).toHaveValue('number');
     expect(handlers.onDirtyChange).toHaveBeenLastCalledWith(true);
@@ -429,11 +429,11 @@ describe('Schema data editor', () => {
         {...callbacks()}
       />
     );
-    expect(screen.getByRole('complementary', { name: 'Could not load Schema' })).toHaveTextContent(
-      'Source unavailable'
-    );
+    expect(
+      screen.getByRole('complementary', { name: 'The schema did not load. Your work is safe.' })
+    ).toHaveTextContent('Source unavailable');
     expect(screen.queryByText('Loading Schema definition…')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledOnce();
   });
   it('restores the visible name when a referenced node cannot be renamed', () => {
@@ -452,7 +452,7 @@ describe('Schema data editor', () => {
     fireEvent.blur(screen.getByLabelText('Name checklist'));
     expect(screen.getByLabelText('Name checklist')).toHaveValue('checklist');
     expect(
-      screen.getByRole('complementary', { name: 'Could not complete Schema edit' })
+      screen.getByRole('complementary', { name: 'That change was not made' })
     ).toHaveTextContent('referenced');
     expect(handlers.onPreview).not.toHaveBeenCalled();
   });
@@ -672,9 +672,9 @@ describe('Schema editor lifecycle states', () => {
     expect(screen.getByText('Loading Schema definition…')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Create schema' })).not.toBeInTheDocument();
     rerender(<SchemaDataEditor {...props} previewError="Snapshot unavailable" />);
-    expect(screen.getByRole('complementary', { name: 'Could not load Schema' })).toHaveTextContent(
-      'Snapshot unavailable'
-    );
+    expect(
+      screen.getByRole('complementary', { name: 'The schema did not load. Your work is safe.' })
+    ).toHaveTextContent('Snapshot unavailable');
     expect(screen.queryByRole('button', { name: 'Create schema' })).not.toBeInTheDocument();
     rerender(<SchemaDataEditor {...props} />);
     expect(
@@ -705,13 +705,9 @@ describe('Schema editor lifecycle states', () => {
       expect(screen.getByRole('button', { name: 'Add section', exact: true })).toBeEnabled()
     );
     expect(screen.queryByRole('button', { name: 'Create schema' })).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(/Change description/, { selector: 'summary' })
-    ).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Move to…' })).not.toBeInTheDocument();
     expect(screen.getByText('No nodes yet')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Add node', exact: true }));
-    expect(screen.getByText(/Change description/, { selector: 'summary' })).toBeVisible();
     expect(handlers.onPreview).toHaveBeenLastCalledWith(
       expect.objectContaining({ nodes: { new_node: expect.any(Object) } }),
       []
@@ -736,10 +732,10 @@ describe('Schema editor lifecycle states', () => {
     expect(screen.queryByRole('button', { name: 'Create schema' })).not.toBeInTheDocument();
     rerender(<SchemaDataEditor {...props} loading={false} previewError="Snapshot missing" />);
     expect(screen.getByRole('region', { name: 'Schema data editor' })).toBe(shell);
-    expect(screen.getByRole('complementary', { name: 'Could not load Schema' })).toHaveTextContent(
-      'Snapshot missing'
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(
+      screen.getByRole('complementary', { name: 'The schema did not load. Your work is safe.' })
+    ).toHaveTextContent('Snapshot missing');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(retry).toHaveBeenCalledOnce();
     expect(screen.queryByRole('button', { name: 'Create schema' })).not.toBeInTheDocument();
     rerender(<SchemaDataEditor {...props} loading={false} />);
@@ -880,7 +876,7 @@ it('adds root nodes and contextual children, and keeps invalid input from being 
   expect(handlers.onSave).not.toHaveBeenCalled();
 });
 
-it('opens a field in place and keeps testing and change notes behind their own disclosures', () => {
+it('shows the rules of a field and a place to try a value, before anything can be edited', () => {
   const handlers = callbacks();
   const navigationRef = createRef<SchemaEditorNavigation>();
   render(
@@ -893,17 +889,24 @@ it('opens a field in place and keeps testing and change notes behind their own d
       {...handlers}
     />
   );
-  expect(screen.getByLabelText('Schema change intent')).not.toBeVisible();
   expect(screen.getByRole('textbox', { name: 'Find a section or field' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Add section' })).toBeVisible();
-  expect(screen.queryByLabelText('Sample value')).not.toBeInTheDocument();
-  editSchemaRow('checklist/title');
-  expect(screen.getByLabelText('Sample value')).not.toBeVisible();
-  fireEvent.click(screen.getByText('Test a value', { exact: true }));
-  expect(screen.getByLabelText('Sample value')).toBeVisible();
-  act(() => navigationRef.current?.describeChanges());
-  expect(screen.getByLabelText('Schema change intent')).toBeVisible();
-  expect(screen.getByLabelText('Schema change intent')).toHaveFocus();
+  // Before a person opens a place, the card says how strict the whole schema is.
+  const card = () => within(screen.getByRole('complementary', { name: 'Rules' }));
+  expect(card().getByRole('heading', { name: 'How strict it is' })).toBeVisible();
+  expect(card().queryByRole('button')).not.toBeInTheDocument();
+  openSchemaRow('checklist/title');
+  expect(card().getByRole('heading', { name: 'title' })).toBeVisible();
+  expect(card().queryByLabelText('Type checklist/title')).not.toBeInTheDocument();
+  fireEvent.change(card().getByLabelText('Try a value'), { target: { value: 'Pack' } });
+  expect(card().getByText('Fits')).toBeVisible();
+  // A person can still commit a value that breaks a rule, with a recorded reason.
+  fireEvent.change(card().getByLabelText('Try a value'), { target: { value: 'x'.repeat(101) } });
+  expect(card().getByText('Does not fit. Fix it, or commit with a reason.')).toBeVisible();
+  // Another field starts empty.
+  openSchemaRow('checklist');
+  openSchemaRow('checklist/title');
+  expect(card().getByLabelText('Try a value')).toHaveValue('');
   expect(handlers.onPreview).not.toHaveBeenCalled();
   expect(handlers.onSave).not.toHaveBeenCalled();
 });

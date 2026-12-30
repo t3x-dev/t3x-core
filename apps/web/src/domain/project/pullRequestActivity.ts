@@ -5,7 +5,6 @@ export interface PullRequestActivity {
   detail: string;
   actor?: string;
   audit?: Record<string, unknown>;
-  createdAt: string;
   createdAtIso?: string;
 }
 

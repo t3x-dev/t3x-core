@@ -1,0 +1,206 @@
+/* Square corners and one heavy line: this card holds you. Cards for changes stay round and light. */
+.split {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+@media (min-width: 1000px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+}
+.card {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px;
+  border: 3px solid var(--level-strict);
+  border-radius: 2px;
+  background: var(--surface-card);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+/* Guided keeps only the corners of the frame, like its mark. */
+.card[data-level="guided"] {
+  --c: var(--level-guided);
+  --h: linear-gradient(var(--c), var(--c));
+
+  border: 1px solid var(--stroke-default);
+  background:
+    var(--h) 0 0 / 28px 3px,
+    var(--h) 0 0 / 3px 28px,
+    var(--h) 100% 0 / 28px 3px,
+    var(--h) 100% 0 / 3px 28px,
+    var(--h) 0 100% / 28px 3px,
+    var(--h) 0 100% / 3px 28px,
+    var(--h) 100% 100% / 28px 3px,
+    var(--h) 100% 100% / 3px 28px,
+    var(--surface-card);
+  background-repeat: no-repeat;
+  background-origin: border-box;
+}
+.card[data-level="free"] {
+  border: 2px dotted var(--level-free);
+}
+@media (min-width: 1000px) {
+  /* It stays beside the row that a person opens, below the title that stays too. */
+  .card {
+    position: sticky;
+    top: 80px;
+    max-height: calc(100dvh - 210px);
+    overflow-y: auto;
+  }
+}
+.card header {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+}
+.card header > div {
+  flex: 1;
+  min-width: 0;
+}
+.card h2 {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+}
+.card header p,
+.about,
+.note {
+  color: var(--text-secondary);
+}
+.about {
+  margin-top: -8px;
+}
+.note,
+.card header p {
+  font-size: 13px;
+}
+.level {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.gate {
+  display: grid;
+  gap: 12px;
+}
+.try {
+  display: grid;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.try input {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 2px solid var(--level-guided);
+  border-radius: 2px;
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  font-size: 16px;
+}
+.gate[data-fits="true"] .try input {
+  border-color: var(--status-success);
+}
+.gate[data-fits="false"] .try input {
+  border-color: var(--status-error);
+}
+.gate[data-fits="false"][data-level="free"] .try input {
+  border-color: var(--status-warning);
+}
+.rules {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rules li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  padding-block: 8px;
+}
+.rules li + li {
+  border-top: 1px solid var(--stroke-divider);
+}
+.box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--level-guided);
+  border-radius: 2px;
+  color: var(--on-accent);
+}
+[data-passed="true"] > .box {
+  border-color: var(--status-success);
+  background: var(--status-success);
+}
+[data-passed="false"] > .box {
+  border-color: var(--status-error);
+  background: var(--status-error);
+}
+.result {
+  font-weight: 600;
+}
+.result small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+}
+.result:empty {
+  display: none;
+}
+.gate[data-fits="true"] .result {
+  color: var(--status-success);
+}
+.gate[data-fits="false"] .result {
+  color: var(--status-error);
+}
+.gate[data-fits="false"][data-level="free"] .result {
+  color: var(--status-warning);
+}
+/* Where the rule comes from, in the lines of every story. They reach the sides of the card. */
+.story {
+  margin: 0 -16px -12px;
+  border-top: 1px solid var(--stroke-divider);
+}
+.story > div {
+  background: none;
+}
+.link {
+  justify-self: start;
+  color: var(--action);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* The inputs stand in one column, without frames of their own. */
+.card :is(section, details):has(> h3, > summary) {
+  padding: 0;
+  border: 0;
+}
+[data-level="free"] > .rules > [data-passed="false"] > .box {
+  border-color: var(--status-warning);
+  background: var(--status-warning);
+}
+.card > [class*="grid-cols"] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}

@@ -117,6 +117,22 @@ it('prefetches Schema in view and other common routes on pointer or keyboard int
   expect(readPreview).not.toHaveBeenCalled();
 });
 
+it.each([
+  ['workspace_branch:trip', '/team/repo/branches/trip/schemas'],
+  ['workspace_branch:trip%2Fkyoto:human:u_1', '/team/repo/branches/trip%2Fkyoto/schemas'],
+])('opens Schema for reading on the branch of a branch draft (%s)', (draft, href) => {
+  render(<Repository workspaceId={draft} />);
+  expect(screen.getByRole('link', { name: 'Schema' })).toHaveAttribute('href', href);
+});
+
+it('keeps the tabs when the draft in the address is damaged', () => {
+  render(<Repository workspaceId="workspace_branch:%" />);
+  expect(screen.getByRole('link', { name: 'Schema' })).toHaveAttribute(
+    'href',
+    '/team/repo/schemas?workspace=workspace_branch%3A%25'
+  );
+});
+
 it('starts the exact bound preview on Schema navigation and shares it with the destination', async () => {
   let finish: (data: Awaited<ReturnType<typeof previewStudioSelection>>) => void = () => {};
   readPreview.mockImplementationOnce(

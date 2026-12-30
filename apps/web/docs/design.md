@@ -275,7 +275,10 @@ the same order:
 - **Open details in place.** Pressing a row opens its details under it. Put
   explanations there. Write a sentence only when something is blocked or broken.
 - **Use one time format.** Relative for the last day, then a date. The full time is
-  the tooltip.
+  the tooltip. `When` in [shared components](../src/components/shared/When.tsx) shows
+  it, in lists and in details.
+- **Name a commit once.** Its recorded message comes first. Without one,
+  `useCommitTitle` names it by what it changed, as Reviews does.
 - **On a phone, use two lines.** Name and status, then value and time.
 
 The page of one Review keeps the title line and the numbers. The change takes the
@@ -501,10 +504,21 @@ field in it. Between stages, only the stage and its next action change.
   [`EditButton`](../src/components/schemas/EditButton.tsx). A row that a person has
   just added opens ready to edit, because adding is the request. Someone who may not
   edit sees the same details without the button.
+- **Give a rule an outline.** A schema holds and a change moves, so they look different.
+  A value is a filled box with round corners. A rule is an outline with square corners, in
+  grays only. The line says how hard it holds, for the whole schema or for one section:
+  **Strict** is a closed wall, **Guided** has corners and openings, **Free** is dots.
+  [`SchemaLevel`](../src/components/schemas/SchemaLevel.tsx) draws the mark and the
+  outline. A rule that changed has the red and green of every edit inside its outline:
+  pass `rule` to the change row. In a story, the outline turns red when the new value
+  breaks the rule, with **Does not fit** beside it.
 - **Tell the story on demand.** The story opens under its row, in one layout:
   [`ChangeStory`](../src/components/project/ChangeStory.tsx) for two branches,
   [`VersionStory`](../src/components/diff/VersionStory.tsx) for two commits and
-  [`DraftStory`](../src/components/changes/DraftStory.tsx) for a draft. The words that led to it are on a quiet panel at the left,
+  [`DraftStory`](../src/components/changes/DraftStory.tsx) for a draft and for every
+  change of a schema. An opened row in All reviews has the same rows and cards as the
+  review or the pull request. The rules of a field have the same lines for who set them
+  and who approved them. The words that led to it are on a quiet panel at the left,
   and beside them one line for each branch, the earlier value and the Schema rule.
   The first change that waits opens by itself. Do not add a frame or a color to a
   side: the card is the same white and light gray as the rest of the page. Keep a
@@ -537,8 +551,13 @@ content near the top, and let the controls and content set the height. Wide
 tables, editors, and side-by-side Diff views can use the space their task
 requires. Use local scrolling for wide or bounded content and keep key
 controls reachable. State can pair compact Structure controls with a more
-spacious README. Schema opens the details of a field under its own row, for reading and for
-editing.
+spacious README. Schema opens the rules of a field in a
+[card at the side](../src/components/schemas/RuleCard.tsx), for reading and for editing. The card
+has one line for each rule and a place to try a value against all of them. It stays beside the
+list, and below 1000px it opens under the row. The Schema page always opens for reading. It starts
+with the fields, without a row of totals above them. **Edit** starts editing and brings the
+tools with it, and one **Save** makes one commit of the schema and the values, as on State. When a value no longer
+fits, the same save asks for a new one in the shared change row.
 
 Check the main content area with zero, few, many, and long items. Distinguish
 uncreated content, a filter with no matches, loading, and failure. Provide a

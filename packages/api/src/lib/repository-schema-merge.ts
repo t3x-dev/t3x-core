@@ -36,6 +36,7 @@ import {
   sha256CompositionValue,
   type YSchema,
 } from '@t3x-dev/yschema';
+import { withoutFinishedSchemaEdit } from './finished-schema-edit';
 import { schemaContentFromDocument } from './schema-evolution-impact';
 import {
   frozenWorkspaceSchemaReview,
@@ -480,7 +481,7 @@ export async function advanceMergedSchemaWorkspace(input: {
       commitDigest: input.commitDigest,
       result: input.result.value,
       workspace: {
-        ...workspace,
+        ...withoutFinishedSchemaEdit(workspace, contract.schemaHash),
         baseCommitHash: input.commitDigest,
         lastCommitHash: input.commitDigest,
         updatedAt: new Date().toISOString(),

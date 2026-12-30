@@ -53,6 +53,7 @@ export function SchemaDefinitionChanges({
       </div>
       {visible.length ? (
         <ReviewChangeList
+          rules
           key={label}
           label="Schema changes"
           changes={visible}

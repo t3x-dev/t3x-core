@@ -17,7 +17,7 @@ it('opens the field a problem is about and only shows the others', () => {
       onOpen={open}
     />
   );
-  expect(screen.getByRole('heading', { name: '3 things to fix before the review' })).toHaveFocus();
+  expect(screen.getByRole('heading', { name: '3 things to fix before you save' })).toHaveFocus();
   const buttons = screen.getAllByRole('button');
   expect(buttons).toHaveLength(1);
   fireEvent.click(buttons[0]);
@@ -34,6 +34,6 @@ it('leaves the focus with the person who is still typing', () => {
   const { rerender } = render(page([]));
   screen.getByLabelText('Lowest').focus();
   rerender(page([{ message: 'The lowest number is above the highest number.' }]));
-  expect(screen.getByRole('heading', { name: '1 thing to fix before the review' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: '1 thing to fix before you save' })).toBeVisible();
   expect(screen.getByLabelText('Lowest')).toHaveFocus();
 });

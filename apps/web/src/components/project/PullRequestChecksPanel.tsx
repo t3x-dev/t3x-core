@@ -7,13 +7,12 @@ import {
   CircleDashed,
   Clock3,
   LoaderCircle,
-  RotateCw,
-  ShieldCheck,
   TriangleAlert,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import { CheckBlocks } from '@/components/page/Facts';
+import { When } from '@/components/shared/When';
 import { shortHash } from '@/domain/format/formatters';
 import { checksHref, orderedPrChecks, passedCheckCount } from '@/domain/project/checks';
 import { pullRequestsHref } from '@/domain/project/repoPath';
@@ -35,7 +34,7 @@ export interface PullRequestCheck {
 
 export const CHECK_STATUS_LABELS: Record<PullRequestCheck['status'], string> = {
   passed: 'Passed',
-  not_verified: 'Not verified',
+  not_verified: 'Not checked',
   failed: 'Failed',
   blocked: 'Blocked',
   warning: 'Warning',
@@ -307,10 +306,7 @@ export function PullRequestChecksPanel({
             <h2>Run</h2>
             {checkedAt > 0 && (
               <p className={styles.timestamp}>
-                Last result{' '}
-                <time dateTime={new Date(checkedAt).toISOString()}>
-                  {new Date(checkedAt).toLocaleString()}
-                </time>
+                Last result <When at={new Date(checkedAt).toISOString()} />
               </p>
             )}
             <Link className={styles.run} prefetch={false} href={summaryHref}>

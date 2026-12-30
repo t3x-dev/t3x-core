@@ -12,7 +12,7 @@ import { schemaStateReturn } from './schemaNavigation';
 type Query = Pick<URLSearchParams, 'get' | 'has'>;
 
 /** These addresses show one fixed definition, which cannot be edited. */
-export function readsSchema(query: Query) {
+function readsSchema(query: Query) {
   return (
     query.has('schemaCommit') || query.has('schemaRevision') || query.get('schemaMode') === 'read'
   );

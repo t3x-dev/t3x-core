@@ -26,7 +26,7 @@
 }
 .relations header {
   min-height: 52px;
-  padding: 10px 16px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--stroke-divider);
 }
 .relations h2 {
@@ -40,13 +40,13 @@
 .formFooter span,
 .empty p {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .relations header button,
 .formFooter button {
   margin-left: auto;
   cursor: pointer;
-  padding: 5px 10px;
+  padding: 4px 12px;
   background: var(--surface-card);
   border: 1px solid var(--stroke-default);
   color: var(--accent-commit);
@@ -93,14 +93,18 @@
 .form label,
 .form .name {
   display: grid;
-  gap: 5px;
+  gap: 4px;
   align-content: start;
   min-width: 0;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
 }
+.form select {
+  width: 100%;
+  min-width: 0;
+  font-weight: 400;
+}
 .form input,
-.form select,
 .form textarea {
   width: 100%;
   min-width: 0;
@@ -108,13 +112,13 @@
   color: var(--text-primary);
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-sm);
-  font-size: 13px;
-  padding: 6px 8px;
+  font-size: 14px;
+  padding: 4px 8px;
   min-height: 32px;
   font-weight: 400;
 }
 .form :is(input, select, textarea):focus-visible {
-  outline: 2px solid var(--accent-commit);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .long {
@@ -124,7 +128,7 @@
   grid-column: 1 / -1;
 }
 .empty {
-  padding: 20px 18px;
+  padding: 20px 16px;
 }
 .empty {
   padding-block: 32px;

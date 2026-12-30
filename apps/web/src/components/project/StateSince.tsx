@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { VersionStory } from '@/components/diff/VersionStory';
+import { When } from '@/components/shared/When';
 import { Button } from '@/components/ui/button';
 import { relativeTime } from '@/domain/format/formatters';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
@@ -49,9 +50,7 @@ export function StateSince({
           <h2>Since you were last here</h2>
           <p>
             {changes.length} {changes.length === 1 ? 'change' : 'changes'} · last here{' '}
-            <time dateTime={list.lastSeenAt} title={new Date(list.lastSeenAt).toLocaleString()}>
-              {relativeTime(list.lastSeenAt)}
-            </time>
+            <When at={list.lastSeenAt} />
           </p>
         </div>
         <Button type="button" size="sm" variant="outline" onClick={() => void markSeen()}>

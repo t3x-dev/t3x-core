@@ -20,20 +20,16 @@ import Link from 'next/link';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { PageNumbers } from '@/components/page/PageLayout';
 import { StateAuthorReadme } from '@/components/project/StateAuthorReadme';
+import { When } from '@/components/shared/When';
 import { Button } from '@/components/ui/button';
-import {
-  commitByline,
-  commitTitle,
-  perDay,
-  relativeTime,
-  shortHash,
-} from '@/domain/format/formatters';
+import { commitByline, commitTitle, perDay, shortHash } from '@/domain/format/formatters';
 import { countFields } from '@/domain/format/valueText';
 import { commitActorIds } from '@/domain/history/historySearch';
 import { historyCommitHref } from '@/domain/project/objectLocation';
 import { buildStoredStateRows } from '@/domain/project/stateFieldTable';
 import { semanticContentToPlain } from '@/domain/project/stateViewModel';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
+import { useCommitTitle } from '@/hooks/commits/useCommitTitle';
 import { COMMITS_READ, useStateActivity } from '@/hooks/commits/useStateActivity';
 import { useStateOverview } from '@/hooks/commits/useStateOverview';
 import type { ApiCommit, Project } from '@/types/api';
@@ -147,6 +143,11 @@ export function StateOverviewView({
 }) {
   const currentCommit =
     commit?.hash === commitDigest && commit.project_id === projectId ? commit : null;
+  const readTitle = useCommitTitle(visitor ? null : currentCommit, projectId);
+  // A visitor does not receive the version before, so nothing can be compared.
+  const commitName = visitor
+    ? commitTitle(currentCommit?.message, currentCommit?.operation_count)
+    : readTitle;
   const committedContent = currentCommit?.content;
   const hasCommittedContent = Boolean(committedContent || reader);
   const { data, error, loading, retry } = useStateOverview(
@@ -287,13 +288,7 @@ export function StateOverviewView({
                     <div className={styles.commitMessage}>
                       <dt className="sr-only">Message</dt>
                       <dd>
-                        {commitHref ? (
-                          <Link href={commitHref}>
-                            {commitTitle(currentCommit.message, currentCommit.operation_count)}
-                          </Link>
-                        ) : (
-                          commitTitle(currentCommit.message, currentCommit.operation_count)
-                        )}
+                        {commitHref ? <Link href={commitHref}>{commitName}</Link> : commitName}
                       </dd>
                     </div>
                     <div>
@@ -313,12 +308,7 @@ export function StateOverviewView({
                       <div>
                         <dt className="sr-only">When</dt>
                         <dd>
-                          <time
-                            dateTime={currentCommit.committed_at}
-                            title={new Date(currentCommit.committed_at).toLocaleString()}
-                          >
-                            {relativeTime(currentCommit.committed_at)}
-                          </time>
+                          <When at={currentCommit.committed_at} />
                         </dd>
                       </div>
                     ) : null}

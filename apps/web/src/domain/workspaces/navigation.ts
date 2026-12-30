@@ -4,6 +4,17 @@ export function branchWorkspaceId(branch: string, ownerId?: string | null) {
   return `workspace_branch:${encodeURIComponent(branch)}${ownerId ? `:human:${encodeURIComponent(ownerId)}` : ''}`;
 }
 
+/** The branch of a branch draft. A named draft has none in its id. */
+export function branchOfDraft(id: string | null | undefined) {
+  const [, branch] = /^workspace_branch:([^:]+)(?::human:|$)/.exec(id ?? '') ?? [];
+  try {
+    return branch && decodeURIComponent(branch);
+  } catch {
+    // The id comes from the address, which a person can type.
+    return undefined;
+  }
+}
+
 /** Leaves out the private drafts of other people. */
 export const withoutOthersDrafts = (workspaces: WorkspaceCandidate[], ownId: string) =>
   workspaces.filter(({ id }) => id === ownId || !/^workspace_branch:.*:human:/.test(id));

@@ -4,6 +4,7 @@ import { ArrowDown, ArrowRight, ArrowUp, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { JsonBlock } from '@/components/shared/JsonView';
+import { When } from '@/components/shared/When';
 import { shortHash } from '@/domain/format/formatters';
 import {
   type ActivityVersion,
@@ -82,16 +83,6 @@ function Revision({
   );
 }
 
-const formatTime = new Intl.DateTimeFormat('en-US', {
-  year: 'numeric',
-  month: 'short',
-  day: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hourCycle: 'h23',
-});
-
 function ActivityRow({ event, location }: { event: PullRequestActivity; location: Location }) {
   const facts = activityFacts(event);
   const anchor = eventAnchor(event.id);
@@ -99,7 +90,6 @@ function ActivityRow({ event, location }: { event: PullRequestActivity; location
   const [factsOpen, setFactsOpen] = useState(false);
   // The fragment names only the event and its open sections. No choices or actor data travel with it.
   const returnAnchor = anchor + (choicesOpen ? ':choices' : '') + (factsOpen ? ':facts' : '');
-  const date = Date.parse(event.createdAtIso ?? '');
   const status = facts.status;
   return (
     <li className={styles.event} id={anchor} tabIndex={-1}>
@@ -122,13 +112,7 @@ function ActivityRow({ event, location }: { event: PullRequestActivity; location
           </span>
         )}
         {facts.revision !== undefined && <span>Decision revision {facts.revision}</span>}
-        {Number.isFinite(date) ? (
-          <time dateTime={event.createdAtIso} title={event.createdAtIso}>
-            {formatTime.format(date)}
-          </time>
-        ) : (
-          <time>{event.createdAt}</time>
-        )}
+        <When at={event.createdAtIso} />
       </div>
       {facts.message && <p>{facts.message}</p>}
       {facts.versions.length > 0 && (

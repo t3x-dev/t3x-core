@@ -146,19 +146,19 @@ describe('visual token contract', () => {
           .filter(([, value]) => !allowed(value ?? ''))
           .map(([found]) => name + ' ' + found.trim())
       );
-  // Schema and the classic workspace still hold most of these. Lower the limits, never raise them.
+  // The classic workspace still holds most of these. Lower the limits, never raise them.
   it.each([
     [
       'text sizes',
       /font-size:\s*(\d+(?:\.\d+)?)px/g,
       (value: string) => ['13', '14', '15', '16', '18', '24'].includes(value),
-      329,
+      276,
     ],
     [
       'text weights',
       /font-weight:\s*(\d+)/g,
       (value: string) => ['400', '500', '600'].includes(value),
-      46,
+      43,
     ],
     [
       'distances between parts',
@@ -168,13 +168,13 @@ describe('visual token contract', () => {
         (value.match(/\d+(?=px)/g) ?? []).every((n) =>
           ['0', '1', '2', '4', '8', '12', '16', '20', '24', '32'].includes(n)
         ),
-      162,
+      125,
     ],
     [
       'shadows',
       /box-shadow:\s*([^;}]+)/g,
       (value: string) => /none|var\(--shadow|inset|0 0 0 /.test(value),
-      24,
+      23,
     ],
     [
       'motion times',

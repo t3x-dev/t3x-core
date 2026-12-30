@@ -42,7 +42,8 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
       .getByRole('list', { name: 'Pull requests' })
       .getByRole('button', { name: /^Finish the delivery checklist/ });
     const shortcut = page.getByRole('link', { name: 'Checks for PR #' + number, exact: true });
-    await expect(row).toContainText(author);
+    // Your own work says You. Its identity stays on the name.
+    await expect(row.getByText('You', { exact: true })).toHaveAttribute('title', author);
     await expect(row).toContainText('review-checklist');
     await expect(row).toContainText('main');
     await row.click();

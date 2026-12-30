@@ -82,6 +82,7 @@ export function SidesStory({
     .toReversed()
     .filter(({ story, name }) => hasSource(story) && (conflict || name === after.name));
   const stateHref = openInState && (now?.stateHref ?? old?.stateHref);
+  const ruled = now?.rule ? now : old;
   return (
     <StoryCard
       flush={flush}
@@ -112,7 +113,7 @@ export function SidesStory({
         <SideRow key={side.name} {...side} />
       ))}
       {rows}
-      <StoryRule story={now?.rule ? now : old} />
+      <StoryRule story={ruled} value={ruled?.rule?.value} />
     </StoryCard>
   );
 }

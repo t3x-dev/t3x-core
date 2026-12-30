@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
-import { confirmAdoption, expectFixedSchemaReview } from '../fixtures/schema-review';
+import { saveSchema } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 import { openWorkspaceTool } from '../fixtures/workspace-tools';
 
@@ -28,12 +28,7 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     await page.getByLabel('Destination project', { exact: true }).selectOption(projectId);
     await page.getByRole('button', { name: 'Add to schema', exact: true }).click();
     await expect(page.getByRole('main', { name: 'Schema editor' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Review changes', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: 'Review changes', exact: true }).click();
-    await confirmAdoption(page);
-    await expectFixedSchemaReview(page);
-    await expect(page.getByRole('region', { name: 'Workspace Review', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Commit', exact: true })).toBeEnabled();
+    await saveSchema(page);
     const applied = (await (await request.get(endpoint)).json()).data.workspace;
     expect(applied.schemaBindings[0].rootKey).toBe('candidate');
     expect(applied.schemaReview.verdict).toBe('ready');

@@ -1597,7 +1597,7 @@ describe('ProjectReviewsTab', () => {
     // The counts come from the comparison, not from the stored summary.
     expect(within(overview).getByText('2 approved')).toBeVisible();
     expect(within(overview).getByText('3 to decide')).toBeVisible();
-    expect(within(overview).getByText('0 of 4 passed, 1 not verified')).toBeVisible();
+    expect(within(overview).getByText('0 of 4 passed, 1 not checked')).toBeVisible();
 
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Overview' }), { key: 'End' });
     expect(screen.getByRole('tab', { name: 'Activity' })).toHaveFocus();
@@ -1606,7 +1606,7 @@ describe('ProjectReviewsTab', () => {
     expect(screen.getByRole('tab', { name: 'Checks' })).toHaveFocus();
     expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
     // Its status says enough. Only a problem gets a sentence.
-    expect(screen.getByText('Not verified')).toBeVisible();
+    expect(screen.getByText('Not checked')).toBeVisible();
     expect(screen.queryByText(/No CommitV2 Statement constraint provider/)).toBeNull();
     expect(screen.getByText('Failed')).toBeVisible();
     const evidence = screen.getByText('View full evidence');
@@ -1814,7 +1814,7 @@ describe('ProjectReviewsTab', () => {
         initialDetailTab="overview"
       />
     );
-    expect(await screen.findByText('0 of 1 passed, 1 not verified')).toBeVisible();
+    expect(await screen.findByText('0 of 1 passed, 1 not checked')).toBeVisible();
     await waitFor(() => expect(prStatus()).toBe('Ready'));
     expect(screen.queryByText('Passed')).not.toBeInTheDocument();
   });

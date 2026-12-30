@@ -9,7 +9,6 @@ const base: PullRequestActivity = {
   id: 'event',
   label: 'Recorded event',
   actor: 'engine',
-  createdAt: 'yesterday',
   detail: 'Load only the recorded event.',
 };
 

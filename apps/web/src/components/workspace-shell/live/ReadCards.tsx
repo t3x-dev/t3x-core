@@ -42,7 +42,8 @@ export function ValueSummary({ value }: { value: unknown }) {
   );
 }
 
-export function ChangeRows({
+/** What a chat tool read from a draft. The rows themselves are the shared `ChangeRows`. */
+export function DraftChangeList({
   cards,
   compact,
 }: {
@@ -67,7 +68,7 @@ export function CommitChanges({ projectId, hash }: { projectId: string; hash: st
   if (loading || !data) return <output>Loading commit…</output>;
   return (
     <>
-      <ChangeRows
+      <DraftChangeList
         cards={composeDraftChangeCards(data.netDiff, data.base, data.current, data.moves)}
       />
       <details>

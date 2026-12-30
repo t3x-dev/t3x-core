@@ -43,7 +43,7 @@ import {
   type StructuredDiffChange,
   type StructuredDiffKind,
 } from '@/domain/diff/structuredStateDiff';
-import { commitByline, commitTitle, relativeTime, shortHash } from '@/domain/format/formatters';
+import { commitByline, relativeTime, shortHash } from '@/domain/format/formatters';
 import { countFields, valueText } from '@/domain/format/valueText';
 import { commitActorIds } from '@/domain/history/historySearch';
 import { checksHref } from '@/domain/project/checks';
@@ -111,6 +111,7 @@ import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
 import { useCommitOperations } from '@/hooks/commits/useCommitOperations';
 import { useCommitsList } from '@/hooks/commits/useCommitsList';
+import { useCommitTitle } from '@/hooks/commits/useCommitTitle';
 import { type CommittedSchemaState, useCommittedSchema } from '@/hooks/commits/useCommittedSchema';
 import { useStateFieldModifiedTimes } from '@/hooks/commits/useStateFieldModifiedTimes';
 import { type StateReading, useStateReading } from '@/hooks/commits/useStateReading';
@@ -511,6 +512,7 @@ export function ProjectStateTab({
     if (!commit || commit.address_number || commitAddress?.id !== commit.hash) return commit;
     return { ...commit, address_number: commitAddress.number };
   }, [snapshot.headCommit, commitAddress?.id, commitAddress?.number]);
+  const headCommitTitle = useCommitTitle(headCommit, projectId);
   const inspectedBranch = focusedCommitHash && headCommit ? headCommit.branch : branchFocus;
   const reading = useStateReading(projectId, inspectedBranch, headCommit?.hash);
   const addressedField = searchParams.get('field') || undefined;
@@ -1308,9 +1310,7 @@ export function ProjectStateTab({
               <>
                 <div className={inspectionStyles.commitSummary}>
                   <GitCommit aria-hidden="true" />
-                  <Link href={historyCommitHref(historyHref, headCommit)}>
-                    {commitTitle(headCommit.message, headCommit.operation_count)}
-                  </Link>
+                  <Link href={historyCommitHref(historyHref, headCommit)}>{headCommitTitle}</Link>
                   <span title={commitByline(headCommit)}>
                     {commitByline(headCommit, actorName)}
                   </span>

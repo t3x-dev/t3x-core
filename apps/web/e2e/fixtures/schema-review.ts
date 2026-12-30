@@ -8,10 +8,35 @@ export async function expectFixedSchemaReview(page: Page) {
   await expect(review.getByRole('heading', { level: 1 })).toBeVisible();
 }
 
-export async function confirmAdoption(page: Page) {
-  const confirmation = page.getByRole('region', { name: 'Check your schema changes', exact: true });
-  await expect(confirmation.getByRole('region', { name: 'Schema changes' })).toBeVisible();
-  await confirmation.getByRole('button', { name: 'Continue to review', exact: true }).click();
+/** The bar at the end of editing a schema. */
+export function schemaSaveBar(page: Page) {
+  return page.getByRole('form', { name: 'Save changes', exact: true });
+}
+
+export function saveSchemaButton(page: Page) {
+  return schemaSaveBar(page).getByRole('button', { name: 'Save', exact: true });
+}
+
+/** Waits until the save is one commit and the page is back to reading. Returns that commit. */
+export async function expectSchemaCommit(page: Page, press: () => Promise<void>) {
+  const deciding = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' && response.url().endsWith('/transition/decide')
+  );
+  await press();
+  const response = await deciding;
+  expect(response.ok(), await response.text()).toBe(true);
+  const { data } = await response.json();
+  expect(data.commit.schema).toBe('t3x/commit/v2');
+  await expect(page.getByRole('link', { name: 'Edit schema', exact: true })).toBeVisible();
+  await expect(schemaSaveBar(page)).toHaveCount(0);
+  return data;
+}
+
+/** One press on Save, one commit. */
+export async function saveSchema(page: Page) {
+  await expect(saveSchemaButton(page)).toBeEnabled();
+  return expectSchemaCommit(page, () => saveSchemaButton(page).click());
 }
 
 /** Presses an entry of the More menu on the Schema page. */

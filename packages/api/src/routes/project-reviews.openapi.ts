@@ -49,6 +49,12 @@ const ReviewSchema = z.object({
   operation: z.record(z.string(), z.unknown()).nullable(),
   status: z.enum(STATUSES),
   blocked: z.boolean(),
+  same_changes: z
+    .boolean()
+    .optional()
+    .describe(
+      'For a changed Draft: what was reviewed is still the same. Only something around it changed, such as a new chat.'
+    ),
   change: z
     .object({
       before: z.unknown().optional(),

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { confirmAdoption, expectFixedSchemaReview, schemaMenu, schemaRow } from '../fixtures/schema-review';
+import { saveSchema, schemaMenu, schemaRow } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 import {
   API_BASE,
@@ -224,29 +224,14 @@ test('reviews a real published upgrade and retains the exact target Workspace th
     expect(afterChanges.revision).toBe(beforeChanges.revision);
     expect(afterChanges.schemaBindings).toEqual(beforeChanges.schemaBindings);
     await page.getByRole('tab', { name: 'Fields', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Review changes', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: 'Review changes', exact: true }).click();
-    const adoption = page.getByRole('region', { name: 'Check your schema changes' });
-    await expect(adoption).toContainText("System architecture");
-    await capture('adoption-upgrade');
-    await confirmAdoption(page);
-    await expectFixedSchemaReview(page);
-    await expect(page.getByRole('region', { name: 'Workspace Review' })).toBeVisible();
-    await expect(page).toHaveURL(/\/reviews\/\d+(?:\?|$)/);
-    await page.getByRole('navigation', { name: 'Review subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Schema review' })).toContainText('system_architecture');
-    await page.screenshot({ path: testInfo.outputPath('upgrade-review.png'), animations: 'disabled' });
-    await page.getByRole('link', { name: 'Open Workspace', exact: true }).click();
-    await expect(page).toHaveURL((url) =>
-      url.pathname.endsWith('/branches/target/workspace-shell') &&
-      !url.searchParams.has('workspace')
-    );
-    await expect(page.getByRole('button', { name: /^Draft/ })).toBeVisible();
+    const committed = await saveSchema(page);
+    await expect(page.locator('[title="system_architecture"]')).toBeVisible();
+    await capture('upgrade-saved');
     const current = await workspace(targetWorkspaceId);
-    // Review prepares the upgraded Draft but cannot advance committed history.
+    // One save upgrades the draft and adds one commit to this branch only.
     expect(current.schemaBindings[0]).toMatchObject({ mode: 'pinned', canonicalName, version: '2.0.0' });
-    expect(current.baseCommitHash).toBeNull();
-    expect(current.lastCommitHash ?? null).toBeNull();
+    expect(committed.review_snapshot.objects.commit.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect((await workspace(unrelatedWorkspaceId)).lastCommitHash ?? null).toBeNull();
     expect((await workspace(unrelatedWorkspaceId)).schemaBindings).toEqual([]);
     const candidates = (await (await request.get(`${root}/schema-studio/candidates`)).json()).data
       .items;

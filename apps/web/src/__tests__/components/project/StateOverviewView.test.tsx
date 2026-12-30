@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, expect, it, vi } from 'vitest';
 import { StateOverviewView } from '@/components/project/StateOverviewView';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
+import { historyTime } from '@/domain/format/formatters';
 import type { ApiCommit } from '@/types/api';
 
 const schema = vi.hoisted(() => ({
@@ -52,6 +53,7 @@ const props = {
 const commit = {
   hash: props.commitDigest,
   project_id: props.projectId,
+  parents: ['sha256:before'],
   content: {
     trees: [
       {
@@ -885,10 +887,7 @@ it('pairs version labels with the selected commit, its message link and Schema',
       .map((term) => term.textContent)
   ).toEqual(['Schema', 'Validation']);
   expect(within(facts).getByText('Passed')).toBeVisible();
-  expect(region.querySelector('time')).toHaveAttribute(
-    'title',
-    new Date(committed_at).toLocaleString()
-  );
+  expect(region.querySelector('time')).toHaveAttribute('title', historyTime(committed_at));
   expect(
     within(region).getByRole('link', { name: 'Service settings' }).getAttribute('href')
   ).toContain('/history');

@@ -14,7 +14,7 @@
   margin-inline: auto;
   padding: 0 var(--project-page-gutter, 24px) 32px;
 }
-/* A long draft keeps its main button in reach. */
+/* A long draft keeps Undo and its status in reach. */
 .scroll[data-draft] {
   scroll-padding-top: 72px;
 }
@@ -27,7 +27,7 @@
 .branch {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   color: var(--text-secondary);
   font-size: 14px;
 }
@@ -41,7 +41,7 @@
   margin: 0;
   padding: 0 8px 8px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -49,20 +49,12 @@
 .destructive:focus {
   color: var(--status-error);
 }
-.saved {
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-.saved[data-tone="error"] {
-  color: var(--status-error);
-  font-weight: 500;
-}
 .notice {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 16px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 .notice button {
   color: var(--action);
@@ -74,8 +66,8 @@
 .back {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  margin-bottom: 14px;
+  gap: 4px;
+  margin-bottom: 16px;
   color: var(--text-secondary);
 }
 .back:hover {

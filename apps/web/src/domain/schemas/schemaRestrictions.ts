@@ -25,6 +25,48 @@ export function nodeMode(node: Definition): SchemaMode | undefined {
   return isMode(node.mode) ? node.mode : undefined;
 }
 
+/** What each level does to a value, for the person who reads the schema. */
+export const schemaModeEffects: Record<SchemaMode, string> = {
+  strict: 'Only these fields. A broken rule needs a fix or a reason.',
+  guided: 'Extra fields are welcome. A broken rule needs a fix or a reason.',
+  free: 'Rules are advice. Nothing stops a commit.',
+};
+
+/** The level that holds each section and field: its own, or the one of the place around it. */
+export function schemaLevels(
+  definition: Definition,
+  rows: readonly { path: string; parentPath: string | null; definition: Definition }[]
+): Map<string, SchemaMode> {
+  const levels = new Map<string, SchemaMode>();
+  // A section stands before what it holds.
+  for (const row of rows)
+    levels.set(
+      row.path,
+      nodeMode(row.definition) ??
+        (row.parentPath === null ? undefined : levels.get(row.parentPath)) ??
+        schemaMode(definition)
+    );
+  return levels;
+}
+
+/** The place that a section takes its level from when it has none of its own. */
+export function levelAround(
+  rows: readonly {
+    path: string;
+    parentPath: string | null;
+    semanticPath: string;
+    definition: Definition;
+  }[],
+  row: { parentPath: string | null }
+): string {
+  let parent = rows.find(({ path }) => path === row.parentPath);
+  while (parent && !nodeMode(parent.definition)) {
+    const { parentPath } = parent;
+    parent = rows.find(({ path }) => path === parentPath);
+  }
+  return parent?.semanticPath ?? 'the whole schema';
+}
+
 export function describeSchemaMode(definition: Definition): string {
   const { name, effect } = schemaModeLabels[schemaMode(definition)];
   return `${name} · ${effect}`;
