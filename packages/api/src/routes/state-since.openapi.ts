@@ -8,12 +8,11 @@ import {
   setLastSeenVersion,
   TransitionHistoryReader,
 } from '@t3x-dev/storage';
-import type { Context } from 'hono';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess, assertRepositoryCommitAccess } from '../lib/project-access';
 import { movesSince, writtenMovePath } from '../lib/recorded-moves';
-import { getRequestPrincipal } from '../lib/request-principal';
+import { requestPersonId } from '../lib/request-person';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
 export const stateSinceRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
@@ -23,12 +22,6 @@ const COMMITS_LISTED = 50;
 
 const params = z.object({ projectId: z.string().min(1) });
 const refName = z.string().min(1).max(255);
-
-/** Only a person has a place where they left off. An app must not move it. */
-function personId(c: Context): string | null {
-  const principal = getRequestPrincipal(c);
-  return principal?.subject.kind === 'human' ? principal.actor.id : null;
-}
 
 async function commitsAfter(db: AnyDB, projectId: string, head: string, seen: string) {
   const history = new TransitionHistoryReader(db, projectId);
@@ -74,7 +67,7 @@ stateSinceRoutes.openapi(readRoute, async (c) => {
   const db = await getDB();
   const access = await assertProjectAccess(c, db, projectId);
   if (access instanceof Response) return access;
-  const person = personId(c);
+  const person = requestPersonId(c);
   if (!person) return errorResponse(c, 'FORBIDDEN', 'Only a person has a last seen version');
   c.header('Cache-Control', 'private, no-store');
   const [seen, ref] = await Promise.all([
@@ -155,7 +148,7 @@ stateSinceRoutes.openapi(markRoute, async (c) => {
   const db = await getDB();
   const access = await assertProjectAccess(c, db, projectId);
   if (access instanceof Response) return access;
-  const person = personId(c);
+  const person = requestPersonId(c);
   if (!person) return errorResponse(c, 'FORBIDDEN', 'Only a person has a last seen version');
   const commitProject = await assertRepositoryCommitAccess(c, db, digest, projectId);
   if (commitProject instanceof Response) return commitProject;

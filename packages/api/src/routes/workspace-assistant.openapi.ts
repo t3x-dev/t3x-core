@@ -35,7 +35,7 @@ import {
   getGenerationProviderRuntime,
 } from '../lib/provider-runtime';
 import { editChannel, requestPrincipalFromApiKey } from '../lib/request-principal';
-import { StudioError } from '../lib/schema-studio-preview';
+import { StudioError } from '../lib/studio-error';
 import {
   requireTransitionAuthority,
   TransitionProjectScopeDeniedError,

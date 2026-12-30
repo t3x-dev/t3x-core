@@ -9,6 +9,7 @@ import {
   ResponsiveContainer,
   Tooltip,
 } from 'recharts';
+import { ScoreTooltip } from '@/components/optimiser/charts/ScoreTooltip';
 
 export interface DimensionScores {
   task_completion: number;
@@ -41,34 +42,6 @@ function transformScores(scores: DimensionScores) {
   }));
 }
 
-// Custom tooltip component
-function CustomTooltip({
-  active,
-  payload,
-}: {
-  active?: boolean;
-  payload?: Array<{ payload: { dimension: string; value: number } }>;
-}) {
-  if (!active || !payload || payload.length === 0) return null;
-
-  const data = payload[0].payload;
-  return (
-    <div className="rounded-lg border bg-background px-3 py-2 shadow-lg">
-      <p className="text-sm font-medium">{data.dimension}</p>
-      <p className="text-lg font-bold" style={{ color: getScoreColor(data.value) }}>
-        {data.value}%
-      </p>
-    </div>
-  );
-}
-
-// Get color based on score value
-function getScoreColor(value: number): string {
-  if (value >= 70) return 'var(--status-success)';
-  if (value >= 40) return 'var(--status-warning)';
-  return 'var(--status-error)';
-}
-
 export function RadarChart({ scores, className }: RadarChartProps) {
   const data = transformScores(scores);
 
@@ -89,7 +62,7 @@ export function RadarChart({ scores, className }: RadarChartProps) {
             tickCount={5}
             axisLine={false}
           />
-          <Tooltip content={<CustomTooltip />} />
+          <Tooltip content={<ScoreTooltip />} />
           <Radar
             name="Score"
             dataKey="value"

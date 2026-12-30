@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 107;
+export const POSTGRES_SCHEMA_VERSION = 109;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -3190,6 +3190,23 @@ async function recordSchemaVersion(
       local_id TEXT NOT NULL,
       PRIMARY KEY (project_id, kind, source_id)
     );
+  `);
+  // v108. Moves of files in a document stored as trees, so that a file keeps its history.
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS draft_moves (
+      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+      workspace_id TEXT NOT NULL,
+      action_id TEXT NOT NULL,
+      moves JSONB NOT NULL,
+      PRIMARY KEY (project_id, workspace_id, action_id)
+    );
+  `);
+  // v109. When a person deleted their account, and when nothing personal was left of it.
+  await sql.unsafe(`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ(3);
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS erased_at TIMESTAMPTZ(3);
+    CREATE INDEX IF NOT EXISTS idx_users_closed ON users(closed_at)
+      WHERE closed_at IS NOT NULL AND erased_at IS NULL;
   `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)

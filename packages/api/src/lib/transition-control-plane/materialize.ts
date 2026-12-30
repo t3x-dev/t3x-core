@@ -14,7 +14,12 @@ import {
   type State,
   type Statement,
 } from '@t3x-dev/transition';
-import { authoredOperations, ReservedFileNameError, reservedFileName } from '../recorded-moves';
+import {
+  authoredActions,
+  movesOfActions,
+  ReservedFileNameError,
+  reservedFileName,
+} from '../recorded-moves';
 
 type ActorRef = ProposalStatement['actor'];
 
@@ -67,8 +72,11 @@ export async function materializeTransitionProposal(input: {
           refHead: input.refHead,
           before: input.base.value,
           after: input.result.value,
-          draftOperations: [],
-          operations: authoredOperations(input.preparationFacts),
+          draftMoves: await movesOfActions(
+            input.db,
+            input,
+            authoredActions(input.preparationFacts)
+          ),
         });
   if (reserved) throw new ReservedFileNameError(reserved);
   const request = canonicalTransitionRequest(input.requestFacts);

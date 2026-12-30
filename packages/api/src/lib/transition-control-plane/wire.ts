@@ -1,4 +1,4 @@
-import type { inspectTransition } from './index';
+import type { inspectTransition } from './inspect';
 import { digestTransitionReviewPrecondition } from './lifecycle';
 
 type TransitionPreconditionView = Awaited<ReturnType<typeof inspectTransition>>['precondition'];

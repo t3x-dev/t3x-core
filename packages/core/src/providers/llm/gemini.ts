@@ -18,38 +18,11 @@ import {
   type LLMTextStreamEvent,
   type StructuredResult,
 } from '../../llm/types';
+import { fetchWithProxy } from '../proxy';
 import { extractJsonBlock } from './jsonExtract';
 import { tryParseWithRepair } from './jsonRepair';
 import { readProviderSse } from './sse';
 import { normalizeGeminiStructuredData, toGeminiStructuredSchema } from './structuredSchema';
-
-/**
- * Get proxy URL from environment variables
- */
-function getProxyUrl(): string | undefined {
-  return (
-    process.env.HTTPS_PROXY ||
-    process.env.https_proxy ||
-    process.env.HTTP_PROXY ||
-    process.env.http_proxy
-  );
-}
-
-/**
- * Fetch with proxy support
- */
-async function fetchWithProxy(url: string, options: RequestInit): Promise<Response> {
-  const proxyUrl = getProxyUrl();
-  if (proxyUrl) {
-    const { ProxyAgent, fetch: undiciFetch } = await import('undici');
-    const response = await undiciFetch(url, {
-      ...options,
-      dispatcher: new ProxyAgent(proxyUrl),
-    } as Parameters<typeof undiciFetch>[1]);
-    return response as unknown as Response;
-  }
-  return fetch(url, options);
-}
 
 async function fetchWithTransientRetry(url: string, options: RequestInit): Promise<Response> {
   const retryable = new Set([429, 500, 502, 503, 504]);

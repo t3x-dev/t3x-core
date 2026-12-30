@@ -42,7 +42,6 @@ import {
   WorkspaceShell,
   type WorkspaceShellHandle,
 } from '../WorkspaceShell';
-import { LiveActivity } from './ActivityCard';
 import { type BranchControls, BranchPicker } from './BranchCard';
 import { type Uploads, useChatAttachments } from './ChatAttachments';
 import { OpeningConversation } from './ChatComposer';
@@ -51,7 +50,7 @@ import { ConversationList } from './ConversationList';
 import { draftId } from './DraftCard';
 import { editTools, LiveEditing } from './FieldEditor';
 import { LiveConversation } from './LiveConversation';
-import { type DraftRequest, LiveDraft } from './LiveDraft';
+import { type DraftRequest, LiveActivity, LiveDraft } from './LiveDraft';
 import { liveTools } from './liveTools';
 import { manageTool } from './ManageChanges';
 import { type OpeningDraft, openingTools, resumeTools } from './OpeningTools';

@@ -40,14 +40,17 @@ import {
   repositoryPaths,
   turns,
 } from '../schema';
+import { events } from '../schema-events';
+import { statePresentations } from '../schema-presentations';
 import { transitionCommits, transitionObjects } from '../schema-transition-commits';
-import { projectLogos } from '../schema-trees';
+import { leafOutputEdits, projectLogos } from '../schema-trees';
 import { type CursorPage, decodeCursor, toCursorPage } from './pagination';
 import {
   repositoryAddress,
   repositoryAddressColumns,
   repositoryPathMatchesProject,
 } from './repository-paths';
+import { deleteUnusedHistory, findProjectHistory } from './unused-history';
 
 export interface CreateProjectInput {
   /** Caller-selected resource ID for reservation-safe orchestration. */
@@ -555,23 +558,35 @@ export async function restoreProject(db: AnyDB, projectId: string): Promise<Proj
  * including the trusted Decision audit ledger. Normal soft deletion preserves
  * that audit history and remains restorable. Permanent deletion also releases
  * current/historical address claims through the repository_paths foreign key.
+ * The other tables below do not cascade from the project, and saved history that another
+ * repository also uses stays.
  */
 export async function permanentDeleteProject(
   db: AnyDB,
   projectId: string,
   options?: { onlyIfDeleted?: boolean }
 ): Promise<boolean> {
-  const result = await db
-    .delete(projects)
-    .where(
-      and(
-        eq(projects.projectId, projectId),
-        options?.onlyIfDeleted ? sql`${projects.deletedAt} IS NOT NULL` : undefined
+  return db.transaction(async (tx) => {
+    const [project] = await tx
+      .select({ projectId: projects.projectId })
+      .from(projects)
+      .where(
+        and(
+          eq(projects.projectId, projectId),
+          options?.onlyIfDeleted ? isNotNull(projects.deletedAt) : undefined
+        )
       )
-    )
-    .returning();
-
-  return result.length > 0;
+      .for('update');
+    if (!project) return false;
+    const history = await findProjectHistory(tx, projectId);
+    await tx.delete(statePresentations).where(eq(statePresentations.projectId, projectId));
+    await tx.delete(leafOutputEdits).where(eq(leafOutputEdits.projectId, projectId));
+    await tx.execute(sql`DELETE FROM commit_rewrites WHERE project_id = ${projectId}`);
+    await tx.delete(projects).where(eq(projects.projectId, projectId));
+    await tx.delete(events).where(eq(events.projectId, projectId));
+    await deleteUnusedHistory(tx, history);
+    return true;
+  });
 }
 
 const projectListCounts = {

@@ -1,4 +1,5 @@
-import { applyNativeYOps } from '@t3x-dev/core';
+import { type DraftDocument, placeDraftOperations, writtenDocument } from '@t3x-dev/application';
+import { applyNativeYOps, createRepositorySemanticState, yvalueToTrees } from '@t3x-dev/core';
 import {
   getTransitionRefHead,
   getVerifiedTransitionCommitGraph,
@@ -66,8 +67,15 @@ afterAll(async () => {
   await setup?.cleanup();
 });
 
+type Stored = 'files' | 'trees';
+/** The same files, in a project that keeps its content as trees. */
+const asTrees = (files: object) =>
+  createRepositorySemanticState({ trees: yvalueToTrees({ files } as never), relations: [] }).value;
+const contentOf = (graph: { state: { value: unknown } }) =>
+  writtenDocument(graph.state.value as DraftDocument);
+
 /** One project with a main branch, and Drafts that commit to a named branch. */
-async function project() {
+async function project(stored: Stored = 'files') {
   const { projectId } = await insertProject(setup.db, { name: `Moves ${sequence++}` });
   const head = async (refName: string) =>
     (await getTransitionRefHead(setup.db, { projectId, refName })).head!;
@@ -114,6 +122,7 @@ async function project() {
       actor,
       channel: 'manual',
       operations: operations as never,
+      placeEdits: true,
       ...(await expected(workspaceId)),
     });
   const commit = async (workspaceId: string) => {
@@ -151,16 +160,15 @@ async function project() {
       (await graph(digest)).commit.parents.map((parent) => parent.digest)
     );
   await insertBranch(setup.db, { projectId, name: 'main' });
-  const start = await change('main', [
-    {
-      set: {
-        path: 'files',
-        value: {
-          cluster: { 'checkout.yaml': START.checkout, 'search.yaml': START.search },
-        },
-      },
-    },
-  ]);
+  const files = {
+    cluster: { 'checkout.yaml': START.checkout, 'search.yaml': START.search },
+  };
+  const start = await change(
+    'main',
+    stored === 'files'
+      ? [{ set: { path: 'files', value: files } }]
+      : Object.entries(asTrees(files) as object).map(([path, value]) => ({ set: { path, value } }))
+  );
   await insertBranch(setup.db, { projectId, name: 'edit', headCommitHash: start });
   return { projectId, open, edit, commit, change, expected, graph, head, moves };
 }
@@ -212,9 +220,9 @@ describe('move paths', () => {
   });
 });
 
-describe('recorded moves', () => {
+describe.each<Stored>(['files', 'trees'])('recorded moves in a project kept as %s', (stored) => {
   it('keeps a move beside its Commit', async () => {
-    const { change, moves } = await project();
+    const { change, moves } = await project(stored);
     const digest = await change('main', [...MOVE, { set: { path: `${NEW}/replicas`, value: 3 } }]);
     expect(await moves(digest)).toEqual([{ from: OLD.split('/'), to: NEW.split('/') }]);
   });
@@ -229,7 +237,7 @@ describe('recorded moves', () => {
       'on the target branch',
     ],
   ])('stops before leaving a partial file when %s', async (_name, onMain, onBranch, moved) => {
-    const { projectId, change } = await project();
+    const { projectId, change } = await project(stored);
     const targetDigest = await change('main', onMain);
     const sourceDigest = await change('edit', onBranch);
     await expect(
@@ -238,7 +246,7 @@ describe('recorded moves', () => {
   });
 
   it('merges and keeps the move once both branches use the new path', async () => {
-    const { projectId, change, graph, moves } = await project();
+    const { projectId, change, graph, moves } = await project(stored);
     const targetDigest = await change('main', MOVE);
     await change('edit', EDIT);
     const sourceDigest = await change('edit', MOVE);
@@ -253,7 +261,7 @@ describe('recorded moves', () => {
       actor,
       message: 'Merge edit',
     });
-    expect((await graph(merged.commitDigest)).state.value).toMatchObject({
+    expect(contentOf(await graph(merged.commitDigest))).toMatchObject({
       files: { apps: { 'checkout.yaml': { ...START.checkout, replicas: 9 } } },
     });
     expect(await moves(merged.commitDigest)).toEqual([
@@ -269,7 +277,7 @@ describe('recorded moves', () => {
   });
 
   it('stops when the file was moved to two places', async () => {
-    const { projectId, change } = await project();
+    const { projectId, change } = await project(stored);
     const targetDigest = await change('main', MOVE);
     const sourceDigest = await change('edit', [
       { move: { from: OLD, to: 'files/other/checkout.yaml' } },
@@ -280,7 +288,7 @@ describe('recorded moves', () => {
   });
 
   it('merges as usual when nobody edited the moved file', async () => {
-    const { projectId, change } = await project();
+    const { projectId, change } = await project(stored);
     const targetDigest = await change('main', MOVE);
     const sourceDigest = await change('edit', [
       { set: { path: 'files/cluster/search.yaml/replicas', value: 5 } },
@@ -298,7 +306,8 @@ describe('recorded moves', () => {
     ['the branch moved it', EDIT, MOVE, []],
     ['the Draft moved it', MOVE, EDIT, [{ from: OLD.split('/'), to: NEW.split('/') }]],
   ])('an open Draft follows the file when %s', async (_name, inDraft, onMain, recorded) => {
-    const { projectId, open, edit, commit, change, expected, graph, head, moves } = await project();
+    const { projectId, open, edit, commit, change, expected, graph, head, moves } =
+      await project(stored);
     const workspaceId = await open('main');
     await edit(workspaceId, inDraft);
     const latest = await change('main', onMain);
@@ -312,7 +321,7 @@ describe('recorded moves', () => {
     });
     await commit(workspaceId);
     const digest = await head('main');
-    expect((await graph(digest)).state.value).toEqual({
+    expect(contentOf(await graph(digest))).toEqual({
       files: {
         cluster: { 'search.yaml': START.search },
         apps: { 'checkout.yaml': { ...START.checkout, replicas: 9 } },
@@ -322,7 +331,7 @@ describe('recorded moves', () => {
   });
 
   it('keeps a file name for its file after a move', async () => {
-    const { open, edit, change } = await project();
+    const { open, edit, change } = await project(stored);
     await change('main', MOVE);
     const workspaceId = await open('main');
     const taken = `The name "${OLD}" belongs to the file that moved to "${NEW}".`;
@@ -348,7 +357,7 @@ describe('recorded moves', () => {
     };
 
     it('stops a merge until the new file has its own name', async () => {
-      const { projectId, change, graph } = await project();
+      const { projectId, change, graph } = await project(stored);
       const targetDigest = await onMain(change);
       const added = await change('edit', add('edit'));
       const merge = (sourceDigest: string) => ({
@@ -378,7 +387,7 @@ describe('recorded moves', () => {
         actor,
         message: 'Merge edit',
       });
-      expect((await graph(merged.commitDigest)).state.value).toMatchObject({
+      expect(contentOf(await graph(merged.commitDigest))).toMatchObject({
         files: { cluster: { 'kept.yaml': { owner: 'main' }, 'own.yaml': { owner: 'edit' } } },
       });
       // Each link still opens its own file, although both files once had the same name.
@@ -389,40 +398,45 @@ describe('recorded moves', () => {
       expect(await locate(added, OLD)).toMatchObject({ path: OLD });
     });
 
-    it('stops a synced Draft at Review and accepts a new name', async () => {
-      const { projectId, open, edit, commit, change, expected, graph, head } = await project();
-      const workspaceId = await open('main');
-      await edit(workspaceId, add('draft'));
-      const latest = await onMain(change);
-      await reconcileWorkspaceAuthoring(setup.db, {
-        projectId,
-        workspaceId,
-        requestId: `sync:${sequence++}`,
-        actor,
-        expectedWorkspaceRevision: (await expected(workspaceId)).expectedWorkspaceRevision,
-        expectedRefHead: latest,
-      });
-      await expect(commit(workspaceId)).rejects.toThrow(taken);
-      await edit(workspaceId, [{ move: { from: NOTE, to: 'files/cluster/own.yaml' } }]);
-      await commit(workspaceId);
-      expect((await graph(await head('main'))).state.value).toMatchObject({
-        files: { cluster: { 'kept.yaml': { owner: 'main' }, 'own.yaml': { owner: 'draft' } } },
-      });
-    });
+    // Files added to one folder on both sides already need a choice in a project kept as trees.
+    it.skipIf(stored === 'trees')(
+      'stops a synced Draft at Review and accepts a new name',
+      async () => {
+        const { projectId, open, edit, commit, change, expected, graph, head } =
+          await project(stored);
+        const workspaceId = await open('main');
+        await edit(workspaceId, add('draft'));
+        const latest = await onMain(change);
+        await reconcileWorkspaceAuthoring(setup.db, {
+          projectId,
+          workspaceId,
+          requestId: `sync:${sequence++}`,
+          actor,
+          expectedWorkspaceRevision: (await expected(workspaceId)).expectedWorkspaceRevision,
+          expectedRefHead: latest,
+        });
+        await expect(commit(workspaceId)).rejects.toThrow(taken);
+        await edit(workspaceId, [{ move: { from: NOTE, to: 'files/cluster/own.yaml' } }]);
+        await commit(workspaceId);
+        expect((await graph(await head('main'))).state.value).toMatchObject({
+          files: { cluster: { 'kept.yaml': { owner: 'main' }, 'own.yaml': { owner: 'draft' } } },
+        });
+      }
+    );
 
     it('stops a Proposal from an agent, but lets the same file go back', async () => {
-      const { projectId, change, graph } = await project();
+      const { projectId, change, graph } = await project(stored);
       const refHead = await onMain(change);
       const document = (await graph(refHead)).state.value;
       const check = (operations: never[]) => {
-        const result = applyNativeYOps(document as never, operations);
+        const placed = placeDraftOperations(document as DraftDocument, operations);
+        const result = applyNativeYOps(document as never, placed);
         return reservedFileName(setup.db, {
           projectId,
           refHead,
           before: document,
           after: result.doc,
-          draftOperations: [],
-          operations: [],
+          draftMoves: operationMoves(operations),
         });
       };
       expect(await check(add('agent') as never)).toEqual({ name: NOTE, owner: KEPT });
@@ -454,14 +468,14 @@ describe('recorded moves', () => {
   });
 
   it('brings a removed file back under its own name', async () => {
-    const { open, edit, change } = await project();
+    const { open, edit, change } = await project(stored);
     await change('main', [{ unset: { path: OLD } }]);
     const workspaceId = await open('main');
     await edit(workspaceId, [{ set: { path: OLD, value: { replicas: 1 } } }]);
   });
 
   it('refuses an edit at the old path and names the new one', async () => {
-    const { open, edit, change } = await project();
+    const { open, edit, change } = await project(stored);
     await change('main', MOVE);
     const workspaceId = await open('main');
     await expect(edit(workspaceId, EDIT)).rejects.toThrow(
@@ -470,7 +484,7 @@ describe('recorded moves', () => {
   });
 });
 
-describe('file addresses', () => {
+describe.each<Stored>(['files', 'trees'])('file addresses in a project kept as %s', (stored) => {
   const move = (from: string, to: string) => ({ move: { from, to } });
   const quoted = (path: string) =>
     path
@@ -488,7 +502,7 @@ describe('file addresses', () => {
   });
 
   it('does not open another file that was moved to the name of a removed one', async () => {
-    const { projectId, change, head } = await project();
+    const { projectId, change, head } = await project(stored);
     const commit = await head('main');
     await change('main', [{ unset: { path: OLD } }]);
     await change('main', [move('files/cluster/search.yaml', OLD)]);
@@ -499,7 +513,7 @@ describe('file addresses', () => {
   });
 
   it('keeps pointing at one file when it moves twice and is then removed', async () => {
-    const { projectId, change, head } = await project();
+    const { projectId, change, head } = await project(stored);
     const first = await head('main');
     await change('main', [move(quoted(OLD), quoted('files/tmp/checkout.yaml'))]);
     const second = await change('main', [

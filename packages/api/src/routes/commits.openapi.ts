@@ -40,6 +40,7 @@ import {
 } from '../lib/commit-reading';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
+import { arrangeAsWritten } from '../lib/field-order';
 import { assertProjectAccess } from '../lib/project-access';
 import {
   commitRepositoryYOpsState,
@@ -290,6 +291,7 @@ commitRoutes.openapi(exportStateRoute, async (c) => {
           expectedStateDigest: state_digest,
           scope,
           title: access.name,
+          arrange: await arrangeAsWritten(db, projectId),
         }),
       },
       200

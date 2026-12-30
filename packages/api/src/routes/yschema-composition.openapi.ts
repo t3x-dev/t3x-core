@@ -53,7 +53,7 @@ import {
 } from '../lib/schema-node-provenance';
 import { resolveSchemaPublisher } from '../lib/schema-publisher';
 import { SchemaSourceUnavailableError } from '../lib/schema-studio';
-import { StudioError } from '../lib/schema-studio-preview';
+import { StudioError } from '../lib/studio-error';
 import { savePendingWorkspaceSchema } from '../lib/workspace-schema-pending';
 import {
   artifactViewToManifest,

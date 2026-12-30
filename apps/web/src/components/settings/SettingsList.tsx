@@ -203,6 +203,7 @@ export function SettingsDialog({
   title,
   description,
   submit,
+  danger = false,
   busy = false,
   disabled = false,
   error,
@@ -215,6 +216,8 @@ export function SettingsDialog({
   description?: ReactNode;
   /** Leave out the submit label once there is nothing left to send. */
   submit?: string;
+  /** The submit button removes something. */
+  danger?: boolean;
   busy?: boolean;
   disabled?: boolean;
   error?: ReactNode;
@@ -246,7 +249,11 @@ export function SettingsDialog({
               {closeLabel}
             </Button>
             {submit && (
-              <Button type="submit" disabled={busy || disabled}>
+              <Button
+                type="submit"
+                variant={danger ? 'destructive' : 'default'}
+                disabled={busy || disabled}
+              >
                 {submit}
               </Button>
             )}

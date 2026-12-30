@@ -20,11 +20,13 @@ import { logAuthorizationDenial } from './authorization-denial-audit';
 import { createError } from './errors';
 import { getRequestPrincipal } from './request-principal';
 
-function includesValue<T extends string>(values: readonly T[], value: string): value is T {
+export function includesValue<T extends string>(values: readonly T[], value: string): value is T {
   return values.includes(value as T);
 }
 
-function membershipDto(record: NamespaceMembershipRecord | null): NamespaceMembershipDto | null {
+export function membershipDto(
+  record: NamespaceMembershipRecord | null
+): NamespaceMembershipDto | null {
   if (!record) return null;
   if (
     !includesValue(PRINCIPAL_KINDS, record.principalKind) ||

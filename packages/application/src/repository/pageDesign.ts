@@ -348,6 +348,8 @@ export interface FilledPage {
   text: string;
   /** Every value on the page. Look these up to say where each one came from. */
   facts: FactPlace[];
+  /** The place behind each value that carries a note, in the order of the page. */
+  noted: FactPlace[];
 }
 
 /** Fills a design from one committed version. The same design and version give the same bytes. */
@@ -366,7 +368,7 @@ export function fillPageDesign(
   const shown = new Set<string>();
   const facts = new Map<string, FactPlace>();
   let written = 0;
-  let noted = 0;
+  const noted: FactPlace[] = [];
 
   type Scope = { value: Value; keys: string[]; place: string[]; number: number } | null;
   const find = (path: Path, scope: Scope) => {
@@ -411,8 +413,8 @@ export function fillPageDesign(
     facts.set(factKey(place), place);
     const note = input.notes?.get(factKey(place));
     if (!note) return words;
-    noted += 1;
-    return writeFact(words, note, noted);
+    noted.push(place);
+    return writeFact(words, note, noted.length);
   };
   const write = (node: DesignNode, scope: Scope, svg: boolean): string => {
     if ('text' in node)
@@ -512,11 +514,11 @@ export function fillPageDesign(
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
-<style>${input.design.styles}</style>${noted ? `\n<style>${FACT_STYLES}</style>` : ''}
+<style>${input.design.styles}</style>${noted.length ? `\n<style>${FACT_STYLES}</style>` : ''}
 </head>
 <body>
 ${body}
-<footer style="${mark}">${versionLine(input.commitDigest)}${noted ? '. Point at a value or tap it to see where it came from.' : ''}</footer>
+<footer style="${mark}">${versionLine(input.commitDigest)}${noted.length ? '. Point at a value or tap it to see where it came from.' : ''}</footer>
 </body>
 </html>
 `,
@@ -531,5 +533,6 @@ ${body}
       .replace(/&(lt|gt|quot|#39|amp);/g, (_, name: string) => ENTITIES[name]!)
       .trim(),
     facts: [...facts.values()],
+    noted,
   };
 }

@@ -26,6 +26,7 @@ import {
   composeActionOperationItems,
   type OperationStackItem,
 } from '@/domain/workspaces/composeOperationStacks';
+import { isSemanticEnvelope } from '@/domain/workspaces/draftStructure';
 import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import { ApiError } from '@/infrastructure/core';
@@ -971,7 +972,9 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
           : (outcome.kind === 'published' || outcome.kind === 'reused') &&
             outcome.action?.actionId === command.request_id &&
             outcome.action.beforeRevision === command.expected_revision &&
-            composeValuesEqual(outcome.action.operations, command.operations);
+            // Where content is stored as trees, the server saves each edit at its stored path.
+            (isSemanticEnvelope(view.current) ||
+              composeValuesEqual(outcome.action.operations, command.operations));
       if (
         !matches ||
         (outcome.receipt && outcome.receipt.actionId !== command.request_id) ||

@@ -2,7 +2,7 @@
 
 import { Check, Copy, Terminal } from 'lucide-react';
 import { useState } from 'react';
-import { type ConnectionChoices, supportsCodex } from '@/domain/mcpDelegation';
+import { type ConnectionChoices, codexCommand, supportsCodex } from '@/domain/mcpDelegation';
 import { useClipboard } from '@/hooks/shared/useClipboard';
 import s from './AgentAccessDemo.module.css';
 
@@ -44,8 +44,8 @@ export function ServerSetup({
 }) {
   const codex = clients.some(supportsCodex);
   const [cli, setCli] = useState(saved && codex);
-  // Do not interpolate anything other than a canonical MCP endpoint into a shell command.
-  const canUseCli = codex && /^https?:\/\/(?:[A-Za-z0-9.-]+|\[::1\])(?::\d+)?\/mcp$/.test(url);
+  const command = codex ? codexCommand(url) : null;
+  const canUseCli = command !== null;
   const showCli = cli && canUseCli;
   return (
     <section className={s.setup} aria-label="MCP server setup">
@@ -60,11 +60,7 @@ export function ServerSetup({
       </div>
       {showCli ? (
         <>
-          <CopyValue
-            key="codex"
-            label="Codex command"
-            value={`codex mcp add t3x-remote --url ${url}`}
-          />
+          <CopyValue key="codex" label="Codex command" value={command} />
           <p>
             Already added it? Run <code>codex mcp login t3x-remote</code> with the name you used.
           </p>

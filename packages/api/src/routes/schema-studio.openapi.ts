@@ -60,9 +60,9 @@ import {
   compileStudioSelection,
   previewStudio,
   readStudioCompositionSnapshot,
-  StudioError,
   workspaceStudioSelection,
 } from '../lib/schema-studio-preview';
+import { StudioError } from '../lib/studio-error';
 import { workspaceAuthoringState } from '../lib/workspace-authoring';
 import { resolveWorkspaceSchemaEditBasis } from '../lib/workspace-schema-edit-basis';
 import {

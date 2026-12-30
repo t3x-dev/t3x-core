@@ -26,7 +26,8 @@ import { generateTransitionProposal } from '../proposal-generation';
 import { compileConfirmedSchemaChange, schemaChangeTarget } from '../schema-change-contract';
 import { saveStudioEditCandidate } from '../schema-edit-candidate-save';
 import { assessWorkspaceSchemaImpact } from '../schema-evolution-impact';
-import { compileStudioSelection, previewStudio, StudioError } from '../schema-studio-preview';
+import { compileStudioSelection, previewStudio } from '../schema-studio-preview';
+import { StudioError } from '../studio-error';
 import { workspaceAuthoringState } from '../workspace-authoring';
 import { resolveWorkspaceSchemaEditBasis } from '../workspace-schema-edit-basis';
 import {

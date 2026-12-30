@@ -29,23 +29,12 @@ import {
   type ToolDefinition,
   type ToolUseResult,
 } from '../../llm/types';
+import { getProxyUrl } from '../proxy';
 import { extractJsonBlock } from './jsonExtract';
 import { tryParseWithRepair } from './jsonRepair';
 import { readProviderSse } from './sse';
 import { toOpenAIStructuredSchema } from './structuredSchema';
 import { withWebSources } from './web-sources';
-
-/**
- * Get proxy URL from environment variables
- */
-function getProxyUrl(): string | undefined {
-  return (
-    process.env.HTTPS_PROXY ||
-    process.env.https_proxy ||
-    process.env.HTTP_PROXY ||
-    process.env.http_proxy
-  );
-}
 
 /**
  * Fetch with proxy support

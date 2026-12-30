@@ -981,6 +981,7 @@ export function ProjectStateTab({
             key={`${projectId}:${inspectedBranch}`}
             projectId={projectId}
             projectName={projectName}
+            repositoryPath={repositoryPath}
             repositoryNamespace={repositoryNamespace}
             repositoryIcon={repositoryProfile?.icon}
             branch={inspectedBranch || 'main'}
@@ -1813,7 +1814,7 @@ const readStateDraft = (
 ) => ({
   nodes: indexDraft(readProjectFiles(view.current, rootKey)),
   base: indexDraft(readProjectFiles(view.base, rootKey)),
-  moves: draftMoves(view),
+  moves: draftMoves(view, rootKey),
 });
 
 interface StateStructureRow extends StatePointRow {

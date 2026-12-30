@@ -24,6 +24,7 @@ import {
   changeSources,
   conversations,
   pageDesigns,
+  savedDraftMoves,
   turns,
   yschemaArtifacts,
   yschemaArtifactVersions,
@@ -67,6 +68,7 @@ export interface MaterialFileEntry {
 export type ChangeSourceEntry = Travelling<Insert<typeof changeSources>, 'confirmedBy'> & {
   confirmedBy: string | null;
 };
+export type DraftMovesEntry = Omit<typeof savedDraftMoves.$inferSelect, 'projectId'>;
 export interface VersionEntry {
   digest: string;
   mediaType: string;
@@ -100,6 +102,8 @@ export interface ProjectRecords {
   materials: MaterialEntry[];
   materialFiles: MaterialFileEntry[];
   changeSources: ChangeSourceEntry[];
+  /** What each committed edit moved, where the edit itself cannot say so. */
+  draftMoves: DraftMovesEntry[];
   graph: ArchiveRepositoryRecord[];
   versions: VersionEntry[];
   decisions: DecisionEntry[];
@@ -329,6 +333,14 @@ export async function collectProjectRecords(
       .from(changeSources)
       .where(and(eq(changeSources.projectId, projectId), inArray(changeSources.workspaceId, part)))
   );
+  const moveRows = await inParts([...workspaces], (part) =>
+    db
+      .select()
+      .from(savedDraftMoves)
+      .where(
+        and(eq(savedDraftMoves.projectId, projectId), inArray(savedDraftMoves.workspaceId, part))
+      )
+  );
   const committedActions = new Set(
     proposalRows.flatMap(({ row, preparation }) => {
       const saved = preparation && JSON.parse(preparation.canonicalJson);
@@ -336,9 +348,9 @@ export async function collectProjectRecords(
       return actions.map(({ actionId }) => JSON.stringify([row.workspaceId, actionId]));
     })
   );
-  const keptSources = sourceRows.filter((row) =>
-    committedActions.has(JSON.stringify([row.workspaceId, row.actionId]))
-  );
+  const isCommitted = (row: { workspaceId: string; actionId: string }) =>
+    committedActions.has(JSON.stringify([row.workspaceId, row.actionId]));
+  const keptSources = sourceRows.filter(isCommitted);
   const [schemaRows, presentationRows, [design]] = await Promise.all([
     db
       .select()
@@ -385,6 +397,9 @@ export async function collectProjectRecords(
       ...travelling(row, 'confirmedBy'),
       confirmedBy: row.confirmedBy && nameOf({ kind: 'human', id: row.confirmedBy }),
     })) as ChangeSourceEntry[],
+    draftMoves: moveRows
+      .filter(isCommitted)
+      .map(({ workspaceId, actionId, moves }) => ({ workspaceId, actionId, moves })),
     graph: [
       ...objects.values(),
       ...commits.map((digest) => ({ record: 'commit' as const, digest })),
@@ -679,6 +694,7 @@ export async function addProjectRecords(
       ),
       proposals,
       changeSources: records.changeSources.filter((row) => workspaces.has(row.workspaceId)),
+      draftMoves: records.draftMoves.filter((row) => workspaces.has(row.workspaceId)),
       schemas: await newSchemas(tx, projectId, records.schemas),
       presentations: records.presentations.filter((row) => fresh.has(row.commitDigest)),
     },
@@ -1071,6 +1087,19 @@ async function writeRecords(
           createdAt: day(row.createdAt as string),
           confirmedBy: row.confirmedBy ? importedActorId(row.confirmedBy) : null,
           confirmedAt: row.confirmedAt ? day(row.confirmedAt) : null,
+        }))
+      )
+      .onConflictDoNothing();
+    return [];
+  });
+  await inParts(records.draftMoves, async (part) => {
+    await tx
+      .insert(savedDraftMoves)
+      .values(
+        part.map((row) => ({
+          ...row,
+          projectId,
+          workspaceId: ids.require('workspace', row.workspaceId),
         }))
       )
       .onConflictDoNothing();
