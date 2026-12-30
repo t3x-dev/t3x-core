@@ -1,5 +1,8 @@
 import {
   type ChangeProjectionV1,
+  type DraftDocument,
+  type DraftYOp,
+  placeDraftOperations,
   type ReviewSnapshotV1,
   sameTransitionPolicyResource,
   type TransitionInspectionView,
@@ -467,7 +470,11 @@ export async function buildWorkspaceYOpsProposal(
   input: BuildWorkspaceYOpsProposalInput
 ): Promise<BuiltWorkspaceYOpsProposal> {
   const context = await resolveWorkspaceTransitionContext(db, input);
-  return buildWorkspaceYOpsProposalFromContext(context, input);
+  const operations = placeDraftOperations(
+    context.base.value as DraftDocument,
+    input.operations as unknown as DraftYOp[]
+  ) as unknown as ProtocolValue[];
+  return buildWorkspaceYOpsProposalFromContext(context, { ...input, operations });
 }
 
 async function prepareWorkspaceTransition(
