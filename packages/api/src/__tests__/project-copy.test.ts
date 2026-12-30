@@ -1,3 +1,4 @@
+import { PortableArtifactSchema } from '@t3x-dev/api-client';
 import type { ApiKey } from '@t3x-dev/core';
 import {
   type AnyDB,
@@ -109,6 +110,27 @@ describe('starting a project from something public', () => {
       data: { path, moved: false, commit: head, value: checklist.starter.items },
     });
     expect((await read('care_checklist/missing')).status).toBe(404);
+  });
+
+  it('exports a version together with the schema it was committed under', async () => {
+    const template = { name: checklist.canonicalName, version: checklist.version };
+    const { data } = await create('Our-bundle', { ...template, with_content: true });
+    const { head, schema } = await committed(data.project_id);
+    const read = (extra = '') =>
+      app.request(
+        `/v1/commits/${encodeURIComponent(head!)}/export?project_id=${data.project_id}&format=bundle${extra}`
+      );
+    const response = await read();
+    expect(response.status).toBe(200);
+    const file = PortableArtifactSchema.parse((await response.json()).data);
+    expect(file.sourceCommit.digest).toBe(head);
+    expect(JSON.parse(file.content)).toMatchObject({
+      sourceCommit: { digest: head },
+      schemaSnapshot: { schemaHash: schema!.schemaHash, definition: schema!.definition },
+    });
+    expect(file.content).toContain('care_checklist');
+    expect((await read('&scope=document')).status).toBe(400);
+    expect((await read(`&state_digest=sha256:${'a'.repeat(64)}`)).status).toBe(409);
   });
 
   it('gives every file of a template its own lasting address', async () => {

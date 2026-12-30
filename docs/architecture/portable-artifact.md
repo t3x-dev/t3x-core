@@ -17,6 +17,10 @@ its hash. The JSON bytes end with one newline and have their own SHA-256 byte
 digest. The browser verifies the selected Commit, format, byte length and byte
 digest before starting the download.
 
+**Export State** on the State page offers the same file as **With schema**, for any
+version that was committed under a Schema. It reads
+`GET /v1/commits/{hash}/export?format=bundle` and leaves no receipt.
+
 `t3x:portable-artifact` is an application delivery target with an immutable
 preparation receipt. A prepared receipt proves only which fixed bytes were
 created.
