@@ -68,7 +68,7 @@ test('post-commit: accepted change renews the main Workspace from the committed 
 
     await page.goto(`${fixture.repoPath}?view=overview&commit=${encodeURIComponent(fixture.commitHash)}`);
     const index = page.getByRole('region', { name: 'Committed State' });
-    await index.getByRole('list', { name: 'Project files' }).getByRole('button', { name: /fields/ }).click();
+    await index.getByRole('list', { name: 'Project files' }).getByRole('button', { name: /^prd\.yaml/ }).click();
     await expect(
       page.getByRole('region', { name: 'State structure rows' })
         .getByText(WORKSPACE_PRD.title, { exact: true })
@@ -537,8 +537,9 @@ for (const order of ['commit before State', 'State before commit'] as const) {
       await expect(fields.getByText(newTitle, { exact: true })).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath('approved-title-in-structure.png'), animations: 'disabled' });
       await page.getByRole('tab', { name: 'Overview', exact: true }).click();
+      await expect(page).toHaveURL((url) => url.searchParams.get('view') === 'overview');
       const index = page.getByRole('region', { name: 'Committed State' });
-      await index.getByRole('list', { name: 'Project files' }).getByRole('button', { name: /fields/ }).click();
+      await index.getByRole('list', { name: 'Project files' }).getByRole('button', { name: /^prd\.yaml/ }).click();
       await expect(fields.getByText(newTitle, { exact: true })).toBeVisible();
       expect(documentRequests).toEqual([]);
       expect(writes).toBe(1);

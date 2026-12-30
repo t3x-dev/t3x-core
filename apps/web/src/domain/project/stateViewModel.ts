@@ -425,8 +425,13 @@ export function readStatePointValue(
 }
 
 export function buildCanonicalStateYaml(content: SemanticContent): string {
+  return stateYaml(semanticContentToPlain(content));
+}
+
+/** The YAML of the State, or of one file in it. */
+export function stateYaml(value: unknown): string {
   return yaml
-    .dump(semanticContentToPlain(content), {
+    .dump(value, {
       forceQuotes: false,
       lineWidth: -1,
       noRefs: true,
@@ -1409,4 +1414,9 @@ function toRecord(value: unknown): Record<string, unknown> {
 function toRecordOrNull(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
+}
+
+/** State without a schema of its own. A commit names these rules with their version. */
+export function isBasicState(schemaName: string): boolean {
+  return /^t3x\/state(\/v\d+)?$/.test(schemaName);
 }

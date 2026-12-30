@@ -206,6 +206,14 @@ a.row:hover {
   vertical-align: -2px;
   color: var(--text-secondary);
 }
+.mark {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 8px;
+  vertical-align: 1px;
+  background: var(--diff-modified-accent);
+}
 .quiet,
 .who,
 .time {
@@ -310,6 +318,14 @@ a.row:hover {
   .numbers > div:nth-child(n + 3) {
     border-top: 1px solid var(--stroke-divider);
   }
+}
+@container (min-width: 701px) {
+  .list[data-without-status] :is(.columns, .row) {
+    grid-template-columns: minmax(180px, 2fr) minmax(0, 4fr) 80px 80px;
+  }
+}
+.list[data-without-status] :is(.columns > span:nth-child(4), .statusCell) {
+  display: none;
 }
 /* The name and status share the first line. The value and time share the second. */
 @container (max-width: 700px) {

@@ -151,67 +151,10 @@
   gap: 8px;
   margin-top: var(--page-section-gap);
 }
-.revisionContext svg,
-.commitSummary svg {
+.revisionContext svg {
   width: 14px;
   height: 14px;
   flex: none;
-}
-.commitSummary {
-  display: flex;
-  align-items: center;
-  gap: 4px 8px;
-  min-height: 28px;
-  margin: 8px 0 -8px;
-  overflow-wrap: anywhere;
-  font-size: 13px;
-  color: var(--text-secondary);
-  flex-wrap: wrap;
-}
-.commitSummary a {
-  font-size: 13px;
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-}
-.commitSummary svg {
-  color: var(--text-secondary);
-}
-.commitSummary a:hover {
-  text-decoration: underline;
-}
-.validation {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px 8px;
-  flex-wrap: wrap;
-}
-.validation[data-passed="true"] {
-  color: var(--state-success);
-}
-@media (max-width: 600px) {
-  .validation {
-    order: 1;
-    flex-basis: 100%;
-  }
-}
-.validation button {
-  color: var(--state-accent-text, var(--accent-commit));
-  font-weight: 500;
-  min-height: 28px;
-}
-.validation button:enabled:hover {
-  text-decoration: underline;
-}
-.validation button:disabled {
-  color: var(--text-secondary);
-  cursor: wait;
-}
-.validation button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-.commitSummary time {
-  margin-left: auto;
 }
 .pending {
   display: block;
@@ -232,31 +175,32 @@
   font-size: 16px;
   font-weight: 600;
 }
-.dataModes {
-  display: flex;
-  padding: 2px;
-  border: 1px solid var(--stroke-divider);
+.fileName {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+button.fileName {
+  margin-inline: -8px;
+  padding-inline: 8px;
   border-radius: var(--radius-sm);
-  background: var(--state-panel-bg, var(--surface-panel));
+  cursor: pointer;
 }
-.dataHeader h2 + .dataModes {
-  margin-left: auto;
+button.fileName:hover {
+  background: var(--state-control-hover, var(--hover-bg));
 }
-.dataModes button {
-  min-height: 26px;
-  padding: 4px 8px;
-  border-radius: var(--radius-workbench-inner);
-  font-size: 13px;
+.fileName svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
   color: var(--text-secondary);
 }
-.dataModes button:hover {
-  background: var(--hover-bg);
-}
-.dataModes button[aria-pressed="true"] {
-  background: var(--action-soft);
-  color: var(--action);
-  box-shadow: 0 0 0 1px var(--stroke-default);
-  font-weight: 600;
+.fileMenu {
+  max-height: min(400px, var(--radix-dropdown-menu-content-available-height));
+  overflow-y: auto;
 }
 .dataTools {
   margin-left: auto;
@@ -265,41 +209,14 @@
   flex-wrap: wrap;
   gap: 4px 12px;
 }
-.dataTools > button {
-  font-size: 13px;
-  border-radius: var(--state-button-radius);
-  color: var(--text-secondary);
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-}
-.stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-.detailsControl {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  font-size: 13px;
-  cursor: pointer;
-}
-.detailsControl:has(input:disabled) {
-  color: var(--text-secondary);
-  cursor: default;
-}
-.detailsControl input {
-  accent-color: var(--accent-commit);
-}
 .cols2 {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(300px, 30%, 385px);
   align-items: start;
+}
+.cols2:not(.single) > :first-child {
+  align-self: stretch;
+  border-right: 1px solid var(--stroke-default);
 }
 .cols2.single {
   grid-template-columns: minmax(0, 1fr);
@@ -413,9 +330,7 @@
   overflow: visible;
   background: var(--state-card-bg, var(--surface-card));
 }
-.page .traceHeader button:hover,
-.page .crumb button:hover,
-.dataTools > button:enabled:hover {
+.page .crumb button:hover {
   color: var(--text-primary);
   background: var(--state-control-hover, var(--hover-bg));
 }
@@ -434,9 +349,7 @@
   min-width: 0;
   max-height: max(224px, calc(100dvh - 260px));
   overflow: auto;
-  border-left: 1px solid var(--stroke-default);
   overflow-wrap: anywhere;
-  background: var(--state-panel-bg, var(--surface-panel));
 }
 .trace.timeline {
   display: grid;
@@ -473,30 +386,12 @@
 .fieldHistory:hover {
   background: var(--hover-bg);
 }
-.traceHeader {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 20px;
-  border-bottom: 1px solid var(--stroke-divider);
-  background: var(--state-panel-bg, var(--surface-panel));
-  color: var(--text-primary);
-}
 .trace > p {
   padding: 16px;
 }
 .traceSupplement {
   padding: 0 16px 16px;
 }
-.traceHeader h2 {
-  font-size: 14px;
-  font-weight: 600;
-}
-.traceHeader svg,
 .crumb svg,
 .lnk svg,
 .tnote svg {
@@ -504,10 +399,6 @@
   height: 14px;
   flex: none;
 }
-.traceHeader button {
-  margin-left: auto;
-}
-.traceHeader button,
 .crumb button {
   display: grid;
   place-items: center;
@@ -616,25 +507,29 @@
   .trace {
     position: static;
     max-height: none;
-    border-left: 0;
     border-top: 1px solid var(--stroke-divider);
   }
-  .dataHeader {
-    gap: 8px;
+  /* Under its own row, the story needs no second frame. */
+  .treeScroll .trace {
+    border-top: 0;
   }
-  .dataModes {
-    margin-left: auto;
+  .treeScroll .trace :is(h3, .valueNow[data-short]) {
+    display: none;
+  }
+  .cols2:not(.single) > :first-child {
+    border-right: 0;
   }
 }
 @media (max-width: 600px) {
   .dataHeader {
     padding: 8px 12px;
-    row-gap: 4px;
+    row-gap: 8px;
   }
-  .dataTools {
+  /* The search gets its own line under the file and its buttons. */
+  .dataHeader > .find {
     order: 1;
     flex-basis: 100%;
-    justify-content: space-between;
+    max-width: none;
   }
 }
 
@@ -794,6 +689,25 @@
   color: var(--text-primary);
   font-size: 16px;
   font-weight: 600;
+}
+.valueNow[data-short] .fieldValue * {
+  font: inherit;
+}
+.valueNow[data-short] .fieldValue {
+  font-size: var(--text-xl);
+  font-weight: 600;
+}
+.fieldDetails .traceSupplement {
+  margin-top: 16px;
+  padding: 0;
+}
+.address {
+  margin-top: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--stroke-divider);
+}
+.address > button {
+  margin-right: 16px;
 }
 .fieldDetails h4 {
   font-weight: 500;

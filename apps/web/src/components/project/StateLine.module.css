@@ -1,0 +1,27 @@
+/* One thin line above the page, for something that waits elsewhere. */
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 48px;
+  margin-top: 16px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-surface);
+  background: var(--surface-card);
+  font-size: 14px;
+}
+.line p {
+  min-width: 0;
+}
+.line strong {
+  font-weight: 600;
+}
+.line > :is(a, button) {
+  flex: none;
+}
+.line[data-tone="warning"] p {
+  color: color-mix(in srgb, var(--status-warning) 65%, var(--text-primary));
+  font-weight: 500;
+}

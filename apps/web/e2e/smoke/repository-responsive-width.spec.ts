@@ -33,7 +33,6 @@ async function expectStateLayout(page: Page, expectedWidth: number) {
   for (const region of [
     page.getByRole('tablist', { name: 'State views' }).locator('..'),
     page.getByRole('tabpanel', { name: /^(Overview|Structure)$/ }),
-    page.getByTestId('state-page-footer').locator(':scope > div'),
   ]) {
     await expectCentered(region, pane, expectedWidth);
   }

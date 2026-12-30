@@ -92,9 +92,6 @@ test('State page smoke: repository controls, snapshot views, and History remain 
       'true'
     );
     await expect(branches).toBeVisible();
-    await expect(
-      page.getByRole('link', { name: `View commit ${commitHash}`, exact: true })
-    ).toBeVisible();
     const rootRow = page
       .getByRole('region', { name: 'State structure rows' })
       .getByRole('treeitem').first();
@@ -114,7 +111,7 @@ test('State page smoke: repository controls, snapshot views, and History remain 
     const values = committedState.getByRole('list', { name: 'Project files' });
     // Overview is the file level. What is inside the only file is for Structure.
     await expect(values.getByRole('listitem')).toHaveCount(1);
-    await expect(values.getByRole('listitem')).toContainText(/prd\.yaml.*\d+ fields/);
+    await expect(values.getByRole('listitem')).toContainText('prd.yaml');
 
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('state-render-desktop.png') });
     await values.getByRole('button', { name: /^prd\.yaml/ }).click();
@@ -145,6 +142,7 @@ test('State page smoke: repository controls, snapshot views, and History remain 
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('state-code-mobile.png') });
     await page.setViewportSize({ width: 1280, height: 720 });
 
+    await page.getByRole('button', { name: 'Version actions', exact: true }).click();
     await page.getByRole('link', { name: 'History', exact: true }).click();
     await expect(page).toHaveURL((url) => url.pathname.endsWith('/branches/feature%2Fprd-audience/history'));
     await expect(page.locator(`[data-item-id="${commitHash}"]`)).toBeVisible();
