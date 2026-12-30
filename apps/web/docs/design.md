@@ -79,6 +79,8 @@ for all of them.
   its note never looks like the source.
 - **Black, white and gray first.** A color answers one question: added, removed or
   waiting for a person. A page that needs a legend for its colors has too many.
+  The posters on Discover are artwork and keep their own colors. No working page
+  copies them.
 - **White cards on light gray.** Thin lines, a quiet name at the left and the value
   at the right. Do not decorate with a frame, a shadow or a tint.
 - **Blocks are the ornament.** They come from the logo. A block that counts stands

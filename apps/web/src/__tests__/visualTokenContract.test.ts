@@ -105,8 +105,10 @@ describe('visual token contract', () => {
   });
 
   it('does not add more fixed colors to components', () => {
+    // The posters on Discover are artwork with their own colors. No working page copies them.
+    const posters = 'components/explore/showcase/';
     const fixed = styleSheets
-      .filter(({ name }) => name.startsWith('components/'))
+      .filter(({ name }) => name.startsWith('components/') && !name.startsWith(posters))
       .flatMap(({ content }) =>
         Array.from(
           content.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\(/gi)
