@@ -16,9 +16,11 @@ import {
   getTransitionRefHead,
   insertBranch,
   insertConversation,
+  insertDraftMoves,
   insertPersonalNamespace,
   insertTurn,
   listConversationCommitReferences,
+  listDraftMoves,
   materials,
   migratePostgresStorage,
   namespaceMemberships,
@@ -55,6 +57,7 @@ type Person = (typeof PEOPLE)[number];
 const users = {} as Record<Person, string>;
 const PRIVATE = 'words only the editor may read';
 const QUOTE = 'pack the blue bag';
+const MOVES = [{ from: ['care', 'a.yaml'], to: ['care', 'plans', 'a.yaml'] }];
 const picture = randomBytes(3 * 1024 * 1024);
 let sql: Awaited<ReturnType<typeof setupTestDB>>['sql'];
 let connectionString: string;
@@ -171,6 +174,11 @@ beforeAll(async () => {
     confirmedBy: `user:${users.editor}`,
     confirmedAt: new Date(),
   });
+  await insertDraftMoves(
+    db,
+    { projectId, workspaceId: proposal!.workspaceId, actionId: 'copy:content' },
+    MOVES
+  );
   // A second version, by another member, on a branch of its own.
   await insertBranch(db, { projectId, name: 'winter', parentBranch: 'main' });
   await commitRepositoryYOpsState({
@@ -273,6 +281,21 @@ describe('moving a project between two T3X installations', () => {
       quote: QUOTE,
       confirmation: { actorId: 'imported:editor' },
     });
+  });
+
+  it('keeps what each committed edit moved', async () => {
+    const { data } = await imported('ana', file, 'Moves');
+    const receipt = await findTransitionCommitReceipt(db, data.project_id, head);
+    const proposal = await getTransitionProposalMembership(
+      db,
+      data.project_id,
+      receipt!.transitionId
+    );
+    const saved = await listDraftMoves(db, {
+      projectId: data.project_id,
+      workspaceId: proposal!.workspaceId,
+    });
+    expect([...saved]).toEqual([['copy:content', MOVES]]);
   });
 
   it('holds only the conversations of the person who exports', async () => {

@@ -146,6 +146,7 @@ export {
   type UpdateDeployAgentInput,
   updateDeployAgent,
 } from './deployAgents';
+export { insertDraftMoves, listDraftMoves } from './draft-moves';
 // Drafts (Workbench)
 export {
   advanceCleanWorkspaceAfterMerge,

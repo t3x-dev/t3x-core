@@ -204,19 +204,41 @@ function usesStoredPath(document: StoredTrees, name: string, paths: Segment[][])
   });
 }
 
-function placeOperation(document: StoredTrees, operation: YOp): YOp[] {
+/** The keys that an entry had and has, when an edit moves or renames it. */
+export interface PlacedMove {
+  from: string[];
+  to: string[];
+}
+
+function placedMove(name: string, fields: Fields, full: readonly Segment[][]): PlacedMove[] {
+  if (name !== 'move' && name !== 'rename') return [];
+  const [from, to] = full.map((path) =>
+    path.flatMap((segment) => (segment.type === 'key' ? [segment.value] : []))
+  );
+  // Only named entries keep an identity, not the items of a list.
+  if (!from || full.some((path) => path.some(({ type }) => type !== 'key'))) return [];
+  return [{ from, to: to ?? [...from.slice(0, -1), fields.to as string] }];
+}
+
+function placeOperation(
+  document: StoredTrees,
+  operation: YOp
+): { operations: YOp[]; moves: PlacedMove[] } {
   const [name, fields] = Object.entries(operation)[0] as [string, Fields];
   // The target of a rename is a name, not a path.
   const named = ['path', 'from', ...(name === 'rename' || name === 'nest' ? [] : ['to'])].filter(
     (field) => typeof fields[field] === 'string'
   );
   const paths = named.map((field) => parsePath(fields[field] as string));
-  if (!paths.length || usesStoredPath(document, name, paths)) return [operation];
+  if (!paths.length || usesStoredPath(document, name, paths))
+    return { operations: [operation], moves: [] };
 
   const { trees } = document.content;
   const full = [fullPath(trees, paths[0]!)];
   const shortened = full[0]!.length !== paths[0]!.length;
-  for (const path of paths.slice(1)) full.push(fullPath(trees, path, shortened));
+  // The target of a move may be a new name beside the ones a document already has.
+  for (const path of paths.slice(1))
+    full.push(name === 'move' && trees.length > 1 ? path : fullPath(trees, path, shortened));
   const at = (written: readonly string[]) =>
     ({
       [name]: { ...fields, ...Object.fromEntries(named.map((field, i) => [field, written[i]])) },
@@ -226,10 +248,11 @@ function placeOperation(document: StoredTrees, operation: YOp): YOp[] {
   const applied = applyDraftYOps(writtenDocument(document), [at(full.map(writePath))]);
   if (!applied.ok) throw new DraftPlacementError(applied.message);
 
+  const moves = placedMove(name, fields, full);
   const stored = full.map((path) => fieldPath(document, path));
   if (stored.every((field) => field && (!field.whole || FIELD_EDITS.has(name))))
-    return [at(stored.map((field) => field!.path))];
-  return documentEdits(document, applied.doc);
+    return { operations: [at(stored.map((field) => field!.path))], moves };
+  return { operations: documentEdits(document, applied.doc), moves };
 }
 
 /**
@@ -237,18 +260,34 @@ function placeOperation(document: StoredTrees, operation: YOp): YOp[] {
  * document stores those fields. A document that is not stored as trees needs no change.
  */
 export function placeDraftOperations(document: DraftDocument, operations: readonly YOp[]): YOp[] {
-  if (!isStoredAsTrees(document)) return [...operations];
+  return placeDraftEdits(document, operations).operations;
+}
+
+/**
+ * The same, with the moves that the stored edits can no longer express. A document that is not
+ * stored as trees keeps its moves in the operations themselves.
+ */
+export function placeDraftEdits(
+  document: DraftDocument,
+  operations: readonly YOp[]
+): { operations: YOp[]; moves: PlacedMove[] } {
+  if (!isStoredAsTrees(document)) return { operations: [...operations], moves: [] };
   const placed: YOp[] = [];
+  const moves: PlacedMove[] = [];
   let current: DraftDocument = document;
   for (const operation of operations) {
-    const edits = isStoredAsTrees(current) ? placeOperation(current, operation) : [operation];
+    const placing = isStoredAsTrees(current)
+      ? placeOperation(current, operation)
+      : { operations: [operation], moves: [] };
+    const edits = placing.operations;
+    moves.push(...placing.moves);
     placed.push(...edits);
     const applied = applyDraftYOps(current, edits);
     if (!applied.ok) throw new DraftPlacementError(applied.message);
     current = applied.doc;
   }
   assertNoHiddenEdit(document, current);
-  return placed;
+  return { operations: placed, moves };
 }
 
 /** Values beside the stored trees. No page, export or check reads them. */

@@ -122,10 +122,7 @@ function Place({
       ) : misfit ? (
         <p>This will stop the review. {misfit}</p>
       ) : action === 'move' ? (
-        <p>
-          A / makes a folder.
-          {files.moves ? '' : ' In this project, the history starts again at the new path.'}
-        </p>
+        <p>A / makes a folder.</p>
       ) : null}
       <div className={styles.actions}>
         <Button type="button" size="sm" variant="ghost" onClick={onDone}>

@@ -1813,7 +1813,7 @@ const readStateDraft = (
 ) => ({
   nodes: indexDraft(readProjectFiles(view.current, rootKey)),
   base: indexDraft(readProjectFiles(view.base, rootKey)),
-  moves: draftMoves(view),
+  moves: draftMoves(view, rootKey),
 });
 
 interface StateStructureRow extends StatePointRow {

@@ -5,7 +5,6 @@ import {
 } from '@t3x-dev/api-client';
 import {
   actionById,
-  actionMoves,
   compileDraftComposition,
   createDraftActionLedger,
   currentComposition,
@@ -15,14 +14,13 @@ import {
   type DraftActionLedger,
   type DraftDocument,
   type DraftYOp,
-  draftMoves,
   importLegacyDocument,
   listDraftActions,
   netDiffCards,
   nodeHistory,
   type PublishDraftActionResult,
   parseDraftActionLedger,
-  placeDraftOperations,
+  placeDraftEdits,
   publishDraftAction,
   type ReviewSnapshotV1,
   replayToRevision,
@@ -43,7 +41,9 @@ import {
   getTransitionRefHead,
   getTransitionReviewSnapshot,
   insertChangeSource,
+  insertDraftMoves,
   listChangeSources,
+  listDraftMoves,
   listTransitionProposalsForWorkspace,
   NotFoundError,
   type ReportedSourceInput,
@@ -51,7 +51,15 @@ import {
   transactWorkspaceReconciliation,
 } from '@t3x-dev/storage';
 import { canonicalizeProtocolValue } from '@t3x-dev/transition';
-import { movedEditTarget, ReservedFileNameError, reservedFileName } from './recorded-moves';
+import {
+  movedEditTarget,
+  movesOfActions,
+  operationMoves,
+  ReservedFileNameError,
+  reservedFileName,
+  savedActionMoves,
+  shownDraftMoves,
+} from './recorded-moves';
 import {
   DELETION_AUTHORIZATIONS,
   deletionAuthorizations,
@@ -450,7 +458,7 @@ function placedOperations(
     actionById(ledger, actionId)?.beforeRevision ??
     ledger.receipts?.find((receipt) => receipt.actionId === actionId)?.compositionRevision ??
     ledger.compositionRevision;
-  return placeDraftOperations(replayToRevision(ledger, revision), operations);
+  return placeDraftEdits(replayToRevision(ledger, revision), operations);
 }
 
 /** Shared Draft boundary: provenance, freshness and deterministic replay; detailed checks run in Review. */
@@ -490,7 +498,8 @@ export async function publishWorkspaceAuthoringAction(
       const workspace = draft.workspace_state!;
       const current = workspaceAuthoringState(workspace);
       const { validate: _validate, placeEdits, source, ...command } = input;
-      if (placeEdits) command.operations = placedOperations(current.ledger, input);
+      const placed = placeEdits ? placedOperations(current.ledger, input) : null;
+      if (placed) command.operations = placed.operations;
       const { operations } = command;
       const result = publishDraftAction(current.ledger, {
         ...command,
@@ -531,12 +540,15 @@ export async function publishWorkspaceAuthoringAction(
           'Generated publication requires server-bound provenance'
         );
       await input.validate?.(tx, draft);
+      const draftMoves = await movesOfActions(tx, input, current.ledger.actions);
+      // An edit written with the paths that pages show is checked at those paths.
+      const authored = placed ? input.operations : operations;
       const moved = await movedEditTarget(tx, {
         projectId: input.projectId,
         refHead: current.basis.refHead,
         document: currentComposition(current.ledger),
-        draftOperations: current.ledger.actions.flatMap((action) => action.operations),
-        operations,
+        draftMoves,
+        operations: authored,
       });
       if (moved)
         throw new DraftAuthoringConflictError(
@@ -547,8 +559,10 @@ export async function publishWorkspaceAuthoringAction(
         refHead: current.basis.refHead,
         before: currentComposition(current.ledger),
         after: currentComposition(result.ledger),
-        draftOperations: current.ledger.actions.flatMap((action) => action.operations),
-        operations,
+        draftMoves: [
+          ...draftMoves,
+          ...(placed?.moves.length ? placed.moves : operationMoves(operations)),
+        ],
       });
       if (reserved) throw new ReservedFileNameError(reserved);
       const replayStarted = performance.now();
@@ -565,6 +579,7 @@ export async function publishWorkspaceAuthoringAction(
       const bound = input.generation
         ? withStarterSchema(workspace)
         : withFilesSchema(workspace, currentComposition(result.ledger));
+      if (placed && result.kind === 'published') await insertDraftMoves(tx, input, placed.moves);
       if (source && result.kind === 'published')
         await insertChangeSource(
           tx,
@@ -727,6 +742,11 @@ export async function readWorkspaceAuthoring(
     input,
     [...actions, ...(selected ? [selected.action] : [])].map((action) => action.actionId)
   );
+  const savedMoves = await listDraftMoves(
+    db,
+    input,
+    ledger.actions.map((action) => action.actionId)
+  );
   if (input.actionId && !selected) throw new NotFoundError(input.actionId);
   const { pendingCandidates, candidateWindowTruncated } = await readWorkspaceAuthoringCandidates(
     db,
@@ -834,7 +854,7 @@ export async function readWorkspaceAuthoring(
           },
           before: replayToRevision(ledger, selected.action.beforeRevision),
           after: replayToRevision(ledger, selected.action.afterRevision),
-          moves: actionMoves(ledger, selected.action),
+          moves: savedActionMoves(ledger, selected.action, savedMoves),
         }
       : null,
     base: ledger.base,
@@ -850,7 +870,7 @@ export async function readWorkspaceAuthoring(
         : undefined,
     netDiff: netDiffCards(ledger),
     writtenChanges: writtenChanges(ledger.base, currentComposition(ledger)) ?? undefined,
-    moves: draftMoves(ledger),
+    moves: shownDraftMoves(ledger, currentComposition(ledger), savedMoves),
     node: history
       ? {
           ...history,

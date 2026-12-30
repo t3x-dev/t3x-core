@@ -1,5 +1,16 @@
 import { isDeepStrictEqual } from 'node:util';
-import { documentFields } from '@t3x-dev/application';
+import {
+  actionMoves,
+  type DraftActionLedger,
+  type DraftDocument,
+  type DraftMove,
+  documentFields,
+  draftMoves,
+  placeDraftOperations,
+  replayToRevision,
+  simplestMoves,
+  writtenDocument,
+} from '@t3x-dev/application';
 import {
   applyNativeYOps,
   decodeRepositorySemanticState,
@@ -12,8 +23,10 @@ import {
   DraftAuthoringConflictError,
   findTransitionCommitReceipt,
   getTransitionCommit,
+  getTransitionProposalMembership,
   getTransitionProposalPreparation,
   getVerifiedTransitionCommitGraph,
+  listDraftMoves,
 } from '@t3x-dev/storage';
 import { orderDocument, readFieldOrder } from './field-order';
 
@@ -63,6 +76,74 @@ export function operationMoves(operations: readonly unknown[]): RecordedMove[] {
   });
 }
 
+type SavedAction = { actionId: string; operations: readonly unknown[] };
+
+/**
+ * The moves of saved edits, oldest first. A document stored as trees cannot express a move in its
+ * operations, so those moves are saved beside the ledger.
+ */
+export async function movesOfActions(
+  db: AnyDB,
+  key: { projectId: string; workspaceId: string },
+  actions: readonly SavedAction[]
+): Promise<RecordedMove[]> {
+  const saved = await listDraftMoves(
+    db,
+    key,
+    actions.map(({ actionId }) => actionId)
+  );
+  return actions.flatMap(
+    ({ actionId, operations }) => saved.get(actionId) ?? operationMoves(operations)
+  );
+}
+
+const displaySegment = (key: string) => (/^$|[/[\]="\\]/.test(key) ? JSON.stringify(key) : key);
+const displayPath = (keys: readonly string[]) => keys.map(displaySegment).join('/');
+
+/** What a Draft moved in total, for display. An entry that went back or is gone is left out. */
+export function shownDraftMoves(
+  ledger: DraftActionLedger,
+  current: DraftDocument,
+  saved: ReadonlyMap<string, RecordedMove[]>
+): DraftMove[] {
+  const moves = ledger.actions.flatMap(({ actionId }) => saved.get(actionId) ?? []);
+  return moves.length ? movesBetween(ledger.base, current, moves) : draftMoves(ledger);
+}
+
+/** What one saved edit moved, for display. */
+export function savedActionMoves(
+  ledger: DraftActionLedger,
+  action: { actionId: string; beforeRevision: number; afterRevision: number },
+  saved: ReadonlyMap<string, RecordedMove[]>
+): DraftMove[] {
+  const moves = saved.get(action.actionId);
+  return moves
+    ? movesBetween(
+        replayToRevision(ledger, action.beforeRevision),
+        replayToRevision(ledger, action.afterRevision),
+        moves
+      )
+    : actionMoves(ledger, action);
+}
+
+function movesBetween(
+  before: DraftDocument,
+  after: DraftDocument,
+  moves: readonly RecordedMove[]
+): DraftMove[] {
+  const [old, now] = [writtenDocument(before), writtenDocument(after)];
+  const pairs = moves.flatMap((move, index) => {
+    const from = traceMoves(moves.slice(0, index), move.from);
+    const to = followMoves(moves, from);
+    return samePath(from, to) ||
+      valueAtKeys(old, from) === undefined ||
+      valueAtKeys(now, to) === undefined
+      ? []
+      : [{ from: displayPath(from), to: displayPath(to) }];
+  });
+  return simplestMoves(old, pairs);
+}
+
 export function valueAtKeys(document: unknown, path: readonly string[]): unknown {
   let current = document;
   for (const key of path) {
@@ -95,21 +176,28 @@ export function traceMoves(moves: readonly RecordedMove[], path: readonly string
   );
 }
 
+export const moveOperation = ({ from, to }: RecordedMove) => ({
+  move: { from: encodeMovePath(from), to: encodeMovePath(to) },
+});
+
 /** Replay moves on another version of the document. A move that no longer applies is skipped. */
 export function applyMoves<T>(
   document: T,
   moves: readonly RecordedMove[]
 ): { document: T; applied: RecordedMove[]; occupied: RecordedMove[] } {
   let current = document;
+  const at = (keys: readonly string[]) =>
+    valueAtKeys(writtenDocument(current as DraftDocument), keys);
   const applied: RecordedMove[] = [];
   const occupied: RecordedMove[] = [];
   for (const move of moves) {
-    if (valueAtKeys(current, move.from) === undefined) continue;
+    if (at(move.from) === undefined) continue;
     const result =
-      valueAtKeys(current, move.to) === undefined
-        ? applyNativeYOps(current as NativeYValue, [
-            { move: { from: encodeMovePath(move.from), to: encodeMovePath(move.to) } },
-          ])
+      at(move.to) === undefined
+        ? applyNativeYOps(
+            current as NativeYValue,
+            placeDraftOperations(current as DraftDocument, [moveOperation(move)])
+          )
         : null;
     if (!result?.ok) {
       occupied.push(move);
@@ -126,8 +214,10 @@ export function applyMoves<T>(
  * a different one from an entry that the other side created with the same name.
  */
 export function movesOfShared(shared: unknown, moves: readonly RecordedMove[]): RecordedMove[] {
+  const document = moves.length ? writtenDocument(shared as DraftDocument) : shared;
   return moves.filter(
-    (move, index) => valueAtKeys(shared, traceMoves(moves.slice(0, index), move.from)) !== undefined
+    (move, index) =>
+      valueAtKeys(document, traceMoves(moves.slice(0, index), move.from)) !== undefined
   );
 }
 
@@ -158,14 +248,14 @@ async function parentsOf(db: AnyDB, projectId: string, digest: string) {
   return parents;
 }
 
-/** Every operation an author saved in the Draft behind a Proposal. */
-export function authoredOperations(preparation: unknown): unknown[] {
+/** Every edit an author saved in the Draft behind a Proposal. */
+export function authoredActions(preparation: unknown): SavedAction[] {
   const saved = preparation as
-    | { schema?: string; ledger: { actions: { operations: unknown[] }[] } }
+    | { schema?: string; ledger: { actions: SavedAction[] } }
     | null
     | undefined;
   return saved?.schema === 't3x.application/workspace-authoring-preparation/v1'
-    ? saved.ledger.actions.flatMap((action) => action.operations)
+    ? saved.ledger.actions
     : [];
 }
 
@@ -183,10 +273,16 @@ async function ownMoves(db: AnyDB, projectId: string, digest: string): Promise<R
 async function readOwnMoves(db: AnyDB, projectId: string, digest: string) {
   const receipt = await findTransitionCommitReceipt(db, projectId, digest);
   if (!receipt) return [];
-  const stored = await getTransitionProposalPreparation(db, receipt.transitionId);
+  const [stored, membership] = await Promise.all([
+    getTransitionProposalPreparation(db, receipt.transitionId),
+    getTransitionProposalMembership(db, projectId, receipt.transitionId),
+  ]);
+  if (!stored || !membership) return [];
+  const key = { projectId, workspaceId: membership.workspaceId };
   // The saved Draft holds the whole project. Only read it when it can contain a move.
-  if (!stored || !/"(?:move|rename)":/.test(stored.canonicalJson)) return [];
-  return operationMoves(authoredOperations(JSON.parse(stored.canonicalJson)));
+  if (!/"(?:move|rename)":/.test(stored.canonicalJson) && !(await listDraftMoves(db, key)).size)
+    return [];
+  return movesOfActions(db, key, authoredActions(JSON.parse(stored.canonicalJson)));
 }
 
 /** Commits reachable from a head but not from the excluded one, oldest first. */
@@ -257,32 +353,33 @@ export async function movedEditTarget(
     projectId: string;
     refHead: string | null;
     document: unknown;
-    draftOperations: readonly unknown[];
+    draftMoves: readonly RecordedMove[];
     operations: readonly unknown[];
   }
 ): Promise<{ from: string; to: string } | null> {
+  const document = writtenDocument(input.document as DraftDocument);
   const written = input.operations.flatMap((operation) => {
     const fields = Object.values(operation as object)[0] as { path?: unknown } | undefined;
     const keys = typeof fields?.path === 'string' ? mappingPathKeys(fields.path) : null;
     return keys ? [keys] : [];
   });
   const orphaned = written.filter(
-    (path) => path.length > 1 && valueAtKeys(input.document, path.slice(0, -1)) === undefined
+    (path) => path.length > 1 && valueAtKeys(document, path.slice(0, -1)) === undefined
   );
   if (!orphaned.length) return null;
   const moves = [
     ...(await movesSince(db, input.projectId, input.refHead, null)),
-    ...operationMoves(input.draftOperations),
+    ...input.draftMoves,
   ];
   for (const path of orphaned) {
     const index = moves
       .map((move) => path.length > move.from.length && startsWith(path, move.from))
       .lastIndexOf(true);
     const move = moves[index];
-    if (!move || valueAtKeys(input.document, move.from) !== undefined) continue;
+    if (!move || valueAtKeys(document, move.from) !== undefined) continue;
     if (written.some((other) => samePath(other, move.from))) continue;
     const to = followMoves(moves.slice(index), move.from);
-    if (valueAtKeys(input.document, to) === undefined) continue;
+    if (valueAtKeys(document, to) === undefined) continue;
     return { from: writtenMovePath(move.from), to: writtenMovePath(to) };
   }
   return null;
@@ -309,25 +406,24 @@ export async function reservedFileName(
     refHead: string | null;
     before: unknown;
     after: unknown;
-    draftOperations: readonly unknown[];
-    operations: readonly unknown[];
+    /** Everything the Draft moved, this edit included. */
+    draftMoves: readonly RecordedMove[];
   }
 ): Promise<{ name: string; owner: string } | null> {
-  const created = filePaths(input.after).filter(
-    (path) => valueAtKeys(input.before, path) === undefined
+  const [before, after] = [input.before, input.after].map((value) =>
+    writtenDocument(value as DraftDocument)
   );
+  const created = filePaths(after).filter((path) => valueAtKeys(before, path) === undefined);
   if (!created.length) return null;
   const moves = [
     ...(await movesSince(db, input.projectId, input.refHead, null)),
-    ...operationMoves(input.draftOperations),
-    ...operationMoves(input.operations),
+    ...input.draftMoves,
   ];
   return takenName(created, moves, (owner, path) => {
-    const held = valueAtKeys(input.after, owner);
+    const held = valueAtKeys(after, owner);
     // Without a recorded move, unchanged content shows that the file itself went back.
     const wentBack =
-      held === undefined &&
-      isDeepStrictEqual(valueAtKeys(input.before, owner), valueAtKeys(input.after, path));
+      held === undefined && isDeepStrictEqual(valueAtKeys(before, owner), valueAtKeys(after, path));
     return wentBack ? 'same file' : held !== undefined;
   });
 }
@@ -345,11 +441,17 @@ export async function reservedMergeName(
     target: { digest: string; value: unknown };
   }
 ): Promise<{ name: string; owner: string; side: 'source' | 'target' } | null> {
+  const read = (value: unknown) => writtenDocument(value as DraftDocument);
+  const base = read(input.base);
+  const sides = {
+    source: { digest: input.source.digest, value: read(input.source.value) },
+    target: { digest: input.target.digest, value: read(input.target.value) },
+  };
   for (const side of ['source', 'target'] as const) {
-    const [ours, theirs] = [input[side], input[side === 'source' ? 'target' : 'source']];
+    const [ours, theirs] = [sides[side], sides[side === 'source' ? 'target' : 'source']];
     const created = filePaths(ours.value).filter(
       (path) =>
-        valueAtKeys(theirs.value, path) === undefined && valueAtKeys(input.base, path) === undefined
+        valueAtKeys(theirs.value, path) === undefined && valueAtKeys(base, path) === undefined
     );
     if (!created.length) continue;
     const moves = [
