@@ -35,6 +35,8 @@ export interface ProjectFileAbout {
   tags: string[];
   icon: { key: string; color: string } | null;
   logo: Uint8Array | null;
+  /** The order people wrote names in. */
+  fieldOrder: unknown[] | null;
   /** Conversations of other people that stayed behind. */
   conversationsLeftOut: number;
 }
@@ -47,6 +49,11 @@ const json = z.record(z.string(), z.unknown());
 const actorKind = z.enum(['human', 'agent', 'service']);
 const actorName = z.string().trim().min(1).max(200);
 
+type Names = [name: string, inside?: Names][];
+const fieldOrder: z.ZodType<Names> = z.lazy(() =>
+  z.array(z.union([z.tuple([z.string()]), z.tuple([z.string(), fieldOrder])]))
+);
+
 const about = z.object({
   name: z.string().min(1),
   description: optionalText,
@@ -54,6 +61,8 @@ const about = z.object({
   tags: z.array(z.string()),
   icon: z.object({ key: z.string(), color: z.string() }).nullable(),
   logo: z.base64().nullable(),
+  // Older files have none. An older T3X that reads this file leaves it out.
+  fieldOrder: fieldOrder.nullable().default(null),
   conversationsLeftOut: z.int().min(0),
 });
 

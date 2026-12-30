@@ -51,6 +51,8 @@ import {
   transactWorkspaceReconciliation,
 } from '@t3x-dev/storage';
 import { canonicalizeProtocolValue } from '@t3x-dev/transition';
+import { fieldOrderAfter } from './edited-field-order';
+import { draftFieldOrder } from './field-order';
 import {
   movedEditTarget,
   movesOfActions,
@@ -590,7 +592,17 @@ export async function publishWorkspaceAuthoringAction(
           },
           source
         );
-      return { workspace: { ...bound, authoringLedger: result.ledger }, value: result };
+      // The request still has the order people wrote names in. Once saved, it is gone.
+      const fieldOrder = fieldOrderAfter(
+        currentComposition(current.ledger),
+        input.operations,
+        await draftFieldOrder(tx, input.projectId, workspace),
+        { placeEdits }
+      );
+      return {
+        workspace: { ...bound, authoringLedger: result.ledger, fieldOrder },
+        value: result,
+      };
     },
     timings
   );
@@ -1043,6 +1055,7 @@ export function renewWorkspaceAuthoringState(
     assistantSchemaSettings: _settings,
     schemaPreparations: _preparations,
     schemaPending: _pending,
+    fieldOrder: _order,
     ...nextWorkspace
   } = workspace;
   return {
