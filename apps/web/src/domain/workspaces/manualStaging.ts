@@ -1,8 +1,6 @@
 import type { TransitionProtocolValue, WorkspaceAuthoringCard } from '@t3x-dev/api-client';
 import { applyYOps, type YOp, type YValue } from '@t3x-dev/yops';
 import { resolvePath } from '@t3x-dev/yops/paths';
-import { activityOperation } from '@/domain/composeActivity';
-import type { WorkspaceYOpsDraftOperation } from '@/types/workspaces';
 import {
   type ComposeObjectCard,
   composeObjectChangeCards,
@@ -164,10 +162,6 @@ export function writtenReason(action: { channel: string; reason?: string }) {
   const generated =
     action.channel === 'manual' && /^(Manual edits \(\d+\)|[a-z_]+ \S+)$/.test(action.reason ?? '');
   return generated ? undefined : action.reason;
-}
-
-export function stagedActivityOperation(item: StagedManualCard): WorkspaceYOpsDraftOperation {
-  return activityOperation(item.card, item.reason);
 }
 
 /** Group display only; the original items remain the ordered operations sent together. */

@@ -1,6 +1,7 @@
 import { describeCommitV2 } from '@t3x-dev/core';
 import type { EvidenceRef } from '@t3x-dev/transition';
 import type { AnyDB } from '../adapters';
+import { withLocalIds } from './project-import-ids';
 import { listTransitionCommits } from './transition-commits';
 import { TransitionHistoryReader } from './transition-history';
 
@@ -68,15 +69,21 @@ export async function listConversationCommitReferences(
   for (let offset = 0; ; offset += pageSize) {
     const commits = await listTransitionCommits(db, projectId, { limit: pageSize, offset });
     const digests = commits.map(({ commit }) => describeCommitV2(commit).digest);
-    const history = new TransitionHistoryReader(db, projectId);
-    for (const { digest, recordedAt, proposal, audit } of await history.rows(digests, true)) {
-      const evidence = uniqueEvidence([
+    const rows = await new TransitionHistoryReader(db, projectId).rows(digests, true);
+    // An imported project has its own ids for the conversations that its versions quote.
+    const quoted = await withLocalIds(
+      db,
+      projectId,
+      rows.map(({ proposal, audit }) => [
         ...claimEvidence(proposal.predicate.intent),
         ...claimEvidence(proposal.predicate.rationale),
         ...(audit?.observations.flatMap((observation) =>
           collectStatementEvidence(observation.statement.predicate)
         ) ?? []),
-      ]).filter(
+      ])
+    );
+    for (const [index, { digest, recordedAt, proposal }] of rows.entries()) {
+      const evidence = uniqueEvidence(quoted[index]!).filter(
         (reference) =>
           reference.resource.uri === prefix || reference.resource.uri.startsWith(`${prefix}/`)
       );

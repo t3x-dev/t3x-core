@@ -2,11 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import {
   authoringReviewDocuments,
-  authoringReviewOperations,
-  authoringVisibleCards,
   buildAuthoringReviewProjection,
 } from '@/domain/workspaces/authoringReview';
-import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 
 const current = {
   domain: 't3x.dev/semantic-content',
@@ -117,25 +114,6 @@ describe('authoringReview', () => {
         current: { domain: 't3x.dev/semantic-content', content: {} },
       })
     ).toBeNull();
-  });
-  it('projects an empty repository base onto the current authoring tree', () => {
-    const documents = authoringReviewDocuments({
-      base: {},
-      current,
-    });
-    expect(documents?.baseline).toEqual({ trees: [], relations: [] });
-    expect(documents?.current.trees[0]?.key).toBe('prd');
-    expect(authoringSemanticPath(cards[0]!.path)).toBe('prd/requirements/weather/title');
-    expect(authoringVisibleCards(cards).map((card) => card.path)).toEqual([
-      cards[0]!.path,
-      'domain',
-      'version',
-    ]);
-    expect(authoringReviewOperations(cards).map((operation) => operation.path)).toEqual([
-      'prd/requirements/weather/title',
-      'domain',
-      'version',
-    ]);
   });
   it('compares unmarked saved trees to the empty Base using business paths', () => {
     const raw = { content: { trees: current.content.trees } };

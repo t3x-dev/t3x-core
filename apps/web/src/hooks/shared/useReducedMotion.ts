@@ -41,13 +41,3 @@ export function useReducedMotion(): boolean {
 
   return prefersReducedMotion;
 }
-
-/**
- * Get the initial reduced motion preference (for SSR-safe defaults)
- * Can be used in getServerSideProps or static props
- */
-export function getReducedMotionPreference(): boolean {
-  if (typeof window === 'undefined') return false;
-  if (typeof window.matchMedia !== 'function') return false;
-  return window.matchMedia(QUERY).matches;
-}

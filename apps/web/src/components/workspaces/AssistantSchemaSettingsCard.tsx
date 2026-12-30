@@ -38,7 +38,7 @@ import { Input } from '@/components/ui/input';
 import { humanizeComposeIdentifier } from '@/domain/composePresentation';
 import { shortHash } from '@/domain/format/formatters';
 import { getProjectIdRepoPath } from '@/domain/project/repoPath';
-import { useAssistantSchemaSettings } from '@/hooks/schemas/useAssistantSchemaSettings';
+import type { useAssistantSchemaSettings } from '@/hooks/schemas/useAssistantSchemaSettings';
 import styles from './AssistantSchemaSettingsCard.module.css';
 import detailsStyles from './ComposeFieldDetails.module.css';
 import { ComposeDetailValue, ComposeObjectDelta } from './ComposeNodeHistoryPanel';
@@ -161,33 +161,6 @@ function SchemaAttributeRows({ rows, label }: { rows: SchemaSummaryRow[]; label:
         </li>
       ))}
     </ul>
-  );
-}
-
-export function AssistantSchemaSettingsCard({
-  projectId,
-  workspaceId,
-  conversationId,
-  refreshKey,
-  disabled,
-  onChanged,
-}: {
-  projectId: string;
-  workspaceId: string;
-  conversationId?: string;
-  refreshKey: string;
-  disabled: boolean;
-  onChanged?: () => void;
-}) {
-  const state = useAssistantSchemaSettings(projectId, workspaceId, conversationId, refreshKey);
-  return (
-    <AssistantSchemaSettingsTimeline
-      projectId={projectId}
-      workspaceId={workspaceId}
-      disabled={disabled}
-      onChanged={onChanged}
-      state={state}
-    />
   );
 }
 

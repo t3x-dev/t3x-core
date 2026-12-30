@@ -12,6 +12,7 @@ import {
   updateYSchemaArtifactIdentity,
   upsertYSchemaArtifactVersion,
 } from '../queries/yschema-registry';
+import { projectImportIds } from '../schema-transition-commits';
 import { createTestDB, testData } from './setup';
 
 describe('YSchema Registry storage', () => {
@@ -110,6 +111,34 @@ describe('YSchema Registry storage', () => {
       compiled_schema_hash: `sha256:${'6'.repeat(64)}`,
     });
     expect(restored?.schemaJson).toMatchObject({ name: 'test/schema', version: 'r2' });
+
+    const elsewhere = {
+      project_id: projectId,
+      composition_id: 'composition:test-registry',
+      composition_revision: 7,
+    };
+    const hashes = {
+      composition_hash: `sha256:${'5'.repeat(64)}`,
+      compiled_schema_hash: `sha256:${'6'.repeat(64)}`,
+    };
+    // Another number is another Schema, unless this one came in with a project file.
+    expect(await findYSchemaCompositionSnapshot(db, { ...elsewhere, ...hashes })).toBeNull();
+    await db.insert(projectImportIds).values({
+      projectId,
+      kind: 'schema',
+      sourceId: hashes.composition_hash,
+      localId: hashes.composition_hash,
+    });
+    expect(
+      (await findYSchemaCompositionSnapshot(db, { ...elsewhere, ...hashes }))?.compositionRevision
+    ).toBe(2);
+    expect(await findYSchemaCompositionSnapshot(db, elsewhere)).toBeNull();
+    expect(
+      await findYSchemaCompositionSnapshot(db, {
+        ...elsewhere,
+        compiled_schema_hash: `sha256:${'8'.repeat(64)}`,
+      })
+    ).toBeNull();
   });
 
   it('retains public namespace releases after soft and permanent repository deletion without exposing private releases', async () => {

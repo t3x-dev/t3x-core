@@ -21,14 +21,6 @@ export function errorResponse(code: string, message: string): ApiResponse<never>
 }
 
 /**
- * JSON response with success wrapper
- */
-export function jsonSuccess<T>(c: Context, data: T, status: 200 | 201 = 200) {
-  // biome-ignore lint/suspicious/noExplicitAny: generic error handler
-  return c.json(successResponse(data), status) as any;
-}
-
-/**
  * JSON error response
  */
 export function jsonError(

@@ -115,6 +115,7 @@ import {
 import { type StateExportArtifact, StateExportArtifactSchema } from './state-export.js';
 import { transitionResponseSchemas } from './transition-runtime.js';
 import type {
+  AddedProjectVersions,
   ApiErrorResponse,
   ApiResponse,
   ApiSuccessResponse,
@@ -144,8 +145,6 @@ import type {
   DecideTransitionResult,
   DecideWorkspaceTransitionInput,
   DiffResult,
-  ExportCfpackInput,
-  ExportLedgerInput,
   GenerateWorkspaceProposalInput,
   GenerationCapability,
   GenerationModelCatalog,
@@ -153,6 +152,7 @@ import type {
   GenerationRequest,
   GenerationResponse,
   HealthResponse,
+  ImportedProject,
   ImportUrlInput,
   ImportUrlPreviewResult,
   ImportUrlResult,
@@ -1412,48 +1412,6 @@ export class T3xClient {
   }
 
   // ============================================
-  // Export
-  // ============================================
-
-  async exportCfpack(input: ExportCfpackInput): Promise<Blob> {
-    const url = new URL(`${this.baseUrl}/v1/export/cfpack`);
-    Object.entries(input).forEach(([key, value]) => {
-      if (value !== undefined) {
-        url.searchParams.set(key, String(value));
-      }
-    });
-
-    const response = await this.fetchFn(url.toString(), {
-      headers: this.headers,
-    });
-
-    if (!response.ok) {
-      throw new T3xApiError('EXPORT_FAILED', 'Failed to export cfpack', response.status);
-    }
-
-    return response.blob();
-  }
-
-  async exportLedger(input: ExportLedgerInput): Promise<string> {
-    const url = new URL(`${this.baseUrl}/v1/export/ledger`);
-    Object.entries(input).forEach(([key, value]) => {
-      if (value !== undefined) {
-        url.searchParams.set(key, String(value));
-      }
-    });
-
-    const response = await this.fetchFn(url.toString(), {
-      headers: this.headers,
-    });
-
-    if (!response.ok) {
-      throw new T3xApiError('EXPORT_FAILED', 'Failed to export ledger', response.status);
-    }
-
-    return response.text();
-  }
-
-  // ============================================
   // Generation
   // ============================================
 
@@ -1545,10 +1503,6 @@ export class T3xClient {
   // Import
   // ============================================
 
-  async importCfpack(data: unknown): Promise<{ project_id: string }> {
-    return this.request<{ project_id: string }>('POST', '/v1/import/cfpack', data);
-  }
-
   async previewUrl(input: ImportUrlInput): Promise<ImportUrlPreviewResult> {
     return this.request<ImportUrlPreviewResult>('POST', '/v1/import/url/preview', input);
   }
@@ -1558,27 +1512,62 @@ export class T3xClient {
   }
 
   async importDocument(projectId: string, file: Blob, filename: string): Promise<ImportUrlResult> {
-    const formData = new FormData();
-    formData.append('file', file, filename);
-    formData.append('project_id', projectId);
-
-    const url = new URL(`${this.baseUrl}/v1/import/document`);
-    const headers = { ...this.headers };
-    // Remove Content-Type to let fetch set multipart boundary
-    delete headers['Content-Type'];
-
-    const response = await this.fetchFn(url.toString(), {
-      method: 'POST',
-      headers,
-      body: formData,
+    return this.sendForm<ImportUrlResult>('/v1/import/document', file, filename, {
+      project_id: projectId,
     });
+  }
 
-    const data = (await response.json()) as ApiResponse<ImportUrlResult>;
+  /** One project as one file, for another T3X. */
+  async exportProject(projectId: string): Promise<Blob> {
+    const query = new URLSearchParams({ project_id: projectId });
+    const response = await this.fetchFn(`${this.baseUrl}/v1/export/project?${query}`, {
+      headers: this.headers,
+    });
+    if (!response.ok) await this.readForm(response);
+    return response.blob();
+  }
+
+  /** Make a new private project from such a file. */
+  async importProject(
+    file: Blob,
+    options: { name?: string; namespace?: string } = {}
+  ): Promise<ImportedProject> {
+    return this.sendForm<ImportedProject>('/v1/import/project', file, 'project.t3x', options);
+  }
+
+  /** Bring in what a file has and a copy of the same project does not have yet. */
+  async addVersionsFromFile(projectId: string, file: Blob): Promise<AddedProjectVersions> {
+    return this.sendForm<AddedProjectVersions>(
+      `/v1/projects/${encodeURIComponent(projectId)}/import`,
+      file,
+      'project.t3x'
+    );
+  }
+
+  private async sendForm<T>(
+    path: string,
+    file: Blob,
+    filename: string,
+    fields: Record<string, string | undefined> = {}
+  ): Promise<T> {
+    const body = new FormData();
+    body.append('file', file, filename);
+    for (const [name, value] of Object.entries(fields))
+      if (value !== undefined) body.append(name, value);
+    // Without a Content-Type, fetch sets the multipart boundary.
+    const { 'Content-Type': _type, ...headers } = this.headers;
+    return this.readForm<T>(
+      await this.fetchFn(`${this.baseUrl}${path}`, { method: 'POST', headers, body })
+    );
+  }
+
+  private async readForm<T>(response: Response): Promise<T> {
+    const data = (await response.json()) as ApiResponse<T>;
     if (!response.ok || !data.success) {
       const error = !data.success ? data.error : { code: 'UNKNOWN', message: 'Unknown error' };
       throw new T3xApiError(error.code, error.message, response.status);
     }
-    return (data as ApiSuccessResponse<ImportUrlResult>).data;
+    return (data as ApiSuccessResponse<T>).data;
   }
 
   async importPlatform(

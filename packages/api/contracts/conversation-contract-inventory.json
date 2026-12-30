@@ -142,11 +142,6 @@
       ],
       "consumers": [
         {
-          "kind": "application",
-          "file": "apps/web/src/commands/conversations/updateConversationContextPins.ts",
-          "token": "updateConversationContext("
-        },
-        {
           "kind": "compatibility_adapter",
           "file": "apps/web/src/infrastructure/pins.ts",
           "token": "getConversationContext("
@@ -384,11 +379,6 @@
           "kind": "application",
           "file": "apps/web/src/infrastructure/sourceEvidence.ts",
           "token": "getConversationSourceEvidence"
-        },
-        {
-          "kind": "historical_read",
-          "file": "apps/web/src/queries/archivedYopsLog.ts",
-          "token": "getLegacyYOpsEvidence("
         },
         {
           "kind": "mcp",

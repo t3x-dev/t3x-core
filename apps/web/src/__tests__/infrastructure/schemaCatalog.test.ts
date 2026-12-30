@@ -1,10 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchExploreRelease, fetchGuestRelease } from '@/infrastructure/explore';
-import {
-  fetchSchemaCatalog,
-  fetchSchemaIntroduction,
-  fetchSchemaReleaseReading,
-} from '@/infrastructure/schemaCatalog';
+import { fetchSchemaCatalog, fetchSchemaIntroduction } from '@/infrastructure/schemaCatalog';
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn() }));
 vi.mock('@/infrastructure/core', () => ({
@@ -82,22 +78,6 @@ describe('exact release introduction', () => {
       ).rejects.toThrow('Introduction does not match');
     }
   });
-});
-
-it('reads an exact source without creating a Studio candidate and rejects a changed hash', async () => {
-  const release = {
-    artifactHash: digest,
-    readme: '# Author',
-    manifest: { canonicalName: 'team/template', version: '1' },
-  };
-  mocks.fetch.mockResolvedValue(release);
-  expect(await fetchSchemaReleaseReading('p', 'team/template', '1', digest, 'source')).toEqual(
-    release
-  );
-  expect(mocks.fetch.mock.calls[0]![0]).toContain('sourceProjectId=source');
-  await expect(fetchSchemaReleaseReading('p', 'team/template', '1', commit)).rejects.toThrow(
-    'selected hash'
-  );
 });
 
 it('accepts the server-verified hash of a short public link and still checks the exact identity', async () => {

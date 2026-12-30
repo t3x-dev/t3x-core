@@ -1,5 +1,6 @@
 import {
   type AnyDB,
+  findImportedLibrarySchema,
   findYSchemaArtifactVersion,
   findYSchemaCompositionSnapshot,
 } from '@t3x-dev/storage';
@@ -49,6 +50,7 @@ export async function resolveWorkspaceYSchema(
         project_id: projectId,
         composition_id: compositionId,
         composition_revision: compositionRevision,
+        composition_hash: expectedCompositionHash,
         compiled_schema_hash: expectedSchemaHash,
       });
       if (snapshot?.compositionHash === expectedCompositionHash) {
@@ -106,6 +108,15 @@ export async function resolveWorkspaceYSchema(
       if (!expectedSchemaHash || (await sha256CompositionValue(schema)) === expectedSchemaHash) {
         return { canonicalName, schema, version };
       }
+    }
+    // An imported project brings the library schemas that this T3X does not have.
+    const imported =
+      expectedSchemaHash &&
+      (await findImportedLibrarySchema(db, projectId, canonicalName, expectedSchemaHash));
+    if (imported) {
+      const schema = normalizeYSchemaObject(imported.schemaJson);
+      if ((await sha256CompositionValue(schema)) === expectedSchemaHash)
+        return { canonicalName, schema, version };
     }
   }
   return {

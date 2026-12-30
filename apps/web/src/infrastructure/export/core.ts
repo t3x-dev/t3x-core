@@ -1,8 +1,3 @@
-export interface ExportResult {
-  success: boolean;
-  message: string;
-}
-
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
@@ -27,21 +22,4 @@ export async function copyToClipboard(text: string): Promise<boolean> {
       return false;
     }
   }
-}
-
-export function downloadAsFile(content: string, filename: string, mimeType: string): void {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.style.display = 'none';
-
-  document.body.appendChild(link);
-  link.click();
-
-  // Cleanup
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
 }

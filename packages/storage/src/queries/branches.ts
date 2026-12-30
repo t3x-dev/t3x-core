@@ -92,15 +92,6 @@ export async function findBranchByName(
 }
 
 /**
- * Find branch by ID
- */
-export async function findBranchById(db: AnyDB, branchId: string): Promise<Branch | null> {
-  const [branch] = await db.select().from(branches).where(eq(branches.branchId, branchId)).limit(1);
-
-  return branch ?? null;
-}
-
-/**
  * Find branches by project
  */
 export async function findBranchesByProject(

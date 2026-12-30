@@ -47,21 +47,3 @@ export async function setGlobalSetting(db: AnyDB, key: string, value: unknown): 
 export async function deleteGlobalSetting(db: AnyDB, key: string): Promise<void> {
   await db.delete(globalSettings).where(eq(globalSettings.key, key));
 }
-
-/**
- * List all global settings.
- */
-export async function listGlobalSettings(
-  db: AnyDB
-): Promise<Array<{ key: string; value: unknown; updatedAt: Date }>> {
-  const rows = await db.select().from(globalSettings);
-  return rows.map((row) => {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(row.value);
-    } catch {
-      parsed = row.value;
-    }
-    return { key: row.key, value: parsed, updatedAt: row.updatedAt };
-  });
-}

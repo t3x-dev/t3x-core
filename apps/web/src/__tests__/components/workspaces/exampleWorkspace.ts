@@ -1,0 +1,128 @@
+import type { WorkspaceCandidate } from '@/types/workspaces';
+
+/** A workspace with a Schema, a proposed change and a delivery, for tests. */
+export const exampleWorkspace: WorkspaceCandidate = {
+  id: 'workspace_prd_handoff',
+  projectId: 'proj_1',
+  title: 'PRD audience handoff',
+  summary: 'Source bundle for aligning PRD audience notes before deterministic YOps apply.',
+  status: 'ready_for_yops',
+  updatedAt: '2026-06-29T09:30:00.000Z',
+  baseCommitHash: 'sha256:base-prd',
+  targetBranch: 'feature/prd-audience',
+  sourceBundle: [],
+  schemaBindings: [{ schemaName: 'PRD Schema', version: 'v2', mode: 'pinned' }],
+  schemaCandidate: {
+    proposalMode: 'fixture',
+    summary: 'Source evidence supports the PRD audience handoff fields.',
+    fields: [
+      {
+        id: 'field_prd_summary',
+        path: 'summary',
+        label: 'Summary',
+        type: 'object',
+        required: true,
+        status: 'covered',
+        sourceRefs: 2,
+        children: [
+          {
+            id: 'field_prd_summary_audience',
+            path: 'summary.audience',
+            label: 'Audience',
+            type: 'string',
+            required: true,
+            status: 'covered',
+            value: 'Product and engineering reviewers',
+            evidence: 'Audience chat and PRD import both name product and engineering reviewers.',
+            sourceRefs: 2,
+          },
+          {
+            id: 'field_prd_summary_goal',
+            path: 'summary.goal',
+            label: 'Goal',
+            type: 'string',
+            required: true,
+            status: 'covered',
+            value: 'Prepare a YSchema-ready PRD candidate before YOps handoff.',
+            evidence: 'The chat asks to turn the PRD draft into a YSchema-ready candidate.',
+            sourceRefs: 1,
+          },
+        ],
+      },
+      {
+        id: 'field_prd_scope',
+        path: 'scope',
+        label: 'Scope',
+        type: 'object',
+        required: true,
+        status: 'covered',
+        sourceRefs: 1,
+        children: [
+          {
+            id: 'field_prd_scope_non_goals',
+            path: 'scope.non_goals',
+            label: 'Non-goals',
+            type: 'string[]',
+            required: false,
+            status: 'covered',
+            value: 'Keep requirement identity stable while moving status to ready.',
+            evidence: 'The source chat explicitly keeps req-yops-handoff identity unchanged.',
+            sourceRefs: 1,
+          },
+        ],
+      },
+    ],
+  },
+  schemaReview: {
+    verdict: 'ready',
+    summary: 'Ready for YOps apply after schema alignment.',
+    gaps: [],
+  },
+  yopsDraft: {
+    id: 'draft_prd_handoff',
+    proposalMode: 'fixture',
+    operations: [
+      {
+        id: 'op_prd_audience',
+        op: 'set',
+        path: 'prd/summary/audience',
+        summary: 'Set primary audience from source evidence.',
+        beforeValue: 'Internal reviewers',
+        afterValue: 'Product and engineering reviewers',
+        reason: 'Source evidence confirms product and engineering reviewers as the PRD audience.',
+        sourceRefs: [],
+      },
+      {
+        id: 'op_prd_scope',
+        op: 'add',
+        path: 'prd/scope/non_goals/-',
+        summary: 'Add non-goal from PRD import notes.',
+        beforeValue: 'No non-goal recorded',
+        afterValue: 'Keep requirement identity stable while moving status to ready.',
+        reason: 'The candidate includes an identity constraint that should be preserved in state.',
+        sourceRefs: [],
+      },
+    ],
+  },
+  outputTargets: [
+    {
+      id: 'target_prd_markdown',
+      title: 'PRD review brief',
+      type: 'document',
+      format: 'markdown',
+      status: 'draft_target',
+      leafType: 'document',
+      instruction:
+        'Generate a concise PRD review brief from the committed candidate tree. Keep source-backed audience notes visible and avoid adding unsupported scope.',
+      constraints: [
+        'Include summary.audience exactly as committed.',
+        'List non-goals only when they are present in the candidate tree.',
+        'Call out unresolved schema gaps before final recommendations.',
+      ],
+      sourceScope: 'Committed PRD candidate plus included source evidence.',
+      previewTitle: 'PRD audience handoff leaf',
+      previewBody:
+        'A markdown brief for reviewers after YOps materializes the PRD audience candidate.',
+    },
+  ],
+};

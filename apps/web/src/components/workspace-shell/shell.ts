@@ -25,12 +25,6 @@ export function resolveTool(tools: Tool[], reference: string) {
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-export interface Thread {
-  id: string;
-  name: string;
-  pinned?: boolean;
-}
-
 export type Side = 'chat' | 'panel';
 
 export interface Layout {

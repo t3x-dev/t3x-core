@@ -11,7 +11,6 @@ import {
   fetchSchemaCollections,
   fetchSchemaIntroduction,
 } from '@/infrastructure/schemaCatalog';
-import { fetchAuthoringTarget } from '@/infrastructure/stateAuthoring';
 
 export function useSchemaCatalog(
   projectId: string | null,
@@ -159,44 +158,4 @@ export function useSchemaIntroduction(reference?: SchemaReleasePresentationRefer
   }, [projectId, commitDigest, presentationDigest, key]);
   const current = result?.key === key ? result : undefined;
   return { data: current?.data, error: current?.error, loading: !!reference && !current };
-}
-export function usePublishIntroduction(projectId: string | undefined, enabled: boolean) {
-  const key = `${projectId}:${enabled}`;
-  const [result, setResult] = useState<{
-    key: string;
-    data?: Awaited<ReturnType<typeof fetchSchemaIntroduction>>;
-    reference?: SchemaReleasePresentationReference;
-    error?: string;
-  }>();
-  useEffect(() => {
-    let cancelled = false;
-    setResult(undefined);
-    if (!enabled || !projectId) return;
-    (async () => {
-      const target = await fetchAuthoringTarget(projectId, 'main');
-      if (!target.head || !target.canEdit) return { key };
-      const data = await fetchSchemaIntroduction({ projectId, commitDigest: target.head });
-      return {
-        key,
-        data,
-        reference: data
-          ? { projectId, commitDigest: target.head, presentationDigest: data.digest }
-          : undefined,
-      };
-    })()
-      .then((data) => {
-        if (!cancelled) setResult(data);
-      })
-      .catch((error: unknown) => {
-        if (!cancelled)
-          setResult({
-            key,
-            error: error instanceof Error ? error.message : 'Introduction unavailable',
-          });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, enabled, key]);
-  return result?.key === key ? result : undefined;
 }

@@ -23,9 +23,6 @@ export const DOCUMENT_SOURCE_ACCEPTED_TYPES = [
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ].join(',');
 
-export const DOCUMENT_SOURCE_ACCEPT_HINT =
-  'PDF, DOCX, Markdown, TXT, HTML, XLSX, CSV, YAML (max 50MB)';
-
 export const CHAT_MATERIAL_SOURCE_MAX_SIZE_MB = 5;
 
 export const LEGACY_DOC_UNSUPPORTED_MESSAGE =

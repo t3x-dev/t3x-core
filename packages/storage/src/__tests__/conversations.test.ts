@@ -10,7 +10,6 @@ import type { AnyDB } from '../adapters';
 import {
   ConversationHistoryReferencedError,
   deleteConversation,
-  findConversationByAliasOrId,
   findConversationById,
   findConversationsByProject,
   getConversationTurnCount,
@@ -668,35 +667,6 @@ describe('Conversations Storage', () => {
 
       expect(Array.isArray(result)).toBe(true);
       expect((result as Conversation[]).length).toBeGreaterThanOrEqual(1);
-    });
-  });
-
-  describe('findConversationByAliasOrId', () => {
-    it('finds by conversation_id', async () => {
-      const created = await insertConversation(db, { projectId: testProjectId });
-
-      const found = await findConversationByAliasOrId(db, testProjectId, created.conversationId);
-
-      expect(found).not.toBeNull();
-      expect(found?.conversationId).toBe(created.conversationId);
-    });
-
-    it('finds by alias scoped to project', async () => {
-      const created = await insertConversation(db, { projectId: testProjectId });
-      await db
-        .update(conversations)
-        .set({ alias: 'lookup_me' })
-        .where(eq(conversations.conversationId, created.conversationId));
-
-      const found = await findConversationByAliasOrId(db, testProjectId, 'lookup_me');
-
-      expect(found?.conversationId).toBe(created.conversationId);
-    });
-
-    it('returns null when alias does not exist in project', async () => {
-      const found = await findConversationByAliasOrId(db, testProjectId, 'nonexistent_alias');
-
-      expect(found).toBeNull();
     });
   });
 

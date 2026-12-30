@@ -8,10 +8,13 @@ import { type ProjectSource, useRepositorySetup } from './useRepositorySetup';
 export function useNewProject({
   suggestion,
   source,
+  file,
   routeOwner,
 }: {
   suggestion: string;
   source?: ProjectSource;
+  /** A project file to start from, instead of a source. */
+  file?: File;
   /** The owner in the address of the page. */
   routeOwner?: string;
 }) {
@@ -44,7 +47,7 @@ export function useNewProject({
         name: name.check.result?.name ?? name.name,
         owner,
         visibility,
-        ...(source ? { source, withContent } : {}),
+        ...(file ? { file } : source ? { source, withContent } : {}),
       }),
   };
 }

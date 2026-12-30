@@ -39,13 +39,6 @@ export function composePathLabel(path: string | null | undefined, fallback = 'Ch
   return humanizeComposeIdentifier(candidate) || humanizeComposeIdentifier(fallback);
 }
 
-export function composePathBreadcrumb(path: string | null | undefined, fallback = 'Changed field') {
-  if (!path) return humanizeComposeIdentifier(fallback);
-  const keys = [...path.matchAll(/\[key=([^\]]+)\]/g)].map((match) => match[1]);
-  const segments = keys.length ? keys : path.split('/').filter(Boolean);
-  return segments.map(humanizeComposeIdentifier).join(' / ');
-}
-
 export function isMachineCredential(actor: string) {
   return /^(agent|service):api-key:/.test(actor);
 }
@@ -54,9 +47,15 @@ export function machineActorLabel(name: string, username?: string) {
   return username ? `${name} for @${username}` : name;
 }
 
+const IMPORTED = 'imported:';
+
+/** Someone who acted in another T3X, before the project was imported. A name, not an account. */
+export const isImportedActor = (actor: string) => actor.startsWith(IMPORTED);
+
 export function composeActorLabel(actor: string) {
   // A credential ID is not a name. Its exact value stays in record details.
   if (isMachineCredential(actor)) return actor.startsWith('agent:') ? 'AI agent' : 'Service';
+  if (isImportedActor(actor)) return `${actor.slice(IMPORTED.length)} (imported)`;
   const identity = actor.split(':').at(-1) ?? actor;
   return humanizeComposeIdentifier(identity);
 }

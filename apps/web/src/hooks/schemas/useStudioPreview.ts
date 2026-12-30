@@ -3,7 +3,7 @@ import type { StudioPreview, StudioPreviewInput } from '@t3x-dev/api-client';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useSessionUserId } from '@/hooks/shared/useSession';
 import { ApiError } from '@/infrastructure/core';
-import { applyStudioSelection, previewStudioSelection } from '@/infrastructure/schemaStudio';
+import { previewStudioSelection } from '@/infrastructure/schemaStudio';
 
 import {
   createStudioPreviewCache,
@@ -215,19 +215,4 @@ export function useStudioPreview(
     loading: available && !data && !current?.error,
     refresh,
   };
-}
-
-export function useApplyStudioSelection(projectId: string) {
-  return useCallback(
-    (input: Parameters<typeof applyStudioSelection>[1]) => applyStudioSelection(projectId, input),
-    [projectId]
-  );
-}
-
-/** Read-only native sample check; uses the same exact-source resolver as Studio. */
-export function useValidateStudioSample(projectId: string) {
-  return useCallback(
-    (input: StudioPreviewInput) => previewStudioSelection(projectId, input),
-    [projectId]
-  );
 }
