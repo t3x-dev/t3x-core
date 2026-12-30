@@ -1380,7 +1380,8 @@ function humanizeKey(value: string): string {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function normalizePath(path: string): string {
+/** The address of a State row: every name in its path, with a slash between them. */
+export function normalizePath(path: string): string {
   return path
     .replace(/^\$\.?/, '')
     .replace(/\[(\d+)\]/g, '.$1')

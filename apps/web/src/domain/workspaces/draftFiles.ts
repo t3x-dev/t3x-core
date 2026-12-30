@@ -300,6 +300,12 @@ export function planFolder(input: {
   };
 }
 
+/** The edits that turn one version of a value into another. What stays the same is not touched. */
+export function valueEdits(path: string, before: unknown, after: DraftYValue): DraftYOp[] {
+  const edits = valueChanges(path, before, after);
+  return edits.length > OPERATION_LIMIT ? [{ set: { path, value: after } }] : edits;
+}
+
 /** The server keeps the files of a project without a chosen Schema under this name. */
 export const FILES_ROOT = 'files';
 

@@ -1,8 +1,7 @@
 'use client';
 
 import { FilePlus, FileUp, FolderUp, Plus } from 'lucide-react';
-import Link from 'next/link';
-import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentProps, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -24,23 +23,14 @@ import { DraftFolderImport, type FoundFiles } from '@/components/workspaces/Draf
 import { isConfigFileName } from '@/domain/project/stateDirectory';
 import { pathNames } from '@/domain/workspaces/draftFiles';
 import { filesThatDoNotFit } from '@/domain/workspaces/fileFit';
-import { readProjectFiles } from '@/domain/workspaces/projectFiles';
-import { getWorkspaceYOpsRootKey } from '@/domain/workspaces/yopsPaths';
-import { useBranchDraft } from '@/hooks/workspaces/useBranchDraft';
-import type { WorkspaceCandidate } from '@/types/workspaces';
 import styles from './AddFiles.module.css';
+import { OpenDraft, type OpenDraftProps } from './OpenDraft';
 
 /** Files on their way into the draft, or a new file that a person is about to write. */
 export type IncomingFiles = { found: Promise<FoundFiles>; into?: string; fresh?: boolean } | 'new';
 export type OnFiles = (incoming: IncomingFiles) => void;
 
-export type AddFilesProps = {
-  projectId: string;
-  branch: string;
-  head: string | null;
-  workspaces: WorkspaceCandidate[];
-  /** This person's draft on the branch. */
-  draftHref: string;
+export type AddFilesProps = OpenDraftProps & {
   /** Only while the project has no README of its own. */
   onReadme?: (text: string) => Promise<void>;
   /** The list of drafts is out of date after this. */
@@ -192,80 +182,38 @@ function NewFile({
 }
 
 function FilesToDraft({
-  draftHref,
-  branch,
   onReadme,
   onAdded,
   onClose,
   start,
-  ...rest
+  ...draft
 }: AddFilesProps & { start: Exclude<IncomingFiles, 'new'>; onClose: () => void }) {
-  const { workspace, draft, activity } = useBranchDraft({ ...rest, branch });
   const [saving, setSaving] = useState(false);
-  const { view, reconcile } = activity;
-  const behind = view?.synchronization?.required === true;
-  // Without edits there is nothing to choose, so the draft can follow the branch.
-  const follow = behind && view.hasChanges === false;
-  const followed = useRef(false);
-  useEffect(() => {
-    if (!follow || followed.current) return;
-    followed.current = true;
-    void reconcile();
-  }, [follow, reconcile]);
-  const document = view?.current;
-  const files = useMemo(
-    () => readProjectFiles(document, getWorkspaceYOpsRootKey(workspace.schemaBindings)),
-    [document, workspace.schemaBindings]
-  );
-  const schema = view?.currentSchema;
-  const misfits = useCallback<NonNullable<ComponentProps<typeof DraftFolderImport>['misfits']>>(
-    (dropped) => filesThatDoNotFit(dropped, files, schema),
-    [files, schema]
-  );
-  const error =
-    draft.error ??
-    (document === undefined ? activity.error : null) ??
-    (behind ? activity.reconciliationError : null);
-  if (error)
-    return (
-      <p role="alert" className={styles.message}>
-        {error}
-      </p>
-    );
-  if (document === undefined || follow)
-    return <output className={styles.message}>Opening your draft…</output>;
-  if (behind)
-    return (
-      <p className={styles.message}>
-        {branch} has newer commits than your draft. <Link href={draftHref}>Update your draft</Link>{' '}
-        first, then add the files.
-      </p>
-    );
   return (
-    <DraftFolderImport
-      start={start}
-      misfits={misfits}
-      document={files.document}
-      rootKey={files.rootKey}
-      moves={files.moves}
-      pending={saving}
-      onSelectionChange={(selected) => {
-        if (!selected) onClose();
-      }}
-      onReadme={onReadme}
-      onAdd={async (operations, reason) => {
-        setSaving(true);
-        try {
-          await activity.publish({
-            request_id: crypto.randomUUID(),
-            operations: files.toDraft(operations),
-            reason,
-          });
-          onAdded?.();
-        } finally {
-          setSaving(false);
-        }
-      }}
-    />
+    <OpenDraft {...draft}>
+      {({ files, schema, change }) => (
+        <DraftFolderImport
+          start={start}
+          misfits={(dropped) => filesThatDoNotFit(dropped, files, schema)}
+          document={files.document}
+          rootKey={files.rootKey}
+          moves={files.moves}
+          pending={saving}
+          onSelectionChange={(selected) => {
+            if (!selected) onClose();
+          }}
+          onReadme={onReadme}
+          onAdd={async (operations, reason) => {
+            setSaving(true);
+            try {
+              await change(operations, reason);
+              onAdded?.();
+            } finally {
+              setSaving(false);
+            }
+          }}
+        />
+      )}
+    </OpenDraft>
   );
 }
