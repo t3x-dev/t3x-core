@@ -153,7 +153,7 @@ describe('History node navigation', () => {
     expect(new URLSearchParams(mocks.search).get('q')).toBe('title');
   });
 
-  it('shows the numbers, then each commit by what it touched and its value now', async () => {
+  it('shows the numbers, then each commit by what it touched and what changed', async () => {
     const generated = {
       ...selected,
       message: 'Edit Title in Prd',
@@ -163,8 +163,9 @@ describe('History node navigation', () => {
     render(<CommitHistoryPage projectId="proj_test" />);
     const list = await screen.findByRole('list', { name: 'Commits' });
     const rows = [...list.children].map((item) => item.firstElementChild!);
-    expect(rows[0]).toHaveTextContent(/^Prd Revised main .*Sep/);
-    expect(rows[1]).toHaveTextContent(/^Initial state Original main .*Sep/);
+    expect(rows[0]).toHaveTextContent(/^Prd Original → Revised main .*Sep/);
+    // A message that a person wrote keeps its words, so the values say where they are.
+    expect(rows[1]).toHaveTextContent(/^Initial state Prd: Original main .*Sep/);
     // The newest commit is open, and pressing its row closes it.
     expect(rows[0]).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('region', { name: 'Selected commit' })).toBeVisible();

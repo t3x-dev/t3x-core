@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { StateValueReader } from '@/components/project/StateValueReader';
 import { type ChangeKind, listChanges } from '@/domain/changes/changePresentation';
 import { type ReviewSegment, reviewHighlight } from '@/domain/diff/reviewHighlight';
+import { SIDE_BY_SIDE } from '@/domain/format/valueText';
 import { previewDraftValue } from '@/domain/workspaces/draftStructure';
 import styles from './ChangeRow.module.css';
 
@@ -15,8 +16,6 @@ const signs = {
 } as const;
 const limit = 3;
 const context = 72;
-/** Two values up to this length read well beside each other. */
-const short = 40;
 
 function Line({
   kind,
@@ -100,7 +99,7 @@ function Marked({
 }
 
 const isShort = (value: unknown) =>
-  !isObject(value) && !/[\r\n]/.test(plain(value)) && plain(value).length <= short;
+  !isObject(value) && !/[\r\n]/.test(plain(value)) && plain(value).length <= SIDE_BY_SIDE;
 
 /**
  * An update is one change: the wave, the value before, an arrow, the value after.
