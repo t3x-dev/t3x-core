@@ -3,6 +3,7 @@ import {
   findNamespaceBySlug,
   findPersonalNamespaceByOwner,
   insertPersonalNamespace,
+  isAccountClosed,
   type Namespace,
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
@@ -186,8 +187,12 @@ namespaceRoutes.openapi(getCurrentNamespaceRoute, async (c) => {
 
 namespaceRoutes.openapi(getNamespaceRoute, async (c) => {
   try {
-    const namespace = await findNamespaceBySlug(await getDB(), c.req.valid('param').slug);
-    if (!namespace) {
+    const db = await getDB();
+    const namespace = await findNamespaceBySlug(db, c.req.valid('param').slug);
+    if (
+      !namespace ||
+      (namespace.ownerUserId && (await isAccountClosed(db, namespace.ownerUserId)))
+    ) {
       return errorResponse(c, 'NOT_FOUND', 'Namespace not found');
     }
     return c.json({ success: true as const, data: toApiNamespace(namespace) }, 200);

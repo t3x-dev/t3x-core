@@ -50,6 +50,11 @@ export function PlanCard(): ReactNode {
   return null;
 }
 
+/** The last part of the profile page, where a hosted account can be deleted. */
+export function DeleteAccount(): ReactNode {
+  return null;
+}
+
 /** What else belongs to the plan, such as payments, under what the account uses. */
 export function PlanPayments(): ReactNode {
   return null;
