@@ -85,6 +85,21 @@ export const pageDesigns = pgTable(
   (table) => [primaryKey({ columns: [table.projectId, table.status] })]
 );
 
+/** One like for each person: on a public project, or on a T3X template by its name. */
+export const exploreLikes = pgTable(
+  'explore_likes',
+  {
+    personId: text('person_id').notNull(),
+    projectId: text('project_id').references(() => projects.projectId, { onDelete: 'cascade' }),
+    templateName: text('template_name'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique('explore_likes_project_once').on(table.projectId, table.personId),
+    unique('explore_likes_template_once').on(table.templateName, table.personId),
+  ]
+);
+
 /** The version of a branch each person last saw. */
 export const lastSeenVersions = pgTable(
   'last_seen_versions',

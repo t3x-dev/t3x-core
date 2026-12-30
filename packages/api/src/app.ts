@@ -88,6 +88,7 @@ import {
   diffRoutes,
   docsYopsRoutes,
   exploreRoutes,
+  exploreShowcaseRoutes,
   exportRoutes,
   gateRoutes,
   generationRoutes,
@@ -300,6 +301,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', contentSnapshotRoutes);
   api.route('/', createExploreEditorPicksRoutes());
   api.route('/', exploreRoutes);
+  api.route('/', exploreShowcaseRoutes);
   api.route('/', yschemaCompositionRoutes); // /v1/yschema/artifacts and /v1/yschema/compositions/preview
   api.route('/', promptCompileRoutes); // /v1/prompts/compile-preview
   api.route('/', skillArtifactRoutes); // /v1/projects/:projectId/commits/:commitHash/artifacts/skill

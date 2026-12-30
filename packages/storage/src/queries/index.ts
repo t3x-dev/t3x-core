@@ -194,6 +194,7 @@ export {
   type WorkspaceDraftInput,
   type WorkspaceOwner,
 } from './drafts';
+export * from './explore-activity';
 // Agent Drafts (formerly drafts_v2)
 export {
   listPublicCatalogTagSuggestions,
