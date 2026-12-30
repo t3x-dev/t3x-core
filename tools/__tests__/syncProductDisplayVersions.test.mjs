@@ -53,7 +53,7 @@ test('syncProductDisplayVersions updates changed internal workspace source versi
   writeJson(join(repoRoot, 'release', 'product-version.json'), { version: '1.0.0' });
   writeFileSync(
     join(repoRoot, 'README.md'),
-    '<img src="https://img.shields.io/badge/alpha-v1.0.0%20public-green" alt="public alpha v1.0.0" />\n',
+    '<img src="https://img.shields.io/badge/alpha-v1.0.0%20public-3a3e46" alt="public alpha v1.0.0" />\n',
     'utf8'
   );
 
@@ -89,7 +89,7 @@ test('syncProductDisplayVersions can intentionally update all internal workspace
   writePackageJson(repoRoot, 'apps/web', 't3x-webui', '0.1.0', { private: true });
   writeFileSync(
     join(repoRoot, 'README.md'),
-    '<img src="https://img.shields.io/badge/alpha-v1.0.0%20public-green" alt="public alpha v1.0.0" />\n',
+    '<img src="https://img.shields.io/badge/alpha-v1.0.0%20public-3a3e46" alt="public alpha v1.0.0" />\n',
     'utf8'
   );
 
@@ -167,7 +167,7 @@ test('syncProductDisplayVersions maps product pages to the product and package v
   mkdirSync(join(repoRoot, 'docs'));
   writeFileSync(
     readmePath,
-    `<img src="https://img.shields.io/badge/alpha-v1.2.0%20public-green" alt="public alpha v1.2.0" />\n${releaseLink}\n`,
+    `<img src="https://img.shields.io/badge/alpha-v1.2.0%20public-3a3e46" alt="public alpha v1.2.0" />\n${releaseLink}\n`,
     'utf8'
   );
   writeFileSync(
@@ -191,7 +191,7 @@ test('syncProductDisplayVersions maps product pages to the product and package v
   assert.deepEqual(sync(), ['release/product-version.json', 'README.md', 'docs/developers.md']);
   const readme = readFileSync(readmePath, 'utf8');
   const developerPage = readFileSync(developerPagePath, 'utf8');
-  assert.match(readme, /alpha-v1\.3\.0%20public-green" alt="public alpha v1\.3\.0"/);
+  assert.match(readme, /alpha-v1\.3\.0%20public-3a3e46" alt="public alpha v1\.3\.0"/);
   for (const text of [readme, developerPage]) {
     assert.match(text, /\[\*\*T3X v1\.3\.0\*\*\]\([^)]+\/t3x-v1\.3\.0\)/);
   }
@@ -205,7 +205,7 @@ test('planProductDisplayVersionSync is read-only', () => {
   writePackageJson(repoRoot, 'packages/core', '@t3x-dev/core', '1.0.1');
   writeFileSync(
     join(repoRoot, 'README.md'),
-    '<img src="https://img.shields.io/badge/alpha-v1.0.0%20public-green" alt="public alpha v1.0.0" />\n',
+    '<img src="https://img.shields.io/badge/alpha-v1.0.0%20public-3a3e46" alt="public alpha v1.0.0" />\n',
     'utf8'
   );
 
