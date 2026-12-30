@@ -8,8 +8,9 @@ import type { ApiCommit } from '@/types/api';
 const EMPTY_TIMES: ReadonlyMap<string, string> = new Map();
 // shortcut: Search 20 revisions per snapshot until the API can project field history in bulk.
 const HISTORY_LIMIT = 20;
-// Overview reads older revisions in one request, and only while each of them is small.
-const OVERVIEW_VALUES = 400;
+// Overview reads older revisions in one request. A larger project reads fewer of them.
+// shortcut: files changed before that show no last change until the API can answer per file.
+const OVERVIEW_VALUES = 12_800;
 const EMPTY_COMMITS: ReadonlyMap<string, ApiCommit> = new Map();
 const EMPTY_PARENTS: ReadonlyMap<string, ApiCommit> = new Map();
 
@@ -68,7 +69,7 @@ export function useStateFieldModifiedTimes(
       const times = new Map<string, string>();
       const commits = new Map<string, ApiCommit>();
       const parents = new Map<string, ApiCommit>();
-      const small = values.size <= OVERVIEW_VALUES;
+      const pageSize = Math.min(HISTORY_LIMIT, Math.floor(OVERVIEW_VALUES / values.size));
       let older: Map<string, ApiCommit> | undefined;
 
       for (let index = 0; index < HISTORY_LIMIT && pending.size; index++) {
@@ -76,8 +77,8 @@ export function useStateFieldModifiedTimes(
         const parentHash = revision.parents[0];
         if (parentHash && seen.has(parentHash)) break;
         if (overviewPaths && index > 0 && parentHash && !older) {
-          if (!small) break;
-          const page = await loadCommits(selected.project_id, selected.branch, HISTORY_LIMIT);
+          if (pageSize < 2) break;
+          const page = await loadCommits(selected.project_id, selected.branch, pageSize);
           if (cancelled) return;
           older = new Map(page.map((item) => [item.hash, item]));
         }

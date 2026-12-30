@@ -766,6 +766,25 @@ it('opens folders, finds a file by path and shows long lists in steps', () => {
   expect(index.getByText('No file path matches “missing”.')).toBeVisible();
 });
 
+it('puts the file that changed last at the top of a long list', () => {
+  const files = Array.from({ length: 25 }, (_, i) => ({
+    key: `team${i}.yaml`,
+    slots: { kind: 'Service' },
+    children: [],
+  }));
+  render(
+    <StateOverviewView
+      {...props}
+      commit={{ ...commit, content: { trees: files, relations: [] } }}
+      changedBy={new Map([['team24/yaml', { ...commit, committed_at: '2026-07-01T00:00:00Z' }]])}
+    />
+  );
+  const index = within(screen.getByRole('region', { name: 'Committed State' }));
+  const [first, second] = index.getAllByRole('listitem');
+  expect(first).toHaveTextContent('team24.yaml');
+  expect(second).toHaveTextContent('team0.yaml');
+});
+
 it('shows the files of a project with a schema at the top, and downloads one', async () => {
   const files = { key: 'app.yaml', slots: { kind: 'Service', port: '80' }, children: [] };
   const trees = [{ key: 'my_app', slots: {}, children: [files] }];

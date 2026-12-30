@@ -54,6 +54,19 @@ const SEARCH_FROM = 10;
 
 const counted = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
 
+/** The folders and files with the newest change first. The others keep their order. */
+function newestFirst(
+  entries: StateDirectoryEntry[],
+  changedBy: ReadonlyMap<string, ApiCommit> | undefined
+) {
+  const changedAt = (entry: StateDirectoryEntry): number =>
+    entry.kind === 'folder'
+      ? Math.max(0, ...entry.children.map(changedAt))
+      : Date.parse(changedBy?.get(entry.row.path)?.committed_at ?? '') || 0;
+  const times = new Map(entries.map((entry) => [entry, changedAt(entry)]));
+  return [...entries].sort((a, b) => times.get(b)! - times.get(a)!);
+}
+
 /** Rows arrive in pre-order, so everything inside follows until the next row at the same depth. */
 function rowsInside(rows: StatePointRow[], file: StatePointRow) {
   const start = rows.findIndex((row) => row.id === file.id);
@@ -230,6 +243,8 @@ export function StateStructureSummary({
     ];
   }
 
+  // A long list hides most files, so the ones that changed last come first.
+  const ordered = searchable ? newestFirst(entries, changedBy) : entries;
   const list = matches ?? entries;
   const limit = showAll ? undefined : FIRST_ROWS;
   const hidden = list.length - list.slice(0, limit).length;
@@ -267,7 +282,7 @@ export function StateStructureSummary({
     >
       {matches
         ? matches.slice(0, limit).map((match) => renderEntry(match, 0, match.filePath))
-        : entries.slice(0, limit).map((entry) => renderEntry(entry, 0))}
+        : ordered.slice(0, limit).map((entry) => renderEntry(entry, 0))}
     </ItemList>
   );
 }

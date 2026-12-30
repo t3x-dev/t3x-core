@@ -982,6 +982,7 @@ export function ProjectStateTab({
   ]);
 
   // Content that fits its schema needs no line. Only a problem or a missing check gets one.
+  // The basic rules of State are not a schema that someone could still check.
   const readinessLabel =
     snapshot.loading || !headCommit
       ? undefined
@@ -992,7 +993,9 @@ export function ProjectStateTab({
             ? 'Something does not fit the schema'
             : nativeReview.error
               ? 'We could not check this version'
-              : 'Not checked yet'
+              : schemaName === 't3x/state'
+                ? undefined
+                : 'Not checked yet'
         : validationLoading || validationReady
           ? undefined
           : stateReadinessLabel(validationReady);
