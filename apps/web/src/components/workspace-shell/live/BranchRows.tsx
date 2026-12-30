@@ -1,5 +1,6 @@
 import { ArrowRight, Check, GitBranch, GitCommitHorizontal, Plus } from 'lucide-react';
 import { useId, useRef } from 'react';
+import { Key } from '@/components/shared/Key';
 import { formatDate, relativeTime, shortHash } from '@/domain/format/formatters';
 import {
   type useBranchHeadReader,
@@ -45,7 +46,7 @@ export function CreateBranchRow({
             {head && <code title={head}> · {shortHash(head)}</code>}
           </span>
         </span>
-        {selected && <kbd>↵</kbd>}
+        {selected && <Key>↵</Key>}
       </button>
     </li>
   );

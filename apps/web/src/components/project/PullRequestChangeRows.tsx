@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { StatusLabel } from '@/components/page/PageLayout';
+import { Key } from '@/components/shared/Key';
 import { type PullRequestChange, refusal } from '@/domain/project/pullRequestChanges';
 import type {
   ApiPullRequestMergeReview,
   MergeChoice,
 } from '@/domain/project/pullRequestMergeReview';
+import { useDecisionKeys } from '@/hooks/projects/useDecisionKeys';
 import { ChangeDecision } from './ChangeDecision';
 import { ChangeStory } from './ChangeStory';
 import styles from './PullRequestOverview.module.css';
@@ -45,11 +47,14 @@ export function PullRequestChangeRows({
   const [first, setFirst] = useState(waiting);
   if (!first && waiting) setFirst(waiting);
   const isOpen = (rowId: string) => toggled[rowId] ?? rowId === first;
-  return (
+  const list = useRef<HTMLDivElement>(null);
+  useDecisionKeys(list, changes, deciding ? decide : undefined);
+  const rows = (
     <ChangeRows label={label} columns={columns} decide={deciding}>
       {changes.map((row) => (
         <ChangeRow
           key={row.id}
+          changeId={deciding ? row.id : undefined}
           crumbs={row.crumbs}
           kind={row.kind}
           before={row.before}
@@ -106,5 +111,22 @@ export function PullRequestChangeRows({
         </ChangeRow>
       ))}
     </ChangeRows>
+  );
+  if (!deciding) return rows;
+  return (
+    <div ref={list}>
+      {rows}
+      <p className={styles.keys}>
+        <span>
+          <Key>A</Key> Approve
+        </span>
+        <span>
+          <Key>K</Key> Keep {pullRequest.targetBranch}
+        </span>
+        <span>
+          <Key>↑</Key> <Key>↓</Key> Move
+        </span>
+      </p>
+    </div>
   );
 }
