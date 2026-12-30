@@ -1,16 +1,7 @@
 'use client';
 
-import { RECIPE_TRIGGER_EVENTS } from '@t3x-dev/api-client';
-import {
-  ArrowRight,
-  FileOutput,
-  Gauge,
-  GitMerge,
-  Loader2,
-  Webhook,
-  X,
-  XCircle,
-} from 'lucide-react';
+import { isRecipeStepAvailable, RECIPE_TRIGGER_EVENTS } from '@t3x-dev/api-client';
+import { ArrowRight, FileOutput, GitMerge, Loader2, Webhook, X, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { RepositoryProjectPicker } from '@/components/project/RepositoryProjectPicker';
 import { Button } from '@/components/ui/button';
@@ -31,21 +22,16 @@ import styles from './RecipeForm.module.css';
 const TRIGGER_OPTIONS = {
   'merge.completed': {
     label: 'Merge completed',
-    description: 'When the Merge API completes a merge',
+    description: 'When a pull request is merged',
   },
-  'check.failed': { label: 'Check failed', description: 'When the Check API reports a failure' },
+  'run.completed': { label: 'Run completed', description: 'When a run finishes' },
+  'run.failed': { label: 'Run failed', description: 'When a run ends with a failure' },
 } satisfies Record<(typeof RECIPE_TRIGGER_EVENTS)[number], { label: string; description: string }>;
 
-const STEP_ACTIONS = [
-  { value: 'send_webhook' as const, label: 'Send Webhook' },
-  { value: 'run_eval' as const, label: 'Run Evaluation' },
-  { value: 'export_report' as const, label: 'Export Report' },
-] as const;
-
-const ACTION_DESCRIPTIONS: Record<RecipeStep['action'], string> = {
-  send_webhook: 'Send an event to a webhook',
-  run_eval: 'Run project validation',
-  export_report: 'Export a project report',
+const ACTION_LABELS: Record<RecipeStep['action'], string> = {
+  send_webhook: 'Send webhook',
+  run_eval: 'Run evaluation',
+  export_report: 'Export report',
 };
 
 interface RecipeFormProps {
@@ -101,7 +87,11 @@ export function RecipeForm({
     triggerEvent !== '' &&
     (!projectSelection || Boolean(projectSelection.value)) &&
     steps.length > 0 &&
-    steps.every((step, index) => step.action !== 'send_webhook' || webhookDestinations[index]);
+    steps.every(
+      (step, index) =>
+        isRecipeStepAvailable(step) &&
+        (step.action !== 'send_webhook' || webhookDestinations[index])
+    );
 
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
@@ -140,15 +130,9 @@ export function RecipeForm({
     ? TRIGGER_OPTIONS[availableEvent].description
     : 'Unavailable. Choose a supported event to run this recipe.';
   const primaryStep = steps[0] ?? { action: 'send_webhook' as const, config: {} };
-  const actionOption =
-    STEP_ACTIONS.find((action) => action.value === primaryStep.action) ?? STEP_ACTIONS[0];
+  const actionLabel = ACTION_LABELS[primaryStep.action] ?? primaryStep.action;
   const TriggerIcon = triggerEvent === 'merge.completed' ? GitMerge : XCircle;
-  const ActionIcon =
-    primaryStep.action === 'run_eval'
-      ? Gauge
-      : primaryStep.action === 'export_report'
-        ? FileOutput
-        : Webhook;
+  const ActionIcon = primaryStep.action === 'send_webhook' ? Webhook : FileOutput;
 
   return (
     <form onSubmit={handleSubmit} className={styles.drawerForm}>
@@ -218,29 +202,26 @@ export function RecipeForm({
           {!availableEvent && <p className={styles.fieldHint}>{triggerDescription}</p>}
         </div>
 
-        <div className={styles.field}>
-          <Label>Then action</Label>
-          <Select
-            value={primaryStep.action}
-            onValueChange={(value) => updateStepAction(0, value as RecipeStep['action'])}
-            disabled={loading}
-          >
-            <SelectTrigger className={styles.choiceTrigger} aria-label="Then action">
-              <ActionIcon aria-hidden="true" />
-              <span className={styles.choiceCopy}>
-                <strong>{actionOption.label}</strong>
-                <small>{ACTION_DESCRIPTIONS[actionOption.value]}</small>
-              </span>
-            </SelectTrigger>
-            <SelectContent className={palette.scope}>
-              {STEP_ACTIONS.map((action) => (
-                <SelectItem key={action.value} value={action.value}>
-                  {action.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        {steps.map(
+          (step, index) =>
+            !isRecipeStepAvailable(step) && (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the drawer edits a fixed sequence of steps.
+              <div className={styles.field} key={`retired-${index}`}>
+                <p className={styles.problem}>
+                  {ACTION_LABELS[step.action] ?? step.action} is no longer available.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => updateStepAction(index, 'send_webhook')}
+                  disabled={loading}
+                >
+                  Send a webhook instead
+                </Button>
+              </div>
+            )
+        )}
 
         {steps.map(
           (step, index) =>
@@ -299,7 +280,7 @@ export function RecipeForm({
             <ArrowRight aria-hidden="true" className={styles.previewArrow} />
             <div>
               <ActionIcon aria-hidden="true" />
-              <span>{actionOption.label}</span>
+              <span>{actionLabel}</span>
             </div>
           </div>
           {steps.map(

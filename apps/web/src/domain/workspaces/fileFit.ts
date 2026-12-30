@@ -84,6 +84,27 @@ export function filesThatDoNotFit(
   return found;
 }
 
+/** Why a project would no longer fit its schema after files moved or went away. */
+export function contentThatDoesNotFit(
+  next: unknown,
+  project: Content,
+  schema: Schema
+): string | undefined {
+  try {
+    const schemaCheck = checker(project, schema);
+    if (!schemaCheck) return undefined;
+    const known = new Set(
+      schemaCheck.check(project.document).problems.map(({ path, message }) => path + message)
+    );
+    const issue = schemaCheck
+      .check(next)
+      .problems.find(({ path, message }) => !known.has(path + message));
+    return issue && plain(issue.message);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Why one value would stop a commit under the schema in use. */
 export function valueThatDoesNotFit(
   keys: readonly string[],

@@ -1,5 +1,6 @@
 'use client';
 
+import { RECIPE_TRIGGER_EVENTS } from '@t3x-dev/api-client';
 import { Eye, EyeOff } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { RepositoryProjectPicker } from '@/components/project/RepositoryProjectPicker';
@@ -11,15 +12,8 @@ import { useTerminology } from '@/hooks/shared/useTerminology';
 import type { CreateWebhookInput, UpdateWebhookInput, WebhookData } from '@/types/api';
 import styles from './RecipeForm.module.css';
 
-const EVENTS = [
-  'commit.created',
-  'merge.completed',
-  'leaf.created',
-  'leaf.generated',
-  'run.completed',
-  'run.failed',
-];
-const FIRST_EVENTS = ['commit.created', 'merge.completed'];
+const EVENTS: readonly string[] = RECIPE_TRIGGER_EVENTS;
+const FIRST_EVENTS = ['merge.completed'];
 
 interface WebhookFormProps {
   /** The webhook to change, or null for a new one. */
@@ -58,7 +52,9 @@ export function WebhookForm({
     events.length > 0 &&
     (!projectSelection?.required || projectSelection.value !== '');
   const eventName = (event: string) =>
-    EVENTS.includes(event) ? t(event.replace('.', '_') as Parameters<typeof t>[0]) : event;
+    EVENTS.includes(event)
+      ? t(event.replace('.', '_') as Parameters<typeof t>[0])
+      : `${event} (not sent)`;
 
   function submit(event: FormEvent) {
     event.preventDefault();
