@@ -40,7 +40,7 @@ test('saved snapshot → edit → Review → commit → edit again, including em
       await expect(page.getByRole('button', { name: 'Review changes' })).toBeDisabled();
     };
     // Dirty Review saves the exact definition and reviews unchanged empty content.
-    await page.getByRole('textbox', { name: 'Name item/title', exact: true }).click();
+    await openField(page, 'item/title');
     await page.getByLabel('Type item/title', { exact: true }).selectOption('number');
     await page.getByRole('button', { name: 'Review changes', exact: true }).click();
     const confirmation = page.getByRole('region', { name: 'Check your schema changes' });
@@ -81,7 +81,7 @@ test('saved snapshot → edit → Review → commit → edit again, including em
     await expect((await openField(page, 'item/title')).type).toHaveValue('number');
 
     // Save without committing, then reload and keep editing the saved definition.
-    await page.getByRole('textbox', { name: 'Name item/title', exact: true }).click();
+    await openField(page, 'item/title');
     await page.getByLabel('Type item/title', { exact: true }).selectOption('string');
     await expect(page.getByText('All changes saved', { exact: true })).toBeVisible();
     await page.reload();
@@ -103,9 +103,9 @@ test('saved snapshot → edit → Review → commit → edit again, including em
     } }));
     await page.reload();
     // Required content is explicit: create the missing node, then enter its title.
-    await page.getByRole('textbox', { name: 'Name item', exact: true }).click();
+    await openField(page, 'item');
     await page.getByLabel('Required item', { exact: true }).check();
-    await page.getByRole('textbox', { name: 'Name item/title', exact: true }).click();
+    await openField(page, 'item/title');
     await page.getByLabel('Required item/title', { exact: true }).check();
     await page.getByRole('button', { name: 'Review changes', exact: true }).click();
     const repair = page.getByRole('region', { name: 'Update your content', exact: true });

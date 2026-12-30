@@ -60,6 +60,7 @@ import { schemaSourceRelations } from '@/domain/schemas/schemaSourceRelations';
 import type { SchemaSourceIdentity } from '@/hooks/schemas/useSchemaSourceIdentities';
 import type { SchemaSaveState } from '@/types/schemas';
 import { markNavigationTiming } from '@/utils/navigationTiming';
+import { EditButton } from './EditButton';
 import styles from './SchemaDataEditor.module.css';
 import {
   SchemaDefinitionStructure,
@@ -70,6 +71,7 @@ import {
 import { SchemaDetailsPanel } from './SchemaDetailsPanel';
 import overlay from './SchemaEditorOverlay.module.css';
 import { SchemaEditorSelect } from './SchemaEditorSelect';
+import { SchemaFieldFacts } from './SchemaFieldFacts';
 import { SchemaFieldTree } from './SchemaFieldTree';
 import { SchemaFieldValueTest } from './SchemaFieldValueTest';
 import type { SchemaSourceItem } from './SchemaModuleSource';
@@ -213,6 +215,8 @@ export function SchemaDataEditor({
   const [definition, setDefinition] = useState<SchemaDefinition>();
   const [dirty, setDirty] = useState(false);
   const [selected, setSelected] = useState<string>();
+  /** Whether the opened row shows its inputs. Opening a row only reads it. */
+  const [editing, setEditing] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState('');
   const [panel, setPanel] = useState<'properties' | 'rules'>('properties');
@@ -388,6 +392,7 @@ export function SchemaDataEditor({
     if (!row) return false;
     revealField.current = row.path;
     setSelected(row.path);
+    setEditing(false);
     setPanel('properties');
     setQuery('');
     setCollapsed({});
@@ -437,6 +442,7 @@ export function SchemaDataEditor({
       );
       change(next, mappings);
       setSelected(JSON.stringify(location));
+      if (item) setEditing(false);
       setConflict(undefined);
       if (target) setCollapsed((current) => ({ ...current, [target.path]: false }));
       setNotice(
@@ -458,6 +464,7 @@ export function SchemaDataEditor({
   }
   function select(row: SchemaFieldRow) {
     if (validationError) return;
+    if (row.path !== selected) setEditing(false);
     setSelected(row.path);
     setPanel('properties');
   }
@@ -555,6 +562,7 @@ export function SchemaDataEditor({
       const result = addSchemaField(definition, parent, kind);
       change(result.definition);
       setSelected(result.path);
+      setEditing(true);
       setQuery('');
       setPanel('properties');
       if (parent) setCollapsed((current) => ({ ...current, [parent.path]: false }));
@@ -630,6 +638,7 @@ export function SchemaDataEditor({
     setHistory([]);
     setConflict(undefined);
     setSelected(undefined);
+    setEditing(false);
     loaded.current = undefined;
     setDefinition(undefined);
     setResetKey((value) => value + 1);
@@ -895,7 +904,7 @@ export function SchemaDataEditor({
       </DropdownMenu>
     </span>
   );
-  /** The page's own row: names are typed in place, and the rest opens under the pressed row. */
+  /** The page's own row. Pressing it opens what it says. Only its Edit button shows the inputs. */
   const studioRow = (
     row: SchemaFieldRow,
     handle: ReactNode,
@@ -903,6 +912,7 @@ export function SchemaDataEditor({
     moveTo: ReactNode
   ) => {
     const open = selected === row.path;
+    const edit = open && editing;
     return (
       <SchemaRow
         key={row.path}
@@ -919,18 +929,19 @@ export function SchemaDataEditor({
           else if (!validationError) setSelected(undefined);
         }}
         name={
-          <span
-            className={styles.rowName}
-            onFocus={selectRow}
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => event.stopPropagation()}
-            role="presentation"
-          >
-            {nameInput(row)}
-          </span>
+          edit ? (
+            <span
+              className={styles.rowName}
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => event.stopPropagation()}
+              role="presentation"
+            >
+              {nameInput(row)}
+            </span>
+          ) : undefined
         }
         controls={
-          open && (
+          edit && (
             <>
               {row.kind === 'slot' && <Control>{typeSelect(row)}</Control>}
               <Control>
@@ -947,8 +958,15 @@ export function SchemaDataEditor({
         }
       >
         <div className={styles.rowDetails}>
+          {!edit && <SchemaFieldFacts definition={row.definition} />}
           <div className={styles.rowTools}>
-            {row.kind === 'node' && (
+            <EditButton
+              what={row.semanticPath}
+              editing={edit}
+              disabled={edit ? !!validationError : locked}
+              onChange={setEditing}
+            />
+            {edit && row.kind === 'node' && (
               <Button
                 size="sm"
                 variant="canvas-outline"
@@ -958,7 +976,7 @@ export function SchemaDataEditor({
                 <Plus size={14} aria-hidden="true" /> Add field
               </Button>
             )}
-            {moveTo}
+            {edit && moveTo}
             {onShowRules && (
               <Button
                 size="sm"
@@ -971,24 +989,26 @@ export function SchemaDataEditor({
             )}
             {(row.kind === 'node' || row.definition.type === 'object') && renderSource(row)}
           </div>
-          <SchemaFieldProperties
-            key={row.path}
-            studio
-            ruleTest={
-              row.kind === 'slot' ? (
-                <SchemaFieldValueTest
-                  disclosure
-                  definition={row.definition}
-                  required={row.required}
-                  path={row.semanticPath}
-                />
-              ) : undefined
-            }
-            kind={row.kind}
-            path={row.semanticPath}
-            value={row.definition}
-            onChange={(value) => update(row, row.name, value)}
-          />
+          {edit && (
+            <SchemaFieldProperties
+              key={row.path}
+              studio
+              ruleTest={
+                row.kind === 'slot' ? (
+                  <SchemaFieldValueTest
+                    disclosure
+                    definition={row.definition}
+                    required={row.required}
+                    path={row.semanticPath}
+                  />
+                ) : undefined
+              }
+              kind={row.kind}
+              path={row.semanticPath}
+              value={row.definition}
+              onChange={(value) => update(row, row.name, value)}
+            />
+          )}
         </div>
       </SchemaRow>
     );
@@ -1282,7 +1302,11 @@ export function SchemaDataEditor({
         >
           {definition ? (
             <SchemaFieldValidation key={resetKey} onValidationChange={setRelationError}>
-              <SchemaRelations definition={definition} onChange={change} />
+              <SchemaRelations
+                definition={definition}
+                onChange={change}
+                invalid={!!relationError}
+              />
             </SchemaFieldValidation>
           ) : (
             <output>

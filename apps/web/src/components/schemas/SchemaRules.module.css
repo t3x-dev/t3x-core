@@ -14,8 +14,7 @@
 .rules .path,
 .rules .add,
 .guidance,
-.guidance label,
-.row > button {
+.guidance label {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -32,19 +31,22 @@
 .rules h3 {
   font-weight: 600;
 }
-.rules button {
+.rules .path,
+.rules header button {
   cursor: pointer;
   color: var(--accent-commit);
+}
+.rules .path,
+.rules .all {
   text-decoration: var(--link-line);
   text-underline-offset: 3px;
 }
-.rules button:disabled {
+.rules header button:disabled {
   cursor: default;
   color: var(--text-tertiary);
 }
 .rules .all:hover,
-.rules .path:hover,
-.row > button:hover {
+.rules .path:hover {
   text-decoration: underline;
 }
 .rules .add {
@@ -59,7 +61,6 @@
 .rules header span,
 .sectionTitle span,
 .rules section > p,
-.row span,
 .form p,
 .guidance {
   font-size: 12px;
@@ -73,20 +74,6 @@
 .sectionTitle > span:nth-child(3) {
   margin-left: auto;
 }
-.row,
-.check {
-  display: grid;
-  align-items: center;
-  gap: 16px;
-  grid-template-columns: minmax(0, 25%) minmax(0, 1fr) minmax(0, 24%) auto;
-  padding: 13px 16px;
-}
-.check {
-  grid-template-columns: minmax(0, 25%) minmax(0, 1fr);
-}
-.check span {
-  color: var(--text-primary);
-}
 .rules .path {
   gap: 4px;
   justify-self: start;
@@ -95,31 +82,24 @@
 .path svg {
   flex-shrink: 0;
 }
-.check + .check,
-.entry + .entry {
-  border-top: 1px solid var(--stroke-divider);
+.details {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
 }
-.row strong {
-  font-weight: 600;
+.details > .form,
+.details > dl {
+  width: 100%;
 }
-.row span {
-  display: block;
-  margin-top: 3px;
-}
-.row p {
+.details > p {
   white-space: pre-wrap;
-}
-.entry[data-active] > .row {
-  background: var(--accent-commit-soft);
 }
 .rules section > p {
   padding: 18px 16px;
 }
-.rules .row [role="alert"] {
+.missing {
+  display: block;
   color: var(--status-error);
-}
-.form {
-  padding: 14px 16px;
 }
 .form p {
   margin-top: 8px;
@@ -138,22 +118,4 @@
   padding: 5px 8px;
   color: var(--text-primary);
   max-width: 380px;
-}
-
-/* On a phone the rule goes under its name. */
-@media (max-width: 640px) {
-  .row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 4px 12px;
-  }
-  .row > :first-child {
-    grid-area: 1 / 1;
-  }
-  .row > :nth-child(2) {
-    grid-area: 2 / 1 / 3 / -1;
-  }
-  .check {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
 }

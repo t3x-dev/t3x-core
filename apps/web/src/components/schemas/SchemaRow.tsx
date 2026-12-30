@@ -30,6 +30,16 @@ const icons: Record<string, LucideIcon> = {
   object: Braces,
 };
 
+export function SchemaRowIcon({ row }: { row: SchemaFieldRow }) {
+  const Icon =
+    row.kind === 'node'
+      ? row.definition.repeated === true
+        ? Layers2
+        : Box
+      : (icons[String(row.definition.type)] ?? FileText);
+  return <Icon size={16} aria-hidden="true" />;
+}
+
 /** One section or field and its rule in plain words, the same while reading and while editing. */
 export function SchemaRow({
   row,
@@ -49,21 +59,15 @@ export function SchemaRow({
   /** What the row was in the committed schema. */
   change?: SchemaRowChange;
 }) {
-  const section = row.kind === 'node';
   const about = row.definition.description;
-  const Icon = section
-    ? row.definition.repeated === true
-      ? Layers2
-      : Box
-    : (icons[String(row.definition.type)] ?? FileText);
   return (
     <NodeRow
       {...rest}
       name={name}
       path={row.semanticPath}
       depth={row.depth}
-      section={section}
-      icon={<Icon size={16} aria-hidden="true" />}
+      section={row.kind === 'node'}
+      icon={<SchemaRowIcon row={row} />}
       value={
         controls ? (
           <span className={s.controls}>

@@ -85,13 +85,6 @@
   font-size: 14px;
   overflow-wrap: anywhere;
 }
-.details dl > div {
-  display: grid;
-  grid-template-columns: 110px minmax(0, 1fr);
-  gap: 12px;
-  padding-block: 3px;
-}
-.details dt,
 .details h3 span,
 .details p,
 .details small {

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
 import { bindSchemaFixture, data } from '../fixtures/schema-definition';
-import { schemaMenu } from '../fixtures/schema-review';
+import { openField, schemaMenu } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 
 const definition = {
@@ -47,7 +47,14 @@ test('read a draft relationship, edit and resume its candidate without changing 
     await page.getByRole('link', { name: 'Edit schema' }).click();
     const cycles = relations.getByLabel('acyclic for relation depends_on');
     await expect(relations.getByText('belongs_to', { exact: true })).toBeVisible();
-    if (!await cycles.isVisible()) await type.click();
+    // Pressing the relation shows what it says. Only Edit shows the inputs.
+    const editRelation = async () => {
+      await expect(relations.getByRole('button', { name: 'Add relation' })).toBeEnabled();
+      await type.click();
+      await expect(relations.getByRole('combobox')).toHaveCount(0);
+      await relations.getByRole('button', { name: 'Edit relation depends_on' }).click();
+    };
+    await editRelation();
     await expect(cycles).toHaveValue('true');
     await capture('rel-edit');
     const saving = page.waitForResponse((res) => res.url().endsWith(`/edit-candidates/${workspaceId}`) && res.request().method() === 'PUT');
@@ -59,7 +66,7 @@ test('read a draft relationship, edit and resume its candidate without changing 
     await expect(cycles).toHaveValue('false');
     await page.reload();
     await expect(type).toBeVisible();
-    if (!await cycles.isVisible()) await type.click();
+    await editRelation();
     await expect(cycles).toHaveValue('false');
     await capture('rel-recovered');
     const after = await authoring();
@@ -92,7 +99,7 @@ test('read a draft relationship, edit and resume its candidate without changing 
     await resume.click();
     await expect(page.getByRole('tab', { name: 'Fields', exact: true })).toHaveAttribute('aria-selected', 'true');
     await page.getByRole('tab', { name: 'Relations' }).click();
-    if (!await cycles.isVisible()) await type.click();
+    await editRelation();
     await expect(cycles).toHaveValue('false');
     await schemaMenu(page, 'History');
     await expect(pending.getByRole('button', { name: 'Edit fields' })).toBeVisible();
@@ -131,6 +138,7 @@ test('trace a guideline to its fields, save a candidate rule and resume it', asy
     await expect(shared.getByText('Across all matching items, require at least one belongs_to connection from tasks/* to project.')).toBeVisible();
     await expect(shared.getByText('Guideline', { exact: true })).toBeVisible();
     await capture('rules-reader');
+    await shared.getByText('check_owner').click();
     await shared.getByRole('button', { name: 'Open tasks/owner in the fields' }).click();
     await expect(page.getByRole('treeitem', { selected: true })).toContainText('owner');
     await page.getByRole('button', { name: 'View related rules' }).click();
@@ -139,16 +147,20 @@ test('trace a guideline to its fields, save a candidate rule and resume it', asy
     await capture('rules-field');
     await page.getByRole('link', { name: 'Edit schema' }).click();
     await page.getByRole('button', { name: 'Show all rules' }).click();
+    await shared.getByText('task_project').click();
     await shared.getByRole('button', { name: 'Edit rule task_project' }).click();
     await expect(page.getByLabel('From node for rule task_project')).toHaveValue('tasks/*');
     await capture('rules-connection');
+    await shared.getByText('check_owner').click();
     await shared.getByRole('button', { name: 'Edit rule check_owner' }).click();
     await expect(page.getByLabel('Description for rule check_owner')).toBeVisible();
     await capture('rules-guideline');
     const saving = page.waitForResponse((res) => res.url().endsWith(`/edit-candidates/${workspaceId}`) && res.request().method() === 'PUT');
     const additional = 'Confirm tasks/title with tasks/owner.';
     await page.getByLabel('Description for rule check_owner').fill(additional);
+    await shared.getByRole('button', { name: 'Done editing rule check_owner' }).click();
     await shared.getByRole('button', { name: 'Open tasks/title in the fields' }).click();
+    await openField(page, 'tasks/title');
     await expect(page.getByLabel('Length ≥ for slot tasks/title')).toHaveValue('1');
     await capture('rules-in-structure');
     const saved = await data(await saving);
@@ -188,7 +200,7 @@ test('count stored values separately from the paths that need a new required fie
     const initial = await draft();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/project/${projectId}?tab=schemas&schemaView=studio&workspace=${workspaceId}&branch=main`);
-    await page.getByRole('textbox', { name: 'Name tasks/owner', exact: true }).click();
+    await openField(page, 'tasks/owner');
     const saving = page.waitForResponse((res) => res.url().endsWith(`/edit-candidates/${workspaceId}`) && res.request().method() === 'PUT');
     await page.getByLabel('Required tasks/owner', { exact: true }).check();
     await data(await saving);

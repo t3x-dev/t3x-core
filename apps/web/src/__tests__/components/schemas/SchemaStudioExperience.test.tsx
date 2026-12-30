@@ -11,6 +11,7 @@ import { dump, load } from 'js-yaml';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { SchemaStudioExperience } from '@/components/schemas/SchemaStudioExperience';
 import type { WorkspaceSchemaBinding } from '@/types/workspaces';
+import { editSchemaRow, schemaRow } from '../../fixtures/schemaRows';
 
 function saveNow() {
   const yamlSave = screen.queryByRole('button', { name: 'Save now', exact: true });
@@ -22,11 +23,11 @@ function saveNow() {
   }
   return screen.getByRole('menuitem', { name: 'Save now', exact: true });
 }
-/** A field's controls appear in its row once the row is open. */
+/** A field's controls appear in its row after its Edit button is pressed. */
 function control(label: string) {
   const present = screen.queryByLabelText(label);
   if (present) return present;
-  fireEvent.focus(screen.getByLabelText(label.replace(/^(Type|Required) /, 'Name ')));
+  editSchemaRow(label.replace(/^(Name|Type|Required) /, ''));
   return screen.getByLabelText(label);
 }
 function openMore() {
@@ -542,7 +543,7 @@ it.each([
     })
   );
   if (parameter === 'candidate') {
-    expect(screen.getByRole('textbox', { name: 'Name private_node' })).toBeVisible();
+    expect(schemaRow('private_node')).toBeVisible();
     openSources();
     expect(
       screen.getByRole('checkbox', { name: 'Select Shared foundation for combination' })
@@ -987,7 +988,7 @@ it('preserves a prepared definition with no source pins when combining sources',
       : {}),
   });
   render(<SchemaStudioExperience projectId="p" />);
-  await screen.findByRole('textbox', { name: 'Name item2' });
+  await waitFor(() => expect(schemaRow('item2')).toBeVisible());
   openSources();
   const dialog = within(screen.getByRole('dialog', { name: 'Schema sources' }));
   fireEvent.click(dialog.getByRole('button', { name: 'Combine selected…' }));
@@ -2038,7 +2039,7 @@ it.each([
   render(<SchemaStudioExperience projectId="p" />);
   openSources();
   await expectBoundSnapshot();
-  expect(control('Type item/title')).toHaveValue('number');
+  expect(schemaRow('item/title')).toHaveTextContent('Number');
   expect(screen.queryAllByText('Draft', { exact: true })).toHaveLength(committed ? 0 : 1);
   expect(screen.queryByText(/needs missing sources/)).not.toBeInTheDocument();
 });
@@ -2227,7 +2228,7 @@ it.each([
   };
   render(<SchemaStudioExperience projectId="p" />);
   expect(screen.getByText('Ready', { exact: true })).toBeVisible();
-  fireEvent.focus(screen.getByLabelText('Name task/title'));
+  editSchemaRow('task/title');
   if (invalid) {
     fireEvent.change(screen.getByLabelText('Name task/title'), { target: { value: '1title' } });
   } else {
@@ -2409,7 +2410,7 @@ it('groups editing tools separately from next steps and opens global rules from 
   expect(screen.getByRole('button', { name: 'Review changes' })).toBeVisible();
   expect(screen.getAllByRole('button', { name: 'Undo last change' })).toHaveLength(1);
   expect(screen.queryByRole('button', { name: 'Relationships & rules…' })).not.toBeInTheDocument();
-  fireEvent.focus(screen.getByLabelText('Name task/title'));
+  editSchemaRow('task/title');
   fireEvent.change(screen.getByLabelText('Description for slot task/title'), {
     target: { value: 'Edited title' },
   });
@@ -2423,7 +2424,7 @@ it('groups editing tools separately from next steps and opens global rules from 
     button: 0,
     ctrlKey: false,
   });
-  fireEvent.focus(screen.getByLabelText('Name task/title'));
+  editSchemaRow('task/title');
   expect(screen.getByLabelText('Description for slot task/title')).toHaveValue('');
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
   expect(mocks.apply).not.toHaveBeenCalled();
@@ -2442,7 +2443,7 @@ it.each([
     workspace: { id: 'workspace_branch:main', revision: 2, changes: [] },
   };
   render(<SchemaStudioExperience projectId="p" />);
-  fireEvent.focus(screen.getByLabelText('Name task/title'));
+  editSchemaRow('task/title');
   fireEvent.change(screen.getByLabelText('Description for slot task/title'), {
     target: { value: 'Unsaved description' },
   });
@@ -2469,7 +2470,7 @@ it.each([
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'Undo last change' })).toBeDisabled()
   );
-  fireEvent.focus(screen.getByLabelText('Name task/title'));
+  editSchemaRow('task/title');
   expect(screen.getByLabelText('Description for slot task/title')).toHaveValue('');
   expect(screen.queryByLabelText('Default value for slot task/title')).not.toBeInTheDocument();
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
@@ -2664,6 +2665,7 @@ it('keeps the selected field, undo history and unsaved edits while comparing Sch
   };
   expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true');
   switchTo('Fields');
+  editSchemaRow('checklist/title');
   const input = screen.getByLabelText('Description for slot checklist/title');
   expect(input).toBeVisible();
   fireEvent.change(input, { target: { value: 'Keep these changes' } });
@@ -2715,6 +2717,10 @@ it('retains a malformed relationship and returns to its input from another secti
   expect(screen.getByText('Use _ instead of -.')).toBeVisible();
   fireEvent.click(menuItem('History'));
   expect(name).not.toBeVisible();
+  // The closed menu hands the focus back to its button first.
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'More schema actions' })).toHaveFocus()
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Show the error' }));
   await waitFor(() => expect(name).toHaveFocus());
   expect(name).toHaveValue('bad-name');
@@ -3354,7 +3360,8 @@ it('names the field when an edit makes the schema contradict itself', async () =
     workspace: { id: 'workspace_branch:main', revision: 2, changes: [] },
   };
   render(<SchemaStudioExperience projectId="p" />);
-  fireEvent.focus(await screen.findByLabelText('Name task/title'));
+  await waitFor(() => expect(schemaRow('task/title')).toBeVisible());
+  editSchemaRow('task/title');
   mocks.previewError =
     'INVALID_SCHEMA: nodes.task.slots.title.minLength cannot be greater than nodes.task.slots.title.maxLength';
   fireEvent.change(screen.getByLabelText('Description for slot task/title'), {

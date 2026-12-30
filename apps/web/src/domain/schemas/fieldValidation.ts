@@ -14,6 +14,27 @@ export const fieldConstraintLabels: Record<string, string> = {
   pattern: 'Matches pattern',
 };
 
+/** The name of each setting of a section or field. */
+export const fieldPropertyLabels: Record<string, string> = {
+  description: 'Description',
+  contentGuidance: 'Content guidance',
+  contentKind: 'Content structure',
+  provenanceRequired: 'Require supporting evidence',
+  enum: 'Allowed values',
+  const: 'Fixed value',
+  default: 'Default value',
+  examples: 'Examples',
+  minimum: 'Minimum value',
+  maximum: 'Maximum value',
+  minLength: 'Minimum length',
+  maxLength: 'Maximum length',
+  maxWords: 'Maximum words',
+  pattern: 'Text pattern (regex)',
+  format: 'Format hint',
+  gapQuestion: 'Prompt for missing information',
+  repeated: 'Allow multiple items',
+};
+
 export function fieldConstraintCount(definition: SchemaDefinition) {
   return Object.keys(fieldConstraintLabels).filter((key) => definition[key] !== undefined).length;
 }

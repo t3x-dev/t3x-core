@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { APIResponse } from '@playwright/test';
 import { API_BASE, cleanupProject } from '../fixtures/api-helpers';
-import { openModules, schemaMenu } from '../fixtures/schema-review';
+import { openField, openModules, schemaMenu, schemaRow } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 
 test('import a release into this Workspace, then combine another release with existing edits', async ({ page, request }, testInfo) => {
@@ -69,19 +69,19 @@ test('import a release into this Workspace, then combine another release with ex
     await page.getByRole('button',{name:'Review import',exact:true}).click();
     await expect(confirm).toContainText(name);
     await confirm.getByRole('button', { name: 'Import schema', exact: true }).click();
-    const title = page.getByRole('textbox', { name: 'Name list/title', exact: true });
-    await expect(title).toBeEditable();
-    await expect(page.getByRole('textbox', { name: 'Name items/goal', exact: true })).toBeVisible();
+    await expect(schemaRow(page, 'list/title')).toBeVisible();
+    await expect(schemaRow(page, 'items/goal')).toBeVisible();
     const first = await candidate();
     expect(first.baseSources).toMatchObject([{ canonicalName: 't3x/weekly-goals', version: '1.0.0' }]);
     await page.reload();
-    await expect(title).toBeEditable();
+    await expect(schemaRow(page, 'list/title')).toBeVisible();
     await openModules(page);
     await expect(page.getByRole('button', { name: 'Select source node list', exact: true })).toBeVisible();
     expect((await candidate()).revision).toBe(first.revision);
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('imported-editor.png') });
 
     // Make a real edit before importing the second release.
+    const { name: title } = await openField(page, 'list/title');
     await title.fill('week_title');
     await title.press('Tab');
     // A tab switch neither abandons pending edits nor starts another candidate.
@@ -91,17 +91,16 @@ test('import a release into this Workspace, then combine another release with ex
     await expect.poll(async () => (await candidate()).revision).toBeGreaterThan(first.revision);
     const renamedRevision = (await candidate()).revision;
     await page.getByRole('tab', { name: 'Fields', exact: true }).click();
-    const originalGoal = page.getByRole('textbox', { name: 'Name items/goal', exact: true });
-    await originalGoal.click();
+    await openField(page, 'items/goal');
     const length = page.getByLabel('Length ≥ for slot items/goal');
     await length.fill('3');
     await length.press('Tab');
     await expect.poll(async()=> (await candidate()).revision).toBeGreaterThan(renamedRevision);
     const edited = await candidate();
-    const renamed = page.getByRole('textbox', { name: 'Name list/week_title', exact: true });
-    await expect(renamed).toBeEditable();
+    const renamed = schemaRow(page, 'list/week_title');
+    await expect(renamed).toBeVisible();
     await page.reload();
-    await expect(renamed).toBeEditable();
+    await expect(renamed).toBeVisible();
     expect((await candidate()).revision).toBe(edited.revision);
     await schemaMenu(page, 'Schema library');
     await browse('Weekly goals');
@@ -143,9 +142,9 @@ test('import a release into this Workspace, then combine another release with ex
     await save.click();
     await expect(combination).toHaveCount(0);
     await page.reload();
-    await expect(page.getByRole('textbox', { name: 'Name list/week_title', exact: true })).toBeEditable();
-    await expect(page.getByRole('textbox', { name: 'Name items/task', exact: true })).toBeVisible();
-    await originalGoal.click();
+    await expect(renamed).toBeVisible();
+    await expect(schemaRow(page, 'items/task')).toBeVisible();
+    await openField(page, 'items/goal');
     await expect(length).toHaveValue('3');
     await page.screenshot({animations:'disabled',path:testInfo.outputPath('modules-reopened.png')});
     expect((await candidate()).baseSources).toHaveLength(2);

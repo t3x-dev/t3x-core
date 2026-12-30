@@ -28,10 +28,23 @@ export async function openModules(page: Page) {
   return modules;
 }
 
-/** Opens a field in its row, where its type and whether it is required can be changed. */
+/** The row of a section or field in the Schema list. */
+export function schemaRow(page: Page, path: string) {
+  return page
+    .getByRole('tree', { name: 'Schema fields' })
+    .getByRole('treeitem')
+    .filter({ has: page.locator(`[title="${path}"]`) });
+}
+
+/** Opens a field and presses Edit, so its name, type and rules can be changed. */
 export async function openField(page: Page, path: string) {
-  await page.getByRole('textbox', { name: `Name ${path}`, exact: true }).focus();
+  const row = schemaRow(page, path);
+  if ((await row.getAttribute('aria-selected')) !== 'true') await row.click();
+  const done = page.getByRole('button', { name: `Done editing ${path}`, exact: true });
+  if (!(await done.isVisible()))
+    await page.getByRole('button', { name: `Edit ${path}`, exact: true }).click();
   return {
+    name: page.getByRole('textbox', { name: `Name ${path}`, exact: true }),
     type: page.getByLabel(`Type ${path}`, { exact: true }),
     required: page.getByLabel(`Required ${path}`, { exact: true }),
   };

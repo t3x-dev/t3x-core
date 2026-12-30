@@ -491,6 +491,12 @@ field in it. Between stages, only the stage and its next action change.
   holds now, without red and green. Schema is built from
   it, and Structure on State has the same columns at the compact size. A plain row that
   changed shows the change in place of its value.
+- **Read first, edit on request.** A row is brief. Pressing it only shows more, on
+  every page. Editing starts with an **Edit** button in the opened details, never with
+  a press on a name or a value. The same button then says **Done**:
+  [`EditButton`](../src/components/schemas/EditButton.tsx). A row that a person has
+  just added opens ready to edit, because adding is the request. Someone who may not
+  edit sees the same details without the button.
 - **Tell the story on demand.** The story opens under its row, in one layout:
   [`ChangeStory`](../src/components/project/ChangeStory.tsx) for two branches,
   [`VersionStory`](../src/components/diff/VersionStory.tsx) for two commits and

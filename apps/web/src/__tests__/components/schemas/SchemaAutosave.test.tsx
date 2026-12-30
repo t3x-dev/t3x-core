@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SchemaDataEditor } from '@/components/schemas/SchemaDataEditor';
 import { SchemaYamlEditor } from '@/components/schemas/SchemaYamlEditor';
 import type { SchemaSaveState } from '@/types/schemas';
+import { editSchemaRow } from '../../fixtures/schemaRows';
 import { deferred } from '../../hooks/deferred';
 
 vi.mock('@/hooks/schemas/useStudioPreview', () => ({ useStudioPreview: () => ({}) }));
@@ -70,7 +71,7 @@ function setup(
     );
   }
   const view = render(<Harness />);
-  fireEvent.focus(screen.getByLabelText('Name item/title'));
+  editSchemaRow('item/title');
   return {
     ...view,
     change: (value: string) =>
@@ -148,7 +149,7 @@ it('does not replace an acknowledged snapshot with the old preview during refres
     onPreview: vi.fn(),
   };
   const view = render(<SchemaDataEditor {...props} loading={false} revisionKey="r1" />);
-  fireEvent.focus(screen.getByLabelText('Name item/title'));
+  editSchemaRow('item/title');
   fireEvent.change(screen.getByLabelText('Description for slot item/title'), {
     target: { value: 'saved text' },
   });

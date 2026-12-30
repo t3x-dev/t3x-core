@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { confirmAdoption, expectFixedSchemaReview, schemaMenu } from '../fixtures/schema-review';
+import { confirmAdoption, expectFixedSchemaReview, schemaMenu, schemaRow } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 import {
   API_BASE,
@@ -162,7 +162,7 @@ test('reviews a real published upgrade and retains the exact target Workspace th
       }
     );
     await expect(page.getByRole('main', { name: 'Schema editor' })).toBeVisible();
-    await expect(page.getByRole('textbox', { name: 'Name system_architecture', exact: true })).toBeVisible();
+    await expect(schemaRow(page, 'system_architecture')).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('upgrade-active.png'),
       animations: 'disabled',
