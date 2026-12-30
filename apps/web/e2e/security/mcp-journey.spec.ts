@@ -8,7 +8,6 @@ import type {
   VerifyTransitionResult,
   WorkspaceDeliveryList,
   WorkspaceDeliveryResult,
-  WorkspaceDeployment,
 } from '@t3x-dev/api-client';
 import { expect, test } from '@playwright/test';
 import { waitForRequestBudget } from '../fixtures/api-helpers';
@@ -30,7 +29,7 @@ test.skip(
   'Requires the isolated authenticated MCP journey phase.'
 );
 
-test('Web-authorized MCP Source to Commit and preview rollback', async ({ page }, testInfo) => {
+test('Web-authorized MCP Source to Commit and portable artifact', async ({ page }, testInfo) => {
   test.setTimeout(180_000);
   const port = Number(process.env.T3X_E2E_F3_MODEL_PORT);
   expect(Number.isInteger(port) && port > 0).toBe(true);
@@ -59,7 +58,7 @@ test('Web-authorized MCP Source to Commit and preview rollback', async ({ page }
     );
     const agent = mcpClient(
       credential.key,
-      'read-only,workspace,workspace:write,workspace:candidates:write,sources,sources:ingest,sources:generate,transitions,transitions:verify,decision:accept,delivery,delivery:prepare,delivery:deploy,delivery:rollback'
+      'read-only,workspace,workspace:write,workspace:candidates:write,sources,sources:ingest,sources:generate,transitions,transitions:verify,decision:accept,delivery,delivery:prepare'
     );
     clients.push(agent);
     await agent.connect();
@@ -313,9 +312,8 @@ test('Web-authorized MCP Source to Commit and preview rollback', async ({ page }
       invoke<{
         workspace_revision: number;
         commit_digest: string | null;
-        current_deployment: WorkspaceDeployment | null;
       }>(agent, 't3x_workspace_delivery', { ...scope, action: 'list' });
-    const deploy = async (commit_digest: string, state_digest: string) => {
+    const deliver = async (commit_digest: string, state_digest: string) => {
       const delivery = await list();
       expect(delivery.commit_digest).toBe(commit_digest);
       const { receipt, artifact } = await invoke<WorkspaceDeliveryResult>(
@@ -336,48 +334,21 @@ test('Web-authorized MCP Source to Commit and preview rollback', async ({ page }
         sourceState: { digest: state_digest },
         byteDigest: receipt.artifactDigest,
       });
-      const { deployment } = await invoke<{ deployment: WorkspaceDeployment }>(
-        agent,
-        't3x_workspace_delivery',
-        {
-          ...scope,
-          action: 'deploy',
-          delivery_id: receipt.id,
-          request_id: randomUUID(),
-        }
-      );
-      expect(deployment.actualArtifactDigest).toBe(receipt.artifactDigest);
-      return deployment;
+      return receipt;
     };
     const firstCommit = await approve(firstReview, null);
-    const firstDeploy = await deploy(firstCommit, await exportCommit(firstCommit, firstValue));
+    const first = await deliver(firstCommit, await exportCommit(firstCommit, firstValue));
     await waitForRequestBudget(page.request, 'fresh');
     const secondTitle = 'Revised preview title';
     await edit('prd/title', secondTitle);
     const secondCommit = await approve(await prepareReview(), firstCommit);
-    const secondDeploy = await deploy(
+    const second = await deliver(
       secondCommit,
       await exportCommit(secondCommit, { prd: { ...prd, title: secondTitle } })
     );
-    expect(secondDeploy.actualArtifactDigest).not.toBe(firstDeploy.actualArtifactDigest);
-    const { deployment: rollback } = await invoke<{ deployment: WorkspaceDeployment }>(
-      agent,
-      't3x_workspace_delivery',
-      {
-        ...scope,
-        action: 'rollback',
-        deployment_id: firstDeploy.id,
-        request_id: randomUUID(),
-      }
-    );
-    expect(rollback).toMatchObject({
-      kind: 'rollback',
-      previousArtifactDigest: secondDeploy.actualArtifactDigest,
-      actualArtifactDigest: firstDeploy.actualArtifactDigest,
-    });
-    expect((await list()).current_deployment).toEqual(rollback);
+    expect(second.artifactDigest).not.toBe(first.artifactDigest);
     const webDelivery = await actor<WorkspaceDeliveryList>('GET', `${workspace}/deliveries`);
-    expect(webDelivery.currentDeployment).toEqual(rollback);
+    expect(webDelivery.receipts.map(({ id }) => id)).toEqual([second.id, first.id]);
     expect((await head()).head_commit_hash).toBe(secondCommit);
     await testInfo.attach('Journey evidence', {
       contentType: 'application/json',
@@ -388,7 +359,7 @@ test('Web-authorized MCP Source to Commit and preview rollback', async ({ page }
         review_digest: firstReview.review.snapshot_digest,
         first_commit: firstCommit,
         second_commit: secondCommit,
-        preview_digest: rollback.actualArtifactDigest,
+        artifact_digest: second.artifactDigest,
       }),
     });
   } finally {
