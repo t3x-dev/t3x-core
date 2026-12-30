@@ -16,6 +16,7 @@ import { LiveEditing } from './FieldEditor';
 import { LiveDraft } from './LiveDraft';
 import type { LiveTools } from './liveTools';
 import { manageTool } from './ManageChanges';
+import { MessageActions } from './MessageActions';
 import { proposalWrite } from './ProposalControls';
 import { ReplyProgress } from './ReplyProgress';
 import { RichMessage } from './RichMessage';
@@ -122,9 +123,12 @@ export function LiveConversation({
         {chat.messages.map((message) => {
           if (message.role === 'user')
             return (
-              <div key={message.id} className={shell.question}>
-                <SentAttachments message={message} />
-                {message.content}
+              <div key={message.id} className={shell.asked}>
+                <div className={shell.question}>
+                  <SentAttachments message={message} />
+                  {message.content}
+                </div>
+                {message.content && <MessageActions own text={message.content} />}
               </div>
             );
           const reply = replies.get(message.id) ?? {};
@@ -141,6 +145,7 @@ export function LiveConversation({
               text={message.content}
               progress={!reply.unavailable && <ReplyProgress rings={message.rings} />}
               reply={reply}
+              last={last === message}
               tools={catalog}
               active={
                 active &&

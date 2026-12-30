@@ -1,19 +1,22 @@
 .form {
   flex: none;
   min-width: 0;
-  margin: 0 20px 20px;
-  padding: 10px 11px;
+  margin-block: 0 20px;
+  padding: 12px 13px;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--corner-surface);
+  border-radius: var(--corner-chat);
   background: var(--surface-card);
-  box-shadow: 0 2px 5px color-mix(in srgb, var(--text-primary) 4%, transparent);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--text-primary) 6%, transparent);
 }
 
 [data-blank] > .form {
   margin-block: 0;
 }
 
-.form:focus-within,
+.form:focus-within {
+  border-color: var(--text-tertiary);
+}
+
 .form[data-drag] {
   border-color: var(--accent-commit);
 }
@@ -39,8 +42,8 @@
 /* The tool row always sits at the bottom. Keep measuring its free space even
    while the input is using the full width above it. */
 .dock {
-  --text: 14px;
-  --line: 21px;
+  --text: 15px;
+  --line: 23px;
   --tool: 32px;
   --spacing: 8px;
   --inset: 5px;
@@ -172,7 +175,7 @@
 
 @container conversation (max-width: 570px) {
   .form {
-    margin: 0 12px 12px;
+    margin-block: 0 12px;
     padding: 9px 8px;
   }
   .dock {
@@ -196,7 +199,6 @@
 @container conversation (max-width: 335px) {
   .form {
     padding-inline: 5px;
-    margin-inline: 7px;
   }
   .dock {
     --tool: 32px;

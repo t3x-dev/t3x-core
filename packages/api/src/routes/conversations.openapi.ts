@@ -21,8 +21,7 @@ import {
   findConversationById,
   findConversationsByProject,
   getConversationContext,
-  getConversationTurnCount,
-  getConversationTurnCounts,
+  getConversationActivity,
   insertConversation,
   renameConversation,
   setConversationContext,
@@ -68,6 +67,7 @@ const ConversationSchema = z.object({
 
 const ConversationWithTurnsSchema = ConversationSchema.extend({
   turns_count: z.number(),
+  last_message_at: z.string().nullable(),
   has_pending_changes: z.boolean(),
 });
 
@@ -80,6 +80,9 @@ const ListConversationsQuerySchema = z.object({
   project_id: z.string().min(1),
   limit: z.coerce.number().int().min(1).max(1000).default(100).optional(),
   offset: z.coerce.number().int().min(0).default(0).optional(),
+  sort: z.enum(['created', 'recent']).optional().openapi({
+    description: 'recent: the newest message first. Applies to limit and offset pages.',
+  }),
   cursor: z.string().optional(),
 });
 
@@ -203,7 +206,7 @@ const toApiConversation = (
     metadataJson: string | null;
     visibility: ConversationVisibility;
   },
-  turnsCount?: number
+  activity?: { turns: number; lastMessageAt: Date } | null
 ) => ({
   conversation_id: conv.conversationId,
   project_id: conv.projectId,
@@ -217,11 +220,12 @@ const toApiConversation = (
   created_at: conv.createdAt.toISOString(),
   metadata: conv.metadataJson ? JSON.parse(conv.metadataJson) : null,
   visibility: conv.visibility,
-  ...(turnsCount === undefined
+  ...(activity === undefined
     ? {}
     : {
-        turns_count: turnsCount,
-        has_pending_changes: conv.commitTrackingStartedAt !== null && turnsCount > 0,
+        turns_count: activity?.turns ?? 0,
+        last_message_at: activity?.lastMessageAt.toISOString() ?? null,
+        has_pending_changes: conv.commitTrackingStartedAt !== null && !!activity,
       }),
 });
 
@@ -290,7 +294,7 @@ conversationRoutes.openapi(listConversationsRoute, async (c) => {
         limit,
         reader: conversationReader(c),
       });
-      const turnCounts = await getConversationTurnCounts(
+      const activity = await getConversationActivity(
         db,
         result.items.map((conversation) => conversation.conversationId)
       );
@@ -299,7 +303,7 @@ conversationRoutes.openapi(listConversationsRoute, async (c) => {
           success: true as const,
           data: {
             items: result.items.map((conversation) =>
-              toApiConversation(conversation, turnCounts.get(conversation.conversationId) ?? 0)
+              toApiConversation(conversation, activity.get(conversation.conversationId) ?? null)
             ),
             next_cursor: result.next_cursor,
             has_more: result.has_more,
@@ -314,9 +318,10 @@ conversationRoutes.openapi(listConversationsRoute, async (c) => {
       projectId,
       limit,
       offset,
+      sort: c.req.valid('query').sort,
       reader: conversationReader(c),
     });
-    const turnCounts = await getConversationTurnCounts(
+    const activity = await getConversationActivity(
       db,
       convs.map((conversation) => conversation.conversationId)
     );
@@ -325,7 +330,7 @@ conversationRoutes.openapi(listConversationsRoute, async (c) => {
         success: true as const,
         data: {
           conversations: convs.map((conversation) =>
-            toApiConversation(conversation, turnCounts.get(conversation.conversationId) ?? 0)
+            toApiConversation(conversation, activity.get(conversation.conversationId) ?? null)
           ),
           project_id: projectId,
           limit,
@@ -462,24 +467,11 @@ conversationRoutes.openapi(getConversationRoute, async (c) => {
     const accessResult = await assertProjectAccess(c, db, conversation.projectId);
     if (accessResult instanceof Response) return accessResult;
 
-    const turnsCount = await getConversationTurnCount(db, conversationId);
-
-    const apiConversation = {
-      conversation_id: conversation.conversationId,
-      project_id: conversation.projectId,
-      title: conversation.title,
-      alias: conversation.alias,
-      parent_commit_hash: conversation.parentCommitHash,
-      committed_as: conversation.committedAs,
-      committed_at: conversation.committedAt?.toISOString() ?? null,
-      has_pending_changes: conversation.commitTrackingStartedAt !== null && turnsCount > 0,
-      position_x: conversation.positionX,
-      position_y: conversation.positionY,
-      created_at: conversation.createdAt.toISOString(),
-      metadata: conversation.metadataJson ? JSON.parse(conversation.metadataJson) : null,
-      visibility: conversation.visibility,
-      turns_count: turnsCount,
-    };
+    const activity = await getConversationActivity(db, [conversationId]);
+    const apiConversation = toApiConversation(
+      conversation,
+      activity.get(conversationId) ?? null
+    );
 
     return c.json({ success: true as const, data: apiConversation }, 200);
   } catch (err) {

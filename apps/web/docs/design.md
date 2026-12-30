@@ -332,9 +332,11 @@ Content. At narrower widths, let the header reflow.
 
 ### Workspace Shell layout
 
-Start with chat alone, centered at up to 800px together with its open
-conversation sidebar. The [panel](workspace-shell.md#use-the-panel) opens beside
-it and uses the remaining width. Preserve user-adjusted pane sizes. When the
+The chat fills the page, as in the chat products people already use. The list of
+chats stands at the left edge and starts open. One line above the chat holds its
+name, the branch, sharing and the draft. Messages and the message box share one
+column of up to 768px. The [panel](workspace-shell.md#use-the-panel) opens beside
+the chat and uses the remaining width. Preserve user-adjusted pane sizes. When the
 inner width is 720px or less, the panel covers the chat until it is closed.
 
 The chat is the navigation. A panel shows one thing at a time, with a name, one
@@ -358,6 +360,8 @@ lower right of an action card. A simple answer needs no tool suggestion.
 Receiving a card leaves the open tab, layout and keyboard focus alone.
 Only an explicit selection opens a tool or inserts an answer. Keep an
 unavailable reference and its explanation with the original message.
+Under a message, show only what can be done with it, such as copying. The newest
+reply shows it at once, and earlier ones when a person points at them.
 
 ### Interface language
 
@@ -577,6 +581,7 @@ Use one scale across the WebUI. The variables live in
 | Button, input, selector, or control group | `--corner-control` | 6px |
 | Small inset mark, such as a key or a highlighted word | `--corner-mark` | 4px |
 | Badge, status, or avatar | `--corner-pill` | Full |
+| Your own message and the message box in a chat | `--corner-chat` | 18px |
 | Shared edge or continuous data row | None | 0 |
 
 Round the exposed corners of a joined surface. Use dividers between rows

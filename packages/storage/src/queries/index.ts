@@ -123,7 +123,7 @@ export {
   findConversationsByProject,
   findWithheldConversation,
   getConversationTurnCount,
-  getConversationTurnCounts,
+  getConversationActivity,
   insertConversation,
   isConversationOwner,
   type ListConversationsOptions,

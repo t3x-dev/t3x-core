@@ -10,7 +10,11 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { ChatFolder, ConversationItem } from '@/domain/workspaces/shellConversations';
+import {
+  type ChatFolder,
+  type ConversationItem,
+  chatsByDay,
+} from '@/domain/workspaces/shellConversations';
 import type { ShellConversations } from '@/hooks/workspaces/useShellConversations';
 import sidebar from '../ConversationSidebar.module.css';
 import { ChatRow, ConfirmRemoval, DraftRow, FolderActions, Rename } from './ConversationActions';
@@ -103,6 +107,9 @@ export function ConversationList({ history: h, current, onSelect, onStart, query
   }, []);
   const active = h.threads.filter((item) => !item.archived);
   const archived = h.threads.filter((item) => item.archived);
+  // A pinned chat shows once, at the top, and says its folder in its menu.
+  const pinned = active.filter((item) => item.pinned);
+  const rest = active.filter((item) => !item.pinned);
   function rows(items: ConversationItem[], filter = '') {
     return (
       <ul className={styles.rows}>
@@ -146,6 +153,12 @@ export function ConversationList({ history: h, current, onSelect, onStart, query
         </section>
       ) : (
         <>
+          {pinned.length > 0 && (
+            <section aria-label="Pinned conversations">
+              <h3>Pinned</h3>
+              {rows(pinned)}
+            </section>
+          )}
           <section>
             <div className={styles.heading}>
               <h3>Folders</h3>
@@ -173,7 +186,7 @@ export function ConversationList({ history: h, current, onSelect, onStart, query
             )}
             {h.folders.map((folder) => (
               <FolderGroup key={folder.id} folder={folder} history={h} onStart={onStart}>
-                {rows(active.filter((item) => item.folder?.id === folder.id))}
+                {rows(rest.filter((item) => item.folder?.id === folder.id))}
               </FolderGroup>
             ))}
           </section>
@@ -182,8 +195,12 @@ export function ConversationList({ history: h, current, onSelect, onStart, query
             {rows(active.filter((item) => item.draftKey && !item.folder))}
           </section>
           <section aria-label="Recent conversations">
-            <h3>Recent</h3>
-            {rows(active.filter((item) => !item.draftKey && !item.folder))}
+            {chatsByDay(rest.filter((item) => !item.draftKey && !item.folder)).map((day) => (
+              <div key={day.label} className={styles.day}>
+                <h3>{day.label}</h3>
+                {rows(day.items)}
+              </div>
+            ))}
             {!active.some((item) => !item.draftKey) && !h.loading && (
               <output>No conversations yet</output>
             )}
