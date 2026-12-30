@@ -15,6 +15,7 @@ import {
   getTransitionProposalPreparation,
   getVerifiedTransitionCommitGraph,
 } from '@t3x-dev/storage';
+import { orderDocument, readFieldOrder } from './field-order';
 
 /** One mapping entry that an author renamed or moved, as the keys that lead to it. */
 export interface RecordedMove {
@@ -506,8 +507,12 @@ export async function locateEntry(
   input: { projectId: string; refHead: string; path: string; commit?: string }
 ): Promise<LocatedEntry | null> {
   const { projectId, refHead } = input;
+  const order = await readFieldOrder(db, projectId);
   const read = async (digest: string) =>
-    shownDocument((await getVerifiedTransitionCommitGraph(db, projectId, digest))?.state);
+    orderDocument(
+      shownDocument((await getVerifiedTransitionCommitGraph(db, projectId, digest))?.state),
+      order
+    );
   const document = await read(refHead);
   const at = (keys: readonly string[], from: readonly string[]): LocatedEntry => {
     const value = valueAtKeys(document, keys);

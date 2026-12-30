@@ -10,6 +10,7 @@ import {
   TransitionRefNotFoundError,
 } from '@t3x-dev/storage';
 import { listCommitHistoryForRef, semanticContentFromTransitionState } from './commit-reading';
+import { orderContent, readFieldOrder } from './field-order';
 import { publicCard } from './public-project-card';
 import { visitorDefinition } from './public-schema-projection';
 import { projectMetadataFields } from './repository-profile';
@@ -74,12 +75,16 @@ export async function readSharedMain(db: AnyDB, projectId: string) {
     throw error;
   }
   if (!head) return null;
-  const [graph, binding] = await Promise.all([
+  const [graph, binding, order] = await Promise.all([
     getVerifiedTransitionCommitGraph(db, projectId, head),
     readCommittedSchemaBinding(db, projectId, head),
+    readFieldOrder(db, projectId),
   ]);
   if (!graph) return null;
-  const { trees, rootValues } = semanticContentFromTransitionState(graph.state);
+  const { trees, rootValues } = orderContent(
+    semanticContentFromTransitionState(graph.state),
+    order
+  );
   const definition =
     binding?.status === 'bound' ? visitorDefinition.safeParse(binding.definition) : null;
   return {

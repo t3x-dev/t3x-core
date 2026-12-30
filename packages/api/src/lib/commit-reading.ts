@@ -15,6 +15,7 @@ import {
   type TransitionHistoryRow,
   TransitionRefHeadIntegrityError,
 } from '@t3x-dev/storage';
+import { type FieldOrder, orderContent, readFieldOrder } from './field-order';
 import { commitMoves, writtenMovePath } from './recorded-moves';
 import {
   decodeRepositorySemanticContentState,
@@ -73,7 +74,8 @@ async function commitFields(
   projectId: string,
   graph: CommitRecord,
   audit: TransitionHistoryRow['audit'],
-  receipt: TransitionHistoryRow['receipt']
+  receipt: TransitionHistoryRow['receipt'],
+  order: FieldOrder
 ) {
   // Without its State, a row is a summary.
   const { state } = graph;
@@ -91,7 +93,11 @@ async function commitFields(
     committed_by: receipt?.actor ?? null,
     decided_by: audit?.actor ?? null,
     operation_count: graph.effect.operations.length,
-    ...(state ? { content: semanticContentFromTransitionState(state) } : {}),
+    ...(state
+      ? {
+          content: orderContent(semanticContentFromTransitionState(state), order),
+        }
+      : {}),
     message: proposalMessage(graph),
     ...(moves.length
       ? {
@@ -110,12 +116,11 @@ export async function commitReadFields(
   graph: VerifiedCommitGraph,
   receipt: Awaited<ReturnType<typeof findTransitionCommitReceipt>>
 ) {
-  const audit = await getRepositoryDecisionAuditByDigest(
-    db,
-    projectId,
-    graph.commit.decision.digest
-  );
-  return commitFields(db, projectId, graph, audit, receipt);
+  const [audit, order] = await Promise.all([
+    getRepositoryDecisionAuditByDigest(db, projectId, graph.commit.decision.digest),
+    readFieldOrder(db, projectId),
+  ]);
+  return commitFields(db, projectId, graph, audit, receipt, order);
 }
 
 export type HistoryPage = { limit: number; offset: number; summary: boolean };
@@ -127,10 +132,11 @@ async function historyRows(
   digests: string[],
   summary: boolean
 ) {
+  const order = summary ? [] : await readFieldOrder(db, projectId);
   return Promise.all(
     (await reader.rows(digests, summary)).map(async (row) => ({
       ...projectCommitV2(row.commit, row.recordedAt),
-      ...(await commitFields(db, projectId, row, row.audit, row.receipt)),
+      ...(await commitFields(db, projectId, row, row.audit, row.receipt, order)),
     }))
   );
 }

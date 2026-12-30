@@ -14,6 +14,7 @@ import {
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
+import { orderDocument, readFieldOrder } from '../lib/field-order';
 import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
 import { ReportedSourceError, resolveReportedSource } from '../lib/reported-source';
 import { editChannel } from '../lib/request-principal';
@@ -406,14 +407,22 @@ workspaceAuthoringRoutes.openapi(read, async (c) => {
     projectId,
     scope: 'transition:inspect',
   });
-  const data: unknown = await readWorkspaceAuthoring(db, {
-    projectId,
-    workspaceId,
-    actionId: query.action_id,
-    nodeId: query.node_id,
-    beforeSequence: query.before_sequence,
-    limit: query.limit,
-  });
+  const [view, order] = await Promise.all([
+    readWorkspaceAuthoring(db, {
+      projectId,
+      workspaceId,
+      actionId: query.action_id,
+      nodeId: query.node_id,
+      beforeSequence: query.before_sequence,
+      limit: query.limit,
+    }),
+    readFieldOrder(db, projectId),
+  ]);
+  const data: unknown = {
+    ...view,
+    base: orderDocument(view.base, order),
+    current: orderDocument(view.current, order),
+  };
   return c.json({ success: true as const, data }, 200);
 });
 workspaceAuthoringRoutes.openapi(initialize, async (c) => {
