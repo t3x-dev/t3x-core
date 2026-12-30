@@ -2,7 +2,7 @@
 
 import { FilePlus, FileUp, FolderUp, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -23,6 +23,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { DraftFolderImport, type FoundFiles } from '@/components/workspaces/DraftFolderImport';
 import { isConfigFileName } from '@/domain/project/stateDirectory';
 import { pathNames } from '@/domain/workspaces/draftFiles';
+import { filesThatDoNotFit } from '@/domain/workspaces/fileFit';
 import { readProjectFiles } from '@/domain/workspaces/projectFiles';
 import { getWorkspaceYOpsRootKey } from '@/domain/workspaces/yopsPaths';
 import { useBranchDraft } from '@/hooks/workspaces/useBranchDraft';
@@ -30,7 +31,7 @@ import type { WorkspaceCandidate } from '@/types/workspaces';
 import styles from './AddFiles.module.css';
 
 /** Files on their way into the draft, or a new file that a person is about to write. */
-export type IncomingFiles = { found: Promise<FoundFiles>; into?: string } | 'new';
+export type IncomingFiles = { found: Promise<FoundFiles>; into?: string; fresh?: boolean } | 'new';
 export type OnFiles = (incoming: IncomingFiles) => void;
 
 export type AddFilesProps = {
@@ -110,6 +111,7 @@ export function AddFiles({
   ...props
 }: AddFilesProps & { incoming: IncomingFiles; onClose: () => void }) {
   const [written, setWritten] = useState<Exclude<IncomingFiles, 'new'>>();
+  const [text, setText] = useState({ name: '', content: '' });
   const start = incoming === 'new' ? written : incoming;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -121,9 +123,17 @@ export function AddFiles({
           </DialogDescription>
         </DialogHeader>
         {start ? (
-          <FilesToDraft {...props} start={start} onClose={onClose} />
+          <FilesToDraft
+            {...props}
+            start={start}
+            onAdded={() => {
+              props.onAdded?.();
+              onClose();
+            }}
+            onClose={incoming === 'new' ? () => setWritten(undefined) : onClose}
+          />
         ) : (
-          <NewFile onWritten={setWritten} />
+          <NewFile {...text} onChange={setText} onWritten={setWritten} />
         )}
       </DialogContent>
     </Dialog>
@@ -131,12 +141,16 @@ export function AddFiles({
 }
 
 function NewFile({
+  name,
+  content,
+  onChange,
   onWritten,
 }: {
-  onWritten: (file: { found: Promise<FoundFiles>; into: string }) => void;
+  name: string;
+  content: string;
+  onChange: (text: { name: string; content: string }) => void;
+  onWritten: (file: { found: Promise<FoundFiles>; into: string; fresh: true }) => void;
 }) {
-  const [name, setName] = useState('');
-  const [text, setText] = useState('');
   const names = pathNames(name);
   return (
     <form
@@ -144,11 +158,12 @@ function NewFile({
       onSubmit={(event) => {
         event.preventDefault();
         const last = names.at(-1);
-        if (!last || !text.trim()) return;
+        if (!last || !content.trim()) return;
         const path = isConfigFileName(last) ? last : `${last}.yaml`;
         onWritten({
-          found: Promise.resolve([{ path, file: new File([text], path) }]),
+          found: Promise.resolve([{ path, file: new File([content], path) }]),
           into: names.slice(0, -1).join('/'),
+          fresh: true,
         });
       }}
     >
@@ -158,7 +173,7 @@ function NewFile({
         autoComplete="off"
         placeholder="prices/bread.yaml"
         value={name}
-        onChange={(event) => setName(event.target.value)}
+        onChange={(event) => onChange({ name: event.target.value, content })}
       />
       <Label htmlFor="new-file-text">Content</Label>
       <Textarea
@@ -166,10 +181,10 @@ function NewFile({
         className={styles.text}
         placeholder={'sourdough: 6.50\nbaguette: 3.20'}
         spellCheck={false}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
+        value={content}
+        onChange={(event) => onChange({ name, content: event.target.value })}
       />
-      <Button type="submit" disabled={!names.length || !text.trim()}>
+      <Button type="submit" disabled={!names.length || !content.trim()}>
         Add to draft
       </Button>
     </form>
@@ -202,6 +217,11 @@ function FilesToDraft({
     () => readProjectFiles(document, getWorkspaceYOpsRootKey(workspace.schemaBindings)),
     [document, workspace.schemaBindings]
   );
+  const schema = view?.currentSchema;
+  const misfits = useCallback<NonNullable<ComponentProps<typeof DraftFolderImport>['misfits']>>(
+    (dropped) => filesThatDoNotFit(dropped, files, schema),
+    [files, schema]
+  );
   const error =
     draft.error ??
     (document === undefined ? activity.error : null) ??
@@ -224,6 +244,7 @@ function FilesToDraft({
   return (
     <DraftFolderImport
       start={start}
+      misfits={misfits}
       document={files.document}
       rootKey={files.rootKey}
       moves={files.moves}

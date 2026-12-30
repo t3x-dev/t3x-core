@@ -128,6 +128,10 @@ test('an empty project starts from a folder, waits for a decision and commits it
     await button('Review').click();
     await button('Commit').click();
     await expect(button('Commit')).toHaveCount(0);
+    await page.goto(`${project.canonical_path}?view=overview`);
+    await expect(state.getByRole('button', { name: /^worker\.yaml/ })).toContainText('mail');
+    await expect(state.getByRole('button', { name: /^bread\.yaml/ })).toContainText('5.8');
+    await expect(draft).toHaveCount(0);
     await page.goto(`${project.canonical_path}?view=structure`);
     await expect(page.getByText('worker.yaml').first()).toBeVisible();
   } finally {
@@ -163,6 +167,18 @@ test('a project from a template takes files from State', async ({ page, request 
   try {
     await page.goto(`${project.canonical_path}?view=overview`);
     await expect(button('New')).toBeVisible();
+    // A file that breaks the schema of the project is named before it is added.
+    await page.getByLabel('Files', { exact: true }).setInputFiles({
+      name: 'budget.yaml',
+      mimeType: 'text/yaml',
+      buffer: Buffer.from('currency: yen\nlimit: 2000\n'),
+    });
+    const notes = page.getByRole('region', { name: 'Before you add them' });
+    await expect(notes).toContainText('Does not fit the schema.');
+    await page.screenshot({ path: testInfo.outputPath('misfit.png'), animations: 'disabled' });
+    await button('Cancel').click();
+    await expect(notes).toHaveCount(0);
+
     // A new folder keeps its name and needs no other question.
     await page.getByLabel('Folder', { exact: true }).setInputFiles(folder);
     const draft = page.getByRole('region', { name: 'Your draft' });
@@ -178,6 +194,7 @@ test('a project from a template takes files from State', async ({ page, request 
     await page.goto(`${project.canonical_path}?view=overview`);
     const state = page.getByRole('region', { name: 'Committed State' });
     await expect(state.getByRole('button', { name: /^extra\// })).toBeVisible();
+    await expect(state.getByRole('button', { name: /^people\.yaml/ })).toContainText('Ann');
   } finally {
     await cleanupProject(request, project.project_id);
   }

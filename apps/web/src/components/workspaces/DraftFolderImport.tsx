@@ -14,6 +14,7 @@ import {
   tooManyFileChanges,
 } from '@/domain/workspaces/draftFiles';
 import type { DraftYOp } from '@/domain/workspaces/draftStructure';
+import { isSchemaFile } from '@/domain/workspaces/fileFit';
 import { readDroppedEntries } from '@/utils/droppedFiles';
 import styles from './DraftFolderImport.module.css';
 
@@ -44,6 +45,7 @@ export function DraftFolderImport({
   onReadme,
   onSelectionChange,
   start,
+  misfits,
 }: {
   document: unknown;
   rootKey?: string;
@@ -56,7 +58,9 @@ export function DraftFolderImport({
   onReadme?: (text: string) => Promise<void>;
   onSelectionChange: (selected: boolean) => void;
   /** Files that were already dropped or picked. New files alone are added without asking. */
-  start?: { found: Promise<FoundFiles>; into?: string };
+  start?: { found: Promise<FoundFiles>; into?: string; fresh?: boolean };
+  /** Files that would stop a commit under the schema in use, and why. */
+  misfits?: (files: FolderPlan['values']) => ReadonlyMap<string, string>;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<DroppedFile[] | null>(null);
@@ -114,6 +118,16 @@ export function DraftFolderImport({
     void select(readDroppedEntries(event.dataTransfer));
   };
 
+  const notes = useMemo(() => {
+    const found = new Map(plan && misfits ? misfits(plan.values) : []);
+    for (const [path, reason] of found) found.set(path, `Does not fit the schema. ${reason}`);
+    for (const { path, value } of plan?.values ?? [])
+      if (isSchemaFile(value))
+        found.set(path, 'A schema. It is kept as a file, and the schema in use stays.');
+    return found;
+  }, [plan, misfits]);
+  // A new file never replaces one that has the same name.
+  const taken = start?.fresh && plan && !plan.added.length ? plan.values[0]?.path : undefined;
   const started = useRef(false);
   // The files are read once, when this opens.
   useEffect(() => {
@@ -136,6 +150,7 @@ export function DraftFolderImport({
     plan &&
     !readme &&
     !skipped &&
+    !notes.size &&
     !blocked &&
     !plan.questions.length &&
     !plan.problems.length &&
@@ -212,9 +227,11 @@ export function DraftFolderImport({
     setAnswers(new Map([...answers, ...questions.map(({ to }) => [to, moved] as const)]));
   const waiting = unanswered.length
     ? 'Answer the questions about moved files first.'
-    : tooManyFileChanges(plan)
-      ? 'This is too many separate changes for one save. Drop fewer files at once.'
-      : blocked;
+    : taken
+      ? `The project already has ${taken}. Choose another name.`
+      : tooManyFileChanges(plan)
+        ? 'This is too many separate changes for one save. Drop fewer files at once.'
+        : blocked;
   const asking = new Set(unanswered.map(({ to }) => to));
   const changes = new Map(
     plan.changed.map(({ path, values }) => [path, `${count(values, 'value')} changed`])
@@ -304,6 +321,17 @@ export function DraftFolderImport({
             .join(' · ')}
         </p>
       </div>
+      {notes.size ? (
+        <section className={styles.questions} aria-label="Before you add them">
+          {[...notes].slice(0, LIST_LIMIT).map(([path, note]) => (
+            <p key={path}>
+              <code>{path}</code>
+              <br />
+              {note}
+            </p>
+          ))}
+        </section>
+      ) : null}
       <div className={styles.end}>
         <output>
           {waiting ??
@@ -314,7 +342,7 @@ export function DraftFolderImport({
                 : '')}
         </output>
         <button type="button" disabled={pending} onClick={clear}>
-          Cancel
+          {taken ? 'Back' : 'Cancel'}
         </button>
         <button
           type="button"

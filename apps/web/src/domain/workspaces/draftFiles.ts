@@ -26,6 +26,8 @@ export interface FolderPlan {
   /** Project files the folder does not contain. They stay as they are. */
   untouched: number;
   operations: DraftYOp[];
+  /** What each file that can be read holds. */
+  values: { path: string; value: DraftYValue }[];
 }
 
 type Mapping = Record<string, DraftYValue>;
@@ -293,6 +295,7 @@ export function planFolder(input: {
     unchanged,
     untouched: missing.length - confirmed.length,
     operations,
+    values: dropped.map(({ keys, value }) => ({ path: written(keys), value })),
   };
 }
 

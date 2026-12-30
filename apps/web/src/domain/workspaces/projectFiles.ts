@@ -17,6 +17,8 @@ export interface ProjectFiles {
   /** Whether the project can record that a file moved. */
   moves: boolean;
   toDraft: (operations: readonly DraftYOp[]) => DraftYOp[];
+  /** The whole content again, as the schema describes it. */
+  wrap: (document: unknown) => unknown;
 }
 
 type Tree = { key: string; slots?: Record<string, unknown>; children?: Tree[] };
@@ -35,6 +37,7 @@ export function readProjectFiles(document: unknown, rootKey: string): ProjectFil
       document: root === undefined ? plain : plain[root],
       rootKey: root === undefined ? rootKey : '',
       moves: false,
+      wrap: (next) => (root === undefined ? next : { [root]: next }),
       toDraft: (operations) => {
         const changes = operations.flatMap((operation) =>
           treeOperations(trees, operation, root === undefined ? [] : [root])
@@ -53,8 +56,15 @@ export function readProjectFiles(document: unknown, rootKey: string): ProjectFil
       rootKey: '',
       moves: true,
       toDraft: insideFilesRoot,
+      wrap: (next) => ({ [FILES_ROOT]: next }),
     };
-  return { document: content, rootKey, moves: true, toDraft: (operations) => [...operations] };
+  return {
+    document: content,
+    rootKey,
+    moves: true,
+    toDraft: (operations) => [...operations],
+    wrap: (next) => next,
+  };
 }
 
 /** The names in a path. A name with a slash or a space is written in quotes. */

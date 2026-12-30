@@ -144,3 +144,52 @@ it('brings a draft without edits up to date, and asks about one with edits', () 
   expect(mocks.reconcile).toHaveBeenCalledOnce();
   expect(screen.getByRole('link', { name: 'Update your draft' })).toHaveAttribute('href', '/draft');
 });
+
+it('says that a file does not fit the schema, before it is added', async () => {
+  mocks.workspace = { schemaBindings: [] };
+  const node = {
+    slots: { currency: { type: 'string', pattern: '^[A-Z]{3}$' } },
+    requiredSlots: ['currency'],
+  };
+  mocks.view = {
+    current: { files: { 'a.yaml': { x: 1 } } },
+    currentSchema: {
+      status: 'bound',
+      definition: {
+        yschema: '0.1',
+        name: 'shop',
+        nodes: { files: { children: { 'budget.yaml': node } } },
+      },
+    },
+  };
+  open({ found: found({ 'budget.yaml': 'currency: yen' }) });
+  const notes = await screen.findByRole('region', { name: 'Before you add them' });
+  expect(notes).toHaveTextContent('budget.yaml');
+  expect(notes).toHaveTextContent('Does not fit the schema. currency');
+  expect(mocks.publish).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Add to Draft' })).toBeEnabled();
+  cleanup();
+  open({ found: found({ 'budget.yaml': 'currency: JPY' }) });
+  await waitFor(() => expect(mocks.publish).toHaveBeenCalledOnce());
+});
+
+it('keeps a dropped schema as a file and says so', async () => {
+  mocks.workspace = { schemaBindings: [] };
+  open({ found: found({ 'shop.yaml': "yschema: '0.1'\nname: shop\nnodes: {}" }) });
+  expect(await screen.findByText(/the schema in use stays/)).toBeVisible();
+  expect(mocks.publish).not.toHaveBeenCalled();
+});
+
+it('never replaces a file with a new one, and keeps what was written', async () => {
+  mocks.workspace = { schemaBindings: [] };
+  mocks.view = { current: { files: { 'bread.yaml': { rye: 5 } } } };
+  open('new');
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'bread' } });
+  fireEvent.change(screen.getByLabelText('Content'), { target: { value: 'rye: 6' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add to draft' }));
+  expect(await screen.findByText(/already has bread.yaml/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add to Draft' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.getByLabelText('Content')).toHaveValue('rye: 6');
+  expect(mocks.publish).not.toHaveBeenCalled();
+});
