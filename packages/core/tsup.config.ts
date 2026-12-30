@@ -7,6 +7,7 @@ export default defineConfig({
     'merge-choices': 'src/semantic/merge-choices.ts',
     'provider-identity': 'src/llm/providerIdentity.ts',
     'semantic-content-domain': 'src/transition-adapters/semanticContentDomain.ts',
+    'value-origin': 'src/semantic/valueOrigin.ts',
   },
   format: ['cjs'],
   dts: true,

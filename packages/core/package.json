@@ -22,6 +22,10 @@
       "types": "./dist/semantic-content-domain.d.ts",
       "default": "./dist/semantic-content-domain.js"
     },
+    "./value-origin": {
+      "types": "./dist/value-origin.d.ts",
+      "default": "./dist/value-origin.js"
+    },
     "./dist/*": "./dist/*",
     "./package.json": "./package.json"
   },

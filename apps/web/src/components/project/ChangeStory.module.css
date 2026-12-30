@@ -1,163 +1,22 @@
-/* Spacing uses 4, 8, 12, 16 and 24. See docs/design.md. */
-.story {
-  min-width: 0;
-  container-type: inline-size;
-  font-size: 13px;
-  line-height: 20px;
-}
-
-.story > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 32px;
-  border-radius: var(--corner-mark);
-  color: var(--text-secondary);
-  font-weight: 500;
-  list-style: none;
-  cursor: pointer;
-}
-
-.story > summary::-webkit-details-marker {
-  display: none;
-}
-
-.story > summary:hover {
-  color: var(--text-primary);
-}
-
-.story[open] > summary > svg {
-  transform: rotate(90deg);
-}
-
-.story p {
+.message {
   margin: 0;
+  padding: 12px 0;
+  color: var(--text-secondary);
 }
 
-.story :is(p, a) {
-  overflow-wrap: anywhere;
-}
-
-.story p > button {
+.message button {
   color: var(--action);
   text-decoration: var(--link-line);
   text-underline-offset: 3px;
 }
 
-.story .base {
-  margin-bottom: 8px;
-  color: var(--text-secondary);
-}
-
-.base strong {
-  color: var(--text-primary);
-  font-weight: 500;
-}
-
-.sides {
-  display: grid;
-  gap: 12px;
-  padding: 4px 0 8px;
-}
-
-@container (min-width: 520px) {
-  .sides {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-  }
-}
-
-.side {
-  overflow: hidden;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--corner-control);
-  background: var(--surface-card);
-}
-
-.side > header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 12px;
-  background: var(--surface-app);
-  color: var(--text-secondary);
-  font-weight: 600;
-}
-
-.side > header span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The same colors as the value above: red is there now, green is proposed. */
-.side[data-side="target"] {
-  border-color: var(--diff-removed-border);
-}
-
-.side[data-side="target"] > header {
-  background: var(--diff-removed-bg);
-  color: var(--diff-removed-text);
-}
-
-.side[data-side="source"] {
-  border-color: var(--diff-added-border);
-}
-
-.side[data-side="source"] > header {
-  background: var(--diff-added-bg);
-  color: var(--diff-added-text);
-}
-
-.body {
-  display: grid;
-  gap: 8px;
-  padding: 12px;
-}
-
-.value {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--text-primary);
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 20px;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-}
-
-.value[data-absent],
 .quiet {
   color: var(--text-secondary);
-  font-weight: 400;
 }
 
-.author {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.branch {
+  margin: 0 0 4px;
   color: var(--text-secondary);
-}
-
-.author strong {
-  color: var(--text-primary);
-  font-weight: 500;
-}
-
-.author time::before {
-  content: " · ";
-}
-
-.commit {
-  justify-self: start;
-  color: var(--action);
-  text-decoration: var(--link-line);
-  text-underline-offset: 3px;
-}
-
-@media (pointer: coarse) {
-  .story > summary {
-    min-height: 44px;
-  }
+  font-size: 13px;
+  line-height: 20px;
 }

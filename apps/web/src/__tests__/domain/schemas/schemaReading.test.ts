@@ -47,6 +47,14 @@ describe('Reading a Schema binding', () => {
     expect(fieldAtBinding(null, 'goal')).toBeUndefined();
     expect(schemaName(sample)).toBe('Weekly checklist');
   });
+  it('finds the rules of a library schema, which names its root section itself', () => {
+    const library = {
+      ...sample,
+      bindings: [{ canonicalName: 't3x/prd', schemaName: 'PRD Schema' }],
+    };
+    expect(fieldAtBinding(library, 'prd/list/goal')?.semanticPath).toBe('list/goal');
+    expect(fieldAtBinding(library, 'other/list/goal')).toBeUndefined();
+  });
   it.each([
     '/org/repo',
     '/project/id',

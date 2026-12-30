@@ -13,6 +13,7 @@ export function ReportedSource({
   source,
   note,
   verifiedBy,
+  panel,
   children,
 }: {
   action: { channel: string };
@@ -21,6 +22,7 @@ export function ReportedSource({
   /** The reason the AI gave for its edit. */
   note?: string;
   verifiedBy?: string;
+  panel?: boolean;
   children?: ReactNode;
 }) {
   if (lacksSource(action, source)) return <p>No source given.</p>;
@@ -34,6 +36,7 @@ export function ReportedSource({
       before={source.file?.before}
       after={source.file?.after}
       note={note}
+      panel={panel}
     >
       <SourceStatement open={open} fact={fact} verifiedBy={verifiedBy}>
         {children}
