@@ -33,7 +33,7 @@ it('describes added, removed and required fields in the words of the Schema page
   expect(added.changes.map((r) => r.path)).toEqual(['items', 'items/owner']);
   const changed = committedSchemaDiff(snapshot(false), snapshot(true))!;
   expect(changed.changes).toEqual([
-    { path: 'items/owner', kind: 'edited', before: 'Text', after: 'Text · Required' },
+    { path: 'items/owner', kind: 'edited', before: 'Text · Optional', after: 'Text · Required' },
   ]);
   expect(committedSchemaDiff(snapshot(true), empty)?.label).toBe('Schema removed');
 });

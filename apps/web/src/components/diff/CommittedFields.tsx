@@ -1,7 +1,7 @@
 'use client';
 
 import type { WorkspaceMove } from '@t3x-dev/api-client';
-import { History } from 'lucide-react';
+
 import Link from 'next/link';
 import { ChangeDetailsRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { changeCrumbs, storedCrumbs } from '@/domain/changes/changePresentation';
@@ -73,7 +73,6 @@ export function CommittedFields({
       url.searchParams.set('trace', path);
       return (
         <Link prefetch={false} href={url.pathname + url.search}>
-          <History size={14} aria-hidden="true" />
           Field history
         </Link>
       );
@@ -81,7 +80,6 @@ export function CommittedFields({
     if (onTrace)
       return (
         <button type="button" onClick={() => onTrace(path)}>
-          <History size={14} aria-hidden="true" />
           Field history
         </button>
       );

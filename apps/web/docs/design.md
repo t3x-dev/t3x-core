@@ -236,6 +236,21 @@ moves home.
 - It is decoration, so the words beside it must be complete without it. It does
   not move when the person asks for less motion.
 
+#### What only T3X can do
+
+On a working page the small logo with its bright amber block marks the one thing
+other tools cannot show: a value that T3X can follow from the exact words to the
+person who approved it.
+
+- Show it in the footer of a [value story](../src/components/changes/ValueStory.tsx),
+  only when the words, the author and the approval are all on record. A missing part
+  means no logo. Do not use it as a seal of truth: the source keeps its own **Not
+  verified yet**.
+- Draw it with `<T3XMark size={16} bright />`, always the whole logo with graphite
+  text beside it. Never use the bright amber for text, a tint, a border or a button.
+- It is not a status. A changed or waiting value uses the darker amber, always with
+  **~**, an arrow or a word. A plan or an upgrade has no color.
+
 ### Lists of work
 
 Repositories, Reviews, pull requests, State and History share one layout. Build it
@@ -469,13 +484,22 @@ field in it. Between stages, only the stage and its next action change.
   of a pull request is the reference: State, Reviews, History, the preview of a new
   pull request and the Workspace use the same row. Do not write row markup or row
   styles on a page.
+- **Use three sizes of one row.** The full row has both values, a decision and a
+  story. The compact row, `<ChangeRows columns={false}>`, stands inside another
+  row or a chat card. The plain row,
+  [`NodeRow`](../src/components/changes/NodeRow.tsx), shows a place and what it
+  holds now, without red and green. Schema is built from
+  it, and Structure on State has the same columns and type sizes. A plain row that
+  changed shows the change in place of its value.
 - **Tell the story on demand.** The story opens under its row, in one layout:
   [`ChangeStory`](../src/components/project/ChangeStory.tsx) for two branches,
   [`VersionStory`](../src/components/diff/VersionStory.tsx) for two commits and
   [`DraftStory`](../src/components/changes/DraftStory.tsx) for a draft. The words that led to it are on a quiet panel at the left,
   and beside them one line for each branch, the earlier value and the Schema rule.
   The first change that waits opens by itself. Do not add a frame or a color to a
-  side: the card is the same white and light gray as the rest of the page.
+  side: the card is the same white and light gray as the rest of the page. Keep a
+  story short: the words, one line for the source and one for each side. An outside
+  source that nobody checked says **Not verified yet**.
 - **Draw every edit one way.** An update starts with **~**: the old value in red, an
   arrow, and the new value in green. Short values share a line and long ones stack.
   An addition is a green line with **+** and a removal a red line with **−**. Mark

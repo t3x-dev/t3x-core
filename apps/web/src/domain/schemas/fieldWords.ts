@@ -106,7 +106,9 @@ const examples = (value: unknown) =>
   `Such as ${(Array.isArray(value) ? value : [value]).map(said).join(', ')}`;
 
 /** Everything a row says about itself, on one line. */
-export function fieldSummary(row: Pick<SchemaFieldRow, 'kind' | 'definition' | 'required'>) {
+export function fieldSummary(
+  row: Pick<SchemaFieldRow, 'kind' | 'definition'> & { required?: boolean }
+) {
   const { slots: _slots, requiredSlots: _required, required: _own, ...rest } = row.definition;
   const others = Object.entries(rest).filter(
     ([key, value]) =>
@@ -116,7 +118,8 @@ export function fieldSummary(row: Pick<SchemaFieldRow, 'kind' | 'definition' | '
   );
   return [
     typeWords(row),
-    row.required ? 'Required' : '',
+    // The items of a list are neither.
+    row.required === undefined ? '' : row.required ? 'Required' : 'Optional',
     ...ruleWords(row),
     ...others.map(([key, value]): string => {
       if (key === 'description') return said(value);
@@ -124,7 +127,6 @@ export function fieldSummary(row: Pick<SchemaFieldRow, 'kind' | 'definition' | '
       if (key === 'items' && value && typeof value === 'object' && !Array.isArray(value))
         return `Each: ${fieldSummary({
           kind: 'slot',
-          required: false,
           definition: value as SchemaDefinition,
         }).replaceAll(' · ', ', ')}`;
       return `${key[0].toUpperCase()}${key.slice(1).replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)}: ${said(value)}`;
