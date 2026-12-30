@@ -343,8 +343,8 @@ describe('History node navigation', () => {
       await screen.findByRole('heading', { name: 'Added Schema for list' })
     ).toBeInTheDocument();
     const section = screen.getByRole('region', { name: 'Schema changes' });
-    expect(section).toHaveTextContent('list/title');
-    expect(section).toHaveTextContent('string · required');
+    expect(section).toHaveTextContent('List › Title');
+    expect(section).toHaveTextContent('Text · Required');
     expect(screen.queryByText('No fields changed')).toBeNull();
     expect(screen.getByText('No changes to content or relations.')).toBeInTheDocument();
   });

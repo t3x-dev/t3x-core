@@ -71,7 +71,7 @@
   background: var(--surface-app);
 }
 
-.note > p:first-child {
+.box:not([data-panel]) .note > p:first-child {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -139,23 +139,62 @@
   content: "\201D";
 }
 
-.box[data-panel] :is(.head, .foot) {
+.box[data-panel] .head {
+  flex-wrap: wrap;
+  gap: 4px 8px;
   padding: 0;
-  border: 0;
 }
 
-.box[data-panel] .head strong {
+/* One line: where the words are, and who checked them. */
+.box[data-panel] .head > :is(p, button, details) {
   color: var(--text-secondary);
-  font-weight: 400;
 }
 
-.box[data-panel] :is(.head, .note, .foot) {
+.box[data-panel] .head > p::before {
+  margin-right: 8px;
+  content: "·";
+}
+
+.box[data-panel] .head > button {
+  color: var(--action);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
+  font-weight: 500;
+}
+
+.box[data-panel] .head > button:disabled {
+  opacity: 0.6;
+}
+
+.box[data-panel] .head > details {
+  min-width: 0;
+}
+
+.box[data-panel] .head > details[open] {
+  flex: 1 1 100%;
+}
+
+.box[data-panel] :is(.head, .note) {
   font-size: 13px;
   line-height: 20px;
 }
 
 .box[data-panel] .note {
-  padding: 12px 0 0;
-  border-top: 1px solid var(--stroke-default);
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  padding: 0;
+  border: 0;
   background: none;
+  color: var(--text-primary);
+}
+
+.box[data-panel] .note svg {
+  margin-top: 2px;
+  color: var(--text-secondary);
+}
+
+.ai {
+  margin-right: 4px;
+  color: var(--text-secondary);
 }

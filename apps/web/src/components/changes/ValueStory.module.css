@@ -24,7 +24,7 @@
 .source {
   display: grid;
   align-content: start;
-  gap: 24px;
+  gap: 16px;
   min-width: 0;
   padding: 16px;
   background: var(--surface-panel);
@@ -41,7 +41,7 @@
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr);
   gap: 4px 16px;
-  padding: 12px 0;
+  padding: 8px 0;
 }
 
 .row[data-whole] {
@@ -63,6 +63,13 @@
   display: grid;
   gap: 4px;
   min-width: 0;
+}
+
+/* The person, then the commit, on one line where it fits. */
+.value:has(> .author) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
 }
 
 .author {
@@ -108,7 +115,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px 16px;
-  padding: 12px 0;
+  padding: 8px 0;
 }
 
 @container (min-width: 560px) {
@@ -120,11 +127,11 @@
   .source {
     --panel-quote-size: 20px;
 
-    padding: 24px;
+    padding: 20px 24px;
   }
 
   .rows {
-    padding: 12px 24px;
+    padding: 8px 24px;
   }
 
   .row {

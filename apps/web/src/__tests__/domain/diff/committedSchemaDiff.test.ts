@@ -27,18 +27,13 @@ it('keeps unavailable distinct from no Schema and an unchanged Schema', () => {
     label: 'Schema unchanged',
   });
 });
-it('describes added, removed and required fields with the full definition kept available', () => {
+it('describes added, removed and required fields in the words of the Schema page', () => {
   const added = committedSchemaDiff(empty, snapshot(false))!;
   expect(added.label).toBe('Schema added');
-  expect(added.highlights.map((r) => r.path)).toEqual(['items', 'items/owner']);
+  expect(added.changes.map((r) => r.path)).toEqual(['items', 'items/owner']);
   const changed = committedSchemaDiff(snapshot(false), snapshot(true))!;
-  expect(changed.highlights).toEqual([
-    expect.objectContaining({
-      path: 'items/owner',
-      from: 'string · optional',
-      to: 'string · required',
-    }),
+  expect(changed.changes).toEqual([
+    { path: 'items/owner', kind: 'edited', before: 'Text', after: 'Text · Required' },
   ]);
-  expect(changed.rows.some((r) => r.node.path.includes('requiredSlots'))).toBe(true);
   expect(committedSchemaDiff(snapshot(true), empty)?.label).toBe('Schema removed');
 });

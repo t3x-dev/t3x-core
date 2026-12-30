@@ -10,14 +10,11 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { ChangeValue } from '@/components/changes/ChangeValue';
 import { StateScrollArea } from '@/components/project/StateScrollArea';
-import { Badge } from '@/components/ui/badge';
 import { commitByline, historyTime, shortHash } from '@/domain/format/formatters';
 import { commitActorIds, historyTitle, revisionLabel } from '@/domain/history/historySearch';
-import type {
-  StateNodeHistoryEntry,
-  StateNodeHistoryValue,
-} from '@/domain/project/stateNodeHistory';
+import type { StateNodeHistoryEntry } from '@/domain/project/stateNodeHistory';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { useStateNodeHistory } from '@/hooks/commits/useStateNodeHistory';
 import type { ApiCommit } from '@/types/api';
@@ -222,15 +219,13 @@ function HistoryEntry({
   focus?: boolean;
 }) {
   const actorName = useActorName(commitActorIds(entry.commit), entry.commit.project_id);
+  const valueId = useId();
+  const [expanded, setExpanded] = useState(false);
   const moved = entry.movedFrom;
   const onlyMoved = moved !== undefined && entry.before.text === entry.after.text;
-  const tone = moved
-    ? 'border-[var(--stroke-default)] bg-[var(--surface-panel)] text-[var(--text-primary)]'
-    : entry.kind === 'added'
-      ? 'border-[var(--diff-added-border)] bg-[var(--diff-added-bg)] text-[var(--diff-added-text)]'
-      : entry.kind === 'removed'
-        ? 'border-[var(--diff-removed-border)] bg-[var(--diff-removed-bg)] text-[var(--diff-removed-text)]'
-        : 'border-[var(--diff-modified-border)] bg-[var(--diff-modified-bg)] text-[var(--diff-modified-text)]';
+  const long = [entry.before, entry.after].some(
+    ({ text }) => text.length > 140 || text.split('\n').length > 4
+  );
   return (
     <article
       aria-label={`Node change ${shortHash(entry.commit.hash)}`}
@@ -262,27 +257,8 @@ function HistoryEntry({
             {revisionLabel(entry.commit)}
           </span>
         )}
-        <Badge
-          className={cn('h-5 px-1.5 py-0 text-xs font-medium shadow-none', tone)}
-          variant="outline"
-        >
-          {moved
-            ? onlyMoved
-              ? '→ Moved'
-              : '→ Moved and modified'
-            : entry.kind === 'added'
-              ? '+ Added'
-              : entry.kind === 'removed'
-                ? '− Removed'
-                : '~ Modified'}
-        </Badge>
         {selected && <span className="text-xs text-[var(--text-secondary)]">Selected version</span>}
       </div>
-      {moved && (
-        <p className="mt-2 text-[13px] leading-5 text-[var(--text-secondary)] [overflow-wrap:anywhere]">
-          From <code>{moved.written}</code> to <code>{moved.to}</code>
-        </p>
-      )}
       {!selected && (
         <>
           {(entry.commit.message || entry.commit.operation_count !== undefined) && (
@@ -298,99 +274,31 @@ function HistoryEntry({
               {historyTime(entry.commit.committed_at)}
             </time>
           </div>
-          {!onlyMoved && (
-            <div className="mt-3 overflow-hidden rounded-lg">
-              <HistoryValue
-                label="Before"
-                value={entry.before}
-                absent="No parent value"
-                removed={entry.kind === 'removed'}
-              />
-              <HistoryValue label="Result" value={entry.after} absent="Removed" />
-            </div>
-          )}
         </>
       )}
-    </article>
-  );
-}
-
-function HistoryValue({
-  label,
-  value,
-  absent,
-  removed = false,
-}: {
-  label: 'Before' | 'Result';
-  value: StateNodeHistoryValue;
-  absent: string;
-  removed?: boolean;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const id = useId();
-  const long = value.text.length > 140 || value.text.split('\n').length > 4;
-  const result = label === 'Result';
-  return (
-    <div
-      className={cn(
-        'min-w-0 px-3 py-2.5',
-        value.exists && result
-          ? 'bg-[var(--diff-added-bg)]'
-          : value.exists && removed
-            ? 'bg-[var(--diff-removed-bg)]'
-            : 'bg-[var(--surface-panel)]',
-        result && 'border-t border-[var(--stroke-divider)]'
-      )}
-    >
-      <p
-        className={cn(
-          'mb-1 flex items-center gap-1.5 text-xs font-medium',
-          value.exists
-            ? result
-              ? 'text-[var(--diff-added-text)]'
-              : 'text-[var(--diff-removed-text)]'
-            : 'text-[var(--text-tertiary)]'
+      <div className="mt-2 text-sm leading-5">
+        {moved && <ChangeValue kind="moved" before={moved.written} after={moved.to} />}
+        {!selected && !onlyMoved && (
+          <ChangeValue
+            id={valueId}
+            kind={entry.kind === 'modified' ? 'edited' : entry.kind}
+            before={entry.before.value}
+            after={entry.after.value}
+            expanded={expanded}
+          />
         )}
-      >
-        <span aria-hidden="true" className="w-2 text-center font-mono">
-          {value.exists ? (result ? '+' : '−') : '·'}
-        </span>
-        {label}
-      </p>
-      <pre
-        id={id}
-        className={cn(
-          'whitespace-pre-wrap font-mono text-[13px] leading-5 [overflow-wrap:anywhere]',
-          !value.exists
-            ? 'font-sans italic text-[var(--text-tertiary)]'
-            : result
-              ? 'text-[var(--text-primary)]'
-              : 'text-[var(--text-secondary)]',
-          long && !expanded && 'line-clamp-4'
-        )}
-      >
-        {value.exists ? value.text : absent}
-      </pre>
-      {long && (
+      </div>
+      {long && !selected && !onlyMoved && (
         <button
           type="button"
-          aria-controls={id}
+          aria-controls={valueId}
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
-          className="mt-2 inline-flex items-center gap-1 rounded-sm text-xs font-medium text-[var(--accent-commit)] hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+          className="mt-2 text-[13px] font-medium text-[var(--accent-commit)] underline underline-offset-[3px] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
         >
-          {expanded
-            ? `Collapse ${label.toLowerCase()} value`
-            : `Show full ${label.toLowerCase()} value`}
-          <ChevronDown
-            aria-hidden="true"
-            className={cn(
-              'size-3 transition-transform motion-reduce:transition-none',
-              expanded && 'rotate-180'
-            )}
-          />
+          {expanded ? 'Show less' : 'Show full value'}
         </button>
       )}
-    </div>
+    </article>
   );
 }

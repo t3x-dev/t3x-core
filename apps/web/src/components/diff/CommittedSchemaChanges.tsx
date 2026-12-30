@@ -1,7 +1,6 @@
 'use client';
 
 import type { WorkspaceSchemaDefinitionSnapshot } from '@t3x-dev/api-client';
-import { ArrowRight } from 'lucide-react';
 import { useMemo } from 'react';
 import { ChangeDetailsRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { changeCrumbs } from '@/domain/changes/changePresentation';
@@ -63,7 +62,8 @@ export function CommittedSchemaChanges({
       </div>
     );
   }
-  const { label, rows, highlights } = diff;
+  const { label, changes } = diff;
+  const shown = changes.slice(0, preview ? 5 : undefined);
   if (!diff.changed && !yaml) return <p className={styles.scope}>{label}</p>;
   return (
     <section aria-label="Schema changes">
@@ -82,50 +82,29 @@ export function CommittedSchemaChanges({
             after={after?.definition ? formatChangeValue(after.definition) : undefined}
           />
         </div>
+      ) : !changes.length ? (
+        <p className={styles.scope}>No changes to its fields, relations or rules.</p>
       ) : (
-        <>
-          {highlights.length > 0 && (
-            <ul className={styles.schemaRows}>
-              {highlights.slice(0, preview ? 5 : undefined).map(({ key, path, from, to }) => (
-                <li key={key}>
-                  <code>{path}</code>
-                  <span>
-                    {from ?? 'Absent'} <ArrowRight aria-label="to" size={14} /> {to ?? 'Removed'}
-                  </span>
-                </li>
-              ))}
-              {preview && highlights.length > 5 && (
-                <li>{highlights.length - 5} more in the full record</li>
-              )}
-            </ul>
+        <div className={styles.changeList}>
+          <ChangeRows>
+            {shown.map(({ path, kind, before: from, after: to }) => (
+              <ChangeDetailsRow
+                key={path}
+                changeId={'schema:' + path}
+                title={path}
+                crumbs={changeCrumbs(path)}
+                kind={kind}
+                before={from}
+                after={to}
+              >
+                <code>{path}</code>
+              </ChangeDetailsRow>
+            ))}
+          </ChangeRows>
+          {shown.length < changes.length && (
+            <p className={styles.scope}>{changes.length - shown.length} more in the full record</p>
           )}
-          {rows.length > 0 && (!preview || !highlights.length) && (
-            <details
-              className={styles.definition}
-              data-change-id="schema:definition"
-              open={!highlights.length}
-            >
-              <summary>Definition changes · {rows.length}</summary>
-              <div className={styles.changeList}>
-                <ChangeRows>
-                  {rows.map(({ node, before: a, after: b, kind }) => (
-                    <ChangeDetailsRow
-                      key={node.path}
-                      changeId={'schema:' + node.path}
-                      title={node.path}
-                      crumbs={changeCrumbs(node.path)}
-                      kind={kind === 'added' || kind === 'removed' ? kind : 'edited'}
-                      before={a?.value}
-                      after={b?.value}
-                    >
-                      <code>{node.path}</code>
-                    </ChangeDetailsRow>
-                  ))}
-                </ChangeRows>
-              </div>
-            </details>
-          )}
-        </>
+        </div>
       )}
     </section>
   );

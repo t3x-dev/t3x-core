@@ -122,7 +122,7 @@ export function useReviewSources({
       return (
         <span className={boxStyles.line}>
           <span>{sourced.length} sources</span>
-          <span>{left ? `A person needs to check ${left}` : 'All checked'}</span>
+          <span>{left ? `${left} not verified yet` : 'All verified'}</span>
         </span>
       );
     }
@@ -138,7 +138,7 @@ export function useReviewSources({
     return (
       <span className={boxStyles.line}>
         <span>Source: {open ? <SourceLink href={open.href}>{name}</SourceLink> : name}</span>
-        <span>{person ? `Verified by ${label(person)}` : 'A person needs to check it'}</span>
+        <span>{person ? `Verified by ${label(person)}` : 'Not verified yet'}</span>
       </span>
     );
   };

@@ -1,3 +1,5 @@
+import type { YValue } from '@t3x-dev/yops';
+import { canonicalJson } from '@t3x-dev/yops/canonical';
 import type { ChangeKind, NamedChange } from '@/domain/changes/changePresentation';
 import { reviewChangedFields } from '@/domain/workspaces/reviewComparison';
 import { fieldConstraintLabels } from './fieldValidation';
@@ -21,10 +23,12 @@ export function typeWords({ kind, definition }: Pick<SchemaFieldRow, 'kind' | 'd
   return typeof type === 'string' ? (schemaFieldTypeLabels[type] ?? type) : 'Any value';
 }
 
-const said = (value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value));
+const said = (value: unknown): string =>
+  typeof value === 'string' ? value : JSON.stringify(value);
 
 function range(from: unknown, to: unknown, unit = '') {
-  const end = unit && ` ${unit}`;
+  const last = to === undefined ? from : to;
+  const end = unit && ` ${last === 1 ? unit.replace(/s$/, '') : unit}`;
   if (from !== undefined && to !== undefined) return `${said(from)} to ${said(to)}${end}`;
   if (from !== undefined) return `At least ${said(from)}${end}`;
   return to === undefined ? '' : `Up to ${said(to)}${end}`;
@@ -60,12 +64,18 @@ function ownValue({ definition, required }: SchemaFieldRow) {
     required,
     children: children === 'any' ? 'any' : undefined,
   }).filter(([, value]) => value !== undefined && value !== false);
-  return JSON.stringify(entries.sort(([left], [right]) => (left < right ? -1 : 1)));
+  return canonicalJson(Object.fromEntries(entries) as YValue);
+}
+
+export interface SchemaRowChange {
+  kind: Extract<ChangeKind, 'added' | 'edited'>;
+  /** The committed row. A new row has none. */
+  before?: SchemaFieldRow;
 }
 
 export interface SchemaRowChanges {
   /** How each row that still exists differs from the committed schema. */
-  kinds: Map<string, Extract<ChangeKind, 'added' | 'edited'>>;
+  rows: Map<string, SchemaRowChange>;
   /** Every difference, also the removed rows. */
   all: NamedChange[];
 }
@@ -75,25 +85,28 @@ export function schemaRowChanges(
   rows: readonly SchemaFieldRow[],
   committed?: SchemaDefinition | null
 ): SchemaRowChanges {
-  const kinds: SchemaRowChanges['kinds'] = new Map();
+  const changed: SchemaRowChanges['rows'] = new Map();
   const all: NamedChange[] = [];
-  if (!committed) return { kinds, all };
+  if (!committed) return { rows: changed, all };
   const before = new Map(schemaFieldRows(committed).map((row) => [row.path, row]));
   for (const row of rows) {
     const old = before.get(row.path);
     before.delete(row.path);
     const kind = !old ? 'added' : ownValue(old) === ownValue(row) ? undefined : 'edited';
     if (!kind) continue;
-    kinds.set(row.path, kind);
+    changed.set(row.path, { kind, before: old });
     all.push({ kind, crumbs: row.semanticPath.split('/') });
   }
   for (const row of before.values())
     all.push({ kind: 'removed', crumbs: row.semanticPath.split('/') });
-  return { kinds, all };
+  return { rows: changed, all };
 }
 
+const examples = (value: unknown) =>
+  `Such as ${(Array.isArray(value) ? value : [value]).map(said).join(', ')}`;
+
 /** Everything a row says about itself, on one line. */
-export function fieldSummary(row: SchemaFieldRow) {
+export function fieldSummary(row: Pick<SchemaFieldRow, 'kind' | 'definition' | 'required'>) {
   const { slots: _slots, requiredSlots: _required, required: _own, ...rest } = row.definition;
   const others = Object.entries(rest).filter(
     ([key, value]) =>
@@ -105,14 +118,35 @@ export function fieldSummary(row: SchemaFieldRow) {
     typeWords(row),
     row.required ? 'Required' : '',
     ...ruleWords(row),
-    ...others.map(([key, value]) =>
-      key === 'description'
-        ? said(value)
-        : `${key[0].toUpperCase()}${key.slice(1).replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)}: ${said(value)}`
-    ),
+    ...others.map(([key, value]): string => {
+      if (key === 'description') return said(value);
+      if (key === 'examples') return examples(value);
+      if (key === 'items' && value && typeof value === 'object' && !Array.isArray(value))
+        return `Each: ${fieldSummary({
+          kind: 'slot',
+          required: false,
+          definition: value as SchemaDefinition,
+        }).replaceAll(' · ', ', ')}`;
+      return `${key[0].toUpperCase()}${key.slice(1).replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)}: ${said(value)}`;
+    }),
   ]
     .filter(Boolean)
     .join(' · ');
+}
+
+/** The same for a reader. The exact pattern and the settings are one press away. */
+export function readerWords({
+  kind,
+  definition,
+  required,
+}: Pick<SchemaFieldRow, 'kind' | 'definition' | 'required'>): string[] {
+  const { pattern, minLength, examples: such, ...rules } = definition;
+  return [
+    typeWords({ kind, definition }),
+    required ? 'Required' : 'Optional',
+    ...ruleWords({ definition: minLength === 1 ? rules : { ...rules, minLength } }),
+    such === undefined ? (pattern === undefined ? '' : 'In a set format') : examples(such),
+  ].filter(Boolean);
 }
 
 export interface SchemaFieldChange {
@@ -127,25 +161,23 @@ export function schemaFieldChanges(
   before: SchemaDefinition,
   after: SchemaDefinition
 ): SchemaFieldChange[] {
-  const old = new Map(schemaFieldRows(before).map((row) => [row.path, row]));
   const next = schemaFieldRows(after);
-  const { kinds } = schemaRowChanges(next, before);
+  const { rows: changed } = schemaRowChanges(next, before);
   const kept = new Set(next.map((row) => row.path));
   const changes: SchemaFieldChange[] = next.flatMap((row) => {
-    const kind = kinds.get(row.path);
-    const prior = old.get(row.path);
-    return kind
-      ? [
-          {
-            path: row.semanticPath,
-            kind,
-            before: prior && fieldSummary(prior),
-            after: fieldSummary(row),
-          },
-        ]
-      : [];
+    const change = changed.get(row.path);
+    if (!change) return [];
+    const { kind, before: prior } = change;
+    return [
+      {
+        path: row.semanticPath,
+        kind,
+        before: prior && fieldSummary(prior),
+        after: fieldSummary(row),
+      },
+    ];
   });
-  for (const row of old.values())
+  for (const row of schemaFieldRows(before))
     if (!kept.has(row.path))
       changes.push({ path: row.semanticPath, kind: 'removed', before: fieldSummary(row) });
   const { nodes: _before, ...beforeRest } = before;

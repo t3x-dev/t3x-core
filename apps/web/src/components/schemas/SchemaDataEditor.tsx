@@ -158,7 +158,7 @@ export function SchemaDataEditor({
   onRevealError?: () => void;
   studioSection?: SchemaSection;
   /** How each row differs from the committed schema. */
-  changes?: SchemaRowChanges['kinds'];
+  changes?: SchemaRowChanges['rows'];
   onShowRules?: (path?: string) => void;
   onShowStructure?: () => void;
   ruleField?: string;
@@ -921,7 +921,6 @@ export function SchemaDataEditor({
         name={
           <span
             className={styles.rowName}
-            data-node={row.kind === 'node' || undefined}
             onFocus={selectRow}
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => event.stopPropagation()}
@@ -930,15 +929,17 @@ export function SchemaDataEditor({
             {nameInput(row)}
           </span>
         }
-        type={open && row.kind === 'slot' ? <Control>{typeSelect(row)}</Control> : undefined}
-        required={
-          open ? (
-            <Control>
-              <span className={styles.rowRequired}>{requiredBox(row)} Required</span>
-            </Control>
-          ) : undefined
+        controls={
+          open && (
+            <>
+              {row.kind === 'slot' && <Control>{typeSelect(row)}</Control>}
+              <Control>
+                <span className={styles.rowRequired}>{requiredBox(row)} Required</span>
+              </Control>
+            </>
+          )
         }
-        actions={
+        aside={
           <span className={styles.rowActions}>
             {handle}
             {rowActions(row)}

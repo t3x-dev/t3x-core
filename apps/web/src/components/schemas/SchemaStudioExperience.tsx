@@ -1861,7 +1861,7 @@ export function SchemaStudioExperience({
               onActiveField={setActiveField}
               onRevealError={revealError}
               studioSection={section}
-              changes={changes.kinds}
+              changes={changes.rows}
               ruleField={ruleField}
               onShowRules={showSettings}
               onShowStructure={() => {

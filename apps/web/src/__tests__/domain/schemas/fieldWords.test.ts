@@ -49,8 +49,11 @@ it('marks a row by its own change, not by the fields inside it', () => {
       note: { slots: { body: { type: 'string' } }, required: false },
     },
   };
-  const { kinds, all } = schemaRowChanges(schemaFieldRows(draft), committed);
-  expect([...kinds.values()]).toEqual(['edited', 'added']);
+  const { rows, all } = schemaRowChanges(schemaFieldRows(draft), committed);
+  expect([...rows.values()].map(({ kind, before }) => [kind, before?.name])).toEqual([
+    ['edited', expect.any(String)],
+    ['added', undefined],
+  ]);
   expect(all.map(({ kind, crumbs }) => `${kind} ${crumbs.join('/')}`)).toEqual([
     'edited task/title',
     'added task/owner',

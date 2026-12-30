@@ -14,7 +14,7 @@ import { commitActorIds } from '@/domain/history/historySearch';
 import { type ChangeOrigin, originAction, placePath } from '@/domain/project/changeOrigin';
 import { historyCommitHref, stateVersionHref } from '@/domain/project/objectLocation';
 import { getProjectIdHistoryPath, pullRequestsHref } from '@/domain/project/repoPath';
-import { ruleWords, typeWords } from '@/domain/schemas/fieldWords';
+import { readerWords } from '@/domain/schemas/fieldWords';
 import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import { commitSchemaHref, fieldAtBinding, schemaLink } from '@/domain/schemas/schemaReading';
 import { lacksSource } from '@/domain/workspaces/reportedSource';
@@ -42,15 +42,6 @@ export interface StoryPlace {
 }
 
 const isName = (step: string | { key: string }) => typeof step === 'string';
-
-/** The rules of a field for a reader. The exact pattern stays on the Schema page, one click away. */
-function plainRules({ definition }: Pick<SchemaFieldRow, 'definition'>) {
-  const { pattern, minLength, ...rules } = definition;
-  return [
-    ...ruleWords({ definition: minLength === 1 ? rules : { ...rules, minLength } }),
-    ...(pattern === undefined ? [] : ['in a set format']),
-  ];
-}
 
 /** Everything recorded about one value: its author, words, commit, approval and rule. */
 export function useValueStory(
@@ -92,7 +83,7 @@ export function useValueStory(
     },
     stateHref: found.value === undefined ? undefined : statePage,
     rule: field && {
-      words: [typeWords(field), field.required ? 'required' : 'optional', ...plainRules(field)]
+      words: readerWords(field)
         .map((word, i) => (i ? word[0].toLowerCase() + word.slice(1) : word))
         .join(', '),
       href:

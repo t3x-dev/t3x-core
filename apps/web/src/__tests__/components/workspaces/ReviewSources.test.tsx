@@ -95,8 +95,9 @@ it('goes through the sources one by one and records who verified them', async ()
   expect(fee.getByText('Paid in 14 days').tagName).toBe('MARK');
   expect(fee.getByText(/Refunds are/).tagName).toBe('BLOCKQUOTE');
   expect(fee.getByText('Reason 1')).toBeVisible();
-  expect(fee.getByText('T3X cannot verify this source. A person needs to check it.')).toBeVisible();
-  expect(fee.getByRole('link', { name: 'Open page 12' })).toHaveAttribute(
+  expect(fee.getByText('Not verified yet')).toBeVisible();
+  // The name of the source opens it.
+  expect(fee.getByRole('link', { name: 'terms.pdf, page 12' })).toHaveAttribute(
     'href',
     '/api/v1/projects/p/materials/mat_1/file#page=12'
   );
@@ -106,7 +107,7 @@ it('goes through the sources one by one and records who verified them', async ()
     'href',
     'https://chatgpt.com/share/abc'
   );
-  expect(period.getByText('A person needs to check it')).toBeVisible();
+  expect(period.getByText('Not verified yet')).toBeVisible();
 
   fireEvent.click(fee.getByRole('button', { name: 'Mark as verified' }));
   expect(await period.findByText('Add the period')).toBeVisible();
@@ -209,7 +210,7 @@ it('counts a T3X conversation beside the other sources of one change', () => {
   fireEvent.click(screen.getByRole('button', { name: /plan/i }));
   expect(screen.getByText('2 sources')).toBeVisible();
   expect(screen.getByText('1 of 2 sources checked')).toBeVisible();
-  expect(screen.getByText('A person needs to check 1')).toBeVisible();
+  expect(screen.getByText('1 not verified yet')).toBeVisible();
 });
 
 it('keeps replaced edits in one closed list and leaves out generated manual descriptions', () => {

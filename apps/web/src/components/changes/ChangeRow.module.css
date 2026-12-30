@@ -10,6 +10,11 @@
   border-top: 0;
 }
 
+/* Every size of the row shares these columns. See NodeRow.module.css. */
+.table {
+  --row-grid: var(--change-columns, minmax(160px, 3fr) minmax(0, 6fr) var(--aside, 0) 16px);
+}
+
 /* The right side is as wide as its buttons or its link, so the columns line up. */
 .table:has(.aside) {
   --aside: 144px;
@@ -174,10 +179,7 @@ summary.line::-webkit-details-marker {
   .columns,
   .line {
     display: grid;
-    grid-template-columns: var(
-        --change-columns,
-        minmax(160px, 3fr) minmax(0, 6fr) var(--aside, 0) 16px
-      );
+    grid-template-columns: var(--row-grid);
     column-gap: var(--change-gap, 16px);
     padding-block: 8px;
   }
