@@ -472,5 +472,5 @@ li :is(.detailHeader, .detailBody) {
   border: 0;
 }
 li .detailHeader {
-  margin-bottom: 8px;
+  margin-top: 16px;
 }

@@ -153,7 +153,7 @@ describe('History node navigation', () => {
     expect(new URLSearchParams(mocks.search).get('q')).toBe('title');
   });
 
-  it('shows the numbers, then each commit by what it touched and what changed', async () => {
+  it('names each commit by what it touched and what changed', async () => {
     const generated = {
       ...selected,
       message: 'Edit Title in Prd',
@@ -176,10 +176,12 @@ describe('History node navigation', () => {
     expect(list.children[1]).toContainElement(
       screen.getByRole('region', { name: 'Selected commit' })
     );
-    const number = (label: string) => screen.getByText(label).nextElementSibling;
-    expect(number('Commits')).toHaveTextContent('2');
-    expect(number('People')).toHaveTextContent('2');
-    expect(number('Branches')).toHaveTextContent('1');
+    // With nothing more to load, a count would only repeat the list.
+    expect(screen.queryByText(/commits loaded/)).toBeNull();
+    // What changed comes before who, when and compared with what.
+    const detail = screen.getByRole('region', { name: 'Selected commit' });
+    const text = detail.textContent ?? '';
+    expect(text.indexOf('Content')).toBeLessThan(text.indexOf('Open commit'));
   });
 
   it('opens a direct version without reading the list until requested', async () => {

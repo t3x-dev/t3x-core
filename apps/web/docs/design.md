@@ -259,7 +259,7 @@ the same order:
 
 1. **Title line.** The page name, one status when it has one, and one main action
    at the top right.
-2. **Numbers.** Up to four, and none on State. Draw a number over time as small bars, one for each day.
+2. **Numbers.** Up to four, and none on State, Reviews or History, where the list itself answers. Draw a number over time as small bars, one for each day.
 3. **List.** Five columns with the same widths on every page: name, value, who or
    where, status and time.
 
