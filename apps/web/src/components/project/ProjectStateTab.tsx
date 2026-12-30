@@ -99,6 +99,7 @@ import { stateAddress } from '@/domain/project/stateNodeHistory';
 import {
   buildCanonicalStateYaml,
   indexStatePointValues,
+  isBasicState,
   resolveStateReaderKind,
   type StateOperationEntry,
   type StatePointRow,
@@ -993,7 +994,7 @@ export function ProjectStateTab({
             ? 'Something does not fit the schema'
             : nativeReview.error
               ? 'We could not check this version'
-              : schemaName === 't3x/state'
+              : isBasicState(schemaName)
                 ? undefined
                 : 'Not checked yet'
         : validationLoading || validationReady
