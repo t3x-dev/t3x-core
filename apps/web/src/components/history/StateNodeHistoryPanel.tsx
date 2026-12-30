@@ -276,7 +276,7 @@ function HistoryEntry({
           </div>
         </>
       )}
-      <div className="mt-2 text-sm leading-5">
+      <div className="mt-2">
         {moved && <ChangeValue kind="moved" before={moved.written} after={moved.to} />}
         {!selected && !onlyMoved && (
           <ChangeValue

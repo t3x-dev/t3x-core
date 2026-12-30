@@ -4,6 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import type { ChangeOrigin } from '@/domain/project/changeOrigin';
 import {
   hasSource,
+  isTraced,
   StoryAuthor,
   StoryCard,
   type StoryPlace,
@@ -50,6 +51,7 @@ export function SidesStory({
   after,
   conflict,
   openInState,
+  approved,
   flush,
   rows,
   children,
@@ -60,6 +62,8 @@ export function SidesStory({
   /** Both sides changed the value, so both have a say. */
   conflict?: boolean;
   openInState?: boolean;
+  /** A person approved the new value here, such as in a merged pull request. */
+  approved?: boolean;
   /** Fills an opened row, which already has a frame. */
   flush?: boolean;
   /** What only this view knows about the change. */
@@ -81,6 +85,7 @@ export function SidesStory({
   return (
     <StoryCard
       flush={flush}
+      traced={approved ? hasSource(now) : isTraced(now)}
       source={
         quoted.length > 0 &&
         quoted.map(({ name, story }) => (

@@ -118,7 +118,19 @@
   padding: 8px 0;
 }
 
+/* The only bright amber in a story is the block in the logo. */
+.traced {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
 @container (min-width: 560px) {
+  .traced {
+    margin-inline-start: auto;
+  }
   .columns:has(> .source) {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);

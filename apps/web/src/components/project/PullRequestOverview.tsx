@@ -162,6 +162,7 @@ export function PullRequestOverview({
                     review={review}
                     change={row}
                     branches={pullRequest}
+                    merged={pullRequest.status === 'merged'}
                   >
                     <button
                       type="button"

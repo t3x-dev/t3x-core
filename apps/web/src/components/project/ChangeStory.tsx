@@ -13,6 +13,7 @@ export function ChangeStory({
   review,
   change,
   branches,
+  merged,
   flush,
   children,
 }: {
@@ -21,6 +22,8 @@ export function ChangeStory({
   review: Pick<ApiPullRequestMergeReview, 'source_commit_id' | 'target_commit_id'>;
   change: PullRequestChange;
   branches: { sourceBranch: string; targetBranch: string };
+  /** The pull request is merged, so its approved changes have their yes. */
+  merged?: boolean;
   flush?: boolean;
   /** Actions of the view that shows the card. */
   children?: ReactNode;
@@ -49,6 +52,7 @@ export function ChangeStory({
       }}
       conflict={change.conflict}
       openInState
+      approved={merged && change.decision === 'approved'}
       flush={flush}
       rows={
         change.conflict &&

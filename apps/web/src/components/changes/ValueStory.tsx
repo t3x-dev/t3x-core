@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { T3XMark } from '@/components/layout/T3XMark';
 import { AccountAvatar } from '@/components/settings/AccountAvatar';
 import { ActionSources } from '@/components/workspace-shell/live/ActionSources';
 import {
@@ -126,6 +127,9 @@ export function StorySource({ projectId, story }: { projectId: string; story?: V
 export const hasSource = (story?: ValueStoryFacts) =>
   !!story?.action && !!(story.action.reportedSource || story.action.generation);
 
+/** T3X holds the whole way of this value: the words, its author and the person who approved it. */
+export const isTraced = (story?: ValueStoryFacts) => hasSource(story) && !!story?.approval?.by;
+
 /** Who gave a value, how and when. */
 export function StoryBy({
   who,
@@ -245,12 +249,15 @@ export function StoryRule({ story }: { story?: ValueStoryFacts }) {
 export function StoryCard({
   source,
   actions,
+  traced,
   flush,
   children,
 }: {
   source?: ReactNode;
   /** Links and actions of the view that shows the card. */
   actions?: ReactNode;
+  /** The value isTraced. */
+  traced?: boolean;
   /** Fills an opened row, which already has a frame. */
   flush?: boolean;
   children: ReactNode;
@@ -261,7 +268,17 @@ export function StoryCard({
         {source && <div className={styles.source}>{source}</div>}
         <div className={styles.rows}>
           {children}
-          {actions && <div className={styles.actions}>{actions}</div>}
+          {(actions || traced) && (
+            <div className={styles.actions}>
+              {actions}
+              {traced && (
+                <span className={styles.traced}>
+                  <T3XMark size={16} bright />
+                  Traced from the words to the approval
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -282,6 +299,7 @@ export function ValueStory({
   return (
     <StoryCard
       actions={children}
+      traced={isTraced(story)}
       source={hasSource(story) && <StorySource projectId={place.projectId} story={story} />}
     >
       <div className={styles.row} data-whole>

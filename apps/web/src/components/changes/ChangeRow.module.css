@@ -213,8 +213,12 @@ summary.line::-webkit-details-marker {
   }
 }
 
+/* The same size and color wherever it stands. The signs count on this line height. */
 .value {
   display: grid;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .signed {
@@ -308,6 +312,7 @@ summary.line::-webkit-details-marker {
 .update[data-inline] {
   display: flex;
   flex-wrap: wrap;
+  align-items: start;
 }
 
 .update[data-inline] .sign {
