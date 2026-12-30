@@ -1,4 +1,4 @@
-import { type ConversationReader, findUnreadableConversation } from '@t3x-dev/storage';
+import { type ConversationReader, findWithheldConversation } from '@t3x-dev/storage';
 import type { Context, Next } from 'hono';
 import { isAuthenticationDisabled } from '../lib/auth-config';
 import { logAuthorizationDenial } from '../lib/authorization-denial-audit';
@@ -62,9 +62,10 @@ async function requestBody(c: Context): Promise<Record<string, unknown>> {
 }
 
 /**
- * A conversation is private to the person who started it. Every request that names one, or one of
- * its turns, stops here for anybody else, with the answer an unknown id gets. The words quoted
- * behind a change are saved with the change, so reviewers still read those.
+ * A conversation belongs to the person who started it. Every request that names one, or one of its
+ * turns, stops here for anybody else, with the answer an unknown id gets. The exception is reading
+ * one its owner shared, which the route then limits to people with access to the project. The words
+ * quoted behind a change are saved with the change, so reviewers always read those.
  */
 export async function conversationAccessMiddleware(c: Context<AppEnv>, next: Next) {
   if (isAuthenticationDisabled()) return next();
@@ -85,19 +86,19 @@ export async function conversationAccessMiddleware(c: Context<AppEnv>, next: Nex
     ],
   };
   if (!named.conversationIds.length && !named.turnHashes.length) return next();
-  const hidden = await findUnreadableConversation(
-    await getDB(),
-    workspaceOwnerFromContext(c),
-    named
-  );
-  if (!hidden) return next();
+  const reading = c.req.method === 'GET';
+  const withheld = await findWithheldConversation(await getDB(), workspaceOwnerFromContext(c), {
+    ...named,
+    reading,
+  });
+  if (!withheld) return next();
   logAuthorizationDenial({
     principal: getRequestPrincipal(c),
-    action: c.req.method === 'GET' ? 'project:read' : 'project:edit',
+    action: reading ? 'project:read' : 'project:edit',
     resource: {
       kind: 'project_resource',
-      id: hidden.conversationId,
-      project_id: hidden.projectId,
+      id: withheld.conversationId,
+      project_id: withheld.projectId,
     },
     reason: 'conversation_owner_mismatch',
   });

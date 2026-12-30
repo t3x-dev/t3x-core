@@ -4,7 +4,7 @@ import {
   findLatestSourceTextRevisionByTurn,
   findSourceTextRevisionById,
   findTurnByHash,
-  findUnreadableConversation,
+  findWithheldConversation,
   hashSourceText,
   insertSourceTextRevision,
   listSourceTextRevisionsByConversation,
@@ -318,9 +318,10 @@ sourceTextRevisionRoutes.openapi(updateSourceTextRevisionRoute, async (c) => {
     const reader = conversationReader(c);
     if (
       reader !== undefined &&
-      (await findUnreadableConversation(db, reader, {
+      (await findWithheldConversation(db, reader, {
         conversationIds: [existing.conversationId],
         turnHashes: [],
+        reading: false,
       }))
     )
       return errorResponse(c, 'NOT_FOUND', `Source text revision not found: ${revisionId}`);

@@ -3110,7 +3110,8 @@ async function recordSchemaVersion(
       CONSTRAINT explore_likes_template_once UNIQUE (template_name, person_id)
     );
   `);
-  // v106. A conversation belongs to the person who started it, and only they can read it.
+  // v106. A conversation belongs to the person who started it. Only they can read it, until they
+  // share it with the project.
   // Older ones get an owner only where the records leave one possible person. This runs once.
   await sql.unsafe(`
     CREATE OR REPLACE FUNCTION pg_temp.conversation_workspace_id(metadata text) RETURNS text
@@ -3126,6 +3127,8 @@ async function recordSchemaVersion(
       ) THEN
         ALTER TABLE conversations ADD COLUMN owner_principal_kind TEXT;
         ALTER TABLE conversations ADD COLUMN owner_principal_id TEXT;
+        ALTER TABLE conversations ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private'
+          CONSTRAINT conversations_visibility CHECK (visibility IN ('project', 'private'));
         -- The owner of the draft it was started in.
         UPDATE conversations c SET owner_principal_kind = d.kind, owner_principal_id = d.id
         FROM (

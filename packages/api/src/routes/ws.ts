@@ -40,8 +40,8 @@ import { randomUUID } from 'node:crypto';
 import { isCredentialKind } from '@t3x-dev/core';
 import {
   type Conversation,
-  canReadConversation,
   findConversationById,
+  isConversationOwner,
   readAgentDelegation,
   touchLastUsed,
 } from '@t3x-dev/storage';
@@ -242,7 +242,7 @@ export function createWsRoute(
           ? { kind: principal.workspaceOwner.kind, id: principal.workspaceOwner.principal_id }
           : null;
         workspaceOwner = reader ?? undefined;
-        if (conversation && !canReadConversation(conversation, reader)) {
+        if (conversation && !isConversationOwner(conversation, reader)) {
           logAuthorizationDenial({
             principal,
             action: 'project:read',

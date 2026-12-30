@@ -64,7 +64,7 @@ vi.mock('@t3x-dev/storage', () => ({
   findProjectById: findProjectSpy,
   findProjectAuthorityFacts: findProjectAuthorityFactsSpy,
   findConversationById: findConversationSpy,
-  canReadConversation: (
+  isConversationOwner: (
     conversation: { ownerPrincipalId?: string },
     reader: { id: string } | null
   ) => reader !== null && conversation.ownerPrincipalId === reader.id,

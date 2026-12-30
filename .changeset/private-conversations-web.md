@@ -2,4 +2,4 @@
 "t3x-webui": patch
 ---
 
-Say that only the person who started a conversation can open it, and keep the quoted words visible.
+Share a chat with the project's members from a link, and stop sharing it at any time. Say when a conversation is private, and keep the quoted words visible.

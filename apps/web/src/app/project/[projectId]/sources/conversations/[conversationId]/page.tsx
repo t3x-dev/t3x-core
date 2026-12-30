@@ -2,6 +2,8 @@
 
 import { use } from 'react';
 import { ConversationSourceEvidencePage } from '@/components/sources/ConversationSourceEvidencePage';
+import { SharedChatPage } from '@/components/sources/SharedChatPage';
+import { CHAT_VIEW_VALUE } from '@/domain/sourceEvidenceNavigation';
 
 function first(value: string | string[] | undefined): string | null {
   return Array.isArray(value) ? (value[0] ?? null) : (value ?? null);
@@ -16,6 +18,13 @@ export default function RepositoryConversationSourcePage({
 }) {
   const { projectId, conversationId } = use(params);
   const query = use(searchParams);
+  if (first(query.view) === CHAT_VIEW_VALUE)
+    return (
+      <SharedChatPage
+        projectId={decodeURIComponent(projectId)}
+        conversationId={decodeURIComponent(conversationId)}
+      />
+    );
 
   return (
     <ConversationSourceEvidencePage

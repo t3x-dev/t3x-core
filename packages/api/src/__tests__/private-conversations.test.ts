@@ -9,6 +9,7 @@ import {
   insertSourceTextRevision,
   insertTurn,
   namespaceMemberships,
+  projects,
 } from '@t3x-dev/storage';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { createTestRateLimitStore, setupTestDB } from './setup';
@@ -29,8 +30,8 @@ let projectId: string;
 let conversation: Conversation;
 let turn: Turn;
 let revisionId: string;
-const keys = { author: '', editor: '' };
-const userIds = { author: '', editor: '' };
+const keys = { author: '', editor: '', outsider: '' };
+const userIds = { ...keys };
 
 function call(who: keyof typeof keys, method: string, path: string, body?: unknown) {
   return app.request(`/api${path}`, {
@@ -43,7 +44,7 @@ function call(who: keyof typeof keys, method: string, path: string, body?: unkno
 beforeAll(async () => {
   delete process.env.AUTH_DISABLED;
   ({ db, cleanup } = await setupTestDB());
-  for (const who of ['author', 'editor'] as const) {
+  for (const who of ['author', 'editor', 'outsider'] as const) {
     userIds[who] = (await createUser(db, { email: `${who}@example.test`, name: who })).id;
     keys[who] = `t3xk_private_${who}_0123456789abcdef`;
     await createApiKey(db, { name: who, userId: userIds[who], keyValue: keys[who] });
@@ -187,6 +188,45 @@ it('lets no other member change it, or use it in work of their own', async () =>
     data: { title: WORDS, alias: null },
   });
 });
+
+it('lets members read a shared conversation from its link, and nothing more', async () => {
+  const id = conversation.conversationId;
+  const path = `/v1/conversations/${id}`;
+  const page = `/v1/projects/${projectId}/sources/conversations/${id}`;
+  const share = (visibility: string) => call('author', 'PUT', path, { visibility });
+  const lists = async (who: keyof typeof keys) =>
+    (await (await call(who, 'GET', `/v1/conversations?project_id=${projectId}`)).text()).includes(
+      WORDS
+    );
+  // Anybody can guess a link. Only the owner can make it work.
+  expect((await call('editor', 'PUT', path, { visibility: 'project' })).status).toBe(404);
+  expect(await (await share('project')).json()).toMatchObject({ data: { visibility: 'project' } });
+  try {
+    for (const address of [path, page, `/v1/turns?conversation_id=${id}`]) {
+      const response = await call('editor', 'GET', address);
+      expect([address, response.status]).toEqual([address, 200]);
+      expect(await response.text()).toContain(WORDS);
+      expect((await call('outsider', 'GET', address)).status).not.toBe(200);
+      expect((await app.request(`/api${address}`)).status).not.toBe(200);
+    }
+    expect(await lists('author')).toBe(true);
+    expect(await lists('editor')).toBe(false);
+    const message = { project_id: projectId, conversation_id: id, role: 'user', content: 'x' };
+    expect((await call('editor', 'POST', '/v1/turns', message)).status).toBe(404);
+    expect((await call('editor', 'PUT', path, { visibility: 'private' })).status).toBe(404);
+    expect((await call('editor', 'DELETE', path)).status).toBe(404);
+
+    // Showing the project to everybody does not show its conversations.
+    await db.update(projects).set({ visibility: 'public' });
+    expect(await readsThatShowTheWords('outsider')).toEqual([]);
+    expect((await app.request(`/api${path}`)).status).not.toBe(200);
+  } finally {
+    await db.update(projects).set({ visibility: 'private' });
+    expect((await share('private')).status).toBe(200);
+  }
+  expect((await call('editor', 'GET', path)).status).toBe(404);
+  expect((await call('editor', 'GET', page)).status).toBe(404);
+}, 60_000);
 
 it('gives a new conversation to the person who starts it', async () => {
   const created = await call('editor', 'POST', '/v1/conversations', {

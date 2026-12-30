@@ -7,7 +7,13 @@
 import { generateConversationId } from '@t3x-dev/core';
 import { and, desc, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
-import { type Conversation, conversations, type NewConversation, turns } from '../schema';
+import {
+  type Conversation,
+  type ConversationVisibility,
+  conversations,
+  type NewConversation,
+  turns,
+} from '../schema';
 import { drafts } from '../schema-trees';
 import { updateDraft, type WorkspaceOwner } from './drafts';
 import { type CursorPage, decodeCursor, toCursorPage } from './pagination';
@@ -48,6 +54,7 @@ export interface ListConversationsOptions {
 
 export interface UpdateConversationInput {
   title?: string;
+  visibility?: ConversationVisibility;
   parentCommitHash?: string | null;
   positionX?: number;
   positionY?: number;
@@ -87,16 +94,26 @@ export async function insertConversation(
   return conversation;
 }
 
-/** Whether this person may read a conversation. */
-export function canReadConversation(conversation: Conversation, reader: ConversationReader) {
+type ConversationAccess = Pick<
+  Conversation,
+  'visibility' | 'ownerPrincipalKind' | 'ownerPrincipalId'
+>;
+
+/** Only the person who started a conversation lists it, writes in it, changes it or shares it. */
+export function isConversationOwner(conversation: ConversationAccess, person: ConversationReader) {
   return (
-    reader !== null &&
-    conversation.ownerPrincipalKind === reader.kind &&
-    conversation.ownerPrincipalId === reader.id
+    person !== null &&
+    conversation.ownerPrincipalKind === person.kind &&
+    conversation.ownerPrincipalId === person.id
   );
 }
 
-export function readableConversations(reader: ConversationReader | undefined): SQL | undefined {
+/** Whether somebody who may read the project may read this conversation in it, given its link. */
+export function canReadConversation(conversation: ConversationAccess, reader: ConversationReader) {
+  return conversation.visibility === 'project' || isConversationOwner(conversation, reader);
+}
+
+export function ownConversations(reader: ConversationReader | undefined): SQL | undefined {
   if (reader === undefined) return undefined;
   if (reader === null) return sql`FALSE`;
   return and(
@@ -106,12 +123,13 @@ export function readableConversations(reader: ConversationReader | undefined): S
 }
 
 /** Of the named conversations and turns, the first conversation this person may not read. */
-export async function findUnreadableConversation(
+export async function findWithheldConversation(
   db: AnyDB,
   reader: ConversationReader,
-  named: { conversationIds: string[]; turnHashes: string[] }
+  named: { conversationIds: string[]; turnHashes: string[]; reading: boolean }
 ): Promise<Conversation | null> {
   const { conversationIds, turnHashes } = named;
+  const allowed = named.reading ? canReadConversation : isConversationOwner;
   if (!conversationIds.length && !turnHashes.length) return null;
   const rows = await db
     .select()
@@ -130,7 +148,7 @@ export async function findUnreadableConversation(
           : undefined
       )
     );
-  return rows.find((row) => !canReadConversation(row, reader)) ?? null;
+  return rows.find((row) => !allowed(row, reader)) ?? null;
 }
 
 /**
@@ -335,7 +353,7 @@ export async function findConversationsByProject(
     // Cursor pagination mode
     const conditions = [
       eq(conversations.projectId, options.projectId),
-      readableConversations(options.reader),
+      ownConversations(options.reader),
     ];
 
     if (options.cursor !== '') {
@@ -369,9 +387,7 @@ export async function findConversationsByProject(
   return db
     .select()
     .from(conversations)
-    .where(
-      and(eq(conversations.projectId, options.projectId), readableConversations(options.reader))
-    )
+    .where(and(eq(conversations.projectId, options.projectId), ownConversations(options.reader)))
     .orderBy(desc(conversations.createdAt))
     .limit(limit)
     .offset(offset);
@@ -391,6 +407,9 @@ export async function updateConversation(
   const updateData: Partial<NewConversation> = {};
   if (updates.title !== undefined) {
     updateData.title = updates.title;
+  }
+  if (updates.visibility !== undefined) {
+    updateData.visibility = updates.visibility;
   }
   if (updates.parentCommitHash !== undefined) {
     updateData.parentCommitHash = updates.parentCommitHash;

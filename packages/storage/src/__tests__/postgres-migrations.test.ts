@@ -216,7 +216,8 @@ describe('PostgreSQL schema migrations', () => {
       INSERT INTO workspace_chat_threads(draft_id, conversation_id) VALUES
         ('d_ann', 'started_by_ann'), ('d_bo', 'started_by_ann'), ('d_bo', 'used_by_bo'),
         ('d_ann', 'used_by_both'), ('d_bo', 'used_by_both'), ('d_bo', 'gone_draft');
-      ALTER TABLE conversations DROP COLUMN owner_principal_kind, DROP COLUMN owner_principal_id;
+      ALTER TABLE conversations DROP COLUMN owner_principal_kind, DROP COLUMN owner_principal_id,
+        DROP COLUMN visibility;
       UPDATE _schema_version SET version = 104;
     `);
     const owners = async () =>
@@ -235,6 +236,10 @@ describe('PostgreSQL schema migrations', () => {
       only_bo: 'bo',
     };
     expect(await owners()).toEqual(expected);
+    // Nobody is shown a conversation its owner never shared.
+    expect(await setup.sql`SELECT DISTINCT visibility FROM conversations`).toMatchObject([
+      { visibility: 'private' },
+    ]);
     // Bo leaves. A later start must not hand the rest to Ann.
     await setup.sql.unsafe(`
       DELETE FROM namespace_memberships WHERE membership_id = 'm2';

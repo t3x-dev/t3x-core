@@ -8,7 +8,7 @@ import { type ContentBlock, computeTurnHash } from '@t3x-dev/core';
 import { and, asc, desc, eq, gt, inArray, isNull, lt, or } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { conversations, type Turn, turns } from '../schema';
-import { type ConversationReader, readableConversations } from './conversations';
+import { type ConversationReader, ownConversations } from './conversations';
 import { type CursorPage, decodeCursor, toCursorPage } from './pagination';
 import { SourceIngestionConflictError } from './source-ingestion';
 
@@ -245,7 +245,7 @@ export async function findTurnsByProject(
               db
                 .select({ id: conversations.conversationId })
                 .from(conversations)
-                .where(readableConversations(options.reader))
+                .where(ownConversations(options.reader))
             )
       )
     )

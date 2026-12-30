@@ -16,6 +16,7 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { getCanonicalModelId } from '@t3x-dev/core';
 import {
   ConversationHistoryReferencedError,
+  type ConversationVisibility,
   deleteConversationAndUnlinkSources,
   findConversationById,
   findConversationsByProject,
@@ -47,6 +48,9 @@ export const conversationRoutes = new OpenAPIHono({ defaultHook: zodErrorHook })
 
 // ─── Shared schemas ──────────────────────────────────────────────────────────
 
+/** 'private': only its owner reads it. 'project': members of the project can too, from a link. */
+const ConversationVisibilitySchema = z.enum(['project', 'private']);
+
 const ConversationSchema = z.object({
   conversation_id: z.string(),
   project_id: z.string(),
@@ -59,6 +63,7 @@ const ConversationSchema = z.object({
   position_y: z.number().nullable(),
   created_at: z.string(),
   metadata: z.record(z.string(), z.any()).nullable(),
+  visibility: ConversationVisibilitySchema,
 });
 
 const ConversationWithTurnsSchema = ConversationSchema.extend({
@@ -89,6 +94,7 @@ const CreateConversationSchema = z.strictObject({
 
 const UpdateConversationSchema = z.strictObject({
   title: z.string().optional(),
+  visibility: ConversationVisibilitySchema.optional(),
   parent_commit_hash: z.string().nullable().optional(),
   position_x: z.number().optional(),
   position_y: z.number().optional(),
@@ -195,6 +201,7 @@ const toApiConversation = (
     positionY: number | null;
     createdAt: Date;
     metadataJson: string | null;
+    visibility: ConversationVisibility;
   },
   turnsCount?: number
 ) => ({
@@ -209,6 +216,7 @@ const toApiConversation = (
   position_y: conv.positionY,
   created_at: conv.createdAt.toISOString(),
   metadata: conv.metadataJson ? JSON.parse(conv.metadataJson) : null,
+  visibility: conv.visibility,
   ...(turnsCount === undefined
     ? {}
     : {
@@ -400,6 +408,7 @@ conversationRoutes.openapi(createConversationRoute, async (c) => {
       position_y: conversation.positionY,
       created_at: conversation.createdAt.toISOString(),
       metadata: conversation.metadataJson ? JSON.parse(conversation.metadataJson) : null,
+      visibility: conversation.visibility,
     };
 
     return c.json({ success: true as const, data: apiConversation }, 201);
@@ -468,6 +477,7 @@ conversationRoutes.openapi(getConversationRoute, async (c) => {
       position_y: conversation.positionY,
       created_at: conversation.createdAt.toISOString(),
       metadata: conversation.metadataJson ? JSON.parse(conversation.metadataJson) : null,
+      visibility: conversation.visibility,
       turns_count: turnsCount,
     };
 
@@ -544,6 +554,7 @@ conversationRoutes.openapi(updateConversationRoute, async (c) => {
 
     const conversation = await updateConversation(db, conversationId, {
       title: body.title,
+      visibility: body.visibility,
       parentCommitHash: body.parent_commit_hash,
       positionX: body.position_x,
       positionY: body.position_y,
@@ -568,6 +579,7 @@ conversationRoutes.openapi(updateConversationRoute, async (c) => {
       position_y: conversation.positionY,
       created_at: conversation.createdAt.toISOString(),
       metadata: conversation.metadataJson ? JSON.parse(conversation.metadataJson) : null,
+      visibility: conversation.visibility,
       provider: conversation.provider ?? null,
       model: conversation.model ?? null,
     };
