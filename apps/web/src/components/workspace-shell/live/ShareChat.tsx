@@ -1,4 +1,4 @@
-import { Check, Copy, FileText, Link2 } from 'lucide-react';
+import { Check, Copy, FileText, Share2 } from 'lucide-react';
 import { useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -29,7 +29,7 @@ export function ShareChat(props: ShareProps) {
     <Popover>
       <PopoverTrigger asChild>
         <button type="button" className={styles.trigger}>
-          <Link2 size={15} aria-hidden="true" />
+          <Share2 size={15} aria-hidden="true" />
           <span>{props.chat.visibility === 'project' ? 'Shared' : 'Share'}</span>
         </button>
       </PopoverTrigger>

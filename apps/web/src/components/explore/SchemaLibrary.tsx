@@ -1,6 +1,7 @@
 import type { SchemaCatalogItem } from '@t3x-dev/api-client';
-import { ArrowLeft, Braces, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
+import { SchemaMark } from '@/components/icons/SchemaMark';
 import { getProjectIdRepoPath, getProjectRepoPath } from '@/domain/project/repoPath';
 import { libraryReturnParams } from '@/domain/schemas/schemaNavigation';
 import { schemaLink } from '@/domain/schemas/schemaReading';
@@ -85,7 +86,7 @@ export function LibraryRows({
             aria-describedby={`${id}-title ${id}-source ${id}-kind ${id}-version`}
           >
             <span id={id + '-title'} className={styles.name}>
-              <Braces size={16} aria-hidden />
+              <SchemaMark size={16} aria-hidden />
               <span>
                 <strong>{title}</strong>
                 {title !== identity.canonicalName && <small>{identity.canonicalName}</small>}

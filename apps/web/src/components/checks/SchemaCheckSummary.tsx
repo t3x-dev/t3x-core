@@ -1,5 +1,6 @@
-import { ArrowRight, Braces } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
+import { SchemaMark } from '@/components/icons/SchemaMark';
 import { historyTime, shortHash } from '@/domain/format/formatters';
 import { checksHref } from '@/domain/project/checks';
 import {
@@ -40,7 +41,7 @@ export function SchemaCheckSummary({
       data-result={check?.status}
     >
       <div className={styles.head}>
-        <Braces size={17} aria-hidden="true" />
+        <SchemaMark size={17} aria-hidden="true" />
         <h2>Schema check</h2>
         {check ? (
           <RunStatus status={check.status} label={SCHEMA_CHECK_LABELS[check.status]} />

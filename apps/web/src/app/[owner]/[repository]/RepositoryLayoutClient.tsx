@@ -21,6 +21,7 @@ import {
   PROJECT_TABS,
   resolveProjectRouteTab,
 } from '@/components/project/projectTabModel';
+import { addressedRepository } from '@/components/project/RepositoryFrame';
 import {
   RepositoryAddressContext,
   RepositoryViewData,
@@ -48,6 +49,15 @@ import {
   markNavigationTiming,
 } from '@/utils/navigationTiming';
 
+/** Only a refused read takes the project's name and tabs away. Any other failure keeps them. */
+function isAccessError(error?: Error | null) {
+  return (
+    !!error &&
+    'code' in error &&
+    ['UNAUTHORIZED', 'FORBIDDEN', 'SESSION_NOT_CURRENT', 'NOT_FOUND'].includes(String(error.code))
+  );
+}
+
 function RepositoryNavigationShell({
   children,
   project,
@@ -56,16 +66,18 @@ function RepositoryNavigationShell({
   query,
 }: {
   children: ReactNode;
-  project: ProjectShellProject & { id: string };
+  project: ProjectShellProject;
   view: string;
   pathname: string;
   query: URLSearchParams;
 }) {
-  const detail = useRepositoryProjectDetail(project.id);
+  const detail = useRepositoryProjectDetail(project.id ?? null);
   const storedProject = useProjectStore(
-    (state) => state.details[project.id] ?? state.projects.find((item) => item.id === project.id)
+    (state) =>
+      (project.id && state.details[project.id]) ||
+      state.projects.find((item) => item.id === project.id)
   );
-  if (detail.error) return children;
+  if (isAccessError(detail.error)) return children;
 
   const activeTab = resolveProjectRouteTab(view || null, query);
   const summary = storedProject ?? detail.project;
@@ -219,6 +231,11 @@ function RepositoryLayoutContent({
     view === 'pull-requests' ||
     view === 'settings' ||
     PROJECT_TABS.some((tab) => getProjectTabSegment(tab.id) === view);
+  const knownProject = useProjectStore(
+    (state) =>
+      Object.values(state.details).find((item) => item.canonical_path === `/${owner}/${name}`) ??
+      state.projects.find((item) => item.canonical_path === `/${owner}/${name}`)
+  );
   const navigationProject =
     hasProjectTab && !creating && !organizationSettings && !retired
       ? address && projectId && !address.redirect
@@ -229,9 +246,11 @@ function RepositoryLayoutContent({
             canonical_path: address.canonical_path,
             path_status: address.path_status,
           }
-        : !lookup.current
-          ? opening?.project
-          : undefined
+        : !lookup.current && opening
+          ? opening.project
+          : isAccessError(lookup.current?.error)
+            ? undefined
+            : (!lookup.current && knownProject) || addressedRepository(owner, name)
       : undefined;
 
   return (

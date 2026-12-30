@@ -1,7 +1,7 @@
 'use client';
 
 import { isRecipeStepAvailable, RECIPE_TRIGGER_EVENTS } from '@t3x-dev/api-client';
-import { ArrowRight, FileOutput, GitMerge, Loader2, Webhook, X, XCircle } from 'lucide-react';
+import { ArrowRight, CircleAlert, FileOutput, GitMerge, Loader2, Webhook, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { RepositoryProjectPicker } from '@/components/project/RepositoryProjectPicker';
 import { Button } from '@/components/ui/button';
@@ -131,7 +131,7 @@ export function RecipeForm({
     : 'Unavailable. Choose a supported event to run this recipe.';
   const primaryStep = steps[0] ?? { action: 'send_webhook' as const, config: {} };
   const actionLabel = ACTION_LABELS[primaryStep.action] ?? primaryStep.action;
-  const TriggerIcon = triggerEvent === 'merge.completed' ? GitMerge : XCircle;
+  const TriggerIcon = triggerEvent === 'merge.completed' ? GitMerge : CircleAlert;
   const ActionIcon = primaryStep.action === 'send_webhook' ? Webhook : FileOutput;
 
   return (

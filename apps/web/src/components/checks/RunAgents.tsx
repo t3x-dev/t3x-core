@@ -1,6 +1,6 @@
 'use client';
 
-import { Bot, Plus, RefreshCw } from 'lucide-react';
+import { Bot, Plus, RotateCw } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
@@ -88,7 +88,7 @@ export function RunAgents({
           </span>
         ) : null}
         <Button variant="ghost" size="sm" onClick={runner.refetch} disabled={runner.isLoading}>
-          <RefreshCw size={14} /> Check again
+          <RotateCw size={14} /> Check again
         </Button>
       </section>
       {failure ? (

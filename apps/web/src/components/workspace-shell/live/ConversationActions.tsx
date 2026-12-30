@@ -11,6 +11,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Share2,
   SquarePen,
   Trash2,
   X,
@@ -279,7 +280,7 @@ export function ChatRow({
         >
           {draftKey && <SquarePen size={14} />}
           {title}
-          {item.visibility === 'project' && <Link2 size={14} aria-label="Shared" />}
+          {item.visibility === 'project' && <Share2 size={14} aria-label="Shared" />}
         </button>
       )}
       {h.canEdit && (

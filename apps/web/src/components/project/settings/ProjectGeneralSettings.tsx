@@ -8,7 +8,7 @@ import {
   GitCommitHorizontal,
   Layers,
   Pencil,
-  RefreshCw,
+  RotateCw,
 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
@@ -98,7 +98,7 @@ function RepositoryStats({ project }: { project: ProjectDetail }) {
           title="Draft count unavailable. Retry"
           onClick={() => void refresh()}
         >
-          — <RefreshCw size={13} aria-hidden="true" />
+          — <RotateCw size={13} aria-hidden="true" />
         </button>
       ) : (
         drafts

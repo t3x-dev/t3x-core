@@ -10,7 +10,7 @@ import {
   GitBranch,
   GitPullRequest,
   GitPullRequestArrow,
-  RefreshCw,
+  RotateCw,
   Search,
   SearchX,
 } from 'lucide-react';
@@ -1740,7 +1740,7 @@ function PullRequestCreateView({
     : [];
   const StateIcon =
     state.tone === 'pending'
-      ? RefreshCw
+      ? RotateCw
       : state.tone === 'ready'
         ? CheckCircle2
         : state.tone === 'warning'
@@ -1822,7 +1822,7 @@ function PullRequestCreateView({
               type="button"
               variant="canvas-ghost"
             >
-              <RefreshCw
+              <RotateCw
                 aria-hidden="true"
                 className={compareLoading ? createStyles.spinning : undefined}
               />
@@ -2003,7 +2003,7 @@ function PullRequestCreateView({
                 disabled={compareLoading || creating}
                 onClick={onRefresh}
               >
-                <RefreshCw
+                <RotateCw
                   aria-hidden="true"
                   className={compareLoading ? createStyles.spinning : undefined}
                 />
@@ -2022,7 +2022,7 @@ function PullRequestCreateView({
               type="button"
             >
               {creating ? (
-                <RefreshCw aria-hidden="true" className={createStyles.spinning} />
+                <RotateCw aria-hidden="true" className={createStyles.spinning} />
               ) : (
                 <GitPullRequest aria-hidden="true" />
               )}
@@ -2419,10 +2419,7 @@ function PullRequestDetailView({
                   onClick={checkResult ?? onRerun}
                   type="button"
                 >
-                  <RefreshCw
-                    aria-hidden="true"
-                    className={rerunning ? 'animate-spin' : undefined}
-                  />
+                  <RotateCw aria-hidden="true" className={rerunning ? 'animate-spin' : undefined} />
                   {rerunning ? 'Checking…' : checkResult ? 'Check result' : checkAction}
                 </button>
               ) : null
@@ -2599,7 +2596,7 @@ function PullRequestDetailView({
 function DetailLoadingState() {
   return (
     <div className="flex items-center gap-3 rounded-md border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-5 text-sm text-[var(--text-secondary)]">
-      <RefreshCw aria-hidden="true" className="h-4 w-4 animate-spin" />
+      <RotateCw aria-hidden="true" className="h-4 w-4 animate-spin" />
       Loading pull request details...
     </div>
   );

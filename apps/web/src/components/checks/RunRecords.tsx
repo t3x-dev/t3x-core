@@ -1,5 +1,6 @@
-import { Braces, ClipboardCheck, GitPullRequest, Workflow } from 'lucide-react';
+import { ClipboardCheck, GitPullRequest, Workflow } from 'lucide-react';
 import Link from 'next/link';
+import { SchemaMark } from '@/components/icons/SchemaMark';
 import { CheckBlocks } from '@/components/page/Facts';
 import { ItemList, ItemRow } from '@/components/page/PageLayout';
 import { type CheckRecord, checkRecordView, checksHref, textValue } from '@/domain/project/checks';
@@ -15,7 +16,7 @@ import {
 const icons = {
   review: ClipboardCheck,
   validation: Workflow,
-  schema: Braces,
+  schema: SchemaMark,
   'pull-request': GitPullRequest,
 };
 

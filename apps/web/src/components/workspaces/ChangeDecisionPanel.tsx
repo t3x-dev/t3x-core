@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronRight,
+  CircleAlert,
   CircleDashed,
   GitBranch,
   History,
@@ -11,7 +12,6 @@ import {
   Pencil,
   ShieldAlert,
   Sparkles,
-  XCircle,
 } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useId, useRef, useState } from 'react';
@@ -188,7 +188,7 @@ export function ChangeDecisionPanel({
             Rejecting keeps an audit record and leaves the branch unchanged.
           </DropdownMenuLabel>
           <DropdownMenuItem disabled={busy} onSelect={() => onDecide('rejected')}>
-            <XCircle aria-hidden="true" className="mr-2 size-4" />
+            <CircleAlert aria-hidden="true" className="mr-2 size-4" />
             Reject change
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -367,7 +367,11 @@ export function ChangeDecisionPanel({
 
 function CheckRow({ check, summaryOnly }: { check: ChangeCheckRow; summaryOnly?: boolean }) {
   const Icon =
-    check.status === 'passed' ? CheckCircle2 : check.status === 'failed' ? XCircle : CircleDashed;
+    check.status === 'passed'
+      ? CheckCircle2
+      : check.status === 'failed'
+        ? CircleAlert
+        : CircleDashed;
   const tone =
     check.status === 'passed'
       ? 'text-[var(--status-success)]'
@@ -469,7 +473,7 @@ function panelStatus(
     if (view.decision.outcome === 'rejected')
       return {
         tone: 'rejected' as const,
-        icon: XCircle,
+        icon: CircleAlert,
         title: 'Rejected',
         detail: 'The decision is recorded. The branch was not changed.',
       };

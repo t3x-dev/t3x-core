@@ -11,12 +11,12 @@ import {
   AlertCircle,
   ArrowLeftRight,
   CheckCircle,
+  CircleAlert,
   Clock,
   Coins,
   FileText,
   Loader2,
   Trophy,
-  XCircle,
 } from 'lucide-react';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -200,7 +200,7 @@ function SharedRunView({ run }: { run: api.SharedRun }) {
                   {a.passed ? (
                     <CheckCircle className="h-4 w-4 shrink-0 text-[var(--diff-added-accent)]" />
                   ) : (
-                    <XCircle className="h-4 w-4 shrink-0 text-destructive" />
+                    <CircleAlert className="h-4 w-4 shrink-0 text-destructive" />
                   )}
                   <span className="text-[var(--text-primary)]">{a.message}</span>
                 </div>
