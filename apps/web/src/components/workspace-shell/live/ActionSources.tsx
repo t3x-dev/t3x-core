@@ -16,6 +16,14 @@ import styles from './SourcePicker.module.css';
 function OriginalMessage({ source, projectId }: { source: SourceExcerpt; projectId: string }) {
   const { data, loading, error, refetch } = useTurn(source.hash);
   if (loading) return <output>Loading original message…</output>;
+  // T3X gives the same answer for a private conversation and for one that is gone.
+  if (error && 'code' in error && error.code === 'NOT_FOUND')
+    return (
+      <p>
+        Only the person who started this conversation can open it.
+        {source.quote && ' The words this change relies on are quoted above.'}
+      </p>
+    );
   if (
     error ||
     !data ||

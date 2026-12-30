@@ -215,6 +215,7 @@ async function createDemoWorkspaceRows(
   const conversation = await insertConversation(db, {
     projectId: project.projectId,
     title: DEMO_WORKSPACE_FIXTURE.source.title,
+    owner: ownerId ? { kind: 'human', id: ownerId } : null,
     metadata: {
       is_demo: true,
       demo_fixture_id: DEMO_WORKSPACE_FIXTURE.id,

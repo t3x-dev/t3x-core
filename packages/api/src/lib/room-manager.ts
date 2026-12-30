@@ -29,7 +29,7 @@ export interface RoomConnection {
 
 /**
  * Workspace events share the project room transport but remain principal
- * private. Events without a Workspace identity are ordinary project events.
+ * private, and so are the events of a conversation. Events without a Workspace identity are ordinary project events.
  * Legacy/unowned Workspace events are visible only in the explicit local
  * AUTH_DISABLED bypass.
  */
@@ -37,6 +37,11 @@ export function canReceiveRealtimeEvent(
   conn: Pick<RoomConnection, 'workspaceOwner' | 'authenticationDisabled'>,
   event: RealtimeEvent
 ): boolean {
+  if (event.payload && 'conversation_owner' in event.payload && !conn.authenticationDisabled) {
+    const owner = event.payload.conversation_owner as { kind: string; id: string } | null;
+    if (!owner || conn.workspaceOwner?.kind !== owner.kind || conn.workspaceOwner.id !== owner.id)
+      return false;
+  }
   const workspaceId = event.payload?.workspace_id;
   if (typeof workspaceId !== 'string' || workspaceId.length === 0) return true;
   if (conn.authenticationDisabled) return true;

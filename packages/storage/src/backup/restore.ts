@@ -69,6 +69,7 @@ export async function restoreFromCfpack(
       const newConv = await insertConversation(db, {
         projectId: newProjectId,
         title: conv.title ?? undefined,
+        owner: options.ownerId ? { kind: 'human', id: options.ownerId } : null,
       });
       convIdMap.set(conv.conversation_id, newConv.conversationId);
       conversationsImported++;

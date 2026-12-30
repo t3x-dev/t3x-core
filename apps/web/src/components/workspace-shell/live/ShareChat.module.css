@@ -1,0 +1,64 @@
+.trigger {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  margin-inline-start: auto;
+  padding: 5px 10px;
+  border-radius: var(--corner-control);
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+.trigger + button {
+  margin-inline-start: 0;
+}
+.trigger:hover,
+.trigger[data-state="open"] {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.card {
+  display: grid;
+  gap: 10px;
+  width: min(340px, calc(100vw - 24px));
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.card p {
+  color: var(--text-secondary);
+}
+.card input {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--stroke-divider);
+  border-radius: var(--corner-control);
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+}
+.card div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.card button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 1px solid var(--stroke-divider);
+  border-radius: var(--corner-control);
+}
+.card button:hover {
+  background: var(--surface-hover);
+}
+.card button.primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.card button:disabled {
+  opacity: 0.55;
+}

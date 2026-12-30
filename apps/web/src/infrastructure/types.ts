@@ -2,7 +2,7 @@
  * API client types - aligned with @t3x-dev/storage schema
  */
 
-import type { RepositoryProfile } from '@t3x-dev/api-client';
+import type { ConversationVisibility, RepositoryProfile } from '@t3x-dev/api-client';
 import type { ExtractionStyleConfig } from '@t3x-dev/core';
 
 // Re-export external types used by consumers
@@ -80,6 +80,8 @@ export interface Conversation {
   provider?: string | null;
   model?: string | null;
   metadata?: Record<string, unknown> | null;
+  /** Left out by servers older than conversation links. */
+  visibility?: ConversationVisibility;
 }
 
 // ============================================================================

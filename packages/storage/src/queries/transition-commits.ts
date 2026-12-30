@@ -36,6 +36,7 @@ import {
   transitionYOpsLogConsumptions,
 } from '../schema-transition-commits';
 import { yopsLog } from '../schema-trees';
+import { BatchedObjectReader, listAncestorDigests } from './transition-object-reader';
 import { acquireProjectSupersedeLock } from './yops-log';
 
 type TxRunner = { transaction: (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown> };
@@ -220,33 +221,33 @@ class DatabaseTransitionObjectResolver implements ObjectResolver {
   }
 }
 
-async function verifyRepositoryCommitClosure(
-  commit: CommitV2,
-  resolver: ObjectResolver
-): Promise<VerifiedCommitIntegrity> {
-  const verified = new Map<string, VerifiedCommitIntegrity>();
-  const visiting = new Set<string>();
+/** Commits whose whole line of ancestors was verified by this process. Stored Commits never change. */
+const verifiedLines = new Set<string>();
+const VERIFIED_LINES_LIMIT = 100_000;
+/** States can be large, so only the objects of this many Commits are held at once. */
+const ANCESTORS_AT_ONCE = 25;
 
-  const visit = async (current: CommitV2): Promise<VerifiedCommitIntegrity> => {
-    const digest = describeCommitV2(current).digest;
-    const existing = verified.get(digest);
-    if (existing !== undefined) return existing;
-    if (visiting.has(digest)) {
-      throw new TransitionCommitGraphIntegrityError(digest);
-    }
+async function verifyAncestors(db: AnyDB, projectId: string, commit: CommitV2): Promise<void> {
+  const key = (digest: string) => `${projectId}:${digest}`;
+  if (commit.parents.every((parent) => verifiedLines.has(key(parent.digest)))) return;
 
-    visiting.add(digest);
-    try {
-      const graph = await verifyCommitV2(current, resolver);
-      for (const parent of graph.parents) await visit(parent);
-      verified.set(digest, graph);
-      return graph;
-    } finally {
-      visiting.delete(digest);
-    }
-  };
+  const head = describeCommitV2(commit).digest;
+  const open = (await listAncestorDigests(db, projectId, head)).filter(
+    (digest) => digest !== head && !verifiedLines.has(key(digest))
+  );
+  for (let start = 0; start < open.length; start += ANCESTORS_AT_ONCE) {
+    const reader = new BatchedObjectReader(db, projectId);
+    const page = await loadTransitionCommits(
+      db,
+      projectId,
+      open.slice(start, start + ANCESTORS_AT_ONCE)
+    );
+    // A Commit that is missing here fails the check of the Commit that names it as a parent.
+    await Promise.all([...page.values()].map((stored) => verifyCommitV2(stored.commit, reader)));
+  }
 
-  return visit(commit);
+  if (verifiedLines.size + open.length >= VERIFIED_LINES_LIMIT) verifiedLines.clear();
+  for (const digest of [head, ...open]) verifiedLines.add(key(digest));
 }
 
 function sameScope(
@@ -1042,26 +1043,47 @@ export async function createAuthorizedTransitionCommit(
   return result as CreatedTransitionCommit;
 }
 
-export async function getTransitionCommit(
+type StoredTransitionCommit = { commit: CommitV2; recordedAt: string };
+
+/** Read these Commits of a project with one query. A Commit it does not have is left out. */
+export async function loadTransitionCommits(
   db: AnyDB,
   projectId: string,
-  digest: string
-): Promise<{ commit: CommitV2; recordedAt: string } | null> {
-  const [row] = await db
+  digests: readonly string[]
+): Promise<Map<string, StoredTransitionCommit>> {
+  if (digests.length === 0) return new Map();
+  const rows = await db
     .select({
+      digest: transitionCommits.digest,
       canonicalJson: transitionObjects.canonicalJson,
       mediaType: transitionCommits.mediaType,
       createdAt: transitionCommits.createdAt,
     })
     .from(transitionCommits)
     .innerJoin(transitionObjects, eq(transitionCommits.digest, transitionObjects.digest))
-    .where(and(eq(transitionCommits.projectId, projectId), eq(transitionCommits.digest, digest)))
-    .limit(1);
-  if (row === undefined) return null;
-  return decodeTransitionCommit(digest, row.mediaType, row.canonicalJson, row.createdAt);
+    .where(
+      and(
+        eq(transitionCommits.projectId, projectId),
+        inArray(transitionCommits.digest, [...digests])
+      )
+    );
+  return new Map(
+    rows.map((row) => [
+      row.digest,
+      decodeTransitionCommit(row.digest, row.mediaType, row.canonicalJson, row.createdAt),
+    ])
+  );
 }
 
-export function decodeTransitionCommit(
+export async function getTransitionCommit(
+  db: AnyDB,
+  projectId: string,
+  digest: string
+): Promise<StoredTransitionCommit | null> {
+  return (await loadTransitionCommits(db, projectId, [digest])).get(digest) ?? null;
+}
+
+function decodeTransitionCommit(
   digest: string,
   mediaType: string,
   canonicalJson: string,
@@ -1107,8 +1129,9 @@ export async function getVerifiedTransitionCommitGraph(
 ): Promise<VerifiedTransitionCommitGraph | null> {
   const stored = await getTransitionCommit(db, projectId, digest);
   if (stored === null) return null;
-  const resolver = new DatabaseTransitionObjectResolver(db, projectId);
-  const verified = await verifyRepositoryCommitClosure(stored.commit, resolver);
+  const resolver = new BatchedObjectReader(db, projectId);
+  const verified = await verifyCommitV2(stored.commit, resolver);
+  await verifyAncestors(db, projectId, stored.commit);
   const result = await resolveStoredObject(resolver, verified.effect.result);
   const base = await resolveStoredObject(resolver, verified.effect.base);
   if (result.schema !== 't3x/state/v1' || base.schema !== 't3x/state/v1') {
@@ -1121,7 +1144,7 @@ export async function listTransitionCommits(
   db: AnyDB,
   projectId: string,
   options: { limit?: number; offset?: number } = {}
-): Promise<Array<{ commit: CommitV2; recordedAt: string }>> {
+): Promise<StoredTransitionCommit[]> {
   const rows = await db
     .select({ digest: transitionCommits.digest })
     .from(transitionCommits)
@@ -1129,12 +1152,12 @@ export async function listTransitionCommits(
     .orderBy(desc(transitionCommits.createdAt), desc(transitionCommits.digest))
     .limit(options.limit ?? 100)
     .offset(options.offset ?? 0);
-  const commits = await Promise.all(
-    rows.map((row) => getTransitionCommit(db, projectId, row.digest))
+  const commits = await loadTransitionCommits(
+    db,
+    projectId,
+    rows.map((row) => row.digest)
   );
-  return commits.filter(
-    (entry): entry is { commit: CommitV2; recordedAt: string } => entry !== null
-  );
+  return rows.flatMap((row) => commits.get(row.digest) ?? []);
 }
 
 export async function getCommitHistoryEntry(

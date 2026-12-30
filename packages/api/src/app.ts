@@ -47,6 +47,7 @@ import {
 } from './lib/workspace-source-transition';
 import { setupWebSocket } from './lib/ws';
 import { authMiddleware, type BearerTokenVerifier } from './middleware/auth';
+import { conversationAccessMiddleware } from './middleware/conversation-access';
 import { corsMiddleware } from './middleware/cors';
 import { loggerMiddleware } from './middleware/logger';
 import { projectAccessMiddleware } from './middleware/project-access';
@@ -266,6 +267,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
     });
   }
 
+  api.use('/v1/*', conversationAccessMiddleware);
   // Project-level access control: gate all /v1/projects/:projectId/* sub-routes
   api.use('/v1/projects/:projectId/*', projectAccessMiddleware);
   api.use('/v1/projects/:projectId/*', workspaceAccessMiddleware);

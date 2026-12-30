@@ -43,6 +43,8 @@ import {
 } from '../lib/project-lifecycle-policy';
 import { jsonError } from '../lib/response';
 import { createHeartbeatSseStream } from '../lib/sse-heartbeat';
+import { conversationReader } from '../middleware/conversation-access';
+import { workspaceOwnerFromContext } from '../middleware/workspace-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
 // Platform display labels for title prefix (RFC §6.C)
@@ -349,7 +351,13 @@ importRoutes.openapi(urlPreviewRoute, async (c) => {
 
     let duplicateWarning: string | undefined;
     if (db && project_id) {
-      duplicateWarning = await checkDuplicate(db, project_id, result.metadata.content_hash, url);
+      duplicateWarning = await checkDuplicate(
+        db,
+        project_id,
+        result.metadata.content_hash,
+        conversationReader(c),
+        url
+      );
     }
 
     return c.json({
@@ -428,12 +436,14 @@ importRoutes.openapi(urlImportRoute, async (c) => {
       db,
       project_id,
       result.metadata.content_hash,
+      conversationReader(c),
       url
     );
 
     const { conversationId, turnsCreated } = await createTurnsFromParagraphs(
       db,
       project_id,
+      workspaceOwnerFromContext(c),
       result.paragraphs,
       result.metadata
     );
@@ -545,7 +555,12 @@ importRoutes.openapi(documentPreviewRoute, async (c) => {
 
     let duplicateWarning: string | undefined;
     if (db && projectId) {
-      duplicateWarning = await checkDuplicate(db, projectId, result.metadata.content_hash);
+      duplicateWarning = await checkDuplicate(
+        db,
+        projectId,
+        result.metadata.content_hash,
+        conversationReader(c)
+      );
     }
 
     return c.json({
@@ -658,11 +673,17 @@ importRoutes.openapi(documentImportRoute, async (c) => {
     const buffer = Buffer.from(await file.arrayBuffer());
     const result = await parseDocument(buffer, file.name, file.type);
 
-    const duplicateWarning = await checkDuplicate(db, projectId, result.metadata.content_hash);
+    const duplicateWarning = await checkDuplicate(
+      db,
+      projectId,
+      result.metadata.content_hash,
+      conversationReader(c)
+    );
 
     const { conversationId, turnsCreated } = await createTurnsFromParagraphs(
       db,
       projectId,
+      workspaceOwnerFromContext(c),
       result.paragraphs,
       result.metadata
     );
@@ -894,6 +915,7 @@ importRoutes.openapi(platformImportRoute, async (c) => {
       const { conversationId, turnsCreated } = await createTurnsFromMessages(
         db,
         project_id,
+        workspaceOwnerFromContext(c),
         conv.messages,
         prefixedTitle,
         metadata
@@ -975,12 +997,14 @@ importRoutes.post('/v1/import/url/stream', async (c) => {
           db,
           project_id,
           result.metadata.content_hash,
+          conversationReader(c),
           url
         );
 
         const { conversationId, turnsCreated } = await createTurnsFromParagraphs(
           db,
           project_id,
+          workspaceOwnerFromContext(c),
           result.paragraphs,
           result.metadata,
           (current, total) => {
@@ -1079,11 +1103,17 @@ importRoutes.post('/v1/import/document/stream', async (c) => {
           encodeSseEvent(JSON.stringify({ type: 'status', message: 'Creating conversation...' }))
         );
 
-        const duplicateWarning = await checkDuplicate(db, projectId, result.metadata.content_hash);
+        const duplicateWarning = await checkDuplicate(
+          db,
+          projectId,
+          result.metadata.content_hash,
+          conversationReader(c)
+        );
 
         const { conversationId, turnsCreated } = await createTurnsFromParagraphs(
           db,
           projectId,
+          workspaceOwnerFromContext(c),
           result.paragraphs,
           result.metadata,
           (current, total) => {
@@ -1206,6 +1236,7 @@ importRoutes.post('/v1/import/platform/stream', async (c) => {
           const { conversationId, turnsCreated } = await createTurnsFromMessages(
             db,
             project_id,
+            workspaceOwnerFromContext(c),
             conv.messages,
             prefixedTitle,
             metadata
