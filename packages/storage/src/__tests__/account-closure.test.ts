@@ -36,6 +36,7 @@ import {
   exploreLikes,
   lastSeenVersions,
   namespaces,
+  savedDraftMoves,
 } from '../schema';
 import {
   collaborationInvitations,
@@ -234,6 +235,12 @@ describe('Closing and erasing an account', () => {
       workspaceId: 'workspace_unsent',
       actionId: 'a',
       quote: `${mark} said this`,
+    });
+    await db.insert(savedDraftMoves).values({
+      projectId: shared.projectId,
+      workspaceId: 'workspace_unsent',
+      actionId: 'a',
+      moves: [{ from: ['notes'], to: [`${mark} notes`] }],
     });
     await db.insert(projectGrants).values({
       grantId: 'grant_vanish',

@@ -21,6 +21,7 @@ import {
   lastSeenVersions,
   namespaces,
   projects,
+  savedDraftMoves,
   templateAuditLog,
   templates,
   yschemaArtifacts,
@@ -181,12 +182,11 @@ async function deletePrivateWork(tx: AnyDB, userId: string): Promise<void> {
     )
     .returning({ projectId: drafts.projectId, workspaceId: drafts.workspaceId });
   for (const { projectId, workspaceId } of unsent) {
-    if (projectId && workspaceId)
+    if (!projectId || !workspaceId) continue;
+    for (const table of [changeSources, savedDraftMoves])
       await tx
-        .delete(changeSources)
-        .where(
-          and(eq(changeSources.projectId, projectId), eq(changeSources.workspaceId, workspaceId))
-        );
+        .delete(table)
+        .where(and(eq(table.projectId, projectId), eq(table.workspaceId, workspaceId)));
   }
   const chats = await tx
     .select({ id: conversations.conversationId })

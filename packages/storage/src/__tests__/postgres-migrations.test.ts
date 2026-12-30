@@ -10,6 +10,7 @@ import {
   POSTGRES_SCHEMA_VERSION,
 } from '../adapters/postgres';
 import { listPublicContentSnapshots } from '../queries/content-snapshots';
+import { insertDraftMoves, listDraftMoves } from '../queries/draft-moves';
 import { findRepositoryObjectAddress } from '../queries/repository-object-addresses';
 import { createValidationRun } from '../queries/validation-runs';
 import { contentSnapshots } from '../schema';
@@ -186,6 +187,26 @@ describe('PostgreSQL schema migrations', () => {
     await expect(
       setup.sql`UPDATE change_sources SET page = 2 WHERE action_id = 'edit'`
     ).rejects.toThrow('change_sources_file');
+  });
+
+  it('adds saved moves to a v107 database and preserves them on repeat migration', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      INSERT INTO projects(project_id, name, namespace_id, created_at)
+      VALUES ('moved', 'Moved', 'ns_t3x_dev', NOW());
+      DROP TABLE draft_moves;
+      UPDATE _schema_version SET version = 107;
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    const key = { projectId: 'moved', workspaceId: 'ws' };
+    const moves = [{ from: ['trip', 'a.yaml'], to: ['trip', 'plans', 'a.yaml'] }];
+    await insertDraftMoves(setup.db, { ...key, actionId: 'edit' }, moves);
+    await insertDraftMoves(setup.db, { ...key, actionId: 'none' }, []);
+    await migratePostgresStorage(config);
+    expect([...(await listDraftMoves(setup.db, key))]).toEqual([['edit', moves]]);
+    expect((await listDraftMoves(setup.db, key, ['other'])).size).toBe(0);
   });
 
   it('gives older conversations an owner only where one person is possible', async () => {

@@ -217,8 +217,6 @@ export function planFolder(input: {
   document: unknown;
   folder: string;
   answers?: ReadonlyMap<string, boolean>;
-  /** False where the project cannot record that a file moved. */
-  moves?: boolean;
 }): FolderPlan {
   const { files, document, answers = new Map<string, boolean>() } = input;
   const folder = pathNames(input.folder);
@@ -241,7 +239,7 @@ export function planFolder(input: {
   ]);
   const missing = project.filter((file) => !present.has(written(file.keys)));
   const isNew = (file: ProjectFile) => valueAt(document, file.keys) === undefined;
-  const pairs = input.moves === false ? [] : lookMoved(dropped.filter(isNew), missing);
+  const pairs = lookMoved(dropped.filter(isNew), missing);
   const questions = pairs.map(({ source, target }) => ({
     from: written(source.keys),
     to: written(target.keys),
@@ -367,11 +365,11 @@ export function restoreFile(
 
 /** Moves or renames one file or folder. Both only change its path. */
 export function moveFile(
-  content: Content & { moves: boolean },
+  content: Content,
   from: string[],
   target: string
 ): Placed | { reason: string } {
-  const { document, moves } = content;
+  const { document } = content;
   const names = pathNames(target);
   const to = from[0] === content.rootKey ? [from[0], ...names] : names;
   const isFile = isConfigFileName(from.at(-1)!);
@@ -389,14 +387,6 @@ export function moveFile(
   const value = valueAt(document, from) as DraftYValue;
   const gone = leftEmpty(content, from, to);
   const next = within(without(document, gone), to, value);
-  if (!moves)
-    return {
-      operations: [
-        ...addedFiles(document, [{ keys: to, value }], []),
-        { unset: { path: address(gone) } },
-      ],
-      next,
-    };
   return {
     operations: [
       { move: { from: address(from), to: address(to) } },
@@ -410,8 +400,8 @@ export function moveFile(
 export const FILES_ROOT = 'files';
 
 /** The same changes, inside the name that holds the files. */
-export function insideFilesRoot(operations: readonly DraftYOp[]): DraftYOp[] {
-  const inside = (path: string) => `${FILES_ROOT}/${path}`;
+export function insideRoot(root: string, operations: readonly DraftYOp[]): DraftYOp[] {
+  const inside = (path: string) => `${draftPathSegment(root)}/${path}`;
   return operations.map((operation) => {
     const [[name, fields]] = Object.entries(operation) as [[string, Record<string, unknown>]];
     const moved = Object.fromEntries(
