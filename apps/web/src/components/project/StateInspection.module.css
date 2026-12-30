@@ -435,10 +435,11 @@
 .th2 th:last-child {
   text-align: right;
 }
+/* The compact size, because people scan many fields here. */
 .rw {
-  min-height: 48px;
+  min-height: 40px;
   border-bottom: 1px solid var(--stroke-divider);
-  font-size: 15px;
+  font-size: 14px;
   cursor: pointer;
 }
 .containerRow {

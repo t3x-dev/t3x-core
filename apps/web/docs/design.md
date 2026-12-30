@@ -489,7 +489,7 @@ field in it. Between stages, only the stage and its next action change.
   row or a chat card. The plain row,
   [`NodeRow`](../src/components/changes/NodeRow.tsx), shows a place and what it
   holds now, without red and green. Schema is built from
-  it, and Structure on State has the same columns and type sizes. A plain row that
+  it, and Structure on State has the same columns at the compact size. A plain row that
   changed shows the change in place of its value.
 - **Tell the story on demand.** The story opens under its row, in one layout:
   [`ChangeStory`](../src/components/project/ChangeStory.tsx) for two branches,
