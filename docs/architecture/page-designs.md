@@ -1,9 +1,9 @@
 # Page designs
 
 Every project has a default page before anyone designs one. T3X makes it from the values alone, without
-AI. The shape of the values decides the look: short facts stand side by side, alike entries become
-cards, entries with an order become steps, and long text reads as text. A `title` or `name` becomes the
-headline. Every value of the version is on the page, and true and false read as Yes and No.
+AI. A project can hold any topic, so there is one plain look: a title, headings, and names with their
+values, written exactly as they are. A `title` or `name` becomes the headline. The only T3X part is the
+small logo beside the version.
 
 A page design is HTML with empty places. T3X fills them from a committed version, without AI, so the
 page always shows approved values.

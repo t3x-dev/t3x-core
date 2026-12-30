@@ -103,41 +103,36 @@ it.each([
   [{}, 'No fields in this version.'],
   ['hello', 'hello'],
   [['a', 'b'], 'a'],
-  [false, 'false', '>No<'],
-])('reads %j as a whole value', (value, text, onPage = text) => {
+  [false, 'false'],
+])('reads %j as a whole value', (value, text) => {
   expect(plain(value, 'markdown')).toContain(text);
-  expect(plain(value, 'html')).toContain(onPage);
+  expect(plain(value, 'html')).toContain(text);
 });
 
-it('gives every page one look that follows the shape of the values', () => {
+it('gives every topic the same plain page, with values exactly as they are', () => {
   const page = plain(
     {
-      plan: {
-        title: 'Harbour ferry app',
-        tagline: 'Know before you go',
-        budget: { total: 195000, build: 119000 },
-        open_questions: ['Who answers riders on weekends?', 'Which routes come first?'],
-        steps: {
-          beta: { title: 'Beta', sequence: 2, date: '22 March' },
-          alpha: { title: 'Prototype', sequence: 1, date: '1 February' },
-        },
-        prices: { house: { price: 18 }, dark: { price: 21 } },
+      settings: {
+        title: 'API settings',
+        open_questions: ['Who runs it?'],
+        server: { port: 27017, timeoutMs: 30000, 'log-level': 'info', tls: true },
+        jobs: [{ at: '02:00', name: 'Backup' }],
+        story: 'One line.\n\nAnother line.',
       },
     },
     'html',
-    'Ferry-app-launch'
+    'api-settings'
   );
+  expect(page).toContain('<h1 dir="auto">API settings</h1>');
+  expect(page).toContain('<h2 dir="auto">Server</h2>');
+  for (const name of ['Open questions', 'Port', 'timeoutMs', 'log-level']) {
+    expect(page).toContain(`<dt dir="auto">${name}</dt>`);
+  }
+  for (const value of ['27017', '30000', 'true', 'One line.\n\nAnother line.']) {
+    expect(page).toContain(`>${value}<`);
+  }
+  expect(page.indexOf('Backup')).toBeLessThan(page.indexOf('02:00'));
   expect(plain({ title: null, people: 5 }, 'html', 'Trip')).toContain('<h1 dir="auto">Trip</h1>');
-  const words = page.replace(/<style>.*<\/style>/s, '').replace(/<[^>]+>/g, '|');
-  expect(page).toContain('<h1 dir="auto">Harbour ferry app</h1>');
-  expect(words).toContain('Ferry app launch · Plan');
-  expect(words).toContain('Know before you go');
-  expect(words).toContain('Open questions');
-  expect(page).toContain('class="facts large"');
-  expect(page).toContain('class="cards"');
-  expect(words.indexOf('Prototype')).toBeLessThan(words.indexOf('Beta'));
-  // The space between thousands is drawn, so the text of the page is the exact number.
-  expect(page.replace(/<\/?b>/g, '')).toContain('<span class="n">195000</span>');
 });
 
 it('keeps every value of the version on the page', () => {
@@ -168,7 +163,7 @@ it('keeps every value of the version on the page', () => {
   ]) {
     expect(page).toContain(`>${text}<`);
   }
-  expect(page.match(/<span class="n">1<\/span>/g)).toHaveLength(2);
+  expect(page.match(/>1<\/span>/g)).toHaveLength(2);
 });
 
 it('never passes a readable file off as the full State', () => {
