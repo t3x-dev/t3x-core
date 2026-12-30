@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
 import { bindSchemaFixture, data } from '../fixtures/schema-definition';
-import { schemaMenu } from '../fixtures/schema-review';
+import { schemaMenu, schemaRow } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 
 test('publish only the checked definition from Versions, leaving private draft values and binding untouched', async ({
@@ -94,9 +94,7 @@ test('publish only the checked definition from Versions, leaving private draft v
     await page.goto(
       `/project/${projectId}?tab=schemas&schemaView=studio&workspace=${workspaceId}&branch=main`
     );
-    await expect(
-      page.getByRole('textbox', { name: 'Name tasks/owner', exact: true })
-    ).toBeVisible();
+    await expect(schemaRow(page, 'tasks/owner')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Review changes' })).toBeEnabled();
     await schemaMenu(page, 'History');
     const candidate = page.getByRole('region', { name: 'Draft', exact: true });

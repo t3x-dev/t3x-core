@@ -14,7 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { fieldConstraintLabels } from '@/domain/schemas/fieldValidation';
+import { fieldConstraintLabels, fieldPropertyLabels } from '@/domain/schemas/fieldValidation';
 import styles from './SchemaDefinitionStructure.module.css';
 
 type Definition = Record<string, unknown>;
@@ -1137,25 +1137,6 @@ export function SchemaFieldValidation({
 
 export { NameField as SchemaFieldName };
 
-const propertyLabels: Record<string, string> = {
-  description: 'Description',
-  contentGuidance: 'Content guidance',
-  contentKind: 'Content structure',
-  provenanceRequired: 'Require supporting evidence',
-  enum: 'Allowed values',
-  const: 'Fixed value',
-  default: 'Default value',
-  examples: 'Examples',
-  minimum: 'Minimum value',
-  maximum: 'Maximum value',
-  minLength: 'Minimum length',
-  maxLength: 'Maximum length',
-  maxWords: 'Maximum words',
-  pattern: 'Text pattern (regex)',
-  format: 'Format hint',
-  gapQuestion: 'Prompt for missing information',
-  repeated: 'Allow multiple items',
-};
 const propertyHints: Record<string, string> = {
   enum: 'Only these values are accepted.',
   const: 'Every value must match this exactly.',
@@ -1218,7 +1199,7 @@ export function SchemaFieldProperties({
     label:
       value.type === 'array' && ['minLength', 'maxLength'].includes(field.key)
         ? `Items ${field.key === 'minLength' ? '≥' : '≤'}`
-        : (fieldConstraintLabels[field.key] ?? propertyLabels[field.key]),
+        : (fieldConstraintLabels[field.key] ?? fieldPropertyLabels[field.key]),
     hint: propertyHints[field.key],
   }));
   const configured = fields.filter(

@@ -1,7 +1,8 @@
 'use client';
 
-import { ArrowRight, ChevronRight, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, Plus, Trash2, Waypoints } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
+import { NodeRow, NodeRows } from '@/components/changes/NodeRow';
 import { type SchemaDefinition, schemaRecord } from '@/domain/schemas/schemaFieldEditing';
 import {
   changeRelation,
@@ -9,6 +10,7 @@ import {
   relationName,
   relationRules,
 } from '@/domain/schemas/schemaRelations';
+import { EditButton } from './EditButton';
 import { SchemaFieldName } from './SchemaDefinitionStructure';
 import s from './SchemaRelations.module.css';
 
@@ -138,19 +140,24 @@ function RelationForm({
 export function SchemaRelations({
   definition,
   onChange,
+  invalid,
 }: {
   definition: SchemaDefinition;
   onChange?: (value: SchemaDefinition) => void;
+  /** An input holds a value that cannot be saved, so its row stays open. */
+  invalid?: boolean;
 }) {
   const types = schemaRecord(definition.relationTypes);
   const entries = Object.entries(types);
   const options = useMemo(() => relationEndpoints(definition), [definition]);
   const [opened, setOpened] = useState<string>();
+  const [editing, setEditing] = useState(false);
   function add() {
     const name = relationName(types);
     const first = options[0];
     if (!first || !onChange) return;
     setOpened(name);
+    setEditing(true);
     onChange(changeRelation(definition, name, { from: first, to: first }));
   }
   return (
@@ -159,7 +166,7 @@ export function SchemaRelations({
         <h2>Relations</h2>
         <span>{entries.length}</span>
         {onChange && (
-          <button type="button" disabled={!options.length} onClick={add}>
+          <button type="button" disabled={!options.length || invalid} onClick={add}>
             <Plus size={14} aria-hidden="true" />
             Add relation
           </button>
@@ -175,105 +182,108 @@ export function SchemaRelations({
           </p>
         </div>
       ) : (
-        <>
-          <div className={s.columns} aria-hidden="true">
-            <span>Relation</span>
-            <span>From</span>
-            <span>To</span>
-            <span>Cycle check</span>
-          </div>
-          {entries.map(([name, raw]) => {
-            const value = schemaRecord(raw);
-            const rules = relationRules(definition, name);
-            const description = text(value.description);
-            const guidance = text(value.contentGuidance ?? value.content_guidance);
-            const from = text(value.from);
-            const to = text(value.to);
-            const missing = [from, to].filter((path) => !options.includes(path));
-            return (
-              <details
-                key={name}
-                className={s.row}
-                open={opened === name}
-                onToggle={(event) => {
-                  if (event.currentTarget.open) setOpened(name);
-                  else setOpened((previous) => (previous === name ? undefined : previous));
-                }}
-              >
-                <summary>
-                  <strong>
-                    <ChevronRight size={14} aria-hidden="true" />
-                    <code>{name}</code>
-                  </strong>
-                  <code>
-                    <span className="sr-only">From </span>
-                    {from || 'Missing'}
-                  </code>
-                  <code className={s.to}>
-                    <ArrowRight size={15} aria-hidden="true" />
-                    <span className="sr-only">To </span>
-                    {to || 'Missing'}
-                  </code>
-                  <span>
-                    {value.acyclic === true
-                      ? 'Prevent cycles'
+        <NodeRows value="From and to" aside="Cycle check">
+          <div role="tree" aria-label="Relations">
+            {entries.map(([name, raw]) => {
+              const value = schemaRecord(raw);
+              const rules = relationRules(definition, name);
+              const description = text(value.description);
+              const guidance = text(value.contentGuidance ?? value.content_guidance);
+              const from = text(value.from);
+              const to = text(value.to);
+              const missing = [from, to].some((path) => !options.includes(path));
+              const open = opened === name;
+              const edit = open && editing && !!onChange;
+              return (
+                <NodeRow
+                  key={name}
+                  name={name}
+                  path={name}
+                  icon={<Waypoints size={16} aria-hidden="true" />}
+                  value={
+                    <span className={s.ends}>
+                      {from || 'Missing'}
+                      <ArrowRight size={14} aria-hidden="true" />
+                      <span className="sr-only">to</span>
+                      {to || 'Missing'}
+                    </span>
+                  }
+                  aside={
+                    value.acyclic === true
+                      ? 'Prevents cycles'
                       : value.acyclic === false
                         ? 'Off'
-                        : 'Not set'}
-                  </span>
-                </summary>
-                <div className={s.detail}>
-                  {!!missing.length && <p role="alert">Choose a section for each end.</p>}
-                  {!!rules.length && (
-                    <p>
-                      Required by {rules.join(', ')}.{' '}
-                      {onChange ? 'Review these rules before renaming or removing this type.' : ''}
-                    </p>
-                  )}
-                  {onChange ? (
-                    <RelationForm
-                      name={name}
-                      value={value}
-                      definition={definition}
-                      options={options}
-                      change={onChange}
-                      open={setOpened}
-                    />
-                  ) : (
-                    <dl>
-                      <div>
-                        <dt>Description</dt>
-                        <dd>{description || 'No description supplied.'}</dd>
-                      </div>
-                      {guidance && (
+                        : 'Not set'
+                  }
+                  open={open}
+                  onOpen={() => {
+                    if (invalid) return;
+                    setOpened(open ? undefined : name);
+                    setEditing(false);
+                  }}
+                >
+                  <div className={s.detail}>
+                    {missing && <p role="alert">Choose a section for each end.</p>}
+                    {!!rules.length && (
+                      <p>
+                        Required by {rules.join(', ')}.{' '}
+                        {edit ? 'Review these rules before renaming or removing this type.' : ''}
+                      </p>
+                    )}
+                    {!edit && (
+                      <dl>
                         <div>
-                          <dt>Usage guidance</dt>
-                          <dd>{guidance}</dd>
+                          <dt>Description</dt>
+                          <dd>{description || 'No description supplied.'}</dd>
                         </div>
-                      )}
-                      {(from.endsWith('/*') || to.endsWith('/*')) && (
+                        {guidance && (
+                          <div>
+                            <dt>Usage guidance</dt>
+                            <dd>{guidance}</dd>
+                          </div>
+                        )}
+                        {(from.endsWith('/*') || to.endsWith('/*')) && (
+                          <div>
+                            <dt>Endpoints</dt>
+                            <dd>
+                              <code>/*</code> targets each item in a repeated node.
+                            </dd>
+                          </div>
+                        )}
                         <div>
-                          <dt>Endpoints</dt>
+                          <dt>Cycle check</dt>
                           <dd>
-                            <code>/*</code> targets each item in a repeated node.
+                            {value.acyclic === true
+                              ? 'A chain of these connections cannot lead back to its starting node.'
+                              : 'This type does not enforce a cycle check.'}
                           </dd>
                         </div>
-                      )}
-                      <div>
-                        <dt>Cycle check</dt>
-                        <dd>
-                          {value.acyclic === true
-                            ? 'A chain of these connections cannot lead back to its starting node.'
-                            : 'This type does not enforce a cycle check.'}
-                        </dd>
-                      </div>
-                    </dl>
-                  )}
-                </div>
-              </details>
-            );
-          })}
-        </>
+                      </dl>
+                    )}
+                    {onChange && (
+                      <EditButton
+                        what={`relation ${name}`}
+                        editing={edit}
+                        disabled={invalid}
+                        onChange={setEditing}
+                      />
+                    )}
+                    {edit && (
+                      <RelationForm
+                        name={name}
+                        value={value}
+                        definition={definition}
+                        options={options}
+                        change={onChange}
+                        open={setOpened}
+                      />
+                    )}
+                  </div>
+                </NodeRow>
+              );
+            })}
+          </div>
+        </NodeRows>
       )}
     </section>
   );

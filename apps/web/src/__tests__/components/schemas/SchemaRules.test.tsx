@@ -38,11 +38,13 @@ it('distinguishes required connections, written advice and constraints with exac
   ).toBeVisible();
   expect(shared.getByText('Guideline')).toBeVisible();
   expect(shared.queryByRole('button', { name: /Edit rule/ })).not.toBeInTheDocument();
+  fireEvent.click(shared.getByText('needs_link'));
   fireEvent.click(shared.getByRole('button', { name: 'Open tasks in the fields' }));
   expect(go).toHaveBeenCalledWith('tasks');
   expect(screen.getByText(/At least 1/)).toBeVisible();
   rerender(<SchemaRules definition={definition} ruleField="tasks/owner" onInspectField={go} />);
   expect(screen.queryByText('needs_link')).not.toBeInTheDocument();
+  fireEvent.click(shared.getByText('guidance'));
   fireEvent.click(shared.getByRole('button', { name: 'Open tasks/title in the fields' }));
   expect(go).toHaveBeenCalledWith('tasks/title');
 });
@@ -76,4 +78,19 @@ it('inserts an explicit path as text and can add or remove a checked connection 
   expect(screen.getByLabelText('To node for rule new_rule')).toHaveValue('project');
   fireEvent.click(screen.getByRole('button', { name: 'Remove rule new_rule' }));
   expect(changed).toHaveBeenLastCalledWith(definition);
+});
+it('opens a rule to read it, and shows its inputs only after Edit', () => {
+  render(<SchemaRules definition={definition} onChange={vi.fn()} />);
+  const shared = within(screen.getByRole('region', { name: 'Shared rules' }));
+  fireEvent.click(shared.getByText('guidance'));
+  expect(shared.queryByRole('textbox')).not.toBeInTheDocument();
+  fireEvent.click(shared.getByRole('button', { name: 'Edit rule guidance' }));
+  expect(shared.getByLabelText('Description for rule guidance')).toBeVisible();
+  fireEvent.click(shared.getByRole('button', { name: 'Done editing rule guidance' }));
+  expect(shared.queryByRole('textbox')).not.toBeInTheDocument();
+  // Another row opens to read as well.
+  fireEvent.click(shared.getByRole('button', { name: 'Edit rule guidance' }));
+  fireEvent.click(shared.getByText('needs_link'));
+  expect(shared.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(shared.getByRole('button', { name: 'Edit rule needs_link' })).toBeVisible();
 });

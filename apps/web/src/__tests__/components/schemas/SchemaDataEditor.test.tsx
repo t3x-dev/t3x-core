@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { SchemaDataEditor } from '@/components/schemas/SchemaDataEditor';
 import type { SchemaEditorNavigation } from '@/components/schemas/useSchemaNavigationGuard';
 import { schemaSourceKey } from '@/domain/schemas/schemaProvenance';
+import { editSchemaRow, openSchemaRow, schemaRow } from '../../fixtures/schemaRows';
 
 const sourcePreview = vi.hoisted(() => ({ refreshing: false }));
 
@@ -93,7 +94,7 @@ it('links both directions without editing the draft or replacing the active deta
       />
     );
     fireEvent.click(screen.getByRole('button', { name: 'Modules · 1' }));
-    fireEvent.focus(screen.getByLabelText('Name alpha/profile'));
+    openSchemaRow('alpha/profile');
     const source = screen.getByRole('button', { name: 'Select source object person/profile' });
     expect(source).toHaveAttribute('data-related', 'true');
     expect(
@@ -103,9 +104,7 @@ it('links both directions without editing the draft or replacing the active deta
     fireEvent.click(source);
     fireEvent.keyDown(screen.getByLabelText('Destination node'), { key: 'Escape' });
     expect(container.querySelectorAll('[data-schema-path][data-related="direct"]')).toHaveLength(2);
-    expect(
-      screen.getByLabelText('Name alpha/profile').closest('[role="treeitem"]')
-    ).toHaveAttribute('aria-selected', 'true');
+    expect(schemaRow('alpha/profile')).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Collapse beta', exact: true }));
     expect(container.querySelector('[data-related="contains"]')).toHaveAttribute(
       'title',
@@ -113,9 +112,9 @@ it('links both directions without editing the draft or replacing the active deta
     );
     vi.mocked(HTMLElement.prototype.scrollIntoView).mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Locate', exact: true }));
-    expect(screen.getByLabelText('Name beta/profile')).toBeVisible();
+    expect(schemaRow('beta/profile')).toBeVisible();
     expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalledOnce();
-    fireEvent.focus(screen.getByLabelText('Name beta/local'));
+    openSchemaRow('beta/local');
     expect(source).not.toHaveAttribute('data-related');
     expect(container.querySelectorAll('[data-schema-path][data-related]')).toHaveLength(0);
     expect(handlers.onPreview).not.toHaveBeenCalled();
@@ -836,7 +835,12 @@ it('edits the field in its own row without saving or losing sibling settings', (
       {...handlers}
     />
   );
-  fireEvent.focus(screen.getByLabelText('Name checklist/title'));
+  // Pressing the row only opens what the field says.
+  fireEvent.click(schemaRow('checklist/title'));
+  expect(schemaRow('checklist/title')).toHaveTextContent('Up to 100 characters');
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Name checklist/title')).not.toBeInTheDocument();
+  editSchemaRow('checklist/title');
   fireEvent.change(screen.getByLabelText('Type checklist/title'), {
     target: { value: 'number' },
   });
@@ -869,7 +873,7 @@ it('adds root nodes and contextual children, and keeps invalid input from being 
   expect(screen.getByLabelText('Name new_node/new_node')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Add to new_node/new_node' }));
   expect(screen.getByLabelText('Name new_node/new_node/new_field')).toBeVisible();
-  fireEvent.focus(screen.getByLabelText('Name new_node'));
+  editSchemaRow('new_node');
   fireEvent.change(screen.getByLabelText('Name new_node'), { target: { value: 'Bad Name' } });
   expect(screen.getByRole('button', { name: 'Add section' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Add to new_node/new_node' })).toBeDisabled();
@@ -893,7 +897,7 @@ it('opens a field in place and keeps testing and change notes behind their own d
   expect(screen.getByRole('textbox', { name: 'Find a section or field' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Add section' })).toBeVisible();
   expect(screen.queryByLabelText('Sample value')).not.toBeInTheDocument();
-  fireEvent.focus(screen.getByLabelText('Name checklist/title'));
+  editSchemaRow('checklist/title');
   expect(screen.getByLabelText('Sample value')).not.toBeVisible();
   fireEvent.click(screen.getByText('Test a value', { exact: true }));
   expect(screen.getByLabelText('Sample value')).toBeVisible();
@@ -928,4 +932,38 @@ it('locates an invalid field without discarding its input', () => {
   expect(input).toHaveAccessibleDescription(
     'Start with a letter, then use letters, numbers, _ or -.'
   );
+});
+
+it('reads every field first and leaves the inputs when another row opens', () => {
+  const handlers = callbacks();
+  render(
+    <SchemaDataEditor
+      workbenchFooter
+      initialDefinition={{
+        nodes: {
+          trip: {
+            slots: {
+              budget: { type: 'integer', description: 'In dollars.', examples: [4200, 5000] },
+              deposit: { type: 'integer', examples: [4200] },
+            },
+          },
+        },
+      }}
+      revisionKey="read-first"
+      loading={false}
+      {...handlers}
+    />
+  );
+  openSchemaRow('trip/budget');
+  expect(screen.getByText('4200, 5000')).toBeVisible();
+  expect(screen.queryByLabelText('Type trip/budget')).not.toBeInTheDocument();
+  editSchemaRow('trip/budget');
+  expect(screen.getByLabelText('Type trip/budget')).toBeVisible();
+  openSchemaRow('trip/deposit');
+  // One number stays a number, without quotation marks.
+  expect(screen.getByText('4200')).toBeVisible();
+  expect(screen.queryByLabelText(/^Type trip/)).not.toBeInTheDocument();
+  openSchemaRow('trip/budget');
+  expect(screen.queryByLabelText(/^Type trip/)).not.toBeInTheDocument();
+  expect(handlers.onPreview).not.toHaveBeenCalled();
 });

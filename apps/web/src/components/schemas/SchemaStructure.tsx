@@ -11,7 +11,6 @@ import { StateValueReader } from '@/components/project/StateValueReader';
 import { stateVersionHref } from '@/domain/project/objectLocation';
 import { workspaceShellLocation } from '@/domain/project/repoPath';
 import type { StateTreeContent } from '@/domain/project/stateViewModel';
-import { fieldConstraintLabels } from '@/domain/schemas/fieldValidation';
 import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import type { bindingFields } from '@/domain/schemas/schemaReading';
 import { readingIdentity } from '@/domain/schemas/schemaSections';
@@ -19,6 +18,7 @@ import { schemaUsage, usageLabels, visibleSchemaRows } from '@/domain/schemas/sc
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { ApiCommit } from '@/types/api';
 import { buildReturnTo, withReturnTo } from '@/utils/navigationReturn';
+import { SchemaFieldFacts } from './SchemaFieldFacts';
 import { SchemaRow } from './SchemaRow';
 import s from './SchemaStructure.module.css';
 
@@ -222,17 +222,6 @@ export function SchemaStructure({
       inspectField.current = null;
     };
   });
-  // The row already says the type, whether it is required, and the rules in plain words.
-  const properties = Object.entries(active?.definition ?? {}).filter(
-    ([key, value]) =>
-      !['slots', 'requiredSlots', 'required', 'type', 'repeated', 'provenanceRequired'].includes(
-        key
-      ) &&
-      (!(key in fieldConstraintLabels) ||
-        key === 'pattern' ||
-        (key === 'minLength' && value === 1)) &&
-      (key !== 'children' || value === 'any')
-  );
   const details = active && (
     <div className={s.details}>
       {field && mapped === active.semanticPath && (
@@ -240,18 +229,7 @@ export function SchemaStructure({
           From <code>{field}</code>
         </p>
       )}
-      {properties.length > 0 && (
-        <dl>
-          {properties.map(([key, value]) => (
-            <div key={key}>
-              <dt>{fieldConstraintLabels[key] ?? key}</dt>
-              <dd>
-                <StateValueReader value={value} compact />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      <SchemaFieldFacts definition={active.definition} />
       <section aria-label="Values">
         <h3>Values {usage && <span>{uses.length}</span>}</h3>
         {!usage ? (

@@ -1,7 +1,9 @@
 'use client';
 
-import { ArrowUpRight, ChevronDown, ChevronRight, Plus } from 'lucide-react';
+import { ArrowUpRight, Plus, ScrollText, Waypoints } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { NodeRow, NodeRows } from '@/components/changes/NodeRow';
+import { typeWords } from '@/domain/schemas/fieldWords';
 import {
   type SchemaDefinition,
   schemaFieldRows,
@@ -16,7 +18,10 @@ import {
   ruleSummary,
   sharedRules,
 } from '@/domain/schemas/schemaRules';
+import { EditButton } from './EditButton';
 import { RuleEditor } from './SchemaDefinitionStructure';
+import { SchemaFieldFacts } from './SchemaFieldFacts';
+import { SchemaRowIcon } from './SchemaRow';
 import s from './SchemaRules.module.css';
 
 export type RuleNavigation = {
@@ -61,6 +66,7 @@ export function SchemaRules({
         paths.includes(ruleField) ||
         (index === editing && (invalid || ruleField === editScope))
     );
+  const [opened, setOpened] = useState<string>();
   const current = useRef<HTMLDivElement>(null);
 
   function field(path: string) {
@@ -80,21 +86,27 @@ export function SchemaRules({
     );
   }
 
+  function toggle(key: string) {
+    if (invalid) return;
+    setOpened(opened === key ? undefined : key);
+    setEditing(undefined);
+  }
+
   function edit(index: number | undefined) {
     setEditScope(ruleField);
     setEditing(index);
-    if (index !== undefined)
-      requestAnimationFrame(() => {
-        const input = current.current?.querySelector<HTMLInputElement>('input');
-        input?.scrollIntoView?.({ block: 'nearest' });
-        input?.focus();
-      });
   }
 
   function add() {
     onRuleField?.();
     edit(rules.length);
+    setOpened(`rule ${rules.length}`);
     onChange?.(replaceSharedRule(definition, rules.length, { id: nextRuleId(rules) }));
+    requestAnimationFrame(() => {
+      const input = current.current?.querySelector<HTMLInputElement>('input');
+      input?.scrollIntoView?.({ block: 'nearest' });
+      input?.focus();
+    });
   }
 
   return (
@@ -132,107 +144,122 @@ export function SchemaRules({
                 : 'This version has no shared rules.'}
           </p>
         ) : null}
-        {shared.map(({ rule, index, paths }) => {
-          const checked = rule.kind === 'required_relation';
-          const id = String(rule.id ?? 'Missing ID');
-          const expanded = editing === index && !!onChange;
-          const type = String(rule.relationType ?? '');
-          const missing =
-            checked &&
-            (!Object.hasOwn(types, type) ||
-              !endpoints.includes(String(rule.from)) ||
-              !endpoints.includes(String(rule.to)));
-          const description = typeof rule.description === 'string' ? rule.description : '';
-          const replace = (next?: SchemaDefinition) =>
-            onChange?.(replaceSharedRule(definition, index, next));
-          return (
-            <div className={s.entry} key={index} data-active={expanded || undefined}>
-              <div className={s.row}>
-                <div>
-                  <strong>
-                    <code>{id}</code>
-                  </strong>
-                  <span>{checked ? 'Required relation' : 'Guideline'}</span>
-                </div>
-                <div>
-                  <p>{ruleSummary(rule)}</p>
-                  {checked && description && <span>{description}</span>}
-                  {missing && (
-                    <span role="alert">
-                      Check the relationship type and both endpoints in Relations.
-                    </span>
-                  )}
-                </div>
-                <div className={s.links}>{paths.map(field)}</div>
-                {onChange && (
-                  <button
-                    type="button"
-                    disabled={invalid}
-                    aria-expanded={expanded}
-                    aria-label={expanded ? 'Close rule ' + id : 'Edit rule ' + id}
-                    onClick={() => edit(expanded ? undefined : index)}
+        {!!shared.length && (
+          <NodeRows value="Rule" aside="Kind">
+            <div role="tree" aria-label="Shared rules">
+              {shared.map(({ rule, index, paths }) => {
+                const checked = rule.kind === 'required_relation';
+                const id = String(rule.id ?? 'Missing ID');
+                const open = opened === `rule ${index}`;
+                const editable = open && editing === index && !!onChange;
+                const type = String(rule.relationType ?? '');
+                const missing =
+                  checked &&
+                  (!Object.hasOwn(types, type) ||
+                    !endpoints.includes(String(rule.from)) ||
+                    !endpoints.includes(String(rule.to)));
+                const description = typeof rule.description === 'string' ? rule.description : '';
+                const replace = (next?: SchemaDefinition) =>
+                  onChange?.(replaceSharedRule(definition, index, next));
+                const Icon = checked ? Waypoints : ScrollText;
+                return (
+                  <NodeRow
+                    key={index}
+                    name={id}
+                    path={id}
+                    icon={<Icon size={16} aria-hidden="true" />}
+                    value={
+                      <>
+                        {ruleSummary(rule)}
+                        {missing && (
+                          <span role="alert" className={s.missing}>
+                            Check the relationship type and both endpoints in Relations.
+                          </span>
+                        )}
+                      </>
+                    }
+                    aside={checked ? 'Required relation' : 'Guideline'}
+                    open={open}
+                    onOpen={() => toggle(`rule ${index}`)}
                   >
-                    {expanded ? (
-                      <ChevronDown aria-hidden="true" size={14} />
-                    ) : (
-                      <ChevronRight aria-hidden="true" size={14} />
-                    )}
-                    {expanded ? 'Close' : 'Edit'}
-                  </button>
-                )}
-              </div>
-              {expanded && (
-                <div ref={current} className={s.form}>
-                  <RuleEditor
-                    rule={rule}
-                    rules={rules}
-                    relations={types}
-                    endpoints={endpoints}
-                    friendly
-                    onChange={replace}
-                    onRemove={() => {
-                      edit(undefined);
-                      replace();
-                    }}
-                  />
-                  {!checked && (
-                    <div className={s.guidance}>
-                      <label>
-                        Reference a field
-                        <select
-                          aria-label={'Insert a field path in ' + id}
-                          value=""
-                          onChange={(e) => {
-                            if (e.target.value)
-                              replace({
-                                ...rule,
-                                description: [description.trimEnd(), e.target.value]
-                                  .filter(Boolean)
-                                  .join(' '),
-                              });
-                          }}
-                        >
-                          <option value="">Insert path into description…</option>
-                          {rows
-                            .filter((r) => r.kind === 'slot')
-                            .map((row) => (
-                              <option key={row.path} value={row.semanticPath}>
-                                {row.semanticPath}
-                              </option>
-                            ))}
-                        </select>
-                      </label>
-                      <span>Guidelines are read by people. They do not block a change.</span>
+                    <div ref={open ? current : undefined} className={s.details}>
+                      {!editable && (
+                        <>
+                          {checked && description && <p>{description}</p>}
+                          {paths.length ? (
+                            <div className={s.links}>{paths.map(field)}</div>
+                          ) : (
+                            !onChange && <p>This rule names no field.</p>
+                          )}
+                        </>
+                      )}
+                      {onChange && (
+                        <EditButton
+                          what={`rule ${id}`}
+                          editing={editable}
+                          disabled={invalid}
+                          onChange={(next) => edit(next ? index : undefined)}
+                        />
+                      )}
+                      {editable && (
+                        <div className={s.form}>
+                          <RuleEditor
+                            rule={rule}
+                            rules={rules}
+                            relations={types}
+                            endpoints={endpoints}
+                            friendly
+                            onChange={replace}
+                            onRemove={() => {
+                              edit(undefined);
+                              setOpened(undefined);
+                              replace();
+                            }}
+                          />
+                          {!checked && (
+                            <div className={s.guidance}>
+                              <label>
+                                Reference a field
+                                <select
+                                  aria-label={'Insert a field path in ' + id}
+                                  value=""
+                                  onChange={(e) => {
+                                    if (e.target.value)
+                                      replace({
+                                        ...rule,
+                                        description: [description.trimEnd(), e.target.value]
+                                          .filter(Boolean)
+                                          .join(' '),
+                                      });
+                                  }}
+                                >
+                                  <option value="">Insert path into description…</option>
+                                  {rows
+                                    .filter((r) => r.kind === 'slot')
+                                    .map((row) => (
+                                      <option key={row.path} value={row.semanticPath}>
+                                        {row.semanticPath}
+                                      </option>
+                                    ))}
+                                </select>
+                              </label>
+                              <span>
+                                Guidelines are read by people. They do not block a change.
+                              </span>
+                            </div>
+                          )}
+                          {!Object.keys(types).length && (
+                            <p>Define a type in Relations before requiring a connection.</p>
+                          )}
+                        </div>
+                      )}
                     </div>
-                  )}
-                  {!Object.keys(types).length && (
-                    <p>Define a type in Relations before requiring a connection.</p>
-                  )}
-                </div>
-              )}
+                  </NodeRow>
+                );
+              })}
             </div>
-          );
-        })}
+          </NodeRows>
+        )}
       </section>
       <section aria-label="Field constraints">
         <div className={s.sectionTitle}>
@@ -240,12 +267,27 @@ export function SchemaRules({
           <span>{fieldList.length}</span>
         </div>
         {fieldList.length ? (
-          fieldList.map(({ row, checks }) => (
-            <div key={row.path} className={s.check}>
-              {field(row.semanticPath)}
-              <span>{checks.join(' · ')}</span>
+          <NodeRows value="Rule" aside="Type">
+            <div role="tree" aria-label="Rules on fields">
+              {fieldList.map(({ row, checks }) => (
+                <NodeRow
+                  key={row.path}
+                  name={row.semanticPath}
+                  path={row.semanticPath}
+                  icon={<SchemaRowIcon row={row} />}
+                  value={checks.join(' · ')}
+                  aside={typeWords(row)}
+                  open={opened === row.path}
+                  onOpen={() => toggle(row.path)}
+                >
+                  <div className={s.details}>
+                    <SchemaFieldFacts definition={row.definition} />
+                    {field(row.semanticPath)}
+                  </div>
+                </NodeRow>
+              ))}
             </div>
-          ))
+          </NodeRows>
         ) : (
           <p>
             {ruleField
