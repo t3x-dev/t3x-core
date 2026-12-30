@@ -8,9 +8,9 @@ import { ErrorMessage, LoadingSpinner } from '@/components/layout/ApiStatus';
 import { NewRepositoryPage } from '@/components/project/NewRepositoryPage';
 import { OrganizationSettingsPage } from '@/components/project/OrganizationSettingsPage';
 import { PermanentFilePage } from '@/components/project/PermanentFilePage';
-import { ProjectShell } from '@/components/project/ProjectShell';
 import { PublicRepositoryPage } from '@/components/project/PublicRepositoryPage';
-import { parseProjectTab, resolveProjectRouteTab } from '@/components/project/projectTabModel';
+import { parseProjectTab } from '@/components/project/projectTabModel';
+import { RepositoryFrame, RepositoryViewLoading } from '@/components/project/RepositoryFrame';
 import { RepositoryNestedPage } from '@/components/project/RepositoryNestedPage';
 import {
   RepositoryAddressContext,
@@ -151,31 +151,18 @@ function OwnerRepoProjectPageContent() {
   if (organizationSettings) return <OrganizationSettingsPage ownerSlug={owner} />;
   if (isRetiredRepositoryLocation(suffix, search)) notFound();
   if (!current || canonicalizing || resolvingExactObject) {
-    const loading = <LoadingSpinner message="Loading repository..." />;
-    // The known header can render while the repository layout resolves access.
-    const summary = directoryStateEntry?.project ?? knownProject;
-    return summary ? (
-      <ProjectShell
-        activeTab={resolveProjectRouteTab(
-          branchRoute ? view : (pageSegments[0] ?? null),
-          new URLSearchParams(query)
-        )}
-        branch={routeBranch ?? new URLSearchParams(query).get('branch')}
-        pageTitle={null}
-        project={summary}
-      >
-        {loading}
-      </ProjectShell>
-    ) : (
-      loading
-    );
+    return <RepositoryViewLoading project={knownProject} />;
   }
   if (current.error) {
     const code = 'code' in current.error ? current.error.code : undefined;
     if (code === 'NOT_FOUND' || code === 'FORBIDDEN') {
       return <PublicRepositoryPage viewer="member" unavailable={<RepositoryUnavailable />} />;
     }
-    return <ErrorMessage error={current.error} onRetry={retry} />;
+    return (
+      <RepositoryFrame>
+        <ErrorMessage error={current.error} onRetry={retry} />
+      </RepositoryFrame>
+    );
   }
   if (!address) return null;
   if (!supported)
@@ -204,9 +191,13 @@ function OwnerRepoProjectPageContent() {
     const studioSelectsWorkspace =
       legacyView === 'schemas' && search.get('schemaView') !== 'review';
     if (branches.loading && !readsHeadDirectly && !studioSelectsWorkspace)
-      return <LoadingSpinner message="Loading branch…" />;
+      return <RepositoryViewLoading />;
     if (!branches.loading && branches.error && !(readsHeadDirectly && directoryStateEntry))
-      return <ErrorMessage error={new Error(branches.error)} onRetry={branches.refresh} />;
+      return (
+        <RepositoryFrame>
+          <ErrorMessage error={new Error(branches.error)} onRetry={branches.refresh} />
+        </RepositoryFrame>
+      );
     if (!branches.loading && !branches.error)
       return (
         <p role="alert" className="p-6">
@@ -215,13 +206,15 @@ function OwnerRepoProjectPageContent() {
       );
   }
   if (numbered && !historyPreview) {
-    if (object.isLoading) return <LoadingSpinner message="Loading repository object..." />;
+    if (object.isLoading) return <RepositoryViewLoading />;
     if (!object.data || (numbered.kind === 'review' && !object.data.workspaceId))
       return (
-        <ErrorMessage
-          error={object.error ?? new Error('Repository object not found.')}
-          onRetry={object.refetch}
-        />
+        <RepositoryFrame>
+          <ErrorMessage
+            error={object.error ?? new Error('Repository object not found.')}
+            onRetry={object.refetch}
+          />
+        </RepositoryFrame>
       );
   }
   if (
