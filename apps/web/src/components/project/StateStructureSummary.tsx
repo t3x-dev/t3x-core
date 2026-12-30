@@ -1,6 +1,14 @@
 'use client';
 
-import { ArrowRight, ChevronDown, ChevronRight, Download, FileText, Search } from 'lucide-react';
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  FileText,
+  Pencil,
+  Search,
+} from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { ItemList, ItemRow } from '@/components/page/PageLayout';
 import { Button } from '@/components/ui/button';
@@ -59,6 +67,7 @@ export function StateStructureSummary({
   rows,
   content,
   onInspect,
+  onEdit,
   changedBy,
   projectId,
   statuses,
@@ -66,6 +75,8 @@ export function StateStructureSummary({
   rows: StatePointRow[] | null;
   content: StateTreeContent | null;
   onInspect?: (path?: string) => void;
+  /** Opens a file to type in, by its path. */
+  onEdit?: (path: string) => void;
   changedBy?: ReadonlyMap<string, ApiCommit>;
   projectId: string;
   /** Sections with an open review, by key. */
@@ -146,6 +157,16 @@ export function StateStructureSummary({
           <div className={styles.sectionDetails}>
             <Values value={value} />
             <div className={styles.sectionActions}>
+              {onEdit && kind === 'file' && (
+                <Button
+                  size="sm"
+                  aria-label={`Edit ${label ?? entry.name}`}
+                  onClick={() => onEdit(label ?? parent + entry.name)}
+                >
+                  <Pencil aria-hidden="true" />
+                  Edit
+                </Button>
+              )}
               {onInspect && (
                 <Button
                   size="sm"

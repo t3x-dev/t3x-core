@@ -300,6 +300,24 @@ export function planFolder(input: {
   };
 }
 
+/** The names that lead to a file. The page can leave out the root of the content. */
+export function findFile(document: unknown, path: string, rootKey = '') {
+  const keys = pathNames(path);
+  return [keys, [...pathNames(rootKey), ...keys]].find(
+    (candidate) => valueAt(document, candidate) !== undefined
+  );
+}
+
+export const fileValue = (document: unknown, keys: readonly string[]) =>
+  valueAt(document, keys) as DraftYValue | undefined;
+
+/** The edits that turn one version of a file into another. Values that stay are not touched. */
+export function fileEdits(keys: readonly string[], before: unknown, after: DraftYValue) {
+  const path = address(keys);
+  const edits = valueChanges(path, before, after);
+  return edits.length > OPERATION_LIMIT ? [{ set: { path, value: after } }] : edits;
+}
+
 /** The server keeps the files of a project without a chosen Schema under this name. */
 export const FILES_ROOT = 'files';
 

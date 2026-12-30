@@ -26,7 +26,7 @@ vi.mock('@/hooks/workspaces/useBranchDraft', () => ({
 }));
 
 beforeEach(() => {
-  mocks.publish.mockReset().mockResolvedValue(undefined);
+  mocks.publish.mockReset().mockResolvedValue({ compositionRevision: 1 });
   mocks.reconcile.mockReset().mockResolvedValue(true);
   mocks.view = { current: {} };
 });

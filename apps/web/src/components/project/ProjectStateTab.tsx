@@ -24,6 +24,8 @@ import {
 import { StateNodeHistoryPanel } from '@/components/history/StateNodeHistoryPanel';
 import { AddFiles, type IncomingFiles } from '@/components/project/AddFiles';
 import filesStyles from '@/components/project/AddFiles.module.css';
+import { EditFile } from '@/components/project/EditFile';
+import type { OpenDraftProps } from '@/components/project/OpenDraft';
 import {
   RepositoryAddressContext,
   useRepositoryViewData,
@@ -759,6 +761,9 @@ export function ProjectStateTab({
         }
       : undefined;
   const [incoming, setIncoming] = useState<IncomingFiles | null>(null);
+  const [editing, setEditing] = useState<{ path: string; draft: OpenDraftProps } | null>(null);
+  // The draft stays the one that was opened, also while the page loads again.
+  const editFile = addFiles && ((path: string) => setEditing({ path, draft: addFiles }));
   const drop = useFileDrop(focusedCommitHash || !addFiles ? undefined : setIncoming);
   const starter = getProjectWorkspaceStarterCandidate(projectId, [], inspectedBranch, null, userId);
   const ownDraft =
@@ -1061,6 +1066,7 @@ export function ProjectStateTab({
                 historyHref={historyHref}
                 historyReturnTo={currentStateReturnTo}
                 onFiles={addFiles && setIncoming}
+                onEditFile={editFile}
                 workspaceHref={workspaceHref}
                 branchWorkspace={
                   !headCommit && !projectWorkspaces.error && !projectWorkspaces.loading
@@ -1098,6 +1104,7 @@ export function ProjectStateTab({
                         key={ownDraft.id}
                         workspace={ownDraft}
                         reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
+                        onEdit={editFile}
                       />
                     )}
                     {headCommit && !focusedCommitHash && !snapshot.loading ? (
@@ -1288,6 +1295,14 @@ export function ProjectStateTab({
           {drop.over ? `Drop into ${drop.over}` : 'Drop to add to your draft'}
         </output>
       )}
+      {editing ? (
+        <EditFile
+          {...editing.draft}
+          path={editing.path}
+          onChanged={() => void refreshWorkspaces()}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
       {addFiles && incoming ? (
         <AddFiles {...addFiles} incoming={incoming} onClose={() => setIncoming(null)} />
       ) : null}

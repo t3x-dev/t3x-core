@@ -27,7 +27,9 @@ const plain = (message: string) =>
 export function filesThatDoNotFit(
   files: readonly { path: string; value: unknown }[],
   project: Pick<ProjectFiles, 'document' | 'wrap'>,
-  schema: WorkspaceAuthoringView['currentSchema']
+  schema: WorkspaceAuthoringView['currentSchema'],
+  /** Also what was wrong before. */
+  all = false
 ): Map<string, string> {
   const found = new Map<string, string>();
   if (schema?.status !== 'bound' || !files.length) return found;
@@ -43,7 +45,7 @@ export function filesThatDoNotFit(
     issues(validateTree({ schema: definition, tree: (tree ?? {}) as YValue }));
   try {
     const known = new Set(
-      check(inside(project.document).tree).map(({ path, message }) => path + message)
+      (all ? [] : check(inside(project.document).tree)).map(({ path, message }) => path + message)
     );
     const next = files.reduce(
       (content, { path, value }) => placed(content, pathNames(path), value),

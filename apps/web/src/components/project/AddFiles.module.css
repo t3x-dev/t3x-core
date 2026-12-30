@@ -66,3 +66,52 @@
   pointer-events: none;
   transform: translateX(-50%);
 }
+.path {
+  padding-right: 32px;
+  overflow-wrap: anywhere;
+}
+.editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 0;
+}
+.editor .text {
+  width: 100%;
+}
+.fields {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  padding: 3px;
+  overflow-y: auto;
+}
+.fields > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: 16px;
+  padding-block: 6px;
+}
+.fields label {
+  color: var(--text-secondary);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.kept {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+}
+.kept > :first-child {
+  flex: 1;
+}
+.kept span {
+  display: block;
+  color: var(--text-primary);
+}

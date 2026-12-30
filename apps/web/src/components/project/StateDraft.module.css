@@ -7,7 +7,7 @@
   font-size: 14px;
   line-height: 20px;
 }
-.files span:first-child {
+.files :is(span, button):first-child {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -20,4 +20,10 @@
 }
 .files li[data-kind="Deleted"] span:last-child {
   color: var(--diff-removed-text);
+}
+.files button {
+  text-align: left;
+}
+.files button:is(:hover, :focus-visible) {
+  text-decoration: underline;
 }

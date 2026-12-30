@@ -84,6 +84,7 @@ export function StateOverviewView({
   workspaceHref,
   branchWorkspace,
   onFiles,
+  onEditFile,
   introductionSource = 'repository',
   repositoryProfile = EMPTY_PROFILE,
   canEditRepository = false,
@@ -117,6 +118,8 @@ export function StateOverviewView({
   branchWorkspace?: WorkspaceCandidate;
   /** Brings a folder into this person's draft on the branch. */
   onFiles?: OnFiles;
+  /** Opens one file to type in. */
+  onEditFile?: (path: string) => void;
   commits?: ApiCommit[];
   commit?: ApiCommit | null;
   projectId: string;
@@ -349,6 +352,7 @@ export function StateOverviewView({
                 <StateStructureSummary
                   rows={structureRows}
                   onInspect={onViewStructure}
+                  onEdit={version ? undefined : onEditFile}
                   content={semantic}
                   changedBy={currentCommit ? changedBy : undefined}
                   projectId={projectId}
