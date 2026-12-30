@@ -317,7 +317,7 @@ test('saved excerpts retain step and original line, filtered view and download s
     await page.getByRole('tab', { name: /Logs/ }).click();
     await expect(viewer.getByRole('searchbox')).toHaveValue('pin');
     await page.getByRole('link', { name: 'Run', exact: true }).last().click();
-    await expect(page.getByRole('searchbox', { name: 'Search run records' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Find a run' })).toBeVisible();
     await page.goBack();
     await expect(viewer.getByRole('searchbox')).toHaveValue('pin');
     await expect(viewer.getByRole('combobox', { name: 'Level' })).toHaveValue('error');
