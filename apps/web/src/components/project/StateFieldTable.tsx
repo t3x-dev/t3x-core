@@ -208,6 +208,11 @@ export function StateFieldTable<Row extends StatePointRow>({
                         ) : null}
                         {draft ? (
                           <>
+                            {draft.moved || draft.added || draft.after === undefined ? null : (
+                              <span role="img" aria-label="Updated">
+                                ~
+                              </span>
+                            )}
                             {draft.moved ? row.value : draft.added ? null : <del>{row.value}</del>}
                             {draft.after === undefined ? null : (
                               <>

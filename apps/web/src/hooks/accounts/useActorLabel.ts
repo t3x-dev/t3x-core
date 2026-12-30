@@ -65,12 +65,13 @@ export function useRecordedUser(id?: string) {
     : `@${profile.username}`;
 }
 
-/** Name people by username and agents by the name and person they work for.
- * Returns nothing for any other recorded identity, so the caller can show it exactly. */
+/** Name the person at a copy without sign-in "You", people by username and agents by the name
+ * and person they work for. Returns nothing for any other recorded identity, so the caller can show it exactly. */
 export function useActorName(actorIds: readonly (string | undefined)[] = [], projectId?: string) {
   const profiles = useActorProfiles(actorIds);
   const actors = useProjectActors(actorIds, projectId);
   return (id: string): string | undefined => {
+    if (id === 'human:local-user') return 'You';
     const actor = actors?.find((entry) => entry.actor_id === id);
     if (actor) return machineActorLabel(actor.name, actor.delegator?.username);
     if (isMachineCredential(id) || isImportedActor(id)) return composeActorLabel(id);
@@ -81,5 +82,5 @@ export function useActorName(actorIds: readonly (string | undefined)[] = [], pro
 
 export function useActorLabel(actorIds: readonly (string | undefined)[] = [], projectId?: string) {
   const name = useActorName(actorIds, projectId);
-  return (id: string) => (id === 'human:local-user' ? 'You' : (name(id) ?? composeActorLabel(id)));
+  return (id: string) => name(id) ?? composeActorLabel(id);
 }

@@ -350,6 +350,7 @@ test('a project from a template takes files from State', async ({ page, request 
     await details.getByLabel('New value of currency').fill('CHF');
     await bar.getByLabel('Title of this save').fill('New crew and Swiss francs');
     await expect(row('currency')).toContainText('CHF');
+    await expect(row('currency').getByRole('img', { name: 'Updated' })).toHaveText('~');
     await expect(bar.getByRole('alert')).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('save-bar.png') });
     await details.getByLabel('New value of currency').fill('NOK');
@@ -364,6 +365,13 @@ test('a project from a template takes files from State', async ({ page, request 
     await expect(row('driver')).toContainText('Ann');
     await expect(row('cook')).toContainText('Bo');
     await expect(row('lead')).toHaveCount(0);
+    // One name for the person, and one count of fields, on both views of this version.
+    await expect(page.getByText('Committed by you')).toBeVisible();
+    await expect(page.getByText('local-user')).toHaveCount(0);
+    const fields = await page.getByText(/^\d+ fields$/).first().textContent();
+    await page.getByRole('tab', { name: 'Overview', exact: true }).click();
+    await expect(page.getByRole('definition').first()).toHaveText(fields!.replace(' fields', ''));
+    await page.screenshot({ path: testInfo.outputPath('overview.png') });
   } finally {
     await cleanupProject(request, project.project_id);
   }

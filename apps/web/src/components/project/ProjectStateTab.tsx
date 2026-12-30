@@ -43,7 +43,7 @@ import {
   type StructuredDiffKind,
 } from '@/domain/diff/structuredStateDiff';
 import { commitByline, commitTitle, relativeTime, shortHash } from '@/domain/format/formatters';
-import { valueText } from '@/domain/format/valueText';
+import { countFields, valueText } from '@/domain/format/valueText';
 import { commitActorIds } from '@/domain/history/historySearch';
 import { checksHref } from '@/domain/project/checks';
 import {
@@ -85,6 +85,7 @@ import {
   selectPrdRenderModel,
   selectPromptRenderModel,
   selectSkillRenderModel,
+  semanticContentToPlain,
   workspaceDraftOperationsToStateOperations,
 } from '@/domain/project/stateViewModel';
 import { draftReviewHref, stateWorkspaceHref } from '@/domain/project/workspaceEntry';
@@ -1753,7 +1754,11 @@ function StateStructureView({
     }));
   }, []);
 
-  const fieldCount = rows.filter((row) => row.type !== 'object' && row.type !== 'array').length;
+  // The same count as the Overview: a plain list is one field, whatever its rows below.
+  const fieldCount = useMemo(
+    () => countFields(semanticContentToPlain(headCommit.content)),
+    [headCommit.content]
+  );
   const canInspect = dataMode === 'code' || Boolean(selectedRow);
   const showInspector = canInspect && detailsVisible;
   const showDetails = () => {
