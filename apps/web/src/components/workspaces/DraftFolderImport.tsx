@@ -2,41 +2,65 @@
 
 import { RepositoryReadmeSchema } from '@t3x-dev/api-client';
 import { FolderUp } from 'lucide-react';
-import { type DragEvent, useMemo, useRef, useState } from 'react';
+import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { isConfigFileName } from '@/domain/project/stateDirectory';
 import {
   type DroppedFile,
   defaultFolder,
   type FileMoveQuestion,
+  type FolderPlan,
   findReadme,
   planFolder,
   tooManyFileChanges,
 } from '@/domain/workspaces/draftFiles';
 import type { DraftYOp } from '@/domain/workspaces/draftStructure';
+import { isSchemaFile } from '@/domain/workspaces/fileFit';
 import { readDroppedEntries } from '@/utils/droppedFiles';
 import styles from './DraftFolderImport.module.css';
+
+export type FoundFiles = { path: string; file: File }[];
 
 const LIST_LIMIT = 100;
 const count = (value: number, one: string, many = `${one}s`) =>
   `${value.toLocaleString('en')} ${value === 1 ? one : many}`;
 
+function planSummary(plan: FolderPlan) {
+  const summary = [
+    plan.added.length ? `add ${count(plan.added.length, 'file')}` : '',
+    plan.moved.length ? `move ${count(plan.moved.length, 'file')}` : '',
+    plan.changed.length ? `change ${count(plan.changed.length, 'file')}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+  return `${summary[0]!.toUpperCase()}${summary.slice(1)}`;
+}
+
 export function DraftFolderImport({
   document,
   rootKey,
+  moves,
   blocked,
   pending,
   onAdd,
   onReadme,
   onSelectionChange,
+  start,
+  misfits,
 }: {
   document: unknown;
   rootKey?: string;
+  /** False where the project cannot record that a file moved. */
+  moves?: boolean;
   blocked?: string;
   pending: boolean;
   onAdd: (operations: DraftYOp[], reason: string) => Promise<void>;
   /** Saves the README.md at the top of the folder as the README of the project. */
   onReadme?: (text: string) => Promise<void>;
   onSelectionChange: (selected: boolean) => void;
+  /** Files that were already dropped or picked. New files alone are added without asking. */
+  start?: { found: Promise<FoundFiles>; into?: string; fresh?: boolean };
+  /** Files that would stop a commit under the schema in use, and why. */
+  misfits?: (files: FolderPlan['values']) => ReadonlyMap<string, string>;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<DroppedFile[] | null>(null);
@@ -48,11 +72,11 @@ export function DraftFolderImport({
   const [reading, setReading] = useState(false);
   const [error, setError] = useState('');
   const plan = useMemo(
-    () => (files ? planFolder({ files, document, folder, answers }) : null),
-    [files, document, folder, answers]
+    () => (files ? planFolder({ files, document, folder, answers, moves }) : null),
+    [files, document, folder, answers, moves]
   );
 
-  const select = async (read: Promise<{ path: string; file: File }[]>) => {
+  const select = async (read: Promise<FoundFiles>) => {
     setReading(true);
     setError('');
     try {
@@ -65,13 +89,16 @@ export function DraftFolderImport({
       const next = await Promise.all(
         config.map(async ({ path, file }) => ({ path, text: await file.text() }))
       );
-      const introduction = onReadme && findReadme(found);
+      const place = defaultFolder(next, document, rootKey, start && (start.into ?? ''));
+      // Only the README of the whole project, not that of a folder inside it.
+      const top = place === defaultFolder([], document, rootKey);
+      const introduction = top && onReadme ? findReadme(found) : undefined;
       const text = introduction && RepositoryReadmeSchema.safeParse(await introduction.file.text());
       const usable = text?.success && text.data.trim() ? text.data : undefined;
       setFiles(next);
       setReadme(usable);
       setSkipped(found.length - config.length - (usable ? 1 : 0));
-      setFolder(defaultFolder(next, document, rootKey));
+      setFolder(place);
       setAnswers(new Map());
       onSelectionChange(true);
     } catch {
@@ -91,6 +118,62 @@ export function DraftFolderImport({
     void select(readDroppedEntries(event.dataTransfer));
   };
 
+  const notes = useMemo(() => {
+    const found = new Map(plan && misfits ? misfits(plan.values) : []);
+    for (const [path, reason] of found) found.set(path, `This will stop the review. ${reason}`);
+    for (const { path, value } of plan?.values ?? [])
+      if (isSchemaFile(value))
+        found.set(
+          path,
+          'This file describes a schema. It is added as a file, and the schema of the project stays the same.'
+        );
+    return found;
+  }, [plan, misfits]);
+  // A new file never replaces one that has the same name.
+  const taken = start?.fresh && plan && !plan.added.length ? plan.values[0]?.path : undefined;
+  const started = useRef(false);
+  // The files are read once, when this opens.
+  useEffect(() => {
+    if (!start || started.current) return;
+    started.current = true;
+    void select(start.found);
+  }, []);
+  const add = async () => {
+    if (!plan) return;
+    setError('');
+    try {
+      if (readme) await onReadme?.(readme);
+      await onAdd(plan.operations, planSummary(plan));
+      clear();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The files could not be added.');
+    }
+  };
+  const simple =
+    plan &&
+    !readme &&
+    !skipped &&
+    !notes.size &&
+    !blocked &&
+    !plan.questions.length &&
+    !plan.problems.length &&
+    !plan.changed.length &&
+    plan.operations.length > 0 &&
+    !tooManyFileChanges(plan);
+  const added = useRef(false);
+  // New files alone are added at once, one time.
+  useEffect(() => {
+    if (!start || !simple || added.current) return;
+    added.current = true;
+    void add();
+  }, [simple]);
+
+  if (!plan && start)
+    return (
+      <div className={styles.panel}>
+        {error ? <p role="alert">{error}</p> : <output>Reading files…</output>}
+      </div>
+    );
   if (!plan)
     return (
       <div className={styles.panel}>
@@ -147,29 +230,22 @@ export function DraftFolderImport({
     setAnswers(new Map([...answers, ...questions.map(({ to }) => [to, moved] as const)]));
   const waiting = unanswered.length
     ? 'Answer the questions about moved files first.'
-    : tooManyFileChanges(plan)
-      ? 'This is too many separate changes for one save. Drop fewer files at once.'
-      : blocked;
-  const summary = [
-    plan.added.length ? `add ${count(plan.added.length, 'file')}` : '',
-    plan.moved.length ? `move ${count(plan.moved.length, 'file')}` : '',
-    plan.changed.length ? `change ${count(plan.changed.length, 'file')}` : '',
-  ]
-    .filter(Boolean)
-    .join(', ');
-  const add = async () => {
-    setError('');
-    try {
-      if (readme) await onReadme?.(readme);
-      await onAdd(plan.operations, `${summary[0]!.toUpperCase()}${summary.slice(1)}`);
-      clear();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The files could not be added.');
-    }
-  };
+    : taken
+      ? `The project already has ${taken}. Choose another name.`
+      : tooManyFileChanges(plan)
+        ? 'This is too many separate changes for one save. Drop fewer files at once.'
+        : blocked;
   const asking = new Set(unanswered.map(({ to }) => to));
   const changes = new Map(
-    plan.changed.map(({ path, values }) => [path, `${count(values, 'value')} changed`])
+    plan.changed.map(({ path, values, removed }) => [
+      path,
+      [
+        values ? `${count(values, 'value')} changed` : '',
+        removed ? `${count(removed, 'value')} removed` : '',
+      ]
+        .filter(Boolean)
+        .join(', '),
+    ])
   );
   const rows = [
     ...(readme ? [{ path: 'README.md', tone: 'added', label: 'The README of the project' }] : []),
@@ -186,6 +262,8 @@ export function DraftFolderImport({
       .filter((path) => !asking.has(path))
       .map((path) => ({ path, tone: 'added', label: 'New' })),
   ];
+  // A long list still shows every file that needs a look.
+  rows.sort((left, right) => Number(notes.has(right.path)) - Number(notes.has(left.path)));
   return (
     <div className={styles.panel}>
       <label className={styles.folder}>
@@ -240,6 +318,7 @@ export function DraftFolderImport({
             <li key={row.path} data-tone={row.tone}>
               <code>{row.path}</code>
               <span>{row.label}</span>
+              {notes.has(row.path) ? <p>{notes.get(row.path)}</p> : null}
             </li>
           ))}
         </ul>
@@ -266,7 +345,7 @@ export function DraftFolderImport({
                 : '')}
         </output>
         <button type="button" disabled={pending} onClick={clear}>
-          Cancel
+          {taken ? 'Back' : 'Cancel'}
         </button>
         <button
           type="button"

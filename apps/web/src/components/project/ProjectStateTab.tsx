@@ -14,11 +14,14 @@ import {
   useState,
 } from 'react';
 import { StateNodeHistoryPanel } from '@/components/history/StateNodeHistoryPanel';
+import { AddFiles, type IncomingFiles } from '@/components/project/AddFiles';
+import filesStyles from '@/components/project/AddFiles.module.css';
 import {
   RepositoryAddressContext,
   useRepositoryViewData,
 } from '@/components/project/RepositoryRouteContext';
 import { StateCodeView } from '@/components/project/StateCodeView';
+import { StateDraft } from '@/components/project/StateDraft';
 import { StateOverviewView } from '@/components/project/StateOverviewView';
 import { StatePrdReader } from '@/components/project/StatePrdReader';
 import { StatePromptReader } from '@/components/project/StatePromptReader';
@@ -27,6 +30,7 @@ import { StateValueStory } from '@/components/project/StateValueStory';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Tabs } from '@/components/ui/tabs';
+import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import {
   buildStructuredStateDiff,
   type StructuredDiffChange,
@@ -78,6 +82,8 @@ import {
 import { draftReviewHref, stateWorkspaceHref } from '@/domain/project/workspaceEntry';
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
 import { commitSchemaHref, fieldAtBinding } from '@/domain/schemas/schemaReading';
+import { branchDraft, withoutOthersDrafts } from '@/domain/workspaces/navigation';
+import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
 import { useCommitOperations } from '@/hooks/commits/useCommitOperations';
@@ -91,6 +97,8 @@ import {
 } from '@/hooks/projects/useRepositoryProfile';
 import { useSkillArtifact } from '@/hooks/projects/useSkillArtifact';
 import { useSchemaArtifactRegistry } from '@/hooks/schemas/useSchemaArtifactRegistry';
+import { useFileDrop } from '@/hooks/shared/useFileDrop';
+import { useSessionUserId } from '@/hooks/shared/useSession';
 import { useStateViewPreference } from '@/hooks/shared/useStateViewPreference';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useCommitTransitionView } from '@/hooks/workspaces/useCommitTransitionView';
@@ -239,6 +247,7 @@ export function ProjectStateTab({
     !focusedCommitHash ? branchFocus : undefined
   );
   const refreshWorkspaces = projectWorkspaces.refresh;
+  const userId = useSessionUserId();
   const {
     branchHeads = EMPTY_BRANCH_HEADS,
     awaitingStateHead: branchHeadUnverified,
@@ -712,6 +721,33 @@ export function ProjectStateTab({
     inspectedBranch,
     workspaceEntry && { ...workspaceEntry, intent: 'propose' }
   );
+  const addFiles =
+    canEditRepository &&
+    inspectedBranch &&
+    !snapshot.loading &&
+    !snapshot.primaryError &&
+    !projectWorkspaces.error &&
+    !projectWorkspaces.loading
+      ? {
+          projectId,
+          branch: inspectedBranch,
+          head: branchHeads[inspectedBranch] ?? headCommit?.hash ?? null,
+          workspaces: projectWorkspaces.workspaces,
+          draftHref: stateWorkspaceHref(workspaceBase, inspectedBranch),
+          onReadme: repositoryProfile?.readme.trim()
+            ? undefined
+            : (readme: string) => saveRepositoryProfile({ readme }),
+          onAdded: () => void refreshWorkspaces(),
+        }
+      : undefined;
+  const [incoming, setIncoming] = useState<IncomingFiles | null>(null);
+  const drop = useFileDrop(focusedCommitHash || !addFiles ? undefined : setIncoming);
+  const starter = getProjectWorkspaceStarterCandidate(projectId, [], inspectedBranch, null, userId);
+  const ownDraft =
+    canEditRepository && !focusedCommitHash && !projectWorkspaces.error
+      ? branchDraft(withoutOthersDrafts(projectWorkspaces.workspaces, starter.id), starter, null)
+          .open
+      : undefined;
   const shareHref = workspaceEntry
     ? stateWorkspaceHref(workspaceBase, inspectedBranch, { ...workspaceEntry, intent: 'share' })
     : undefined;
@@ -862,8 +898,10 @@ export function ProjectStateTab({
   const retryState = () => setSnapshotRefreshVersion((version) => version + 1);
   return (
     <section
-      className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--surface-card)]"
+      className={`flex h-full min-h-0 flex-col overflow-hidden bg-[var(--surface-card)] ${filesStyles.target}`}
       data-state-view={activeView}
+      data-over={drop.over === undefined ? undefined : true}
+      {...drop.target}
       onClickCapture={(event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         const link = event.target instanceof Element ? event.target.closest('a') : null;
@@ -921,6 +959,7 @@ export function ProjectStateTab({
             onBranchChange={updateBranchFocus}
             onCreateBranch={handleCreateBranch}
             workspaceHref={workspaceHref}
+            onFiles={addFiles && setIncoming}
             shareHref={shareHref}
             canProposeChanges={canEditRepository}
             canManageAgentAccess={canManageAgentAccess}
@@ -1003,7 +1042,7 @@ export function ProjectStateTab({
                 navigation={null}
                 historyHref={historyHref}
                 historyReturnTo={currentStateReturnTo}
-                reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
+                onFiles={addFiles && setIncoming}
                 workspaceHref={workspaceHref}
                 branchWorkspace={
                   !headCommit && !projectWorkspaces.error && !projectWorkspaces.loading
@@ -1035,15 +1074,24 @@ export function ProjectStateTab({
                 onSaveDescription={saveRepositoryDescription}
                 introductionSource={focusedCommitHash ? 'version' : 'repository'}
                 lead={
-                  headCommit && !focusedCommitHash && !snapshot.loading ? (
-                    <StateSince
-                      key={`${projectId}:${inspectedBranch}`}
-                      projectId={projectId}
-                      branch={inspectedBranch || 'main'}
-                      head={headCommit}
-                      commitHref={(digest) => historyCommitHref(historyHref, { hash: digest })}
-                    />
-                  ) : null
+                  <>
+                    {hasAuthoring(ownDraft) && ownDraft && (
+                      <StateDraft
+                        key={ownDraft.id}
+                        workspace={ownDraft}
+                        reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
+                      />
+                    )}
+                    {headCommit && !focusedCommitHash && !snapshot.loading ? (
+                      <StateSince
+                        key={`${projectId}:${inspectedBranch}`}
+                        projectId={projectId}
+                        branch={inspectedBranch || 'main'}
+                        head={headCommit}
+                        commitHref={(digest) => historyCommitHref(historyHref, { hash: digest })}
+                      />
+                    ) : null}
+                  </>
                 }
                 startedFrom={startedFrom}
                 schemaName={schemaName}
@@ -1216,6 +1264,14 @@ export function ProjectStateTab({
           </StatePageFrame>
         </Tabs>
       </div>
+      {drop.over === undefined ? null : (
+        <output className={filesStyles.hint}>
+          {drop.over ? `Drop into ${drop.over}` : 'Drop to add to your draft'}
+        </output>
+      )}
+      {addFiles && incoming ? (
+        <AddFiles {...addFiles} incoming={incoming} onClose={() => setIncoming(null)} />
+      ) : null}
     </section>
   );
 }

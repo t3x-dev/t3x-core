@@ -1,0 +1,23 @@
+.files li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--stroke-divider);
+  font-size: 14px;
+  line-height: 20px;
+}
+.files span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.files span:last-child {
+  flex: none;
+  color: var(--diff-modified-text);
+}
+.files li[data-kind="New"] span:last-child {
+  color: var(--diff-added-text);
+}
+.files li[data-kind="Deleted"] span:last-child {
+  color: var(--diff-removed-text);
+}
