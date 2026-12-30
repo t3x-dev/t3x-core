@@ -31,7 +31,10 @@ function section(name: string, value: { [key: string]: Value }): Section {
   return result;
 }
 
-export function readState(state: State): ReadableState {
+/** Receives a whole stored document and returns it with its names in another order. */
+export type Arrange = (document: unknown) => unknown;
+
+export function readState(state: State, arrange: Arrange = (document) => document): ReadableState {
   // Canonical key order makes the same committed value produce the same bytes.
   const canonical = (value: unknown) =>
     JSON.parse(canonicalizeProtocolValue(value as State['value'])) as Value;
@@ -40,12 +43,17 @@ export function readState(state: State): ReadableState {
     return { root: { name: '', fields: [['', value]], sections: [] }, relations: [] };
   }
   if (value.domain !== REPOSITORY_SEMANTIC_CONTENT_DOMAIN) {
-    return { root: section('', value), relations: [] };
+    return { root: section('', arrange(value) as typeof value), relations: [] };
   }
-  const { trees, relations } = decodeRepositorySemanticState(state);
+  // Decoding sorts the names again, so the order comes after it.
+  const { content } = arrange({
+    domain: value.domain,
+    content: decodeRepositorySemanticState(state),
+  }) as { content: ReturnType<typeof decodeRepositorySemanticState> };
+  const { trees, relations } = content;
   type Tree = (typeof trees)[number];
   const read = (tree: Tree): Section => {
-    const own = section(tree.key, canonical(tree.slots) as { [key: string]: Value });
+    const own = section(tree.key, tree.slots as { [key: string]: Value });
     own.sections.push(...tree.children.map(read));
     return own;
   };
@@ -146,8 +154,13 @@ function markdownItems(value: Value[] | { [key: string]: Value }, indent: string
     .join('\n');
 }
 
-export function renderStateMarkdown(state: State, title: string, commitDigest: string) {
-  const { root, relations } = readState(state);
+export function renderStateMarkdown(
+  state: State,
+  title: string,
+  commitDigest: string,
+  arrange?: Arrange
+) {
+  const { root, relations } = readState(state, arrange);
   const blocks = [`# ${markdownName(title)}`];
   const write = (current: Section, depth: number) => {
     if (current.name)

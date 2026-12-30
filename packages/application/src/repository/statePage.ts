@@ -1,5 +1,6 @@
 import type { State } from '@t3x-dev/transition';
 import {
+  type Arrange,
   escapeHtml,
   isRecord,
   placeholder,
@@ -93,8 +94,13 @@ dd dl>div{padding:.25rem 0;border-top:0}
 `.trim();
 
 /** One file with no script, no outside request and every value escaped. */
-export function renderStatePage(state: State, title: string, commitDigest: string) {
-  const { root, relations } = readState(state);
+export function renderStatePage(
+  state: State,
+  title: string,
+  commitDigest: string,
+  arrange?: Arrange
+) {
+  const { root, relations } = readState(state, arrange);
   let main = root;
   // A level that holds only one group says nothing by itself, so the page starts inside it.
   while (!main.fields.length && main.sections.length === 1) main = main.sections[0]!;

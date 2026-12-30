@@ -190,3 +190,32 @@ it('never passes a readable file off as the full State', () => {
     })
   ).toThrow(StateExportFormatError);
 });
+
+it.each(['markdown', 'html'])('writes %s in the order it is given, and else by name', (format) => {
+  const state = createRepositorySemanticState({
+    trees: [{ key: 'story', slots: { opening: 'Dawn', ending: 'Dusk' }, children: [] }],
+    relations: [],
+  });
+  const commit: CommitV2 = {
+    schema: 't3x/commit/v2',
+    parents: [],
+    decision: { kind: 'statement', schema: 't3x/statement/v1', digest: `sha256:${'a'.repeat(64)}` },
+    result: describeProtocolObject(state),
+  };
+  const commitDigest = describeProtocolObject(commit).digest;
+  const openingFirst = (document: unknown) => {
+    const copy = structuredClone(document) as {
+      content: { trees: { slots: Record<string, unknown> }[] };
+    };
+    const { opening, ending } = copy.content.trees[0]!.slots;
+    copy.content.trees[0]!.slots = { opening, ending };
+    return copy;
+  };
+  const write = (arrange?: typeof openingFirst) =>
+    exportCommittedState({ commit, commitDigest, state, format, arrange });
+  const byName = write();
+  const asWritten = write(openingFirst);
+  expect(byName.content.indexOf('Dusk')).toBeLessThan(byName.content.indexOf('Dawn'));
+  expect(asWritten.content.indexOf('Dawn')).toBeLessThan(asWritten.content.indexOf('Dusk'));
+  expect(asWritten.sourceState).toEqual(byName.sourceState);
+});
