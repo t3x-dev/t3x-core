@@ -2,4 +2,4 @@
 't3x-webui': minor
 ---
 
-Add files is on the State page of every project you can edit. It adds a folder to your draft, whether the project began with files, a template or nothing.
+Bring files into a project from State. Drop files or folders on the page or on one folder, or use New to write a file or upload. Your draft shows on State with a link to its review.

@@ -29,7 +29,7 @@ export interface FolderPlan {
 }
 
 type Mapping = Record<string, DraftYValue>;
-interface ProjectFile {
+export interface ProjectFile {
   keys: string[];
   value: DraftYValue;
 }
@@ -84,7 +84,7 @@ export function readConfigFile(file: DroppedFile): { value: DraftYValue } | { re
   }
 }
 
-function filesIn(document: unknown, keys: string[] = []): ProjectFile[] {
+export function filesIn(document: unknown, keys: string[] = []): ProjectFile[] {
   if (!isMapping(document)) return [];
   return Object.entries(document).flatMap(([key, value]) =>
     isConfigFileName(key) ? [{ keys: [...keys, key], value }] : filesIn(value, [...keys, key])
@@ -174,12 +174,36 @@ export function findReadme<T extends { path: string }>(found: readonly T[]): T |
 }
 
 /** Where a dropped folder belongs: its own place when the project has one, else the top. */
-export function defaultFolder(files: readonly DroppedFile[], document: unknown, rootKey = '') {
+export function defaultFolder(
+  files: readonly DroppedFile[],
+  document: unknown,
+  rootKey = '',
+  /** The folder on the page that the files were dropped on, empty for the project itself.
+   * Left out, a folder without a place of its own always stands for the project. */
+  into?: string
+) {
+  const root = pathNames(rootKey);
+  const chosen = pathNames(into ?? '');
+  // The page can already name the root of the content.
+  const named = chosen.length > 0 && !isMapping(valueAt(document, [...root, ...chosen]));
+  const target = named && isMapping(valueAt(document, chosen)) ? chosen : [...root, ...chosen];
+  const name = onlyFolder(files);
+  if (!name) return written(target);
+  const inside = [...target, name];
+  if (chosen.length || isMapping(valueAt(document, inside))) return written(inside);
+  if (into === undefined) return written(target);
+  // A folder that shares a name with the project is the project itself, brought again.
+  const content = valueAt(document, target);
+  const known = isMapping(content) ? Object.keys(content) : [];
+  const same = files.some((file) => known.includes(pathNames(file.path)[1]!));
+  return written(known.length && !same ? inside : target);
+}
+
+/** The folder that holds every file. */
+function onlyFolder(files: readonly DroppedFile[]) {
   const names = new Set(files.map((file) => pathNames(file.path)[0]));
   const [name] = names;
-  const root = pathNames(rootKey);
-  if (names.size !== 1 || !name || isConfigFileName(name)) return written(root);
-  return isMapping(valueAt(document, [...root, name])) ? written([...root, name]) : written(root);
+  return names.size === 1 && name && !isConfigFileName(name) ? name : undefined;
 }
 
 /**
@@ -196,7 +220,7 @@ export function planFolder(input: {
 }): FolderPlan {
   const { files, document, answers = new Map<string, boolean>() } = input;
   const folder = pathNames(input.folder);
-  const wrapped = files.every((file) => pathNames(file.path).length > 1);
+  const wrapped = onlyFolder(files) !== undefined;
   const problems: FolderPlan['problems'] = [];
   const dropped: ProjectFile[] = [];
   for (const file of files) {

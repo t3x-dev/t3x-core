@@ -175,6 +175,8 @@ export interface ItemRowProps {
   bar?: ReactNode;
   /** One quiet line under the row, such as a link to an earlier version of it. */
   note?: ReactNode;
+  /** The path of a folder that takes dropped files. */
+  folder?: string;
   children?: ReactNode;
 }
 
@@ -199,6 +201,7 @@ export function ItemRow({
   menu,
   bar,
   note,
+  folder,
   children,
 }: ItemRowProps) {
   const when = time ? new Date(time) : undefined;
@@ -237,7 +240,11 @@ export function ItemRow({
     'aria-current': current || undefined,
   };
   return (
-    <li data-select={select ? true : undefined} data-menu={menu ? true : undefined}>
+    <li
+      data-select={select ? true : undefined}
+      data-menu={menu ? true : undefined}
+      data-folder={folder}
+    >
       {select}
       {href ? (
         <Link {...shared} href={href} prefetch={false} draggable={false} onNavigate={onNavigate}>

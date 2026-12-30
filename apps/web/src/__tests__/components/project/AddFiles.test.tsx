@@ -4,16 +4,14 @@ import '@testing-library/jest-dom';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { beforeEach, expect, it, vi } from 'vitest';
-import { AddFiles } from '@/components/project/AddFiles';
+import { AddFiles, type IncomingFiles, NewFilesMenu } from '@/components/project/AddFiles';
 
 const mocks = vi.hoisted(() => ({
-  push: vi.fn(),
   publish: vi.fn(),
   reconcile: vi.fn(),
   view: { current: {} } as Record<string, unknown>,
   workspace: { schemaBindings: [] } as { schemaBindings: unknown[] },
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock('@/hooks/workspaces/useBranchDraft', () => ({
   useBranchDraft: () => ({
     workspace: mocks.workspace,
@@ -28,78 +26,121 @@ vi.mock('@/hooks/workspaces/useBranchDraft', () => ({
 }));
 
 beforeEach(() => {
-  mocks.push.mockReset();
   mocks.publish.mockReset().mockResolvedValue(undefined);
   mocks.reconcile.mockReset().mockResolvedValue(true);
   mocks.view = { current: {} };
 });
 
-function open(onReadme?: (text: string) => Promise<void>) {
+const closed = vi.fn();
+function open(incoming: IncomingFiles, onReadme?: (text: string) => Promise<void>) {
+  closed.mockReset();
   render(
     <AddFiles
       projectId="p"
       branch="main"
       head={null}
       workspaces={[]}
-      reviewHref="/review"
       draftHref="/draft"
       onReadme={onReadme}
+      incoming={incoming}
+      onClose={closed}
     />
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Add files' }));
 }
+const found = (files: Record<string, string>) =>
+  Promise.resolve(
+    Object.entries(files).map(([path, text]) => ({ path, file: new File([text], path) }))
+  );
+const paths = () =>
+  mocks.publish.mock.calls[0]![0].operations.map(
+    (entry: Record<string, { path: string }>) => Object.values(entry)[0]!.path
+  );
+const shop = {
+  'shop/README.md': '# Shop',
+  'shop/workflow.yaml': 'checks: [tests]',
+  'shop/app/web.yaml': 'port: 80',
+};
 
-function choose(schemaBindings: unknown[], onReadme?: (text: string) => Promise<void>) {
-  mocks.workspace = { schemaBindings };
-  open(onReadme);
-  const file = (path: string, text: string) => {
-    const result = new File([text], path.split('/').at(-1)!);
+it('adds new files without another question and keeps the person on the page', async () => {
+  mocks.workspace = { schemaBindings: [] };
+  open({ found: found({ 'bread.yaml': 'rye: 5.80' }), into: 'prices' });
+  await waitFor(() => expect(closed).toHaveBeenCalled());
+  expect(mocks.publish).toHaveBeenCalledOnce();
+  expect(JSON.stringify(mocks.publish.mock.calls[0]![0].operations)).toContain('bread.yaml');
+  expect(paths().every((path: string) => path.startsWith('files/prices'))).toBe(true);
+});
+
+it('asks first when a file would replace values', async () => {
+  mocks.workspace = { schemaBindings: [] };
+  mocks.view = { current: { files: { 'bread.yaml': { rye: 5 } } } };
+  open({ found: found({ 'bread.yaml': 'rye: 6' }) });
+  expect(await screen.findByText('1 value changed')).toBeVisible();
+  expect(mocks.publish).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Add to Draft' }));
+  await waitFor(() => expect(closed).toHaveBeenCalled());
+});
+
+it('shows files at the top and saves the README of the project', async () => {
+  mocks.workspace = { schemaBindings: [] };
+  const onReadme = vi.fn().mockResolvedValue(undefined);
+  open({ found: found(shop) }, onReadme);
+  expect(await screen.findByText('workflow.yaml')).toBeVisible();
+  expect(screen.getByText('app/web.yaml')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Add to Draft' }));
+  await waitFor(() => expect(closed).toHaveBeenCalled());
+  expect(onReadme).toHaveBeenCalledWith('# Shop');
+});
+
+it('keeps the place a chosen Schema gives the content', async () => {
+  mocks.workspace = { schemaBindings: [{ canonicalName: 't3x/my-app', rootKey: 'my_app' }] };
+  open({ found: found(shop) }, vi.fn());
+  expect(await screen.findByText('my_app/workflow.yaml')).toBeVisible();
+});
+
+it('writes a new file into the folder in its name', async () => {
+  mocks.workspace = { schemaBindings: [] };
+  open('new');
+  const add = screen.getByRole('button', { name: 'Add to draft' });
+  expect(add).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'prices/bread' } });
+  fireEvent.change(screen.getByLabelText('Content'), { target: { value: 'rye: 5.80' } });
+  fireEvent.click(add);
+  await waitFor(() => expect(closed).toHaveBeenCalled());
+  const operations = JSON.stringify(mocks.publish.mock.calls[0]![0].operations);
+  expect(operations).toContain('files/prices');
+  expect(operations).toContain('bread.yaml');
+});
+
+it('says when nothing that was dropped can be used', async () => {
+  open({ found: found({ 'photo.heic': 'x' }) });
+  expect(await screen.findByRole('alert')).toHaveTextContent('No .yaml, .yml or .json files');
+});
+
+it('passes picked files on, without hidden ones', async () => {
+  const onFiles = vi.fn();
+  render(<NewFilesMenu onFiles={onFiles} />);
+  const file = (path: string) => {
+    const result = new File(['a: 1'], path.split('/').at(-1)!);
     Object.defineProperty(result, 'webkitRelativePath', { value: path });
     return result;
   };
   fireEvent.change(screen.getByLabelText('Folder'), {
-    target: {
-      files: [
-        file('shop/README.md', '# Shop'),
-        file('shop/workflow.yaml', 'checks: [tests]'),
-        file('shop/app/web.yaml', 'port: 80'),
-      ],
-    },
+    target: { files: [file('shop/a.yaml'), file('shop/.git/b.yaml')] },
   });
-}
-
-it('shows files at the top, keeps them together and opens the review', async () => {
-  const onReadme = vi.fn().mockResolvedValue(undefined);
-  choose([], onReadme);
-  expect(await screen.findByText('workflow.yaml')).toBeVisible();
-  expect(screen.getByText('app/web.yaml')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Add to Draft' }));
-  await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/review'));
-  expect(onReadme).toHaveBeenCalledWith('# Shop');
-  const { operations } = mocks.publish.mock.calls[0]![0];
-  const paths = operations.map((entry: Record<string, { path: string }>) => {
-    const [fields] = Object.values(entry);
-    return fields!.path;
-  });
-  expect(paths.length).toBeGreaterThan(0);
-  expect(paths.every((path: string) => path.startsWith('files/'))).toBe(true);
-});
-
-it('keeps the place a chosen Schema gives the content', async () => {
-  choose([{ canonicalName: 't3x/my-app', rootKey: 'my_app' }]);
-  expect(await screen.findByText('my_app/workflow.yaml')).toBeVisible();
+  const picked = await onFiles.mock.calls[0]![0].found;
+  expect(picked.map(({ path }: { path: string }) => path)).toEqual(['shop/a.yaml']);
 });
 
 it('brings a draft without edits up to date, and asks about one with edits', () => {
   mocks.workspace = { schemaBindings: [] };
   const synchronization = { required: true, currentRefHead: 'new' };
+  const incoming = { found: found(shop) };
   mocks.view = { current: {}, hasChanges: false, synchronization };
-  open();
+  open(incoming);
   expect(mocks.reconcile).toHaveBeenCalledOnce();
   cleanup();
   mocks.view = { current: {}, hasChanges: true, synchronization };
-  open();
+  open(incoming);
   expect(mocks.reconcile).toHaveBeenCalledOnce();
   expect(screen.getByRole('link', { name: 'Update your draft' })).toHaveAttribute('href', '/draft');
-  expect(screen.queryByLabelText('Folder')).toBeNull();
 });

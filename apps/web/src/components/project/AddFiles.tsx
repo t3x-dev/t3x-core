@@ -1,31 +1,43 @@
 'use client';
 
-import { FolderUp } from 'lucide-react';
+import { FilePlus, FileUp, FolderUp, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
-import { DraftFolderImport } from '@/components/workspaces/DraftFolderImport';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { DraftFolderImport, type FoundFiles } from '@/components/workspaces/DraftFolderImport';
+import { isConfigFileName } from '@/domain/project/stateDirectory';
+import { pathNames } from '@/domain/workspaces/draftFiles';
 import { readProjectFiles } from '@/domain/workspaces/projectFiles';
 import { getWorkspaceYOpsRootKey } from '@/domain/workspaces/yopsPaths';
 import { useBranchDraft } from '@/hooks/workspaces/useBranchDraft';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import styles from './AddFiles.module.css';
 
+/** Files on their way into the draft, or a new file that a person is about to write. */
+export type IncomingFiles = { found: Promise<FoundFiles>; into?: string } | 'new';
+export type OnFiles = (incoming: IncomingFiles) => void;
+
 export type AddFilesProps = {
   projectId: string;
   branch: string;
   head: string | null;
   workspaces: WorkspaceCandidate[];
-  /** Where the added files wait for a review. */
-  reviewHref: string;
   /** This person's draft on the branch. */
   draftHref: string;
   /** Only while the project has no README of its own. */
@@ -34,40 +46,145 @@ export type AddFilesProps = {
   onAdded?: () => void;
 };
 
-/** Brings a folder into a project. Every file keeps its name and place. */
-export function AddFiles(props: AddFilesProps) {
-  const [open, setOpen] = useState(false);
+const visible = ({ path }: { path: string }) => !/(?:^|\/)(?:\.|node_modules\/)/.test(path);
+
+/** One button for everything that puts a file into a project. */
+export function NewFilesMenu({
+  onFiles,
+  ...button
+}: { onFiles: OnFiles } & Omit<ComponentProps<'button'>, 'onClick'>) {
+  const files = useRef<HTMLInputElement>(null);
+  const folder = useRef<HTMLInputElement>(null);
+  const picker = (label: string, ref: typeof files, directory: boolean) => (
+    <input
+      ref={(element) => {
+        ref.current = element;
+        if (directory) element?.setAttribute('webkitdirectory', '');
+      }}
+      aria-label={label}
+      accept={directory ? undefined : '.yaml,.yml,.json'}
+      hidden
+      multiple
+      type="file"
+      onChange={(event) => {
+        const chosen = [...(event.target.files ?? [])].map((file) => ({
+          path: file.webkitRelativePath || file.name,
+          file,
+        }));
+        event.target.value = '';
+        if (chosen.length) onFiles({ found: Promise.resolve(chosen.filter(visible)) });
+      }}
+    />
+  );
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <button type="button">
-          <FolderUp aria-hidden="true" />
-          Add files
-        </button>
-      </DialogTrigger>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button type="button" {...button}>
+            <Plus aria-hidden="true" />
+            New
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className={styles.menu}>
+          <DropdownMenuItem onSelect={() => onFiles('new')}>
+            <FilePlus aria-hidden="true" /> New file
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => files.current?.click()}>
+            <FileUp aria-hidden="true" /> Upload files
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => folder.current?.click()}>
+            <FolderUp aria-hidden="true" /> Upload folder
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {picker('Files', files, false)}
+      {picker('Folder', folder, true)}
+    </>
+  );
+}
+
+/** Takes files into this person's draft. Every file keeps its name and place. */
+export function AddFiles({
+  incoming,
+  onClose,
+  ...props
+}: AddFilesProps & { incoming: IncomingFiles; onClose: () => void }) {
+  const [written, setWritten] = useState<Exclude<IncomingFiles, 'new'>>();
+  const start = incoming === 'new' ? written : incoming;
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className={`${styles.dialog} sm:max-w-[640px]`}>
         <DialogHeader>
-          <DialogTitle>Add files</DialogTitle>
+          <DialogTitle>{incoming === 'new' ? 'New file' : 'Add files'}</DialogTitle>
           <DialogDescription>
-            Each file gets its own path, history and link. You review them before they are
-            committed.
+            Files go into your draft. Everyone else sees them after you commit.
           </DialogDescription>
         </DialogHeader>
-        <FolderToDraft {...props} />
+        {start ? (
+          <FilesToDraft {...props} start={start} onClose={onClose} />
+        ) : (
+          <NewFile onWritten={setWritten} />
+        )}
       </DialogContent>
     </Dialog>
   );
 }
 
-function FolderToDraft({
-  reviewHref,
+function NewFile({
+  onWritten,
+}: {
+  onWritten: (file: { found: Promise<FoundFiles>; into: string }) => void;
+}) {
+  const [name, setName] = useState('');
+  const [text, setText] = useState('');
+  const names = pathNames(name);
+  return (
+    <form
+      className={styles.newFile}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const last = names.at(-1);
+        if (!last || !text.trim()) return;
+        const path = isConfigFileName(last) ? last : `${last}.yaml`;
+        onWritten({
+          found: Promise.resolve([{ path, file: new File([text], path) }]),
+          into: names.slice(0, -1).join('/'),
+        });
+      }}
+    >
+      <Label htmlFor="new-file-name">Name</Label>
+      <Input
+        id="new-file-name"
+        autoComplete="off"
+        placeholder="prices/bread.yaml"
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <Label htmlFor="new-file-text">Content</Label>
+      <Textarea
+        id="new-file-text"
+        className={styles.text}
+        placeholder={'sourdough: 6.50\nbaguette: 3.20'}
+        spellCheck={false}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <Button type="submit" disabled={!names.length || !text.trim()}>
+        Add to draft
+      </Button>
+    </form>
+  );
+}
+
+function FilesToDraft({
   draftHref,
   branch,
   onReadme,
   onAdded,
+  onClose,
+  start,
   ...rest
-}: AddFilesProps) {
-  const router = useRouter();
+}: AddFilesProps & { start: Exclude<IncomingFiles, 'new'>; onClose: () => void }) {
   const { workspace, draft, activity } = useBranchDraft({ ...rest, branch });
   const [saving, setSaving] = useState(false);
   const { view, reconcile } = activity;
@@ -106,11 +223,14 @@ function FolderToDraft({
     );
   return (
     <DraftFolderImport
+      start={start}
       document={files.document}
       rootKey={files.rootKey}
       moves={files.moves}
       pending={saving}
-      onSelectionChange={() => {}}
+      onSelectionChange={(selected) => {
+        if (!selected) onClose();
+      }}
       onReadme={onReadme}
       onAdd={async (operations, reason) => {
         setSaving(true);
@@ -121,7 +241,6 @@ function FolderToDraft({
             reason,
           });
           onAdded?.();
-          router.push(reviewHref);
         } finally {
           setSaving(false);
         }

@@ -136,6 +136,28 @@ describe('planFolder', () => {
     expect(defaultFolder([file('config/web.yaml', 'a: 1')], document(), 'root')).toBe('root');
   });
 
+  it('knows a new folder from the project itself, brought again', () => {
+    const place = (path: string, project: unknown = document()) =>
+      defaultFolder([file(path, 'a: 1')], project, 'root', '');
+    expect(place('config/apps/web.yaml')).toBe('root');
+    expect(place('config/web.yaml')).toBe('root/config');
+    expect(place('config/web.yaml', {})).toBe('root');
+  });
+
+  it('puts files into the folder they were dropped on', () => {
+    const folder = (path: string, into: string) =>
+      defaultFolder([file(path, 'a: 1')], document(), 'root', into);
+    expect(folder('web.yaml', 'apps')).toBe('root/apps');
+    expect(folder('eu/web.yaml', 'apps')).toBe('root/apps/eu');
+    expect(folder('web.yaml', 'root/apps')).toBe('root/apps');
+    expect(folder('web.yaml', 'prices/new')).toBe('root/prices/new');
+    const two = [file('a/x.yaml', 'a: 1'), file('b/x.yaml', 'a: 2')];
+    expect(planFolder({ files: two, document: {}, folder: '' }).added).toEqual([
+      'a/x.yaml',
+      'b/x.yaml',
+    ]);
+  });
+
   it('stays within a second for 1,000 files that all moved', () => {
     const names = Array.from({ length: 1000 }, (_, index) => `s${index}`);
     const before = {

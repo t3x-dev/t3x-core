@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import type { Locator } from '@playwright/test';
 import { API_ORIGIN, cleanupProject } from '../fixtures/api-helpers';
 import { expect, test } from '../fixtures/test';
 
@@ -29,9 +30,18 @@ test('an empty project starts from a folder, waits for a decision and commits it
   await button('Create project').click();
   const project = (await (await created).json()).data;
   try {
-    await button('Add files').click();
+    await expect(button('New')).toBeVisible();
     await page.getByLabel('Folder', { exact: true }).setInputFiles(folder);
     await button('Add to Draft').click();
+    const draft = page.getByRole('region', { name: 'Your draft' });
+    await expect(draft.getByRole('listitem')).toHaveText(['app/web.yamlNew', 'workflow.yamlNew']);
+    const review = draft.getByRole('link', { name: 'Review' });
+    const colors = await review.evaluate((element) => {
+      const { color, backgroundColor } = getComputedStyle(element);
+      return [color, backgroundColor];
+    });
+    expect(colors[0]).not.toBe(colors[1]);
+    await review.click();
     await button('Review').click();
     await expect(button('Commit')).toBeVisible();
 
@@ -62,19 +72,59 @@ test('an empty project starts from a folder, waits for a decision and commits it
     expect(saved.suggestedFilename()).toBe('workflow.yaml');
     expect(await readFile(await saved.path(), 'utf8')).toBe('checks:\n  - tests\n');
 
-    // The same button brings more files later. Only what is new or different becomes a change.
-    await writeFile(`${folder}/app/web.yaml`, 'port: 90\n');
-    await writeFile(`${folder}/app/worker.yaml`, 'queue: mail\n');
+    // More files come later. A file dropped on a folder goes into it at once.
     await page.goto(`${project.canonical_path}?view=overview`);
-    await button('Add files').click();
+    const drop = (target: Locator, type: 'dragover' | 'drop', name: string, text: string) =>
+      target.evaluate(
+        (element, [type, name, text]) => {
+          const dataTransfer = new DataTransfer();
+          dataTransfer.items.add(new File([text], name));
+          element.dispatchEvent(
+            new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer })
+          );
+        },
+        [type, name, text] as const
+      );
+    const row = state.getByRole('button', { name: /^app\// });
+    await drop(row, 'dragover', 'worker.yaml', 'queue: mail\n');
+    await expect(page.getByText('Drop into app')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('drop.png'), animations: 'disabled' });
+    await drop(row, 'drop', 'worker.yaml', 'queue: mail\n');
+    await expect(draft.getByRole('listitem')).toHaveText(['app/worker.yamlNew']);
+
+    // A new file, written here.
+    await button('New').click();
+    await page.getByRole('menuitem', { name: 'New file' }).click();
+    await page.getByLabel('Name', { exact: true }).fill('prices/bread');
+    await page.getByLabel('Content', { exact: true }).fill('rye: 5.80\n');
+    await page.screenshot({ path: testInfo.outputPath('new-file.png'), animations: 'disabled' });
+    await button('Add to draft').click();
+    await expect(draft.getByRole('listitem')).toHaveText([
+      'app/worker.yamlNew',
+      'prices/bread.yamlNew',
+    ]);
+
+    // The whole folder again. Values that would be replaced are shown first.
+    await writeFile(`${folder}/app/web.yaml`, 'port: 90\n');
     await page.getByLabel('Folder', { exact: true }).setInputFiles(folder);
     const listed = page.getByRole('list', { name: 'Files to add' });
-    await expect(listed.getByRole('listitem')).toHaveText([
-      'app/web.yaml1 value changed',
-      'app/worker.yamlNew',
-    ]);
+    await expect(listed.getByRole('listitem')).toHaveText(['app/web.yaml1 value changed']);
     await page.screenshot({ path: testInfo.outputPath('more-files.png'), animations: 'disabled' });
     await button('Add to Draft').click();
+    await expect(draft.getByRole('listitem')).toHaveText([
+      'app/web.yamlChanged',
+      'app/worker.yamlNew',
+      'prices/bread.yamlNew',
+    ]);
+    await page.screenshot({ path: testInfo.outputPath('draft.png'), animations: 'disabled' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.screenshot({ path: testInfo.outputPath('phone.png'), animations: 'disabled' });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    ).toBeLessThanOrEqual(0);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await draft.getByRole('link', { name: 'Review' }).click();
     await button('Review').click();
     await button('Commit').click();
     await expect(button('Commit')).toHaveCount(0);
@@ -94,7 +144,7 @@ test('a project from a template takes files from State', async ({ page, request 
   const picks = await (await request.get(`${API}/public/explore/picks`)).json();
   const { identity, release } = picks.data.items.find(
     (pick: { item: { identity?: { canonicalName: string } } }) =>
-      pick.item.identity?.canonicalName === 't3x/care-checklist'
+      pick.item.identity?.canonicalName === 't3x/trip-plan'
   ).item;
   const created = await request.post(`${API}/projects`, {
     data: {
@@ -112,10 +162,12 @@ test('a project from a template takes files from State', async ({ page, request 
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   try {
     await page.goto(`${project.canonical_path}?view=overview`);
-    await button('Add files').click();
+    await expect(button('New')).toBeVisible();
+    // A new folder keeps its name and needs no other question.
     await page.getByLabel('Folder', { exact: true }).setInputFiles(folder);
-    await expect(page.getByText('team/people.yaml', { exact: true })).toBeVisible();
-    await button('Add to Draft').click();
+    const draft = page.getByRole('region', { name: 'Your draft' });
+    await expect(draft.getByRole('listitem')).toHaveText(['extra/team/people.yamlNew']);
+    await draft.getByRole('link', { name: 'Review' }).click();
     await button('Review').click();
     await expect(page.getByText('Checks', { exact: true })).toBeVisible();
     const decided = page.waitForResponse((response) =>
@@ -125,7 +177,7 @@ test('a project from a template takes files from State', async ({ page, request 
     expect((await decided).ok()).toBe(true);
     await page.goto(`${project.canonical_path}?view=overview`);
     const state = page.getByRole('region', { name: 'Committed State' });
-    await expect(state.getByRole('button', { name: /^team\// })).toBeVisible();
+    await expect(state.getByRole('button', { name: /^extra\// })).toBeVisible();
   } finally {
     await cleanupProject(request, project.project_id);
   }

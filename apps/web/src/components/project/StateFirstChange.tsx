@@ -10,7 +10,7 @@ import {
 import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { useBranchSchema } from '@/hooks/schemas/useBranchSchema';
 import type { WorkspaceCandidate } from '@/types/workspaces';
-import { AddFiles, type AddFilesProps } from './AddFiles';
+import { NewFilesMenu, type OnFiles } from './AddFiles';
 import { StartChoice, StartRow } from './RepositoryStart';
 import styles from './StateOverviewView.module.css';
 
@@ -19,13 +19,13 @@ export function StateFirstChange({
   workspace,
   workspaceHref,
   schemaHref,
-  addFiles,
+  onFiles,
 }: {
   canEdit: boolean;
   workspace?: WorkspaceCandidate;
   workspaceHref?: string;
   schemaHref?: string;
-  addFiles?: AddFilesProps;
+  onFiles?: OnFiles;
 }) {
   const { effective, candidateDetail, loading, error } = useBranchSchema(
     canEdit ? workspace : undefined,
@@ -84,14 +84,14 @@ export function StateFirstChange({
                 : 'Describe your data or attach a file in chat. You can add a Schema later.'}
             </StartChoice>
           )}
-          {addFiles && (
+          {onFiles && (
             <StartChoice
               icon={FolderUp}
               title="Bring your files"
-              control={<AddFiles {...addFiles} />}
+              control={<NewFilesMenu onFiles={onFiles} />}
             >
-              Drop a folder of YAML or JSON files. Folders and names stay as they are, and a
-              README.md at the top becomes the README of the project.
+              Drop YAML or JSON files, or a whole folder, anywhere on this page. Folders and names
+              stay as they are, and a README.md at the top becomes the README of the project.
             </StartChoice>
           )}
           {schemaHref && (

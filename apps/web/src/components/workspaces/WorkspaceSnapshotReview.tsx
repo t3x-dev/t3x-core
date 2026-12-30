@@ -607,7 +607,7 @@ export function WorkspaceSnapshotReview({
     );
     const main =
       commit || readOnly ? null : outOfDate && !tool ? (
-        <Button asChild size="sm" className="text-[var(--on-accent)]!">
+        <Button asChild size="sm">
           <Link prefetch={false} href={workspaceHref}>
             Open current draft
           </Link>

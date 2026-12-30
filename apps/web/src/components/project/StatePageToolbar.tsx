@@ -10,7 +10,7 @@ import { shortHash } from '@/domain/format/formatters';
 import { stateReturnLabel } from '@/domain/project/historyLocation';
 import { historyCommitHref } from '@/domain/project/objectLocation';
 import type { ApiCommit } from '@/types/api';
-import { AddFiles, type AddFilesProps } from './AddFiles';
+import { NewFilesMenu, type OnFiles } from './AddFiles';
 import { RepositoryMark } from './RepositoryIdentity';
 import { StateBranchControls } from './StateBranchControls';
 import inspectionStyles from './StateInspection.module.css';
@@ -38,7 +38,7 @@ export function StatePageToolbar({
   onBranchChange,
   onCreateBranch,
   workspaceHref,
-  addFiles,
+  onFiles,
   historical,
   canProposeChanges,
   canManageAgentAccess,
@@ -62,8 +62,8 @@ export function StatePageToolbar({
   onBranchChange: (branch: string) => void;
   onCreateBranch: (name: string, fromBranch: string) => Promise<void>;
   workspaceHref: string;
-  /** Brings a folder into this person's draft on the branch. */
-  addFiles?: AddFilesProps;
+  /** Takes files into this person's draft on the branch. */
+  onFiles?: OnFiles;
   canProposeChanges: boolean;
   canManageAgentAccess: boolean;
 }) {
@@ -88,7 +88,7 @@ export function StatePageToolbar({
               <History aria-hidden="true" /> History
             </Link>
             {canManageAgentAccess && <AgentAccessLink href={agentAccessHref} />}
-            {headCommit && !historical && addFiles && <AddFiles {...addFiles} />}
+            {headCommit && !historical && onFiles && <NewFilesMenu onFiles={onFiles} />}
             {canProposeChanges ? (
               headCommit || historical ? (
                 <Link
