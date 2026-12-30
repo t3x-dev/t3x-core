@@ -106,6 +106,13 @@ export function supportsCodex(client: ConnectionChoices['clients'][number]) {
   );
 }
 
+/** Null for anything but a canonical MCP endpoint, because people paste this into a shell. */
+export function codexCommand(url: string) {
+  return /^https?:\/\/(?:[A-Za-z0-9.-]+|\[::1\])(?::\d+)?\/mcp$/.test(url)
+    ? `codex mcp add t3x-remote --url ${url}`
+    : null;
+}
+
 export interface SavedSelection {
   id: string;
   expiresAt: string;
@@ -131,6 +138,13 @@ export interface ConnectedApp extends AppAccess {
   writableBranch?: string | null;
   projects: { id: string; name: string }[];
   expiresAt: string | null;
+}
+
+/** Whether a connected app may propose changes to a project. Reading alone is not enough. */
+export function canProposeTo(app: ConnectedApp, projectId: string) {
+  return (
+    app.mode !== 'read' && (app.allProjects || app.projects.some(({ id }) => id === projectId))
+  );
 }
 
 /** The most projects one app connection can name. All projects has no limit. */

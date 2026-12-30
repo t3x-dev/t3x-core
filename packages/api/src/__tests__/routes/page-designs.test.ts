@@ -11,8 +11,13 @@ import type { AppEnv } from '../../types';
 import { setupTestDB, testData } from '../setup';
 
 let mockDB: AnyDB;
+vi.mock('@t3x-dev/application', async (load) => {
+  const real = await load<typeof import('@t3x-dev/application')>();
+  return { ...real, checkPage: vi.fn(real.checkPage) };
+});
 vi.mock('../../lib/db', () => ({ getDB: vi.fn(() => Promise.resolve(mockDB)) }));
 
+import * as application from '@t3x-dev/application';
 import { pageDesignRoutes } from '../../routes/page-designs.openapi';
 import { shareRoutes } from '../../routes/share.openapi';
 
@@ -101,6 +106,7 @@ it('lets an app propose and only a person approve the exact design', async () =>
   const waiting = await read();
   expect(waiting).toMatchObject({ approved: null, proposed: { digest, created_by: 'agent:app' } });
   expect(plain(waiting.proposed.page)).toContain('<h1>19</h1>');
+  expect(waiting.proposed.check).toEqual({ total: 1, matched: 1, different: [] });
   expect(waiting.proposed.page).toContain('Approved by a person');
   expect(waiting.proposed.page).not.toContain('See the change');
   await propose('<h2>{{price}}</h2>');
@@ -117,10 +123,21 @@ it('fills the approved design for each version and behind its public link', asyn
     plain((await send('GET', `/v1/share/${link.body.data.token}`)).body.data.page);
   expect(await open()).toContain('<h2>19</h2>');
 
+  // A page that reads back differently is not handed out. Readers get the simple page.
+  const wrong = { place: ['price'], shown: '20', approved: '19' };
+  vi.mocked(application.checkPage).mockReturnValue({ total: 1, matched: 0, different: [wrong] });
+  expect((await read()).approved).toMatchObject({
+    page: null,
+    checked_page: null,
+    check: { matched: 0, different: [wrong] },
+  });
+  expect(await open()).toContain('<dt dir="auto">Price</dt>');
+  vi.mocked(application.checkPage).mockReset();
+
   // A design that waits is never public.
   await propose('<h3>{{price}}</h3>');
   expect(await open()).toContain('<h2>19</h2>');
   const { approved } = await read();
   expect((await send('DELETE', `${base()}/approved?digest=${approved.digest}`)).status).toBe(200);
-  expect(await open()).toContain('<dt>price</dt>');
+  expect(await open()).toContain('<dt dir="auto">Price</dt>');
 });

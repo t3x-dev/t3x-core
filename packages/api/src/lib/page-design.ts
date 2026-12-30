@@ -1,4 +1,6 @@
 import {
+  checkPage,
+  documentValue,
   type FactNote,
   type FilledPage,
   fillPageDesign,
@@ -44,7 +46,10 @@ export function fillSavedDesign(
   }
 }
 
-/** Pages where a reader can point at a value to see where it came from. */
+/**
+ * Pages where a reader can point at a value to see where it came from. The page for readers is read
+ * back and compared with the version. A page that says anything else is not handed out.
+ */
 export async function pagesWithOrigins(
   db: AnyDB,
   input: {
@@ -62,13 +67,24 @@ export async function pagesWithOrigins(
     try {
       const places = filled.facts;
       const notes = await factNotes(db, { projectId, commit: commitDigest, places, member });
-      return fillDesign(source, commitDigest, graph, title, notes).html;
+      return fillDesign(source, commitDigest, graph, title, notes);
     } catch (err) {
       // The page itself is right. Losing the notes must not lose the page.
       pinoLogger.warn({ err, commitDigest }, 'page values shown without their origins');
-      return filled.html;
+      return filled;
     }
   };
-  const page = await write();
-  return { page, checked: input.member ? await write(input.member) : page };
+  const [open, own] = await Promise.all([write(), input.member ? write(input.member) : null]);
+  // Without notes the page does not say where its values are, so there is nothing to compare.
+  const check = open.noted.length
+    ? checkPage(open.html, documentValue(graph.state), open.noted)
+    : null;
+  if (check?.different.length) {
+    pinoLogger.error(
+      { commitDigest, places: check.different.map(({ place }) => place) },
+      'page values differ from the version'
+    );
+    return { page: null, checked: null, check };
+  }
+  return { page: open.html, checked: (own ?? open).html, check };
 }

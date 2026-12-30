@@ -109,6 +109,100 @@ it.each([
   expect(plain(value, 'html')).toContain(text);
 });
 
+it('gives every topic the same plain page, with values exactly as they are', () => {
+  const page = plain(
+    {
+      settings: {
+        title: 'API settings',
+        open_questions: ['Who runs it?'],
+        server: { port: 27017, timeoutMs: 30000, 'log-level': 'info', tls: true },
+        jobs: [{ at: '02:00', name: 'Backup' }],
+        story: 'One line.\n\nAnother line.',
+      },
+    },
+    'html',
+    'api-settings'
+  );
+  expect(page).toContain('<h1 dir="auto">API settings</h1>');
+  expect(page).toContain('<h2 id="s1" dir="auto">Server</h2>');
+  expect(page).not.toContain('<nav>');
+  for (const name of ['Open questions', 'Port', 'timeoutMs', 'log-level']) {
+    expect(page).toContain(`<dt dir="auto">${name}</dt>`);
+  }
+  for (const value of ['27017', '30000', 'true', 'One line.\n\nAnother line.']) {
+    expect(page).toContain(`>${value}<`);
+  }
+  expect(page.indexOf('Backup')).toBeLessThan(page.indexOf('02:00'));
+  expect(plain({ title: null, people: 5 }, 'html', 'Trip')).toContain('<h1 dir="auto">Trip</h1>');
+});
+
+it('compares entries of one shape in a table, and lists others one by one', () => {
+  const day = (title: string, cost: number) => ({ title, cost, with: ['Mia'] });
+  const page = plain({ trip: { days: { one: day('Temples', 40), two: day('River', 9) } } }, 'html');
+  expect(page.match(/<th scope="row" dir="auto">(One|Two)<\/th>/g)).toHaveLength(2);
+  expect(page.indexOf('>Title</th>')).toBeLessThan(page.indexOf('>Cost</th>'));
+  for (const value of ['Temples', '40', 'River', '9']) expect(page).toContain(`>${value}<`);
+
+  const list = [day('Temples', 40), day('River', 9)];
+  expect(plain({ list }, 'html')).toContain('<table>');
+  for (const other of [{ title: 'Alone' }, { ...day('Long', 1), title: 'x'.repeat(61) }])
+    expect(plain({ list: [...list, other] }, 'html')).not.toContain('<table>');
+});
+
+it('opens web addresses only, and never as markup', () => {
+  const page = plain(
+    {
+      a: 'See https://example.com/a?b=1&c=2.',
+      b: 'javascript:alert(1)',
+      c: 'https://x.test/"onmouseover="alert(1)',
+    },
+    'html'
+  );
+  expect(page).toContain(
+    'See <a href="https://example.com/a?b=1&amp;c=2" target="_blank" rel="noopener noreferrer">https://example.com/a?b=1&amp;c=2</a>.'
+  );
+  expect(page.match(/<a /g)).toHaveLength(2);
+  expect(page).not.toContain('"onmouseover');
+});
+
+it('starts a page of four parts or more with links to them', () => {
+  const part = { note: 'x' };
+  const page = plain({ who: part, where: part, when: part, why: part }, 'html');
+  for (const [, id] of page.matchAll(/<a href="#(s\d)"/g)) expect(page).toContain(`<h2 id="${id}"`);
+  expect(page.match(/<a href="#s\d"/g)).toHaveLength(4);
+});
+
+it('keeps every value of the version on the page', () => {
+  const value = {
+    order: 3,
+    title: '',
+    name: 'Two names',
+    empty: { list: [], group: {} },
+    items: [{ name: 'One', order: 'first' }, { name: 'Two', order: 'second' }, 'loose'],
+    same: [
+      { order: 1, a: 'x1' },
+      { order: 1, a: 'x2' },
+    ],
+    long: 'A sentence that is much longer than any short fact could ever be on the page.',
+  };
+  const page = plain(value, 'html');
+  for (const text of [
+    'Two names',
+    'empty list',
+    'One',
+    'first',
+    'Two',
+    'second',
+    'loose',
+    'x1',
+    'x2',
+    value.long,
+  ]) {
+    expect(page).toContain(`>${text}<`);
+  }
+  expect(page.match(/>1<\/span>/g)).toHaveLength(2);
+});
+
 it('never passes a readable file off as the full State', () => {
   const state = createYOpsState(trip);
   const file = render(state, 'markdown');
@@ -132,4 +226,33 @@ it('never passes a readable file off as the full State', () => {
       scope: 'full-state-value',
     })
   ).toThrow(StateExportFormatError);
+});
+
+it.each(['markdown', 'html'])('writes %s in the order it is given, and else by name', (format) => {
+  const state = createRepositorySemanticState({
+    trees: [{ key: 'story', slots: { opening: 'Dawn', ending: 'Dusk' }, children: [] }],
+    relations: [],
+  });
+  const commit: CommitV2 = {
+    schema: 't3x/commit/v2',
+    parents: [],
+    decision: { kind: 'statement', schema: 't3x/statement/v1', digest: `sha256:${'a'.repeat(64)}` },
+    result: describeProtocolObject(state),
+  };
+  const commitDigest = describeProtocolObject(commit).digest;
+  const openingFirst = (document: unknown) => {
+    const copy = structuredClone(document) as {
+      content: { trees: { slots: Record<string, unknown> }[] };
+    };
+    const { opening, ending } = copy.content.trees[0]!.slots;
+    copy.content.trees[0]!.slots = { opening, ending };
+    return copy;
+  };
+  const write = (arrange?: typeof openingFirst) =>
+    exportCommittedState({ commit, commitDigest, state, format, arrange });
+  const byName = write();
+  const asWritten = write(openingFirst);
+  expect(byName.content.indexOf('Dusk')).toBeLessThan(byName.content.indexOf('Dawn'));
+  expect(asWritten.content.indexOf('Dawn')).toBeLessThan(asWritten.content.indexOf('Dusk'));
+  expect(asWritten.sourceState).toEqual(byName.sourceState);
 });

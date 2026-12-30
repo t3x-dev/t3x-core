@@ -981,6 +981,7 @@ export function ProjectStateTab({
             key={`${projectId}:${inspectedBranch}`}
             projectId={projectId}
             projectName={projectName}
+            repositoryPath={repositoryPath}
             repositoryNamespace={repositoryNamespace}
             repositoryIcon={repositoryProfile?.icon}
             branch={inspectedBranch || 'main'}

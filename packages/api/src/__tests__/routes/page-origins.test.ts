@@ -62,9 +62,15 @@ it('tells readers outside the project that a person approved it, but not who', a
     expect.stringMatching(/^Approved by a person, \d+ \w+ \d{4}$/),
   ]);
   expect(open).not.toHaveProperty('quote');
-  expect(open).not.toHaveProperty('link');
+  expect(open).not.toHaveProperty('links');
   const inside = await factNotes(db, { ...input, member: { repositoryPath: '/mia/trip' } });
-  expect(inside.get('["people"]')!.link!.href).toBe(
-    `/mia/trip/history?commit=${encodeURIComponent(commits[1]!)}`
-  );
+  const [change, yaml] = inside.get('["people"]')!.links!;
+  expect(change!.href).toBe(`/mia/trip/history?commit=${encodeURIComponent(commits[1]!)}`);
+  const line = new URL(yaml!.href, 'https://t3x.local');
+  expect(line.pathname).toBe('/mia/trip');
+  expect(Object.fromEntries(line.searchParams)).toEqual({
+    commit: commits[2],
+    share: 'yaml',
+    line: '["people"]',
+  });
 });
