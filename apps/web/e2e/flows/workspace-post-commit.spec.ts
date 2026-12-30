@@ -156,7 +156,7 @@ test('post-commit: historical State creates an isolated branch Workspace pinned 
       })
       .click();
     await expect(page).toHaveURL(
-      (url) => url.pathname.endsWith(`/branches/${encodeURIComponent(branchName)}/workspace-shell`)
+      (url) => url.pathname.endsWith(`/branches/${encodeURIComponent(branchName)}`)
     );
 
     const branchWorkspaceId = `workspace_branch:${encodeURIComponent(branchName)}`;

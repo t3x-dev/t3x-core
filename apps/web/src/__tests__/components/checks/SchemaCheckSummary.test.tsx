@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   branches: vi.fn(),
   list: vi.fn(),
   detail: vi.fn(),
+  view: vi.fn(),
   query: '',
 }));
 vi.mock('next/navigation', () => ({
@@ -24,6 +25,14 @@ vi.mock('@/infrastructure/branches', async (original) => ({
 vi.mock('@/queries/checks', () => ({
   fetchProjectChecks: mocks.list,
   fetchProjectCheck: mocks.detail,
+}));
+
+vi.mock('@/queries/commitByHash', () => ({
+  fetchCommitByHash: async () => ({ branch: 'main' }),
+}));
+vi.mock('@/infrastructure/commits', async (original) => ({
+  ...(await original<typeof import('@/infrastructure/commits')>()),
+  getCommitTransitionView: mocks.view,
 }));
 
 const HEAD = `sha256:${'a'.repeat(64)}`;
@@ -84,7 +93,24 @@ describe('Schema check in Run', () => {
       '/owner/repo/checks/review-2?check=validation'
     );
     expect(mocks.detail).not.toHaveBeenCalled();
-    expect(screen.getByRole('heading', { name: 'No other runs yet' })).toBeVisible();
+    // The check above is the whole answer, so nothing points away from it.
+    expect(screen.queryByRole('link', { name: 'Open Workspace' })).toBeNull();
+  });
+
+  it('finds the check that a merge saved with its commit', async () => {
+    serve([]);
+    mocks.view.mockResolvedValue({
+      mode: 'transition',
+      checks: {
+        validation: observed('passed', { run: { recordedAt: '2026-12-30T00:00:00Z' } }),
+      },
+    });
+    render(<ProjectChecksPage projectId="p" />);
+    const region = await screen.findByRole('region', { name: 'Schema check' });
+    await waitFor(() => expect(region).toHaveTextContent('The content follows its schema.'));
+    expect(region).toHaveTextContent('Checked');
+    expect(within(region).queryByRole('link', { name: 'View result' })).toBeNull();
+    expect(mocks.view).toHaveBeenCalledWith('p', 'main', HEAD, expect.anything());
   });
 
   it('shows the first problems of a failure and keeps an override visible', async () => {

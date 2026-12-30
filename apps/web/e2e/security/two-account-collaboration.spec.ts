@@ -207,6 +207,10 @@ test.describe('two-account browser collaboration', () => {
         .click();
       expect((await createBranch).status()).toBe(201);
       await expect(pageB).toHaveURL((url) =>
+        url.pathname.endsWith(`/branches/${encodeURIComponent(branchName)}`)
+      );
+      await pageB.getByRole('link', { name: 'Propose change', exact: true }).click();
+      await expect(pageB).toHaveURL((url) =>
         url.pathname.endsWith(`/branches/${encodeURIComponent(branchName)}/workspace-shell`)
       );
 

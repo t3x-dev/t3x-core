@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import type { MergeChoiceDecision } from '@/domain/project/pullRequestMergeReview';
 import { dispatchCommitCreated } from '@/hooks/commits/commitEvents';
+import { announceReviewsChanged } from '@/hooks/projects/useProjectReviews';
 import {
   completeProjectPullRequest,
   dismissProjectPullRequest,
@@ -35,7 +36,7 @@ export function useProjectPullRequestsApi() {
   }, []);
 
   const createPullRequest = useCallback(
-    (
+    async (
       projectId: string,
       input: {
         description: string;
@@ -46,7 +47,9 @@ export function useProjectPullRequestsApi() {
         title: string;
       }
     ) => {
-      return openProjectPullRequest(projectId, input);
+      const created = await openProjectPullRequest(projectId, input);
+      announceReviewsChanged(projectId);
+      return created;
     },
     []
   );
@@ -73,8 +76,10 @@ export function useProjectPullRequestsApi() {
     []
   );
 
-  const closePullRequest = useCallback((projectId: string, input: { number: number }) => {
-    return dismissProjectPullRequest(projectId, input.number);
+  const closePullRequest = useCallback(async (projectId: string, input: { number: number }) => {
+    const closed = await dismissProjectPullRequest(projectId, input.number);
+    announceReviewsChanged(projectId);
+    return closed;
   }, []);
 
   const rerunReadiness = useCallback((projectId: string, input: { number: number }) => {

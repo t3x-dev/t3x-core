@@ -24,6 +24,7 @@ import {
 import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { useMaterialUpload } from '@/hooks/materials/useMaterialUpload';
 import { usePinsCrud } from '@/hooks/pins/usePinsCrud';
+import { announceReviewsChanged } from '@/hooks/projects/useProjectReviews';
 import { validateWorkspaceCandidateYOps } from '@/hooks/workspaces/useWorkspaceYOps';
 import { getSharedApiClient } from '@/infrastructure/sharedApiClient';
 import type {
@@ -556,6 +557,7 @@ export function useWorkspaceComposeReviewController({
             message: 'Immutable review prepared from the current draft.',
           });
           onPrepared?.(latest.snapshot);
+          announceReviewsChanged(workingCandidate.projectId);
           return true;
         }
 

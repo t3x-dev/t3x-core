@@ -474,6 +474,8 @@ function ProjectDirectoryContent({
       </Link>
     </Button>
   );
+  // Any address with one word is read as an account, also a mistyped one.
+  const missingOwner = !accessible && !hasLoadedProjects && error === 'Namespace not found';
   const incomplete = !error && Boolean(details.error || reviews.error || waiting.error);
 
   return (
@@ -500,7 +502,7 @@ function ProjectDirectoryContent({
                 action={
                   <>
                     {refreshButton}
-                    {!empty && createLink}
+                    {!empty && !missingOwner && createLink}
                   </>
                 }
               >
@@ -547,7 +549,7 @@ function ProjectDirectoryContent({
                   ]}
                 />
               )}
-              {!empty && (
+              {!empty && !missingOwner && (
                 <div className={styles.toolbar}>
                   <label className={styles.search} htmlFor="directory-search">
                     <span className="sr-only">Find a repository</span>
@@ -672,7 +674,15 @@ function ProjectDirectoryContent({
                     ? 'List unavailable'
                     : `${found} ${narrowed ? 'matching ' : ''}repositories`}
               </output>
-              {error && !hasLoadedProjects ? (
+              {missingOwner ? (
+                <div className={styles.empty} role="alert">
+                  <h2>Page not found</h2>
+                  <p>Nobody on T3X is called {ownerSlug}, or you cannot see their projects.</p>
+                  <Button asChild variant="outline">
+                    <Link href="/repositories">Your repositories</Link>
+                  </Button>
+                </div>
+              ) : error && !hasLoadedProjects ? (
                 <div className={styles.empty} role="alert">
                   <h2>Couldn&apos;t load repositories</h2>
                   <p>{error}</p>
@@ -686,7 +696,16 @@ function ProjectDirectoryContent({
                 <div className={styles.empty}>
                   <RepositoryMark />
                   <h2>No repositories yet</h2>
-                  {createLink}
+                  <p>
+                    A repository keeps what your team agreed. Every change is proposed, reviewed and
+                    saved with who approved it.
+                  </p>
+                  <div className={styles.starts}>
+                    {createLink}
+                    <Button asChild size="sm" variant="outline">
+                      <Link href="/explore">Start from an example</Link>
+                    </Button>
+                  </div>
                 </div>
               ) : displayed.length ? (
                 <div id="repository-list" aria-busy={loading}>
@@ -757,7 +776,7 @@ function ProjectDirectoryContent({
                       </Button>
                     </nav>
                   )}
-                {!accessible && (
+                {!accessible && !missingOwner && (
                   <Link href={deletedHref} scroll={false}>
                     Deleted repositories
                   </Link>

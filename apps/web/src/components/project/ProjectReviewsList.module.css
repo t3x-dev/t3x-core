@@ -322,3 +322,30 @@
   color: var(--text-secondary);
   font-size: 13px;
 }
+
+.firstBranch {
+  display: grid;
+  gap: 8px;
+  padding: 24px;
+}
+.firstBranch h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.firstBranch p {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.firstBranch p[role="alert"] {
+  color: var(--status-error);
+}
+.firstBranch > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.firstBranch input {
+  flex: 0 1 320px;
+  min-width: 0;
+}

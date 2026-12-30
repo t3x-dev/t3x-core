@@ -377,11 +377,11 @@ function CheckRecordsPage({
           ) : null}
           <p>Clear the search and filters to see the newest run records.</p>
         </div>
-      ) : (
+      ) : schema.check?.record ? null : (
         <div className={styles.start}>
           <StartRow
             icon={ListChecks}
-            title={schema.check?.record ? 'No other runs yet' : 'No checks or runs yet'}
+            title="No checks or runs yet"
             detail="Drafts and pull requests that need a decision are in Reviews."
           >
             <Link href={workspaceHref} prefetch={false} data-primary>

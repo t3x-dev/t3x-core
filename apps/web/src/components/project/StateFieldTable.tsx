@@ -122,7 +122,7 @@ export function StateFieldTable<Row extends StatePointRow>({
                 <NodeRow
                   key={row.id}
                   beside={!details}
-                  name={row.key}
+                  name={String(row.item ?? row.key)}
                   path={row.path}
                   depth={row.depth}
                   icon={<Icon size={16} aria-hidden="true" />}
