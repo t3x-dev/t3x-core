@@ -18,6 +18,8 @@ export interface FetchedEvent {
   type: string;
   projectId: string;
   conversationId: string | null;
+  /** Who may hear about this conversation. */
+  conversationOwner?: { kind: string; id: string } | null;
   payload: Record<string, unknown> | null;
   createdAt: Date;
 }
@@ -54,7 +56,11 @@ async function handleNotification(
       conversationId: row.conversationId ?? '',
       projectId: row.projectId,
       // event_id is owned by the relay — intentionally overwrites any same-named key in row.payload
-      payload: { ...(row.payload ?? {}), event_id: row.id.toString() },
+      payload: {
+        ...(row.payload ?? {}),
+        ...(row.conversationId ? { conversation_owner: row.conversationOwner ?? null } : {}),
+        event_id: row.id.toString(),
+      },
       timestamp: row.createdAt.getTime(),
     };
     eventBus.broadcast(event);
@@ -88,11 +94,15 @@ export async function defaultFetchEventById(id: bigint): Promise<FetchedEvent | 
       type: string;
       project_id: string;
       conversation_id: string | null;
+      owner_kind: string | null;
+      owner_id: string | null;
       payload: Record<string, unknown> | null;
       created_at: Date;
     }>
-  >`SELECT id, type, project_id, conversation_id, payload, created_at
-    FROM events WHERE id = ${id.toString()}::bigint LIMIT 1`;
+  >`SELECT e.id, e.type, e.project_id, e.conversation_id, e.payload, e.created_at,
+      c.owner_principal_kind AS owner_kind, c.owner_principal_id AS owner_id
+    FROM events e LEFT JOIN conversations c ON c.conversation_id = e.conversation_id
+    WHERE e.id = ${id.toString()}::bigint LIMIT 1`;
   const row = rows[0];
   if (!row) return null;
   return {
@@ -100,6 +110,8 @@ export async function defaultFetchEventById(id: bigint): Promise<FetchedEvent | 
     type: row.type,
     projectId: row.project_id,
     conversationId: row.conversation_id,
+    conversationOwner:
+      row.owner_kind && row.owner_id ? { kind: row.owner_kind, id: row.owner_id } : null,
     payload: row.payload,
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
   };

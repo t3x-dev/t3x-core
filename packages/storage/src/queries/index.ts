@@ -128,15 +128,18 @@ export {
 // Conversations
 export {
   ConversationHistoryReferencedError,
+  type ConversationReader,
   type CreateConversationInput,
   deleteConversation,
   deleteConversationAndUnlinkSources,
   findConversationByAliasOrId,
   findConversationById,
   findConversationsByProject,
+  findWithheldConversation,
   getConversationTurnCount,
   getConversationTurnCounts,
   insertConversation,
+  isConversationOwner,
   type ListConversationsOptions,
   markConversationCommitted,
   markProjectConversationsCommitted,

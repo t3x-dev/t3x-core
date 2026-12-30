@@ -38,7 +38,13 @@
 
 import { randomUUID } from 'node:crypto';
 import { isCredentialKind } from '@t3x-dev/core';
-import { findConversationById, readAgentDelegation, touchLastUsed } from '@t3x-dev/storage';
+import {
+  type Conversation,
+  findConversationById,
+  isConversationOwner,
+  readAgentDelegation,
+  touchLastUsed,
+} from '@t3x-dev/storage';
 import { Hono } from 'hono';
 import type { UpgradeWebSocket } from 'hono/ws';
 import { logAuthorizationDenial } from '../lib/authorization-denial-audit';
@@ -180,8 +186,9 @@ export function createWsRoute(
         }
 
         let authorizedProjectId = projectId;
+        let conversation: Conversation | null = null;
         if (conversationId) {
-          const conversation = await findConversationById(db, conversationId);
+          conversation = await findConversationById(db, conversationId);
           if (!conversation) {
             return c.json(
               createError('NOT_FOUND', `Conversation ${conversationId} not found`),
@@ -231,9 +238,26 @@ export function createWsRoute(
         }
         connectionUserId = principal.actor.id;
         sessionId = principal.sessionId ?? undefined;
-        workspaceOwner = principal.workspaceOwner
+        const reader = principal.workspaceOwner
           ? { kind: principal.workspaceOwner.kind, id: principal.workspaceOwner.principal_id }
-          : undefined;
+          : null;
+        workspaceOwner = reader ?? undefined;
+        if (conversation && !isConversationOwner(conversation, reader)) {
+          logAuthorizationDenial({
+            principal,
+            action: 'project:read',
+            resource: {
+              kind: 'project_resource',
+              id: conversation.conversationId,
+              project_id: conversation.projectId,
+            },
+            reason: 'conversation_owner_mismatch',
+          });
+          return c.json(
+            createError('NOT_FOUND', `Conversation ${conversation.conversationId} not found`),
+            404
+          );
+        }
         // Fire-and-forget: update last_used_at only for persisted credentials.
         // Short-lived credentials such as deployment JWTs have no key row.
         // Errors are swallowed so a DB hiccup during touch doesn't poison the

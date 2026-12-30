@@ -250,6 +250,10 @@ CREATE TABLE IF NOT EXISTS conversations (
   position_x REAL,
   position_y REAL,
   metadata_json TEXT,
+  owner_principal_kind TEXT,
+  owner_principal_id TEXT,
+  visibility TEXT NOT NULL DEFAULT 'private'
+    CONSTRAINT conversations_visibility CHECK (visibility IN ('project', 'private')),
   provider TEXT,
   model TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

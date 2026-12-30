@@ -192,6 +192,7 @@ import type {
   StoredRepositoryCommit,
   Turn,
   TwoWayDiffInput,
+  UpdateConversationInput,
   UpdateProjectInput,
   UpdateWebhookInput,
   VerifyTransitionInput,
@@ -905,6 +906,11 @@ export class T3xClient {
 
   async createSourceThread(input: CreateConversationInput): Promise<Conversation> {
     return this.request<Conversation>('POST', '/v1/conversations', input);
+  }
+
+  /** Rename a conversation you started, or choose who can read it. */
+  async updateConversation(id: string, input: UpdateConversationInput): Promise<Conversation> {
+    return this.request<Conversation>('PUT', `/v1/conversations/${encodeURIComponent(id)}`, input);
   }
 
   async deleteSourceThread(id: string): Promise<void> {
