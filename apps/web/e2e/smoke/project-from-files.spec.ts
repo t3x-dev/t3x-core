@@ -140,6 +140,7 @@ test('an empty project starts from a folder, waits for a decision and commits it
     const details = page.getByRole('complementary', { name: 'Field trace' });
     const line = (name: string) => page.getByRole('row').filter({ hasText: name }).first();
     await line('worker.yaml').click();
+    await button('Edit').click();
     await details.getByRole('button', { name: 'Move or rename' }).click();
     const place = details.getByLabel('New path of worker.yaml');
     await expect(place).toHaveValue('app/worker.yaml');
@@ -223,7 +224,7 @@ test('a project from a template takes files from State', async ({ page, request 
       buffer: Buffer.from('currency: yen\nlimit: 2000\n'),
     });
     const notes = page.getByRole('list', { name: 'Files to add' });
-    await expect(notes).toContainText('This will stop the review.');
+    await expect(notes).toContainText('This cannot be saved yet.');
     await page.screenshot({ path: testInfo.outputPath('misfit.png'), animations: 'disabled' });
     await button('Cancel').click();
     await expect(notes).toHaveCount(0);
@@ -237,19 +238,22 @@ test('a project from a template takes files from State', async ({ page, request 
     const text = details.getByLabel('New value of budget.yaml');
     await expect(text).toHaveValue(/limit: \d+/);
     await page.screenshot({ path: testInfo.outputPath('edit-file.png'), animations: 'disabled' });
-    await button('Done').click();
+    const bar = page.getByRole('form', { name: 'Save changes' });
+    await bar.getByRole('button', { name: 'Close' }).click();
     await expect(text).toHaveCount(0);
 
-    // One value: pick it, press Edit and type. There is no Save button.
+    // Edit opens the whole page for changes. Then a value only has to be picked.
     const row = (name: string) => page.getByRole('row', { name: new RegExp(`^\\W*${name}\\b`) });
     await row('currency').click();
-    await details.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(details.getByRole('textbox')).toHaveCount(0);
+    await button('Edit').click();
     const currency = details.getByLabel('New value of currency');
     await currency.fill('yen');
-    await expect(details.getByText(/This will stop the review/)).toBeVisible();
+    await expect(details.getByText(/This cannot be saved yet/)).toBeVisible();
     await currency.fill('JPY');
-    await expect(details.getByText(/This will stop the review/)).toHaveCount(0);
-    await expect(details.getByText('Saved in your draft', { exact: true })).toBeVisible();
+    await expect(details.getByText(/This cannot be saved yet/)).toHaveCount(0);
+    await expect(details.getByText('Adding to your draft…')).toHaveCount(0);
+    await expect(row('currency')).toContainText('JPY');
     await page.screenshot({ path: testInfo.outputPath('edit.png'), animations: 'disabled' });
 
     // Going to another value saves the last change first.
@@ -259,7 +263,7 @@ test('a project from a template takes files from State', async ({ page, request 
     await expect(row('limit')).not.toContainText('EUR');
     await row('currency').click();
     await expect(details.getByRole('region', { name: 'In your draft' })).toContainText('EUR');
-    await expect(details.getByRole('link', { name: 'Review', exact: true })).toBeVisible();
+    await expect(bar).toContainText('1 change');
     await page.screenshot({ path: testInfo.outputPath('edited.png'), animations: 'disabled' });
     // The root still holds everything, so nothing says that it is gone.
     await page.getByRole('row').nth(1).click();
@@ -291,6 +295,7 @@ test('a project from a template takes files from State', async ({ page, request 
     await page.goto(`${project.canonical_path}?view=structure`);
     await button('Expand all').click();
     await row('Collapse people.yaml').click();
+    await button('Edit').click();
     await details.getByRole('button', { name: 'Move or rename' }).click();
     await details.getByLabel('New path of people.yaml').fill('team/people.yaml');
     await details.getByRole('button', { name: 'Move', exact: true }).click();
@@ -318,6 +323,11 @@ test('a project from a template takes files from State', async ({ page, request 
 
     // A field of a file can be added and renamed by hand, and reaches the commit.
     const act = (name: string) => details.getByRole('button', { name, exact: true });
+    const count = async () =>
+      (await (await request.get(`${API}/projects/${project.project_id}/commits`)).json()).data
+        .commits.length;
+    const before = await count();
+    await button('Edit').click();
     await act('Add field').click();
     await details.getByLabel('Name', { exact: true }).fill('cook');
     await details.getByLabel('Value', { exact: true }).fill('Bo');
@@ -328,13 +338,29 @@ test('a project from a template takes files from State', async ({ page, request 
     await details.getByLabel('New path of lead').fill('team/people.yaml/driver');
     await act('Move').click();
     await expect(row('lead')).toContainText('driver');
-    await details.getByRole('link', { name: 'Review', exact: true }).click();
-    await button('Review').click();
-    await page.screenshot({ path: testInfo.outputPath('template-fields.png'), fullPage: true });
-    await button('Commit').click();
-    await expect(button('Commit')).toHaveCount(0);
-    await page.goto(`${project.canonical_path}?view=structure`);
-    await button('Expand all').click();
+    // Another file, and a value that breaks a rule. Nothing is committed along the way.
+    await row('currency').click();
+    await details.getByLabel('New value of currency').fill('yen');
+    await expect(bar).toContainText('3 changes');
+    await bar.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(bar.getByRole('alert')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('save-refused.png') });
+    expect(await count()).toBe(before);
+    // Pressing Save right after typing takes the last change along, in one commit.
+    await details.getByLabel('New value of currency').fill('CHF');
+    await bar.getByLabel('Title of this save').fill('New crew and Swiss francs');
+    await expect(row('currency')).toContainText('CHF');
+    await expect(bar.getByRole('alert')).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('save-bar.png') });
+    await details.getByLabel('New value of currency').fill('NOK');
+    await bar.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(bar).toHaveCount(0);
+    await expect(
+      page.getByRole('link', { name: 'New crew and Swiss francs' }).first()
+    ).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('saved.png') });
+    expect(await count()).toBe(before + 1);
+    await expect(row('currency')).toContainText('NOK');
     await expect(row('driver')).toContainText('Ann');
     await expect(row('cook')).toContainText('Bo');
     await expect(row('lead')).toHaveCount(0);

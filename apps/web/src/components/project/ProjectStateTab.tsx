@@ -1,7 +1,7 @@
 'use client';
 
 import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
-import { ArrowLeft, GitCommit, ListTree, X } from 'lucide-react';
+import { ArrowLeft, GitCommit, ListTree, Pencil, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -14,18 +14,20 @@ import {
   useRef,
   useState,
 } from 'react';
+import { toast } from 'sonner';
 import { StateNodeHistoryPanel } from '@/components/history/StateNodeHistoryPanel';
 import { AddFiles, type IncomingFiles } from '@/components/project/AddFiles';
 import filesStyles from '@/components/project/AddFiles.module.css';
 import { EditValue } from '@/components/project/EditValue';
-import type { OpenDraftProps } from '@/components/project/OpenDraft';
-import { type PlaceAction, PlaceFile } from '@/components/project/PlaceFile';
+import { EditSession, type OpenDraftProps } from '@/components/project/OpenDraft';
+import { type PlaceAction, PlaceButtons, PlaceFile } from '@/components/project/PlaceFile';
 import {
   RepositoryAddressContext,
   useRepositoryViewData,
 } from '@/components/project/RepositoryRouteContext';
 import { StateCodeView } from '@/components/project/StateCodeView';
 import { StateDraft } from '@/components/project/StateDraft';
+import { StateEditBar, type Unsaved } from '@/components/project/StateEditBar';
 import { StateOverviewView } from '@/components/project/StateOverviewView';
 import { StatePrdReader } from '@/components/project/StatePrdReader';
 import { StatePromptReader } from '@/components/project/StatePromptReader';
@@ -121,6 +123,7 @@ import { useSessionUserId } from '@/hooks/shared/useSession';
 import { useStateViewPreference } from '@/hooks/shared/useStateViewPreference';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useCommitTransitionView } from '@/hooks/workspaces/useCommitTransitionView';
+import type { DraftSession } from '@/hooks/workspaces/useDraftSession';
 import { useStateDraft } from '@/hooks/workspaces/useStateDraft';
 import type { ApiCommit, Project } from '@/types/api';
 import type { WorkspaceCandidate } from '@/types/workspaces';
@@ -761,11 +764,45 @@ export function ProjectStateTab({
         }
       : undefined;
   const [incoming, setIncoming] = useState<IncomingFiles | null>(null);
-  const [editing, setEditing] = useState<StateEditing | null>(null);
-  const endEditing = useCallback(() => {
-    setEditing(null);
+  // The draft stays the one that was opened, also while the page loads again.
+  const [mode, setMode] = useState<{
+    branch: string;
+    draft: NonNullable<typeof addFiles>;
+    /** Only files brought it here, so it ends when they are not added. */
+    forFiles?: boolean;
+  } | null>(null);
+  const editMode = mode?.branch === inspectedBranch && !focusedCommitHash ? mode : null;
+  const [session, setSession] = useState<DraftSession | null>(null);
+  const [unsaved, setUnsaved] = useState<Unsaved>(null);
+  const [place, setPlace] = useState<{ path: string; action?: PlaceAction } | null>(null);
+  const endEditing = useCallback(() => setPlace(null), []);
+  const leaveEditMode = useCallback(() => {
+    setMode(null);
+    setPlace(null);
     void refreshWorkspaces();
   }, [refreshWorkspaces]);
+  const editDraft = editMode?.draft;
+  const editing = useMemo<StateEditing | null>(
+    () =>
+      place && editDraft && editDraft.head === headCommit?.hash
+        ? { ...place, draft: editDraft }
+        : null,
+    [place, editDraft, headCommit?.hash]
+  );
+  const draftRevision = editMode ? session?.view?.workspaceRevision : undefined;
+  useEffect(() => {
+    if (draftRevision !== undefined) void refreshWorkspaces();
+  }, [draftRevision, refreshWorkspaces]);
+  // Someone else's commit is on the page now, so the draft has to follow it.
+  const newHead =
+    editMode && addFiles && !unsaved && addFiles.head === (headCommit?.hash ?? null)
+      ? addFiles.head !== editMode.draft.head
+      : false;
+  useEffect(() => {
+    if (!newHead || !addFiles) return;
+    setPlace(null);
+    setMode({ branch: inspectedBranch, draft: addFiles });
+  }, [newHead, addFiles, inspectedBranch]);
   const openInStructure = (path?: string) => {
     if (reading && path) {
       delete reading.state.tree;
@@ -773,27 +810,43 @@ export function ProjectStateTab({
     }
     updateActiveView('structure', path);
   };
-  // The draft stays the one that was opened, also while the page loads again.
+  const startEditMode =
+    addFiles && (() => setMode(editMode ?? { branch: inspectedBranch, draft: addFiles }));
   const edit =
-    addFiles &&
-    ((path: string, action?: PlaceAction) => setEditing({ path, action, draft: addFiles }));
-  const drop = useFileDrop(focusedCommitHash || !addFiles ? undefined : setIncoming);
+    editMode || startEditMode
+      ? (path: string, action?: PlaceAction) => {
+          startEditMode?.();
+          setPlace({ path, action });
+        }
+      : undefined;
+  const filesDraft = addFiles ?? editMode?.draft;
+  const takeFiles =
+    filesDraft &&
+    ((next: IncomingFiles | null) => {
+      if (!next) return;
+      setMode(editMode ?? { branch: inspectedBranch, draft: filesDraft, forFiles: true });
+      setIncoming(next);
+    });
+  const drop = useFileDrop(focusedCommitHash || !takeFiles ? undefined : takeFiles);
   const starter = getProjectWorkspaceStarterCandidate(projectId, [], inspectedBranch, null, userId);
   const ownDraft =
     canEditRepository && !focusedCommitHash && !projectWorkspaces.error
       ? branchDraft(withoutOthersDrafts(projectWorkspaces.workspaces, starter.id), starter, null)
           .open
       : undefined;
-  const draftView = useStateDraft(
+  const savedDraft = useStateDraft(
     activeView === 'structure' && ownDraft && hasAuthoring(ownDraft) ? ownDraft : undefined
   );
+  const openDraft = editMode ? session : null;
+  const draftView = openDraft?.view ?? savedDraft;
+  const draftBindings = (openDraft?.view ? openDraft.workspace : ownDraft)?.schemaBindings;
   const draftNodes = useMemo(
     () =>
       // A draft behind the branch also differs where nobody changed anything.
       draftView && draftView.hasChanges !== false && !draftView.synchronization?.required
-        ? readStateDraft(draftView, getWorkspaceYOpsRootKey(ownDraft?.schemaBindings ?? []))
+        ? readStateDraft(draftView, getWorkspaceYOpsRootKey(draftBindings ?? []))
         : undefined,
-    [draftView, ownDraft?.schemaBindings]
+    [draftView, draftBindings]
   );
   const shareHref = workspaceEntry
     ? stateWorkspaceHref(workspaceBase, inspectedBranch, { ...workspaceEntry, intent: 'share' })
@@ -943,7 +996,18 @@ export function ProjectStateTab({
     }
   }, [snapshot.loading, snapshot.primaryError]);
   const retryState = () => setSnapshotRefreshVersion((version) => version + 1);
-  return (
+  const showSaved = useCallback(
+    (commit: string) => {
+      reading?.continueAt(commit);
+      inspectedHead.hash = commit;
+      setDismissedHeadHash(null);
+      setSnapshotRefreshVersion((version) => version + 1);
+      leaveEditMode();
+      toast.success('Saved as one commit');
+    },
+    [inspectedHead, leaveEditMode, reading]
+  );
+  const page = (
     <section
       className={`flex h-full min-h-0 flex-col overflow-hidden bg-[var(--surface-card)] ${filesStyles.target}`}
       data-state-view={activeView}
@@ -1004,10 +1068,11 @@ export function ProjectStateTab({
               inspectedBranch
             )}
             historical={Boolean(focusedCommitHash)}
+            editing={!!editMode}
             onBranchChange={updateBranchFocus}
             onCreateBranch={handleCreateBranch}
             workspaceHref={workspaceHref}
-            onFiles={addFiles && setIncoming}
+            onFiles={takeFiles}
             shareHref={shareHref}
             canProposeChanges={canEditRepository}
             canManageAgentAccess={canManageAgentAccess}
@@ -1090,7 +1155,7 @@ export function ProjectStateTab({
                 navigation={null}
                 historyHref={historyHref}
                 historyReturnTo={currentStateReturnTo}
-                onFiles={addFiles && setIncoming}
+                onFiles={takeFiles}
                 onEditFile={
                   edit &&
                   ((path) => {
@@ -1308,7 +1373,11 @@ export function ProjectStateTab({
                   rows={pointRows}
                   schemaName={schemaName}
                   draftNodes={draftNodes}
-                  editing={editing?.draft.head === headCommit.hash ? editing : null}
+                  editing={editing}
+                  editMode={!!editMode}
+                  settled={!!session?.view && session.settled}
+                  onStartEdit={focusedCommitHash ? undefined : startEditMode}
+                  onUnsaved={setUnsaved}
                   onEdit={focusedCommitHash ? undefined : edit}
                   onEdited={endEditing}
                   reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
@@ -1323,11 +1392,31 @@ export function ProjectStateTab({
           {drop.over ? `Drop into ${drop.over}` : 'Drop to add to your draft'}
         </output>
       )}
-      {addFiles && incoming ? (
-        <AddFiles {...addFiles} incoming={incoming} onClose={() => setIncoming(null)} />
+      {editMode ? (
+        <StateEditBar
+          key={editMode.draft.head}
+          draft={editMode.draft}
+          unsaved={unsaved}
+          reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
+          onSession={setSession}
+          onLeave={leaveEditMode}
+          onSaved={showSaved}
+        />
+      ) : null}
+      {filesDraft && incoming ? (
+        <AddFiles
+          {...filesDraft}
+          incoming={incoming}
+          onAdded={() => setMode((current) => current && { ...current, forFiles: false })}
+          onClose={() => {
+            setIncoming(null);
+            setMode((current) => (current?.forFiles ? null : current));
+          }}
+        />
       ) : null}
     </section>
   );
+  return <EditSession.Provider value={editMode ? session : undefined}>{page}</EditSession.Provider>;
 }
 
 function StateUpdateBanner({
@@ -1424,10 +1513,20 @@ function StateStructureView({
   schemaHref,
   draftNodes,
   editing,
+  editMode,
+  settled,
+  onStartEdit,
+  onUnsaved,
   onEdit,
   onEdited,
   reviewHref,
 }: {
+  /** Everything can be changed until the person saves or leaves. */
+  editMode: boolean;
+  /** The list shows everything that the draft holds. */
+  settled: boolean;
+  onStartEdit?: () => void;
+  onUnsaved: (unsaved: Unsaved) => void;
   reviewHref: string;
   /** What this person's draft holds, by the address of each row. */
   draftNodes?: ReturnType<typeof readStateDraft>;
@@ -1590,6 +1689,10 @@ function StateStructureView({
               : { from: draftNodes.base.get(row.path)?.keys.join('/') ?? row.key, to: movedTo },
         };
   };
+  const inPlace = (path: string) => {
+    const row = structureRows.find((row) => row.path === path);
+    return row && drafted(row)?.moved;
+  };
   const selectedDraft = selectedRow ? drafted(selectedRow) : undefined;
   const canChange = onEdit && !editing && selectedRow && !selectedRow.virtualGroup;
   const selectedValue =
@@ -1614,6 +1717,22 @@ function StateStructureView({
       ),
     });
   }, [committedValues, rows, selectedRow, selectedValue, structureRows]);
+  const editable =
+    !!canChange &&
+    !(selectedDraft && selectedDraft.after === undefined) &&
+    isEditable(selectedRow, selectedValue);
+  // In Edit mode the value a person picks is ready to change.
+  const pick = editMode && settled && editable && selectedRowId ? selectedRow.path : undefined;
+  useEffect(() => {
+    if (pick !== undefined) onEdit?.(pick);
+  }, [pick]);
+  const placeSelected = (action: PlaceAction) => {
+    if (!selectedRow) return;
+    // What is added shows below this row.
+    if (action === 'add')
+      setExpansionOverrides((current) => ({ ...current, [selectedRow.id]: true }));
+    onEdit?.(selectedRow.path, action);
+  };
   const stay = useCallback(() => {
     if (!editing) return;
     setTreeQuery('');
@@ -1678,6 +1797,12 @@ function StateStructureView({
           </label>
           {artifactAction}
         </div>
+        {onStartEdit && !editMode && dataMode === 'structure' && rows.length ? (
+          <Button size="sm" variant="outline" onClick={onStartEdit}>
+            <Pencil aria-hidden="true" />
+            Edit
+          </Button>
+        ) : null}
       </StateStructureHeader>
       {unavailableField ? (
         <output className={inspectionStyles.pending}>
@@ -1782,23 +1907,7 @@ function StateStructureView({
       committedSchema={committedSchema}
       drafted={selectedDraft}
       reviewHref={reviewHref}
-      onEdit={
-        canChange &&
-        !(selectedDraft && selectedDraft.after === undefined) &&
-        isEditable(selectedRow, selectedValue)
-          ? () => onEdit(selectedRow.path)
-          : undefined
-      }
-      onPlace={
-        canChange && places.length
-          ? (action) => {
-              // What is added shows below this row.
-              if (action === 'add')
-                setExpansionOverrides((current) => ({ ...current, [selectedRow.id]: true }));
-              onEdit(selectedRow.path, action);
-            }
-          : undefined
-      }
+      onPlace={editMode && canChange && places.length ? placeSelected : undefined}
       places={places}
       editing={
         editing?.action ? (
@@ -1810,6 +1919,7 @@ function StateStructureView({
               address={inDraft(editing.path).address}
               name={selectedRow.key}
               committed={draftNodes?.base.get(editing.path) ?? undefined}
+              onUnsaved={onUnsaved}
               onDone={onEdited}
             />
           ) : null
@@ -1820,10 +1930,14 @@ function StateStructureView({
             address={inDraft(editing.path).address}
             name={structureRows.find((row) => row.path === editing.path)?.key ?? editing.path}
             committed={committedValues.get(editing.path)?.value}
+            moved={inPlace(editing.path)}
             leaving={selectedRow?.path !== editing.path}
             onStay={stay}
             onDone={onEdited}
-            reviewHref={reviewHref}
+            onUnsaved={onUnsaved}
+            tools={(blocked) => (
+              <PlaceButtons places={places} disabled={blocked} onPlace={placeSelected} />
+            )}
           />
         ) : null
       }
@@ -1885,7 +1999,6 @@ function StateFieldTracePanel({
   explicitSelection,
   drafted,
   reviewHref,
-  onEdit,
   onPlace,
   places,
   editing,
@@ -1893,7 +2006,6 @@ function StateFieldTracePanel({
 }: {
   reviewHref: string;
   drafted?: Drafted;
-  onEdit?: () => void;
   onPlace?: (action: PlaceAction) => void;
   places: readonly PlaceAction[];
   /** Stays mounted while it saves, also when another row is selected. */
@@ -2039,7 +2151,6 @@ function StateFieldTracePanel({
           comparisonUnavailable={comparisonUnavailable}
           drafted={drafted}
           reviewHref={reviewHref}
-          onEdit={onEdit}
           onPlace={onPlace}
           places={places}
         />

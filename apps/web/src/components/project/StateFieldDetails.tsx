@@ -1,18 +1,17 @@
 'use client';
 
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
-import { Copy, FolderInput, Link2, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
+import { Copy, Link2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ChangeValue } from '@/components/changes/ChangeValue';
 import { JsonBlock } from '@/components/shared/JsonView';
-import { Button } from '@/components/ui/button';
 import { stateValueType } from '@/domain/project/stateFieldTable';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
 import type { Drafted } from '@/domain/workspaces/draftNodes';
 import { useClipboard } from '@/hooks/shared/useClipboard';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { DraftChange } from './EditValue';
-import type { PlaceAction } from './PlaceFile';
+import { type PlaceAction, PlaceButtons } from './PlaceFile';
 import styles from './StateInspection.module.css';
 import { StateValueReader } from './StateValueReader';
 
@@ -56,13 +55,6 @@ function FieldValue({ value, copy = true }: { value: unknown; copy?: boolean }) 
   );
 }
 
-const placeButtons = {
-  add: [Plus, 'Add field'],
-  move: [FolderInput, 'Move or rename'],
-  delete: [Trash2, 'Delete'],
-  restore: [Undo2, 'Put it back'],
-} as const;
-
 export function StateFieldDetails({
   name,
   path,
@@ -74,7 +66,6 @@ export function StateFieldDetails({
   comparisonUnavailable,
   drafted,
   reviewHref,
-  onEdit,
   places = [],
   onPlace,
 }: {
@@ -90,7 +81,6 @@ export function StateFieldDetails({
   /** What this person's draft holds here, when that is something else. */
   drafted?: Drafted;
   reviewHref?: string;
-  onEdit?: () => void;
   /** What can be done with the place of this value. */
   places?: readonly PlaceAction[];
   onPlace?: (action: PlaceAction) => void;
@@ -128,14 +118,7 @@ export function StateFieldDetails({
     <div className={styles.fieldDetails}>
       <div className={styles.fieldLine}>
         <h3>{name}</h3>
-        {onEdit ? (
-          <Button size="sm" onClick={onEdit}>
-            <Pencil aria-hidden="true" />
-            Edit
-          </Button>
-        ) : onPlace ? null : (
-          <span>Commit {revision} · Read-only</span>
-        )}
+        {onPlace ? null : <span>Commit {revision} · Read-only</span>}
       </div>
       <div className={styles.crumb}>
         <span title={path}>{path}</span>
@@ -148,28 +131,11 @@ export function StateFieldDetails({
           <Link2 aria-hidden="true" /> Copy permanent link
         </button>
       ) : null}
-      {onPlace && places.length ? (
-        <div className={styles.placeActions}>
-          {drafted && drafted.after === undefined ? (
-            <button type="button" className={styles.copyValue} onClick={() => onPlace('restore')}>
-              <Undo2 aria-hidden="true" /> Put it back
-            </button>
-          ) : (
-            places.map((action) => {
-              const [Icon, label] = placeButtons[action];
-              return (
-                <button
-                  key={action}
-                  type="button"
-                  className={styles.copyValue}
-                  onClick={() => onPlace(action)}
-                >
-                  <Icon aria-hidden="true" /> {label}
-                </button>
-              );
-            })
-          )}
-        </div>
+      {onPlace ? (
+        <PlaceButtons
+          places={drafted && drafted.after === undefined ? ['restore'] : places}
+          onPlace={onPlace}
+        />
       ) : null}
       {notice ? <output>{notice}</output> : null}
       {drafted?.added ? null : (
