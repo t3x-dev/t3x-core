@@ -126,6 +126,10 @@
 .files li[data-tone="problem"] span {
   color: var(--status-error);
 }
+.files li p {
+  flex-basis: 100%;
+  color: var(--text-primary);
+}
 .files + p {
   margin-top: 10px;
 }

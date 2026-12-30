@@ -103,7 +103,12 @@ export function StateStructureSummary({
     );
   }
 
-  function renderEntry(entry: StateDirectoryEntry, depth: number, label?: string): ReactNode {
+  function renderEntry(
+    entry: StateDirectoryEntry,
+    depth: number,
+    label?: string,
+    parent = ''
+  ): ReactNode {
     const { row, kind } = entry;
     const isFolder = kind === 'folder';
     // A small project shows its files at once. A large one opens as a short list.
@@ -127,6 +132,7 @@ export function StateStructureSummary({
           ) : undefined
         }
         depth={depth}
+        folder={isFolder ? parent + entry.name : undefined}
         value={isFolder ? filesLabel(entry.fileCount) : valueText(value, name) || row.value}
         quiet={isFolder}
         who={actor}
@@ -166,7 +172,11 @@ export function StateStructureSummary({
           </div>
         )}
       </ItemRow>,
-      isFolder && open ? entry.children.map((child) => renderEntry(child, depth + 1)) : null,
+      isFolder && open
+        ? entry.children.map((child) =>
+            renderEntry(child, depth + 1, undefined, `${parent}${entry.name}/`)
+          )
+        : null,
     ];
   }
 
