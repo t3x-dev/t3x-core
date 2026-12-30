@@ -16,6 +16,7 @@ import {
   getProjectIdRepoPath,
   pullRequestsHref,
 } from '@/domain/project/repoPath';
+import { useActorName } from '@/hooks/accounts/useActorLabel';
 import styles from './PullRequestActivityPanel.module.css';
 
 interface Location {
@@ -83,7 +84,15 @@ function Revision({
   );
 }
 
-function ActivityRow({ event, location }: { event: PullRequestActivity; location: Location }) {
+function ActivityRow({
+  event,
+  location,
+  name,
+}: {
+  event: PullRequestActivity;
+  location: Location;
+  name: ReturnType<typeof useActorName>;
+}) {
   const facts = activityFacts(event);
   const anchor = eventAnchor(event.id);
   const [choicesOpen, setChoicesOpen] = useState(false);
@@ -95,11 +104,13 @@ function ActivityRow({ event, location }: { event: PullRequestActivity; location
     <li className={styles.event} id={anchor} tabIndex={-1}>
       <div className={styles.meta}>
         {facts.by ? (
-          <strong>{facts.by}</strong>
+          <strong title={facts.by}>{name(facts.by) ?? facts.by}</strong>
         ) : (
           <span title={event.actor}>Actor not recorded</span>
         )}
-        {facts.delegate && <span>on behalf of {facts.delegate}</span>}
+        {facts.delegate && (
+          <span title={facts.delegate}>on behalf of {name(facts.delegate) ?? facts.delegate}</span>
+        )}
         <h3>{event.label}</h3>
         {status && status !== event.kind && (
           <span className={styles.status} data-status={status}>
@@ -111,7 +122,6 @@ function ActivityRow({ event, location }: { event: PullRequestActivity; location
             <b>{status}</b>
           </span>
         )}
-        {facts.revision !== undefined && <span>Decision revision {facts.revision}</span>}
         <When at={event.createdAtIso} />
       </div>
       {facts.message && <p>{facts.message}</p>}
@@ -172,6 +182,13 @@ export function PullRequestActivityPanel({
   ...location
 }: { activity: PullRequestActivity[] } & Location) {
   const list = useRef<HTMLOListElement>(null);
+  const name = useActorName(
+    activity.flatMap((event) => {
+      const { by, delegate } = activityFacts(event);
+      return [by, delegate];
+    }),
+    location.projectId
+  );
   const restored = useRef(false);
   useEffect(() => {
     if (restored.current || !activity.length || !window.location.hash) return;
@@ -208,7 +225,7 @@ export function PullRequestActivityPanel({
       ) : (
         <ol ref={list}>
           {activity.map((event) => (
-            <ActivityRow key={event.id} event={event} location={location} />
+            <ActivityRow key={event.id} event={event} location={location} name={name} />
           ))}
         </ol>
       )}

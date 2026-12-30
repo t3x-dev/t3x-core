@@ -4,7 +4,6 @@ import {
   ArrowRight,
   CircleAlert,
   CircleCheck,
-  CircleDashed,
   Clock3,
   LoaderCircle,
   TriangleAlert,
@@ -28,13 +27,12 @@ export interface PullRequestCheck {
   id: string;
   label: string;
   completedAt?: string | null;
-  status: ApiProjectPullRequestCheck['status'] | 'not_verified';
+  status: ApiProjectPullRequestCheck['status'];
   detail: string;
 }
 
 export const CHECK_STATUS_LABELS: Record<PullRequestCheck['status'], string> = {
   passed: 'Passed',
-  not_verified: 'Not checked',
   failed: 'Failed',
   blocked: 'Blocked',
   warning: 'Warning',
@@ -53,10 +51,6 @@ export function CheckIcon({ status }: { status: PullRequestCheck['status'] }) {
 
   if (status === 'failed') {
     return <CircleAlert aria-hidden="true" />;
-  }
-
-  if (status === 'not_verified') {
-    return <CircleDashed aria-hidden="true" />;
   }
 
   if (status === 'warning') {
@@ -251,8 +245,7 @@ export function PullRequestChecksPanel({
                   </>
                 ) : (
                   // Only a problem needs words here. All evidence is in Run.
-                  !['passed', 'not_verified'].includes(check.status) &&
-                  check.detail && <p>{check.detail}</p>
+                  check.status !== 'passed' && check.detail && <p>{check.detail}</p>
                 )}
                 {onConflict && check === conflict && (
                   <button type="button" className={detailStyles.textButton} onClick={onConflict}>

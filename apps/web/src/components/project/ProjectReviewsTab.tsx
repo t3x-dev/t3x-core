@@ -23,9 +23,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/u
 import { changeHeadline } from '@/domain/changes/changePresentation';
 import { shortHash } from '@/domain/format/formatters';
 import type { ItemStatus } from '@/domain/format/itemStatus';
-import { describePullRequestCheck, isUnverifiedPullRequestCheck } from '@/domain/project/checks';
+import { describePullRequestCheck, isEmptyPullRequestCheck } from '@/domain/project/checks';
 import { communityLocation } from '@/domain/project/community';
 import type { PullRequestActivity } from '@/domain/project/pullRequestActivity';
+import { pullRequestChanges } from '@/domain/project/pullRequestChanges';
 import type { MergeChoiceDecision } from '@/domain/project/pullRequestMergeReview';
 import {
   getProjectIdHistoryPath,
@@ -102,6 +103,8 @@ interface ProjectPullRequest {
   updatedAt: string;
   updatedAtIso?: string;
   checks?: PullRequestCheck[];
+  /** Every recorded check, also one that is not listed. A merge confirms exactly these. */
+  checkIds?: string[];
   activity?: PullRequestActivity[];
   diffSummary?: PullRequestDiffSummary;
 }
@@ -112,8 +115,7 @@ function decisionsCanUnblock(pr: ProjectPullRequest) {
     Boolean(pr.checks?.length) &&
     pr.checks?.every(
       (check) =>
-        check.kind === 'conflict_resolution' ||
-        ['passed', 'warning', 'not_verified'].includes(check.status)
+        check.kind === 'conflict_resolution' || ['passed', 'warning'].includes(check.status)
     )
   );
 }
@@ -222,17 +224,17 @@ function toProjectPullRequestDetail(api: ApiProjectPullRequestDetail): ProjectPu
       id: item.id,
       label: ACTIVITY_LABELS[item.type] ?? item.type,
     })),
-    checks: api.checks.map((check) => ({
-      kind: check.kind,
-      completedAt: check.completed_at,
-      detail: describePullRequestCheck(check.message ?? 'No additional details.'),
-      id: check.id,
-      label: check.title,
-      status:
-        check.status === 'passed' && isUnverifiedPullRequestCheck(check.message ?? '')
-          ? 'not_verified'
-          : check.status,
-    })),
+    checkIds: api.checks.map((check) => check.id),
+    checks: api.checks
+      .filter((check) => check.status !== 'passed' || !isEmptyPullRequestCheck(check.message ?? ''))
+      .map((check) => ({
+        kind: check.kind,
+        completedAt: check.completed_at,
+        detail: describePullRequestCheck(check.message ?? 'No additional details.'),
+        id: check.id,
+        label: check.title,
+        status: check.status,
+      })),
     diffSummary: {
       changedNodes: api.diff_summary.changed_nodes,
       outputImpacts: api.diff_summary.output_impacts,
@@ -946,7 +948,7 @@ export function ProjectReviewsTab({
       expected_review: {
         draft_id: pullRequest.mergeDraftId!,
         decision_revision: revision!,
-        check_ids: pullRequest.checks?.map((check) => check.id) ?? [],
+        check_ids: pullRequest.checkIds ?? [],
       },
       expected_source_commit_id: pullRequest.sourceCommitId,
       expected_target_commit_id: pullRequest.targetBaseCommitId,
@@ -1133,7 +1135,7 @@ export function ProjectReviewsTab({
         onRefresh={() => openPullRequest(selectedPullRequest, true)}
         verifyVersions={async () => {
           const fresh = await fetchProjectPullRequest(projectId, selectedPullRequest.number);
-          const ids = new Set(selectedPullRequest.checks?.map((check) => check.id));
+          const ids = new Set(selectedPullRequest.checkIds);
           if (
             fresh.id !== selectedPullRequest.id ||
             fresh.status !== selectedPullRequest.status ||
@@ -2321,8 +2323,16 @@ function PullRequestDetailView({
         ? 'conflict'
         : 'merge';
   const passedChecks = checks.filter((check) => check.status === 'passed').length;
-  const unverified = checks.filter((check) => check.status === 'not_verified');
   const progress = reviewState.review ? conflictProgress : null;
+  const unreviewed = useMemo(
+    () =>
+      reviewState.review
+        ? pullRequestChanges(reviewState.review, reviewState.choices).filter(
+            ({ decision }) => decision === 'included'
+          ).length
+        : 0,
+    [reviewState.review, reviewState.choices]
+  );
   const readinessMessage = terminal
     ? pullRequest.status === 'merged'
       ? `Merged into ${pullRequest.targetBranch}.`
@@ -2350,11 +2360,9 @@ function PullRequestDetailView({
                 : pullRequest.status === 'blocked'
                   ? 'Review the blocked checks and unresolved changes.'
                   : ready
-                    ? unverified.length
-                      ? `Ready to merge. T3X did not check ${unverified.map((c) => c.label).join(' and ')}, and that does not block it.`
-                      : checks.length
-                        ? `${passedChecks} of ${checks.length} checks passed. Ready to merge.`
-                        : 'No checks were recorded.'
+                    ? checks.length
+                      ? `${passedChecks} of ${checks.length} checks passed. Ready to merge.`
+                      : 'No checks were recorded.'
                     : pullRequest.status === 'checking'
                       ? 'Checks are running.'
                       : 'Run checks to confirm merge readiness.';
@@ -2372,7 +2380,6 @@ function PullRequestDetailView({
     checks.some((item) => item.kind === 'conflict_resolution' && item.status === 'blocked')
       ? 'Conflict check blocked earlier · decisions saved since then'
       : '',
-    unverified.length ? `Not checked: ${unverified.map((item) => item.label).join(', ')}` : '',
     ...checks.filter((item) => item.status === 'warning').map((item) => 'Warning: ' + item.label),
   ]
     .filter(Boolean)
@@ -2426,6 +2433,7 @@ function PullRequestDetailView({
               Boolean(ready) && !detailError && !mustFinishChanges && revision !== undefined
             }
             checkSummary={checkSummary}
+            unreviewed={unreviewed}
             localOnly={Boolean(progress?.schemaInvalid || saveState === 'error')}
             verify={verifyVersions}
             onMerge={() => onMerge(revision)}

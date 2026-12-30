@@ -445,7 +445,11 @@ test('create from the inspected revisions only and reopen the existing PR', asyn
       .filter({ has: page.getByRole('heading', { name: 'Closed', exact: true }) });
     await expect(row).toContainText('closed without merging');
     const closer = after.activity.find((item: { type: string }) => item.type === 'closed').actor_id;
-    await expect(row).toContainText(closer === 'current-user' ? 'Actor not recorded' : closer);
+    await expect(row).toContainText(closer === 'current-user'
+        ? 'Actor not recorded'
+        : closer === 'human:local-user'
+          ? 'You'
+          : closer);
     await expect(trail.getByRole('link', { name: /result commit/i })).toHaveCount(0);
     await page.screenshot({
       path: testInfo.outputPath('prfinish-activity-closed.png'),
