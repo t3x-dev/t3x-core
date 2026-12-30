@@ -218,9 +218,17 @@ function OwnerRepoProjectPageContent() {
       );
   }
   if (
-    ['settings', 'diff', 'merge', 'changes', 'checks', 'reviews', 'history', 'sources'].includes(
-      view
-    )
+    [
+      'settings',
+      'diff',
+      'merge',
+      'changes',
+      'checks',
+      'reviews',
+      'issues',
+      'history',
+      'sources',
+    ].includes(view)
   )
     return (
       <RepositoryNestedPage

@@ -7,7 +7,11 @@ import { ProjectCommunityTab } from '@/components/project/ProjectCommunityTab';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/team/repo/community',
+  useSearchParams: () => new URLSearchParams(),
 }));
+
+// Issues have their own tests.
+vi.mock('@/components/issues/IssueList', () => ({ IssueList: () => null }));
 
 const mocks = vi.hoisted(() => ({
   guests: { data: undefined as unknown, error: null as Error | null, isLoading: false },

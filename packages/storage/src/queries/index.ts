@@ -279,6 +279,7 @@ export {
 } from './pins';
 export * from './project-check-records';
 export { withLocalIds } from './project-import-ids';
+export * from './project-issues';
 export { findProjectLogo, type ProjectLogo, saveProjectLogo } from './project-logos';
 export * from './project-origins';
 export * from './project-reviews';

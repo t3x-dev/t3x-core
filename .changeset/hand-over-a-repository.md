@@ -7,4 +7,4 @@
 
 A repository can be given to somebody else, also when it is shared. The other person accepts it in
 Invitations, and it moves to their account with its history, people and old addresses.
-Database version 111.
+Database version 112.

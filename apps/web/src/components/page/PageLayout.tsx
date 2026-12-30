@@ -152,6 +152,8 @@ export function ItemList({
 
 export interface ItemRowProps {
   name: string;
+  /** The number that people use to point at this, such as #5. */
+  reference?: string;
   /** Says why this row is new for the person reading. It shows as an amber square. */
   mark?: string;
   /** An icon that says what kind of thing this is, or the depth of a nested row. */
@@ -187,6 +189,7 @@ export interface ItemRowProps {
 
 export function ItemRow({
   name,
+  reference,
   mark,
   icon,
   depth = 0,
@@ -220,6 +223,8 @@ export function ItemRow({
       >
         {icon}
         {name}
+        {reference && ' '}
+        {reference && <span className={styles.reference}>{reference}</span>}
         {mark && <span className={styles.mark} role="img" aria-label={mark} title={mark} />}
       </span>{' '}
       <span className={`${styles.value} ${quiet ? styles.quiet : ''}`} title={value}>
