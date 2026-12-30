@@ -464,27 +464,44 @@ describe('Workspace Shell opening conversation', () => {
     expect(api.fetch).not.toHaveBeenCalled();
   });
 
-  it('starts a new chat with conversations closed even after remembering an open sidebar', async () => {
-    localStorage.setItem('t3x.workspace-shell:sidebar', 'open');
+  it('keeps the conversations open beside a new chat, until the person closes them', async () => {
     api.history.mockReturnValue({ data: { conversations: [] }, workspaceChatIds: [] });
     await open();
     const log = screen.getByRole('log', { name: 'New chat' });
     expect(log).toHaveTextContent('What would you like to change?');
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
-    click('Open conversations');
-    click('New chat');
-    expect(get('Open conversations')).toBeVisible();
-    click('Open conversations');
+    expect(get('Close conversations')).toBeVisible();
     get('New chat').focus();
     click('New chat');
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
-    expect(get('Open conversations')).toBeVisible();
-    click('Open conversations');
+    expect(get('Close conversations')).toBeVisible();
     expect(screen.queryByText('Unsent chat')).toBeNull();
     expect(screen.getByText('No conversations yet')).toBeVisible();
+    click('Close conversations');
+    cleanup();
+
+    await open();
+    expect(get('Open conversations')).toBeVisible();
     expect(api.save).not.toHaveBeenCalled();
     expect(api.initialize).not.toHaveBeenCalled();
     expect(api.listTurns).not.toHaveBeenCalled();
+  });
+
+  it('opens the conversations on a phone only when asked, and does not remember it', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(max-width: 999px)',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    api.history.mockReturnValue({ data: { conversations: [] }, workspaceChatIds: [] });
+    await open();
+    expect(screen.queryByRole('dialog', { name: 'Conversations' })).toBeNull();
+    click('Open conversations');
+    expect(screen.getByRole('dialog', { name: 'Conversations' })).toBeVisible();
+    cleanup();
+
+    await open();
+    expect(screen.queryByRole('dialog', { name: 'Conversations' })).toBeNull();
   });
 });
 
@@ -502,11 +519,9 @@ describe('Workspace Shell before the first message', () => {
     click('Task list');
     const taskList = input.value;
     expect(input).toHaveFocus();
-    click('Open conversations');
     click('New chat');
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
     click('Meeting notes');
-    click('Open conversations');
     const unsent = within(screen.getByRole('region', { name: 'Unsent messages' }));
     expect(
       unsent.getByRole('button', { name: /^Summarize these sample meeting notes/ })
@@ -1197,9 +1212,8 @@ describe('Workspace Shell view preferences', () => {
     const sidebar = () => screen.getByRole('separator', { name: 'Resize conversations' });
     const split = () => screen.getByRole('separator', { name: 'Resize chat and panel' });
     await open();
-    expect(screen.queryByRole('separator')).toBeNull();
+    expect(split).toThrow();
     openDraft();
-    click('Open conversations');
     expect(sidebar()).toHaveAttribute('aria-valuenow', '243');
     fireEvent.keyDown(sidebar(), { key: 'Home' });
     const bar = Object.assign(split(), { setPointerCapture: vi.fn() });
@@ -1225,7 +1239,6 @@ describe('Workspace Shell view preferences', () => {
   it('reopens what was showing and remembers the conversations list on its own', async () => {
     api.history.mockReturnValue({ data: { conversations: [] }, workspaceChatIds: ['first'] });
     await open();
-    click('Open conversations');
     openContent();
     cleanup();
 
@@ -3186,12 +3199,10 @@ describe('live Workspace Shell replies', () => {
     Object.defineProperties(first, { clientHeight: { value: 200 }, scrollHeight: { value: 800 } });
     first.scrollTop = 110;
     fireEvent.scroll(first);
-    click('Open conversations');
     click('New chat');
     expect(screen.queryByRole('textbox', { name: 'Your answer' })).toBeNull();
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
     type('Another thread');
-    click('Open conversations');
     click('Chat first');
     expect(await screen.findByRole('textbox', { name: 'Your answer' })).toHaveValue('Custom delay');
     expect(screen.getByRole('log').scrollTop).toBe(110);
@@ -3550,7 +3561,6 @@ describe('live Workspace Shell replies', () => {
     openProposal();
     const panel = within(shown());
     expect(panel.getByRole('button', { name: 'Apply to draft' })).toBeEnabled();
-    click('Open conversations');
     click('New chat');
     expect(panel.getByText('90')).toBeVisible();
     expect(panel.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
@@ -3769,7 +3779,6 @@ describe('live Workspace Shell replies', () => {
     api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
     send();
     await waitFor(() => expect(api.previewCandidate).toHaveBeenCalledOnce());
-    click('Open conversations');
     click('New chat');
     type('In the second chat');
     await act(async () => respond(preview));
