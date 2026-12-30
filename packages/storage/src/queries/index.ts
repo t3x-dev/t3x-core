@@ -143,6 +143,7 @@ export {
   type ListConversationsOptions,
   markConversationCommitted,
   markProjectConversationsCommitted,
+  ownConversations,
   renameConversation,
   setAliasIfNull,
   type UpdateConversationInput,

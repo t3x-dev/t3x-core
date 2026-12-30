@@ -807,7 +807,7 @@ async function existing(
         .where(
           and(
             eq(conversations.projectId, projectId),
-            readableConversations(owner),
+            ownConversations(owner),
             inArray(conversations.conversationId, part)
           )
         );
@@ -819,7 +819,7 @@ async function existing(
         .where(
           and(
             eq(turns.projectId, projectId),
-            readableConversations(owner),
+            ownConversations(owner),
             inArray(turns.turnHash, part)
           )
         );

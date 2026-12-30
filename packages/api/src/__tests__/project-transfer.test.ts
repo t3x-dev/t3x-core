@@ -28,6 +28,7 @@ import {
   transitionDecisionAuthorizations,
   transitionProposalMemberships,
   turns,
+  updateConversation,
   withLocalIds,
 } from '@t3x-dev/storage';
 import type { ProjectRecords } from '@t3x-dev/storage/backup';
@@ -143,8 +144,11 @@ beforeAll(async () => {
     const turn = await insertTurn(db, { projectId, conversationId, role: 'user', content });
     return { conversation, turn };
   };
-  await talk('editor', PRIVATE);
-  ownTalk = await talk('owner', QUOTE);
+  // Sharing lets members read a conversation here. It does not hand them a copy to take away.
+  const shared = [await talk('editor', PRIVATE), await talk('owner', QUOTE)] as const;
+  for (const { conversation } of shared)
+    await updateConversation(db, conversation.conversationId, { visibility: 'project' });
+  ownTalk = shared[1];
   const material = await createMaterial(db, {
     project_id: projectId,
     source_type: 'document',
@@ -291,7 +295,11 @@ describe('moving a project between two T3X installations', () => {
       .select()
       .from(conversations)
       .where(eq(conversations.projectId, id));
-    expect(conversation).toMatchObject({ title: QUOTE, ownerPrincipalId: users.ana });
+    expect(conversation).toMatchObject({
+      title: QUOTE,
+      ownerPrincipalId: users.ana,
+      visibility: 'private',
+    });
     const { hash, uri } = await withLocalIds(db, id, {
       hash: ownTalk.turn.turnHash,
       uri: `t3x://projects/${projectId}/conversations/${ownTalk.conversation.conversationId}/turns/${encodeURIComponent(ownTalk.turn.turnHash)}`,
