@@ -1,7 +1,7 @@
 .edit {
   display: grid;
   gap: 10px;
-  padding: 16px;
+  padding: 14px 18px;
 }
 .edit[hidden] {
   display: none;
@@ -36,6 +36,15 @@
   display: grid;
   gap: 6px;
   min-width: 0;
+}
+.change header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.change a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .change h4 {
   color: var(--text-secondary);

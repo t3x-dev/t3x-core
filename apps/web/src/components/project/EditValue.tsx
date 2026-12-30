@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { ChangeValue } from '@/components/changes/ChangeValue';
 import { Button } from '@/components/ui/button';
@@ -23,6 +24,7 @@ interface EditValueProps {
   address: string;
   name: string;
   committed: unknown;
+  reviewHref?: string;
   /** The person went on to something else. The last change is saved first. */
   leaving: boolean;
   /** The last change could not be saved, so the person has to see it. */
@@ -58,6 +60,7 @@ export function EditValue({ draft, ...props }: EditValueProps & { draft: OpenDra
 function Editor({
   name,
   committed,
+  reviewHref,
   leaving,
   onStay,
   onDone,
@@ -189,7 +192,13 @@ function Editor({
         </output>
       )}
       {misfit && !problem ? <p>This will stop the review. {misfit}</p> : null}
-      {!reason && !same(value, committed) ? <DraftChange before={committed} after={value} /> : null}
+      {!reason && !same(value, committed) ? (
+        <DraftChange
+          before={committed}
+          after={value}
+          reviewHref={dirty || saving ? undefined : reviewHref}
+        />
+      ) : null}
       <div className={styles.actions}>
         {error && !conflict ? (
           <Button size="sm" variant="outline" onClick={() => setError('')}>
@@ -218,10 +227,21 @@ function Editor({
 }
 
 /** What waits in the draft at one place, next to what everyone sees. */
-export function DraftChange({ before, after }: { before: unknown; after?: unknown }) {
+export function DraftChange({
+  before,
+  after,
+  reviewHref,
+}: {
+  before: unknown;
+  after?: unknown;
+  reviewHref?: string;
+}) {
   return (
     <section aria-label="In your draft" className={styles.change}>
-      <h4>In your draft</h4>
+      <header>
+        <h4>In your draft</h4>
+        {reviewHref ? <Link href={reviewHref}>Review</Link> : null}
+      </header>
       <ChangeValue
         kind={after === undefined ? 'removed' : 'edited'}
         before={before}

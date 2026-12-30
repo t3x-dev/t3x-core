@@ -1300,6 +1300,7 @@ export function ProjectStateTab({
                   editing={editing?.draft.head === headCommit.hash ? editing : null}
                   onEdit={focusedCommitHash ? undefined : edit}
                   onEdited={endEditing}
+                  reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
                 />
               </>
             ) : null}
@@ -1414,7 +1415,9 @@ function StateStructureView({
   editing,
   onEdit,
   onEdited,
+  reviewHref,
 }: {
+  reviewHref: string;
   /** What this person's draft holds, by the address of each row. */
   draftNodes?: ReturnType<typeof indexDraft>;
   editing: { path: string; draft: OpenDraftProps } | null;
@@ -1719,6 +1722,7 @@ function StateStructureView({
       row={selectedRow}
       committedSchema={committedSchema}
       drafted={selectedRow ? drafted(selectedRow) : undefined}
+      reviewHref={reviewHref}
       onEdit={
         onEdit &&
         !editing &&
@@ -1739,6 +1743,7 @@ function StateStructureView({
             leaving={selectedRow?.path !== editing.path}
             onStay={stay}
             onDone={onEdited}
+            reviewHref={reviewHref}
           />
         ) : null
       }
@@ -1777,10 +1782,12 @@ function StateFieldTracePanel({
   schemaHref,
   explicitSelection,
   drafted,
+  reviewHref,
   onEdit,
   editing,
   edited,
 }: {
+  reviewHref: string;
   drafted?: { after?: unknown };
   onEdit?: () => void;
   /** Stays mounted while it saves, also when another row is selected. */
@@ -1925,6 +1932,7 @@ function StateFieldTracePanel({
           genesis={!headCommit.parents.length}
           comparisonUnavailable={comparisonUnavailable}
           drafted={drafted}
+          reviewHref={reviewHref}
           onEdit={onEdit}
         />
       )}

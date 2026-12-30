@@ -211,6 +211,7 @@ test('a project from a template takes files from State', async ({ page, request 
     await expect(row('limit')).not.toContainText('EUR');
     await row('currency').click();
     await expect(details.getByRole('region', { name: 'In your draft' })).toContainText('EUR');
+    await expect(details.getByRole('link', { name: 'Review', exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('edited.png'), animations: 'disabled' });
     await page.goto(`${project.canonical_path}?view=overview`);
 

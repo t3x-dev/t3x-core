@@ -63,6 +63,7 @@ export function StateFieldDetails({
   genesis,
   comparisonUnavailable,
   drafted,
+  reviewHref,
   onEdit,
 }: {
   name: string;
@@ -76,6 +77,7 @@ export function StateFieldDetails({
   comparisonUnavailable: boolean;
   /** What this person's draft holds here, when that is something else. */
   drafted?: { after?: unknown };
+  reviewHref?: string;
   onEdit?: () => void;
 }) {
   const { copy } = useClipboard();
@@ -150,7 +152,7 @@ export function StateFieldDetails({
       </section>
       {drafted ? (
         <div className={styles.big}>
-          <DraftChange before={current} after={drafted.after} />
+          <DraftChange before={current} after={drafted.after} reviewHref={reviewHref} />
         </div>
       ) : null}
       <section className={styles.big}>
