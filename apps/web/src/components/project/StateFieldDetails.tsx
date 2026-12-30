@@ -1,13 +1,15 @@
 'use client';
 
 import type { TransitionProtocolValue } from '@t3x-dev/api-client';
-import { Copy, Link2 } from 'lucide-react';
+import { Copy, Link2, Pencil } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { JsonBlock } from '@/components/shared/JsonView';
+import { Button } from '@/components/ui/button';
 import { stateValueType } from '@/domain/project/stateFieldTable';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
 import { useClipboard } from '@/hooks/shared/useClipboard';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
+import { DraftChange } from './EditValue';
 import styles from './StateInspection.module.css';
 import { StateValueReader } from './StateValueReader';
 
@@ -60,6 +62,9 @@ export function StateFieldDetails({
   previous,
   genesis,
   comparisonUnavailable,
+  drafted,
+  reviewHref,
+  onEdit,
 }: {
   name: string;
   path: string;
@@ -70,6 +75,10 @@ export function StateFieldDetails({
   previous: unknown;
   genesis: boolean;
   comparisonUnavailable: boolean;
+  /** What this person's draft holds here, when that is something else. */
+  drafted?: { after?: unknown };
+  reviewHref?: string;
+  onEdit?: () => void;
 }) {
   const { copy } = useClipboard();
   const [notice, setNotice] = useState('');
@@ -104,7 +113,14 @@ export function StateFieldDetails({
     <div className={styles.fieldDetails}>
       <div className={styles.fieldLine}>
         <h3>{name}</h3>
-        <span>Commit {revision} · Read-only</span>
+        {onEdit ? (
+          <Button size="sm" onClick={onEdit}>
+            <Pencil aria-hidden="true" />
+            Edit
+          </Button>
+        ) : (
+          <span>Commit {revision} · Read-only</span>
+        )}
       </div>
       <div className={styles.crumb}>
         <span title={path}>{path}</span>
@@ -134,6 +150,11 @@ export function StateFieldDetails({
         </div>
         <FieldValue value={current} copy={false} />
       </section>
+      {drafted ? (
+        <div className={styles.big}>
+          <DraftChange before={current} after={drafted.after} reviewHref={reviewHref} />
+        </div>
+      ) : null}
       <section className={styles.big}>
         <h4>{genesis ? 'Genesis → Result' : 'Parent → Result'}</h4>
         {comparisonUnavailable ? (
