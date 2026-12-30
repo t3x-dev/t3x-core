@@ -20,6 +20,7 @@ import { ItemList, ItemRow, PageTitle, StatusLabel } from '@/components/page/Pag
 import { ReviewSections } from '@/components/reviews/ReviewSections';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
+import { changeHeadline } from '@/domain/changes/changePresentation';
 import { shortHash } from '@/domain/format/formatters';
 import type { ItemStatus } from '@/domain/format/itemStatus';
 import { describePullRequestCheck, isUnverifiedPullRequestCheck } from '@/domain/project/checks';
@@ -54,7 +55,7 @@ import createStyles from './ProjectReviewsCreate.module.css';
 import detailStyles from './ProjectReviewsDetail.module.css';
 import listStyles from './ProjectReviewsList.module.css';
 import { PullRequestActivityPanel } from './PullRequestActivityPanel';
-import { PullRequestChangePreview } from './PullRequestChangePreview';
+import { PullRequestChangePreview, previewChanges } from './PullRequestChangePreview';
 import { type PullRequestCheck, PullRequestChecksPanel } from './PullRequestChecksPanel';
 import { PullRequestFinishActions } from './PullRequestFinishActions';
 import {
@@ -312,6 +313,7 @@ export function ProjectReviewsTab({
   repositoryPath,
   initialPullRequestNumber,
   startNew = false,
+  startFrom,
   reviewSource,
   initialDetailTab,
   initialCheckId,
@@ -324,6 +326,8 @@ export function ProjectReviewsTab({
   initialPullRequestNumber?: number;
   /** Open the form for a new pull request instead of the list. */
   startNew?: boolean;
+  /** The branch that the new pull request brings in. */
+  startFrom?: string;
   reviewSource?: string | null;
   initialDetailTab?: string;
   initialCheckId?: string;
@@ -733,6 +737,9 @@ export function ProjectReviewsTab({
         candidate.branch === createForm.sourceBranch &&
         candidate.baseBranch === createForm.targetBranch
     ) ??
+    (createForm.sourceBranch
+      ? undefined
+      : visibleCompareCandidates.find((candidate) => candidate.branch === startFrom)) ??
     availableCompareCandidates[0] ??
     visibleCompareCandidates[0] ??
     null;
@@ -774,7 +781,11 @@ export function ProjectReviewsTab({
     setConflictDecision(null);
     setConflictProgress(null);
     setResolutionError(null);
-    if (!refresh) setDetailTab(preferredDetailTab);
+    // Conflicts are decided in Changes, so a blocked pull request opens there.
+    if (!refresh)
+      setDetailTab(
+        hasPreferredDetailTab || pullRequest.status === 'blocked' ? preferredDetailTab : 'overview'
+      );
 
     if (!refresh && onPullRequestNumberChange) {
       // The route loads the full record. A list row cannot authorize detail actions.
@@ -870,18 +881,8 @@ export function ProjectReviewsTab({
         setPullRequests((items) => [mapped, ...items]);
         invalidateList();
         markCompareCandidateOpened(mapped.sourceBranch, mapped.targetBranch, mapped.number);
-        setApiError(null);
-        if (mapped.status === 'blocked') {
-          openPullRequest(mapped);
-          return;
-        }
-        setSelectedId(mapped.id);
-        setHighlightedId(mapped.id);
         showMode('open');
-        status.show('all');
-        setQuery('');
-        setView('list');
-        setApiError(null);
+        openPullRequest(mapped);
       })
       .catch((err) => {
         if (
@@ -1013,6 +1014,34 @@ export function ProjectReviewsTab({
       });
   };
 
+  const firstPullRequest = (
+    <div className={listStyles.listFrame}>
+      <FirstPullRequest
+        key={JSON.stringify([userId, readEpoch, projectId, compareRefreshKey])}
+        projectId={projectId}
+        base={repositoryPath ?? getProjectIdRepoPath(projectId)}
+        canEdit={canEdit}
+        preferredBase={createForm.targetBranch}
+        onCompare={(targetBranch) => {
+          setApiError(null);
+          setCreateForm((form) => ({ ...form, targetBranch }));
+          setView('create');
+        }}
+      />
+    </div>
+  );
+
+  const onlyOneBranch = baseBranches.length === 1 && !compareCandidates.length;
+  // With one branch there is nothing to compare, so the form would only be a dead end.
+  if (view === 'create' && !compareLoading && !compareError && onlyOneBranch) {
+    return (
+      <section className={listStyles.listPage}>
+        <PageTitle title="New pull request" />
+        {firstPullRequest}
+      </section>
+    );
+  }
+
   if (view === 'create') {
     return (
       <PullRequestCreateView
@@ -1044,6 +1073,9 @@ export function ProjectReviewsTab({
             targetBranch: candidate.baseBranch,
             title: editedCreateFields.current.title ? form.title : candidate.title,
           }));
+        }}
+        onSuggestTitle={(title) => {
+          if (!editedCreateFields.current.title) setCreateForm((form) => ({ ...form, title }));
         }}
         onOpenExisting={openExistingPullRequest}
         onCreate={createPullRequest}
@@ -1239,20 +1271,7 @@ export function ProjectReviewsTab({
         <PageTitle title="Pull requests">
           <ReviewSections repositoryPath={repositoryPath} pullRequests />
         </PageTitle>
-        <div className={listStyles.listFrame}>
-          <FirstPullRequest
-            key={JSON.stringify([userId, readEpoch, projectId, compareRefreshKey])}
-            projectId={projectId}
-            base={repositoryPath ?? getProjectIdRepoPath(projectId)}
-            canEdit={canEdit}
-            preferredBase={createForm.targetBranch}
-            onCompare={(targetBranch) => {
-              setApiError(null);
-              setCreateForm((form) => ({ ...form, targetBranch }));
-              setView('create');
-            }}
-          />
-        </div>
+        {firstPullRequest}
       </section>
     );
   }
@@ -1653,6 +1672,7 @@ function PullRequestCreateView({
   onOpenExisting,
   onRefresh,
   onSelectCandidate,
+  onSuggestTitle,
   selectedCandidate,
 }: {
   projectId: string;
@@ -1682,6 +1702,8 @@ function PullRequestCreateView({
   onOpenExisting: (number: number) => void;
   onRefresh: () => void;
   onSelectCandidate: (candidate: PullRequestCompareCandidate) => void;
+  /** Names the pull request by what it changes, until a person writes a title. */
+  onSuggestTitle: (title: string) => void;
   selectedCandidate: PullRequestCompareCandidate | null;
 }) {
   const createId = useId();
@@ -1696,6 +1718,15 @@ function PullRequestCreateView({
   const baseline = comparable?.mergeBaseCommitId ?? comparable?.baseCommitId;
   const diverged = Boolean(baseline && baseline !== comparable?.baseCommitId);
   const fieldPreview = usePullRequestChangePreview(projectId, comparable?.headCommitId, baseline);
+  // A branch that was described keeps its own words.
+  const suggestion =
+    selectedCandidate?.title === `Merge ${selectedCandidate?.branch}` &&
+    fieldPreview.changes?.length
+      ? changeHeadline(previewChanges(fieldPreview.changes))
+      : undefined;
+  useEffect(() => {
+    if (suggestion) onSuggestTitle(suggestion);
+  }, [suggestion, form.sourceBranch]);
   const update = (patch: Partial<typeof form>) => onChange({ ...form, ...patch });
   const sourceOptions =
     candidates.length > 0

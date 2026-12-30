@@ -138,7 +138,7 @@
 }
 
 .markdown button[data-workspace-reference],
-.feedback button,
+.feedback :is(a, button),
 a.link,
 button.link {
   color: var(--accent-commit);
@@ -147,7 +147,7 @@ button.link {
 }
 
 .markdown button[data-workspace-reference]:hover,
-.feedback button:hover,
+.feedback :is(a, button):hover,
 .link:hover {
   text-decoration: underline;
   text-underline-offset: 3px;

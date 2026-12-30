@@ -295,6 +295,7 @@ export function ProjectDetailPageContent({
             canEdit={canEdit}
             reviewSource={checksReturnTo(searchParams.get('returnTo'), projectId, pathname)}
             startNew={searchParams.has('new')}
+            startFrom={searchParams.get('from') ?? undefined}
             initialPullRequestNumber={Number(searchParams.get('pr')) || undefined}
             initialDetailTab={searchParams.get('prTab') ?? undefined}
             initialCheckId={
@@ -312,6 +313,8 @@ export function ProjectDetailPageContent({
             onPullRequestNumberChange={(number) => {
               const next = new URLSearchParams(searchParams.toString());
               next.delete('prCheck');
+              next.delete('new');
+              next.delete('from');
               if (number) next.set('pr', String(number));
               else {
                 next.delete('pr');

@@ -8,6 +8,8 @@ export interface StatePointRow {
   expandable: boolean;
   id: string;
   issueCount: number;
+  /** The place in a list, counted from 1 as people do. The key and the address stay as stored. */
+  item?: number;
   key: string;
   path: string;
   sourceOp: string;
@@ -1015,7 +1017,8 @@ function appendRows(
   path: string,
   depth: number,
   gapPaths: Set<string>,
-  operationIndex: Map<string, OperationMark>
+  operationIndex: Map<string, OperationMark>,
+  item?: number
 ) {
   const normalizedPath = normalizePath(path);
   const expandable = isExpandable(value);
@@ -1034,6 +1037,7 @@ function appendRows(
     expandable,
     id: normalizedPath,
     issueCount,
+    ...(item === undefined ? {} : { item }),
     key,
     path: normalizedPath,
     sourceOp: operation?.label ?? '-',
@@ -1057,7 +1061,8 @@ function appendRows(
         normalizedPath + '/' + String(index),
         depth + 1,
         gapPaths,
-        operationIndex
+        operationIndex,
+        index + 1
       );
     });
     return;

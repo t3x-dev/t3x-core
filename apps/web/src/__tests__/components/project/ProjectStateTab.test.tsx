@@ -22,6 +22,7 @@ const hookMocks = vi.hoisted(() => ({
   isStateHeadCurrent: vi.fn(),
   branchesError: null as string | null,
   nativeView: null as unknown,
+  reviewedRef: '',
   commitChanges: {
     loading: false,
     data: { source: 'authoring', actions: [], nextBeforeSequence: null },
@@ -52,7 +53,10 @@ vi.mock('@/hooks/commits/useCommittedSchema', () => ({
 }));
 
 vi.mock('@/hooks/workspaces/useCommitTransitionView', () => ({
-  useCommitTransitionView: () => ({ view: hookMocks.nativeView, loading: false, error: null }),
+  useCommitTransitionView: (_project: string, ref: string) => {
+    hookMocks.reviewedRef = ref;
+    return { view: hookMocks.nativeView, loading: false, error: null };
+  },
 }));
 
 vi.mock('@/hooks/workspaces/useWorkspaceCommitChanges', () => ({
@@ -1304,9 +1308,12 @@ describe('ProjectStateTab', () => {
     expect(navigationMocks.router.push).not.toHaveBeenCalled();
     await act(async () => inventory.resolve());
     expect(hookMocks.saveDraft).not.toHaveBeenCalled();
-    expect(navigationMocks.router.push).toHaveBeenCalledWith(
-      '/project/proj_test?tab=workspace-shell&branch=feature%2Fnew-schema'
+    // The person stays where the branch was made.
+    expect(navigationMocks.router.replace).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/project\/proj_test\?.*branch=feature%2Fnew-schema/),
+      { scroll: false }
     );
+    expect(navigationMocks.router.push).not.toHaveBeenCalled();
   });
   it.each([
     'route',
@@ -1562,6 +1569,17 @@ describe('ProjectStateTab', () => {
       expect((await screen.findAllByText(problem)).length).toBeGreaterThan(0);
     else expect(screen.queryByText(problem)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Run validation' })).not.toBeInTheDocument();
+  });
+
+  it('reads the check of a new branch where its commit was decided', async () => {
+    const native = { ...PRD_COMMIT, branch: 'main', provenance: { method: 'transition_v2' } };
+    navigationMocks.search = '?branch=topic';
+    hookMocks.branchHeads = { main: native.hash, topic: native.hash };
+    hookMocks.loadCommit.mockResolvedValue(native);
+    hookMocks.loadCommits.mockResolvedValue([native]);
+    renderStateTab();
+    await expectHead(native.hash);
+    await waitFor(() => expect(hookMocks.reviewedRef).toBe('main'));
   });
 
   it('keeps the same pinned snapshot mounted when branch refresh returns a new map', async () => {

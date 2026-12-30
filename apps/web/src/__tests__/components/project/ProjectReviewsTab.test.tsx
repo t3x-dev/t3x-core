@@ -11,6 +11,8 @@ Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
 
 import { clearQueryCache } from '@/hooks/shared/useQuery';
 
+const push = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 const branchInventory = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/shared/useBranches', () => ({ useBranches: branchInventory }));
 
@@ -115,6 +117,7 @@ configure({ asyncUtilTimeout: 5000 });
 
 describe('first pull request', () => {
   const props = { projectId: 'fresh', repositoryPath: '/owner/fresh' };
+  const createBranch = vi.fn();
   function inventory(branchHeads: Record<string, string | null>) {
     return {
       branches: Object.keys(branchHeads),
@@ -123,6 +126,7 @@ describe('first pull request', () => {
       loading: false,
       error: null,
       refresh: vi.fn(),
+      create: createBranch,
     };
   }
   const emptyPage = {
@@ -140,12 +144,6 @@ describe('first pull request', () => {
       { main: null },
       'No commits yet',
       'Commit to main before comparing branches.',
-      '/owner/fresh/workspace-shell',
-    ],
-    [
-      { main: 'a' },
-      'Create a second branch',
-      'Open tools → Branches',
       '/owner/fresh/workspace-shell',
     ],
     [
@@ -171,6 +169,57 @@ describe('first pull request', () => {
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
     expect(pullRequestApi.fetchCompareCandidates).not.toHaveBeenCalled();
     expect(pullRequestApi.createPullRequest).not.toHaveBeenCalled();
+  });
+
+  it('starts the second branch in place of a form that cannot be used', async () => {
+    createBranch.mockResolvedValue({ name: 'new-prices' });
+    branchInventory.mockReturnValue(inventory({ main: 'a' }));
+    pullRequestApi.fetchCompareCandidates.mockResolvedValue({
+      base_branches: ['main'],
+      compare_branches: [],
+    });
+    render(<ProjectReviewsTab {...props} startNew />);
+    expect(await screen.findByRole('heading', { name: 'Start with a branch' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Create pull request' })).toBeNull();
+    const name = screen.getByLabelText('Name of the new branch');
+    fireEvent.change(name, { target: { value: 'main' } });
+    expect(screen.getByRole('alert')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Create branch' })).toBeDisabled();
+    fireEvent.change(name, { target: { value: 'new-prices' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create branch' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/owner/fresh/branches/new-prices'));
+    expect(createBranch).toHaveBeenCalledWith('new-prices', 'main');
+  });
+
+  it('names a pull request by its changes, until a person writes a title', async () => {
+    pullRequestApi.fetchCompareCandidates.mockResolvedValue({
+      base_branches: ['main', 'real/feature'],
+      compare_branches: [
+        { ...realCompareCandidate, title: `Merge ${realCompareCandidate.branch}`, description: '' },
+      ],
+    });
+    changePreview.mockReturnValue({
+      changes: [
+        {
+          id: 'end',
+          kind: 'modified',
+          op: 'set',
+          path: 'trip.yaml/end',
+          beforeValue: '14',
+          afterValue: '15',
+          values: { before: '14', after: '15' },
+          reason: '',
+          summary: '',
+        },
+      ],
+      error: null,
+      loading: false,
+    });
+    render(<ProjectReviewsTab {...props} startNew startFrom={realCompareCandidate.branch} />);
+    const title = await screen.findByLabelText('Title');
+    await waitFor(() => expect(title).toHaveValue('Update End in trip.yaml'));
+    fireEvent.change(title, { target: { value: 'One more day' } });
+    expect(title).toHaveValue('One more day');
   });
 
   it('keeps an empty read-only list free of write actions', async () => {
@@ -1017,7 +1066,7 @@ describe('ProjectReviewsTab', () => {
 
   it('refreshes branch comparisons when a workspace commit is created', async () => {
     pullRequestApi.fetchCompareCandidates
-      .mockResolvedValueOnce({ base_branches: ['main'], compare_branches: [] })
+      .mockResolvedValueOnce({ base_branches: ['main', 'real/feature'], compare_branches: [] })
       .mockResolvedValue({
         base_branches: ['main'],
         compare_branches: [realCompareCandidate],
@@ -1118,11 +1167,11 @@ describe('ProjectReviewsTab', () => {
     pullRequestApi.fetchCompareCandidates.mockImplementation((_projectId: string, base: string) =>
       base === 'main'
         ? Promise.resolve({
-            base_branches: ['feature/prd-audience'],
+            base_branches: ['feature/prd-audience', 'feature/empty'],
             compare_branches: [],
           })
         : Promise.resolve({
-            base_branches: ['feature/prd-audience'],
+            base_branches: ['feature/prd-audience', 'feature/empty'],
             compare_branches: [],
           })
     );

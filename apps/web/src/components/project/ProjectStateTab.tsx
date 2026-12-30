@@ -76,7 +76,6 @@ import {
   repositoryAgentAccessHref,
   repositoryBranch,
   repositoryBranchHref,
-  workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import {
   buildStateDirectory,
@@ -156,6 +155,7 @@ import { markNavigationTiming } from '@/utils/navigationTiming';
 import { BranchLoadError } from './BranchLoadError';
 import { StartRow } from './RepositoryStart';
 import { StateArtifactDialog } from './StateArtifactDialog';
+import { StateBranchLine } from './StateBranchLine';
 import { StateEmptyContent } from './StateEmptyContent';
 import { StateFieldDetails } from './StateFieldDetails';
 import { StateFieldSearch, StateFieldTable } from './StateFieldTable';
@@ -705,9 +705,10 @@ export function ProjectStateTab({
     projectId,
     activeView === 'structure' || activeView === 'code' ? (headCommit?.hash ?? null) : null
   );
+  // A new branch starts at a commit that was decided on another branch.
   const nativeReview = useCommitTransitionView(
     projectId,
-    inspectedBranch,
+    headCommit?.branch || inspectedBranch,
     isNativeCommit ? (headCommit?.hash ?? null) : null
   );
   const nativeChecks =
@@ -902,7 +903,7 @@ export function ProjectStateTab({
       // Branch creation also persists the owner's inherited Workspace.
       await refreshWorkspaces();
       if (!isCurrent()) return;
-      pushRoute(workspaceShellLocation(repositoryPath ?? getProjectIdRepoPath(projectId), name));
+      updateBranchFocus(name);
     },
     [
       branchCreationScope,
@@ -910,9 +911,7 @@ export function ProjectStateTab({
       createBranch,
       refreshWorkspaces,
       focusedCommitHash,
-      projectId,
-      pushRoute,
-      repositoryPath,
+      updateBranchFocus,
     ]
   );
   const checkCurrentBranchForUpdates = useCallback(async () => {
@@ -1031,6 +1030,15 @@ export function ProjectStateTab({
     },
     [inspectedHead, leaveEditMode, reading]
   );
+  const branchLine =
+    canEditRepository && !focusedCommitHash && !editMode && headCommit ? (
+      <StateBranchLine
+        projectId={projectId}
+        branch={inspectedBranch}
+        head={headCommit.hash}
+        repositoryPath={repositoryPath ?? getProjectIdRepoPath(projectId)}
+      />
+    ) : undefined;
   const checkLine = readinessLabel ? (
     <section aria-label="Check of this version" className={lineStyles.line} data-tone="warning">
       <p>{readinessLabel}</p>
@@ -1235,6 +1243,7 @@ export function ProjectStateTab({
                         reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
                       />
                     )}
+                    {branchLine}
                     {checkLine}
                   </>
                 }
@@ -1315,6 +1324,7 @@ export function ProjectStateTab({
             headCommit &&
             (activeView === 'structure' || activeView === 'code') ? (
               <>
+                {branchLine}
                 {checkLine}
                 <StateStructureView
                   key={reading?.state.scope}
@@ -1798,6 +1808,12 @@ function StateStructureView({
   useEffect(() => {
     if (pick !== undefined) onEdit?.(pick);
   }, [pick]);
+  // The value on show is the one a person means to change.
+  const editedRow = editing && structureRows.find((row) => row.path === editing.path);
+  const startEdit = () => {
+    if (selectedRow && !narrow) setSelectedRowId(selectedRow.id);
+    onStartEdit?.();
+  };
   const placeSelected = (action: PlaceAction) => {
     if (!selectedRow) return;
     // What is added shows below this row.
@@ -1889,7 +1905,7 @@ function StateStructureView({
               </DropdownMenu>
             ) : null}
             {onStartEdit && !editMode && dataMode === 'structure' && rows.length ? (
-              <Button size="sm" onClick={onStartEdit}>
+              <Button size="sm" variant="canvas-outline" onClick={startEdit}>
                 <Pencil aria-hidden="true" />
                 Edit
               </Button>
@@ -1990,7 +2006,7 @@ function StateStructureView({
             key={editing.path}
             draft={editing.draft}
             address={inDraft(editing.path).address}
-            name={structureRows.find((row) => row.path === editing.path)?.key ?? editing.path}
+            name={editedRow ? rowName(editedRow) : editing.path}
             committed={committedValues.get(editing.path)?.value}
             moved={inPlace(editing.path)}
             leaving={selectedRow?.path !== editing.path}
@@ -2080,6 +2096,9 @@ interface StateStructureRow extends StatePointRow {
   /** Path as written, with file names intact. `path` stays the normalized address. */
   writtenPath?: string;
 }
+
+/** What the side card calls a row. An item of a list has only its place. */
+const rowName = (row: StatePointRow) => (row.item === undefined ? row.key : `Item ${row.item}`);
 
 interface StateStructureDiffMeta {
   afterValue: string;
@@ -2190,7 +2209,7 @@ function StateFieldTracePanel({
           key={path}
           path={path}
           writtenPath={row.writtenPath}
-          name={row.key}
+          name={rowName(row)}
           commit={headCommit}
           onBack={() => setHistory()}
           field={{
@@ -2207,7 +2226,7 @@ function StateFieldTracePanel({
   }
   const story = row.added ? null : (
     <section
-      aria-label={`Where ${row.key} comes from`}
+      aria-label={`Where ${rowName(row)} comes from`}
       className={inspectionStyles.traceSupplement}
     >
       <StateValueStory
@@ -2244,7 +2263,7 @@ function StateFieldTracePanel({
       ) : (
         <StateFieldDetails
           key={JSON.stringify([headCommit.project_id, headCommit.hash, row.id])}
-          name={row.key}
+          name={rowName(row)}
           path={row.writtenPath ?? row.path}
           permanentHref={
             !row.added && repositoryPath && headCommit.address_number

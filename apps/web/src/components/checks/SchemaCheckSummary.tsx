@@ -1,7 +1,8 @@
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { SchemaMark } from '@/components/icons/SchemaMark';
-import { historyTime, shortHash } from '@/domain/format/formatters';
+import { When } from '@/components/shared/When';
+import { shortHash } from '@/domain/format/formatters';
 import { checksHref } from '@/domain/project/checks';
 import {
   SCHEMA_CHECK_LABELS,
@@ -31,6 +32,7 @@ export function SchemaCheckSummary({
 }) {
   if (!head && !failed) return null;
   const record = check?.record;
+  const checkedAt = record?.created_at ?? check?.checkedAt;
   const problems = check?.status === 'failed' ? check.problems : [];
   const more = problems.length - SHOWN_PROBLEMS;
   return (
@@ -74,10 +76,10 @@ export function SchemaCheckSummary({
           : check
             ? schemaCheckDetail(check)
             : 'Loading the schema check…'}
-        {record ? (
+        {checkedAt ? (
           <>
             {' '}
-            Checked <time dateTime={record.created_at}>{historyTime(record.created_at)}</time>.
+            Checked <When at={checkedAt} />.
           </>
         ) : null}
       </p>

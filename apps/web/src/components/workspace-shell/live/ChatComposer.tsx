@@ -1,4 +1,5 @@
 import { ArrowUp, GitBranch, ListChecks, NotebookPen, Square } from 'lucide-react';
+import Link from 'next/link';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { GenerationModelSelector } from '@/components/generation/GenerationModelSelector';
 import { T3XMark } from '@/components/layout/T3XMark';
@@ -107,6 +108,7 @@ export function ChatComposer({
       {canEdit && !model.loading && !model.isSelectionReady && (
         <output className={styles.feedback}>
           {model.availabilityError || 'No chat model available.'}{' '}
+          {!model.availabilityError && <Link href="/settings/providers">Set up a model</Link>}{' '}
           <button type="button" onClick={model.refresh}>
             Retry models
           </button>

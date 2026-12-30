@@ -1,3 +1,4 @@
+import type { TransitionViewV1 } from '@t3x-dev/core';
 import { type CheckRecord, checkRecordView } from './checks';
 import { recordedDecision } from './runRecords';
 
@@ -13,6 +14,8 @@ export interface SchemaCheck {
   status: SchemaCheckStatus;
   /** The saved record behind the result. Absent when nothing was recorded. */
   record?: CheckRecord;
+  /** When it was checked, for a result that is saved with the commit itself. */
+  checkedAt?: string;
   checkId?: string;
   problems: { path: string; message: string }[];
   overridden: boolean;
@@ -49,6 +52,17 @@ export function schemaCheck(records: readonly CheckRecord[], commit: string): Sc
     };
   }
   return { status: 'not_checked', problems: [], overridden: false };
+}
+
+/** A merge saves its Schema check with the commit, not as a review. */
+export function committedSchemaCheck(view: TransitionViewV1, commit: string): SchemaCheck {
+  const payload = { snapshot: { objects: { commit: { digest: commit } }, transition: view } };
+  const { record, checkId, ...check } = schemaCheck(
+    [{ id: commit, address: commit, kind: 'review', created_at: '', payload }],
+    commit
+  );
+  if (!record || view.mode !== 'transition') return check;
+  return { ...check, checkedAt: view.checks.validation.runs.at(-1)?.predicate.run.recordedAt };
 }
 
 export const SCHEMA_CHECK_LABELS: Record<SchemaCheckStatus, string> = {

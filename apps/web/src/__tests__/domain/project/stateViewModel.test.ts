@@ -236,6 +236,18 @@ const SKILL_CONTENT: SemanticContent = {
   ],
 };
 
+it('counts a list from 1 and keeps the stored key and address', () => {
+  const content = {
+    trees: [{ key: 'trip', slots: { travellers: ['Mia', 'Tom'] }, children: [] }],
+    relations: [],
+  };
+  const items = buildStatePointRows(content).filter((row) => row.item !== undefined);
+  expect(items.map(({ item, key, path }) => [item, key, path])).toEqual([
+    [1, '0', 'trip/travellers/0'],
+    [2, '1', 'trip/travellers/1'],
+  ]);
+});
+
 describe('stateViewModel', () => {
   it('builds YAML-shaped point rows instead of detached cards or diff lines', () => {
     const rows = buildStatePointRows(PRD_CONTENT, {
