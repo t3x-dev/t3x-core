@@ -41,6 +41,16 @@
   list-style: none;
 }
 
+/* Rows inside another row or a chat card. */
+.table[data-compact] .rows {
+  font-size: 14px;
+}
+
+.table[data-compact] .line {
+  min-height: 40px;
+  padding-block: 8px;
+}
+
 .row + .row,
 .details {
   border-top: 1px solid var(--stroke-divider);

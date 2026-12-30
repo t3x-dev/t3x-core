@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBranchOrigin } from '@/hooks/projects/useChangeOrigins';
 import { SideRow, StoryUnread } from './SidesStory';
@@ -25,7 +25,6 @@ export function DraftStory({
   added,
   words,
   children,
-  actions,
 }: {
   /** Leave this out where the branch holds no such value, such as a Schema. */
   base?: DraftBase;
@@ -36,12 +35,20 @@ export function DraftStory({
   words?: DraftWords;
   /** What only this view knows about the change. */
   children?: ReactNode;
-  actions?: ReactNode;
 }) {
   const origin = useBranchOrigin(added ? undefined : base, beforePath ?? path);
   const story = useValueStory(base ?? { projectId: '' }, origin.data ?? undefined);
+  const [copied, setCopied] = useState('');
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(path);
+      setCopied('Path copied');
+    } catch {
+      setCopied('Could not copy. Select the path instead.');
+    }
+  }
   return (
-    <StoryCard flush source={words?.source} actions={actions}>
+    <StoryCard flush source={words?.source}>
       {base &&
         (added || origin.data ? (
           <SideRow
@@ -67,7 +74,13 @@ export function DraftStory({
               <code>{beforePath}</code> to{' '}
             </>
           )}
-          <code>{path || '(root)'}</code>
+          <code>{path || '(root)'}</code>{' '}
+          {path && (
+            <button type="button" onClick={() => void copy()}>
+              Copy
+            </button>
+          )}{' '}
+          <output>{copied}</output>
         </span>
       </StoryRow>
       <StoryRule story={story} />

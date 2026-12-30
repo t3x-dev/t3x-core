@@ -55,3 +55,13 @@ it('offers to read again when the branch could not be read', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(await screen.findByRole('link', { name: 'Food is 560' })).toBeVisible();
 });
+
+it('copies the path on the line that shows it', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+  render(<DraftStory added base={base} path="budget/taxi" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+  expect(await screen.findByText('Path copied')).toBeVisible();
+  expect(writeText).toHaveBeenCalledWith('budget/taxi');
+  vi.unstubAllGlobals();
+});

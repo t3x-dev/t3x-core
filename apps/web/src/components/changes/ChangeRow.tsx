@@ -14,7 +14,7 @@ export function ChangeRows({
   children,
 }: {
   label?: string;
-  /** Leave the names out for a few rows inside another row. */
+  /** Leave the names out for a few rows inside another row. That is the compact size. */
   columns?: boolean;
   /** Each row carries the buttons that decide it. */
   decide?: boolean;
@@ -22,7 +22,11 @@ export function ChangeRows({
 }) {
   return (
     <div className={styles.list}>
-      <div className={styles.table} data-decide={decide || undefined}>
+      <div
+        className={styles.table}
+        data-decide={decide || undefined}
+        data-compact={!columns || undefined}
+      >
         {columns && (
           <div className={styles.columns} aria-hidden="true">
             <span>Name</span>

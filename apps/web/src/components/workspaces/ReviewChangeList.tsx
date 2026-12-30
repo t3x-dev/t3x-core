@@ -52,19 +52,10 @@ export function ReviewChangeList({
 }) {
   // Undefined follows the review: it opens the next change whose source needs a person.
   const [chosen, setChosen] = useState<string | null>();
-  const [copied, setCopied] = useState('');
   const open =
     chosen === undefined
       ? changes.map((change) => changedPlace(change).id).find((id) => sources?.needsPerson(id))
       : chosen;
-  async function copy(path: string) {
-    try {
-      await navigator.clipboard.writeText(path);
-      setCopied('Path copied');
-    } catch {
-      setCopied('Could not copy. Select the path above.');
-    }
-  }
   return (
     <div className={styles.changedFields}>
       {sources && sources.total > 0 && (
@@ -88,10 +79,7 @@ export function ReviewChangeList({
               after={after}
               expanded={expanded}
               toggleLabel={`Inspect ${path || '(root)'}`}
-              onToggle={() => {
-                setChosen(expanded ? null : id);
-                setCopied('');
-              }}
+              onToggle={() => setChosen(expanded ? null : id)}
               source={sources?.line(id)}
             >
               <DraftStory
@@ -100,14 +88,6 @@ export function ReviewChangeList({
                 beforePath={move && (authoringSemanticPath(move.from) || move.from)}
                 added={kind === 'added'}
                 words={sources?.story(id, () => setChosen(undefined))}
-                actions={
-                  <>
-                    <button type="button" onClick={() => void copy(shown)}>
-                      Copy path
-                    </button>
-                    <output className={styles.copyStatus}>{copied}</output>
-                  </>
-                }
               >
                 {recorded.length > 0 && (
                   <StoryRow name="Evidence">

@@ -92,7 +92,11 @@ function Marked({
       {parts.map(({ type, text }, index) => {
         offset += text.length;
         if (type !== 'unchanged') return <mark key={offset}>{text}</mark>;
-        return expanded ? text : around(text, index === 0, index === parts.length - 1);
+        // A side without marks has no edit to stay near, so it keeps its start and its end.
+        const edited = parts.length > 1;
+        return expanded
+          ? text
+          : around(text, edited && index === 0, edited && index === parts.length - 1);
       })}
     </span>
   );
