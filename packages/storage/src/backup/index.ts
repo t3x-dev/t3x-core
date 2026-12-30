@@ -29,6 +29,9 @@ export {
   verifyProjectArchive,
 } from './project-archive';
 export {
+  type AddedProjectRecords,
+  addProjectRecords,
+  type BranchOutcome,
   type CollectedProjectRecords,
   collectProjectRecords,
   insertProjectRecords,

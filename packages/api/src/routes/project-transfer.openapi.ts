@@ -3,6 +3,7 @@
  *
  * GET  /v1/export/project - One project as one file
  * POST /v1/import/project - A new private project from such a file
+ * POST /v1/projects/{projectId}/import - What such a file has and a project does not have yet
  */
 
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
@@ -17,18 +18,23 @@ import {
   findPersonalNamespaceByOwner,
   findProjectLogo,
   getRepositoryAddress,
+  getTransitionPolicyBinding,
   insertProject,
   POSTGRES_SCHEMA_VERSION,
+  recordEvent,
   repositoryPathError,
   saveProjectLogo,
   TransitionHistoryReader,
   updateProject,
 } from '@t3x-dev/storage';
 import {
+  addProjectRecords,
   collectProjectRecords,
   insertProjectRecords,
+  type ProjectRecords,
   ProjectRecordsError,
 } from '@t3x-dev/storage/backup';
+import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
@@ -48,26 +54,30 @@ import {
   resolveProjectLifecycleActor,
 } from '../lib/project-lifecycle-policy';
 import { pictureType, projectMetadataFields } from '../lib/repository-profile';
+import { requireTransitionAuthority, transitionApiKey } from '../lib/transition-authority';
+import {
+  synchronizeCleanBranchWorkspaces,
+  WorkspaceReconciliationValidationError,
+} from '../lib/workspace-reconciliation';
 import { conversationReader } from '../middleware/conversation-access';
 import { workspaceOwnerFromContext } from '../middleware/workspace-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
 export const projectTransferRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
-projectTransferRoutes.use(
-  '/v1/import/project',
-  bodyLimit({
-    // The form around the file needs a little room.
-    maxSize: MAX_PROJECT_FILE_BYTES + 64 * 1024,
-    onError: (c) =>
-      c.json(
-        {
-          success: false,
-          error: { code: 'PAYLOAD_TOO_LARGE', message: 'A project file can be at most 100 MB.' },
-        },
-        413
-      ),
-  })
-);
+const fileLimit = bodyLimit({
+  // The form around the file needs a little room.
+  maxSize: MAX_PROJECT_FILE_BYTES + 64 * 1024,
+  onError: (c) =>
+    c.json(
+      {
+        success: false,
+        error: { code: 'PAYLOAD_TOO_LARGE', message: 'A project file can be at most 100 MB.' },
+      },
+      413
+    ),
+});
+projectTransferRoutes.use('/v1/import/project', fileLimit);
+projectTransferRoutes.use('/v1/projects/:projectId/import', fileLimit);
 
 const failure = (description: string) => ({
   description,
@@ -269,15 +279,7 @@ projectTransferRoutes.openapi(importProjectRoute, async (c) => {
             },
             records
           );
-          // Read the history back: a version that does not fit its own approval undoes everything.
-          await new TransitionHistoryReader(tx, projectId)
-            .rows(
-              records.versions.map(({ digest }) => digest),
-              true
-            )
-            .catch(() => {
-              throw new ProjectFileError('This file is damaged, or someone changed it.');
-            });
+          await readBack(tx, projectId, records);
           return created;
         })
     );
@@ -310,3 +312,155 @@ projectTransferRoutes.openapi(importProjectRoute, async (c) => {
     throw error;
   }
 });
+
+const AddedToProjectSchema = z.object({
+  versions: z.number(),
+  conversations: z.number(),
+  files: z.number(),
+  conversations_left_out: z.number(),
+  branches: z.array(
+    z.object({
+      name: z.string(),
+      outcome: z.enum(['added', 'moved', 'unchanged', 'apart']),
+      /** Where the versions are now. Another branch when the outcome is `apart`. */
+      kept_as: z.string(),
+      head: z.string().nullable(),
+    })
+  ),
+});
+
+const addToProjectRoute = createRoute({
+  method: 'post',
+  path: '/v1/projects/{projectId}/import',
+  tags: ['Import'],
+  summary: 'Bring newer versions from a project file into this project',
+  description:
+    'For a copy of the same project. Nothing that is already here changes. A branch moves forward when this person may do that alone; otherwise the versions wait on a branch of their own, for a pull request.',
+  request: {
+    params: z.object({ projectId: z.string().min(1) }),
+    body: {
+      required: true,
+      content: {
+        'multipart/form-data': {
+          schema: z.object({ file: z.any().openapi({ type: 'string', format: 'binary' }) }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'What came in',
+      content: { 'application/json': { schema: SuccessResponseSchema(AddedToProjectSchema) } },
+    },
+    400: failure('Not a project file, a damaged one, or one of another project'),
+    403: failure('Project access denied'),
+    404: failure('Project not found'),
+    413: failure('The file is too large'),
+  },
+});
+
+projectTransferRoutes.openapi(addToProjectRoute, async (c) => {
+  const { projectId } = c.req.valid('param');
+  const db = await getDB();
+  const access = await assertProjectAccess(c, db, projectId, 'project:edit');
+  if (access instanceof Response) return access as never;
+  const form = await c.req.parseBody();
+  if (!(form.file instanceof File))
+    return errorResponse(c, 'INVALID_REQUEST', 'Choose a .t3x file.') as never;
+  try {
+    const { manifest, about, records } = await readProjectFile(
+      new Uint8Array(await form.file.arrayBuffer())
+    );
+    const actor = personWhoCommits(c, projectId);
+    const added = await db.transaction(async (transaction) => {
+      const tx = transaction as AnyDB;
+      const result = await addProjectRecords(
+        tx,
+        {
+          projectId,
+          owner: workspaceOwnerFromContext(c),
+          sourceProjectId: manifest.source.projectId,
+        },
+        records,
+        // An approval in the file is not an approval here. So a branch with a rule never moves,
+        // and any other moves only for a person who could commit to it alone.
+        async (branch) =>
+          actor !== null && (await getTransitionPolicyBinding(tx, projectId, branch)) === null
+      );
+      await readBack(tx, projectId, records);
+      for (const { name, outcome, head, previousHead } of result.branches) {
+        if (outcome !== 'moved' || !head || !actor) continue;
+        await recordEvent(tx, {
+          type: 'branch.advanced',
+          projectId,
+          payload: { ref_name: name, previous_head: previousHead, head, imported_by: actor.id },
+        });
+        // Open work follows the branch where it can. Otherwise it stays, and its owner updates it.
+        await tx
+          .transaction((sync) =>
+            synchronizeCleanBranchWorkspaces(sync as AnyDB, {
+              projectId,
+              refName: name,
+              refHead: head,
+              actor,
+            })
+          )
+          .catch((error: unknown) => {
+            if (!(error instanceof WorkspaceReconciliationValidationError)) throw error;
+          });
+      }
+      return result;
+    });
+    return c.json(
+      {
+        success: true as const,
+        data: {
+          versions: added.versions,
+          conversations: added.conversations,
+          files: added.files,
+          conversations_left_out: about.conversationsLeftOut,
+          branches: added.branches.map(({ name, outcome, keptAs, head }) => ({
+            name,
+            outcome,
+            kept_as: keptAs,
+            head,
+          })),
+        },
+      },
+      200
+    );
+  } catch (error) {
+    if (error instanceof ProjectFileError || error instanceof ProjectRecordsError)
+      return errorResponse(c, 'INVALID_REQUEST', error.message) as never;
+    throw error;
+  }
+});
+
+/** The person asking, when they may approve and commit here themselves. Never an app. */
+function personWhoCommits(c: Context, projectId: string) {
+  try {
+    const apiKey = transitionApiKey(c);
+    const { actor } = requireTransitionAuthority({
+      apiKey,
+      projectId,
+      scope: 'transition:decide:accept',
+    });
+    requireTransitionAuthority({ apiKey, projectId, scope: 'transition:commit:create' });
+    requireTransitionAuthority({ apiKey, projectId, scope: 'transition:ref:advance' });
+    return actor.kind === 'human' ? actor : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Read the history back: a version that does not fit its own approval undoes everything. */
+async function readBack(tx: AnyDB, projectId: string, { versions }: ProjectRecords) {
+  await new TransitionHistoryReader(tx, projectId)
+    .rows(
+      versions.map(({ digest }) => digest),
+      true
+    )
+    .catch(() => {
+      throw new ProjectFileError('This file is damaged, or someone changed it.');
+    });
+}

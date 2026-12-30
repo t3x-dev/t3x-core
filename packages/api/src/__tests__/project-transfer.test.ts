@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createYOpsState } from '@t3x-dev/core';
 import type { AnyDB, Conversation, Turn } from '@t3x-dev/storage';
 import {
+  branches,
   changeSources,
   conversations,
   createApiKey,
@@ -17,11 +18,14 @@ import {
   insertPersonalNamespace,
   insertTurn,
   listConversationCommitReferences,
+  materials,
   migratePostgresStorage,
   namespaceMemberships,
   projects,
   saveMaterialFile,
+  transitionDecisionAuthorizations,
   transitionProposalMemberships,
+  turns,
   withLocalIds,
 } from '@t3x-dev/storage';
 import type { ProjectRecords } from '@t3x-dev/storage/backup';
@@ -100,7 +104,12 @@ beforeAll(async () => {
       name: who,
       userId: users[who],
       keyValue: key(who),
-      transitionScopes: ['transition:inspect'],
+      transitionScopes: [
+        'transition:inspect',
+        'transition:decide:accept',
+        'transition:commit:create',
+        'transition:ref:advance',
+      ],
     });
     await insertPersonalNamespace(db, { slug: `transfer-${who}`, ownerUserId: users[who] });
   }
@@ -238,6 +247,17 @@ describe('moving a project between two T3X installations', () => {
     const [commit] = commits;
     expect(commit.decided_by).toEqual({ kind: 'human', id: 'imported:owner' });
     expect(commit.committed_by).toEqual({ kind: 'human', id: 'imported:owner' });
+    // Readable as history, and not an approval that a commit here can rest on.
+    await read(
+      'ana',
+      `/projects/${data.project_id}/commits/${encodeURIComponent(head)}/transition-view?ref=main`
+    );
+    expect(
+      await db.$count(
+        transitionDecisionAuthorizations,
+        eq(transitionDecisionAuthorizations.projectId, data.project_id)
+      )
+    ).toBe(0);
     const changes = await read(
       'ana',
       `/projects/${data.project_id}/commits/${encodeURIComponent(head)}/changes`
@@ -408,5 +428,200 @@ describe('moving a project between two T3X installations', () => {
       .join('');
     for (const secret of [key('owner'), 'key_hash', '@example.test', 'nsm_transfer_editor'])
       expect(text).not.toContain(secret);
+  });
+});
+
+describe('bringing newer versions into a project that is already there', () => {
+  const add = async (who: Person, id: string, bytes: Uint8Array) => {
+    const form = new FormData();
+    form.set('file', new File([new Uint8Array(bytes)], 'project.t3x'));
+    const response = await call(who, 'POST', `/projects/${id}/import`, form);
+    return { status: response.status, ...(await response.json()) };
+  };
+  const headOf = async (id: string, refName = 'main') =>
+    (await getTransitionRefHead(db, { projectId: id, refName })).head;
+  const commit = async (id: string, who: Person, word: string, refName = 'main') =>
+    (
+      await commitRepositoryYOpsState({
+        db,
+        projectId: id,
+        refName,
+        expectedHead: await headOf(id, refName),
+        target: createYOpsState({ care_checklist: { items: [{ name: word }] } }),
+        actor: { kind: 'human', id: `user:${users[who]}` },
+        policyBindingSource: 'server-selected',
+        intent: word,
+      })
+    ).commitDigest;
+  const fresh = async (who: Person, name: string) =>
+    (await imported(who, file, name)).data.project_id as string;
+
+  it('moves a branch forward, and brings nothing twice', async () => {
+    const [local, online] = [await fresh('ana', 'Local'), await fresh('ana', 'Online')];
+    const newest = await commit(local, 'ana', 'Sun cream');
+    const newer = await exported('ana', local);
+    const first = await add('ana', online, newer);
+    expect(first).toMatchObject({
+      status: 200,
+      data: { versions: 1, conversations: 0, files: 0 },
+    });
+    expect(first.data.branches).toEqual([
+      { name: 'main', outcome: 'moved', kept_as: 'main', head: newest },
+      expect.objectContaining({ name: 'winter', outcome: 'unchanged' }),
+    ]);
+    expect(await headOf(online)).toBe(newest);
+    expect((await seen('ana', online)).commits).toEqual((await seen('ana', local)).commits);
+    expect(await db.$count(materials, eq(materials.projectId, online))).toBe(1);
+
+    const again = await add('ana', online, newer);
+    expect(again.data).toMatchObject({ versions: 0, conversations: 0, files: 0 });
+    for (const branch of again.data.branches) expect(branch.outcome).toBe('unchanged');
+    // An older file changes nothing either.
+    await add('ana', online, file);
+    expect(await headOf(online)).toBe(newest);
+  });
+
+  it('goes there and back, with the same conversation and source each time', async () => {
+    const online = await fresh('owner', 'Round');
+    await commit(online, 'owner', 'Beach ball');
+    const back = await add('owner', projectId, await exported('owner', online));
+    expect(back).toMatchObject({ status: 200, data: { versions: 1, conversations: 0, files: 0 } });
+    expect(await headOf(projectId)).toBe(await headOf(online));
+    // Sources of the first version still point at the original conversation.
+    expect(await withLocalIds(db, projectId, ownTalk.turn.turnHash)).toBe(ownTalk.turn.turnHash);
+
+    const next = await insertTurn(db, {
+      projectId,
+      conversationId: ownTalk.conversation.conversationId,
+      parentTurnHash: ownTalk.turn.turnHash,
+      role: 'user',
+      content: 'One more thing',
+    });
+    await add('owner', online, await exported('owner', projectId));
+    const talks = await db.select().from(conversations).where(eq(conversations.projectId, online));
+    expect(talks).toHaveLength(1);
+    expect(await db.$count(turns, eq(turns.projectId, online))).toBe(3);
+    const localTurn = await withLocalIds(db, online, next.turnHash);
+    expect(localTurn).not.toBe(next.turnHash);
+    // A third T3X still understands the ids of the first one.
+    const third = await imported('ana', await exported('owner', online), 'Third');
+    const known = await withLocalIds(db, third.data.project_id, [projectId, next.turnHash]);
+    expect(known[0]).toBe(third.data.project_id);
+    expect(known[1]).not.toBe(next.turnHash);
+  });
+
+  it('keeps both sides apart when both have moved on', async () => {
+    const [local, online] = [await fresh('ana', 'Mine'), await fresh('ana', 'Theirs')];
+    const theirs = await commit(online, 'ana', 'Tent');
+    const mine = await commit(local, 'ana', 'Boat');
+    const newer = await exported('ana', local);
+    const { data } = await add('ana', online, newer);
+    expect(data.branches[0]).toEqual({
+      name: 'main',
+      outcome: 'apart',
+      kept_as: 'main-imported',
+      head: mine,
+    });
+    expect(await headOf(online)).toBe(theirs);
+    expect(await headOf(online, 'main-imported')).toBe(mine);
+    const numbers = (await seen('ana', online)).commits.map((entry: unknown[]) => entry[1]);
+    expect(numbers.map(Number).sort()).toEqual([1, 2, 3, 4]);
+    // The same file again reuses that branch.
+    expect((await add('ana', online, newer)).data.branches[0].kept_as).toBe('main-imported');
+    expect(await db.$count(branches, eq(branches.projectId, online))).toBe(3);
+    const compared = await call(
+      'ana',
+      'GET',
+      `/projects/${online}/pull-requests/compare?base=main`
+    );
+    expect(compared.status).toBe(200);
+    expect(JSON.stringify(await compared.json())).toContain('"main-imported"');
+  });
+
+  it('never moves a branch that needs an approval, and never for an app', async () => {
+    const [local, online] = [await fresh('ana', 'Edited'), await fresh('ana', 'Ruled')];
+    const before = await headOf(online);
+    await commit(local, 'ana', 'Kite');
+    const newer = await exported('ana', local);
+    await createApiKey(db, {
+      name: 'app',
+      userId: users.ana,
+      projectId: online,
+      principalKind: 'agent',
+      keyValue: 't3xk_transfer_app_0123456789abcdef',
+      transitionScopes: ['transition:inspect'],
+    });
+    const form = new FormData();
+    form.set('file', new File([new Uint8Array(newer)], 'project.t3x'));
+    const app1 = await app.request(`/api/v1/projects/${online}/import`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer t3xk_transfer_app_0123456789abcdef' },
+      body: form,
+    });
+    expect(app1.status).toBe(200);
+    expect((await app1.json()).data.branches[0]).toMatchObject({ outcome: 'apart' });
+    expect(await headOf(online)).toBe(before);
+    const rule = await call('ana', 'PUT', '/branches/rules', {
+      project_id: online,
+      branch_name: 'main',
+      rules: { commit: { require_independent_review: true } },
+    });
+    expect(rule.status).toBe(200);
+    expect((await add('ana', online, newer)).data.branches[0]).toMatchObject({
+      outcome: 'apart',
+      kept_as: 'main-imported',
+    });
+    expect(await headOf(online)).toBe(before);
+  });
+
+  it('refuses people without write access and files of another project', async () => {
+    const id = await fresh('ana', 'Closed');
+    for (const who of ['ben', 'owner'] as const)
+      expect([403, 404]).toContain((await add(who, id, file)).status);
+    const other = await call('ana', 'POST', '/projects', { name: 'Unrelated' });
+    const otherId = (await other.json()).data.project_id;
+    await commit(otherId, 'ana', 'Something else');
+    const refused = await add('ana', id, await exported('ana', otherId));
+    expect(refused).toMatchObject({ status: 400, error: { code: 'INVALID_REQUEST' } });
+    expect(refused.error.message).toContain('another project');
+  });
+
+  it('says nothing new about a version that is already here', async () => {
+    const id = await fresh('ana', 'Settled');
+    const before = await seen('ana', id);
+    const { about, records } = await readProjectFile(file);
+    const claims = await writeProjectFile({
+      projectId,
+      coreSchemaVersion: 1,
+      about,
+      records: {
+        ...records,
+        decisions: records.decisions.map((row) => ({ ...row, decidedBy: 'Someone else' })),
+        proposals: records.proposals.map((row) => ({
+          ...row,
+          transitionId: `trn_${'f'.repeat(32)}`,
+        })),
+      },
+    });
+    expect((await add('ana', id, claims)).data).toMatchObject({ versions: 0 });
+    expect(await seen('ana', id)).toEqual(before);
+    expect(
+      await db.$count(
+        transitionProposalMemberships,
+        eq(transitionProposalMemberships.projectId, id)
+      )
+    ).toBe(records.proposals.length);
+  });
+
+  it('does not bring back what was deleted here, nor touch another member’s copy', async () => {
+    const id = await fresh('ana', 'Tidy');
+    await db.delete(materials).where(eq(materials.projectId, id));
+    await db
+      .update(conversations)
+      .set({ ownerPrincipalId: users.ben })
+      .where(eq(conversations.projectId, id));
+    expect((await add('ana', id, file)).data).toMatchObject({ conversations: 0, files: 0 });
+    expect(await db.$count(materials, eq(materials.projectId, id))).toBe(0);
+    expect(await db.$count(turns, eq(turns.projectId, id))).toBe(2);
   });
 });

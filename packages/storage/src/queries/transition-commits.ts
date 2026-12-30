@@ -703,6 +703,27 @@ export async function listRepositoryDecisionAudit(
   return Promise.all(rows.map((row) => resolveDecisionAuditRow(db, row)));
 }
 
+async function importedDecision(
+  db: AnyDB,
+  projectId: string,
+  refName: string,
+  decisionDigest: string
+) {
+  const [row] = await db
+    .select()
+    .from(transitionDecisionLedger)
+    .where(
+      and(
+        eq(transitionDecisionLedger.projectId, projectId),
+        eq(transitionDecisionLedger.refName, refName),
+        eq(transitionDecisionLedger.decisionDigest, decisionDigest),
+        isNotNull(transitionDecisionLedger.importedAs)
+      )
+    )
+    .limit(1);
+  return row;
+}
+
 /**
  * Resolve a committed Transition into the shared, non-authoritative product
  * projection. Every protocol object and every stored trust fact is verified at
@@ -718,7 +739,7 @@ export async function getTransitionViewForCommit(
   const resolver = new DatabaseTransitionObjectResolver(db, input.projectId);
   const verified = await verifyCommitV2(transition.commit, resolver);
   const decisionDigest = transition.commit.decision.digest;
-  const [authorization] = await db
+  const [authorized] = await db
     .select()
     .from(transitionDecisionAuthorizations)
     .where(
@@ -729,6 +750,9 @@ export async function getTransitionViewForCommit(
       )
     )
     .limit(1);
+  // An imported Decision can be read, but it never authorizes a commit here.
+  const authorization =
+    authorized ?? (await importedDecision(db, input.projectId, input.refName, decisionDigest));
   if (authorization === undefined) {
     throw new TransitionProjectionAuthorizationInvalidError(decisionDigest);
   }

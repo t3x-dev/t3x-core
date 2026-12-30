@@ -73,7 +73,14 @@ Rules for an import:
   the digest is their content. Two people can import the same file, and neither
   learns about the other. A lookup by version without a project only considers
   projects the caller can open.
+- `POST /v1/projects/{projectId}/import` brings the newer versions of a copy of the
+  same project. Nothing that is already there changes, and what was deleted there
+  stays deleted. A branch moves forward along its own history only when it has no
+  rule and the person importing may approve and commit alone. Otherwise the versions
+  wait on `<branch>-imported` for a pull request. An app never moves a branch.
 - Saved versions name ids of the T3X they come from. `project_import_ids` keeps the
-  local id for each, and `withLocalIds` exchanges them when a source is shown.
+  local id for each, and `withLocalIds` exchanges them when a source is shown. The file
+  carries the earlier ids too, so a project can move on, or come back.
 - Earlier approvals are history. Their actor is stored as `imported:<name>`, which is
-  never an account, a permission or a policy decision in this T3X.
+  never an account, a permission or a policy decision in this T3X. No commit can rest
+  on one.

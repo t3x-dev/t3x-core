@@ -137,7 +137,6 @@ const decision = z.object({
   ),
   recordedAt: instant,
   decidedBy: actorName,
-  authorized: z.boolean(),
 });
 const proposal = z.object({
   transitionId: id,
@@ -199,6 +198,11 @@ const presentation = z.object({
   createdAt: instant,
 });
 const pageDesign = z.object({ source: z.string().min(1) });
+const earlierId = z.object({
+  kind: z.enum(['project', 'conversation', 'turn', 'material', 'transition', 'workspace']),
+  id,
+  earlierId: id,
+});
 
 /** Which records each part of the file holds, beside the graph, which has a check of its own. */
 const RECORDS = {
@@ -208,6 +212,7 @@ const RECORDS = {
     material,
     material_file: materialFilePart,
     change_source: changeSource,
+    earlier_id: earlierId,
   },
   governance_evidence: { version, decision, proposal, schema },
   outputs: { presentation, page_design: pageDesign },
@@ -241,6 +246,7 @@ export async function writeProjectFile(input: {
       ...named('material', records.materials),
       ...named('material_file', files),
       ...named('change_source', records.changeSources),
+      ...named('earlier_id', records.earlierIds),
     ],
     repository_graph: records.graph,
     governance_evidence: [
@@ -397,6 +403,7 @@ export async function readProjectFile(file: Uint8Array): Promise<{
         bytes: Buffer.concat(bytes),
       })),
       changeSources: read('source_evidence', 'change_source', changeSource),
+      earlierIds: read('source_evidence', 'earlier_id', earlierId),
       versions: read('governance_evidence', 'version', version),
       decisions: read('governance_evidence', 'decision', decision),
       proposals: read('governance_evidence', 'proposal', proposal),
