@@ -478,6 +478,9 @@ export function ProjectReviewsTab({
   const editedCreateFields = useRef({ title: false, description: false });
   const [compareRefreshKey, setCompareRefreshKey] = useState(0);
   const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
+  /** A late answer must not end the loading of the pull request that was opened after it. */
+  const finishDetail = (id: string) =>
+    setDetailLoadingId((current) => (current === id ? null : current));
   const [detailError, setDetailError] = useState<string | null>(null);
   const [createForm, setCreateForm] = useState({
     title: '',
@@ -792,9 +795,7 @@ export function ProjectReviewsTab({
       .catch((err) => {
         setDetailError(err instanceof Error ? err.message : 'Could not load pull request details.');
       })
-      .finally(() => {
-        setDetailLoadingId(null);
-      });
+      .finally(() => finishDetail(pullRequest.id));
   };
 
   const openExistingPullRequest = (number: number) => {
@@ -829,7 +830,7 @@ export function ProjectReviewsTab({
       .catch((err) => {
         setDetailError(err instanceof Error ? err.message : 'Could not load pull request details.');
       })
-      .finally(() => setDetailLoadingId(null));
+      .finally(() => finishDetail(`pr-${number}`));
   };
 
   const markCompareCandidateOpened = (
@@ -2230,7 +2231,9 @@ function PullRequestDetailView({
     reading.select({ path, field });
     onChangeTab('structured-diff');
   };
-  const busy = closing || merging || rerunning || detailLoading || saveState === 'saving';
+  // Leaving is safe while the page only reads, but not while something is being written.
+  const writing = closing || merging || rerunning || saveState === 'saving';
+  const busy = writing || detailLoading;
   const unblocked = conflictResolved && decisionsCanUnblock(pullRequest);
   const mustFinishChanges = conflictProgress?.requiresRecheck || saveState === 'error';
   const ready =
@@ -2343,7 +2346,7 @@ function PullRequestDetailView({
     <section className={detailStyles.page}>
       <header className={detailStyles.header}>
         <div className={detailStyles.breadcrumbs}>
-          {communityHref && !busy && (
+          {communityHref && !writing && (
             <Link className={detailStyles.breadcrumb} href={communityHref}>
               <ArrowLeft aria-hidden="true" />
               Back to Community
@@ -2351,7 +2354,7 @@ function PullRequestDetailView({
           )}
           <button
             className={detailStyles.breadcrumb}
-            disabled={busy}
+            disabled={writing}
             onClick={onBack}
             type="button"
           >

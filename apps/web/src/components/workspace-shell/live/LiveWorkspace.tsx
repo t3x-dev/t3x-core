@@ -13,7 +13,7 @@ import { useRepositoryViewData } from '@/components/project/RepositoryRouteConte
 import { useWorkspaceContentNavigation } from '@/components/workspaces/useWorkspaceContentNavigation';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
-import { selectWorkspaceForBranch } from '@/domain/workspaces/navigation';
+import { branchDraft } from '@/domain/workspaces/navigation';
 import { hasAuthoring } from '@/domain/workspaces/selectors';
 import type { ChatFolder } from '@/domain/workspaces/shellConversations';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
@@ -104,17 +104,7 @@ function BranchWorkspace(props: LiveProps) {
     () => getProjectWorkspaceStarterCandidate(projectId, [], branch, head, user),
     [projectId, branch, head, user]
   );
-  const candidates = list.workspaces.filter(
-    (item) => item.projectId === projectId && item.targetBranch === branch
-  );
-  const active = candidates.filter((item) => item.status !== 'committed');
-  const candidate =
-    active.find((item) => item.id === starter.id) ?? selectWorkspaceForBranch(active, branch, head);
-  const completed =
-    selectWorkspaceForBranch(candidates, branch, head) ??
-    candidates.find((row) => row.id === starter.id) ??
-    candidates.find((row) => row.lastCommitHash && row.revision !== undefined) ??
-    candidates[0];
+  const { open: candidate, completed } = branchDraft(list.workspaces, starter, head);
   const resumed =
     !candidate &&
     continued &&

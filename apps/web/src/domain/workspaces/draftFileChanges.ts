@@ -1,0 +1,59 @@
+import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
+import { placeMoves } from '@/domain/changes/moves';
+import { composeValuesEqual } from './composeObjectChanges';
+import { FILES_ROOT, filesIn, pathNames } from './draftFiles';
+import { readProjectFiles } from './projectFiles';
+
+export interface DraftFileChange {
+  path: string;
+  kind: 'New' | 'Changed' | 'Moved' | 'Deleted';
+  /** Where a moved file was. */
+  from?: string;
+}
+
+const same = (left: unknown, right: unknown) => composeValuesEqual(left as never, right as never);
+
+/** The content without its files, to see whether anything else is different. */
+function withoutFiles(value: unknown): unknown {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return value;
+  const kept = Object.entries(value).flatMap(([key, child]) => {
+    if (filesIn({ [key]: child }).length === 0) return [[key, child] as const];
+    const rest = withoutFiles(child);
+    const file = filesIn({ [key]: child })[0]!.keys.length === 1;
+    return file || same(rest, {}) ? [] : [[key, rest] as const];
+  });
+  return Object.fromEntries(kept);
+}
+
+/** The files a draft adds, changes, moves or deletes, by the paths that State shows. */
+export function draftFileChanges(
+  view: Pick<WorkspaceAuthoringView, 'base' | 'current' | 'moves'>,
+  rootKey: string
+): { files: DraftFileChange[]; other: boolean } {
+  const placed = placeMoves(view.base, view.moves);
+  const before = readProjectFiles(placed.before, rootKey).document;
+  const after = readProjectFiles(view.current, rootKey).document;
+  const shown = (path: string) => {
+    const names = pathNames(path.replaceAll('"', ''));
+    return (names[0] === FILES_ROOT ? names.slice(1) : names).join('/');
+  };
+  const origin = (path: string) =>
+    placed.moves.reduceRight((now, move) => {
+      const to = shown(move.to);
+      return now === to || now.startsWith(`${to}/`) ? shown(move.from) + now.slice(to.length) : now;
+    }, path);
+  const read = (document: unknown) =>
+    new Map(filesIn(document).map(({ keys, value }) => [keys.join('/'), value]));
+  const old = read(before);
+  const now = read(after);
+  const files = [...now].flatMap(([path, value]): DraftFileChange[] => {
+    if (!old.has(path)) return [{ path, kind: 'New' }];
+    const from = origin(path);
+    if (from !== path) return [{ path, kind: 'Moved', from }];
+    return same(old.get(path), value) ? [] : [{ path, kind: 'Changed' }];
+  });
+  for (const path of old.keys())
+    if (!now.has(path)) files.push({ path: origin(path), kind: 'Deleted' });
+  files.sort((left, right) => left.path.localeCompare(right.path));
+  return { files, other: !same(withoutFiles(before), withoutFiles(after)) };
+}

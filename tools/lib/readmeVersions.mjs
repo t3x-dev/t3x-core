@@ -7,7 +7,7 @@ export const README_PATH = 'README.md';
 export const DEVELOPER_PAGE_PATH = 'docs/developers.md';
 
 const badgePattern =
-  /<img src="https:\/\/img\.shields\.io\/badge\/alpha-v([^"]+?)%20public-green" alt="public alpha v([^"]+?)" \/>/;
+  /<img src="https:\/\/img\.shields\.io\/badge\/alpha-v([^"]+?)%20public-3a3e46" alt="public alpha v([^"]+?)" \/>/;
 const releasePattern =
   /\[\*\*T3X v[^*]+\*\*\]\(https:\/\/github\.com\/t3x-dev\/t3x-core\/releases\/tag\/t3x-v[^)]+\)/;
 
@@ -17,7 +17,7 @@ export function withReadmeVersion({ text, productVersion }) {
   }
   return withReleaseLink({ text, productVersion }).replace(
     badgePattern,
-    `<img src="https://img.shields.io/badge/alpha-v${productVersion}%20public-green" alt="public alpha v${productVersion}" />`
+    `<img src="https://img.shields.io/badge/alpha-v${productVersion}%20public-3a3e46" alt="public alpha v${productVersion}" />`
   );
 }
 

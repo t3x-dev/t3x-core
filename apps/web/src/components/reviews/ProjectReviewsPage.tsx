@@ -80,7 +80,7 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
               <RefreshCw size={14} aria-hidden="true" />
             </Button>
             {repositoryPath && (
-              <Button asChild size="sm" className="text-[var(--on-accent)]!">
+              <Button asChild size="sm">
                 <Link href={`${repositoryPath}/pull-requests?new=1`} prefetch={false}>
                   New pull request
                 </Link>
@@ -213,7 +213,7 @@ function ReviewRow({
           </ChangeRows>
         )}
         <footer>
-          <Button asChild size="sm" className="text-[var(--on-accent)]!">
+          <Button asChild size="sm">
             <Link href={href}>
               Open {review.kind === 'draft' ? 'review' : 'pull request'}
               <ArrowRight aria-hidden="true" />

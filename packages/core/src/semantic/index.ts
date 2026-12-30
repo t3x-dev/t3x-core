@@ -92,3 +92,12 @@ export { RELATION_TYPES } from './types';
 
 // ── Validation ──
 export { checkRelationSanity, validateIntegrity } from './validate';
+
+// ── Value origin ──
+export {
+  findValueOrigin,
+  type OriginCommit,
+  type ValueOrigin,
+  type ValuePlace,
+  valueAtPlace,
+} from './valueOrigin';

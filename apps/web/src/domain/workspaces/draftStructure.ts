@@ -135,8 +135,9 @@ export function draftPathSegment(key: string) {
   return `"${key.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 
+/** Finds an entry by its key. Everything up to the bracket is the key, so it takes no quotes. */
 export function draftMatchSegment(key: string) {
-  return `[key=${draftPathSegment(key)}]`;
+  return /[/\]]/.test(key) ? `[key=${draftPathSegment(key)}]` : `[key=${key}]`;
 }
 
 export function lastDraftPathSegment(path: string) {

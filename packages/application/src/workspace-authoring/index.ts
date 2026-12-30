@@ -16,6 +16,14 @@ export { operationPaths } from './lineage';
 export { actionMoves, type DraftMove, draftMoves, simplestMoves } from './moves';
 export { draftLedgerAtRevision, parseDraftActionLedger } from './persistence';
 export {
+  assertNoHiddenEdit,
+  DraftPlacementError,
+  placeDraftOperations,
+  type WrittenChange,
+  writtenChanges,
+  writtenDocument,
+} from './placement';
+export {
   listDraftActions,
   netDiffCards,
   nodeHistory,

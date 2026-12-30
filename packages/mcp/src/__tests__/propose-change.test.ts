@@ -150,6 +150,35 @@ describe('t3x_propose_change', () => {
     expect(api.publish).not.toHaveBeenCalled();
   });
 
+  it('lets the server compare a retry with edits that it placed at other paths', async () => {
+    const placed = [{ set: { path: 'content/trees/[key=trip]/slots/budget', value: 3900 } }];
+    const saved = {
+      ...own,
+      operations: placed,
+      beforeRevision: 1,
+      precondition: { workspaceRevision: 4, refHead: head },
+    };
+    const writtenChanges = [{ path: 'trip/budget', before: 3200, after: 3900 }];
+    api.read.mockReset().mockResolvedValue({ ...edited, actions: [saved], writtenChanges });
+    api.publish.mockResolvedValue({ kind: 'reused' });
+    const result = await run();
+    expect(result).toMatchObject({
+      status: 'needs_decision',
+      changes: ['~ trip/budget: 3200 → 3900'],
+    });
+    expect(api.publish).toHaveBeenCalledExactlyOnceWith('p-1', 'w-1', {
+      request_id: 'propose:budget-1',
+      expected_workspace_revision: 4,
+      expected_revision: 1,
+      expected_ref_head: head,
+      operations,
+      source: { quote: input.quote },
+    });
+
+    api.publish.mockRejectedValue(new T3xApiError('DRAFT_CONFLICT', 'different', 409));
+    expect((await run()).error.code).toBe('IDEMPOTENCY_CONFLICT');
+  });
+
   it("asks before it puts a person's own edits in the Review, on any page of activity", async () => {
     const firstPage = { ...edited, actions: [], nextBeforeSequence: 7 };
     api.read
