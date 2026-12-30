@@ -229,10 +229,12 @@ function Editor({
 export function DraftChange({
   before,
   after,
+  moved,
   reviewHref,
 }: {
   before: unknown;
   after?: unknown;
+  moved?: { from: string; to: string };
   reviewHref?: string;
 }) {
   return (
@@ -241,11 +243,14 @@ export function DraftChange({
         <h4>In your draft</h4>
         {reviewHref ? <Link href={reviewHref}>Review</Link> : null}
       </header>
-      <ChangeValue
-        kind={after === undefined ? 'removed' : 'edited'}
-        before={before}
-        after={after}
-      />
+      {moved ? <ChangeValue kind="moved" before={moved.from} after={moved.to} /> : null}
+      {moved && composeValuesEqual(before as never, after as never) ? null : (
+        <ChangeValue
+          kind={after === undefined ? 'removed' : 'edited'}
+          before={before}
+          after={after}
+        />
+      )}
     </section>
   );
 }
