@@ -63,12 +63,3 @@ export function providerSupports(providerId: string, capability: ChatCapability)
   if (!id) return false;
   return PROVIDER_CAPABILITIES[id][capability];
 }
-
-/**
- * Human-readable label for tooltip copy: "Web search requires Anthropic or Google".
- */
-export function listProvidersSupporting(capability: ChatCapability): ProviderCapabilityId[] {
-  return (Object.keys(PROVIDER_CAPABILITIES) as ProviderCapabilityId[]).filter(
-    (id) => PROVIDER_CAPABILITIES[id][capability]
-  );
-}

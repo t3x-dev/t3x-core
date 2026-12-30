@@ -14,22 +14,10 @@ export type {
   ApiCommitOperation,
   ApiCommitOperationsResponse,
 } from '@/infrastructure/commits';
-export type {
-  ContextManifestBaseline,
-  ContextManifestFeedback,
-  ContextManifestReference,
-  ContextManifestSource,
-  ContextManifestSourceItem,
-  ContextManifestSourceKind,
-  ContextManifestSourceRole,
-  ConversationContextManifest,
-} from '@/infrastructure/contextManifest';
 export { ApiError } from '@/infrastructure/core';
 export type { DeployAgent } from '@/infrastructure/deploy';
-export type { CommitExportFormat } from '@/infrastructure/export/commit';
 // Export-format unions (re-exported so components consume types
 // without touching @/infrastructure — Phase F boundary).
-export type { TemplateExportFormat } from '@/infrastructure/export/template';
 export type {
   Material,
   MaterialDetail,

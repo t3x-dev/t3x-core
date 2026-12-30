@@ -1,18 +1,14 @@
 import {
-  decideProjectWorkspaceSourceRevert,
-  decideProjectWorkspaceSourceTransition,
   decideProjectWorkspaceTransition,
   getLatestWorkspaceTransitionReviewSnapshot,
   getWorkspaceTransitionReviewSnapshot,
   listProjectWorkspaces,
-  listWorkspaceTransitionReviewSnapshots,
   reviewProjectWorkspaceSourceRevert,
   reviewProjectWorkspaceSourceTransition,
   reviewProjectWorkspaceTransition,
   saveProjectWorkspace,
   type WorkspaceSaveResponse,
   type WorkspaceSourceChange,
-  type WorkspaceSourceTransitionDecisionResponse,
   type WorkspaceSourceTransitionPrecondition,
   type WorkspaceSourceTransitionReviewResponse,
   type WorkspaceTransitionContent,
@@ -74,10 +70,6 @@ export function fetchWorkspaceTransitionReviewSnapshot(
   return getWorkspaceTransitionReviewSnapshot(projectId, workspaceId, snapshotId, signal);
 }
 
-export function fetchWorkspaceTransitionReviewSnapshots(projectId: string, workspaceId: string) {
-  return listWorkspaceTransitionReviewSnapshots(projectId, workspaceId);
-}
-
 export function fetchLatestWorkspaceTransitionReviewSnapshot(
   projectId: string,
   workspaceId: string,
@@ -99,43 +91,12 @@ export function reviewWorkspaceSourceTransition(
   return reviewProjectWorkspaceSourceTransition(projectId, workspaceId, input);
 }
 
-export function decideWorkspaceSourceTransition(
-  projectId: string,
-  workspaceId: string,
-  input: {
-    transitionId: string;
-    artifact: WorkspaceSourceArtifact;
-    change: WorkspaceSourceChange;
-    why?: string;
-    outcome: WorkspaceTransitionOutcome;
-    decisionReason?: string;
-    precondition: WorkspaceSourceTransitionPrecondition;
-  }
-): Promise<WorkspaceSourceTransitionDecisionResponse> {
-  return decideProjectWorkspaceSourceTransition(projectId, workspaceId, input);
-}
-
 export function reviewWorkspaceSourceRevert(
   projectId: string,
   workspaceId: string,
   input: { commitId: string; why?: string; ifRevision: number }
 ): Promise<WorkspaceSourceTransitionReviewResponse> {
   return reviewProjectWorkspaceSourceRevert(projectId, workspaceId, input);
-}
-
-export function decideWorkspaceSourceRevert(
-  projectId: string,
-  workspaceId: string,
-  input: {
-    transitionId: string;
-    commitId: string;
-    why?: string;
-    outcome: WorkspaceTransitionOutcome;
-    decisionReason?: string;
-    precondition: WorkspaceSourceTransitionPrecondition;
-  }
-): Promise<WorkspaceSourceTransitionDecisionResponse> {
-  return decideProjectWorkspaceSourceRevert(projectId, workspaceId, input);
 }
 
 export type {

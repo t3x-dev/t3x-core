@@ -13,7 +13,6 @@ export {
 } from './changeProjectVisibility';
 export { createProject } from './createProject';
 export { type DeleteProjectResponse, deleteProject } from './deleteProject';
-export { ensureDemoProject } from './ensureDemoProject';
 export { ProjectPersistenceError } from './errors';
 export { restoreProject } from './restoreProject';
 export { saveProjectLogo } from './saveProjectLogo';

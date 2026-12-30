@@ -209,11 +209,6 @@ from `T3X_API_URL`, defaulting to `http://localhost:8000`. Browser requests are
 not direct requests to that upstream address. WebSocket rewriting is configured
 separately in [next.config.ts](../next.config.ts).
 
-The [development SQL route](../src/app/api/dev/sql/route.ts) uses the
-[server-only database adapter](../src/infrastructure/db.ts) directly. It
-requires development mode and `T3X_ENABLE_DEV_SQL=true`. This route is a
-development tool outside the product HTTP bridge and mutation path.
-
 The `/settings/access` capability manages the standalone API host's local shared
 configuration and provides Test Access. For that host configuration, environment
 values take precedence over the configuration file and built-in defaults; saving

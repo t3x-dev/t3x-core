@@ -93,70 +93,6 @@ function useApiCall<T, D extends unknown[]>(
   };
 }
 
-// ============================================================================
-// Health & Status
-// ============================================================================
-
-export function useHealth() {
-  return useApiCall(() => () => api.checkHealth(), []);
-}
-
-export function useStatus() {
-  return useApiCall(() => () => api.getStatus(), []);
-}
-
-// ============================================================================
-// Projects
-// ============================================================================
-
-export function useProjects(limit = 50, offset = 0) {
-  return useApiCall((l: number, o: number) => () => api.listProjects(l, o), [limit, offset]);
-}
-
-export function useProject(projectId: string | undefined) {
-  return useApiCall(
-    (id: string | undefined) => async () => {
-      if (!id) return null;
-      return api.getProject(id);
-    },
-    [projectId]
-  );
-}
-
-// ============================================================================
-// Conversations
-// ============================================================================
-
-export function useConversations(projectId: string | undefined, limit = 50, offset = 0) {
-  return useApiCall(
-    (pid: string | undefined, l: number, o: number) => async () => {
-      if (!pid) return { conversations: [], limit: l, offset: o };
-      return api.listConversations(pid, l, o);
-    },
-    [projectId, limit, offset]
-  );
-}
-
-// ============================================================================
-// Turns
-// ============================================================================
-
-export function useTurns(
-  projectId: string | undefined,
-  conversationId: string | undefined,
-  limit = 100,
-  offset = 0
-) {
-  return useApiCall(
-    (pid: string | undefined, cid: string | undefined, l: number, o: number) => async () => {
-      // Both projectId and conversationId are required by the API
-      if (!pid || !cid) return { turns: [], limit: l, offset: o };
-      return api.listTurns(pid, cid, l, o);
-    },
-    [projectId, conversationId, limit, offset]
-  );
-}
-
 export function useTurn(turnHash: string | undefined) {
   return useApiCall(
     (hash: string | undefined) => async () => {
@@ -164,30 +100,6 @@ export function useTurn(turnHash: string | undefined) {
       return api.getTurn(hash);
     },
     [turnHash]
-  );
-}
-
-// ============================================================================
-// Branches
-// ============================================================================
-
-export function useBranches(projectId: string | undefined) {
-  return useApiCall(
-    (pid: string | undefined) => async () => {
-      if (!pid) return { branches: [], limit: 50, offset: 0 };
-      return api.listBranches(pid);
-    },
-    [projectId]
-  );
-}
-
-export function useCurrentBranch(projectId: string | undefined) {
-  return useApiCall(
-    (pid: string | undefined) => async () => {
-      if (!pid) return null;
-      return api.getCurrentBranch(pid);
-    },
-    [projectId]
   );
 }
 

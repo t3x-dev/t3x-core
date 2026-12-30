@@ -1,4 +1,4 @@
-import type { Relation, SlotValue } from '@t3x-dev/core';
+import type { SlotValue } from '@t3x-dev/core';
 
 export function formatSlotValue(value: SlotValue | undefined): string {
   if (value === undefined) return '(none)';
@@ -11,18 +11,6 @@ export function formatSlotValue(value: SlotValue | undefined): string {
     return `[${(value as SlotValue[]).map(formatSlotValue).join(', ')}]`;
   }
   return JSON.stringify(value);
-}
-
-export function renderNodeSlots(node: { slots: Record<string, SlotValue> }): string[] {
-  const lines: string[] = [];
-  for (const [key, value] of Object.entries(node.slots)) {
-    lines.push(`  ${key}: ${formatSlotValue(value)}`);
-  }
-  return lines;
-}
-
-export function formatRelation(r: Relation): string {
-  return `${r.from} -[${r.type}]-> ${r.to}`;
 }
 
 /** YAML syntax color tokens — reused across all YAML diff views */

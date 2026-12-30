@@ -122,10 +122,6 @@ export function authoringReviewDocuments(
   return baseline && current ? { baseline, current } : null;
 }
 
-export function authoringVisibleCards(cards: readonly WorkspaceAuthoringCard[]) {
-  return cards.filter((card) => card.path !== 'content');
-}
-
 export function authoringReviewOperations(
   cards: readonly WorkspaceAuthoringCard[],
   ordinaryYaml = false

@@ -92,10 +92,6 @@
         {
           "file": "apps/web/src/queries/workspaces.ts",
           "token": "export function decideWorkspaceTransition("
-        },
-        {
-          "file": "apps/web/src/infrastructure/workspaces.ts",
-          "token": "commitProjectWorkspace"
         }
       ],
       "migration_proofs": [
@@ -108,7 +104,7 @@
           "token": "transition_id: reviewed.transitionId"
         },
         {
-          "file": "apps/web/src/hooks/workspaces/useWorkspaceTransition.ts",
+          "file": "apps/web/src/hooks/workspaces/useWorkspaceComposeReviewController.ts",
           "token": "transitionId: reviewed.transition_id"
         },
         {
@@ -166,15 +162,7 @@
         },
         {
           "file": "apps/web/src/queries/workspaces.ts",
-          "token": "export function decideWorkspaceSourceTransition("
-        },
-        {
-          "file": "apps/web/src/queries/workspaces.ts",
           "token": "export function reviewWorkspaceSourceRevert("
-        },
-        {
-          "file": "apps/web/src/queries/workspaces.ts",
-          "token": "export function decideWorkspaceSourceRevert("
         }
       ],
       "migration_proofs": [

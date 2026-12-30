@@ -59,5 +59,3 @@ export function layoutCompactCommitGraph(commits: readonly ApiCommit[]) {
   });
   return { rows, width: x(lanes - 1) + 12 };
 }
-
-export type CommitRail = ReturnType<typeof layoutCompactCommitGraph>['rows'][number];
