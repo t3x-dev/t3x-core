@@ -121,7 +121,7 @@ test('an empty project starts from a folder, waits for a decision and commits it
     // Open a file and type. There is no Save button, and closing keeps the last change.
     await draft.getByRole('button', { name: 'prices/bread.yaml' }).click();
     await page.getByLabel('Rye').fill('6.10');
-    await expect(page.getByText('Kept in your draft', { exact: true })).toBeVisible();
+    await expect(page.getByText('Saved in your draft', { exact: true })).toBeVisible();
     await page.getByRole('tab', { name: 'Text' }).click();
     await page.getByLabel('Text of the file').fill('rye: 6.1\nbaguette: 3.2\n');
     await page.screenshot({ path: testInfo.outputPath('edit-text.png'), animations: 'disabled' });
@@ -198,7 +198,7 @@ test('a project from a template takes files from State', async ({ page, request 
     await expect(page.getByText(/This will stop the review/)).toBeVisible();
     await page.getByLabel('Currency').fill('JPY');
     await expect(page.getByText(/This will stop the review/)).toHaveCount(0);
-    await expect(page.getByText('Kept in your draft', { exact: true })).toBeVisible();
+    await expect(page.getByText('Saved in your draft', { exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('edit.png'), animations: 'disabled' });
     await button('Close').click();
     await expect(page.getByRole('dialog')).toHaveCount(0);

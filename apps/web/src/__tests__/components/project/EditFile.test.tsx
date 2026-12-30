@@ -46,7 +46,7 @@ it('keeps what is typed, without a Save button, and changes only that value', as
   expect(mocks.publish).not.toHaveBeenCalled();
   await waitFor(() => expect(mocks.publish).toHaveBeenCalledOnce(), { timeout: 2000 });
   expect(operations()).toEqual([{ set: { path: 'files/bread.yaml/rye', value: 6.1 } }]);
-  expect(await screen.findByText('Kept in your draft')).toBeVisible();
+  expect(await screen.findByText('Saved in your draft')).toBeVisible();
 });
 
 it('keeps the last change before it closes', async () => {
@@ -65,7 +65,7 @@ it('does not keep text that cannot be read, and says so instead of closing', asy
   expect(text).toHaveValue('rye: 5.8\nnote: soft\n');
   fireEvent.change(text, { target: { value: 'rye: [5' } });
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Not kept yet.');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Not saved yet.');
   expect(closed).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Undo it' }));
   expect(text).toHaveValue('rye: 5.8\nnote: soft\n');

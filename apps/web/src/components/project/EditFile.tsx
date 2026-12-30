@@ -51,7 +51,7 @@ export function EditFile({
         <DialogHeader>
           <DialogTitle className={styles.path}>{path}</DialogTitle>
           <DialogDescription>
-            What you type is kept in your draft. Everyone else sees it after you commit.
+            What you type is saved in your draft. Everyone else sees it after you commit.
           </DialogDescription>
         </DialogHeader>
         <OpenDraft {...draft}>
@@ -190,8 +190,8 @@ function Editor({
   const problem = conflict
     ? 'This file changed in your draft from somewhere else while you were typing.'
     : error
-      ? `Your last change is not kept yet. ${error}`
-      : reason && `Not kept yet. ${reason}`;
+      ? `Your last change is not saved yet. ${error}`
+      : reason && `Not saved yet. ${reason}`;
   const group = value !== null && typeof value === 'object' && !Array.isArray(value);
 
   return (
@@ -251,7 +251,7 @@ function Editor({
           </p>
         ) : (
           <output className={styles.message}>
-            {saving || dirty ? 'Keeping…' : kept ? 'Kept in your draft' : null}
+            {saving || dirty ? 'Saving…' : kept ? 'Saved in your draft' : null}
             {misfit ? <span>This will stop the review. {misfit}</span> : null}
           </output>
         )}
