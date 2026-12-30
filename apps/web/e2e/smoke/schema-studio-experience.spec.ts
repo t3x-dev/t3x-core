@@ -74,11 +74,13 @@ test('Studio combines exact sources, saves them as one commit, and returns to ac
     const workspaceBox = await page.getByRole('region', { name: 'Workspace', exact: true }).boundingBox();
     expect(workspaceBox!.x + workspaceBox!.width).toBeLessThanOrEqual(390);
     await page.setViewportSize({ width: 1480, height: 960 });
-    // An older link opens this same draft, with the Schema it adopted.
+    // An older link opens this same draft.
     await page.goto(`${branchUrl}/workspaces?workspace=${workspaceId}&workspaceMode=compose`, { waitUntil: 'networkidle' });
     await expect(page).toHaveURL((url) => url.pathname.endsWith('/workspace-shell') && url.searchParams.get('draft') === workspaceId);
     const panel = await openDraft(page);
-    await expect(panel.getByText('Changed in this draft')).toBeVisible();
+    // Saving made one commit of the Schema, so nothing of it is left to decide in the draft.
+    await expect(panel).toBeVisible();
+    await expect(panel.getByText('Changed in this draft')).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('studio-active.png'), animations: 'disabled' });
     expect(errors).toEqual([]);
   } finally { await cleanupProject(request, projectId); }
