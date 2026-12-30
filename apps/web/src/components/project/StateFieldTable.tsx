@@ -17,6 +17,7 @@ import {
 import { useLayoutEffect, useRef } from 'react';
 import type { StructuredDiffKind } from '@/domain/diff/structuredStateDiff';
 import { formatDate, relativeTime } from '@/domain/format/formatters';
+import { valueText } from '@/domain/format/valueText';
 import type { StatePointRow } from '@/domain/project/stateViewModel';
 import { cn } from '@/utils/cn';
 import inspectionStyles from './StateInspection.module.css';
@@ -33,6 +34,7 @@ export function StateFieldTable<Row extends StatePointRow>({
   isExpanded,
   onSelectRow,
   onToggleRow,
+  drafted,
   note,
 }: {
   rows: Row[];
@@ -46,6 +48,8 @@ export function StateFieldTable<Row extends StatePointRow>({
   isExpanded: (row: Row) => boolean;
   onSelectRow: (row: Row) => void;
   onToggleRow?: (row: Row) => void;
+  /** What a draft holds at a row, when that is not what the row shows. */
+  drafted?: (row: Row) => { after?: unknown } | undefined;
   note?: string;
 }) {
   const searchInput = useRef<HTMLInputElement>(null);
@@ -117,7 +121,7 @@ export function StateFieldTable<Row extends StatePointRow>({
         >
           <thead>
             <tr className={inspectionStyles.th2}>
-              <th>Field</th>
+              <th>Name</th>
               <th>Value</th>
               <th>{getModifiedAt ? 'Last modified' : 'Type'}</th>
             </tr>
@@ -128,6 +132,7 @@ export function StateFieldTable<Row extends StatePointRow>({
               const expanded = isExpanded(row);
               const select = () => onSelectRow(row);
               const modifiedAt = getModifiedAt?.(row);
+              const draft = drafted?.(row);
               return (
                 <tr
                   key={row.id}
@@ -199,7 +204,16 @@ export function StateFieldTable<Row extends StatePointRow>({
                             Validation · <span>{row.statusLabel}</span>
                           </span>
                         ) : null}
-                        {row.value}
+                        {draft ? (
+                          <>
+                            <del>{row.value}</del>
+                            {draft.after === undefined ? null : (
+                              <ins title="In your draft">{valueText(draft.after)}</ins>
+                            )}
+                          </>
+                        ) : (
+                          row.value
+                        )}
                       </span>
                     ) : (
                       <StateValueCell row={row} />

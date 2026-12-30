@@ -12,6 +12,7 @@ export interface SinceList {
   head: string;
   personId: string;
   lastSeenAt: string;
+  baseline: ApiCommit;
   changes: SinceChange[];
 }
 
@@ -43,7 +44,7 @@ async function readSince(
     await markStateSeen(projectId, branch, head.hash);
     return null;
   }
-  return { head: head.hash, personId: since.person_id, lastSeenAt: seen.at, changes };
+  return { head: head.hash, personId: since.person_id, lastSeenAt: seen.at, baseline, changes };
 }
 
 /** What changed on this branch since the person last looked. The page works without it. */

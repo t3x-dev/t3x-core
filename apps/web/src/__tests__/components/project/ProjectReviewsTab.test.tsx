@@ -904,6 +904,13 @@ describe('ProjectReviewsTab', () => {
     expect(changePreview).toHaveBeenLastCalledWith('unsupported-pr', undefined, undefined);
   });
 
+  const previewCommit = (hash: string) => ({
+    hash,
+    project_id: 'proj_real',
+    parents: [],
+    content: { trees: [], relations: [] },
+  });
+
   it('shows both sides of a field instead of a truncated one-line diff', async () => {
     changePreview.mockReturnValue({
       changes: [
@@ -928,6 +935,8 @@ describe('ProjectReviewsTab', () => {
           summary: 'Added requirement title',
         },
       ],
+      head: previewCommit('sha256:dev'),
+      baseline: previewCommit('sha256:main'),
       error: null,
       loading: false,
     });

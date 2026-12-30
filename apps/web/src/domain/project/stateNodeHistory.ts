@@ -5,6 +5,7 @@ import type { ApiCommit } from '@/types/api';
 
 export interface StateNodeHistoryValue {
   exists: boolean;
+  value?: unknown;
   text: string;
 }
 
@@ -51,6 +52,7 @@ function valueAt(commit: ApiCommit | null, path: string): StateNodeHistoryValue 
   const node = commit ? readStatePointValue(commit.content, path) : { exists: false };
   return {
     exists: node.exists,
+    ...(node.exists && { value: node.value }),
     text: node.exists ? serializeStateNodeHistoryValue(node.value) : '',
   };
 }

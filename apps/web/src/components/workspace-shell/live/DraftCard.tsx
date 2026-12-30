@@ -280,7 +280,7 @@ function ChangeList({ saved }: { saved: ProposalChanges }) {
                 crumbs={changeCrumbs(authoringSemanticPath(path) ?? path)}
                 before={input.before}
                 after={enteredValue(input)}
-                link={editLink(path)}
+                aside={editLink(path)}
               />
             ))}
             {items.map((item) => {

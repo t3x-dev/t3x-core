@@ -6,6 +6,7 @@ import { ArrowUpRight, Copy, Search, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { NodeRows } from '@/components/changes/NodeRow';
 import { StateValueReader } from '@/components/project/StateValueReader';
 import { stateVersionHref } from '@/domain/project/objectLocation';
 import { workspaceShellLocation } from '@/domain/project/repoPath';
@@ -18,7 +19,7 @@ import { schemaUsage, usageLabels, visibleSchemaRows } from '@/domain/schemas/sc
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { ApiCommit } from '@/types/api';
 import { buildReturnTo, withReturnTo } from '@/utils/navigationReturn';
-import { SchemaColumns, SchemaRow } from './SchemaRow';
+import { SchemaRow } from './SchemaRow';
 import s from './SchemaStructure.module.css';
 
 type Reading = {
@@ -221,13 +222,15 @@ export function SchemaStructure({
       inspectField.current = null;
     };
   });
-  // The row already says the type, the rules and whether it is required.
+  // The row already says the type, whether it is required, and the rules in plain words.
   const properties = Object.entries(active?.definition ?? {}).filter(
     ([key, value]) =>
       !['slots', 'requiredSlots', 'required', 'type', 'repeated', 'provenanceRequired'].includes(
         key
       ) &&
-      !(key in fieldConstraintLabels) &&
+      (!(key in fieldConstraintLabels) ||
+        key === 'pattern' ||
+        (key === 'minLength' && value === 1)) &&
       (key !== 'children' || value === 'any')
   );
   const details = active && (
@@ -241,7 +244,7 @@ export function SchemaStructure({
         <dl>
           {properties.map(([key, value]) => (
             <div key={key}>
-              <dt>{key}</dt>
+              <dt>{fieldConstraintLabels[key] ?? key}</dt>
               <dd>
                 <StateValueReader value={value} compact />
               </dd>
@@ -326,8 +329,7 @@ export function SchemaStructure({
         {yaml ? (
           <DefinitionYaml definition={binding.definition!} />
         ) : (
-          <>
-            <SchemaColumns last="Values" />
+          <NodeRows value="Rule" aside="Values">
             <div role="tree" aria-label="Schema fields">
               {visible.map((row) => {
                 const closed = collapsed.has(row.path) && !selecting;
@@ -338,7 +340,7 @@ export function SchemaStructure({
                     row={row}
                     open={row === active}
                     expanded={row.expandable ? !closed : undefined}
-                    note={count || undefined}
+                    aside={count || undefined}
                     onOpen={() => choose(row)}
                     onToggle={
                       selecting
@@ -361,7 +363,7 @@ export function SchemaStructure({
                 {selecting ? 'No matching fields' : 'No sections yet'}
               </output>
             )}
-          </>
+          </NodeRows>
         )}
       </div>
       {(selected || field) && !active && !yaml && (

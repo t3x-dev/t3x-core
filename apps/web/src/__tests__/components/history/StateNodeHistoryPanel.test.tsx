@@ -52,7 +52,7 @@ beforeEach(() => {
 });
 
 describe('Field history', () => {
-  it('keeps long values readable in place and expands each comparison independently', async () => {
+  it('keeps long values readable in place and opens them on demand', async () => {
     const oldValue = 'Before text '.repeat(40);
     const newValue = 'Result text '.repeat(40);
     loadCommit
@@ -60,22 +60,19 @@ describe('Field history', () => {
       .mockResolvedValueOnce(commit('root', null, oldValue));
     renderFieldHistory(commit('head', 'prior', 'Current'));
     const article = await screen.findByRole('article', { name: 'Node change prior' });
-    const before = within(article).getByRole('button', { name: 'Show full before value' });
-    const result = within(article).getByRole('button', { name: 'Show full result value' });
-    expect(before).toHaveAttribute('aria-expanded', 'false');
-    expect(result).toHaveAttribute('aria-expanded', 'false');
-    const beforeContent = document.getElementById(before.getAttribute('aria-controls')!);
-    expect(beforeContent).toHaveTextContent(oldValue.trim());
-    expect(beforeContent).toHaveClass('line-clamp-4');
-    fireEvent.click(before);
-    expect(before).toHaveAttribute('aria-expanded', 'true');
-    expect(beforeContent).not.toHaveClass('line-clamp-4');
-    expect(result).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(within(article).getByRole('button', { name: 'Collapse before value' }));
-    expect(beforeContent).toHaveClass('line-clamp-4');
+    const show = within(article).getByRole('button', { name: 'Show full value' });
+    expect(show).toHaveAttribute('aria-expanded', 'false');
+    const change = document.getElementById(show.getAttribute('aria-controls')!);
+    expect(change).toHaveTextContent(oldValue.trim());
+    expect(change).toHaveTextContent(newValue.trim());
+    expect(change).not.toHaveAttribute('data-expanded');
+    fireEvent.click(show);
+    expect(change).toHaveAttribute('data-expanded');
+    fireEvent.click(within(article).getByRole('button', { name: 'Show less' }));
+    expect(change).not.toHaveAttribute('data-expanded');
     const current = screen.getByRole('article', { name: 'Node change head' });
     expect(within(current).getByText('Selected version')).toBeInTheDocument();
-    expect(within(current).queryByText('Before')).toBeNull();
+    expect(within(current).queryByRole('img', { name: 'Added' })).toBeNull();
     expect(within(article).getByRole('link', { name: 'View commit prior' })).toHaveAttribute(
       'href',
       '/history?commit=prior'
@@ -91,9 +88,8 @@ describe('Field history', () => {
       .mockResolvedValueOnce(commit('root', null, 'Old value'));
     renderFieldHistory(commit('head', 'removed', 'Restored'));
     const article = await screen.findByRole('article', { name: 'Node change removed' });
-    expect(within(article).getByText('− Removed')).toBeInTheDocument();
+    expect(within(article).getByRole('img', { name: 'Removed' })).toBeInTheDocument();
     expect(within(article).getByText('Old value')).toBeInTheDocument();
-    expect(within(article).getByText('Removed')).toBeInTheDocument();
     expect(within(article).queryByText('No commit message')).not.toBeInTheDocument();
     const scope = screen.getByText('History scope').closest('details');
     expect(scope).not.toHaveAttribute('open');
