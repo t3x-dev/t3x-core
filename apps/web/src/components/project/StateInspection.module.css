@@ -1136,11 +1136,26 @@
   height: 13px;
 }
 
-.storedValue del {
-  color: var(--diff-removed-text);
+.storedValue :is(del, ins) {
+  padding: 2px 8px;
+  border-radius: var(--corner-mark);
+  background: var(--diff-removed-bg);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.storedValue del:last-child {
+  text-decoration: line-through;
 }
 .storedValue ins {
-  margin-left: 8px;
-  color: var(--diff-added-text);
-  text-decoration: none;
+  background: var(--diff-added-bg);
+}
+.storedValue span:has(+ ins) {
+  margin-inline: 8px;
+  color: var(--diff-modified-text);
+  font-weight: 600;
+}
+.placeActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
 }

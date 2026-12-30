@@ -306,6 +306,106 @@ export function valueEdits(path: string, before: unknown, after: DraftYValue): D
   return edits.length > OPERATION_LIMIT ? [{ set: { path, value: after } }] : edits;
 }
 
+type Content = { document: unknown; rootKey: string };
+type Placed = { operations: DraftYOp[]; next: unknown };
+
+function without(content: unknown, keys: readonly string[]): unknown {
+  const [key, ...rest] = keys;
+  if (key === undefined || !isMapping(content)) return content;
+  return Object.fromEntries(
+    Object.entries(content).flatMap(([name, value]) =>
+      name !== key ? [[name, value]] : rest.length ? [[name, without(value, rest)]] : []
+    )
+  );
+}
+
+function within(content: unknown, keys: readonly string[], value: unknown): unknown {
+  const [key, ...rest] = keys;
+  if (key === undefined) return value;
+  const mapping = isMapping(content) ? content : {};
+  return {
+    ...mapping,
+    [key]: within(Object.hasOwn(mapping, key) ? mapping[key] : undefined, rest, value),
+  };
+}
+
+/** What goes when a file or folder leaves its place: the folders that held only this go too. */
+function leftEmpty({ document, rootKey }: Content, from: string[], to?: string[]): string[] {
+  let gone = from;
+  // The name that holds the whole project stays, also when nothing is left in it.
+  while (gone.length > (from[0] === rootKey ? 2 : 1)) {
+    const parent = gone.slice(0, -1);
+    const kept = to && written(to).startsWith(`${written(parent)}/`);
+    if (kept || Object.keys(valueAt(document, parent) as Mapping).length > 1) break;
+    gone = parent;
+  }
+  return gone;
+}
+
+/** Deletes one file, or one folder with everything in it. */
+export function deleteFile(content: Content, from: string[]): Placed {
+  const { document } = content;
+  const gone = leftEmpty(content, from);
+  return { operations: [{ unset: { path: address(gone) } }], next: without(document, gone) };
+}
+
+/** Puts a deleted file or folder back where it was. */
+export function restoreFile(
+  document: unknown,
+  keys: string[],
+  value: DraftYValue
+): Placed | { reason: string } {
+  if (valueAt(document, keys) !== undefined)
+    return { reason: `${written(keys)} is already in your draft.` };
+  if (keys.some((_, index) => index > 0 && blocks(document, keys.slice(0, index))))
+    return { reason: 'Another value now uses part of its path.' };
+  return {
+    operations: addedFiles(document, [{ keys, value }], []),
+    next: within(document, keys, value),
+  };
+}
+
+/** Moves or renames one file or folder. Both only change its path. */
+export function moveFile(
+  content: Content & { moves: boolean },
+  from: string[],
+  target: string
+): Placed | { reason: string } {
+  const { document, moves } = content;
+  const names = pathNames(target);
+  const to = from[0] === content.rootKey ? [from[0], ...names] : names;
+  const isFile = isConfigFileName(from.at(-1)!);
+  if (!names.length || to.some((name) => name === '.' || name === '..'))
+    return { reason: 'Write the whole path, such as folder/name.yaml.' };
+  if (isFile && !isConfigFileName(to.at(-1)!))
+    return { reason: 'Keep .yaml, .yml or .json at the end of the name.' };
+  if (to.slice(0, isFile ? -1 : undefined).some(isConfigFileName))
+    return { reason: 'The name of a folder cannot end like a file.' };
+  if (written(to).startsWith(`${written(from)}/`))
+    return { reason: 'A folder cannot go into itself.' };
+  if (valueAt(document, to) !== undefined) return { reason: `${written(to)} already exists.` };
+  if (to.some((_, index) => index > 0 && blocks(document, to.slice(0, index))))
+    return { reason: 'A value already uses part of this path.' };
+  const value = valueAt(document, from) as DraftYValue;
+  const gone = leftEmpty(content, from, to);
+  const next = within(without(document, gone), to, value);
+  if (!moves)
+    return {
+      operations: [
+        ...addedFiles(document, [{ keys: to, value }], []),
+        { unset: { path: address(gone) } },
+      ],
+      next,
+    };
+  return {
+    operations: [
+      { move: { from: address(from), to: address(to) } },
+      ...(gone === from ? [] : [{ unset: { path: address(gone) } }]),
+    ],
+    next,
+  };
+}
+
 /** The server keeps the files of a project without a chosen Schema under this name. */
 export const FILES_ROOT = 'files';
 

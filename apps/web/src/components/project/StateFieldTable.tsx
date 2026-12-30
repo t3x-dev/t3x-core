@@ -19,6 +19,7 @@ import type { StructuredDiffKind } from '@/domain/diff/structuredStateDiff';
 import { formatDate, relativeTime } from '@/domain/format/formatters';
 import { valueText } from '@/domain/format/valueText';
 import type { StatePointRow } from '@/domain/project/stateViewModel';
+import type { Drafted } from '@/domain/workspaces/draftNodes';
 import { cn } from '@/utils/cn';
 import inspectionStyles from './StateInspection.module.css';
 
@@ -49,7 +50,7 @@ export function StateFieldTable<Row extends StatePointRow>({
   onSelectRow: (row: Row) => void;
   onToggleRow?: (row: Row) => void;
   /** What a draft holds at a row, when that is not what the row shows. */
-  drafted?: (row: Row) => { after?: unknown } | undefined;
+  drafted?: (row: Row) => Drafted | undefined;
   note?: string;
 }) {
   const searchInput = useRef<HTMLInputElement>(null);
@@ -206,9 +207,16 @@ export function StateFieldTable<Row extends StatePointRow>({
                         ) : null}
                         {draft ? (
                           <>
-                            <del>{row.value}</del>
+                            {!draft.moved ? <del>{row.value}</del> : row.value}
                             {draft.after === undefined ? null : (
-                              <ins title="In your draft">{valueText(draft.after)}</ins>
+                              <>
+                                <span role="img" aria-label="to">
+                                  →
+                                </span>
+                                <ins title="In your draft">
+                                  {draft.moved?.to ?? valueText(draft.after)}
+                                </ins>
+                              </>
                             )}
                           </>
                         ) : (
