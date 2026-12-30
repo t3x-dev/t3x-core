@@ -11,7 +11,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { Account, User } from '@t3x-dev/core';
-import { and, asc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { type AccountRecord, accounts, type UserRecord, users } from '../schema-trees';
 
@@ -182,6 +182,9 @@ export async function findUserById(db: AnyDB, id: string): Promise<User | null> 
   return row ? rowToUser(row) : null;
 }
 
+/** Shown instead of a person who deleted their account. Hosted T3X keeps this username reserved. */
+export const DELETED_USER = { username: 'deleted-user', name: 'Deleted user', avatarUrl: null };
+
 /** Resolve public identity fields for known user IDs without exposing private account data. */
 export async function findUserProfilesByIds(
   db: AnyDB,
@@ -194,10 +197,17 @@ export async function findUserProfilesByIds(
       username: users.username,
       name: users.name,
       avatarUrl: users.avatarUrl,
+      closedAt: users.closedAt,
     })
     .from(users)
     .where(inArray(users.id, ids));
-  return rows.flatMap((row) => (row.username ? [{ ...row, username: row.username }] : []));
+  return rows.flatMap(({ closedAt, ...row }) =>
+    closedAt
+      ? [{ id: row.id, ...DELETED_USER }]
+      : row.username
+        ? [{ ...row, username: row.username }]
+        : []
+  );
 }
 
 /** Search safe public identity fields for the collaborator picker. */
@@ -210,7 +220,11 @@ export async function searchUserProfiles(
   if (normalized.length < 2) return [];
   const escaped = normalized.replace(/[%_\\]/g, '\\$&');
   const match = or(ilike(users.username, `%${escaped}%`), ilike(users.name, `%${escaped}%`));
-  const where = options.excludeUserId ? and(match, ne(users.id, options.excludeUserId)) : match;
+  const where = and(
+    match,
+    isNull(users.closedAt),
+    options.excludeUserId ? ne(users.id, options.excludeUserId) : undefined
+  );
   const relevance = sql`CASE
     WHEN ${ilike(users.username, escaped)} THEN 0
     WHEN ${ilike(users.name, escaped)} THEN 1

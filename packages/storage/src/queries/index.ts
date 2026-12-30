@@ -5,6 +5,17 @@
  * All functions take a database instance as first parameter.
  */
 
+// Closing and erasing an account
+export {
+  closeAccount,
+  DELETION_GRACE_DAYS,
+  deletionCutoff,
+  eraseAccount,
+  eraseDeletedProjects,
+  findAccountsToErase,
+  isAccountClosed,
+  reopenAccount,
+} from './account-closure';
 export {
   type AgentDraftStatus,
   adoptAgentDraft,
@@ -656,6 +667,7 @@ export {
   createAccount,
   createLocalUser,
   createUser,
+  DELETED_USER,
   findAccountByProvider,
   findAccountsByUser,
   findOrCreateUser,
