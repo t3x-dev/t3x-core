@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { StatusLabel } from '@/components/page/PageLayout';
@@ -7,6 +8,7 @@ import type {
   ApiPullRequestMergeReview,
   MergeChoice,
 } from '@/domain/project/pullRequestMergeReview';
+import { getProjectIdRepoPath, workspaceShellLocation } from '@/domain/project/repoPath';
 import { useDecisionKeys } from '@/hooks/projects/useDecisionKeys';
 import { ChangeDecision } from './ChangeDecision';
 import { ChangeStory } from './ChangeStory';
@@ -97,6 +99,16 @@ export function PullRequestChangeRows({
               branches={pullRequest}
               merged={pullRequest.status === 'merged'}
             >
+              {deciding && (
+                <Link
+                  href={workspaceShellLocation(
+                    repositoryPath ?? getProjectIdRepoPath(projectId),
+                    pullRequest.sourceBranch
+                  )}
+                >
+                  Change it in Workspace
+                </Link>
+              )}
               {onOpenChange && (
                 <button
                   type="button"

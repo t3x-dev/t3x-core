@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   prepare: vi.fn(),
   decide: vi.fn(),
   retry: vi.fn(),
+  reset: vi.fn(),
   review: {} as Record<string, unknown>,
   blockers: [] as { title: string }[],
 }));
@@ -17,11 +18,21 @@ vi.mock('@/hooks/workspaces/useBranchDraft', () => {
   const workspace = { id: 'w', projectId: 'p', schemaBindings: [] };
   const reconcile = vi.fn();
   const publish = vi.fn();
+  const prepareReconciliation = async () => true;
+  const decideReconciliation = async (action: string) => mocks.reset(action);
   return {
     useBranchDraft: () => ({
       workspace,
       draft: { error: null },
-      activity: { view: mocks.view, error: null, publish, reconcile },
+      activity: {
+        view: mocks.view,
+        error: null,
+        publish,
+        reconcile,
+        prepareReconciliation,
+        decideReconciliation,
+        reconciliationPreview: {},
+      },
     }),
   };
 });
@@ -153,4 +164,24 @@ it('leaves without a commit', async () => {
   press('Save later');
   await waitFor(() => expect(left).toHaveBeenCalledOnce());
   expect(mocks.prepare).not.toHaveBeenCalled();
+});
+
+it('discards the draft after one more question, then leaves', async () => {
+  mocks.view = {
+    ...mocks.view,
+    netDiff: [{ nodeId: 'rye', path: 'rye', before: 5, after: 6 }],
+  };
+  mocks.reset.mockImplementation(() => {
+    mocks.view = { ...mocks.view, hasChanges: false };
+    return true;
+  });
+  const { rerender } = render(bar());
+  press('Discard');
+  press('Keep editing');
+  expect(mocks.reset).not.toHaveBeenCalled();
+  press('Discard');
+  press('Discard');
+  await waitFor(() => expect(mocks.reset).toHaveBeenCalledExactlyOnceWith('reset_content'));
+  rerender(bar());
+  await waitFor(() => expect(left).toHaveBeenCalledOnce());
 });

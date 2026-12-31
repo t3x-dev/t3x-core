@@ -31,14 +31,12 @@ export async function saveField(page: Page, name: string, value: string) {
   await search.fill(name);
   await panel.getByRole('listitem').getByRole('button').first().click();
   await panel.getByRole('textbox', { name: /^New value/ }).fill(value);
-  await panel.getByRole('button', { name: 'Apply edit' }).click();
-  await openDraft(page);
   const saved = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname.endsWith('/authoring/actions') &&
       response.request().method() === 'POST'
   );
-  await panel.getByRole('button', { name: 'Save selected changes' }).click();
+  await panel.getByRole('button', { name: 'Add to draft' }).click();
   expect((await saved).ok()).toBe(true);
   await expect(panel.getByText('Changes saved')).toBeVisible();
 }
