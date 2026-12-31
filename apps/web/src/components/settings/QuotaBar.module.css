@@ -22,3 +22,43 @@
 .bar[data-level="full"] > [data-newest] {
   background: var(--status-error);
 }
+
+/* The row around the bar. Only a hosted account with a plan shows it. */
+.row {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+}
+.head,
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.head strong {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+.head span {
+  text-align: right;
+}
+.foot button {
+  color: var(--text-primary);
+}
+.foot [data-level="near"] {
+  color: var(--status-warning);
+}
+.foot [data-level="full"] {
+  color: var(--status-error);
+}
+
+/* The same edge as the other rows on a phone. */
+@container (max-width: 560px) {
+  .row {
+    padding-inline: 12px;
+  }
+}
