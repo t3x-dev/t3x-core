@@ -134,7 +134,6 @@ describe('repository writer convergence inventory', () => {
     for (const retired of inventory.retired_interfaces) {
       expect(retired.replacement).not.toBe('');
       expect(retired.issue).toBeTypeOf('number');
-      if (retired.id === 'rest-legacy-autopilot-draft-commit') continue;
       expect(existsSync(repositoryPath(retired.former_file)), retired.former_file).toBe(false);
     }
   });

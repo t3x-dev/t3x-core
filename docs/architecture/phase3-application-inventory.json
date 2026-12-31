@@ -33,9 +33,9 @@
     }
   ],
   "apiRouteAuthorization": {
-    "routeFiles": 86,
-    "filesUsingGetDB": 81,
-    "filesUsingAssertProjectAccess": 60,
+    "routeFiles": 83,
+    "filesUsingGetDB": 79,
+    "filesUsingAssertProjectAccess": 58,
     "filesUsingRequireTransitionAuthority": 8,
     "getDBWithoutProjectAccess": [
       "packages/api/src/routes/auth-local.openapi.ts",
@@ -138,7 +138,6 @@
     "packages/api/src/lib/workspace-review-artifacts.ts",
     "packages/api/src/lib/workspace-source-transition.ts",
     "packages/api/src/lib/workspace-transition.ts",
-    "packages/api/src/routes/workspace-source-transition.openapi.ts",
     "packages/api/src/routes/workspaces.openapi.ts",
     "packages/application/src/change/reviewSnapshots.ts",
     "packages/storage/src/adapters/postgres.ts",

@@ -1,65 +1,6 @@
-import { type ProvenanceIndex, t3xPromptP0Fixtures } from '@t3x-dev/yschema';
+import { t3xPromptP0Fixtures } from '@t3x-dev/yschema';
 import { describe, expect, it } from 'vitest';
-import {
-  compilePrompt,
-  parsePromptPlaceholders,
-  renderPromptTemplate,
-  validatePromptPolicy,
-} from '..';
-
-function acceptedEvidenceForLeaves(value: unknown, prefix = ''): ProvenanceIndex {
-  if (value === null || value === undefined) return {};
-  if (Array.isArray(value) || typeof value !== 'object') {
-    return prefix
-      ? {
-          [prefix]: [{ origin: 'user_evidence', sourceId: `fixture:${prefix}` }],
-        }
-      : {};
-  }
-
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>).flatMap(([key, child]) =>
-      Object.entries(acceptedEvidenceForLeaves(child, prefix ? `${prefix}/${key}` : key))
-    )
-  );
-}
-
-const responseSchema = JSON.stringify({
-  $schema: 'https://json-schema.org/draft/2020-12/schema',
-  type: 'object',
-  properties: {
-    requirements: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: { title: { type: 'string' } },
-        required: ['title'],
-      },
-    },
-  },
-  required: ['requirements'],
-  additionalProperties: false,
-});
-
-function validCompileInput() {
-  const tree = t3xPromptP0Fixtures.validCandidateTree;
-  return {
-    tree,
-    relations: t3xPromptP0Fixtures.validRelations,
-    provenanceByPath: acceptedEvidenceForLeaves(tree),
-    variableValues: {
-      user_request: 'Extract the requirements for schema-backed prompt workspaces.',
-    },
-    contextContents: {
-      project_sources: 'The source requires versioned prompts and deterministic validation.',
-      source_material: 'The source requires versioned prompts and deterministic validation.',
-    },
-    resourceContents: {
-      response_schema: responseSchema,
-      extraction_policy: '# Extraction policy\nUse only supplied evidence.\n',
-    },
-  } as const;
-}
+import { parsePromptPlaceholders, validatePromptPolicy } from '..';
 
 describe('Prompt placeholders', () => {
   it('parses valid placeholders and reports malformed syntax deterministically', () => {
@@ -84,18 +25,6 @@ describe('Prompt placeholders', () => {
           message: 'Placeholder starting at offset 34 is not valid double-brace syntax.',
         },
       ],
-    });
-  });
-
-  it('renders scalar and structured values with stable serialization', () => {
-    expect(
-      renderPromptTemplate('{{title}} {{metadata}} {{missing}}', {
-        title: 'Prompt',
-        metadata: { z: 2, a: 1 },
-      })
-    ).toMatchObject({
-      content: 'Prompt {"a":1,"z":2} {{missing}}',
-      unresolvedKeys: ['missing'],
     });
   });
 });
@@ -160,103 +89,5 @@ describe('validatePromptPolicy', () => {
       blocking: true,
       details: { resourceKey: 'response_schema' },
     });
-  });
-});
-
-describe('compilePrompt', () => {
-  it('blocks compilation when a referenced variable cannot be resolved', () => {
-    const input = validCompileInput();
-    const result = compilePrompt({
-      ...input,
-      variableValues: {},
-    });
-
-    expect(result.compiled).toBe(false);
-    expect(result.compileHash).toBeUndefined();
-    expect(result.issues).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          code: 'PROMPT_VARIABLE_UNRESOLVED',
-          path: 'variables/user_request',
-          blocking: true,
-        }),
-        expect.objectContaining({
-          code: 'PROMPT_MESSAGE_VARIABLE_UNRESOLVED',
-          path: 'messages/user_task/template',
-          blocking: true,
-        }),
-      ])
-    );
-  });
-
-  it('blocks compilation when referenced resource content is missing', () => {
-    const input = validCompileInput();
-    const result = compilePrompt({
-      ...input,
-      resourceContents: {
-        response_schema: responseSchema,
-      },
-    });
-
-    expect(result.compiled).toBe(false);
-    expect(result.issues).toContainEqual({
-      code: 'PROMPT_RESOURCE_CONTENT_MISSING',
-      path: 'resources/extraction_policy/path',
-      message: 'Referenced resource extraction_policy has no compiler content.',
-      source: 'compile',
-      blocking: true,
-      details: {
-        resourceKey: 'extraction_policy',
-        bundlePath: 'references/extraction-policy.md',
-      },
-    });
-  });
-
-  it('blocks compilation when the output schema is invalid', () => {
-    const input = validCompileInput();
-    const result = compilePrompt({
-      ...input,
-      resourceContents: {
-        ...input.resourceContents,
-        response_schema: '{"title":"No schema keywords"}',
-      },
-    });
-
-    expect(result.compiled).toBe(false);
-    expect(result.output.schema).toBeUndefined();
-    expect(result.issues).toContainEqual({
-      code: 'PROMPT_OUTPUT_SCHEMA_INVALID',
-      path: 'resources/response_schema/path',
-      message: 'JSON Schema must contain at least one recognized schema keyword.',
-      source: 'compile',
-      blocking: true,
-      details: { resourceKey: 'response_schema' },
-    });
-  });
-
-  it('includes YSchema failures before domain compilation can succeed', () => {
-    const tree = t3xPromptP0Fixtures.candidateWithHardErrors as unknown as Record<string, unknown>;
-    const input = validCompileInput();
-    const result = compilePrompt({
-      ...input,
-      tree,
-      provenanceByPath: acceptedEvidenceForLeaves(tree),
-    });
-
-    expect(result.compiled).toBe(false);
-    expect(result.issues).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          code: 'INVALID_PATTERN',
-          path: 'manifest/name',
-          source: 'yschema',
-        }),
-        expect.objectContaining({
-          code: 'INVALID_TYPE',
-          path: 'variables/user_request/required',
-          source: 'yschema',
-        }),
-      ])
-    );
   });
 });

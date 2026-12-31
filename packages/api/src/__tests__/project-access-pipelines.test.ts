@@ -11,7 +11,6 @@ vi.mock('../lib/db', () => ({
   closeDB: vi.fn(() => Promise.resolve()),
 }));
 
-import { autopilotRoutes } from '../routes/autopilot.openapi';
 import { curateRoutes } from '../routes/curate.openapi';
 import { turnRoutes } from '../routes/turns.openapi';
 
@@ -30,7 +29,6 @@ function createAuthenticatedApp(userId: string) {
     return next();
   });
   app.route('/', turnRoutes);
-  app.route('/', autopilotRoutes);
   app.route('/', curateRoutes);
   return app;
 }
@@ -88,24 +86,6 @@ describe('project ownership on mutation and pipeline routes', () => {
     expect((await app.request(`/v1/turns/${hash}`)).status).toBe(403);
     expect((await app.request(`/v1/turns/${hash}/chain`)).status).toBe(403);
     expect((await app.request(`/v1/turns/${hash}/context`)).status).toBe(403);
-  });
-
-  it('blocks cross-project autopilot configuration and adaptive reads', async () => {
-    const app = createAuthenticatedApp('user_owner');
-
-    expect((await app.request(`/v1/projects/${otherProjectId}/autopilot/config`)).status).toBe(403);
-    expect(
-      (
-        await app.request(`/v1/projects/${otherProjectId}/autopilot/config`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ enabled: true }),
-        })
-      ).status
-    ).toBe(403);
-    expect((await app.request(`/v1/projects/${otherProjectId}/autopilot/adaptive`)).status).toBe(
-      403
-    );
   });
 
   it('blocks cross-project curation before provider work', async () => {

@@ -108,11 +108,6 @@ export async function findMaterialsByIds(db: AnyDB, ids: string[]): Promise<Mate
   });
 }
 
-export async function deleteMaterial(db: AnyDB, id: string): Promise<boolean> {
-  const result = await db.delete(materials).where(eq(materials.id, id)).returning();
-  return result.length > 0;
-}
-
 export async function archiveMaterial(db: AnyDB, id: string): Promise<Material | null> {
   const material = await findMaterialById(db, id);
   if (!material) return null;

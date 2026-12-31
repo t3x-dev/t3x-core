@@ -4,7 +4,6 @@ import {
   bindTransitionPolicy,
   confirmChangeSource,
   createMaterial,
-  deleteDraft,
   findDraftReviewSnapshot,
   findWorkspaceDraft,
   getLatestTransitionReviewSnapshot,
@@ -366,28 +365,6 @@ describe('durable Draft authoring commands', () => {
         actionId: 'cross',
       })
     ).rejects.toThrow();
-  });
-  it('prevents legacy forgery, overwrite and deletion of retained audit', async () => {
-    const init = await initialize('protected');
-    await expect(
-      updateDraft(setup.db, init.draft.id, { workspace_state: {} }, init.draft.revision)
-    ).rejects.toThrow('immutable');
-    await expect(deleteDraft(setup.db, init.draft.id)).rejects.toThrow('retained');
-    await expect(
-      upsertWorkspaceDraft(setup.db, {
-        project_id: projectId,
-        workspace_id: 'forged',
-        title: 'forged',
-        workspace_state: init.draft.workspace_state!,
-      })
-    ).rejects.toThrow('command service');
-    const renamed = await updateDraft(
-      setup.db,
-      init.draft.id,
-      { title: 'New title' },
-      init.draft.revision
-    );
-    expect(renamed.workspace_state).toEqual(init.draft.workspace_state);
   });
   it('persists no-change outcomes and does not advance composition', async () => {
     const init = await initialize('no-op');

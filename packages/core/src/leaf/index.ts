@@ -28,7 +28,3 @@ export {
   // Template constants
   TEMPLATE_VARIABLE_NAMES,
 } from './types';
-// ═══════════════════════════════════════════════════════════════════════════
-// Validation Exports (VAL-* adds here)
-// ═══════════════════════════════════════════════════════════════════════════
-export { generateAssertionId } from './validate-constraints';

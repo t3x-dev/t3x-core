@@ -1,31 +1,3 @@
-/**
- * T3X Type Definitions
- *
- * This is the SINGLE SOURCE OF TRUTH for T3X types.
- * All layers (storage, api, web) must import from here.
- *
- * @see docs/specification/semantic-layer-architecture.md
- * @see docs/specification/memory-pin-system-design.md
- */
-
-// ═══════════════════════════════════════════════════════════════════════════
-// ID Prefixes (for consistent ID generation)
-// ═══════════════════════════════════════════════════════════════════════════
-
-export const ID_PREFIXES = {
-  constraint: 'cst_',
-  assertion: 'ast_',
-  leaf: 'leaf_',
-  leaf_history: 'lhist_',
-  material: 'mat_',
-  pin: 'pin_',
-  api_key: 'ak_',
-  share_token: 'share_',
-  draft: 'draft_',
-  draft_constraint: 'dc_',
-  relation: 'rel_',
-} as const;
-
 /** Prefix for raw API key values (visible once at creation) */
 export const API_KEY_VALUE_PREFIX = 't3xk_';
 

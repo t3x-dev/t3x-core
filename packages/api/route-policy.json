@@ -136,30 +136,6 @@
       "rationale": "Revokes only a session belonging to the authenticated user."
     },
     {
-      "source": "autopilot.openapi.ts",
-      "method": "GET",
-      "path": "/v1/projects/{projectId}/autopilot/adaptive",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "autopilot.openapi.ts",
-      "method": "GET",
-      "path": "/v1/projects/{projectId}/autopilot/config",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "autopilot.openapi.ts",
-      "method": "PUT",
-      "path": "/v1/projects/{projectId}/autopilot/config",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
       "source": "branches.openapi.ts",
       "method": "GET",
       "path": "/v1/branches",
@@ -1286,31 +1262,10 @@
     {
       "source": "projects.openapi.ts",
       "method": "POST",
-      "path": "/v1/projects/claim-unowned",
-      "policy": "operator",
-      "rationale": "Explicit server-operator administration boundary."
-    },
-    {
-      "source": "projects.openapi.ts",
-      "method": "POST",
       "path": "/v1/projects/demo-workspace",
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",
       "action": "project:edit"
-    },
-    {
-      "source": "projects.openapi.ts",
-      "method": "GET",
-      "path": "/v1/projects/unowned",
-      "policy": "operator",
-      "rationale": "Explicit server-operator administration boundary."
-    },
-    {
-      "source": "prompt-compile.openapi.ts",
-      "method": "POST",
-      "path": "/v1/prompts/compile-preview",
-      "policy": "authenticated",
-      "rationale": "Authenticated user surface without a cross-project resource."
     },
     {
       "source": "providers.openapi.ts",
@@ -2091,49 +2046,9 @@
       "action": "project:edit"
     },
     {
-      "source": "workspace-extraction-proposals.openapi.ts",
-      "method": "GET",
-      "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/extraction-transition",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
       "source": "source-chat-draft-replies.openapi.ts",
       "method": "POST",
       "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/source-chat/draft-reply",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "workspace-source-transition.openapi.ts",
-      "method": "POST",
-      "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/source-transition/decide",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "workspace-source-transition.openapi.ts",
-      "method": "POST",
-      "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/source-transition/revert/decide",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "workspace-source-transition.openapi.ts",
-      "method": "POST",
-      "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/source-transition/revert/review",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "workspace-source-transition.openapi.ts",
-      "method": "POST",
-      "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/source-transition/review",
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",
       "action": "project:edit"
@@ -2214,14 +2129,6 @@
       "source": "workspaces.openapi.ts",
       "method": "PATCH",
       "path": "/v1/projects/{projectId}/workspaces/{workspaceId}",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
-      "source": "workspaces.openapi.ts",
-      "method": "POST",
-      "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/commit",
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",
       "action": "project:edit"
@@ -2570,14 +2477,6 @@
       "path": "/v1/projects/{projectId}/schema-studio/candidates/{candidateId}",
       "policy": "project",
       "rationale": "Requires target project:edit; removes only the scoped candidate.",
-      "action": "project:edit"
-    },
-    {
-      "source": "schema-studio.openapi.ts",
-      "method": "POST",
-      "path": "/v1/projects/{projectId}/schema-studio/initial-schema",
-      "policy": "project",
-      "rationale": "Requires target project:edit and an exact Workspace revision before binding a schema to an empty Workspace.",
       "action": "project:edit"
     },
     {

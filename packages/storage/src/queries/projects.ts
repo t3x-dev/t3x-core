@@ -388,40 +388,6 @@ export async function findProjects(
     .offset(offset);
 }
 
-/** List active legacy projects that have not yet been assigned to a human owner. */
-export async function findUnownedProjects(db: AnyDB, limit = 100): Promise<Project[]> {
-  return db
-    .select()
-    .from(projects)
-    .where(and(isNull(projects.ownerId), isNull(projects.deletedAt)))
-    .orderBy(desc(projects.createdAt))
-    .limit(limit);
-}
-
-/**
- * Atomically claim selected active legacy projects for one authenticated human.
- * The owner_id IS NULL predicate prevents reassignment races or operator takeover.
- */
-export async function claimUnownedProjects(
-  db: AnyDB,
-  ownerId: string,
-  namespaceId: string,
-  projectIds: string[]
-): Promise<Project[]> {
-  if (projectIds.length === 0) return [];
-  return db
-    .update(projects)
-    .set({ ownerId, namespaceId })
-    .where(
-      and(
-        inArray(projects.projectId, projectIds),
-        isNull(projects.ownerId),
-        isNull(projects.deletedAt)
-      )
-    )
-    .returning();
-}
-
 /**
  * Update a project
  *

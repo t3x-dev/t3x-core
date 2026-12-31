@@ -72,11 +72,6 @@
           "method": "POST",
           "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/transition/decide",
           "source": "packages/api/src/routes/workspaces.openapi.ts"
-        },
-        {
-          "method": "POST",
-          "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/commit",
-          "source": "packages/api/src/routes/workspaces.openapi.ts"
         }
       ],
       "application_sources": [
@@ -121,87 +116,9 @@
         }
       ],
       "progress": "Structured Workspace review materializes a durable Proposal and replay/YSchema Statement memberships, returns transition_id, and binds Web decide calls to that identity. Its compatibility decide/commit path delegates Decision receipts, Decision audit writes, CommitV2 creation, ref CAS, Workspace projection, and retry reuse to the shared lifecycle use cases. Review and decide calls emit structured compatibility-route telemetry, but are intentionally not marked deprecated yet.",
-      "remaining_gap": "The canonical proposal input does not yet represent the legacy full target-State replacement plus YSchema review projection, canonical Decision requires an explicit policy binding, and canonical Decision/Commit are separate while the Web adapter conditionally commits. First-party Web consumers and the one-shot Workspace commit route therefore remain. Deprecation metadata, successor links, Sunset, and a removal window must wait for semantic parity and caller migration.",
+      "remaining_gap": "The canonical proposal input does not yet represent the legacy full target-State replacement plus YSchema review projection, canonical Decision requires an explicit policy binding, and canonical Decision/Commit are separate while the Web adapter conditionally commits. First-party Web consumers therefore remain. The one-shot Workspace commit route was removed on 2027-01-01, because no caller was left. Deprecation metadata, successor links, Sunset, and a removal window must wait for semantic parity and caller migration.",
       "replacement": "Resolve a durable transition_id, then use canonical inspect/verify, decisions, and commits while preserving the task-oriented Workspace projection.",
       "removal_gate": "Remove only after Web callers use canonical actions, contract parity and adversarial tests pass, and the route has completed its documented deprecation window."
-    },
-    {
-      "id": "workspace-source-governance",
-      "state": "compatibility",
-      "routes": [
-        {
-          "method": "POST",
-          "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/source-transition/review",
-          "source": "packages/api/src/routes/workspace-source-transition.openapi.ts"
-        },
-        {
-          "method": "POST",
-          "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/source-transition/decide",
-          "source": "packages/api/src/routes/workspace-source-transition.openapi.ts"
-        },
-        {
-          "method": "POST",
-          "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/source-transition/revert/review",
-          "source": "packages/api/src/routes/workspace-source-transition.openapi.ts"
-        },
-        {
-          "method": "POST",
-          "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/source-transition/revert/decide",
-          "source": "packages/api/src/routes/workspace-source-transition.openapi.ts"
-        }
-      ],
-      "application_sources": [
-        "packages/api/src/lib/transition-control-plane/materialize.ts",
-        "packages/api/src/lib/workspace-source-transition.ts"
-      ],
-      "writer_sources": [],
-      "consumers": [],
-      "migration_proofs": [
-        {
-          "file": "packages/api/src/lib/workspace-source-transition.ts",
-          "token": "materializePreparedWorkspaceSourceTransition("
-        },
-        {
-          "file": "packages/api/src/routes/workspace-source-transition.openapi.ts",
-          "token": "transition_id: reviewed.transitionId"
-        },
-        {
-          "file": "packages/api/src/lib/workspace-change-decision.ts",
-          "token": "decideWorkspaceSourceReviewFromChanges("
-        },
-        {
-          "file": "packages/api/src/lib/workspace-source-transition.ts",
-          "token": "const decided = await decideTransition("
-        },
-        {
-          "file": "packages/api/src/lib/workspace-source-transition.ts",
-          "token": "const committed = await commitTransition("
-        },
-        {
-          "file": "packages/api/src/__tests__/workspace-source-transition-integration.test.ts",
-          "token": "const revertedRetry = await decideWorkspaceSourceRevert("
-        },
-        {
-          "file": "packages/storage/src/schema-transition-commits.ts",
-          "token": "transitionProposalPreparations"
-        },
-        {
-          "file": "packages/api/src/__tests__/workspace-source-transition-integration.test.ts",
-          "token": "const verifiedRevert = await verifyTransition("
-        },
-        {
-          "file": "packages/api/src/lib/workspace-source-transition.ts",
-          "token": "resolveCanonicalWorkspaceSourceCommitProjection("
-        },
-        {
-          "file": "packages/api/src/__tests__/transition-decision-commit-routes.test.ts",
-          "token": "commits canonical exact-source import, edit, and revert with trusted projections"
-        }
-      ],
-      "progress": "Exact-source import, edit, and revert reviews materialize durable Proposal and replay/runner Statement memberships, return transition_id plus immutable ReviewSnapshot/ChangeProjection artifacts, and hand Web decisions to the generic Changes route. Canonical Propose retains server-resolved source preparation for all three request kinds, Canonical Verify runs the native ESPHome provider, and canonical Commit derives sourceArtifact Workspace projection only from that immutable preparation. A real database route test covers import, edit, and revert from Runner Statement through an explicitly policy-bound human Decision to Commit, including exact retry reuse. Compatibility decide/commit paths delegate Decision receipts, audit writes, CommitV2 creation, ref CAS, and sourceArtifact Workspace projection to the shared lifecycle; real database tests cover Runner Statements and post-commit retry reuse for all three request kinds. All four source routes emit structured compatibility-route telemetry, but are intentionally not marked deprecated yet.",
-      "remaining_gap": "Explicit policy binding is a required governance prerequisite, not a parity gap, and canonical Decision/Commit intentionally remain separate capability actions. Source compatibility decide routes remain for non-Changes callers and operational Runner status; runner no-Statement details are not protocol facts. Deprecation metadata, successor links, Sunset, and a removal window are still required before route removal.",
-      "replacement": "Create or resolve an exact-source Transition, retain source-specific preparation, and delegate governance to the canonical actions.",
-      "removal_gate": "Remove only after import, edit, and revert retain exact-source parity through canonical actions and all first-party callers have migrated."
     },
     {
       "id": "repository-state-shortcuts",

@@ -47,7 +47,7 @@ describe('explicit route action policy', () => {
       'project:read'
     );
     expect(
-      resolveProjectRouteAction('POST', '/api/v1/projects/proj_1/workspaces/ws_1/commit')
+      resolveProjectRouteAction('POST', '/api/v1/projects/proj_1/workspaces/ws_1/transition/decide')
     ).toBe('project:edit');
     expect(resolveProjectRouteAction('DELETE', '/v1/projects/proj_1')).toBe('project:delete');
     expect(resolveProjectRouteAction('POST', '/v1/projects/proj_1/restore')).toBe(
