@@ -74,12 +74,7 @@ export function delegationScopes(mode: DelegationOptions['mode']): TransitionSco
   const allowed: TransitionScope[] = ['transition:inspect'];
   if (mode !== 'read') allowed.push('transition:propose', 'transition:verify');
   if (mode === 'commit')
-    allowed.push(
-      'transition:decide:accept',
-      'transition:decide:reject',
-      'transition:commit:create',
-      'transition:ref:advance'
-    );
+    allowed.push('transition:decide:accept', 'transition:commit:create', 'transition:ref:advance');
   return allowed;
 }
 export async function assertCanDelegate(db: AnyDB, input: Owner) {
@@ -203,11 +198,7 @@ const legacyClient = (keyId: string) => `legacy-key:${keyId}`;
 function legacyMode(key: ApiKey): DelegationOptions['mode'] {
   const includes = (scope: TransitionScope) => key.transition_scopes.includes(scope);
   if (!delegationScopes('prepare').every(includes)) return 'read';
-  return delegationScopes('commit')
-    .filter((s) => s !== 'transition:decide:reject')
-    .every(includes)
-    ? 'commit'
-    : 'prepare';
+  return delegationScopes('commit').every(includes) ? 'commit' : 'prepare';
 }
 function ownedManualAgent(key: ApiKey | null, input: Owner): key is ApiKey {
   return (

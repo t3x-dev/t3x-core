@@ -128,9 +128,6 @@ const GROUPS = {
   'decision:accept': {
     operations: { decide_transition: { parameter: 'outcome', values: ['accepted'] } },
   },
-  'decision:reject': {
-    operations: { decide_transition: { parameter: 'outcome', values: ['rejected'] } },
-  },
   'decision:override': {
     operations: { decide_transition: { parameter: 'outcome', values: ['overridden'] } },
   },

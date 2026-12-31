@@ -191,7 +191,7 @@ capabilities:
 | `transitions:prepare` | Prepare an explicit proposal or a saved Draft Review |
 | `transitions:verify` | Run Transition verification |
 | `transitions:attach` | Attach Transition evidence |
-| `decision:accept`, `decision:reject`, `decision:override` | Enable each Decision outcome independently |
+| `decision:accept`, `decision:override` | Enable each Decision outcome independently |
 | `commit` | Commit through `commit_transition` or `t3x_commit` |
 
 Discovery shows the enabled values for multi-action tools. Calls and resource

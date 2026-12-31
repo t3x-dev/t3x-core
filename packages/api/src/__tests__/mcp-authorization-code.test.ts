@@ -415,7 +415,6 @@ describe('repository OAuth consent and code exchange', () => {
       'transitions:verify',
       'schemas',
       'decision:accept',
-      'decision:reject',
       'commit',
     ]);
     hosted.params.set('scope', 'repository:commit repository:prepare repository:read');
