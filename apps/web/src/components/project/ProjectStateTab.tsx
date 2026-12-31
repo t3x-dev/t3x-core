@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
+  type ComponentProps,
   type ReactNode,
   useCallback,
   useContext,
@@ -1781,7 +1782,14 @@ function StateStructureView({
     return row && drafted(row)?.moved;
   };
   const selectedDraft = selectedRow ? drafted(selectedRow) : undefined;
-  const canChange = onEdit && !editing && selectedRow && !selectedRow.virtualGroup;
+  // Values the person went on from. Each stays open, unseen, until its last change is in the draft.
+  const [leaving, setLeaving] = useState<StateEditing[]>([]);
+  useEffect(() => {
+    if (!editMode) setLeaving([]);
+  }, [editMode]);
+  const goingOn = !!editing && !editing.action && editing.path !== selectedRow?.path;
+  const canChange =
+    onEdit && (!editing || (editMode && goingOn)) && selectedRow && !selectedRow.virtualGroup;
   const selectedValue =
     selectedRow && (selectedRow.added ?? committedValues.get(selectedRow.path))?.value;
   const places = useMemo(() => {
@@ -1809,12 +1817,22 @@ function StateStructureView({
     !(selectedDraft && selectedDraft.after === undefined) &&
     isEditable(selectedRow, selectedValue);
   // In Edit mode the value a person picks is ready to change.
-  const pick = editMode && settled && editable && selectedRowId ? selectedRow.path : undefined;
+  // The next value opens at once, so nothing typed is lost while the last one is on its way.
+  const pick =
+    editMode && (settled || goingOn || leaving.length > 0) && editable && selectedRowId
+      ? selectedRow.path
+      : undefined;
   useEffect(() => {
-    if (pick !== undefined) onEdit?.(pick);
+    if (pick === undefined) return;
+    setLeaving((current) =>
+      [...current, ...(editing && !editing.action ? [editing] : [])].filter(
+        (left, at, all) =>
+          left.path !== pick && all.findIndex(({ path }) => path === left.path) === at
+      )
+    );
+    onEdit?.(pick);
   }, [pick]);
   // The value on show is the one a person means to change.
-  const editedRow = editing && structureRows.find((row) => row.path === editing.path);
   const startEdit = () => {
     if (selectedRow && !narrow) setSelectedRowId(selectedRow.id);
     onStartEdit?.();
@@ -1826,12 +1844,37 @@ function StateStructureView({
       setExpansionOverrides((current) => ({ ...current, [selectedRow.id]: true }));
     onEdit?.(selectedRow.path, action);
   };
-  const stay = useCallback(() => {
-    if (!editing) return;
-    setTreeQuery('');
-    setSelectedRowId(editing.path);
-    setChosenFile(fileOf(editing.path)?.id ?? null);
-  }, [editing, fileOf]);
+  const typed = useRef(new Map<string, Unsaved>());
+  const report = useCallback(
+    (path: string, unsaved: Unsaved) => {
+      typed.current.set(path, unsaved);
+      const all = [...typed.current.values()];
+      onUnsaved(all.includes('open') ? 'open' : all.includes('saving') ? 'saving' : null);
+    },
+    [onUnsaved]
+  );
+  const shownPath = selectedRow?.path;
+  const stay = useCallback(
+    (path: string) => {
+      // One problem at a time. The next one shows when the person goes on from this one.
+      if (shownPath && shownPath !== path && typed.current.get(shownPath) === 'open') return;
+      setTreeQuery('');
+      setSelectedRowId(path);
+      setChosenFile(fileOf(path)?.id ?? null);
+    },
+    [fileOf, shownPath]
+  );
+  const editingPath = editing?.path;
+  const doneEditing = useCallback(
+    (path: string) => {
+      setLeaving((current) => current.filter((left) => left.path !== path));
+      if (path === editingPath) onEdited();
+    },
+    [editingPath, onEdited]
+  );
+  const open = [...leaving, ...(editing && !editing.action ? [editing] : [])]
+    .filter((one, at, all) => all.findIndex(({ path }) => path === one.path) === at)
+    .sort((one, other) => (one.path < other.path ? -1 : 1));
 
   // Nothing was confirmed, so going to another row leaves everything as it is.
   const left = !!editing?.action && !!selectedRow && selectedRow.path !== editing.path;
@@ -1994,8 +2037,9 @@ function StateStructureView({
       onPlace={editMode && canChange && places.length ? placeSelected : undefined}
       places={places}
       editing={
-        editing?.action ? (
-          editing.path === selectedRow?.path ? (
+        // One element, so these keys never meet the key of what is shown beside them.
+        <>
+          {editing?.action && editing.path === selectedRow?.path ? (
             <PlaceFile
               key={`${editing.path} ${editing.action}`}
               draft={editing.draft}
@@ -2006,24 +2050,33 @@ function StateStructureView({
               onUnsaved={onUnsaved}
               onDone={onEdited}
             />
-          ) : null
-        ) : editing ? (
-          <EditValue
-            key={editing.path}
-            draft={editing.draft}
-            address={inDraft(editing.path).address}
-            name={editedRow ? rowName(editedRow) : editing.path}
-            committed={committedValues.get(editing.path)?.value}
-            moved={inPlace(editing.path)}
-            leaving={selectedRow?.path !== editing.path}
-            onStay={stay}
-            onDone={onEdited}
-            onUnsaved={onUnsaved}
-            tools={(blocked) => (
-              <PlaceButtons places={places} disabled={blocked} onPlace={placeSelected} />
-            )}
-          />
-        ) : null
+          ) : null}
+          {open.map(({ path, draft }) => {
+            const row = structureRows.find((row) => row.path === path);
+            return (
+              <OpenValue
+                key={path}
+                path={path}
+                draft={draft}
+                address={inDraft(path).address}
+                name={row ? rowName(row) : path}
+                committed={committedValues.get(path)?.value}
+                moved={inPlace(path)}
+                leaving={selectedRow?.path !== path}
+                onStay={stay}
+                onDone={doneEditing}
+                onUnsaved={report}
+                tools={(blocked) => (
+                  <PlaceButtons
+                    places={places}
+                    disabled={blocked || leaving.length > 0}
+                    onPlace={placeSelected}
+                  />
+                )}
+              />
+            );
+          })}
+        </>
       }
       edited={editing?.path === selectedRow?.path}
     />
@@ -2068,6 +2121,29 @@ function StateStructureView({
       />
     ),
     details
+  );
+}
+
+/** One open value, which says which one it is when it reports back. */
+function OpenValue({
+  path,
+  onStay,
+  onDone,
+  onUnsaved,
+  ...props
+}: Omit<ComponentProps<typeof EditValue>, 'onStay' | 'onDone' | 'onUnsaved'> & {
+  path: string;
+  onStay: (path: string) => void;
+  onDone: (path: string) => void;
+  onUnsaved: (path: string, unsaved: Unsaved) => void;
+}) {
+  return (
+    <EditValue
+      {...props}
+      onStay={useCallback(() => onStay(path), [onStay, path])}
+      onDone={useCallback(() => onDone(path), [onDone, path])}
+      onUnsaved={useCallback((unsaved: Unsaved) => onUnsaved(path, unsaved), [onUnsaved, path])}
+    />
   );
 }
 

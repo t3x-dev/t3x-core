@@ -16,6 +16,7 @@ import type { WorkspaceCandidate } from '@/types/workspaces';
 import { PRD_CORE_ARTIFACT, PRD_MODULE_ARTIFACTS } from '../../fixtures/schemaModules';
 
 const hookMocks = vi.hoisted(() => ({
+  branchDraft: null as unknown,
   branchHeads: {} as Record<string, string | null>,
   branchesLoading: false,
   awaitingStateHead: false,
@@ -47,6 +48,18 @@ vi.mock('@/infrastructure/stateExport', async (importOriginal) => ({
   fetchStateExport: hookMocks.fetchStateExport,
   downloadStateExport: hookMocks.downloadStateExport,
 }));
+
+vi.mock('@/hooks/workspaces/useBranchDraft', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/hooks/workspaces/useBranchDraft')>();
+  return {
+    useBranchDraft: (input: Parameters<typeof real.useBranchDraft>[0]) => {
+      const useDraft = hookMocks.branchDraft
+        ? () => hookMocks.branchDraft as ReturnType<typeof real.useBranchDraft>
+        : real.useBranchDraft;
+      return useDraft(input);
+    },
+  };
+});
 
 vi.mock('@/hooks/commits/useCommittedSchema', () => ({
   useCommittedSchema: () => hookMocks.committedSchema,
@@ -347,6 +360,25 @@ const PARENT_COMMIT: ApiCommit = {
   message: 'Parent PRD state',
   parents: [],
 };
+
+/** Opens this person's draft on the head without a server. */
+function openDraft(publish: unknown) {
+  const view = {
+    compositionRevision: 1,
+    workspaceRevision: 1,
+    basis: { refHead: PRD_COMMIT.hash },
+    hasChanges: true,
+    netDiff: [],
+    base: {},
+    current: { domain: 't3x.dev/semantic-content', version: 1, content: PRD_COMMIT.content },
+  };
+  hookMocks.branchDraft = {
+    workspace: { id: 'w', projectId: 'proj_test', schemaBindings: [] },
+    draft: { error: null },
+    activity: { view, error: null, publish, reconcile: vi.fn() },
+  };
+  return view;
+}
 
 const VALIDATION: YSchemaValidationSummary = {
   checkedAt: '2026-07-09T08:01:00.000Z',
@@ -1515,6 +1547,7 @@ describe('ProjectStateTab', () => {
   });
 
   beforeEach(() => {
+    hookMocks.branchDraft = null;
     localStorage.clear();
     clearQueryCache();
     window.history.replaceState(null, '', '/');
@@ -2702,6 +2735,66 @@ describe('ProjectStateTab', () => {
     expect(screen.queryByText('Validated at HEAD')).not.toBeInTheDocument();
     expect(screen.queryByText('INITIAL CREATE')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Parent diff' })).not.toBeInTheDocument();
+  });
+
+  it('opens the next value at once while the last change is still on its way', async () => {
+    let arrive = (_: { compositionRevision: number }) => {};
+    const publish = vi.fn(
+      () => new Promise<{ compositionRevision: number }>((resolve) => (arrive = resolve))
+    );
+    const view = openDraft(publish);
+    render(
+      <ProjectStateTab
+        initialView="structure"
+        projectId="proj_test"
+        projectName="Test Project"
+        canEditRepository
+      />
+    );
+    const tree = within(await screen.findByRole('region', { name: 'State structure' }));
+    const pick = (path: string) =>
+      fireEvent.click(tree.getByTitle(path).closest('[role=treeitem]')!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    pick('prd/summary/problem');
+    fireEvent.change(await screen.findByLabelText(/^New value of problem/i), {
+      target: { value: 'Shorter' },
+    });
+    pick('prd/summary/outcome');
+    await waitFor(() => expect(publish).toHaveBeenCalledOnce());
+
+    // The first change has not arrived, and the person is already typing the second one.
+    fireEvent.change(await screen.findByLabelText(/^New value of outcome/i), {
+      target: { value: 'Everyone' },
+    });
+    expect(publish).toHaveBeenCalledOnce();
+    view.compositionRevision = 2;
+    await act(async () => arrive({ compositionRevision: 2 }));
+
+    await waitFor(() => expect(publish).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    expect(JSON.stringify(publish.mock.calls)).toMatch(/Shorter.*Everyone/);
+    expect(screen.getByLabelText(/^New value of outcome/i)).toHaveValue('Everyone');
+  });
+
+  it('shows one editor when Field history opens beside it', async () => {
+    openDraft(vi.fn());
+    const { container } = render(
+      <ProjectStateTab
+        initialView="structure"
+        projectId="proj_test"
+        projectName="Test Project"
+        canEditRepository
+      />
+    );
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const tree = within(await screen.findByRole('region', { name: 'State structure' }));
+    fireEvent.click(tree.getByTitle('prd/summary/problem').closest('[role=treeitem]')!);
+    fireEvent.click(await screen.findByRole('button', { name: /history/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await waitFor(() =>
+      expect(container.querySelectorAll('section[aria-label^="Edit "]')).toHaveLength(1)
+    );
+    expect(errors.mock.calls.flat().join(' ')).not.toContain('same key');
+    errors.mockRestore();
   });
 
   it('keeps validation gaps distinct from stored values for a read-only viewer', async () => {
