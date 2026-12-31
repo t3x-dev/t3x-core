@@ -30,65 +30,81 @@
     opacity: 0.5;
   }
 
-  @supports (appearance: base-select) {
-    select:not([multiple]),
-    ::picker(select) {
-      appearance: base-select;
-    }
-    select:not([multiple]) {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding-right: 12px;
-      background-image: none;
-      white-space: nowrap;
-    }
-    select::picker-icon {
-      flex: none;
-      width: 14px;
-      height: 14px;
-      margin-left: auto;
-      background: var(--text-secondary);
-      content: "";
-      mask:
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
-        center / contain no-repeat;
-    }
-    ::picker(select) {
-      margin-block: 4px;
-      padding: 4px;
-      border: 1px solid var(--stroke-default);
-      border-radius: var(--corner-surface);
-      background: var(--surface-elevated);
-      box-shadow: var(--shadow-menu);
-      color: var(--text-primary);
-    }
-    select:not([multiple]) option {
-      gap: 8px;
-      min-height: 32px;
-      padding: 4px 8px;
-      border-radius: var(--corner-control);
-      font-size: 14px;
-      font-weight: 400;
-    }
-    select:not([multiple]) option:is(:hover, :focus-visible) {
-      background: var(--hover-bg);
-      outline: none;
-    }
-    select:not([multiple]) option:disabled {
-      color: var(--text-secondary);
-      opacity: 0.6;
-    }
-    select:not([multiple]) option::checkmark {
-      order: 1;
-      width: 14px;
-      height: 14px;
-      margin-left: auto;
-      background: currentColor;
-      content: "";
-      mask:
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
-        center / contain no-repeat;
+  /* A phone keeps the list of the device, and there a long choice ends with an ellipsis. */
+  @media (pointer: fine) {
+    @supports (appearance: base-select) {
+      select:not([multiple]),
+      ::picker(select) {
+        appearance: base-select;
+      }
+      select:not([multiple]) {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding-right: 12px;
+        background-image: none;
+        white-space: nowrap;
+      }
+      select::picker-icon {
+        flex: none;
+        width: 14px;
+        height: 14px;
+        margin-left: auto;
+        background: var(--text-secondary);
+        content: "";
+        mask:
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+          center / contain no-repeat;
+      }
+      /* A long branch or title is cut before the arrow, never past the box. */
+      select[data-long] {
+        position: relative;
+        overflow: hidden;
+      }
+      select[data-long]::picker-icon {
+        position: absolute;
+        right: 0;
+        width: 32px;
+        background: var(--surface-card);
+        content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='14' viewBox='-12 0 55 24' fill='none' stroke='%23667085' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+        mask: none;
+      }
+      ::picker(select) {
+        margin-block: 4px;
+        padding: 4px;
+        border: 1px solid var(--stroke-default);
+        border-radius: var(--corner-surface);
+        background: var(--surface-elevated);
+        box-shadow: var(--shadow-menu);
+        color: var(--text-primary);
+      }
+      select:not([multiple]) option {
+        gap: 8px;
+        min-height: 32px;
+        padding: 4px 8px;
+        border-radius: var(--corner-control);
+        font-size: 14px;
+        font-weight: 400;
+      }
+      select:not([multiple]) option:is(:hover, :focus-visible) {
+        background: var(--hover-bg);
+        outline: none;
+      }
+      select:not([multiple]) option:disabled {
+        color: var(--text-secondary);
+        opacity: 0.6;
+      }
+      select:not([multiple]) option::checkmark {
+        order: 1;
+        width: 14px;
+        height: 14px;
+        margin-left: auto;
+        background: currentColor;
+        content: "";
+        mask:
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+          center / contain no-repeat;
+      }
     }
   }
 }
@@ -96,7 +112,7 @@
 /* A finger needs 44px. Parts that set their own smaller height still get it. */
 @media (pointer: coarse) {
   :where(
-      button,
+      button:not([role="switch"]),
       select,
       summary,
       [role="button"],

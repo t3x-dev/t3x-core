@@ -154,6 +154,12 @@
   gap: 8px;
 }
 
+.guest {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
 .create,
 .account {
   min-height: 36px;
@@ -293,10 +299,9 @@
     padding-block: 4px;
   }
 
-  .topRow:has(.globalNav:not(.wideOnly)) {
-    flex-wrap: wrap;
-  }
-
+  /* The T3X mark already leads a guest to Discover, and Sign in also creates an account. */
+  .header:has(.context) .globalNav,
+  .header:has(.repository) .guest a + a,
   .wideOnly,
   .create,
   .context > .owner:not(.currentContext),
@@ -322,6 +327,7 @@
 
   .context {
     flex-wrap: nowrap;
+    white-space: nowrap;
   }
 
   .repository {
@@ -352,16 +358,37 @@
   }
 
   .projectNav > .tabs {
-    justify-content: space-between;
-    gap: 4px;
+    gap: 0;
+    padding-inline: 4px;
     scrollbar-width: none;
   }
 
+  /* Six equal columns, the icon above its name, so nothing is cut at 360px. */
   .projectNav > .tabs .tab {
-    min-width: 44px;
+    position: relative;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    min-height: 52px;
+    padding: 6px 0;
+    font-size: 12px;
+    line-height: 16px;
   }
 
-  .projectNav > .tabs svg,
+  .projectNav > .tabs svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .projectNav > .tabs .count {
+    position: absolute;
+    top: 2px;
+    left: calc(50% + 6px);
+    min-width: 16px;
+    line-height: 16px;
+  }
+
   .projectNav > :is(.search, .settings) > span {
     display: none;
   }
@@ -376,6 +403,13 @@
 
   .projectNav > .search {
     right: calc(var(--header-gutter) + 88px);
+  }
+}
+
+/* On the narrowest screens the name of the project needs the room. Settings shows who can see it. */
+@media (max-width: 420px) {
+  .context .contextBadge {
+    display: none;
   }
 }
 

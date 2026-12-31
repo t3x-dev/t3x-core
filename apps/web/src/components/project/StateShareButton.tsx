@@ -82,8 +82,8 @@ export function StateShareButton({
   return (
     <Dialog defaultOpen={opened}>
       <DialogTrigger asChild>
-        <button type="button">
-          <Share2 aria-hidden="true" /> Share
+        <button type="button" aria-label="Share" title="Share">
+          <Share2 aria-hidden="true" /> <span data-wide-only>Share</span>
         </button>
       </DialogTrigger>
       <DialogContent className="flex h-[calc(100dvh-2rem)] flex-col gap-4 overflow-y-auto rounded-[var(--radius-lg)] bg-[var(--surface-card)] sm:max-w-6xl lg:overflow-hidden">

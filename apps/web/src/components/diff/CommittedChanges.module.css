@@ -261,8 +261,12 @@
 .link:hover {
   text-decoration: underline;
 }
+/* The triangle hangs before the name, so a long name never leaves it alone on a line. */
 .objectGroup > summary {
-  padding: 12px 16px;
+  margin-left: 32px;
+  padding: 12px 16px 12px 0;
+  list-style-position: outside;
+  overflow-wrap: anywhere;
   cursor: pointer;
   color: var(--text-secondary);
   font-size: 13px;

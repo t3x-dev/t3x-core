@@ -45,7 +45,7 @@
   padding: 8px 0;
 }
 
-.row[data-whole] {
+.row:is([data-whole], [data-long]) {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -115,6 +115,7 @@
 .actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px 16px;
   padding: 8px 0;
 }

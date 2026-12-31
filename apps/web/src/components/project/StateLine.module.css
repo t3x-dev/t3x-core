@@ -25,3 +25,13 @@
   color: color-mix(in srgb, var(--status-warning) 65%, var(--text-primary));
   font-weight: 500;
 }
+@media (max-width: 760px) {
+  .line {
+    flex-wrap: wrap;
+    padding: 12px 16px;
+  }
+  .line p {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+  }
+}

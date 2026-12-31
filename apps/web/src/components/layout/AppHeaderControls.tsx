@@ -79,7 +79,7 @@ export function GuestHeaderControls({
           <DiscoverLink current={current} discoverHref={discoverHref} />
         </nav>
       )}
-      <nav aria-label="Account access" className="flex flex-wrap justify-end gap-1">
+      <nav aria-label="Account access" className={styles.guest}>
         {(['login', 'register'] as const).map((option) => (
           <Link
             key={option}

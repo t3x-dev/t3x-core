@@ -239,12 +239,16 @@ export function WorkspaceShell({
               type="button"
               ref={draftButton}
               className={styles.open}
+              aria-label={`${copy.draft}${count ? ` · ${count} ${count === 1 ? 'change' : 'changes'}` : ''}`}
               aria-current={root === draft.id || undefined}
               onClick={draft.open}
             >
               <FileDiff size={16} aria-hidden="true" />
-              {copy.draft}
-              {!!count && ` · ${count} ${count === 1 ? 'change' : 'changes'}`}
+              <span>
+                {copy.draft}
+                {!!count && ` · ${count}`}
+                {!!count && <span data-wide-only>{count === 1 ? ' change' : ' changes'}</span>}
+              </span>
             </button>
           )}
         </div>

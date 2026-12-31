@@ -94,6 +94,7 @@ export function HistoryComparison({
       <label className={styles.endpoint}>
         {label}
         <select
+          data-long
           value={value}
           title={value}
           onChange={({ target: { value: chosen } }) =>

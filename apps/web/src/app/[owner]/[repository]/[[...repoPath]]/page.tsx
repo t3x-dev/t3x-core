@@ -18,6 +18,7 @@ import {
   useRepositoryRouteParams,
 } from '@/components/project/RepositoryRouteContext';
 import { RepositoryUnavailable } from '@/components/project/RepositoryUnavailable';
+import { Button } from '@/components/ui/button';
 import { useWorkspaceLocation } from '@/components/workspaces/WorkspaceReviewHistory';
 import {
   numberedRepositoryObject,
@@ -167,12 +168,16 @@ function OwnerRepoProjectPageContent() {
   if (!address) return null;
   if (!supported)
     return (
-      <div className="p-8">
-        <p>Repository view not found</p>
-        <Link href={address.canonical_path ?? getProjectIdRepoPath(address.project_id)}>
-          Back to repository
-        </Link>
-      </div>
+      <RepositoryFrame>
+        <div className="flex flex-col items-center gap-4 p-8 text-center">
+          <h1 className="font-medium">This page does not exist</h1>
+          <Button asChild variant="outline">
+            <Link href={address.canonical_path ?? getProjectIdRepoPath(address.project_id)}>
+              Back to the project
+            </Link>
+          </Button>
+        </div>
+      </RepositoryFrame>
     );
   if (!address.canonical_path)
     return <LoadingSpinner message="Opening repository by ID; its name needs migration." />;

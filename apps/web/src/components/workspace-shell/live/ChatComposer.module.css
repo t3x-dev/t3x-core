@@ -209,6 +209,17 @@
   }
 }
 
+/* A finger needs 44px, so the row grows with its buttons and the send button stays round. */
+@media (pointer: coarse) {
+  .dock {
+    --tool: 44px;
+  }
+  .files > button,
+  .tools > button:not(.send) {
+    min-width: 36px;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .form {
     transition: border-color var(--duration-quick) var(--ease-out);

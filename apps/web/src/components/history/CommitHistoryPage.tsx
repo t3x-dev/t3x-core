@@ -610,15 +610,17 @@ function CommitHistoryContent({
             <button
               className={styles.backButton}
               type="button"
+              aria-label="All commits"
               onClick={() => updateQuery({ view: 'list', format: null, trace: null }, true)}
             >
               <ArrowLeft size={15} aria-hidden="true" />
-              All commits
+              <span>All commits</span>
             </button>
           )}
           {returnHref ? (
             <button
               className={styles.backButton}
+              aria-label={backLabel}
               onClick={() => router.push(returnHref)}
               type="button"
             >

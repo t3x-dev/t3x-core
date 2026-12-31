@@ -367,6 +367,15 @@
   gap: 4px 8px;
   min-width: 0;
 }
+/* A long field name gives way, so the old and the new value stay in view. */
+.lastChange > span:first-child:not(:only-child) {
+  min-width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lastChange > :not(:first-child) {
+  flex-shrink: 0;
+}
 .lastChange > span:not(.lastText) {
   flex: none;
   color: var(--text-secondary);
@@ -866,14 +875,6 @@
   .readmeHeader {
     row-gap: 2px;
     padding-block: 8px;
-  }
-  .readmeActions {
-    gap: 0;
-  }
-  .readmeActions button,
-  .readmeActions .sidebarLink {
-    padding-inline: 4px;
-    font-size: 13px;
   }
 }
 
