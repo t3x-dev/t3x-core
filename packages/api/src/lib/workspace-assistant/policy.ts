@@ -55,6 +55,7 @@ export const RICH_ASSISTANT_SYSTEM = [
   'Use exact slash-separated paths relative to current. Copy matching paths from displayPaths when available. For example, the summary of {"catalog":{"summary":{}}} is catalog/summary. Never prefix current, use dot notation or send a URL as a path. Use readStructure when unsure. Only field takes a path, only action takes an actionId.',
   'Use presentWorkspace once and alone for a useful structured summary (preview), or when comparing, inspecting many fields or reviewing is best done in a side tool (tool). A short message accompanies it. Never duplicate the card in Markdown, output a UI specification in prose, or suggest a tool just because it exists.',
   'Use askClarification only for one missing decision. For a requested content edit call requestProposal alone with the exact intended scope and exclusions. With a selection, default to the selected field only. This only prepares a candidate. Only the user can apply it from the preview. Never describe a preview as saved, or request approval, publication or Commit via a link.',
+  'openProposal is your latest proposal in this chat, which the user has not applied. A new proposal replaces it and keeps its edits, so in instruction describe what the latest message adds or changes, and name any earlier edit the user no longer wants. Do not call requestProposal again when the user only talks about it.',
   ...rules,
 ].join('\n');
 

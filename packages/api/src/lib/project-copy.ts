@@ -15,13 +15,7 @@ import {
 } from '@t3x-dev/storage';
 import { normalizeYSchemaObject, sha256CompositionValue } from '@t3x-dev/yschema';
 import type { Context } from 'hono';
-import {
-  type FieldOrder,
-  fieldOrderOfSchema,
-  fieldOrderOfValue,
-  mergeFieldOrder,
-  readFieldOrder,
-} from './field-order';
+import { type FieldOrder, fieldOrderOfTemplate, readFieldOrder } from './field-order';
 import { readSharedMain, sharesValues } from './public-repository';
 import { projectMetadataFields } from './repository-profile';
 import { shippedStarter } from './schema-ecosystem-starters';
@@ -105,15 +99,7 @@ async function prepareTemplate(
     // Only the source file still has the order. The registry stores a template without it.
     ...(shipped
       ? {
-          fieldOrder: [
-            [
-              rootKey,
-              mergeFieldOrder(
-                fieldOrderOfSchema(shipped.contribution.nodes ?? {}),
-                fieldOrderOfValue(starter)
-              ),
-            ],
-          ],
+          fieldOrder: [[rootKey, fieldOrderOfTemplate(shipped)]],
         }
       : {}),
   });

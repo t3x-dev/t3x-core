@@ -63,6 +63,16 @@ export function fieldOrderOfSchema(nodes: Record<string, NodeSchema>): FieldOrde
   });
 }
 
+/** A template's own order: what its Schema lists, then what only its example has. */
+export const fieldOrderOfTemplate = (template: {
+  contribution: { nodes?: Record<string, NodeSchema> };
+  starter?: unknown;
+}): FieldOrder =>
+  mergeFieldOrder(
+    fieldOrderOfSchema(template.contribution.nodes ?? {}),
+    fieldOrderOfValue(template.starter)
+  );
+
 export const inside = (order: FieldOrder, name: string): FieldOrder =>
   (order.find(([known]) => known === name) ?? order.find(([known]) => known === ANY_ITEM))?.[1] ??
   [];
