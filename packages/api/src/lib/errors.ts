@@ -406,21 +406,6 @@ export function formatZodErrors(
 }
 
 /**
- * Default hook for OpenAPIHono to handle Zod validation errors
- *
- * @example
- * const app = new OpenAPIHono({ defaultHook: zodErrorHook });
- */
-/**
- * Type-safe success response for OpenAPI route handlers.
- * Returns `as any` to satisfy strict TypedResponse matching.
- */
-// biome-ignore lint/suspicious/noExplicitAny: generic error handler
-export function successJson<T>(c: Context, data: T, status: 200 | 201 = 200): any {
-  return c.json({ success: true as const, data }, status);
-}
-
-/**
  * Type-safe error response for OpenAPI route handlers.
  * Returns `as any` to satisfy strict TypedResponse matching.
  */

@@ -58,7 +58,6 @@
     "@t3x-dev/api-client": "workspace:*",
     "@t3x-dev/application": "workspace:*",
     "@t3x-dev/core": "workspace:*",
-    "@t3x-dev/runner": "workspace:*",
     "@t3x-dev/storage": "workspace:*",
     "@t3x-dev/transition": "workspace:*",
     "@t3x-dev/yschema": "workspace:*",

@@ -297,23 +297,6 @@ describe('apps/mcp stdio subprocess smoke', () => {
               },
             })
           );
-        } else if (request.url === '/api/v1/runs/failed-run') {
-          response.end(
-            JSON.stringify({
-              success: true,
-              data: {
-                runId: 'failed-run',
-                projectId: receipt.project_id,
-                runnerRunId: null,
-                commitRef: null,
-                leafId: null,
-                status: 'failed',
-                createdAt: '2026-11-25',
-                updatedAt: '2026-11-25',
-                resultJson: null,
-              },
-            })
-          );
         } else if (request.method === 'POST') {
           for await (const _chunk of request) {
             // Wait for the complete request before simulating loss of the response.
@@ -334,7 +317,7 @@ describe('apps/mcp stdio subprocess smoke', () => {
       try {
         const { client, transport } = await connectConfiguredClient({
           T3X_MCP_BACKEND: 'api',
-          T3X_MCP_CAPABILITIES: 'sources:ingest,transitions:prepare,runs:repository',
+          T3X_MCP_CAPABILITIES: 'sources:ingest,transitions:prepare',
           T3X_API_KEY: 'fixture',
           T3X_API_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}/api`,
         });
@@ -416,20 +399,6 @@ describe('apps/mcp stdio subprocess smoke', () => {
           next_action: expect.stringContaining('fresh Review'),
         });
         expect(staleError).not.toHaveProperty('write_outcome');
-
-        const failedRun = await client.callTool({
-          name: 't3x_repository_runs',
-          arguments: {
-            action: 'read',
-            project_id: receipt.project_id,
-            run_id: 'failed-run',
-          },
-        });
-        expect(failedRun.isError).not.toBe(true);
-        expect(parseTextResult(failedRun as Parameters<typeof parseTextResult>[0])).toMatchObject({
-          status: 'failed',
-          run_id: 'failed-run',
-        });
       } finally {
         api.closeAllConnections();
         await new Promise<void>((resolve) => api.close(() => resolve()));

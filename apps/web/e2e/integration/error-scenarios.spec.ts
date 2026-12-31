@@ -86,7 +86,7 @@ test.describe('Error Scenarios', () => {
     });
 
     // Visit multiple key routes
-    const routes = ['/', '/deploy'];
+    const routes = ['/', '/explore'];
 
     for (const route of routes) {
       errors.length = 0;

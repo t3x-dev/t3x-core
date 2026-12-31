@@ -45,7 +45,6 @@ Thumbs.db
 # Logs
 logs/
 *.log
-apps/agent-demo/outbox.jsonl
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

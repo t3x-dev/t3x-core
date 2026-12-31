@@ -6,15 +6,7 @@
 
 import { createYOpsState } from '@t3x-dev/core';
 import type { AnyDB } from '@t3x-dev/storage';
-import {
-  createComparison,
-  createShareToken,
-  deleteProject,
-  ensureMainBranch,
-  insertProject,
-  insertRun,
-  updateRun,
-} from '@t3x-dev/storage';
+import { createShareToken, deleteProject, ensureMainBranch, insertProject } from '@t3x-dev/storage';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { commitRepositoryYOpsState } from '../lib/repository-state-transition';
@@ -37,7 +29,7 @@ import { shareRoutes } from '../routes/share.openapi';
 describe('Share Routes', () => {
   let cleanup: () => Promise<void>;
   let testProjectId: string;
-  let testRunId: string;
+  let testDigest: string;
   const app = new Hono();
   app.route('/', shareRoutes);
 
@@ -50,13 +42,16 @@ describe('Share Routes', () => {
     const project = await insertProject(mockDB, testData.project({ name: 'Share Test Project' }));
     testProjectId = project.projectId;
 
-    // Create a test run
-    const run = await insertRun(mockDB, {
-      run_id: 'run_share_fixture',
-      project_id: testProjectId,
-      status: 'completed',
-    });
-    testRunId = run.runId;
+    await ensureMainBranch(mockDB, testProjectId);
+    ({ commitDigest: testDigest } = await commitRepositoryYOpsState({
+      db: mockDB,
+      projectId: testProjectId,
+      refName: 'main',
+      expectedHead: null,
+      target: createYOpsState({ price: '$12' }),
+      actor: { kind: 'human', id: 'human:test' },
+      intent: 'First version',
+    }));
   });
 
   afterAll(async () => {
@@ -69,8 +64,8 @@ describe('Share Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          entity_type: 'run',
-          entity_id: testRunId,
+          entity_type: 'commit',
+          entity_id: testDigest,
         }),
       });
 
@@ -81,8 +76,8 @@ describe('Share Routes', () => {
       expect(data.data.id).toMatch(/^share_/);
       expect(data.data.token).toBeDefined();
       expect(data.data.token.length).toBeGreaterThan(0);
-      expect(data.data.entity_type).toBe('run');
-      expect(data.data.entity_id).toBe(testRunId);
+      expect(data.data.entity_type).toBe('commit');
+      expect(data.data.entity_id).toBe(testDigest);
       expect(data.data.project_id).toBe(testProjectId);
       expect(data.data.created_at).toBeDefined();
       expect(data.data.revoked_at).toBeNull();
@@ -93,7 +88,7 @@ describe('Share Routes', () => {
         app.request('/v1/share', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ entity_type: 'run', entity_id: testRunId, expires_in_hours }),
+          body: JSON.stringify({ entity_type: 'commit', entity_id: testDigest, expires_in_hours }),
         });
       const created = await create(24);
       expect(created.status).toBe(201);
@@ -108,8 +103,8 @@ describe('Share Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          entity_type: 'run',
-          entity_id: 'run_nonexistent_id',
+          entity_type: 'commit',
+          entity_id: `sha256:${'f'.repeat(64)}`,
         }),
       });
 
@@ -117,7 +112,7 @@ describe('Share Routes', () => {
 
       const data: ApiResponse = await res.json();
       expect(data.success).toBe(false);
-      expect(data.error.code).toBe('SHARE_ENTITY_NOT_FOUND');
+      expect(data.error.code).toBe('NOT_FOUND');
     });
 
     it('returns 400 for missing required fields', async () => {
@@ -125,7 +120,7 @@ describe('Share Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          entity_type: 'run',
+          entity_type: 'commit',
           // missing entity_id
         }),
       });
@@ -141,7 +136,7 @@ describe('Share Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          entity_type: 'run',
+          entity_type: 'commit',
           entity_id: '',
         }),
       });
@@ -162,8 +157,8 @@ describe('Share Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          entity_type: 'run',
-          entity_id: testRunId,
+          entity_type: 'commit',
+          entity_id: testDigest,
         }),
       });
       const data: ApiResponse = await res.json();
@@ -179,100 +174,19 @@ describe('Share Routes', () => {
       expect(data.success).toBe(true);
       expect(data.data.token_info).toBeDefined();
       expect(data.data.token_info.token).toBe(createdToken);
-      expect(data.data.token_info.entity_type).toBe('run');
-      expect(data.data.token_info.entity_id).toBe(testRunId);
-      expect(data.data.entity.passed).toBe(true);
+      expect(data.data.token_info.entity_type).toBe('commit');
+      expect(data.data.token_info.entity_id).toBe(testDigest);
+      expect(data.data.entity).toEqual({ digest: testDigest });
     });
 
-    it('shows only the result of a run, never its prompt, inputs, trace or workflow', async () => {
-      const run = await insertRun(mockDB, {
-        run_id: 'run_share_private',
-        project_id: testProjectId,
-        status: 'completed',
-        leaf_json: JSON.stringify({ content: 'PRIVATE prompt' }),
-        inputs_json: JSON.stringify({ question: 'PRIVATE input' }),
-        workflow_json: JSON.stringify({ webhook_id: 'PRIVATE workflow' }),
-        metadata_json: JSON.stringify({ model: 'model-a', test_case: 'PRIVATE case' }),
-        full_trace_json: JSON.stringify({ steps: ['PRIVATE trace'] }),
-        trace_summary_json: JSON.stringify({
-          latency_ms: 1200,
-          tokens: { total_tokens: 50 },
-          last_output: 'PRIVATE summary',
-        }),
-        result_json: JSON.stringify({
-          run_report: { eval_result: { passed: false, score: 0.4, reason: 'PRIVATE reason' } },
-          assertions: [{ id: 'a1', type: 'fail', message: 'Shown message', evidence: 'PRIVATE' }],
-          evidence_pack: 'PRIVATE evidence',
-        }),
-      });
-      await updateRun(mockDB, run.runId, { title: 'Shown title', tags: ['shown'] });
-      const link = await createShareToken(mockDB, {
-        entity_type: 'run',
-        entity_id: run.runId,
-        project_id: testProjectId,
-      });
-
-      const response = await app.request(`/v1/share/${link.token}`);
-      const body = await response.text();
-      expect(body).not.toContain('PRIVATE');
-      expect(JSON.parse(body).data.entity).toEqual({
-        title: 'Shown title',
-        description: null,
-        tags: ['shown'],
-        passed: false,
-        score: 0.4,
-        latency_ms: 1200,
-        total_tokens: 50,
-        model: 'model-a',
-        assertions: [{ passed: false, message: 'Shown message' }],
-      });
-    });
-
-    it('shows only the figures of a comparison, never the ids of its runs', async () => {
-      const side = {
-        model: 'model-a',
-        prompt_version: 'v1',
-        run_count: 2,
-        pass_rate: 0.5,
-        avg_score: 0.7,
-        avg_latency_ms: 900,
-        avg_tokens: 40,
-      };
-      const comparison = await createComparison(mockDB, {
-        comparison_id: 'comp_share_private',
-        project_id: testProjectId,
-        title: 'Two models',
-        control_config: { model: 'model-a', prompt_version: 'v1' },
-        treatment_config: { model: 'model-b', prompt_version: 'v1' },
-        control_run_ids: ['run_PRIVATE'],
-        treatment_run_ids: [],
-        result_snapshot: {
-          winner: 'control',
-          control: { ...side, outputs: ['PRIVATE output'] },
-          treatment: { ...side, model: 'model-b' },
-          runs: ['PRIVATE run'],
-        },
-      });
-      const link = await createShareToken(mockDB, {
-        entity_type: 'comparison',
-        entity_id: comparison.comparisonId,
-        project_id: testProjectId,
-      });
-
-      const body = await (await app.request(`/v1/share/${link.token}`)).text();
-      expect(body).not.toContain('PRIVATE');
-      expect(JSON.parse(body).data.entity).toEqual({
-        title: 'Two models',
-        winner: 'control',
-        control: side,
-        treatment: { ...side, model: 'model-b' },
-      });
-    });
-
-    it('no longer resolves a historical Leaf share token', async () => {
+    it.each([
+      'leaf',
+      'run',
+      'comparison',
+    ])('no longer resolves an old link to a %s', async (type) => {
       const share = await createShareToken(mockDB, {
-        entity_type: 'leaf',
-        entity_id: 'leaf_archived',
+        entity_type: type as 'leaf',
+        entity_id: `${type}_archived`,
         project_id: testProjectId,
       });
 
@@ -300,8 +214,8 @@ describe('Share Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          entity_type: 'run',
-          entity_id: testRunId,
+          entity_type: 'commit',
+          entity_id: testDigest,
         }),
       });
       const createData: ApiResponse = await createRes.json();
@@ -391,8 +305,8 @@ describe('Share Routes', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          entity_type: 'run',
-          entity_id: testRunId,
+          entity_type: 'commit',
+          entity_id: testDigest,
         }),
       });
       const createData: ApiResponse = await createRes.json();
@@ -425,93 +339,39 @@ describe('Share Routes', () => {
   });
 
   describe('GET /v1/share/entity/:type/:id', () => {
-    let entityRunId: string;
-
-    beforeAll(async () => {
-      // Create a run specifically for list tests
-      const run = await insertRun(mockDB, {
-        run_id: 'run_share_list',
-        project_id: testProjectId,
-        status: 'completed',
+    it('lists the active links of a version, without the revoked ones', async () => {
+      const project = await insertProject(mockDB, testData.project({ name: 'Listed links' }));
+      await ensureMainBranch(mockDB, project.projectId);
+      const { commitDigest } = await commitRepositoryYOpsState({
+        db: mockDB,
+        projectId: project.projectId,
+        refName: 'main',
+        expectedHead: null,
+        target: createYOpsState({ price: '$36' }),
+        actor: { kind: 'human', id: 'human:test' },
+        intent: 'Another version',
       });
-      entityRunId = run.runId;
+      const path = `/v1/share/entity/commit/${encodeURIComponent(commitDigest)}`;
+      const list = async (): Promise<ApiResponse> => (await app.request(path)).json();
+      expect(await list()).toEqual({ success: true, data: [] });
 
-      // Create multiple share tokens for this run
-      for (let i = 0; i < 3; i++) {
-        await app.request('/v1/share', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            entity_type: 'run',
-            entity_id: entityRunId,
-          }),
-        });
-      }
-    });
+      const create = async () =>
+        (
+          (await (
+            await app.request('/v1/share', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ entity_type: 'commit', entity_id: commitDigest }),
+            })
+          ).json()) as ApiResponse
+        ).data.id;
+      const first = await create();
+      const second = await create();
+      const ids = async () => (await list()).data.map(({ id }: { id: string }) => id).sort();
+      expect(await ids()).toEqual([first, second].sort());
 
-    it('lists share tokens for an entity', async () => {
-      const res = await app.request(`/v1/share/entity/run/${entityRunId}`);
-
-      expect(res.status).toBe(200);
-
-      const data: ApiResponse = await res.json();
-      expect(data.success).toBe(true);
-      expect(Array.isArray(data.data)).toBe(true);
-      expect(data.data.length).toBe(3);
-      expect(data.data.every((t: ApiResponse) => t.entity_id === entityRunId)).toBe(true);
-      expect(data.data.every((t: ApiResponse) => t.entity_type === 'run')).toBe(true);
-    });
-
-    it('returns empty array for entity with no tokens', async () => {
-      const res = await app.request('/v1/share/entity/run/run_no_tokens');
-
-      expect(res.status).toBe(200);
-
-      const data: ApiResponse = await res.json();
-      expect(data.success).toBe(true);
-      expect(data.data).toEqual([]);
-    });
-
-    it('excludes revoked tokens from list', async () => {
-      // Create a run with known tokens
-      const run = await insertRun(mockDB, {
-        run_id: 'run_share_revoke',
-        project_id: testProjectId,
-        status: 'completed',
-      });
-
-      // Create 2 tokens
-      const res1 = await app.request('/v1/share', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          entity_type: 'run',
-          entity_id: run.runId,
-        }),
-      });
-      const data1: ApiResponse = await res1.json();
-
-      await app.request('/v1/share', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          entity_type: 'run',
-          entity_id: run.runId,
-        }),
-      });
-
-      // Revoke first token
-      await app.request(`/v1/share/${data1.data.id}`, {
-        method: 'DELETE',
-      });
-
-      // List should show only 1
-      const listRes = await app.request(`/v1/share/entity/run/${run.runId}`);
-      const listData: ApiResponse = await listRes.json();
-
-      expect(listData.success).toBe(true);
-      expect(listData.data).toHaveLength(1);
-      expect(listData.data[0].id).not.toBe(data1.data.id);
+      await app.request(`/v1/share/${first}`, { method: 'DELETE' });
+      expect(await ids()).toEqual([second]);
     });
   });
 });

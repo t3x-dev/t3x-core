@@ -1,11 +1,5 @@
-import {
-  assertSafeAgentEndpoint,
-  fetchAgentEndpoint,
-  UnsafeAgentEndpointError,
-} from '@t3x-dev/runner';
+import { assertPublicAddress, fetchPublicAddress, PrivateAddressError } from './public-address';
 
-// The Runner allowlist names private agents. It must never open them to webhooks or imports.
-const PUBLIC_ONLY = { allowlist: '' };
 const DEFAULT_RESPONSE_BYTES = 64 * 1024;
 const MAX_REDIRECTS = 3;
 
@@ -19,7 +13,7 @@ export class BlockedAddressError extends Error {
 /** True when a person's URL is not a public web address. */
 export async function isBlockedUrl(url: string): Promise<boolean> {
   try {
-    await assertSafeAgentEndpoint(url, PUBLIC_ONLY);
+    await assertPublicAddress(url);
     return false;
   } catch {
     return true;
@@ -36,9 +30,9 @@ export async function fetchOutgoing(
   maxResponseBytes = DEFAULT_RESPONSE_BYTES
 ): Promise<Response> {
   try {
-    return await fetchAgentEndpoint(url, init, { ...PUBLIC_ONLY, maxResponseBytes });
+    return await fetchPublicAddress(url, init, { maxResponseBytes });
   } catch (error) {
-    throw error instanceof UnsafeAgentEndpointError ? new BlockedAddressError() : error;
+    throw error instanceof PrivateAddressError ? new BlockedAddressError() : error;
   }
 }
 

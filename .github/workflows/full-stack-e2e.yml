@@ -127,7 +127,6 @@ jobs:
             run: >-
               node tools/mcp-qualification.mjs --run source-context source-ingestion
               proposal-generation journey source-artifact commit-validation workspace-validation
-              repository-runs
     env:
       NODE_OPTIONS: --max-old-space-size=6144
     services:

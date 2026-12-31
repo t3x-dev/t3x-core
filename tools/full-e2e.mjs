@@ -44,11 +44,9 @@ const mcpPort = process.env.T3X_E2E_MCP_PORT ?? '8317';
 let oauthWebDir;
 const apiPort = process.env.T3X_E2E_API_PORT ?? '8100';
 const webPort = process.env.T3X_E2E_WEB_PORT ?? '3100';
-const runnerPort = process.env.T3X_E2E_RUNNER_PORT ?? '8200';
 const pgPort = process.env.T3X_E2E_PG_PORT ?? '5545';
 const apiUrl = `http://127.0.0.1:${apiPort}`;
 const webUrl = `http://127.0.0.1:${webPort}`;
-const runnerUrl = `http://127.0.0.1:${runnerPort}`;
 const artifactDir = path.resolve(
   repoRoot,
   process.env.T3X_E2E_ARTIFACT_DIR ??
@@ -74,9 +72,6 @@ const runtimeEnv = {
   T3X_API_URL: apiUrl,
   NEXT_PUBLIC_AUTH_DISABLED: authEnabled ? 'false' : 'true',
   PORT: apiPort,
-  RUNNER_HOST: '127.0.0.1',
-  RUNNER_SERVICE_TOKEN: process.env.RUNNER_SERVICE_TOKEN ?? 't3x-e2e-runner-token',
-  RUNNER_URL: runnerUrl,
   T3X_DATA_DIR: dataDir,
   T3X_ENGINE_URL: apiUrl,
   T3X_E2E_ARTIFACT_DIR: artifactDir,
@@ -124,21 +119,11 @@ if (oauthDelegation) {
   });
 }
 
-if (runtimeEnv.T3X_E2E_MCP_PHASE === 'repository-runs') {
-  const webhookPort = process.env.T3X_E2E_WEBHOOK_PORT ?? '18267';
-  runtimeEnv.N8N_WEBHOOK_URL = `http://127.0.0.1:${webhookPort}/webhook`;
-  runtimeEnv.RUNNER_CALLBACK_URL = `${runnerUrl}/callbacks/n8n`;
-  runtimeEnv.T3X_REPOSITORY_RUN_WEBHOOKS = JSON.stringify({
-    configured_run_fixture: 'evaluate-v1',
-  });
-}
-
 if (!allowExternal) {
   Object.assign(runtimeEnv, {
     ANTHROPIC_API_KEY: '',
     GOOGLE_AI_STUDIO_KEY: '',
     GOOGLE_API_KEY: '',
-    N8N_API_KEY: '',
     OPENAI_API_KEY: '',
   });
 }
@@ -164,7 +149,6 @@ process.once('SIGTERM', () => interrupt('SIGTERM'));
 try {
   await assertPortAvailable(Number(apiPort), 'API', 'T3X_E2E_API_PORT');
   await assertPortAvailable(Number(webPort), 'WebUI', 'T3X_E2E_WEB_PORT');
-  await assertPortAvailable(Number(runnerPort), 'Runner', 'T3X_E2E_RUNNER_PORT');
   if (oauthDelegation) {
     await assertPortAvailable(Number(mcpPort), 'MCP', 'T3X_E2E_MCP_PORT');
     await assertPortAvailable(
@@ -182,7 +166,7 @@ try {
     if (oauthDelegation)
       await runCommand(
         'pnpm',
-        ['exec', 'turbo', 'run', 'build', '--filter=@t3x-dev/mcp', '--filter=@t3x-dev/runner'],
+        ['exec', 'turbo', 'run', 'build', '--filter=@t3x-dev/mcp'],
         runtimeEnv
       );
     else await runCommand('pnpm', ['build:webui'], runtimeEnv);
@@ -194,13 +178,6 @@ try {
     const { migratePostgresStorage } = await import('../packages/storage/dist/index.js');
     await migratePostgresStorage({ connectionString: runtimeEnv.DATABASE_URL });
   }
-
-  const runner = startLoggedProcess('runner', 'node', ['apps/runner/dist/server.js'], {
-    ...runtimeEnv,
-    PORT: runnerPort,
-  });
-  children.push(runner);
-  await waitForUrl(`${runnerUrl}/health`, runner, 90_000);
 
   const apiEntry =
     isolatedMcp && runtimeEnv.T3X_E2E_MCP_PHASE === 'transition-statement'
@@ -329,7 +306,6 @@ try {
     ...(interruptExitCode !== undefined && { interrupt_exit_code: interruptExitCode }),
     api_url: apiUrl,
     webui_url: webUrl,
-    runner_url: runnerUrl,
     data_dir: dataRetained ? dataDir : null,
     error: caughtError?.message ?? null,
     artifacts: {

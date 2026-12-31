@@ -136,10 +136,6 @@ describe('L1-L4 import boundaries', () => {
       s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 
     const allowed = [
-      'app/deploy/compare/page.tsx:import @/infrastructure',
-      'app/deploy/eval/[runId]/page.tsx:import @/infrastructure',
-      'app/deploy/eval/[runId]/page.tsx:import @/infrastructure/export/report',
-      'app/deploy/layout.tsx:import @/infrastructure',
       'app/invitations/page.tsx:import @/infrastructure/sharedApiClient',
       'app/page.tsx:import @/infrastructure/core',
       'app/page.tsx:import @/infrastructure/namespaces',

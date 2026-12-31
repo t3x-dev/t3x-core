@@ -207,7 +207,6 @@ test('Browsing, account and report pages share the same edges', async ({ page })
     '/explore',
     '/settings',
     '/settings/profile',
-    '/deploy',
   ]) {
     await page.setViewportSize({ width: 1539, height: 900 });
     await page.goto(path);

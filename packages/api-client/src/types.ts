@@ -947,7 +947,7 @@ export interface ShareToken {
 }
 
 export interface CreateShareTokenInput {
-  entity_type: 'run' | 'comparison' | 'commit';
+  entity_type: 'commit';
   entity_id: string;
   project_id: string;
   expires_in_hours?: number;

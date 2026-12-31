@@ -109,13 +109,3 @@ packages:
     readme_required: false
     api_extractor: false
     why: Storage layer for self-hosted product deployments.
-
-  - name: "@t3x-dev/runner"
-    path: apps/runner
-    access: restricted
-    publish_state: applied
-    npm_publish: false
-    stability_tier: internal
-    readme_required: false
-    api_extractor: false
-    why: Evaluation runner; not part of the alpha public surface.

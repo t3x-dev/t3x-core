@@ -19,9 +19,7 @@ import {
   getRuntimePostgresClient,
   pinoLogger,
   startRealtimeListener,
-  startTimeoutChecker,
   stopRealtimeListener,
-  stopTimeoutChecker,
 } from '@t3x-dev/api';
 import { resolveApiAuthenticationMode, resolveApiHost } from './network.js';
 import { installProcessDiagnostics, recordProcessDiagnostic } from './processDiagnostics.js';
@@ -71,7 +69,6 @@ pinoLogger.info(
     database: process.env.DATABASE_URL ? 'PostgreSQL' : 'Embedded PostgreSQL (local)',
     anthropic_key: process.env.ANTHROPIC_API_KEY ? 'configured' : 'not set',
     google_ai_key: process.env.GOOGLE_AI_STUDIO_KEY ? 'configured' : 'not set',
-    runner_url: process.env.RUNNER_BASE_URL || 'not set',
   },
   'Environment loaded'
 );
@@ -85,7 +82,6 @@ let cleanupInterval: ReturnType<typeof setInterval> | null = null;
 const shutdown = async (signal: NodeJS.Signals) => {
   recordProcessDiagnostic('shutdown_signal', { signal });
   pinoLogger.info('Shutting down...');
-  stopTimeoutChecker();
   if (cleanupInterval) {
     clearInterval(cleanupInterval);
     cleanupInterval = null;
@@ -148,9 +144,6 @@ async function start() {
       },
       60 * 60 * 1000
     );
-
-    // Start background tasks
-    startTimeoutChecker();
 
     const server = serve({
       fetch: app.fetch,

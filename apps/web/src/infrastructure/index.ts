@@ -11,7 +11,6 @@ export * from './chat';
 export * from './commits';
 export * from './conversations';
 export * from './core';
-export * from './deploy';
 
 export * from './generation';
 
@@ -20,7 +19,6 @@ export * from './misc';
 export * from './pins';
 export * from './projects';
 export * from './relations';
-export * from './runner';
 export * from './sourceEvidence';
 export * from './sourceThreads';
 export * from './treeDiff';

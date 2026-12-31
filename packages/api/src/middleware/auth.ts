@@ -29,11 +29,9 @@ import {
   localDevelopmentRequestPrincipal,
   requestPrincipalFromApiKey,
   requestPrincipalFromSession,
-  runnerRequestPrincipal,
   setRequestPrincipal,
   WEB_SESSION_TOKEN_PREFIX,
 } from '../lib/request-principal';
-import { isRunnerServiceRoute, runnerServiceAuthenticationError } from '../lib/runner-service-auth';
 import type { AppEnv } from '../types';
 import { pinoLogger } from './logger';
 
@@ -121,18 +119,6 @@ function isPublicPath(path: string, method?: string): boolean {
  * Only disabled when AUTH_DISABLED is explicitly set to 'true'.
  */
 export async function authMiddleware(c: Context<AppEnv>, next: Next) {
-  // Runner callbacks and lookups use a narrowly scoped service identity. Check
-  // this before AUTH_DISABLED so machine routes never become anonymous as a
-  // side effect of local-development settings.
-  if (isRunnerServiceRoute(c.req.path, c.req.method)) {
-    const authenticationError = runnerServiceAuthenticationError(c);
-    if (authenticationError) return authenticationError;
-    const identityOverride = rejectIdentityOverride(c);
-    if (identityOverride) return identityOverride;
-    setRequestPrincipal(c, runnerRequestPrincipal());
-    return next();
-  }
-
   // Skip auth only when explicitly disabled (AUTH_DISABLED=true, case-insensitive).
   // Production builds require an additional explicit opt-in so a stray
   // AUTH_DISABLED=true cannot silently expose a deployed API.

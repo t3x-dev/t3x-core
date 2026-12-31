@@ -210,9 +210,6 @@ describe('Repository Checks', () => {
     mocks.query = 'workspace=ws%3Amain&kind=review';
     render(<ProjectChecksPage projectId="p" />);
     const link = await screen.findByRole('link', { name: /Snapshot r12/ });
-    for (const name of ['Checks', 'Evaluations', 'Agents']) {
-      expect(screen.getByRole('link', { name })).toHaveAttribute('draggable', 'false');
-    }
     const url = new URL(link.getAttribute('href') ?? '', 'http://localhost');
     expect(url.pathname).toBe('/owner/repo/checks/review%3Ar12');
     expect(url.searchParams.get('returnTo')).toBe(

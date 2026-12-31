@@ -1,11 +1,12 @@
 import http from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  assertSafeAgentEndpoint,
-  fetchAgentEndpoint,
-  isBlockedAgentAddress,
-  UnsafeAgentEndpointError,
-} from '../endpoint-security.js';
+  assertPublicAddress,
+  createPinnedAgent,
+  fetchPublicAddress,
+  isPrivateAddress,
+  PrivateAddressError,
+} from '../../lib/public-address';
 
 function credentialBearingEndpoint() {
   const endpoint = new URL('https://agent.example');
@@ -14,7 +15,7 @@ function credentialBearingEndpoint() {
   return endpoint.href;
 }
 
-describe('runner endpoint security', () => {
+describe('public addresses', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -60,7 +61,7 @@ describe('runner endpoint security', () => {
     'ff02::1',
     '4000::1',
   ])('classifies special-purpose address %s as blocked', (address) => {
-    expect(isBlockedAgentAddress(address)).toBe(true);
+    expect(isPrivateAddress(address)).toBe(true);
   });
 
   it.each([
@@ -75,12 +76,12 @@ describe('runner endpoint security', () => {
     '2606:4700:4700::1111',
     '3ffe:ffff::1',
   ])('keeps globally routable boundary address %s available', (address) => {
-    expect(isBlockedAgentAddress(address)).toBe(false);
+    expect(isPrivateAddress(address)).toBe(false);
   });
 
   it('allows a public address returned by DNS', async () => {
     await expect(
-      assertSafeAgentEndpoint('https://agent.example/run', {
+      assertPublicAddress('https://agent.example/run', {
         lookup: async () => [{ address: '93.184.216.34' }],
       })
     ).resolves.toBeUndefined();
@@ -88,28 +89,16 @@ describe('runner endpoint security', () => {
 
   it('blocks a hostname when any resolved address is private', async () => {
     await expect(
-      assertSafeAgentEndpoint('https://agent.example/run', {
+      assertPublicAddress('https://agent.example/run', {
         lookup: async () => [{ address: '93.184.216.34' }, { address: '127.0.0.1' }],
       })
-    ).rejects.toBeInstanceOf(UnsafeAgentEndpointError);
+    ).rejects.toBeInstanceOf(PrivateAddressError);
   });
 
-  it('blocks loopback endpoints unless their exact origin is allowlisted', async () => {
-    await expect(
-      assertSafeAgentEndpoint('http://127.0.0.1:9000/run', { allowlist: '' })
-    ).rejects.toThrow('RUNNER_ENDPOINT_ALLOWLIST');
-
-    await expect(
-      assertSafeAgentEndpoint('http://127.0.0.1:9000/run', {
-        allowlist: 'http://127.0.0.1:9000',
-      })
-    ).resolves.toBeUndefined();
-
-    await expect(
-      assertSafeAgentEndpoint('http://127.0.0.1:9001/run', {
-        allowlist: 'http://127.0.0.1:9000',
-      })
-    ).rejects.toBeInstanceOf(UnsafeAgentEndpointError);
+  it('blocks a loopback address', async () => {
+    await expect(assertPublicAddress('http://127.0.0.1:9000/run')).rejects.toBeInstanceOf(
+      PrivateAddressError
+    );
   });
 
   it.each([
@@ -117,16 +106,14 @@ describe('runner endpoint security', () => {
     'ftp://agent.example/run',
     credentialBearingEndpoint(),
   ])('rejects unsupported or credential-bearing endpoint %s', async (endpoint) => {
-    await expect(assertSafeAgentEndpoint(endpoint)).rejects.toBeInstanceOf(
-      UnsafeAgentEndpointError
-    );
+    await expect(assertPublicAddress(endpoint)).rejects.toBeInstanceOf(PrivateAddressError);
   });
 
-  it('forces manual redirect handling for outbound agent requests', async () => {
+  it('forces manual redirect handling for outgoing requests', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 302 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await fetchAgentEndpoint(
+    await fetchPublicAddress(
       'https://agent.example/run',
       { redirect: 'follow' },
       { lookup: async () => [{ address: '93.184.216.34' }] }
@@ -148,18 +135,12 @@ describe('runner endpoint security', () => {
     try {
       const address = server.address();
       if (!address || typeof address === 'string') throw new Error('Expected a TCP test server');
-      const origin = `http://agent.invalid:${address.port}`;
-
-      const response = await fetchAgentEndpoint(
-        `${origin}/run`,
-        {},
-        {
-          allowlist: origin,
-          lookup: async () => [{ address: '127.0.0.1', family: 4 }],
-        }
-      );
+      const agent = createPinnedAgent([{ address: '127.0.0.1', family: 4 }]);
+      const init: RequestInit & { dispatcher: typeof agent } = { dispatcher: agent };
+      const response = await fetch(`http://agent.invalid:${address.port}/run`, init);
 
       expect(await response.json()).toEqual({ host: `agent.invalid:${address.port}` });
+      await agent.close();
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));

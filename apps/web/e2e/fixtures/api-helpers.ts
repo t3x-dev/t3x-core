@@ -279,34 +279,6 @@ export async function cleanupProjects(
 }
 
 /**
- * Create a deploy agent
- */
-export async function createTestDeployAgent(
-  request: APIRequestContext,
-  id: string,
-  name: string,
-  endpoint: string,
-  projectId: string
-): Promise<string> {
-  const response = await request.post(`${API_BASE}/deploy-agents`, {
-    data: { id, name, endpoint, type: 'http', project_id: projectId },
-  });
-  const data = await response.json();
-  if (!data.success) throw new Error(`Failed to create deploy agent: ${data.error?.message}`);
-  return data.data.deploy_agent_id;
-}
-
-/**
- * Delete a deploy agent (cleanup)
- */
-export async function cleanupDeployAgent(
-  request: APIRequestContext,
-  agentId: string
-): Promise<void> {
-  await request.delete(`${API_BASE}/deploy-agents/${agentId}`);
-}
-
-/**
  * Create a branch
  */
 export async function createTestBranch(
@@ -376,27 +348,4 @@ export async function getCurrentBranch(
   const data = await response.json();
   if (!data.success) throw new Error(`Failed to get current branch: ${data.error?.message}`);
   return data.data;
-}
-
-/**
- * Create a run via API
- */
-export async function createTestRun(
-  request: APIRequestContext,
-  leafId: string,
-  options?: { projectId?: string; model?: string; promptVersion?: string }
-): Promise<string> {
-  const response = await request.post(`${API_BASE}/runs`, {
-    data: {
-      project_id: options?.projectId,
-      leaf: { id: leafId, type: 'eval' },
-      metadata: {
-        model: options?.model || 'test-model',
-        prompt_version: options?.promptVersion || 'v1',
-      },
-    },
-  });
-  const data = await response.json();
-  if (!data.success) throw new Error(`Failed to create run: ${data.error?.message}`);
-  return data.data.run_id;
 }

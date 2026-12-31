@@ -24,12 +24,9 @@ import { useRunPagination } from '@/hooks/projects/useRunPagination';
 import { useSchemaCheck } from '@/hooks/projects/useSchemaCheck';
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
-import { EvaluationRecords } from './EvaluationRecords';
 import { PageCheckSummary } from './PageCheckSummary';
 import styles from './ProjectChecksPage.module.css';
-import { RunAgents } from './RunAgents';
 import { RunDetails } from './RunDetails';
-import { RunHeader, type RunView } from './RunHeader';
 import { RunRecords } from './RunRecords';
 import { SchemaCheckSummary } from './SchemaCheckSummary';
 
@@ -38,34 +35,10 @@ interface ProjectChecksProps {
   recordId?: string;
 }
 
-export function ProjectChecksPage(props: ProjectChecksProps) {
-  const search = useSearchParams();
-  const section = useViewPreference({
-    key: 't3x.run.section',
-    scope: { projectId: props.projectId },
-    options: ['checks', 'evaluations', 'agents'],
-    defaultValue: 'checks',
-  });
-  const unqualified = !Array.from(search.keys()).some((key) => key !== 'tab');
-  const view = props.recordId
-    ? 'checks'
-    : unqualified
-      ? section.value
-      : (search.get('view') ?? 'checks');
-  if (view === 'evaluations')
-    return <EvaluationRecords projectId={props.projectId} onChoose={section.select} />;
-  if (view === 'agents') return <RunAgents projectId={props.projectId} onChoose={section.select} />;
-  return <CheckRecordsPage {...props} onChoose={section.select} />;
-}
-
 /** Search and filters stand open from this many runs. Before that, one press opens them. */
 const MANY_RUNS = 10;
 
-function CheckRecordsPage({
-  projectId,
-  recordId: routeRecordId,
-  onChoose,
-}: ProjectChecksProps & { onChoose: (view: RunView) => void }) {
+export function ProjectChecksPage({ projectId, recordId: routeRecordId }: ProjectChecksProps) {
   const recordId = decodeCheckRecordId(routeRecordId);
   const pathname = usePathname();
   const repositoryPath = getCanonicalRepositoryPath(pathname);
@@ -193,10 +166,8 @@ function CheckRecordsPage({
           {context ? <span className={styles.context}>{context}</span> : null}
         </PageTitle>
       ) : (
-        <RunHeader
-          base={base}
-          view="checks"
-          onChoose={onChoose}
+        <PageTitle
+          title="Run"
           action={
             <>
               {current && !showTools ? (

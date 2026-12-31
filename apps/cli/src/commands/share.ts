@@ -20,7 +20,7 @@ export function registerShareCommands(program: Command): void {
     .command('create')
     .description('Create a share link')
     .requiredOption('-p, --project <id>', 'Project ID')
-    .requiredOption('--entity-type <type>', 'Entity type (commit, run, comparison)')
+    .requiredOption('--entity-type <type>', 'Entity type (commit)')
     .requiredOption('--entity-id <id>', 'Entity ID')
     .option('--expires <hours>', 'Expiration in hours')
     .option('--json', 'Output as JSON')

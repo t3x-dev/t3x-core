@@ -46,7 +46,6 @@ console.log('fixture build started');
           T3X_E2E_ARTIFACT_DIR: directory,
           T3X_E2E_API_PORT: port,
           T3X_E2E_WEB_PORT: port,
-          T3X_E2E_RUNNER_PORT: port,
           T3X_E2E_PG_PORT: port,
         },
         stdio: ['ignore', 'pipe', 'ignore'],

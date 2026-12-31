@@ -44,7 +44,6 @@ surface. They may be promoted later after API stability review:
 - `@t3x-dev/cli`
 - `@t3x-dev/mcp`
 - `@t3x-dev/storage`
-- `@t3x-dev/runner`
 
 ## Rules
 

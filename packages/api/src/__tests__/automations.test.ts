@@ -28,7 +28,7 @@ async function account(name: string) {
   await createWebhook(setup.db, {
     projectId,
     url: `https://${name}.example.test`,
-    events: ['run.failed'],
+    events: ['merge.completed'],
     secret: 'secret-1234',
   });
   return projectId;

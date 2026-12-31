@@ -11,9 +11,7 @@ import { z } from '@hono/zod-openapi';
 
 export const CreateShareLinkRequest = z
   .strictObject({
-    entity_type: z
-      .enum(['run', 'comparison', 'commit'])
-      .openapi({ description: 'Type of entity to share' }),
+    entity_type: z.enum(['commit']).openapi({ description: 'Type of entity to share' }),
     entity_id: z.string().min(1).openapi({ description: 'ID of the entity to share' }),
     project_id: z
       .string()
@@ -53,8 +51,7 @@ export const ShareResolveResponse = z
   .object({
     token_info: ShareLinkResponse,
     entity: z.unknown().openapi({
-      description:
-        'The result of the shared run or comparison, without its prompt, inputs or trace, or the commit digest',
+      description: 'The commit digest',
     }),
     page: z
       .string()

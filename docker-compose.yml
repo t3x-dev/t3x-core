@@ -5,15 +5,9 @@
 #   t3x-api    (8000)  Core API (Hono + Zod OpenAPI, auth-on by default)
 #   t3x-webui  (3000)  WebUI (Next.js, auth-on by default)
 #
-# Optional services (via profiles):
-#   t3x-runner   profile: runner      (8080)
-#   agent-demo   profile: agent-demo  (9000)
-#   n8n          profile: n8n         (5678)
-#
 # Usage:
 #   cp .env.example .env              # Add your ANTHROPIC_API_KEY
 #   docker compose up -d --build
-#   docker compose --profile runner up -d --build
 #   docker compose down
 
 services:
@@ -66,7 +60,6 @@ services:
       - T3X_ALLOW_AUTH_DISABLED_IN_PRODUCTION=${AUTH_DISABLED:-false}
       - T3X_OPERATOR_USER_IDS=${T3X_OPERATOR_USER_IDS:-}
       - T3X_OPERATOR_KEY_IDS=${T3X_OPERATOR_KEY_IDS:-}
-      - RUNNER_SERVICE_TOKEN=${RUNNER_SERVICE_TOKEN:-}
       - ANTHROPIC_API_KEY
       - OPENAI_API_KEY
       - GOOGLE_AI_STUDIO_KEY
@@ -90,7 +83,6 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         T3X_API_URL: http://t3x-api:8000
-        NEXT_PUBLIC_RUNNER_ENABLED: ${NEXT_PUBLIC_RUNNER_ENABLED:-true}
         NEXT_PUBLIC_AUTH_DISABLED: ${AUTH_DISABLED:-false}
     container_name: t3x-webui
     ports:
@@ -117,108 +109,10 @@ services:
     networks:
       - t3x-network
 
-  # ============================================
-  # T3X Runner (Eval Engine)
-  # ============================================
-  t3x-runner:
-    build:
-      context: .
-      dockerfile: apps/runner/Dockerfile
-    container_name: t3x-runner
-    ports:
-      # Runner control routes are intentionally exposed only on host loopback.
-      - "127.0.0.1:${RUNNER_PORT:-8080}:8080"
-    environment:
-      - PORT=8080
-      # Inter-container callers need the service to listen on the Docker network.
-      - RUNNER_HOST=0.0.0.0
-      # Required for the authenticated API-to-Runner control plane.
-      - RUNNER_SERVICE_TOKEN=${RUNNER_SERVICE_TOKEN:-}
-      - T3X_API_URL=http://t3x-api:8000
-      - N8N_WEBHOOK_URL=http://n8n:5678/webhook
-      - N8N_API_URL=http://n8n:5678/api/v1
-      - N8N_API_KEY=${N8N_API_KEY:-}
-      - LOG_LEVEL=info
-      # Exact private origins Runner may call; public HTTP(S) origins do not need listing.
-      - RUNNER_ENDPOINT_ALLOWLIST=${RUNNER_ENDPOINT_ALLOWLIST:-http://agent-demo:9000}
-      # Trace storage policy: always | on_failure | on_violation
-      - TRACE_POLICY=${TRACE_POLICY:-always}
-      # CORS: Allow WebUI access from common local origins
-      - CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
-      # LLM for assertion generation
-      - ANTHROPIC_API_KEY
-    depends_on:
-      t3x-api:
-        condition: service_healthy
-    restart: unless-stopped
-    profiles:
-      - runner
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:8080/health').then(r => r.ok ? process.exit(0) : process.exit(1))"]
-      interval: 30s
-      timeout: 3s
-      retries: 3
-    networks:
-      - t3x-network
-
-  # ============================================
-  # Agent Demo (Summarize + Email)
-  # ============================================
-  agent-demo:
-    build:
-      context: ./apps/agent-demo
-      dockerfile: Dockerfile
-    container_name: agent-demo
-    ports:
-      - "9000:9000"
-    environment:
-      - PORT=9000
-      - AGENT_DEMO_OUTBOX_DIR=/app/outbox
-    volumes:
-      - agent-outbox:/app/outbox
-    restart: unless-stopped
-    profiles:
-      - agent-demo
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:9000/health').then(r => r.ok ? process.exit(0) : process.exit(1))"]
-      interval: 30s
-      timeout: 3s
-      retries: 3
-    networks:
-      - t3x-network
-
-  # ============================================
-  # n8n - Workflow Orchestration (optional)
-  # ============================================
-  n8n:
-    image: n8nio/n8n:latest
-    container_name: t3x-n8n
-    ports:
-      - "5678:5678"
-    volumes:
-      - n8n-data:/home/node/.n8n
-    environment:
-      - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
-      - N8N_RUNNERS_ENABLED=true
-      - N8N_HOST=0.0.0.0
-      - N8N_PORT=5678
-      - N8N_PROTOCOL=http
-      - WEBHOOK_URL=http://localhost:5678
-      - GENERIC_TIMEZONE=UTC
-    restart: unless-stopped
-    profiles:
-      - n8n
-    networks:
-      - t3x-network
-
 networks:
   t3x-network:
     driver: bridge
 
 volumes:
   postgres-data:
-    driver: local
-  agent-outbox:
-    driver: local
-  n8n-data:
     driver: local
