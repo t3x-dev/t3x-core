@@ -93,7 +93,7 @@ export async function generatePageDesign(input: {
     });
   });
   late.catch(() => {});
-  for (let attemptIndex = 0; ; attemptIndex++) {
+  const write = async (attemptIndex: number) => {
     const execution = await executeMeteredInference({
       runtime: inference.runtime,
       input: {
@@ -130,20 +130,40 @@ export async function generatePageDesign(input: {
         };
       },
     });
-    // A file that was cut off would be cut off again, so only a broken rule gets a second try.
-    const source = htmlFile(execution.value);
+    // A file that was cut off would be cut off again, so it gets no second try.
+    return htmlFile(execution.value);
+  };
+  const read = (source: string) => {
     try {
       return { source, ...checkedDesign(source, commitDigest, graph, title) };
     } catch (error) {
-      if (!(error instanceof PageDesignError)) throw error;
-      if (attemptIndex > 0) throw new PageDesignUnfinishedError(error.message);
-      messages.push(
-        { role: 'assistant', content: execution.value },
-        {
-          role: 'user',
-          content: `T3X refused this design:\n${error.problems.join('\n')}\nAnswer with the whole corrected HTML file.`,
-        }
-      );
+      if (error instanceof PageDesignError) return error;
+      throw error;
     }
+  };
+
+  const source = await write(0);
+  const first = read(source);
+  const refused = first instanceof PageDesignError;
+  if (!refused && !first.notShown.length) return first;
+  messages.push(
+    { role: 'assistant', content: source },
+    {
+      role: 'user',
+      content: `${
+        refused
+          ? `T3X refused this design:\n${first.problems.join('\n')}`
+          : `The page does not show these fields:\n${first.notShown.slice(0, 40).join('\n')}`
+      }\nAnswer with the whole corrected HTML file.`,
+    }
+  );
+  try {
+    const second = read(await write(1));
+    if (second instanceof PageDesignError) throw new PageDesignUnfinishedError(second.message);
+    return refused || second.notShown.length < first.notShown.length ? second : first;
+  } catch (error) {
+    // A page that leaves something out is still better than none. The person sees what is left out.
+    if (refused) throw error;
+    return first;
   }
 }

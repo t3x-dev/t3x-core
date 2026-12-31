@@ -70,7 +70,7 @@ it('fills values, lists and the project name from the committed version', () => 
 <i>Temples;</i><i>Food market;</i>`);
   expect(page.html).toContain('<title>Kyoto trip</title>');
   expect(page.html).toContain(`Approved version ${page.commitDigest.slice(7, 14)}`);
-  expect(page).toMatchObject({ missing: [], notShown: ['notes', 'ready'], copied: [] });
+  expect(page).toMatchObject({ missing: [], notShown: ['ready'], copied: [] });
 });
 
 it('says what a version lacks and what the design leaves out', () => {
@@ -201,6 +201,35 @@ it('repeats over named entries in the order of a field, and writes readable numb
   expect(page.text).toBe('1 Prototype 20; 2 Beta 195,000; 3 Launch 1,234.5;');
   expect(page.facts[0]).toEqual(['steps', 'prototype', 'title']);
   expect(page.notShown).toEqual([]);
+});
+
+it('writes the names of fields, so nobody has to make up a title', () => {
+  const book = {
+    novel: {
+      title: 'The Salt Road',
+      chapter_1: { text: 'Dawn' },
+      chapter_2: { text: 'Noon' },
+      stops: ['Quay'],
+      notes: '',
+    },
+  };
+  const page = fill(
+    '<h1>{{novel/title}}</h1><p data-each="novel">{{. | name}}: {{./text}}</p><p data-each="novel/stops">{{. | name}} {{.}}</p><p data-if="novel/notes">{{novel/notes}}</p><b>{{novel/chapter_1 | name}}</b>',
+    book
+  );
+  expect(page.body).toBe(
+    '<h1>The Salt Road</h1><p>Chapter 1: Dawn</p><p>Chapter 2: Noon</p><p>1 Quay</p><b>Chapter 1</b>'
+  );
+  expect(page).toMatchObject({ missing: [], notShown: [] });
+  const targets = { app_rating: 4.5, riders: 12000 };
+  expect(fill('<p data-each="targets">{{. | name}}: {{. | number}}</p>', { targets }).body).toBe(
+    '<p>App rating: 4.5</p><p>Riders: 12,000</p>'
+  );
+  // A name alone does not show the value.
+  expect(fill('<h1>{{novel/title | name}}</h1>', book).notShown).toContain('novel/title');
+  expect(fill('<h1>{{novel/title}} {{novel/end | name}}</h1>', book).missing).toEqual([
+    'novel/end',
+  ]);
 });
 
 it('draws a bar from two values and keeps it inside its box', () => {

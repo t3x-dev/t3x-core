@@ -11,7 +11,8 @@ page always shows approved values.
 | Write | To get |
 |---|---|
 | `{{trip/people}}` | One value. `~1` stands for `/` and `~0` for `~` inside a name |
-| `data-each="trip/stays"` | The element once for each item of a list, or of a group of named entries. Inside: `{{.}}`, `{{./name}}` and `{{#}}` for its number |
+| `{{trip/day_2 \| name}}` | The name of the field, Day 2. `{{. \| name}}` is the name of the item inside `data-each` |
+| `data-each="trip/stays"` | The element once for each item of a list, or for each entry of a group. In a group that holds both plain values and groups, the groups are the items. Inside: `{{.}}`, `{{./name}}` and `{{#}}` for its number |
 | `data-if="trip/notes"` | The element only while the field has a value |
 | `{{trip/cost \| number}}` | 195000 written as 195,000 |
 | `data-sort="date"` | Next to `data-each`: the items in the order of one of their fields |
@@ -42,7 +43,7 @@ page always shows approved values.
   person a link that opens Share.
 - **From T3X itself.** In Share, **Design** lets the AI of this T3X write a design, with the same rules
   and checks. It uses the configured AI key, and the person can choose the model. It sees what the values look like, with long texts and
-  lists cut. A broken rule gets one more try, and all of it stops after two minutes. A hosted T3X can
+  lists cut. A broken rule or a field that is left out gets one more try, and all of it stops after two minutes. A hosted T3X can
   limit it to a plan through the `project.page-design` feature.
 - **Every version.** The approved design is used for each version and behind public links. If a
   version does not fit it, the link shows the default page.
