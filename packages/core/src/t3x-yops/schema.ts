@@ -28,5 +28,4 @@ const UnrelateOpSchema = z
   .strict();
 
 export const YOpSchema = z.union([GenericYOpSchema, RelateOpSchema, UnrelateOpSchema]);
-export const YOpsDocumentSchema = z.object({ yops: z.array(YOpSchema).min(1) }).strict();
 export { genericValidateOps as validateGenericOps };

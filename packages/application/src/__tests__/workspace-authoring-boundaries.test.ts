@@ -5,7 +5,6 @@ import {
   currentComposition,
   nodeHistory,
   publishDraftAction,
-  restoreNodeToAction,
   selectedActionView,
 } from '../workspace-authoring';
 
@@ -79,15 +78,6 @@ describe('Draft authoring identity and retry boundaries', () => {
     expect(currentComposition(first.ledger)).toEqual({ x: { n: 2 } });
     expect(first.ledger.actions[0].actor.id).toBe('maya');
   });
-  it('projects nested leaf changes and restores to the current renamed path', () => {
-    let ledger = createDraftActionLedger({ config: { x: 1, y: 2 } });
-    ledger = save(ledger, [{ set: { path: 'config/x', value: 3 } }]);
-    const card = selectedActionView(ledger)!.cards[0];
-    expect(card.path).toBe('config/x');
-    ledger = save(ledger, [{ rename: { path: 'config/x', to: 'z' } }]);
-    expect(selectedActionView(ledger, 'a1')!.cards[0]).toEqual(card);
-    expect(restoreNodeToAction(ledger, card.nodeId, 'a1').path).toBe('config/z');
-  });
   it('does not treat a real document key as an internal wrapper', () => {
     const ledger = save(createDraftActionLedger({ document: { x: 1 } }), [
       { set: { path: 'document/x', value: 2 } },
@@ -97,11 +87,7 @@ describe('Draft authoring identity and retry boundaries', () => {
 });
 
 // These cases cross the persistence/reconstruction boundary rather than inspecting private helpers.
-import {
-  compileDraftComposition,
-  parseDraftActionLedger,
-  previewCompensate,
-} from '../workspace-authoring';
+import { compileDraftComposition, parseDraftActionLedger } from '../workspace-authoring';
 
 it('reconstructs JSON object ordering and rejects a tampered immutable action', () => {
   const ledger = save(createDraftActionLedger({ z: 1, a: { z: 2, a: 3 } }), [
@@ -119,12 +105,6 @@ it('retains identity replacement even when the final bytes match', () => {
   ]);
   expect(ledger.actions).toHaveLength(1);
   expect(selectedActionView(ledger)?.cards[0].nodeId).not.toBe('node:x');
-});
-it('does not compensate onto a recreated node with coincidentally equal bytes', () => {
-  let ledger = save(createDraftActionLedger({ x: 1 }), [{ set: { path: 'x', value: 2 } }]);
-  ledger = save(ledger, [{ unset: { path: 'x' } }]);
-  ledger = save(ledger, [{ set: { path: 'x', value: 2 } }]);
-  expect(previewCompensate(ledger, 'a1').conflicts).toHaveLength(1);
 });
 it('lowers recipes at sequential inputs with exact source operation ownership', () => {
   const ledger = save(createDraftActionLedger({ items: [1, 2] }), [

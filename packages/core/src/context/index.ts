@@ -6,7 +6,6 @@
 
 export {
   buildConversationContext,
-  buildMemoryFromPins,
   type ContextBuildInput,
   type ConversationData,
   estimateTokens,

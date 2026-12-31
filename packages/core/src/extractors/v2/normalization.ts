@@ -128,53 +128,6 @@ export function canonicalizeMultiValueScalarsInRecord<T extends Record<string, u
   return out;
 }
 
-/**
- * Walk a parsed YOp array and canonicalize the value slots that carry
- * possibly-multi-value scalars. Acts on the two YOp verbs that hold slot
- * values today: `set` (single value) and `populate` (record of values).
- *
- * Returns a new array; the input is not mutated. Non-targeted op shapes
- * pass through unchanged. Source metadata is preserved verbatim.
- */
-export function canonicalizeYOps<T extends Record<string, unknown>>(ops: readonly T[]): T[] {
-  return ops.map((op) => canonicalizeYOp(op));
-}
-
-export function canonicalizeYOp<T extends Record<string, unknown>>(op: T): T {
-  const setPayload = op.set;
-  if (setPayload && typeof setPayload === 'object' && !Array.isArray(setPayload)) {
-    const inner = setPayload as Record<string, unknown>;
-    if ('value' in inner) {
-      const next = canonicalizeMultiValueScalar(inner.value);
-      if (next !== inner.value) {
-        return { ...op, set: { ...inner, value: next } } as T;
-      }
-    }
-  }
-
-  const populatePayload = op.populate;
-  if (populatePayload && typeof populatePayload === 'object' && !Array.isArray(populatePayload)) {
-    const inner = populatePayload as Record<string, unknown>;
-    const values = inner.values;
-    if (values && typeof values === 'object' && !Array.isArray(values)) {
-      const nextValues = canonicalizeMultiValueScalarsInRecord(values as Record<string, unknown>);
-      // Only allocate a new op when something actually changed.
-      let changed = false;
-      for (const key of Object.keys(nextValues)) {
-        if (nextValues[key] !== (values as Record<string, unknown>)[key]) {
-          changed = true;
-          break;
-        }
-      }
-      if (changed) {
-        return { ...op, populate: { ...inner, values: nextValues } } as T;
-      }
-    }
-  }
-
-  return op;
-}
-
 export function normalizeExtractionText(rawText: string): string {
   const withoutBom = rawText.replace(/^\uFEFF/, '');
   const normalizedLines = withoutBom.replace(/\r\n?/g, '\n');

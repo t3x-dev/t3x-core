@@ -20,7 +20,6 @@ export {
   promptTextLength,
   textAndImageParts,
 } from './content';
-export { normalizeLLMOutput } from './normalizer';
 export { createProviderForModel } from './providerFactory';
 export {
   GENERATION_RUNTIME_PROVIDER_ID_BY_PUBLIC_PROVIDER,
@@ -28,11 +27,9 @@ export {
   type GenerationProviderAlias,
   type GenerationRuntimeProviderId,
   isGenerationRuntimeProviderId,
-  LOCAL_GENERATION_PROVIDER_IDS,
   type LocalGenerationProviderId,
   normalizeLocalProviderId,
   normalizeRuntimeProviderId,
-  PUBLIC_GENERATION_PROVIDER_IDS,
   PUBLIC_PROVIDER_ID_BY_RUNTIME_PROVIDER,
   PUBLIC_PROVIDER_LABELS,
   publicProviderIdForRuntime,
@@ -41,8 +38,6 @@ export {
 export {
   type Capability,
   type LLMBasicGenerateOptions,
-  type LLMCallLog,
-  type LLMCallLogger,
   type LLMGenerateOptions,
   type LLMGenerateResult,
   type LLMPrompt,

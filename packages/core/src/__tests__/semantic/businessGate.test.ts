@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { LLMProvider } from '../../llm/types';
-import { BusinessGate, evaluateRule, parseGatesConfig } from '../../semantic/businessGate';
+import { BusinessGate, evaluateRule } from '../../semantic/businessGate';
 import type { BusinessRuleConfig, SemanticContent } from '../../semantic/types';
 
 // ── Helpers ──
@@ -68,43 +68,6 @@ const invalidExprRule: BusinessRuleConfig = {
   message: 'Bad syntax',
   severity: 'error',
 };
-
-// ── parseGatesConfig ──
-
-describe('parseGatesConfig', () => {
-  it('accepts valid config', () => {
-    const result = parseGatesConfig([passingRule, warningRule]);
-    expect(result).toHaveLength(2);
-  });
-
-  it('throws on non-array', () => {
-    expect(() => parseGatesConfig('bad' as never)).toThrow('must be an array');
-  });
-
-  it('throws on missing id', () => {
-    expect(() =>
-      parseGatesConfig([{ type: 'rule', rule: 'true', severity: 'error' } as never])
-    ).toThrow('string "id"');
-  });
-
-  it('throws on invalid type', () => {
-    expect(() => parseGatesConfig([{ id: 'x', type: 'bad', severity: 'error' } as never])).toThrow(
-      'type must be'
-    );
-  });
-
-  it('throws when rule type has no expression', () => {
-    expect(() => parseGatesConfig([{ id: 'x', type: 'rule', severity: 'error' } as never])).toThrow(
-      'requires a "rule" expression'
-    );
-  });
-
-  it('throws when llm type has no prompt', () => {
-    expect(() => parseGatesConfig([{ id: 'x', type: 'llm', severity: 'error' } as never])).toThrow(
-      'requires a "prompt"'
-    );
-  });
-});
 
 // ── evaluateRule ──
 

@@ -8,19 +8,13 @@
 import {
   createDefaultProviderRegistry,
   DEFAULT_OPENAI_MODEL,
-  type EmbeddingProvider,
   getModelInfo,
   type LLMProvider,
   type ProviderRegistry,
   type RegistryConfig,
   registerDefaultProviders,
 } from '@t3x-dev/core';
-import {
-  findProjectById,
-  getGlobalSetting,
-  getProviderCredentialBundle,
-  setGlobalSetting,
-} from '@t3x-dev/storage';
+import { getGlobalSetting, getProviderCredentialBundle, setGlobalSetting } from '@t3x-dev/storage';
 import { getDB } from './db';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -86,34 +80,6 @@ async function initRegistry(): Promise<ProviderRegistry> {
 }
 
 /**
- * Get the generation provider IDs for a project, falling back to global config.
- * If the project has `provider_config` with a 'generation' role override,
- * those provider IDs are returned; otherwise the global assignment is used.
- */
-export async function getGenerationProviderIds(projectId?: string): Promise<string[]> {
-  const reg = await getProviderRegistry();
-  const globalIds = reg.getProviderIdsForRole('generation');
-
-  if (!projectId) return globalIds;
-
-  try {
-    const db = await getDB();
-    const project = await findProjectById(db, projectId);
-    if (project?.providerConfig) {
-      const config = JSON.parse(project.providerConfig) as RegistryConfig;
-      const genRole = config?.roles?.find((r) => r.role === 'generation');
-      if (genRole && genRole.providerIds.length > 0) {
-        return genRole.providerIds;
-      }
-    }
-  } catch {
-    // Fall through to global
-  }
-
-  return globalIds;
-}
-
-/**
  * Save the current registry config to the database.
  */
 export async function saveRegistryConfig(): Promise<void> {
@@ -154,12 +120,4 @@ export function resetProviderRegistry(): void {
 export async function getLLMProvider(): Promise<LLMProvider | null> {
   const reg = await getProviderRegistry();
   return reg.getForRole<LLMProvider>('generation');
-}
-
-/**
- * Get the embedding provider, with fallback to legacy behavior.
- */
-export async function getEmbeddingProvider(): Promise<EmbeddingProvider | null> {
-  const reg = await getProviderRegistry();
-  return reg.getForRole<EmbeddingProvider>('embedding');
 }

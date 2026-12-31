@@ -45,5 +45,3 @@ export async function readWorkspaceSchemaEditing(projectId: string, workspaceId:
     throw new Error('Workspace changed while loading Schema. Refresh before editing.');
   return { workspace, edit, unapplied, candidateIds, preview };
 }
-
-export type WorkspaceSchemaEditing = Awaited<ReturnType<typeof readWorkspaceSchemaEditing>>;

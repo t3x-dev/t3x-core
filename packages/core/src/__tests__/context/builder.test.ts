@@ -7,7 +7,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildConversationContext,
-  buildMemoryFromPins,
   type ConversationData,
   estimateTokens,
   filterActivePins,
@@ -277,41 +276,5 @@ describe('buildConversationContext', () => {
 
     expect(result.text).not.toContain('## Recent Discussions');
     expect(result.sources).toHaveLength(1); // Only commit
-  });
-});
-
-// ═══════════════════════════════════════════════════════════════════════════
-// buildMemoryFromPins Tests
-// ═══════════════════════════════════════════════════════════════════════════
-
-describe('buildMemoryFromPins', () => {
-  it('builds context from pins only (no commit)', () => {
-    const conversations = new Map<string, ConversationData>();
-    conversations.set('conv_1', mockConversation);
-
-    const result = buildMemoryFromPins({
-      projectPins: [mockPins[0]],
-      contextConfig: {
-        conversation_id: 'conv_test',
-        selected_pin_ids: null,
-        updated_at: '2025-01-10T00:00:00Z',
-      },
-      conversations,
-    });
-
-    expect(result.text).not.toContain('## Current Knowledge');
-    expect(result.text).toContain('## Recent Discussions');
-    expect(result.sources).toHaveLength(1);
-    expect(result.sources[0].type).toBe('conversation');
-  });
-
-  it('returns empty context when no pins provided', () => {
-    const result = buildMemoryFromPins({
-      projectPins: [],
-      conversations: new Map(),
-    });
-
-    expect(result.text).toBe('');
-    expect(result.sources).toHaveLength(0);
   });
 });

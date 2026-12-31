@@ -83,26 +83,3 @@ export function createStatePresentation(input: StatePresentationInput) {
   };
   return { digest: sha256(JSON.stringify(document)), document };
 }
-export type StatePresentation = ReturnType<typeof createStatePresentation>;
-
-/** Consumers must disable raw HTML. Only bundled images have immutable provenance. */
-export function resolvePresentationLink(
-  href: string,
-  document: StatePresentation['document'],
-  image = false
-) {
-  const resource = document.resources.find(
-    (item) => item.path === href || `./${item.path}` === href
-  );
-  if (resource) return { kind: 'resource' as const, path: resource.path, digest: resource.digest };
-  if (image) return null;
-  if (/^#[a-zA-Z0-9_-]+$/.test(href)) return { kind: 'anchor' as const, href };
-  try {
-    const url = new URL(href);
-    if (url.protocol === 'https:' && !url.username && !url.password)
-      return { kind: 'external' as const, href: url.href };
-  } catch {
-    /* Unresolved relative links are inert. */
-  }
-  return null;
-}

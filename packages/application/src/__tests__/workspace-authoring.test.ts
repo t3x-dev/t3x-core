@@ -9,19 +9,15 @@ import {
   createDraftActionLedger,
   currentComposition,
   importLegacyDocument,
-  legacyWorkspaceDraftSavePaths,
   listDraftActions,
   netDiffCards,
   nodeHistory,
   nodeIdForPath,
-  previewCompensate,
   publishDraftAction,
   replayRevisionWindow,
   replayToRevision,
   restoreDocumentOperations,
-  restoreNodeToAction,
   selectedActionView,
-  WORKSPACE_DRAFT_SAVE_PATHS,
 } from '../workspace-authoring';
 
 const BASE: DraftDocument = {
@@ -94,29 +90,6 @@ function fixtureThroughA3(): DraftActionLedger {
     ],
   });
 }
-
-describe('workspace draft save inventory', () => {
-  it('classifies every current writer as migrated, an explicit legacy adapter, or prohibited', () => {
-    expect(legacyWorkspaceDraftSavePaths().map((path) => path.id)).toEqual(
-      expect.arrayContaining(['patch-workspace', 'workspace-source-transition'])
-    );
-    expect(WORKSPACE_DRAFT_SAVE_PATHS).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ id: 'publish-draft-action', status: 'migrated' }),
-        expect.objectContaining({ id: 'cli-workspace-edit', status: 'migrated' }),
-        expect.objectContaining({ id: 'mcp-t3x-edit-draft', status: 'migrated' }),
-        expect.objectContaining({ id: 'workspace-schema-action', status: 'migrated' }),
-        expect.objectContaining({ id: 'upsert-workspace-draft', status: 'prohibited' }),
-        expect.objectContaining({ id: 'runner-workspace-write', status: 'prohibited' }),
-      ])
-    );
-    expect(
-      WORKSPACE_DRAFT_SAVE_PATHS.every((path) =>
-        ['migrated', 'legacy_adapter', 'prohibited'].includes(path.status)
-      )
-    ).toBe(true);
-  });
-});
 
 describe('Draft action ledger A1–A5 fixture', () => {
   it('captures only the requested contiguous revisions with the same values as direct replay', () => {
@@ -345,30 +318,5 @@ describe('publishDraftAction guards', () => {
       { set: { path: '"plan"/"title"', value: 'Old' } },
       { unset: { path: '"plan"/"extra"' } },
     ]);
-  });
-
-  it('restores a historical value by appending a current-state change', () => {
-    const throughA3 = fixtureThroughA3();
-    const restore = restoreNodeToAction(throughA3, nodeIdForPath('allocation'), 'A1');
-    expect(restore).toMatchObject({ path: 'allocation', value: 20 });
-    const next = mustPublish(throughA3, {
-      actionId: 'restore-A1-allocation',
-      channel: 'manual',
-      actor: HUMAN,
-      operations: restore.operations,
-    });
-    expect(currentComposition(next)).toMatchObject({ allocation: 20 });
-    expect(selectedActionView(next, 'A3')?.cards[0]).toMatchObject({ before: 30, after: 25 });
-  });
-
-  it('previews compensation conflicts when later actions touched the same node', () => {
-    const throughA3 = fixtureThroughA3();
-    const preview = previewCompensate(throughA3, 'A1');
-    expect(preview.conflicts.some((conflict) => conflict.path === 'allocation')).toBe(true);
-    expect(preview.operations.find((op) => 'set' in op && op.set.path === 'regions')).toMatchObject(
-      {
-        set: { path: 'regions', value: 'AU' },
-      }
-    );
   });
 });

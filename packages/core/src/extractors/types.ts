@@ -48,18 +48,3 @@ export interface AnchorCandidate {
   /** Where this candidate was derived from */
   source: AnchorSource;
 }
-
-/**
- * Segment (node-level unit of text)
- * Used by nodeBuilder and diff engine.
- */
-export interface Segment {
-  /** Unique segment ID (e.g., "s-1", "s-2") */
-  segmentId: string;
-  /** Segment text content */
-  text: string;
-  /** Start character offset */
-  startChar: number;
-  /** End character offset */
-  endChar: number;
-}

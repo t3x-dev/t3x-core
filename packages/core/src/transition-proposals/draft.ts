@@ -104,7 +104,6 @@ export const ProposalDraftSchema = z
   .strict();
 
 export type DraftStringClaim = z.infer<typeof DraftStringClaimSchema>;
-export type ProposalDraftSourceBinding = z.infer<typeof ProposalDraftSourceBindingSchema>;
 export type ProposalDraft = z.infer<typeof ProposalDraftSchema>;
 
 export interface LegacyExtractionCompilationContext {

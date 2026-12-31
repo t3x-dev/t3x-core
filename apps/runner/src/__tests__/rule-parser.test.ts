@@ -10,7 +10,6 @@ const {
   DEFAULT_RULES,
   parseRulesFromJson,
   parseRulesFromYaml,
-  validateRules,
   parseRulesFromLeaf,
   loadDefaultRules,
 } = await import('../evaluator/rule-parser.js');
@@ -83,28 +82,6 @@ rules: []
 pass_threshold: 0.5
 `;
       expect(() => parseRulesFromYaml(yaml)).toThrow();
-    });
-  });
-
-  // =========================================================================
-  // validateRules
-  // =========================================================================
-  describe('validateRules', () => {
-    it('returns true for valid rules', () => {
-      const rules = {
-        version: '1.0',
-        rules: [{ id: 'r1', target: 'output', check: 'exists', weight: 0.5 }],
-        pass_threshold: 0.8,
-      };
-      expect(validateRules(rules)).toBe(true);
-    });
-
-    it('throws for invalid rules', () => {
-      expect(() => validateRules({ version: '1.0' })).toThrow();
-    });
-
-    it('throws for empty rules array', () => {
-      expect(() => validateRules({ version: '1.0', rules: [], pass_threshold: 0.5 })).toThrow();
     });
   });
 

@@ -35,10 +35,6 @@ function toPin(apiPin: ApiPin): Pin {
   };
 }
 
-export interface PinListData {
-  pins: Pin[];
-}
-
 /**
  * List pins by project
  */
@@ -99,40 +95,6 @@ export async function updatePinAssertionsApi(
   });
   const apiPin = await handleResponse<ApiPin>(res);
   return toPin(apiPin);
-}
-
-// ============================================================================
-// Conversation Context
-// ============================================================================
-
-export interface ConversationContext {
-  conversation_id: string;
-  selected_pin_ids: string[] | null;
-  updated_at: string;
-}
-
-export async function getConversationContext(
-  conversationId: string
-): Promise<ConversationContext | null> {
-  const res = await fetchWithTimeout(
-    `${API_V1}/conversations/${encodeURIComponent(conversationId)}/context`
-  );
-  return handleResponse<ConversationContext | null>(res);
-}
-
-export async function updateConversationContext(
-  conversationId: string,
-  selectedPinIds: string[] | null
-): Promise<ConversationContext> {
-  const res = await fetchWithTimeout(
-    `${API_V1}/conversations/${encodeURIComponent(conversationId)}/context`,
-    {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ selected_pin_ids: selectedPinIds }),
-    }
-  );
-  return handleResponse<ConversationContext>(res);
 }
 
 // ============================================================================

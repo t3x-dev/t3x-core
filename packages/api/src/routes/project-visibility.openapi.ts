@@ -180,5 +180,3 @@ export function createProjectVisibilityRoutes(
   });
   return routes;
 }
-
-export const projectVisibilityRoutes = createProjectVisibilityRoutes();

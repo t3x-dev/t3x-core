@@ -54,9 +54,9 @@ beforeAll(async () => {
   mockDB = setup.db;
   cleanup = setup.cleanup;
 
-  const { chatRoutes } = await import('../routes/chat.openapi');
+  const { generationRoutes } = await import('../routes/chat.openapi');
   app = new Hono();
-  app.route('/', chatRoutes);
+  app.route('/', generationRoutes);
 });
 
 beforeEach(async () => {

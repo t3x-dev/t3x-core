@@ -17,16 +17,6 @@
  * unchanged — this lives one layer above as an adapter target.
  */
 
-import type { SourcedYOp } from '../../t3x-yops/types';
-import type { ExtractionFailureCode } from './failures';
-
-/**
- * Free-form details from the underlying `ExtractionFailure`. Kept as a
- * passthrough `Record` so this PR doesn't invent a per-code typed shape;
- * a follow-up can tighten this if a UI surface needs structured access.
- */
-export type FailureDetails = Record<string, unknown>;
-
 /**
  * A draft item that the pipeline dropped during salvage. Populated when
  * salvage tracks per-item drops; until then the array may be empty even
@@ -47,45 +37,4 @@ export interface DroppedExtractionItem {
  */
 export interface ExtractionWarning {
   message: string;
-}
-
-export type ExtractionOutcome =
-  | {
-      kind: 'ok';
-      ops: SourcedYOp[];
-      warnings: ExtractionWarning[];
-      /**
-       * Optional preset-keyed alternative compilations (e.g. concise /
-       * balanced / detailed). Only emitted on clean `ok` — partial and
-       * failed outcomes never carry variants.
-       */
-      variants?: Record<string, SourcedYOp[]>;
-    }
-  | {
-      kind: 'partial';
-      ops: SourcedYOp[];
-      warnings: ExtractionWarning[];
-      dropped: DroppedExtractionItem[];
-      reason: ExtractionFailureCode;
-      message: string;
-      details?: FailureDetails;
-    }
-  | {
-      kind: 'failed';
-      reason: ExtractionFailureCode;
-      message: string;
-      details?: FailureDetails;
-    };
-
-/**
- * Salvage path marker. The v2 pipeline's partial-compile salvage emits a
- * warning string with this prefix when it returns `ok:true` after reask
- * exhaustion. The adapter uses this to distinguish a clean `ok` outcome
- * from a salvaged `partial` outcome without reshaping the pipeline's
- * internal return type.
- */
-export const PARTIAL_COMPILE_SALVAGE_PREFIX = 'Partial compile after reask exhaustion:';
-
-export function isPartialCompileWarning(message: string): boolean {
-  return message.startsWith(PARTIAL_COMPILE_SALVAGE_PREFIX);
 }

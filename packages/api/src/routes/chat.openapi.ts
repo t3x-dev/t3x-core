@@ -664,8 +664,6 @@ const providersRoute = createRoute({
 
 const defaultInferenceRuntime = createInferenceRuntime();
 export const generationRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
-/** @deprecated Compatibility export for callers that still use the old capability name. */
-export const chatRoutes = generationRoutes;
 
 generationRoutes.openapi(generationRoute, async (c) => {
   const body = c.req.valid('json') as {

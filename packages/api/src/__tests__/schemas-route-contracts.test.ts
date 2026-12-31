@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  ChatRequestBodySchema,
-  ChatResponseDataSchema,
-  GenerationProvidersResponseDataSchema,
-  GenerationRequestBodySchema,
-  GenerationResponseDataSchema,
-  ProvidersResponseDataSchema,
-} from '../schemas/chat';
 import { ErrorResponseSchema } from '../schemas/common';
-import { CommitResponse, CreateCommitRequest } from '../schemas/contracts';
+
 import {
   LocalProviderStatusSchema,
   LocalProviderWriteSchema,
@@ -41,43 +33,6 @@ describe('route contract schemas', () => {
         },
       },
     });
-  });
-
-  it('parses Generation payloads and preserves the legacy schema aliases', () => {
-    expect(
-      GenerationRequestBodySchema.parse({
-        messages: [{ role: 'user', content: 'hello' }],
-        provider: 'openai',
-        model: 'gpt-4.1',
-      })
-    ).toMatchObject({
-      provider: 'openai',
-      model: 'gpt-4.1',
-    });
-
-    expect(
-      GenerationResponseDataSchema.parse({
-        content: 'hi',
-        model: 'gpt-4.1',
-        usage: { input_tokens: 1, output_tokens: 2 },
-      })
-    ).toMatchObject({
-      content: 'hi',
-      model: 'gpt-4.1',
-    });
-
-    expect(
-      GenerationProvidersResponseDataSchema.parse({
-        providers: ['claude', 'openai'],
-        default: 'openai',
-      })
-    ).toMatchObject({
-      default: 'openai',
-    });
-
-    expect(ChatRequestBodySchema).toBe(GenerationRequestBodySchema);
-    expect(ChatResponseDataSchema).toBe(GenerationResponseDataSchema);
-    expect(ProvidersResponseDataSchema).toBe(GenerationProvidersResponseDataSchema);
   });
 
   it('parses provider route payloads from dedicated schema modules', () => {
@@ -166,115 +121,5 @@ describe('route contract schemas', () => {
         default_model: 'gpt-4.1',
       })
     ).toMatchObject({ api_key: 'sk-test' });
-  });
-
-  it('allows schema-defined relation keys in commit content contracts', () => {
-    const content = {
-      trees: [
-        {
-          key: 'requirements',
-          slots: {},
-          children: [
-            {
-              key: 'review_gate',
-              slots: { title: 'Review before commit' },
-              children: [],
-            },
-            {
-              key: 'schema_contract',
-              slots: { title: 'Define the schema contract' },
-              children: [],
-            },
-          ],
-        },
-      ],
-      relations: [
-        {
-          from: 'requirements/review_gate',
-          to: 'requirements/schema_contract',
-          type: 'depends_on',
-        },
-      ],
-    };
-
-    expect(
-      CreateCommitRequest.parse({
-        author: { type: 'human', name: 'tester' },
-        content,
-        project_id: 'proj_test',
-      }).content.relations[0].type
-    ).toBe('depends_on');
-
-    expect(
-      CommitResponse.parse({
-        hash: 'sha256:test',
-        schema: 't3x/commit/v2',
-        parents: [],
-        author: { type: 'human', name: 'tester' },
-        committed_at: '2026-06-18T00:00:00.000Z',
-        content,
-        project_id: 'proj_test',
-        message: null,
-        branch: null,
-        created_at: '2026-06-18T00:00:00.000Z',
-      }).content.relations[0].type
-    ).toBe('depends_on');
-  });
-
-  it('rejects invalid relation keys in commit content contracts', () => {
-    const request = {
-      author: { type: 'human' as const, name: 'tester' },
-      content: {
-        trees: [
-          {
-            key: 'requirements',
-            slots: {},
-            children: [],
-          },
-        ],
-        relations: [
-          {
-            from: 'requirements',
-            to: 'requirements',
-            type: 'Depends-On',
-          },
-        ],
-      },
-      project_id: 'proj_test',
-    };
-
-    expect(CreateCommitRequest.safeParse(request).success).toBe(false);
-  });
-
-  it('rejects invalid relation keys in commit response contracts', () => {
-    const response = {
-      hash: 'sha256:test',
-      schema: 't3x/commit/v2',
-      parents: [],
-      author: { type: 'human' as const, name: 'tester' },
-      committed_at: '2026-06-18T00:00:00.000Z',
-      content: {
-        trees: [
-          {
-            key: 'requirements',
-            slots: {},
-            children: [],
-          },
-        ],
-        relations: [
-          {
-            from: 'requirements',
-            to: 'requirements',
-            type: 'depends-on',
-          },
-        ],
-      },
-      project_id: 'proj_test',
-      message: null,
-      branch: null,
-      created_at: '2026-06-18T00:00:00.000Z',
-    };
-
-    expect(CommitResponse.safeParse(response).success).toBe(false);
   });
 });

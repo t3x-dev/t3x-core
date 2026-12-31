@@ -89,15 +89,6 @@ export function documentPaths(value: DraftDocument, prefix = ''): string[] {
     });
 }
 
-export function lineageAt(ledger: DraftActionLedger, path: string, revision: number) {
-  return ledger.lineage.find(
-    (entry) =>
-      entry.path === path &&
-      entry.fromRevision <= revision &&
-      (entry.toRevision === null || revision < entry.toRevision)
-  );
-}
-
 /** `lineageAt` for many paths at one revision. */
 export function lineageIndexAt(ledger: DraftActionLedger, revision: number) {
   const index = new Map<string, DraftNodeLineage>();

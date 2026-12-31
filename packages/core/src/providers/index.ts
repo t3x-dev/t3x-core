@@ -9,10 +9,7 @@ export {
 } from './default-registry';
 // Embedding Provider
 export {
-  type CachedEmbeddingConfig,
-  CachedEmbeddingProvider,
   cosineSimilarity,
-  createCachedEmbeddingProvider,
   createGoogleAIEmbeddingProvider,
   createOllamaEmbeddingProvider,
   createOpenAIEmbeddingProvider,

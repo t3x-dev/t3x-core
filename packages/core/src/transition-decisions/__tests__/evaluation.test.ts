@@ -22,7 +22,6 @@ import type {
 } from '../../transition-statements/profiles';
 import { createDecisionStatement } from '../decision';
 import {
-  deriveDecisionCapabilities,
   type EvaluateAcceptanceInput,
   evaluateAcceptance,
   type StatementObservation,
@@ -952,21 +951,6 @@ describe('policy evaluation and immutable Decisions', () => {
     expect(confirmed.permitted).toBe(true);
     expect(describeProtocolObject(subject.proposal)).toEqual(before);
     expect(confirmed.considered).toContainEqual(describeProtocolObject(confirmation));
-  });
-
-  it('derives capabilities without persisting mutable permission flags', () => {
-    const capabilities = deriveDecisionCapabilities({
-      ...input(),
-      actorContext: {
-        actor: { kind: 'human', id: 'human:maintainer' },
-      },
-    });
-    expect(capabilities).toMatchObject({
-      canAccept: true,
-      canOverride: false,
-      canReject: true,
-    });
-    expect(JSON.stringify(input().proposal)).not.toContain('canAccept');
   });
 
   it('fails closed on Proposal-to-Effect type confusion and emits no partial Decision', () => {

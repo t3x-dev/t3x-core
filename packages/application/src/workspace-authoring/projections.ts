@@ -1,4 +1,3 @@
-import type { NativeYOp as YOp } from '@t3x-dev/core';
 import { affectedNodeCards } from './lineage';
 import {
   actionById,
@@ -10,10 +9,8 @@ import {
   yValuesEqual,
 } from './replay';
 import type {
-  CompensatePreview,
   DraftActionLedger,
   DraftActionView,
-  DraftDocument,
   DraftNodeCard,
   DraftNodeHistoryView,
 } from './types';
@@ -116,43 +113,4 @@ export function nodeHistory(
     current: current ? mappingGet(currentComposition(ledger), current.path) : undefined,
     entries,
   };
-}
-
-export function previewCompensate(ledger: DraftActionLedger, actionId: string): CompensatePreview {
-  const action = actionById(ledger, actionId);
-  if (!action) throw new Error(`Unknown action ${actionId}`);
-  const actionBefore = replayToRevision(ledger, action.beforeRevision);
-  const actionAfter = replayToRevision(ledger, action.afterRevision);
-  const current = currentComposition(ledger);
-  const cards = affectedNodeCards(
-    actionBefore,
-    actionAfter,
-    ledger,
-    action.beforeRevision,
-    action.afterRevision,
-    action.operations
-  );
-  const conflicts: Array<CompensatePreview['conflicts'][number]> = [];
-  const operations: YOp[] = [];
-  for (const card of cards) {
-    const identity = currentLineage(ledger).find((entry) => entry.path === card.path);
-    const live = mappingGet(current, card.path);
-    if (
-      (card.after !== undefined && identity?.nodeId !== card.nodeId) ||
-      (card.after === undefined && identity !== undefined) ||
-      (card.beforePath !== undefined &&
-        card.afterPath !== undefined &&
-        card.beforePath !== card.afterPath) ||
-      !yValuesEqual(live, card.after)
-    ) {
-      conflicts.push({ path: card.path, expected: card.after, current: live });
-      continue;
-    }
-    operations.push(
-      card.before === undefined
-        ? { unset: { path: card.path } }
-        : { set: { path: card.path, value: card.before as DraftDocument } }
-    );
-  }
-  return { actionId, operations, conflicts };
 }

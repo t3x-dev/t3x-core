@@ -702,5 +702,3 @@ export function createWorkspaceSourceTransitionRoutes(
 
   return routes;
 }
-
-export const workspaceSourceTransitionRoutes = createWorkspaceSourceTransitionRoutes();

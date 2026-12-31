@@ -328,21 +328,6 @@ function bindPreparedRepositoryTransitionWrite<T extends PreparedRepositoryTrans
   return prepared;
 }
 
-/**
- * Prove that a commit boundary received the exact target capability issued
- * alongside this prepared authority, rather than a structurally forged target.
- */
-export function assertPreparedRepositoryTransitionAuthorityTarget(input: {
-  authority: RepositoryDecisionAuthority;
-  target: PreparedRepositoryTransitionTarget;
-}): void {
-  if (PREPARED_REPOSITORY_WRITE_BY_AUTHORITY.get(input.authority)?.target !== input.target) {
-    throw new TypeError(
-      'Prepared repository Decision authority requires its exact prepared target'
-    );
-  }
-}
-
 /** Prove that every commit-consumed value came from the same prepared write. */
 export function assertPreparedRepositoryTransitionAuthorityBundle(input: {
   authority: RepositoryDecisionAuthority;

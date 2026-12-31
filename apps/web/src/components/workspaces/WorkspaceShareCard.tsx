@@ -29,55 +29,6 @@ interface ShareProps {
   onRetry: () => void;
 }
 
-/** Pin the first loaded Draft base until the tab closes or History explicitly replaces it. */
-export function WorkspaceShareCard({
-  projectId,
-  branch,
-  historyDigest,
-  baseDigest,
-  loading,
-  error,
-  hidden,
-  onHistory,
-  onRetry,
-}: ShareProps) {
-  const [base, setBase] = useState<string | null>();
-  if (base === undefined && !historyDigest && !loading && !error && baseDigest !== undefined)
-    setBase(baseDigest);
-  const digest = historyDigest ?? base;
-  if (!digest)
-    return (
-      <WorkspaceToolFrame title="Share card" identity={branch} hidden={hidden}>
-        <div className="space-y-3 p-4">
-          {base === null ? (
-            <p>No base commit. Choose a version from History.</p>
-          ) : loading ? (
-            <output>Loading Draft base…</output>
-          ) : (
-            <>
-              <p role="alert">{error || 'Draft base unavailable.'}</p>
-              <Button size="sm" variant="outline" onClick={onRetry}>
-                Retry
-              </Button>
-            </>
-          )}
-          <Button size="sm" variant="outline" onClick={onHistory}>
-            Choose from History
-          </Button>
-        </div>
-      </WorkspaceToolFrame>
-    );
-  return (
-    <PinnedShareCard
-      projectId={projectId}
-      branch={branch}
-      digest={digest}
-      hidden={hidden}
-      source={historyDigest ? 'History' : 'Draft base'}
-    />
-  );
-}
-
 type PinnedProps = Pick<ShareProps, 'projectId' | 'branch' | 'hidden'> & {
   digest: string;
   source: string;

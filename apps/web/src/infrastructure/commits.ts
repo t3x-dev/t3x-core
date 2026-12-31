@@ -24,60 +24,6 @@ export async function getCommitChanges(
 }
 
 // ============================================================================
-// ContentNode type (used by DiffDisplayView and other components)
-// ============================================================================
-
-/**
- * ContentNode with source info — used by diff display and other components
- * that need node text plus source tracing information.
- */
-export interface NodeWithSourceInfo {
-  id: string;
-  text: string;
-  source: {
-    turn_hash: string;
-    start_char: number;
-    end_char: number;
-  };
-}
-
-// ============================================================================
-// ContentNode-based commit types
-// Used by diff display and other UI components.
-// ============================================================================
-
-/** Source reference for a node within a commit */
-export interface NodeSourceRef {
-  conversation_id: string;
-  turn_hash: string;
-  start_char: number;
-  end_char: number;
-}
-
-/** A single node within a commit's content */
-export interface CommitContentNode {
-  id: string;
-  text: string;
-  source_ref?: NodeSourceRef;
-  inherited_from?: string;
-}
-
-/** Author metadata for a commit */
-export interface CommitAuthor {
-  type: 'human' | 'agent';
-  name?: string;
-  id?: string;
-}
-
-/** Source reference at the commit level */
-export interface CommitSourceRef {
-  type: 'conversation' | 'leaf' | 'import';
-  id: string;
-  title?: string;
-  assertion_lessons?: string[];
-}
-
-// ============================================================================
 // Tree-based Commits
 // ============================================================================
 
@@ -301,61 +247,6 @@ export async function getCommitTransitionView(
 }
 
 /**
- * Commit exact structured repository state through the server Transition path.
- */
-export async function commitRepositoryState(
-  projectId: string,
-  content: { trees: unknown[]; relations: unknown[] },
-  options: {
-    branch?: string;
-    message?: string;
-    expectedHead: string | null;
-    sourceConversationId?: string;
-  }
-): Promise<{
-  commit: {
-    digest: string;
-    hash?: string;
-    ref_name: string;
-    object: {
-      schema: 't3x/commit/v2';
-      parents: Array<{ kind: 'commit'; schema: 't3x/commit/v2'; digest: string }>;
-      decision: { kind: 'statement'; schema: 't3x/statement/v1'; digest: string };
-      result: { kind: 'state'; schema: 't3x/state/v1'; digest: string };
-    };
-  };
-}> {
-  const res = await fetchWithTimeout(`${API_V1}/commits`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      project_id: projectId,
-      content,
-      branch: options.branch ?? 'main',
-      message: options.message,
-      expected_head: options.expectedHead,
-      source_conversation_id: options.sourceConversationId,
-    }),
-  });
-  return handleResponse(res);
-}
-
-/**
- * Update commit message (display name).
- */
-export async function updateCommitMessage(commitHash: string, message: string): Promise<ApiCommit> {
-  const res = await fetchWithTimeout(
-    `${API_V1}/commits/${encodeURIComponent(commitHash)}/message`,
-    {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message }),
-    }
-  );
-  return handleResponse<ApiCommit>(res);
-}
-
-/**
  * Get committed YOps log entries for a commit.
  */
 export async function getApiCommitOperations(
@@ -368,11 +259,3 @@ export async function getApiCommitOperations(
     handleResponse<ApiCommitOperationsResponse>(await fetchWithTimeout(url))
   );
 }
-
-// ============================================================================
-// ApiCommit helper functions
-// ============================================================================
-// Moved to @/domain/commitContent (v2 §2.2 pure functions). Re-export
-// here for backward compatibility with existing non-component consumers.
-
-export { getSemanticContent, treeSummaryText } from '@/domain/commitContent';

@@ -5,8 +5,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   Branch,
-  Commit,
-  CommitDetail,
   Conversation,
   Project,
   ProjectDetail,
@@ -107,13 +105,4 @@ export function useTurn(turnHash: string | undefined) {
 // Re-export types for convenience
 // ============================================================================
 
-export type {
-  Project,
-  ProjectDetail,
-  Conversation,
-  Turn,
-  TurnDetail,
-  Branch,
-  Commit,
-  CommitDetail,
-};
+export type { Project, ProjectDetail, Conversation, Turn, TurnDetail, Branch };

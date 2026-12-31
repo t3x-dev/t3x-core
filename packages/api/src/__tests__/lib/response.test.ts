@@ -3,24 +3,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { errorResponse, jsonError, successResponse } from '../../lib/response';
-
-describe('successResponse', () => {
-  it('creates success wrapper', () => {
-    const result = successResponse({ id: '123' });
-    expect(result).toEqual({ success: true, data: { id: '123' } });
-  });
-
-  it('handles null data', () => {
-    const result = successResponse(null);
-    expect(result).toEqual({ success: true, data: null });
-  });
-
-  it('handles array data', () => {
-    const result = successResponse([1, 2, 3]);
-    expect(result).toEqual({ success: true, data: [1, 2, 3] });
-  });
-});
+import { errorResponse, jsonError } from '../../lib/response';
 
 describe('errorResponse', () => {
   it('creates error wrapper', () => {

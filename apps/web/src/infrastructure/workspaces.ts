@@ -5,7 +5,7 @@ import {
   type WorkspaceTransitionReviewSnapshotEnvelope,
 } from '@t3x-dev/api-client';
 import type { TransitionViewV1 } from '@t3x-dev/core';
-import type { WorkspaceCandidate, WorkspaceSourceMaterialSelector } from '@/types/workspaces';
+import type { WorkspaceCandidate } from '@/types/workspaces';
 import type { WorkspaceYOpsTreeNode } from '@/types/workspaceYops';
 import { API_V1, ApiError, fetchWithTimeout, handleResponse } from './core';
 import { getSharedApiClient } from './sharedApiClient';
@@ -51,47 +51,6 @@ export interface WorkspaceTransitionDecisionResponse extends WorkspaceTransition
 }
 
 export type WorkspaceTransitionReviewSnapshotResponse = WorkspaceTransitionReviewSnapshotEnvelope;
-
-export interface WorkspaceSourceReplaceScalarOperation {
-  op: 'replace_scalar';
-  path: Array<string | number>;
-  expect: string;
-  value: string;
-}
-
-export type WorkspaceSourceChange =
-  | { mode: 'import'; root: WorkspaceSourceMaterialSelector }
-  | { mode: 'edit'; operations: WorkspaceSourceReplaceScalarOperation[] };
-
-export interface WorkspaceSourceTransitionPrecondition {
-  workspace_revision: number;
-  ref_head: string | null;
-  source_selector_digest: string;
-  source_input_manifest_digest: string | null;
-  effect_digest: string;
-  proposal_digest: string;
-  statement_digests: string[];
-  policy_digest: string;
-}
-
-export type WorkspaceSourceRunnerStatus =
-  | { mode: 'not_configured' }
-  | {
-      mode: 'inputs_unavailable';
-      reason: 'secret_resolver_unavailable' | 'secret_resolution_failed';
-      secretReferenceNames: string[];
-    }
-  | { mode: 'no_statement'; reason: 'environment_required' | 'timed_out' }
-  | { mode: 'statement'; statementDigest: string; outcome: 'passed' | 'failed' };
-
-export interface WorkspaceSourceTransitionReviewResponse {
-  transition_id: string;
-  transition: TransitionViewV1;
-  precondition: WorkspaceSourceTransitionPrecondition;
-  runner: WorkspaceSourceRunnerStatus;
-  review_snapshot: ReviewSnapshotV1;
-  change_projection: ChangeProjectionV1;
-}
 
 export function workspaceWritePayload(workspace: WorkspaceCandidate) {
   const {

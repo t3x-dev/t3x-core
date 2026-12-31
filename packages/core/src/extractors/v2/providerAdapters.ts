@@ -1,6 +1,5 @@
 import type { LLMProviderError } from '../../llm/types';
 import { createExtractionFailure } from './failures';
-import { normalizeExtractionText } from './normalization';
 
 export type OpenAIChatContentPart =
   | { type: 'text'; text: string }
@@ -72,10 +71,6 @@ export function buildOpenAIChatCompletionBody(
   }
 
   return body;
-}
-
-export function normalizeProviderDraftText(rawText: string): string {
-  return normalizeExtractionText(rawText);
 }
 
 export function mapProviderErrorToExtractionFailure(

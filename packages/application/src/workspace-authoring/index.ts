@@ -3,15 +3,8 @@ export {
   importLegacyDocument,
   publishDraftAction,
   restoreDocumentOperations,
-  restoreNodeToAction,
 } from './commands';
 export { compileDraftComposition } from './compilation';
-export type { WorkspaceDraftSavePath } from './inventory';
-export {
-  legacyWorkspaceDraftSavePaths,
-  WORKSPACE_DRAFT_LEDGER_KEY,
-  WORKSPACE_DRAFT_SAVE_PATHS,
-} from './inventory';
 export { operationPaths } from './lineage';
 export { actionMoves, type DraftMove, draftMoves, simplestMoves } from './moves';
 export { draftLedgerAtRevision, parseDraftActionLedger } from './persistence';
@@ -29,7 +22,6 @@ export {
   listDraftActions,
   netDiffCards,
   nodeHistory,
-  previewCompensate,
   selectedActionView,
 } from './projections';
 export {
@@ -41,7 +33,6 @@ export {
   replayToRevision,
 } from './replay';
 export type {
-  CompensatePreview,
   DraftActionActor,
   DraftActionChannel,
   DraftActionGeneration,

@@ -51,21 +51,6 @@ export interface ImportMetadata {
   turn_map?: TurnProvenance[];
 }
 
-export interface ImportPreviewResult {
-  paragraphs: ParsedParagraph[];
-  metadata: ImportMetadata;
-  estimated_turns: number;
-  duplicate_warning?: string;
-}
-
-export interface ImportResult {
-  project_id: string;
-  conversation_id: string;
-  turns_imported: number;
-  metadata: ImportMetadata;
-  duplicate_warning?: string;
-}
-
 // Platform-specific types
 
 export interface PlatformConversation {

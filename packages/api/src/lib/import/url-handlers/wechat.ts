@@ -54,21 +54,6 @@ function stripHtml(html: string): string {
   );
 }
 
-/**
- * Extract content between a regex start pattern and end pattern.
- */
-function _extractBetween(html: string, startPattern: RegExp, endPattern: RegExp): string | null {
-  const startMatch = startPattern.exec(html);
-  if (!startMatch) return null;
-
-  const startIdx = startMatch.index + startMatch[0].length;
-  const remaining = html.slice(startIdx);
-  const endMatch = endPattern.exec(remaining);
-  if (!endMatch) return remaining;
-
-  return remaining.slice(0, endMatch.index);
-}
-
 export async function parseWeChatUrl(url: string): Promise<ParseResult> {
   if (!WECHAT_PATTERN.test(url)) {
     throw new Error('Invalid WeChat article URL');

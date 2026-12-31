@@ -9,7 +9,6 @@ import {
   mappingGet,
   mappingKeys,
   operationsDigest,
-  replayToRevision,
   yValuesEqual,
 } from './replay';
 import {
@@ -211,33 +210,4 @@ function diffSetOps(base: DraftDocument, current: DraftDocument): YOp[] {
     operations.push(to === undefined ? { unset: { path } } : { set: { path, value: to } });
   }
   return operations;
-}
-
-export function restoreNodeToAction(
-  ledger: DraftActionLedger,
-  nodeId: string,
-  actionId: string
-): { operations: YOp[]; path: string; value: DraftDocument | undefined } {
-  const action = actionById(ledger, actionId);
-  if (!action) throw new Error(`Unknown action ${actionId}`);
-  const after = replayToRevision(ledger, action.afterRevision);
-  const lineage = ledger.lineage.find(
-    (entry) =>
-      entry.nodeId === nodeId &&
-      entry.fromRevision <= action.afterRevision &&
-      (entry.toRevision === null || entry.toRevision > action.afterRevision)
-  );
-  const current = ledger.lineage.find(
-    (entry) => entry.nodeId === nodeId && entry.toRevision === null
-  );
-  if (!current)
-    throw new Error('Cannot restore a deleted node without an explicit recreate command');
-  const path = current.path;
-  if (!path) throw new Error(`Node ${nodeId} has no path at action ${actionId}`);
-  const value = lineage ? mappingGet(after, lineage.path) : undefined;
-  return {
-    path,
-    value,
-    operations: value === undefined ? [{ unset: { path } }] : [{ set: { path, value } }],
-  };
 }

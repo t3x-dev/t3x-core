@@ -6,9 +6,6 @@ import {
   reviewProjectWorkspaceTransition,
   saveProjectWorkspace,
   type WorkspaceSaveResponse,
-  type WorkspaceSourceChange,
-  type WorkspaceSourceTransitionPrecondition,
-  type WorkspaceSourceTransitionReviewResponse,
   type WorkspaceTransitionContent,
   type WorkspaceTransitionDecisionResponse,
   type WorkspaceTransitionOutcome,
@@ -75,9 +72,3 @@ export function fetchLatestWorkspaceTransitionReviewSnapshot(
 ): Promise<WorkspaceTransitionReviewSnapshotResponse> {
   return getLatestWorkspaceTransitionReviewSnapshot(projectId, workspaceId, transitionId);
 }
-
-export type {
-  WorkspaceSourceChange,
-  WorkspaceSourceTransitionPrecondition,
-  WorkspaceSourceTransitionReviewResponse,
-};

@@ -11,7 +11,6 @@ export { N8nClient, N8nClientError, n8nClient } from './n8n-client.js';
 // n8n mapper
 export {
   type MapperOptions,
-  mapN8nExecutionsToRunRecords,
   mapN8nExecutionToRunRecord,
 } from './n8n-mapper.js';
 // Trace storage policy (v2.0)

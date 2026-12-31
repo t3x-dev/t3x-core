@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   canonicalizeMultiValueScalar,
   canonicalizeMultiValueScalarsInRecord,
-  canonicalizeYOp,
-  canonicalizeYOps,
 } from '../normalization';
 
 describe('canonicalizeMultiValueScalar', () => {
@@ -144,63 +142,5 @@ describe('canonicalizeMultiValueScalarsInRecord', () => {
       year: 2022,
       tags: ['existing'],
     });
-  });
-});
-
-describe('canonicalizeYOp / canonicalizeYOps', () => {
-  it('canonicalizes set.value when string fits the V1 rule', () => {
-    const op = { set: { path: 'a/b', value: 'x, y, z' }, source: { type: 'human' } };
-    const out = canonicalizeYOp(op);
-    expect(out).toEqual({
-      set: { path: 'a/b', value: ['x', 'y', 'z'] },
-      source: { type: 'human' },
-    });
-    // Source metadata preserved.
-    expect(out.source).toBe(op.source);
-  });
-
-  it('returns the same reference when nothing changes', () => {
-    const op = { set: { path: 'a/b', value: 'single' } };
-    expect(canonicalizeYOp(op)).toBe(op);
-  });
-
-  it('canonicalizes per-key inside populate.values', () => {
-    const op = {
-      populate: {
-        path: 'cameras/r_series',
-        values: {
-          primary_use_case: 'landscape, studio, fashion',
-          resolution: '61 megapixels',
-        },
-      },
-    };
-    const out = canonicalizeYOp(op);
-    expect(out.populate).toEqual({
-      path: 'cameras/r_series',
-      values: {
-        primary_use_case: ['landscape', 'studio', 'fashion'],
-        resolution: '61 megapixels',
-      },
-    });
-  });
-
-  it('passes through ops it does not recognize (define, drop, …)', () => {
-    const op = { define: { path: 'a/b' } };
-    expect(canonicalizeYOp(op)).toBe(op);
-  });
-
-  it('canonicalizeYOps walks an array', () => {
-    const ops = [
-      { set: { path: 'a', value: 'x, y' } },
-      { populate: { path: 'p', values: { tags: 'a, b, c' } } },
-      { define: { path: 'c' } },
-    ];
-    const out = canonicalizeYOps(ops);
-    expect(out[0]).toEqual({ set: { path: 'a', value: ['x', 'y'] } });
-    expect(out[1]).toEqual({
-      populate: { path: 'p', values: { tags: ['a', 'b', 'c'] } },
-    });
-    // Untouched op is referentially identical.
-    expect(out[2]).toBe(ops[2]);
   });
 });

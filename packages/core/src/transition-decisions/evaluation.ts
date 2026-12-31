@@ -96,14 +96,6 @@ export interface PolicyEvaluation {
   failures: PolicyFailure[];
 }
 
-export interface DecisionCapabilities {
-  canAccept: boolean;
-  canOverride: boolean;
-  canReject: boolean;
-  acceptanceFailures: PolicyFailure[];
-  overrideFailures: PolicyFailure[];
-}
-
 interface EvaluationFacts {
   actorAuthorizedToDecide: boolean;
   actorAuthorizedToOverride: boolean;
@@ -595,33 +587,5 @@ export function evaluateAcceptance(input: EvaluateAcceptanceInput): PolicyEvalua
     considered: facts.considered,
     rationale: input.rationale,
     failures,
-  };
-}
-
-/** Derived application capability view. It is never persisted or trusted as authorization. */
-export function deriveDecisionCapabilities(
-  input: Omit<EvaluateAcceptanceInput, 'outcome' | 'rationale'>
-): DecisionCapabilities {
-  const unspecified: StringClaim = { mode: 'unspecified' };
-  const accept = evaluateAcceptance({ ...input, outcome: 'accepted', rationale: unspecified });
-  const reject = evaluateAcceptance({ ...input, outcome: 'rejected', rationale: unspecified });
-  const overrideRationale: StringClaim = {
-    mode: 'authored',
-    value: 'Capability probe',
-    evidence: [],
-  };
-  const override = evaluateAcceptance({
-    ...input,
-    outcome: 'overridden',
-    rationale: overrideRationale,
-  });
-  return {
-    canAccept: accept.permitted,
-    canOverride: override.permitted,
-    canReject: reject.permitted,
-    acceptanceFailures: accept.failures,
-    overrideFailures: override.failures.filter(
-      (failure) => failure.code !== 'INVALID_OVERRIDE_RATIONALE'
-    ),
   };
 }

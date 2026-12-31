@@ -15,71 +15,6 @@
 import { z } from '@hono/zod-openapi';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Local SemanticContent Schema (mirrors @t3x-dev/core SemanticContentSchema)
-//
-// Re-defined here using the local `z` from @hono/zod-openapi to avoid
-// zod v3/v4 incompatibility. The core package uses plain zod (v3), but
-// @hono/zod-openapi re-exports zod v4. Mixing schema instances across
-// versions causes "Invalid element" errors at runtime.
-// ═══════════════════════════════════════════════════════════════════════════
-
-const OapiSlotRefSchema = z.object({ ref: z.string() });
-
-const OapiSlotValueSchema: z.ZodType<unknown> = z.lazy(() =>
-  z.union([z.string(), z.number(), OapiSlotRefSchema, z.array(OapiSlotValueSchema)])
-);
-
-const OapiTreeNodeSchema: z.ZodType<{
-  key: string;
-  slots: Record<string, unknown>;
-  children: unknown[];
-  slot_quotes?: Record<string, string>;
-  source?: string;
-}> = z
-  .lazy(() =>
-    z.object({
-      key: z.string().min(1),
-      slots: z.record(z.string(), OapiSlotValueSchema),
-      children: z.array(OapiTreeNodeSchema).default([]),
-      slot_quotes: z.record(z.string(), z.string()).optional(),
-      source: z.string().optional(),
-    })
-  )
-  .openapi('TreeNode', {
-    type: 'object',
-    required: ['key', 'slots'],
-    properties: {
-      key: { type: 'string' },
-      slots: { type: 'object', additionalProperties: true },
-      children: {
-        type: 'array',
-        items: { $ref: '#/components/schemas/TreeNode' },
-      },
-      slot_quotes: {
-        type: 'object',
-        additionalProperties: { type: 'string' },
-      },
-      source: { type: 'string' },
-    },
-  });
-
-// SemanticContent transports relation keys. Schema-backed workflows validate
-// declaration/endpoints against YSchema before commit; this API schema only
-// enforces the shared machine-key shape.
-const OapiRelationTransportKeySchema = z.string().regex(/^[a-z][a-z0-9_]*$/);
-
-const OapiRelationSchema = z.object({
-  from: z.string(),
-  to: z.string(),
-  type: OapiRelationTransportKeySchema,
-});
-
-const OapiSemanticContentSchema = z.object({
-  trees: z.array(OapiTreeNodeSchema).min(1).max(1000),
-  relations: z.array(OapiRelationSchema).max(5000),
-});
-
-// ═══════════════════════════════════════════════════════════════════════════
 // Common Schemas
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -88,99 +23,6 @@ const SuccessResponse = <T extends z.ZodType>(dataSchema: T) =>
     success: z.literal(true),
     data: dataSchema,
   });
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Commit API
-// ═══════════════════════════════════════════════════════════════════════════
-
-// POST /v1/commits
-// Use passthrough() to preserve unknown fields for invalid field detection
-//
-// Validation Rules:
-// 1. If `schema` provided, must equal 't3x/commit/v2'
-// 2. `content` required with trees (SemanticContent)
-// 3. `author` required with type ('human' | 'agent')
-// 4. `constraints` NOT allowed at commit level (use Leaves instead)
-export const CreateCommitRequest = z
-  .object({
-    // Required fields
-    author: z
-      .object({
-        type: z.enum(['human', 'agent']),
-        id: z.string().optional(),
-        name: z.string().optional(),
-      })
-      .describe('Author information. type is required.'),
-    content: OapiSemanticContentSchema.describe(
-      'Semantic tree content (trees + relations). Required.'
-    ),
-    project_id: z.string().min(1, 'project_id is required'),
-
-    // Optional fields
-    parents: z
-      .array(z.string())
-      .default([])
-      .describe('Parent commit hashes (empty for root commit)'),
-    message: z.string().max(2000).optional().describe('Human-readable commit message'),
-    branch: z.string().optional().describe('Branch name (defaults to main)'),
-    source_conversation_id: z
-      .string()
-      .optional()
-      .describe('Primary conversation to lock as committed after this commit succeeds'),
-
-    // Optional self-identifier; if present it must match CommitV2.
-    schema: z
-      .literal('t3x/commit/v2')
-      .optional()
-      .describe("If provided, must equal 't3x/commit/v2'"),
-    constraints: z.unknown().optional().describe('Not allowed at commit level - use Leaves'),
-  })
-  .passthrough();
-
-export const CommitResponse = z.object({
-  hash: z.string(),
-  schema: z.literal('t3x/commit/v2'),
-  parents: z.array(z.string()),
-  author: z.object({
-    type: z.enum(['human', 'agent']),
-    id: z.string().optional(),
-    name: z.string().optional(),
-  }),
-  committed_at: z.string(),
-  content: OapiSemanticContentSchema,
-  project_id: z.string().nullable(),
-  message: z.string().nullable(),
-  branch: z.string().nullable(),
-  provenance: z.unknown().nullable().optional(),
-  created_at: z.string(),
-  merge_summary: z
-    .object({
-      kept_identical: z.number(),
-      resolved_conflicts: z.number(),
-      kept_from_source: z.number(),
-      kept_from_target: z.number(),
-      discarded: z.number(),
-      total_nodes: z.number(),
-      release_note: z
-        .object({
-          title: z.string(),
-          timestamp: z.string(),
-          source_branch: z.string(),
-          target_branch: z.string(),
-          summary: z.string(),
-          sections: z.array(
-            z.object({
-              heading: z.string(),
-              items: z.array(z.string()),
-            })
-          ),
-        })
-        .optional(),
-    })
-    .nullable()
-    .optional(),
-});
-export const ListCommitsResponse = SuccessResponse(z.array(CommitResponse));
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Pins API
@@ -204,27 +46,10 @@ export const PinResponse = z.object({
   pinned_at: z.string(),
   pinned_by: z.string().nullable(),
 });
-export const ListPinsResponse = SuccessResponse(z.array(PinResponse));
 
 // PATCH /v1/pins/:id/assertions
 export const UpdatePinAssertionsRequest = z.strictObject({
   selected_assertion_ids: z.array(z.string()),
-});
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Conversation Context API
-// ═══════════════════════════════════════════════════════════════════════════
-
-// GET /v1/conversations/:id/context
-export const ConversationContextResponse = z.object({
-  conversation_id: z.string(),
-  selected_pin_ids: z.array(z.string()).nullable(),
-  updated_at: z.string(),
-});
-
-// PUT /v1/conversations/:id/context
-export const UpdateConversationContextRequest = z.object({
-  selected_pin_ids: z.array(z.string()).nullable(), // null = use all pins
 });
 
 // GET /v1/conversations/:id/memory
@@ -254,21 +79,3 @@ export const ExtractionStyleSchema = z.object({
   update_stance: z.enum(['conservative', 'balanced', 'aggressive']),
   tier3: z.enum(['skip', 'extract']),
 });
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Type Exports (for use in route handlers)
-// ═══════════════════════════════════════════════════════════════════════════
-
-export type CreateCommitRequestType = z.infer<typeof CreateCommitRequest>;
-export type CommitResponseType = z.infer<typeof CommitResponse>;
-
-export type CreatePinRequestType = z.infer<typeof CreatePinRequest>;
-export type PinResponseType = z.infer<typeof PinResponse>;
-export type UpdatePinAssertionsRequestType = z.infer<typeof UpdatePinAssertionsRequest>;
-
-export type UpdateConversationContextRequestType = z.infer<typeof UpdateConversationContextRequest>;
-export type ConversationContextResponseType = z.infer<typeof ConversationContextResponse>;
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Merge Checks API
-// ═══════════════════════════════════════════════════════════════════════════

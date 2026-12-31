@@ -24,7 +24,7 @@ vi.mock('../lib/db', () => ({
 
 import { createInferenceRuntime, createInferenceRuntimeMiddleware } from '../lib/inference';
 import { getProviderRegistry, resetProviderRegistry } from '../lib/provider-registry';
-import { chatRoutes, generationRoutes } from '../routes/chat.openapi';
+import { generationRoutes } from '../routes/chat.openapi';
 
 const originalEnv = { ...process.env };
 const envKeys = [
@@ -43,7 +43,7 @@ const envKeys = [
 
 describe('Chat Routes', () => {
   const app = new Hono();
-  app.route('/', chatRoutes);
+  app.route('/', generationRoutes);
 
   beforeAll(async () => {
     const setup = await setupTestDB();
@@ -71,10 +71,6 @@ describe('Chat Routes', () => {
     if (cleanup) {
       await cleanup();
     }
-  });
-
-  it('keeps the legacy Chat export as the same Generation route object', () => {
-    expect(chatRoutes).toBe(generationRoutes);
   });
 
   describe('GET /v1/chat/providers', () => {

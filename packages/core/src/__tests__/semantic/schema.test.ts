@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FlatNodeSchema,
   LegacySemanticContentSchema,
   RelationTypeSchema,
   SemanticContentSchema,
@@ -51,35 +50,6 @@ describe('TreeNodeSchema', () => {
       children: [],
     });
     expect(result.success).toBe(true);
-  });
-});
-
-describe('FlatNodeSchema (internal)', () => {
-  it('accepts valid frame', () => {
-    const result = FlatNodeSchema.safeParse({
-      id: 'f_001',
-      type: 'travel_plan',
-      slots: { destination: 'Paris', budget: 5000 },
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it('accepts path-based IDs', () => {
-    const result = FlatNodeSchema.safeParse({
-      id: 'hangzhou_trip/activity_plan',
-      type: 'activity_plan',
-      slots: { a: 1 },
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it('rejects empty slots', () => {
-    const result = FlatNodeSchema.safeParse({
-      id: 'f_001',
-      type: 'x',
-      slots: {},
-    });
-    expect(result.success).toBe(false);
   });
 });
 

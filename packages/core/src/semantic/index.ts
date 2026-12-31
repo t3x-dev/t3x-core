@@ -6,7 +6,7 @@
  */
 
 // ── Business Gate (Gate 3) ──
-export { BusinessGate, evaluateRule, parseGatesConfig } from './businessGate';
+export { BusinessGate, evaluateRule } from './businessGate';
 
 // ── Diff ──
 export { diffCommits, diffSlots } from './diff';
@@ -43,19 +43,17 @@ export {
   TreeNodeSchema,
 } from './schema';
 // ── Serialization ──
-export { semanticToPlain, serializeForPrompt } from './serialize';
+export { serializeForPrompt } from './serialize';
 export { type MergeValue, mergeValues } from './three-way';
 
 // ── Tree utilities ──
 export {
   BLOB_TYPES,
-  type BlobType,
   flattenTree,
   flattenTrees,
   isBlob,
   unflattenToTree,
   unflattenToTrees,
-  validateTreeDepth,
   yamlToTree,
 } from './tree';
 

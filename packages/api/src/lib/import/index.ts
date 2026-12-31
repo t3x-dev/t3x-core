@@ -12,8 +12,6 @@ export { parsePlatformExport, parsePlatformExportFromBuffer } from './platform-p
 export { createTurnsFromMessages, createTurnsFromParagraphs } from './turn-creator';
 export type {
   ImportMetadata,
-  ImportPreviewResult,
-  ImportResult,
   ParsedParagraph,
   ParseResult,
   PlatformConversation,

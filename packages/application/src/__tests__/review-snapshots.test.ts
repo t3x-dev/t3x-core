@@ -3,13 +3,11 @@ import { projectTransitionView } from '@t3x-dev/core';
 import type { CommitDescriptor, StatementDescriptor } from '@t3x-dev/transition';
 import { describe, expect, it } from 'vitest';
 import {
-  assertReviewSnapshotCurrent,
   buildReviewSnapshot,
   CHANGE_PROJECTION_SCHEMA,
   projectChangeFromReviewSnapshot,
   REVIEW_SNAPSHOT_SCHEMA,
   ReviewSnapshotPolicyRequiredError,
-  ReviewSnapshotStaleError,
   type ReviewSnapshotV1,
 } from '../change';
 import type { TransitionInspectionView } from '../transition';
@@ -178,34 +176,6 @@ describe('ReviewSnapshot foundation', () => {
         view: { ...view, precondition: { ...view.precondition, policyDigest: null } },
       })
     ).toThrow(ReviewSnapshotPolicyRequiredError);
-  });
-
-  it('keeps review freshness tied to immutable graph and ref facts', () => {
-    const view = inspection();
-    const built = snapshot({ view });
-
-    expect(() => assertReviewSnapshotCurrent({ snapshot: built, inspection: view })).not.toThrow();
-    expect(() =>
-      assertReviewSnapshotCurrent({
-        snapshot: built,
-        inspection: {
-          ...view,
-          precondition: {
-            ...view.precondition,
-            statementDigests: [...view.precondition.statementDigests, `sha256:${'f'.repeat(64)}`],
-          },
-        },
-      })
-    ).toThrow(ReviewSnapshotStaleError);
-    expect(() =>
-      assertReviewSnapshotCurrent({
-        snapshot: built,
-        inspection: {
-          ...view,
-          precondition: { ...view.precondition, refHead: `sha256:${'1'.repeat(64)}` },
-        },
-      })
-    ).toThrow(ReviewSnapshotStaleError);
   });
 
   it('records superseding snapshots without rewriting the previous digest', () => {

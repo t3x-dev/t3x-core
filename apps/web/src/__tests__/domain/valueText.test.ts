@@ -1,13 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { itemTime, perDay } from '@/domain/format/formatters';
-import {
-  changeInPlace,
-  changePlaces,
-  changeValues,
-  countFields,
-  sectionName,
-  valueText,
-} from '@/domain/format/valueText';
+import { changeInPlace, changePlaces, changeValues, valueText } from '@/domain/format/valueText';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -36,12 +29,6 @@ it.each([
 
 it('cuts a long value without splitting a character', () => {
   expect(Array.from(valueText('😀'.repeat(500)))).toHaveLength(160);
-});
-
-it('names a section by its own title and counts the values inside it', () => {
-  expect(sectionName('day_2', { title: 'Tea ceremony' })).toBe('Tea ceremony');
-  expect(sectionName('day_2', { body: 'Tea' })).toBe('Day 2');
-  expect(countFields({ a: 1, b: ['x', 'y'], c: { d: null }, e: [{ f: 1, g: 2 }] })).toBe(5);
 });
 
 it('names a change by its places and shows only what is there now', () => {

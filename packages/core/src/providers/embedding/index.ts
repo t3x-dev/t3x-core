@@ -8,11 +8,6 @@ export {
   EmbeddingProviderError,
 } from './base';
 export {
-  type CachedEmbeddingConfig,
-  CachedEmbeddingProvider,
-  createCachedEmbeddingProvider,
-} from './cached';
-export {
   createGoogleAIEmbeddingProvider,
   type GoogleAIEmbeddingConfig,
   GoogleAIEmbeddingProvider,

@@ -38,42 +38,16 @@ export function generateConstraintId(): string {
   return `cst_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
 }
 
-export function generateAssertionId(): string {
-  return `ast_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
-}
-
 export function generatePinId(): string {
   return `pin_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
-}
-
-export function generateLeafHistoryId(): string {
-  return `lhist_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
 }
 
 export function generateMaterialId(): string {
   return `mat_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
 }
 
-export function generateNodeId(): string {
-  return `s_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
-}
-
 export function generateDraftId(): string {
   return `draft_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
-}
-
-export function generateDraftNodeId(): string {
-  return `ds_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
-}
-
-export function generateDraftConstraintId(): string {
-  return `dc_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
-}
-
-// === Timestamps ===
-
-export function isoNow(): string {
-  return new Date().toISOString();
 }
 
 // === Hash Computation (JCS + SHA256) ===

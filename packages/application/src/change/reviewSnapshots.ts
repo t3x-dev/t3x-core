@@ -94,28 +94,12 @@ export class ReviewSnapshotPolicyRequiredError extends Error {
   }
 }
 
-export class ReviewSnapshotStaleError extends Error {
-  readonly code = 'REVIEW_SNAPSHOT_STALE';
-
-  constructor(readonly reasons: readonly string[]) {
-    super(`ReviewSnapshot is stale: ${reasons.join(', ')}`);
-    this.name = 'ReviewSnapshotStaleError';
-  }
-}
-
 function comparePortable(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function sortedStrings(values: readonly string[]): string[] {
   return [...values].sort(comparePortable);
-}
-
-function sameStringSet(left: readonly string[], right: readonly string[]): boolean {
-  if (left.length !== right.length) return false;
-  const orderedLeft = sortedStrings(left);
-  const orderedRight = sortedStrings(right);
-  return orderedLeft.every((value, index) => value === orderedRight[index]);
 }
 
 function reviewPreconditionFromInspection(
@@ -252,25 +236,6 @@ export function buildReviewSnapshot(input: {
     },
     transition: structuredClone(input.inspection.transition),
   };
-}
-
-export function assertReviewSnapshotCurrent(input: {
-  snapshot: ReviewSnapshotV1;
-  inspection: TransitionInspectionView;
-}): void {
-  const current = reviewPreconditionFromInspection(input.inspection);
-  const pinned = input.snapshot.review.precondition;
-  const reasons: string[] = [];
-  if (pinned.workspaceRevision !== current.workspaceRevision) reasons.push('workspace_revision');
-  if (pinned.refName !== current.refName) reasons.push('ref_name');
-  if (pinned.refHead !== current.refHead) reasons.push('ref_head');
-  if (pinned.effectDigest !== current.effectDigest) reasons.push('effect_digest');
-  if (pinned.proposalDigest !== current.proposalDigest) reasons.push('proposal_digest');
-  if (pinned.policyDigest !== current.policyDigest) reasons.push('policy_digest');
-  if (!sameStringSet(pinned.statementDigests, current.statementDigests)) {
-    reasons.push('statement_digests');
-  }
-  if (reasons.length > 0) throw new ReviewSnapshotStaleError(reasons);
 }
 
 function projectionTitle(snapshot: ReviewSnapshotV1): string {

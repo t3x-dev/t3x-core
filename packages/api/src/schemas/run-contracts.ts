@@ -126,29 +126,6 @@ export const RunCreatedResponse = z
   })
   .openapi('RunCreatedResponse');
 
-export const RunResponse = z
-  .object({
-    runId: z.string(),
-    projectId: z.string().nullable(),
-    runnerRunId: z.string().nullable(),
-    commitRef: z.string().nullable(),
-    leafId: z.string().nullable(),
-    leafJson: z.string().nullable(),
-    inputsJson: z.string().nullable(),
-    workflowJson: z.string().nullable(),
-    status: z.string(),
-    resultJson: z.string().nullable(),
-    traceSummaryJson: z.string().nullable(),
-    fullTraceJson: z.string().nullable(),
-    metadataJson: z.string().nullable(),
-    title: z.string().nullable().optional(),
-    description: z.string().nullable().optional(),
-    tags: z.unknown().nullable().optional(),
-    createdAt: z.unknown(),
-    updatedAt: z.unknown(),
-  })
-  .openapi('RunResponse');
-
 export const RunListResponse = z
   .object({
     runs: z.array(z.unknown()),
