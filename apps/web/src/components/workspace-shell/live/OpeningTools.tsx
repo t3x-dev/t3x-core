@@ -67,12 +67,13 @@ export function openingTools(
 
   function card(
     entry: Omit<Tool, 'render'>,
-    body: (openTool: (id: string) => void) => ReactNode
+    body: (openTool: (id: string) => void) => ReactNode,
+    title?: string
   ): Tool {
     return {
       ...entry,
       render: ({ openTool }) => (
-        <ReadCard title={entry.label} identity={branch}>
+        <ReadCard title={title ?? entry.label} identity={title ? undefined : branch}>
           {activity.error ? (
             <DraftFeedback draft={draft} activity={activity} />
           ) : preparing ? (
@@ -88,22 +89,26 @@ export function openingTools(
   return [
     content,
     card(edit, () => <StartEditing {...opening} />),
-    card(draftTool(), (openTool) => (
-      <>
-        <p>
-          {hasEdits
-            ? 'This branch has edits to import into your private draft.'
-            : 'No changes yet. Edit a field or ask in chat.'}
-        </p>
-        <div className={editing.links}>
-          <button type="button" className={styles.link} onClick={() => openTool(content.id)}>
-            {content.label}
-          </button>
-          <button type="button" className={styles.link} onClick={() => openTool(edit.id)}>
-            {hasEdits ? 'Import edits' : 'Edit a field'}
-          </button>
-        </div>
-      </>
-    )),
+    card(
+      draftTool(),
+      (openTool) => (
+        <>
+          <p>
+            {hasEdits
+              ? 'This branch has edits to import into your private draft.'
+              : 'No changes yet. Edit a field or ask in chat.'}
+          </p>
+          <div className={editing.links}>
+            <button type="button" className={styles.link} onClick={() => openTool(content.id)}>
+              {content.label}
+            </button>
+            <button type="button" className={styles.link} onClick={() => openTool(edit.id)}>
+              {hasEdits ? 'Import edits' : 'Edit a field'}
+            </button>
+          </div>
+        </>
+      ),
+      `Draft on ${branch}`
+    ),
   ];
 }

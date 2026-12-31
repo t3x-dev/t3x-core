@@ -692,7 +692,7 @@ function DraftCard() {
         ) : (
           !reviewing && (
             <ToolCard
-              title="Draft"
+              title={`Draft on ${candidate.targetBranch}`}
               status={status && <StatusLabel status={status} />}
               action={action}
               note={note}

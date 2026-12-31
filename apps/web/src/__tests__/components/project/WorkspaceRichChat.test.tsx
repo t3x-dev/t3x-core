@@ -3401,7 +3401,7 @@ describe('live Workspace Shell replies', () => {
       return;
     }
     fireEvent.click(await card.findByRole('button', { name: 'Review changes' }));
-    expect(within(shown()).getByRole('heading', { name: 'Draft' })).toBeVisible();
+    expect(within(shown()).getByRole('heading', { name: 'Draft on main' })).toBeVisible();
     api.read.mockResolvedValue({ ...after, workspaceRevision: 10, actions: [], hasChanges: false });
     await act(async () => vi.advanceTimersByTimeAsync(5000));
     await waitFor(() => expect(card.queryByRole('button', { name: 'Review changes' })).toBeNull());

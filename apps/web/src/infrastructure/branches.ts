@@ -2,7 +2,7 @@
  * Branches CRUD API
  */
 
-import { API_V1, buildQueryString, fetchWithTimeout, handleResponse } from './core';
+import { API_V1, ApiError, buildQueryString, fetchWithTimeout, handleResponse } from './core';
 import type { Branch, BranchListData, BranchRulesUpdate } from './types';
 
 export async function listBranches(projectId: string, offset?: number): Promise<BranchListData> {
@@ -22,7 +22,9 @@ export async function createBranch(
   name: string,
   parentBranch?: string,
   description?: string,
-  headCommitHash?: string
+  headCommitHash?: string,
+  /** The API answers with a matching branch that was there before. A new one must be new. */
+  mustBeNew = false
 ): Promise<Branch> {
   const res = await fetchWithTimeout(`${API_V1}/branches`, {
     method: 'POST',
@@ -35,6 +37,8 @@ export async function createBranch(
       description,
     }),
   });
+  if (mustBeNew && res.status === 200)
+    throw new ApiError('BRANCH_EXISTS', `There is already a branch called “${name}”.`);
   return handleResponse<Branch>(res);
 }
 

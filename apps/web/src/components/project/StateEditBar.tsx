@@ -16,6 +16,9 @@ export type Unsaved = 'saving' | 'open' | null;
 /** Keeps this person's draft open while State is in Edit mode, and saves all of it at once. */
 export function StateEditBar({
   draft,
+  branches,
+  onNewBranch,
+  needsPullRequest,
   unsaved,
   reviewHref,
   onSession,
@@ -23,6 +26,11 @@ export function StateEditBar({
   onSaved,
 }: {
   draft: OpenDraftProps;
+  branches?: string[];
+  /** Makes a branch and goes on editing there. */
+  onNewBranch?: (name: string) => Promise<void>;
+  /** This branch takes changes only through a pull request, so editing starts with a branch. */
+  needsPullRequest?: boolean;
   unsaved: Unsaved;
   reviewHref: string;
   onSession: (session: DraftSession | null) => void;
@@ -84,6 +92,10 @@ export function StateEditBar({
   return (
     <>
       <SaveBar
+        branch={draft.branch}
+        branches={branches}
+        requestHref={needsPullRequest ? reviewHref : undefined}
+        onNewBranch={view && settled ? onNewBranch : undefined}
         changes={count}
         title={title}
         suggestedTitle={changes ? changeMessage(changes, view?.schemaHasChanges) : ''}
@@ -108,7 +120,7 @@ export function StateEditBar({
         ) : problem?.pullRequest && !saving ? (
           <p role="alert">
             {draft.branch} takes changes through a pull request.{' '}
-            <Link href={draft.draftHref}>Open a pull request</Link>
+            <Link href={reviewHref}>Open a pull request</Link>
           </p>
         ) : problem && !saving ? (
           <p role="alert">

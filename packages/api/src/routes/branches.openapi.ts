@@ -25,7 +25,7 @@ import {
   type TransitionPolicyBinding,
   unbindTransitionPolicy,
 } from '@t3x-dev/storage';
-import { createBranchWorkspace } from '../lib/branch-workspace';
+import { BranchNameError, createBranchWorkspace } from '../lib/branch-workspace';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
@@ -413,6 +413,7 @@ branchRoutes.openapi(createBranchRoute, async (c) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     if (err instanceof NotFoundError) return errorResponse(c, 'NOT_FOUND', message);
+    if (err instanceof BranchNameError) return errorResponse(c, 'INVALID_REQUEST', message);
     if (err instanceof DraftAuthoringConflictError) return errorResponse(c, 'CONFLICT', message);
     return errorResponse(c, 'CREATE_FAILED', message);
   }

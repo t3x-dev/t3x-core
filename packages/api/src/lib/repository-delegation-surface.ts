@@ -26,6 +26,20 @@ export async function delegatedDiffProject(c: Context, path: string) {
   return project;
 }
 
+/** A new branch names its project in the body as well, and it may not disagree with the query. */
+export async function delegatedBranchProject(c: Context, path: string) {
+  if (c.req.method !== 'POST' || path !== 'branches') return undefined;
+  const body = await c.req.json<Record<string, unknown>>().catch(() => null);
+  const project = body?.project_id;
+  if (
+    typeof project !== 'string' ||
+    !project.trim() ||
+    c.req.queries('project_id')?.some((id) => id !== project)
+  )
+    return null;
+  return project;
+}
+
 // A delegated credential represents ordinary repository work. In particular it cannot
 // manage accounts, other credentials, branch protection, shared delivery or repository setup.
 export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, id: string) {
@@ -49,6 +63,9 @@ export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, i
   if (!humanAccess.allowed) return false;
   // The route verifies the membership of both commits in this exact project.
   if (diffProject) return true;
+  const branchProject = await delegatedBranchProject(c, path);
+  if (branchProject !== undefined)
+    return branchProject === grant.projectId && grant.mode !== 'read' && !grant.branchOnly;
   if (
     read &&
     (path === 'auth/me/credential' ||

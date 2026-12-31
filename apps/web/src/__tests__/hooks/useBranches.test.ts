@@ -166,7 +166,8 @@ describe('shared useBranches', () => {
       'restore/v1',
       'main',
       undefined,
-      'sha256:historical'
+      'sha256:historical',
+      true
     );
     expect(result.current.branchHeads).toEqual({ 'restore/v1': 'sha256:historical' });
     unmount();

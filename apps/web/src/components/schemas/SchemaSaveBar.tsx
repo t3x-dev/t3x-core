@@ -14,6 +14,9 @@ export function SchemaSaveBar({
   hidden,
   view,
   branch,
+  branches,
+  onNewBranch,
+  needsPullRequest,
   busy,
   blocked,
   notice,
@@ -30,6 +33,10 @@ export function SchemaSaveBar({
   hidden: boolean;
   view?: WorkspaceAuthoringView;
   branch: string;
+  branches?: string[];
+  onNewBranch?: (name: string) => Promise<void>;
+  /** This branch takes changes only through a pull request, so editing starts with a branch. */
+  needsPullRequest?: boolean;
   busy: boolean;
   /** Nothing can be saved in this state. */
   blocked: boolean;
@@ -55,6 +62,10 @@ export function SchemaSaveBar({
   return (
     <>
       <SaveBar
+        branch={branch}
+        branches={branches}
+        requestHref={needsPullRequest ? reviewHref : undefined}
+        onNewBranch={onNewBranch}
         changes={count}
         title={title}
         suggestedTitle={suggestedTitle}
@@ -68,12 +79,13 @@ export function SchemaSaveBar({
       >
         {behind ? (
           <span>
-            {branch} has newer commits. <Link href={draftHref}>Update your draft</Link>
+            {branch} has newer commits. <Link href={draftHref}>Open your draft</Link> to bring them
+            in.
           </span>
         ) : problem?.pullRequest && !saving ? (
           <p role="alert">
             {branch} takes changes through a pull request.{' '}
-            <Link href={draftHref}>Open a pull request</Link>
+            <Link href={reviewHref}>Open a pull request</Link>
           </p>
         ) : problem && !saving ? (
           <p role="alert">

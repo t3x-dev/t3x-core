@@ -91,6 +91,22 @@ export async function findBranchByName(
   return branch ?? null;
 }
 
+/** A branch whose name differs at most in capital letters. */
+export async function findBranchLike(
+  db: AnyDB,
+  projectId: string,
+  name: string
+): Promise<Branch | null> {
+  const [branch] = await db
+    .select()
+    .from(branches)
+    .where(
+      and(eq(branches.projectId, projectId), sql`lower(${branches.name}) = lower(${name}::text)`)
+    )
+    .limit(1);
+  return branch ?? null;
+}
+
 /**
  * Find branches by project
  */

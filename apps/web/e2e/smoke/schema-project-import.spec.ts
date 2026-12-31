@@ -92,7 +92,7 @@ test('import a release into this Workspace, then combine another release with ex
     const renamedRevision = (await candidate()).revision;
     await page.getByRole('tab', { name: 'Fields', exact: true }).click();
     await openField(page, 'items/goal');
-    const length = page.getByLabel('Fewest characters for slot items/goal');
+    const length = page.getByRole('textbox', { name: 'Fewest characters for slot items/goal', exact: true });
     await length.fill('3');
     await length.press('Tab');
     await expect.poll(async()=> (await candidate()).revision).toBeGreaterThan(renamedRevision);

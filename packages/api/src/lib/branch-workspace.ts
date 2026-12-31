@@ -1,4 +1,4 @@
-import { StudioSourceSchema } from '@t3x-dev/api-client';
+import { branchNameProblem, StudioSourceSchema } from '@t3x-dev/api-client';
 import { type ApiKeyPrincipalKind, describeTransitionObject } from '@t3x-dev/core';
 import {
   type AnyDB,
@@ -6,6 +6,7 @@ import {
   type CreateBranchInput,
   DraftAuthoringConflictError,
   findBranchByName,
+  findBranchLike,
   findTransitionCommitReceipt,
   findWorkspaceDraft,
   findYSchemaCompositionSnapshot,
@@ -38,6 +39,9 @@ interface CreateBranchWorkspaceInput extends CreateBranchInput {
   owner?: WorkspaceOwner;
 }
 
+/** The name cannot be used. The message is for the person who typed it. */
+export class BranchNameError extends DraftAuthoringConflictError {}
+
 /** Content and Schema are pinned to one inherited Commit. No mutable parent Draft is consulted. */
 export async function createBranchWorkspace(db: AnyDB, input: CreateBranchWorkspaceInput) {
   return db.transaction(async (rawTx) => {
@@ -52,6 +56,9 @@ export async function createBranchWorkspace(db: AnyDB, input: CreateBranchWorksp
     ) {
       throw new NotFoundError(input.headCommitHash);
     }
+    const taken = await findBranchLike(tx, input.projectId, input.name);
+    const problem = branchNameProblem(input.name, taken ? [taken.name] : []);
+    if (problem) throw new BranchNameError(problem);
     const branch = await insertBranch(tx, input);
     if (
       input.headCommitHash === undefined &&

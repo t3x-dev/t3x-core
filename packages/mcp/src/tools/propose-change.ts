@@ -20,6 +20,7 @@ export const proposeChangeDef: ToolDef = {
   name: 't3x_propose_change',
   description: [
     'Propose a change in one call: save it to the private Draft, run the checks and return the Review link. The branch does not change until the person commits it.',
+    'Always say which branch the change is on: the result names it.',
     'Use it as soon as the person settles or changes something this repository records.',
     'Read the current values first, so that paths match: t3x_resolve_repository, then t3x_committed_state.',
     'The result lists every change in the Review as one line: "~ place: before → after", "+ place: new" or "- place: old". Show those lines and the link to the person. With includes_earlier_changes, some lines were already waiting in the Draft; say so.',
@@ -28,7 +29,16 @@ export const proposeChangeDef: ToolDef = {
     type: 'object',
     properties: {
       repository: { type: 'string', description: 'Repository address, owner/name.' },
-      ref: { type: 'string', description: 'Branch to change. Default main.' },
+      ref: {
+        type: 'string',
+        description:
+          'Branch to change. Default main. Go on with the branch of your last proposal while it is the same piece of work.',
+      },
+      new_branch: {
+        type: 'string',
+        description:
+          'Name of a branch to start from ref for this change, such as "japan-trip-in-spring". Use it for work that takes more than one proposal, or when the person asks for a branch.',
+      },
       request_id: {
         type: 'string',
         maxLength: MAX_REQUEST_ID,
@@ -115,15 +125,56 @@ async function draftActions(
   return actions;
 }
 
+const schemaRequired = () =>
+  new T3xApiError(
+    'SCHEMA_REQUIRED',
+    'This repository has no Schema yet, so T3X cannot check a change. Nothing was saved. Ask the person to choose one in T3X, on the Schema page of the repository, and then try again.',
+    409
+  );
+
+/** A branch for this request only. The API also answers with a branch that was there before. */
+async function startBranch(
+  client: T3xClient,
+  projectId: string,
+  origin: { name: string; head_commit_hash: string | null },
+  name: string,
+  requestId: string
+) {
+  // A branch cannot be taken back, so check first what would stop the change on it.
+  if (
+    !origin.head_commit_hash ||
+    (await client.getCommittedSchemaBinding(projectId, origin.head_commit_hash)).status ===
+      'unbound'
+  )
+    throw schemaRequired();
+  const taken = new T3xApiError(
+    'BRANCH_EXISTS',
+    `There is already a branch called ${name}. Nothing was saved. Choose another name for new_branch. To go on with that branch, leave out new_branch and send ref ${name}, if the person wants the change there.`,
+    409
+  );
+  // Asking again after a lost answer finds the branch that the first call made.
+  const description = `Started by t3x_propose_change, request ${requestId}`;
+  const branch = await client
+    .createBranch({ project_id: projectId, name, parent_branch: origin.name, description })
+    .catch((error: unknown) => {
+      throw error instanceof T3xApiError && error.code === 'CONFLICT' ? taken : error;
+    });
+  if (branch.description !== description) throw taken;
+  return branch;
+}
+
 export const proposeChangeHandler: ToolHandler = async (args, options) =>
   withTransitionApi(async (client) => {
-    const { repository, request_id, operations, quote, why, include_existing_edits } = args;
-    const ref = args.ref ?? 'main';
+    const { repository, request_id, operations, quote, why, include_existing_edits, new_branch } =
+      args;
+    const from = args.ref ?? 'main';
     const address =
       typeof repository === 'string' ? repository.match(/^\/?([^/\s]+)\/([^/\s]+)$/) : null;
     if (!address || address.slice(1).some((part) => part === '.' || part === '..'))
       invalid('repository must be an owner/name address.');
-    if (!text(ref)) invalid('ref must be a branch name.');
+    if (!text(from)) invalid('ref must be a branch name.');
+    if (new_branch !== undefined && !text(new_branch))
+      invalid('new_branch must be a branch name. Leave it out to stay on ref.');
     if (!text(request_id) || request_id.trim().length > MAX_REQUEST_ID)
       invalid(`request_id must be 1 to ${MAX_REQUEST_ID} characters.`);
     if (!Array.isArray(operations) || operations.length === 0)
@@ -135,13 +186,17 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
     const requestId = request_id.trim();
     const actionId = ACTION_PREFIX + requestId;
     const { project_id: projectId } = await client.resolveRepository(address[1], address[2]);
-    const branch = await findApiBranch(
+    const origin = await findApiBranch(
       client,
       projectId,
-      ref,
+      from,
       options?.skipMainBranchInitialization
     );
-    if (!branch) throw new T3xApiError('BRANCH_NOT_FOUND', 'Branch not found.', 404);
+    if (!origin) throw new T3xApiError('BRANCH_NOT_FOUND', `Branch ${from} not found.`, 404);
+    const branch = new_branch
+      ? await startBranch(client, projectId, origin, new_branch.trim(), requestId)
+      : origin;
+    const ref = branch.name;
     const { workspace_id: workspaceId } = await workspaces.open(projectId, {
       ref,
       expected_head: branch.head_commit_hash,
@@ -152,12 +207,7 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
     let draft = await read();
     const actions = await draftActions(workspaces, projectId, workspaceId, draft);
     // Nothing can be reviewed without a Schema, so do not leave half of the work behind.
-    if (draft.currentSchema?.status === 'unbound')
-      throw new T3xApiError(
-        'SCHEMA_REQUIRED',
-        'This repository has no Schema yet, so T3X cannot check a change. Nothing was saved. Ask the person to choose one in T3X, on the Schema page of the repository, and then try again.',
-        409
-      );
+    if (draft.currentSchema?.status === 'unbound') throw schemaRequired();
     // A retry after a lost answer finds its own action and goes on to the Review.
     const saved = actions.find((action) => action.actionId === actionId);
     const publish = (expected: {
@@ -226,7 +276,8 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
       if (outcome.kind === 'no_change')
         return {
           status: 'no_change',
-          message: 'These values are already there. There is nothing to review.',
+          branch: ref,
+          message: `These values are already on ${ref}. There is nothing to review.`,
         };
       draft = await read();
     }
@@ -254,10 +305,12 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
     });
     return {
       status: 'needs_decision',
+      branch: ref,
+      ...(new_branch ? { started_from: from } : {}),
       review_page: page,
       changes: (draft.writtenChanges ?? draft.netDiff).map(changeLine),
       ...(hasEdits && !saved ? { includes_earlier_changes: true } : {}),
-      next_step: `Show the changes and this ${review.review_url ? 'link' : 'path on their T3X site'}. The person opens it to commit, or asks a teammate to approve if the branch needs that. The branch has not changed.`,
+      next_step: `Say that the changes wait in the person's private Draft on the branch ${ref}, and show them with this ${review.review_url ? 'link' : 'path on their T3X site'}. The person opens it to commit to ${ref}. Only they can see the Draft. If ${ref} needs another reviewer, they press Pull request in the Draft and a teammate reviews that. ${ref} has not changed.`,
       project_id: projectId,
       workspace_id: workspaceId,
       transition_id: prepared.view.transition_id,
