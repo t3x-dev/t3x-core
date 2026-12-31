@@ -7,9 +7,10 @@
  * @see packages/storage/src/schema-trees.ts – webhooks table
  */
 
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { and, eq, isNull, or } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
+import { decryptCredential, encryptCredential } from '../lib/credential-encryption';
 import { type WebhookRecord, webhooks } from '../schema-trees';
 
 // ============================================================
@@ -28,23 +29,25 @@ export interface WebhookOutput {
   project_id: string | null;
   url: string;
   events: string[];
-  secret: string | null;
+  /** False for a webhook from before every message was signed. It needs a new secret to work. */
+  signed: boolean;
   active: boolean;
   created_at: string;
   updated_at: string;
 }
 
+/** The secret is readable only in the answer that made it. */
+export type WebhookWithSecret = WebhookOutput & { secret: string };
+
 export interface CreateWebhookInput {
   url: string;
   events: string[];
-  secret?: string;
   projectId?: string;
 }
 
 export interface UpdateWebhookInput {
   url?: string;
   events?: string[];
-  secret?: string;
   active?: boolean;
 }
 
@@ -56,6 +59,11 @@ function generateWebhookId(): string {
   return `${ID_PREFIX}${randomUUID().replace(/-/g, '').slice(0, ID_RANDOM_LENGTH)}`;
 }
 
+// Binding the envelope to its webhook stops a copied row from signing for another one.
+const secretContext = (id: string) => `webhook:${id}:secret`;
+// The format of standardwebhooks.com, so its libraries can check the signature.
+const newSecret = () => `whsec_${randomBytes(32).toString('base64')}`;
+
 /**
  * Fix 13: active is now stored as INTEGER (1/0) to match the project-wide
  * integer-boolean convention. rowToWebhook converts 1 → true, 0 → false.
@@ -66,7 +74,7 @@ export function rowToWebhook(row: WebhookRecord): WebhookOutput {
     project_id: row.projectId ?? null,
     url: row.url,
     events: row.events as string[],
-    secret: row.secret ?? null,
+    signed: row.secret !== null,
     active: row.active === 1,
     created_at: row.createdAt.toISOString(),
     updated_at: row.updatedAt.toISOString(),
@@ -77,11 +85,13 @@ export function rowToWebhook(row: WebhookRecord): WebhookOutput {
 // Query Functions
 // ============================================================
 
-/**
- * Create a new webhook subscription.
- */
-export async function createWebhook(db: AnyDB, input: CreateWebhookInput): Promise<WebhookOutput> {
+/** Create a webhook, with a secret that T3X makes and stores encrypted. */
+export async function createWebhook(
+  db: AnyDB,
+  input: CreateWebhookInput
+): Promise<WebhookWithSecret> {
   const id = generateWebhookId();
+  const secret = newSecret();
   const now = new Date();
 
   const [row] = await db
@@ -91,14 +101,45 @@ export async function createWebhook(db: AnyDB, input: CreateWebhookInput): Promi
       projectId: input.projectId ?? null,
       url: input.url,
       events: input.events,
-      secret: input.secret ?? null,
+      secret: encryptCredential(secret, secretContext(id)),
       active: 1,
       createdAt: now,
       updatedAt: now,
     })
     .returning();
 
-  return rowToWebhook(row);
+  return { ...rowToWebhook(row), secret };
+}
+
+/** Replace the secret. Messages signed with the old one stop at once. */
+export async function renewWebhookSecret(db: AnyDB, id: string): Promise<WebhookWithSecret | null> {
+  const secret = newSecret();
+  const [row] = await db
+    .update(webhooks)
+    .set({ secret: encryptCredential(secret, secretContext(id)), updatedAt: new Date() })
+    .where(eq(webhooks.webhookId, id))
+    .returning();
+  return row ? { ...rowToWebhook(row), secret } : null;
+}
+
+/** Server only: the bytes that sign a message, or null when the webhook has no secret in use. */
+export async function getWebhookSigningKey(db: AnyDB, id: string): Promise<Buffer | null> {
+  const [row] = await db
+    .select({ secret: webhooks.secret })
+    .from(webhooks)
+    .where(eq(webhooks.webhookId, id))
+    .limit(1);
+  if (!row?.secret) return null;
+  const { plaintext, needsRotation } = decryptCredential(row.secret, secretContext(id));
+  // Rewrap with the current key, unless somebody replaced the secret meanwhile.
+  if (needsRotation)
+    await db
+      .update(webhooks)
+      .set({ secret: encryptCredential(plaintext, secretContext(id)) })
+      .where(and(eq(webhooks.webhookId, id), eq(webhooks.secret, row.secret)));
+  return plaintext.startsWith('whsec_')
+    ? Buffer.from(plaintext.slice('whsec_'.length), 'base64')
+    : Buffer.from(plaintext, 'utf8');
 }
 
 /**
@@ -147,7 +188,6 @@ export async function updateWebhook(
 
   if (input.url !== undefined) updates.url = input.url;
   if (input.events !== undefined) updates.events = input.events;
-  if (input.secret !== undefined) updates.secret = input.secret;
   // Fix 13: active stored as integer 1/0
   if (input.active !== undefined) updates.active = input.active ? 1 : 0;
 

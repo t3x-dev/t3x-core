@@ -24,6 +24,7 @@ repository.
 
 - [T3X for developers](developers.md)
 - [Deployment guide](deployment.md)
+- [Webhooks](webhooks.md)
 - [Alpha limitations](limitations.md)
 - [Stability summary](stability.md)
 - [Stability policy](release/stability-policy.md)

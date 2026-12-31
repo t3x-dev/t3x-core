@@ -22,18 +22,21 @@ export const WebhookEventEnum = z.enum([
   '*',
 ]);
 
+const WebhookUrl = z
+  .url({ protocol: /^https$/, error: 'Webhook URL must start with https://' })
+  .openapi({ description: 'Public https address that receives the messages' });
+
 // ============================================================
 // Request Schemas
 // ============================================================
 
 export const CreateWebhookRequest = z
   .strictObject({
-    url: z.string().url().openapi({ description: 'Target URL to receive POST callbacks' }),
+    url: WebhookUrl,
     events: z
       .array(WebhookEventEnum)
       .min(1)
       .openapi({ description: 'Event types to subscribe to' }),
-    secret: z.string().optional().openapi({ description: 'Secret for HMAC-SHA256 signature' }),
     project_id: z
       .string()
       .optional()
@@ -43,9 +46,8 @@ export const CreateWebhookRequest = z
 
 export const UpdateWebhookRequest = z
   .strictObject({
-    url: z.string().url().optional(),
+    url: WebhookUrl.optional(),
     events: z.array(WebhookEventEnum).min(1).optional(),
-    secret: z.string().optional(),
     active: z.boolean().optional(),
   })
   .openapi('UpdateWebhookRequest');
@@ -60,12 +62,18 @@ export const WebhookResponse = z
     project_id: z.string().nullable(),
     url: z.string(),
     events: z.array(z.string()),
-    secret: z.string().nullable(),
+    signed: z
+      .boolean()
+      .openapi({ description: 'False when it needs a new secret before it can send' }),
     active: z.boolean(),
     created_at: z.string(),
     updated_at: z.string(),
   })
   .openapi('WebhookResponse');
+
+export const WebhookWithSecretResponse = WebhookResponse.extend({
+  secret: z.string().openapi({ description: 'Signs every message. Shown only this once.' }),
+}).openapi('WebhookWithSecretResponse');
 
 // ============================================================
 // Query Parameter Schemas

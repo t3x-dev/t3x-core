@@ -1553,6 +1553,14 @@
     {
       "source": "webhooks.openapi.ts",
       "method": "POST",
+      "path": "/v1/webhooks/{id}/secret",
+      "policy": "project",
+      "rationale": "Project ownership or project-scoped resource boundary.",
+      "action": "project:edit"
+    },
+    {
+      "source": "webhooks.openapi.ts",
+      "method": "POST",
       "path": "/v1/webhooks/{id}/test",
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",

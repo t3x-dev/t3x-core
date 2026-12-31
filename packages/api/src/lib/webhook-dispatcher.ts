@@ -1,95 +1,74 @@
-/**
- * Webhook Dispatcher
- *
- * Fire-and-forget POST to matching webhooks when events occur.
- * HMAC-SHA256 signature in X-T3X-Signature header when secret exists.
- * No persistence of dispatch results in v0 — log only.
- */
-
-import { createHmac } from 'node:crypto';
-import { findWebhooksByEvent } from '@t3x-dev/storage';
+import { createHmac, randomUUID } from 'node:crypto';
+import {
+  type AnyDB,
+  findWebhooksByEvent,
+  getWebhookSigningKey,
+  type WebhookOutput,
+} from '@t3x-dev/storage';
 import { pinoLogger } from '../middleware/logger';
 import { getDB } from './db';
 import { fetchOutgoing } from './outgoing-request';
 
-export interface WebhookEvent {
-  event: string;
-  payload: Record<string, unknown>;
-  project_id?: string;
+/** A webhook that must not send. The message tells its owner what to change. */
+export class WebhookNotReadyError extends Error {}
+
+/**
+ * Send one event, signed as standardwebhooks.com describes. The signature covers the ID, the time
+ * and the body, so the receiver can refuse a changed, old or repeated message.
+ */
+export async function sendWebhook(
+  db: AnyDB,
+  webhook: WebhookOutput,
+  type: string,
+  data: Record<string, unknown>
+): Promise<Response> {
+  if (!webhook.url.startsWith('https://'))
+    throw new WebhookNotReadyError('The address must start with https://. Edit this webhook.');
+  const key = await getWebhookSigningKey(db, webhook.webhook_id);
+  if (!key) throw new WebhookNotReadyError('This webhook has no secret. Make a new one first.');
+
+  const id = `msg_${randomUUID().replaceAll('-', '')}`;
+  const now = new Date();
+  const timestamp = String(Math.floor(now.getTime() / 1000));
+  const body = JSON.stringify({ type, timestamp: now.toISOString(), data });
+  const signature = createHmac('sha256', key).update(`${id}.${timestamp}.${body}`).digest('base64');
+  return fetchOutgoing(webhook.url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'T3X-Webhooks',
+      'webhook-id': id,
+      'webhook-timestamp': timestamp,
+      'webhook-signature': `v1,${signature}`,
+    },
+    body,
+    signal: AbortSignal.timeout(10_000),
+  });
 }
 
 class WebhookDispatcher {
-  /**
-   * Dispatch an event to all matching webhooks.
-   *
-   * Fire-and-forget: does not await responses, logs results.
-   */
-  dispatch(event: string, payload: Record<string, unknown>, projectId?: string): void {
-    // Run async dispatch without awaiting
-    this.dispatchAsync({ event, payload, project_id: projectId }).catch((err) => {
+  /** Tell every matching webhook. Nothing waits for the answers, and each one is only logged. */
+  dispatch(event: string, data: Record<string, unknown>, projectId?: string): void {
+    this.dispatchAsync(event, data, projectId).catch((err) => {
       pinoLogger.error({ err, event }, 'Webhook dispatch failed');
     });
   }
 
-  private async dispatchAsync(evt: WebhookEvent): Promise<void> {
-    try {
-      const db = await getDB();
-      const matchingWebhooks = await findWebhooksByEvent(db, evt.event, evt.project_id);
-
-      if (matchingWebhooks.length === 0) return;
-
-      const body = JSON.stringify({
-        event: evt.event,
-        payload: evt.payload,
-        timestamp: new Date().toISOString(),
-      });
-
-      const promises = matchingWebhooks.map(async (wh) => {
+  private async dispatchAsync(event: string, data: Record<string, unknown>, projectId?: string) {
+    const db = await getDB();
+    const matching = await findWebhooksByEvent(db, event, projectId);
+    await Promise.allSettled(
+      matching.map(async (webhook) => {
+        // The address can hold a key of the other tool, so the log names only the webhook.
+        const about = { webhook_id: webhook.webhook_id, event };
         try {
-          const headers: Record<string, string> = {
-            'Content-Type': 'application/json',
-            'X-T3X-Event': evt.event,
-          };
-
-          // HMAC-SHA256 signature when secret exists
-          if (wh.secret) {
-            const signature = createHmac('sha256', wh.secret).update(body).digest('hex');
-            headers['X-T3X-Signature'] = signature;
-          }
-
-          const response = await fetchOutgoing(wh.url, {
-            method: 'POST',
-            headers,
-            body,
-            signal: AbortSignal.timeout(10000),
-          });
-
-          pinoLogger.info(
-            {
-              webhook_id: wh.webhook_id,
-              event: evt.event,
-              status: response.status,
-              url: wh.url,
-            },
-            'Webhook dispatched'
-          );
+          const { status } = await sendWebhook(db, webhook, event, data);
+          pinoLogger.info({ ...about, status }, 'Webhook dispatched');
         } catch (err) {
-          pinoLogger.warn(
-            {
-              webhook_id: wh.webhook_id,
-              event: evt.event,
-              url: wh.url,
-              err,
-            },
-            'Webhook delivery failed'
-          );
+          pinoLogger.warn({ ...about, err }, 'Webhook delivery failed');
         }
-      });
-
-      await Promise.allSettled(promises);
-    } catch (err) {
-      pinoLogger.error({ err, event: evt.event }, 'Webhook dispatch error');
-    }
+      })
+    );
   }
 }
 

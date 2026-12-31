@@ -3,17 +3,23 @@ import {
   createWebhook as createWebhookInfra,
   deleteWebhook as deleteWebhookInfra,
   listWebhooks as listWebhooksInfra,
+  renewWebhookSecret as renewWebhookSecretInfra,
   testWebhook as testWebhookInfra,
   updateWebhook as updateWebhookInfra,
 } from '@/infrastructure';
-import type { CreateWebhookInput, UpdateWebhookInput, WebhookData } from '@/types/api';
+import type {
+  CreateWebhookInput,
+  UpdateWebhookInput,
+  WebhookData,
+  WebhookWithSecret,
+} from '@/types/api';
 
 export function useWebhookCommands() {
   const listWebhooks = useCallback((projectId?: string): Promise<WebhookData[]> => {
     return listWebhooksInfra(projectId);
   }, []);
 
-  const createWebhook = useCallback((input: CreateWebhookInput): Promise<WebhookData> => {
+  const createWebhook = useCallback((input: CreateWebhookInput): Promise<WebhookWithSecret> => {
     return createWebhookInfra(input);
   }, []);
 
@@ -28,6 +34,10 @@ export function useWebhookCommands() {
     return deleteWebhookInfra(id);
   }, []);
 
+  const renewWebhookSecret = useCallback((id: string): Promise<WebhookWithSecret> => {
+    return renewWebhookSecretInfra(id);
+  }, []);
+
   const testWebhook = useCallback((id: string): Promise<{ status: number; ok: boolean }> => {
     return testWebhookInfra(id);
   }, []);
@@ -36,6 +46,7 @@ export function useWebhookCommands() {
     listWebhooks,
     createWebhook,
     updateWebhook,
+    renewWebhookSecret,
     deleteWebhook,
     testWebhook,
   };

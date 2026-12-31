@@ -958,23 +958,25 @@ export interface Webhook {
   project_id: string | null;
   url: string;
   events: string[];
-  secret: string | null;
+  /** False when it needs a new secret before it can send. */
+  signed: boolean;
   active: boolean;
   created_at: string;
   updated_at: string;
 }
 
+/** The secret is readable only in the answer that made it. */
+export type WebhookWithSecret = Webhook & { secret: string };
+
 export interface CreateWebhookInput {
   url: string;
   events: string[];
-  secret?: string;
   project_id?: string;
 }
 
 export interface UpdateWebhookInput {
   url?: string;
   events?: string[];
-  secret?: string;
   active?: boolean;
 }
 
