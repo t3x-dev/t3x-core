@@ -4,12 +4,10 @@ import { ArrowUpRight } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import {
-  exploreContentPath,
   exploreListHref,
   exploreReleasePath,
   templateProjectPath,
 } from '@/domain/project/exploreLocation';
-import { useContentCatalog } from '@/hooks/explore/useContentSnapshot';
 import { useSchemaCatalog } from '@/hooks/schemas/useSchemaCatalog';
 import styles from './PublicProjectWorks.module.css';
 
@@ -112,8 +110,7 @@ export function usePublishedSchemas(projectId: string) {
 
 export function PublicProjectWorks({ projectId }: { projectId: string }) {
   const schemas = usePublishedSchemas(projectId);
-  const content = useContentCatalog(new URLSearchParams({ projectId, limit: '6' }).toString());
-  if (!hasWorks(schemas) && !hasWorks(content)) return null;
+  if (!hasWorks(schemas)) return null;
   return (
     <section className={styles.works} aria-label="Published works">
       <h2>Published works</h2>
@@ -126,17 +123,6 @@ export function PublicProjectWorks({ projectId }: { projectId: string }) {
               name={item.identity.displayName || item.identity.canonicalName}
               detail={item.release.version}
               summary={item.identity.description}
-            />
-          ))}
-        </WorksSection>
-        <WorksSection id="content-snapshots" title="Content snapshots" page={content}>
-          {content.data?.items.map((item) => (
-            <WorkLink
-              key={item.snapshotId}
-              href={exploreContentPath(item.snapshotId)}
-              name={item.title}
-              detail={item.publishedAt.slice(0, 10)}
-              summary={item.summary}
             />
           ))}
         </WorksSection>

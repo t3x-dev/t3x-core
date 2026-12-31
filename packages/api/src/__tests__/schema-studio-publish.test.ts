@@ -203,7 +203,6 @@ it('publishes a public namespace-owned Schema without mutating Workspace or upst
     releaseNotes: input.releaseNotes,
     schemaHash: expect.any(String),
     definition: { nodes: { advantage: contribution.nodes.advantage } },
-    contentCases: [],
   });
   expect(JSON.stringify(publicPreview)).not.toContain(source);
   expect(JSON.stringify(publicPreview)).not.toContain('authoringDraft');

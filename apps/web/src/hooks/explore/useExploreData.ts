@@ -144,7 +144,7 @@ export function usePublicRepository(owner: string, name: string, enabled = true)
   return { ...read, data: data ?? undefined, notFound: data === null };
 }
 export function usePublicCatalogTags(
-  type: 'schemas' | 'content' | 'projects',
+  type: 'schemas' | 'projects',
   query: string,
   enabled: boolean
 ) {

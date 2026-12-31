@@ -12,7 +12,7 @@ export function FilterInput({
 }: {
   label: string;
   value: string;
-  suggestionType?: 'schemas' | 'content' | 'projects';
+  suggestionType?: 'schemas' | 'projects';
   onApply: (value: string) => void;
 }) {
   const [draft, setDraft] = useState(value);

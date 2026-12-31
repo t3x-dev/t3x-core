@@ -3,7 +3,6 @@
 import type { RepositoryIcon } from '@t3x-dev/api-client';
 import { ArrowLeft, Eye, GitCommit, Pencil, TableProperties } from 'lucide-react';
 import Link from 'next/link';
-import { PublishContentButton } from '@/components/content/PublishContentButton';
 import { AgentAccessLink } from '@/components/project/agent-access/AgentAccessLink';
 import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { commitTitle, shortHash } from '@/domain/format/formatters';
@@ -22,7 +21,6 @@ import { StateVersionActions } from './StateVersionActions';
 export function StatePageToolbar({
   projectId,
   projectName,
-  repositoryNamespace,
   repositoryPath,
   repositoryIcon,
   branch,
@@ -47,7 +45,6 @@ export function StatePageToolbar({
 }: {
   projectId: string;
   projectName: string;
-  repositoryNamespace?: string;
   repositoryPath?: string;
   repositoryIcon?: RepositoryIcon | null;
   historical: boolean;
@@ -96,13 +93,6 @@ export function StatePageToolbar({
             showCreate={false}
           />
           <div className={overviewStyles.actions}>
-            {headCommit?.project_id === projectId && repositoryNamespace ? (
-              <PublishContentButton
-                projectId={projectId}
-                namespace={repositoryNamespace}
-                commitDigest={headCommit.hash}
-              />
-            ) : null}
             {canManageAgentAccess && <AgentAccessLink href={agentAccessHref} />}
             {headCommit?.project_id === projectId ? (
               <StateShareButton

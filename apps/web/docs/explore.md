@@ -36,7 +36,7 @@ responses. Direct protected routes and writes remain server authorized.
 
 ## E-02: Tags, publisher and search
 
-- Schema tags belong to the artifact identity, Content tags to the fixed snapshot,
+- Schema tags belong to the artifact identity
   and Project tags to the repository profile. Saving a tag list trims whitespace,
   drops blanks, and treats case variants as one identity. The first accepted
   spelling in that list is displayed; artifact metadata and Project profile edits
@@ -51,8 +51,7 @@ responses. Direct protected routes and writes remain server authorized.
   definitions use their current repository namespace, and built-in official
   definitions use the system identity `t3x`. An old community artifact with no
   recorded publisher reports that identity as unavailable. The canonical name
-  prefix never grants or substitutes a Publisher identity. Content Publisher is
-  the snapshot's publishing namespace; Project Publisher is its namespace.
+  prefix never grants or substitutes a Publisher identity. Project Publisher is its namespace.
 - Keyword search covers the public name, description or summary, actual
   Publisher, and tags for each object type. Project introductions show at most
   4096 Unicode characters of description; guest and signed-in public catalog
@@ -71,7 +70,7 @@ responses. Direct protected routes and writes remain server authorized.
   release's definition type and version. Opening, sharing, or using that card
   resolves the exact version and verifies its stored hash; later publications
   do not retarget an older link.
-- Discover lists Projects, Schemas and Content in separate sections. Search and
+- Discover lists Projects and Schemas in separate sections. Search and
   one tag apply to all of them. Topic, kind and publisher describe Schemas
   alone, so choosing one shows Schemas only. The existing seven Topic mappings
   remain editorial aliases pending a separate mapping decision.
@@ -81,7 +80,7 @@ responses. Direct protected routes and writes remain server authorized.
 
 ## E-04: Loading and return state
 
-- Schema, Content, and Project sections load and paginate independently. A
+- Schema and Project sections load and paginate independently. A
   failed first page, a failed Topic list, and a failed later page have separate
   feedback and retry actions. A later-page retry resumes from that page's
   cursor and preserves every successfully loaded row. An empty section is left
@@ -97,14 +96,13 @@ responses. Direct protected routes and writes remain server authorized.
   real public project from there: a picked one, or else the one that shares the
   most fields. A member can open the project they changed last, and then finds
   their four latest projects.
-- Projects, Schemas and Content use one card: the item's own icon, name, short
+- Projects and Schemas use one card: the item's own icon, name, short
   description, owner and number of fields. The whole card opens the item. A
   review status appears only on the reader's own projects.
 - A project shows the icon its owner picked, or the first letter of its name.
   The T3X art never stands for somebody's work. A project that shares only its
   introduction does not reveal its field count.
-- A featured Schema pins an exact version and hash, Content pins a fixed
-  snapshot, and Project pins its public identity. The public API resolves each
+- A featured Schema pins an exact version and hash, and Project pins its public identity. The public API resolves each
   selection under current publication and visibility rules, omitting any
   withdrawn, archived, private, deleted, or mismatched target. The reviewed
   reason is shown as editorial context, separately from the author's public
@@ -126,11 +124,6 @@ responses. Direct protected routes and writes remain server authorized.
   browser and Explore share the read-only definition renderer; their write and
   navigation actions remain outside it. Reading does not create a Draft or
   Review.
-- Public Content examples match the exact canonical name, version, and hash
-  and remain published at read time. A source repository link appears only when
-  that snapshot permits showing its source and the repository is currently
-  public and available. A private or withdrawn source is never exposed through
-  the example projection.
 
 ## E-07: Use an exact Schema version
 
@@ -148,22 +141,6 @@ responses. Direct protected routes and writes remain server authorized.
   release, hash conflict, lost grant, or unavailable candidate is reported
   without claiming that the release was successfully added.
 
-## E-08: Fixed public Content reading
-
-- A public Content detail reads one published snapshot ID. Its title, summary,
-  publisher, tags, timestamp, semantic trees, relations, and raw JSON all refer
-  to that same fixed record. The reader may expand structure and copy the public
-  payload; opening it does not load a repository Draft or Review.
-- `unbound` means the snapshot had no Schema, `unknown` means the binding could
-  not be established, and `bound` with no public release means the recorded
-  binding has no currently available exact public version. Only a release that
-  still matches the stored canonical name, version, and hash gets a link.
-- A source repository link appears only while the snapshot allows source
-  disclosure and that repository is currently public and available. A source
-  rename updates its public label; a visibility change or deletion hides the
-  association without changing the fixed body. Withdrawing the snapshot removes
-  its public detail and catalog entry.
-
 ## E-09: Schema publication preview
 
 - Publication starts from a saved, checked Studio candidate and its exact
@@ -173,8 +150,7 @@ responses. Direct protected routes and writes remain server authorized.
   authorization, never chosen by client text.
 - The server previews the same normalized release manifest it will publish,
   projected through the visitor field whitelist. The preview shows the actual
-  publisher, public definition, and any currently eligible exact Content cases
-  and source links. A changed field or checked candidate requires a new preview.
+  publisher and the public definition. A changed field or checked candidate requires a new preview.
   Confirmation pins the preview's artifact hash; a changed publication is
   rejected before writing.
 - A successful confirmation returns the immutable release identity and hash
@@ -197,36 +173,6 @@ responses. Direct protected routes and writes remain server authorized.
 - Archiving removes every version from the public catalog and visitor detail;
   restoring makes the same exact releases available again. Publishing a new
   version while the identity is archived requires restoring it first.
-
-## E-11: Content publication preview
-
-- The author starts at an exact committed source and confirms its Commit digest
-  alongside the public title, summary, publishing space, and tags. The space
-  comes from current repository ownership and `content:manage` authority, not
-  a client-selected identity. Tags use the shared public input and identity rules.
-- The server builds a fixed semantic body from that Commit and projects only a
-  currently public exact Schema release and an eligible public source link.
-  The visitor preview shows the body, metadata, binding status, and visible
-  links. Confirmation recomputes the same publication inside its transaction
-  and checks the preview digest before saving; a change requires a new preview.
-- Confirmation returns a snapshot ID and a direct fixed public detail link.
-  Public detail reads the saved body and metadata. Schema and source links are
-  checked against current public availability when read; their disappearance
-  does not change the fixed body.
-
-## E-12: Published Content metadata
-
-- A current publishing namespace manager with `content:manage` may edit an
-  active snapshot's title, summary, and tags from its published works list.
-  The server checks the exact namespace ownership under the namespace lock.
-  Withdrawn snapshots cannot be edited or read publicly.
-- Metadata edits update the catalog, search, and visitor detail for that one
-  snapshot. They do not change its ID, fixed body, body hash, Commit evidence,
-  Schema binding, publication time, or link. Changing the body requires a new
-  publication from an exact Commit, producing another snapshot ID.
-- Source repository visibility affects only the currently eligible public
-  source association. A source becoming private or unavailable does not remove
-  or rewrite a published snapshot's fixed body or public metadata.
 
 ## E-13: Project public introduction maintenance
 

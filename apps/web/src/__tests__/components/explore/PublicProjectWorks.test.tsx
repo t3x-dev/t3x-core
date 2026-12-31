@@ -31,20 +31,12 @@ const schema = (version: string) => ({
   validation: 'not-run',
   license: null,
 });
-const snapshot = (id: string) => ({
-  title: `Handbook ${id}`,
-  snapshotId: id,
-  summary: '',
-  tags: [],
-  publisher: { namespaceId: 'space', slug: 'team' },
-  publishedAt: '2026-12-02T00:00:00Z',
-});
 const reply = (items: unknown[], next: string | null = null) =>
   Response.json({ success: true, data: { items, has_more: !!next, next_cursor: next } });
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('independently pages exact Schema and Content links exclusively through guest reads', async () => {
+it('pages exact Schema links exclusively through guest reads', async () => {
   const fetch = vi.fn(async (path: string, options: RequestInit) => {
     const url = new URL(path, 'http://localhost');
     expect(options.credentials).toBe('omit');
@@ -54,11 +46,6 @@ it('independently pages exact Schema and Content links exclusively through guest
         return url.searchParams.has('cursor')
           ? reply([schema('1.0')])
           : reply([schema('2.0')], 'next-schema');
-      case '/api/v1/public/explore/content':
-        expect(url.searchParams.get('projectId')).toBe('repo');
-        return url.searchParams.has('cursor')
-          ? reply([snapshot('older')])
-          : reply([snapshot('newer')], 'next-content');
       default:
         throw new Error(`Unexpected request: ${path}`);
     }
@@ -66,28 +53,17 @@ it('independently pages exact Schema and Content links exclusively through guest
   vi.stubGlobal('fetch', fetch);
   render(<PublicProjectWorks projectId="repo" />);
   const schemas = within(await screen.findByRole('region', { name: 'Schema versions' }));
-  const content = within(await screen.findByRole('region', { name: 'Content snapshots' }));
   expect(await schemas.findByRole('link', { name: /Guide 2.0/ })).toHaveAttribute(
     'href',
     '/explore/schemas/team/guide/2.0'
-  );
-  expect(await content.findByRole('link', { name: /Handbook newer/ })).toHaveAttribute(
-    'href',
-    '/explore/content/newer'
   );
   fireEvent.click(schemas.getByRole('button', { name: 'Load more' }));
   expect(await schemas.findByRole('link', { name: /Guide 1.0/ })).toHaveAttribute(
     'href',
     '/explore/schemas/team/guide/1.0'
   );
-  expect(content.getAllByRole('link')).toHaveLength(1);
-  fireEvent.click(content.getByRole('button', { name: 'Load more' }));
-  expect(await content.findByRole('link', { name: /Handbook older/ })).toHaveAttribute(
-    'href',
-    '/explore/content/older'
-  );
   expect(schemas.getAllByRole('link')).toHaveLength(2);
-  expect(fetch).toHaveBeenCalledTimes(4);
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 it('retries the failed section and says nothing when nothing is published', async () => {
@@ -108,5 +84,4 @@ it('retries the failed section and says nothing when nothing is published', asyn
     within(await screen.findByRole('alert')).getByRole('button', { name: 'Try again' })
   );
   await waitFor(() => expect(view.container).toBeEmptyDOMElement());
-  expect(fetch.mock.calls.filter(([url]) => url.includes('explore/content'))).toHaveLength(1);
 });

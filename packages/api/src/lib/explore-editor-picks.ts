@@ -3,7 +3,6 @@ import {
   type AnyDB,
   findProjectById,
   getRepositoryAddress,
-  listPublicContentSnapshots,
   listYSchemaCatalogReleases,
 } from '@t3x-dev/storage';
 import type { Context } from 'hono';
@@ -14,7 +13,6 @@ import { resolveStudioSource } from './schema-studio';
 
 export type ExploreEditorialSelection = { reason: string; editor: string } & (
   | { kind: 'schema'; canonicalName: string; version: string; hash: string }
-  | { kind: 'content'; snapshotId: string }
   | { kind: 'project'; projectId: string }
 );
 
@@ -28,11 +26,6 @@ async function resolvePick(
   pick: ExploreEditorialSelection
 ): Promise<ExploreEditorPick | null> {
   const attribution = { reason: pick.reason, editor: pick.editor };
-  if (pick.kind === 'content') {
-    const page = await listPublicContentSnapshots(db, { snapshotId: pick.snapshotId, limit: 1 });
-    const item = page.items[0];
-    return item ? { kind: pick.kind, item, ...attribution } : null;
-  }
   if (pick.kind === 'project') {
     const project = await findProjectById(db, pick.projectId);
     if (project?.visibility !== 'public') return null;
@@ -64,10 +57,10 @@ async function resolvePick(
 export async function readExploreEditorPicks(
   c: Context,
   db: AnyDB,
-  type: 'schemas' | 'content' | 'projects' | 'all',
+  type: 'schemas' | 'projects' | 'all',
   selections: readonly ExploreEditorialSelection[]
 ) {
-  const kind = { schemas: 'schema', content: 'content', projects: 'project', all: null }[type];
+  const kind = { schemas: 'schema', projects: 'project', all: null }[type];
   const picks = selections.filter((pick) => !kind || kind === pick.kind);
   const resolved = await Promise.all(picks.map((pick) => resolvePick(c, db, pick)));
   return { items: resolved.filter((item) => item !== null) };

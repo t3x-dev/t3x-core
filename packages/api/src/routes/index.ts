@@ -15,8 +15,6 @@ export { collaborationReadRoutes } from './collaboration-reads.openapi';
 export { commitRoutes } from './commits.openapi';
 export { comparisonsRoutes } from './comparisons.openapi';
 export { configuredRunsRoutes } from './configured-runs.openapi';
-export { contentSnapshotPreviewRoutes } from './content-snapshot-preview.openapi';
-export { contentSnapshotRoutes } from './content-snapshots.openapi';
 export { contextRoutes } from './context.openapi';
 export { conversationRoutes } from './conversations.openapi';
 export { deployAgentRoutes } from './deploy-agents.openapi';

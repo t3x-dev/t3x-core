@@ -9,7 +9,6 @@ import {
   migratePostgresStorage,
   POSTGRES_SCHEMA_VERSION,
 } from '../adapters/postgres';
-import { listPublicContentSnapshots } from '../queries/content-snapshots';
 import { insertDraftMoves, listDraftMoves } from '../queries/draft-moves';
 import { findRepositoryObjectAddress } from '../queries/repository-object-addresses';
 import { createValidationRun } from '../queries/validation-runs';
@@ -1749,11 +1748,7 @@ describe('PostgreSQL schema migrations', () => {
         maxConnections: 1,
         onnotice: () => {},
       });
-      expect(await listPublicContentSnapshots(runtimeDb, { limit: 1 })).toEqual({
-        items: [],
-        next_cursor: null,
-        has_more: false,
-      });
+      expect(await runtimeDb.select().from(contentSnapshots).limit(1)).toEqual([]);
       const runtimeSql = getPostgresClient();
       const [identity] = await runtimeSql.unsafe<
         Array<{

@@ -22,7 +22,6 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { exploreContentPath } from '@/domain/project/exploreLocation';
 import { schemaSourceReleaseHref } from '@/domain/schemas/schemaProvenance';
 import { studioPublicationBlocker } from '@/domain/schemas/studioPublication';
 import { usePreviewStudioPublication } from '@/hooks/schemas/usePreviewStudioPublication';
@@ -319,7 +318,6 @@ export function StudioPublishDialog({
                   />
                 </label>
                 <PublicCatalogTagsInput
-                  type="schemas"
                   value={tags}
                   onChange={setTags}
                   maxCount={40}
@@ -372,33 +370,6 @@ export function StudioPublishDialog({
                       definition={currentPreview.definition}
                       version={currentPreview.version}
                     />
-                    <div>
-                      <h4 className="text-sm font-semibold">Public Content cases</h4>
-                      {currentPreview.contentCases.length ? (
-                        <ul>
-                          {currentPreview.contentCases.map((item) => (
-                            <li key={item.snapshotId}>
-                              <Link href={exploreContentPath(item.snapshotId)}>{item.title}</Link>
-                              {item.sourceProject ? (
-                                <>
-                                  {' '}
-                                  ·{' '}
-                                  <Link
-                                    href={`/project/${encodeURIComponent(item.sourceProject.projectId)}`}
-                                  >
-                                    {item.sourceProject.name}
-                                  </Link>
-                                </>
-                              ) : null}
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p className="text-xs text-[var(--text-secondary)]">
-                          No public Content cases for this exact release.
-                        </p>
-                      )}
-                    </div>
                   </section>
                 ) : (
                   <>

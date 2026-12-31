@@ -14,7 +14,6 @@ import {
   getRepositoryAddress,
   getRepositoryAddresses,
   listPublicCatalogTagSuggestions,
-  listPublicSchemaContentCases,
   listYSchemaCatalogReleases,
   resolveRepositoryProjectWithAddress,
 } from '@t3x-dev/storage';
@@ -160,7 +159,7 @@ const publicTagSuggestionsRoute = createRoute({
   request: {
     query: z
       .object({
-        type: z.enum(['schemas', 'content', 'projects']),
+        type: z.enum(['schemas', 'projects']),
         q: z.string().trim().max(64).optional(),
         limit: z.coerce.number().int().min(1).max(50).default(20),
       })
@@ -326,7 +325,6 @@ async function projectIntroduction(c: Context, projectId: string, visitor: boole
           readable: [
             'overview',
             'published-schemas',
-            'published-content',
             ...(canRead ? (['state', 'branches', 'history'] as const) : []),
           ],
           actions: [
@@ -439,11 +437,6 @@ exploreRoutes.openapi(schemaReleaseRoute, async (c) => {
         readme: typeof view.manifest.readme === 'string' ? view.manifest.readme : null,
         manifest: view.manifest,
         nodeProvenance: await readReleaseNodeProvenance(c, db, view.manifest),
-        contentCases: await listPublicSchemaContentCases(db, {
-          canonicalName: query.canonicalName,
-          version: query.version,
-          artifactHash: view.artifactHash,
-        }),
       }),
     },
     200
@@ -474,11 +467,6 @@ exploreRoutes.openapi(visitorSchemaReleaseRoute, async (c) => {
         artifactHash: view.artifactHash,
         readme: manifest.readme ?? null,
         manifest: { ...manifest, ...(example ? { starter: example } : {}) },
-        contentCases: await listPublicSchemaContentCases(db, {
-          canonicalName,
-          version,
-          artifactHash: view.artifactHash,
-        }),
       }),
     },
     200

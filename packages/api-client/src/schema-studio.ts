@@ -1,5 +1,4 @@
 import * as z from 'zod';
-import { PublicContentSummarySchema } from './content-snapshots';
 import { SchemaNodeProvenanceSchema, StudioSourceSchema } from './schema-provenance';
 
 export { StudioSourceSchema } from './schema-provenance';
@@ -316,11 +315,6 @@ export const StudioPublishPreviewSchema = z.object({
   license: z.string(),
   releaseNotes: z.string(),
   definition: z.record(z.string(), z.unknown()),
-  contentCases: z.array(
-    PublicContentSummarySchema.extend({
-      sourceProject: z.strictObject({ projectId: z.string(), name: z.string() }).nullable(),
-    })
-  ),
 });
 export type StudioPublishPreview = z.infer<typeof StudioPublishPreviewSchema>;
 

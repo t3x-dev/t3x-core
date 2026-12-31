@@ -2,11 +2,9 @@
 import { ArrowLeft } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
-import { PublicContentReading } from '@/components/content/PublicContentReading';
 import { SchemaReleasePage } from '@/components/schemas/SchemaReleasePage';
 import type { ExploreViewer } from '@/domain/exploreViewer';
 import {
-  exploreContentPath,
   exploreListHref,
   exploreReleasePath,
   templateProjectPath,
@@ -25,23 +23,19 @@ export function ExploreExperience({
   viewer,
   sessionScope = viewer,
   releaseAddress,
-  snapshotId,
 }: {
   viewer: ExploreViewer;
   sessionScope?: string;
   releaseAddress?: ReleaseAddress;
-  snapshotId?: string;
 }) {
   const params = new URLSearchParams(useSearchParams());
   const router = useRouter();
-  const release = !snapshotId && (releaseAddress || params.has('catalogName'));
-  const project = !snapshotId && params.get('project');
-  const listing = !release && !project && !snapshotId;
-  const returnTo = snapshotId
-    ? exploreObjectHref(exploreContentPath(snapshotId), params)
-    : releaseAddress
-      ? exploreObjectHref(releaseAddress.pathname, params)
-      : exploreListHref(params);
+  const release = releaseAddress || params.has('catalogName');
+  const project = params.get('project');
+  const listing = !release && !project;
+  const returnTo = releaseAddress
+    ? exploreObjectHref(releaseAddress.pathname, params)
+    : exploreListHref(params);
   const listHref = exploreListHref(exploreListQuery(params));
   const back = () => router.push(listHref, { scroll: false });
   const backLabel =
@@ -55,9 +49,7 @@ export function ExploreExperience({
         returnTo={returnTo}
         discoverHref={listing ? undefined : listHref}
       />
-      {snapshotId ? (
-        <PublicContentReading snapshotId={snapshotId} onBack={back} backLabel={backLabel} />
-      ) : release ? (
+      {release ? (
         <ExactRelease
           viewer={viewer}
           address={releaseAddress}

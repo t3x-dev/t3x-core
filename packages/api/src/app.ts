@@ -74,8 +74,6 @@ import {
   commitRoutes,
   comparisonsRoutes,
   configuredRunsRoutes,
-  contentSnapshotPreviewRoutes,
-  contentSnapshotRoutes,
   contextRoutes,
   conversationRoutes,
   createExploreEditorPicksRoutes,
@@ -284,8 +282,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', yopsValidateRoutes); // /v1/yops/validate
   api.route('/', yschemaValidationRoutes); // /v1/projects/:projectId/yschema-validation/*
   api.route('/', schemaStudioRoutes);
-  api.route('/', contentSnapshotPreviewRoutes);
-  api.route('/', contentSnapshotRoutes);
   api.route('/', createExploreEditorPicksRoutes());
   api.route('/', exploreRoutes);
   api.route('/', exploreShowcaseRoutes);
