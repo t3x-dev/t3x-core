@@ -22,7 +22,6 @@
   grid-column: 2;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 4px 8px;
   min-width: 0;
   min-height: var(--toolbar);
@@ -31,7 +30,9 @@
 
 .barActions {
   display: flex;
+  flex: none;
   align-items: center;
+  white-space: nowrap;
   gap: 4px 8px;
   margin-inline-start: auto;
 }
@@ -497,7 +498,6 @@
     padding-block: 16px;
   }
   .bar {
-    flex-wrap: nowrap;
     padding-inline: 8px;
   }
   /* The draft takes the place of the name of the chat, so everything stays on one row. */
@@ -506,9 +506,6 @@
   }
   .bar:has(.open) > .threadPicker span {
     display: none;
-  }
-  .barActions {
-    flex: none;
   }
   .barActions [data-wide-only] {
     display: none;

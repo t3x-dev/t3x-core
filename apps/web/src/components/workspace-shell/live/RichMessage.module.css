@@ -58,6 +58,14 @@
   flex: none;
 }
 
+.choices {
+  flex-wrap: wrap;
+}
+
+.choices button {
+  overflow-wrap: break-word;
+}
+
 .choices button:hover {
   background: var(--surface-hover);
 }
