@@ -57,7 +57,7 @@ const HTML_ATTRIBUTES = new Set([
 const SVG_ATTRIBUTES = new Set(
   `class id style role viewBox width height d x y x1 y1 x2 y2 cx cy r rx ry fx fy points fill
   fill-rule fill-opacity stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray
-  stroke-dashoffset stroke-opacity opacity transform offset stop-color stop-opacity gradientUnits
+  stroke-dashoffset pathLength stroke-opacity opacity transform offset stop-color stop-opacity gradientUnits
   gradientTransform spreadMethod preserveAspectRatio clip-path clip-rule vector-effect`.split(/\s+/)
 );
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';

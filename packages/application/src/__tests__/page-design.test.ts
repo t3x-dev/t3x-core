@@ -156,10 +156,11 @@ it('allows ordinary styles and drawings', () => {
     `<style>@media(min-width:40rem){main{display:grid;grid-template-areas:"top side"}}
 [class="a1"]{font-family:"Playfair 2",serif}li::before{content:"→ "}/* 7 */
 p::before{content:""}p{color:red}p::after{content:''}</style>
-<svg viewBox="0 0 10 10"><defs><linearGradient id="g"><stop offset="0" stop-color="#fff"/></linearGradient></defs><path d="M0 0L9 9" fill="url(#g)"/></svg><p style="width:50%">{{a}}</p>`,
+<svg viewBox="0 0 10 10"><defs><linearGradient id="g"><stop offset="0" stop-color="#fff"/></linearGradient></defs><path d="M0 0L9 9" pathLength="1" fill="url(#g)"/></svg><p style="width:50%">{{a}}</p>`,
     { a: 1 }
   );
   expect(page.body).toContain('<linearGradient id="g"><stop offset="0" stop-color="#fff"></stop>');
+  expect(page.body).toContain('pathLength="1"');
   expect(page.body).toContain('<p style="width:50%">1</p>');
 });
 
