@@ -1,3 +1,4 @@
+import type { SchemaMode } from '@t3x-dev/yschema';
 import {
   Box,
   Braces,
@@ -9,16 +10,13 @@ import {
   ToggleRight,
   Type,
 } from 'lucide-react';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps } from 'react';
 import { ChangeValue } from '@/components/changes/ChangeValue';
 import { NodeRow } from '@/components/changes/NodeRow';
-import {
-  fieldSummary,
-  readerWords,
-  ruleWords,
-  type SchemaRowChange,
-} from '@/domain/schemas/fieldWords';
+import { fieldSummary, readerWords, type SchemaRowChange } from '@/domain/schemas/fieldWords';
 import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
+import { nodeMode, schemaModeLabels } from '@/domain/schemas/schemaRestrictions';
+import { LevelMark, Slot } from './SchemaLevel';
 import s from './SchemaRow.module.css';
 
 const icons: Record<string, LucideIcon> = {
@@ -30,55 +28,78 @@ const icons: Record<string, LucideIcon> = {
   object: Braces,
 };
 
+export function SchemaRowIcon({ row }: { row: SchemaFieldRow }) {
+  const Icon =
+    row.kind === 'node'
+      ? row.definition.repeated === true
+        ? Layers2
+        : Box
+      : (icons[String(row.definition.type)] ?? FileText);
+  return <Icon size={16} aria-hidden="true" />;
+}
+
+/** A row that only got another level names the levels. Any other change shows the whole rule. */
+function changedWords(row: SchemaFieldRow, before?: SchemaFieldRow) {
+  const after = fieldSummary(row);
+  if (!before) return { after };
+  const was = nodeMode(before.definition);
+  const now = nodeMode(row.definition);
+  const { mode: _was, ...old } = before.definition;
+  const { mode: _now, ...rest } = row.definition;
+  if (
+    was !== now &&
+    fieldSummary({ ...before, definition: old }) === fieldSummary({ ...row, definition: rest })
+  )
+    return {
+      before: was ? schemaModeLabels[was].name : 'No own level',
+      after: now ? schemaModeLabels[now].name : 'No own level',
+    };
+  return { before: fieldSummary(before), after };
+}
+
 /** One section or field and its rule in plain words, the same while reading and while editing. */
 export function SchemaRow({
   row,
-  name = row.name,
-  controls,
   change,
+  level,
   ...rest
 }: Pick<
   ComponentProps<typeof NodeRow>,
-  'open' | 'expanded' | 'onOpen' | 'onToggle' | 'aside' | 'children'
+  'open' | 'expanded' | 'beside' | 'onOpen' | 'onToggle' | 'aside' | 'children'
 > & {
   row: SchemaFieldRow;
-  /** Replaces the plain name while it can be edited. */
-  name?: ReactNode;
-  /** Replaces the type and Required in the rule while they are being edited. */
-  controls?: ReactNode;
+  /** How hard the schema holds the row. */
+  level: SchemaMode;
   /** What the row was in the committed schema. */
   change?: SchemaRowChange;
 }) {
-  const section = row.kind === 'node';
   const about = row.definition.description;
-  const Icon = section
-    ? row.definition.repeated === true
-      ? Layers2
-      : Box
-    : (icons[String(row.definition.type)] ?? FileText);
   return (
     <NodeRow
       {...rest}
-      name={name}
+      name={row.name}
       path={row.semanticPath}
       depth={row.depth}
-      section={section}
-      icon={<Icon size={16} aria-hidden="true" />}
+      section={row.kind === 'node'}
+      level={level}
+      icon={row.kind === 'node' ? <LevelMark level={level} /> : <SchemaRowIcon row={row} />}
       value={
-        controls ? (
-          <span className={s.controls}>
-            {controls}
-            <span className={s.rule}>{ruleWords(row).join(' · ')}</span>
-          </span>
-        ) : change ? (
-          <ChangeValue
-            kind={change.kind}
-            before={change.before && fieldSummary(change.before)}
-            after={fieldSummary(row)}
-          />
+        change ? (
+          <ChangeValue rule kind={change.kind} {...changedWords(row, change.before)} />
         ) : (
           <span className={s.rule}>
-            {readerWords(row).join(' · ')}
+            {row.kind === 'node' ? (
+              readerWords(row).join(' · ')
+            ) : (
+              <>
+                <Slot level={level} required={row.required}>
+                  {readerWords(row)
+                    .filter((word) => word !== 'Required' && word !== 'Optional')
+                    .join(' · ')}
+                </Slot>{' '}
+                {row.required ? 'Required' : 'Optional'}
+              </>
+            )}
             {typeof about === 'string' && <span className={s.about}>{about}</span>}
           </span>
         )

@@ -12,7 +12,7 @@
 }
 .subtle [data-slot="state-scroll-area-thumb"] {
   background: color-mix(in srgb, var(--text-tertiary) 28%, transparent);
-  transition: background-color 150ms ease;
+  transition: background-color var(--duration-open) var(--ease-out);
 }
 .subtle [data-slot="state-scroll-area-scrollbar"]:hover [data-slot="state-scroll-area-thumb"] {
   background: color-mix(in srgb, var(--text-tertiary) 52%, transparent);

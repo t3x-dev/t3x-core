@@ -1,9 +1,8 @@
 'use client';
 
 import {
+  AlignLeft,
   Box,
-  ChevronDown,
-  ChevronRight,
   Eye,
   FileText,
   Folder,
@@ -14,10 +13,13 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { useLayoutEffect, useRef } from 'react';
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
+import { ChangeValue } from '@/components/changes/ChangeValue';
+import { NodeRow, NodeRows } from '@/components/changes/NodeRow';
+import { moveChange } from '@/domain/changes/moves';
 import type { StructuredDiffKind } from '@/domain/diff/structuredStateDiff';
 import { formatDate, relativeTime } from '@/domain/format/formatters';
-import { valueText } from '@/domain/format/valueText';
+import { isConfigFileName } from '@/domain/project/stateDirectory';
 import type { StatePointRow } from '@/domain/project/stateViewModel';
 import type { Drafted } from '@/domain/workspaces/draftNodes';
 import { cn } from '@/utils/cn';
@@ -26,6 +28,8 @@ import inspectionStyles from './StateInspection.module.css';
 export function StateFieldTable<Row extends StatePointRow>({
   rows,
   getModifiedAt,
+  getWho,
+  details,
   query,
   onQueryChange,
   onExpandAll,
@@ -40,10 +44,14 @@ export function StateFieldTable<Row extends StatePointRow>({
 }: {
   rows: Row[];
   getModifiedAt?: (row: Row) => string | undefined;
+  getWho?: (row: Row) => string | undefined;
+  /** The details of the selected row, under it instead of at the side. */
+  details?: ReactNode;
   query: string;
   onQueryChange: (query: string) => void;
-  onExpandAll: () => void;
-  onCollapseAll: () => void;
+  /** Leave these out where the page has its own search and menu. */
+  onExpandAll?: () => void;
+  onCollapseAll?: () => void;
   selectedRowId?: string;
   locateOnOpen?: boolean;
   isExpanded: (row: Row) => boolean;
@@ -53,13 +61,12 @@ export function StateFieldTable<Row extends StatePointRow>({
   drafted?: (row: Row) => Drafted | undefined;
   note?: string;
 }) {
-  const searchInput = useRef<HTMLInputElement>(null);
   const viewport = useRef<HTMLElement>(null);
   const initialSelection = useRef(locateOnOpen && selectedRowId);
   useLayoutEffect(() => {
     if (!initialSelection.current || initialSelection.current !== selectedRowId) return;
     const container = viewport.current;
-    const selected = container?.querySelector<HTMLElement>('tr[aria-selected=true]');
+    const selected = container?.querySelector<HTMLElement>('[role=treeitem][aria-selected=true]');
     if (container && selected) {
       container.scrollTop +=
         selected.getBoundingClientRect().top -
@@ -69,47 +76,21 @@ export function StateFieldTable<Row extends StatePointRow>({
     }
   }, [selectedRowId]);
   const filtering = Boolean(onToggleRow && query.trim());
-  const clearSearch = () => {
-    onQueryChange('');
-    searchInput.current?.focus();
-  };
   return (
     <div className={inspectionStyles.dataTable}>
-      <div className={inspectionStyles.tb}>
-        <label className={inspectionStyles.find}>
-          <Search />
-          <input
-            ref={searchInput}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && query) {
-                event.preventDefault();
-                clearSearch();
-              }
-            }}
-            aria-label="Find a field or value"
-            placeholder="Find a field or value..."
-            value={query}
-            onChange={(event) => onQueryChange(event.target.value)}
-          />
-        </label>
-        {filtering ? (
-          <button type="button" className={inspectionStyles.gb} onClick={clearSearch}>
-            <X aria-hidden="true" />
-            Clear search
+      {onExpandAll && onCollapseAll && (
+        <div className={inspectionStyles.tb}>
+          <StateFieldSearch query={query} onQueryChange={onQueryChange} />
+          <button className={inspectionStyles.gb} type="button" onClick={onExpandAll}>
+            <Maximize2 />
+            Expand all
           </button>
-        ) : (
-          <>
-            <button className={inspectionStyles.gb} type="button" onClick={onExpandAll}>
-              <Maximize2 />
-              Expand all
-            </button>
-            <button className={inspectionStyles.gb} type="button" onClick={onCollapseAll}>
-              <Minus />
-              Collapse all
-            </button>
-          </>
-        )}
-      </div>
+          <button className={inspectionStyles.gb} type="button" onClick={onCollapseAll}>
+            <Minus />
+            Collapse all
+          </button>
+        </div>
+      )}
       <section
         ref={viewport}
         className={cn(inspectionStyles.treeScroll, locateOnOpen && inspectionStyles.located)}
@@ -117,150 +98,156 @@ export function StateFieldTable<Row extends StatePointRow>({
         // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users must be able to scroll this region.
         tabIndex={0}
       >
-        <table
-          className={cn(inspectionStyles.tree, getModifiedAt && inspectionStyles.modifiedTree)}
-        >
-          <thead>
-            <tr className={inspectionStyles.th2}>
-              <th>Name</th>
-              <th>Value</th>
-              <th>{getModifiedAt ? 'Last modified' : 'Type'}</th>
-            </tr>
-          </thead>
-          <tbody>
+        <NodeRows value="Value" aside={getModifiedAt ? 'Who and when' : 'Type'}>
+          <div role="tree" aria-label="Fields">
             {rows.map((row) => {
               const isContainer = row.expandable || row.type === 'object' || row.type === 'array';
               const expanded = isExpanded(row);
-              const select = () => onSelectRow(row);
               const modifiedAt = getModifiedAt?.(row);
-              const draft = drafted?.(row);
+              const Icon =
+                row.type === 'array'
+                  ? List
+                  : !isContainer
+                    ? onToggleRow
+                      ? AlignLeft
+                      : FileText
+                    : isConfigFileName(row.key)
+                      ? FileText
+                      : !onToggleRow
+                        ? Box
+                        : expanded
+                          ? FolderOpen
+                          : Folder;
               return (
-                <tr
+                <NodeRow
                   key={row.id}
-                  className={cn(inspectionStyles.rw, isContainer && inspectionStyles.containerRow)}
-                  aria-selected={selectedRowId === row.id}
-                  tabIndex={0}
-                  onClick={select}
-                  onKeyDown={(event) => {
-                    if (event.currentTarget !== event.target) return;
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      select();
-                    }
-                  }}
-                >
-                  <td
-                    className={inspectionStyles.k}
-                    style={{ paddingLeft: `min(${row.depth} * var(--tree-indent), 45%)` }}
-                  >
-                    <span className={inspectionStyles.chev}>
-                      {row.expandable ? (
-                        <button
-                          type="button"
-                          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${row.key}`}
-                          aria-expanded={expanded}
-                          disabled={filtering}
-                          title={filtering ? 'Search shows all matching paths' : undefined}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            (onToggleRow ?? onSelectRow)(row);
-                          }}
-                        >
-                          {expanded ? <ChevronDown /> : <ChevronRight />}
-                        </button>
-                      ) : null}
-                    </span>
-                    <span className={inspectionStyles.ti}>
-                      {row.type === 'array' ? (
-                        <List />
-                      ) : isContainer ? (
-                        onToggleRow ? (
-                          expanded ? (
-                            <FolderOpen />
-                          ) : (
-                            <Folder />
-                          )
-                        ) : (
-                          <Box />
-                        )
-                      ) : (
-                        <FileText />
-                      )}
-                    </span>
-                    <span className={inspectionStyles.nm} title={row.path}>
-                      {row.key}
-                    </span>
-                  </td>
-                  <td
-                    className={cn(
-                      inspectionStyles.val,
-                      (row.value === '' || row.value === 'empty') && inspectionStyles.em
-                    )}
-                    title={row.value}
-                  >
-                    {onToggleRow ? (
-                      <span className={inspectionStyles.storedValue} data-type={row.type}>
-                        {row.status === 'missing' ? (
-                          <span className={inspectionStyles.issue}>
-                            Validation · <span>{row.statusLabel}</span>
-                          </span>
-                        ) : null}
-                        {draft ? (
-                          <>
-                            {!draft.moved ? <del>{row.value}</del> : row.value}
-                            {draft.after === undefined ? null : (
-                              <>
-                                <span role="img" aria-label="to">
-                                  →
-                                </span>
-                                <ins title="In your draft">
-                                  {draft.moved?.to ?? valueText(draft.after)}
-                                </ins>
-                              </>
-                            )}
-                          </>
-                        ) : (
-                          row.value
-                        )}
-                      </span>
+                  beside={!details}
+                  name={String(row.item ?? row.key)}
+                  path={row.path}
+                  depth={row.depth}
+                  icon={<Icon size={16} aria-hidden="true" />}
+                  section={isContainer}
+                  open={selectedRowId === row.id}
+                  expanded={row.expandable ? expanded : undefined}
+                  onOpen={() => onSelectRow(row)}
+                  // Search shows every matching path, so nothing folds then.
+                  onToggle={filtering ? undefined : () => (onToggleRow ?? onSelectRow)(row)}
+                  value={
+                    onToggleRow ? (
+                      <StoredValue row={row} draft={drafted?.(row)} />
                     ) : (
                       <StateValueCell row={row} />
-                    )}
-                  </td>
-                  <td
-                    className={getModifiedAt ? inspectionStyles.modifiedAt : inspectionStyles.ty}
-                    aria-label={
-                      getModifiedAt && !modifiedAt ? 'Last modified time unavailable' : undefined
-                    }
-                  >
-                    {modifiedAt ? (
+                    )
+                  }
+                  aside={
+                    modifiedAt ? (
                       <time dateTime={modifiedAt} title={formatDate(modifiedAt)}>
-                        {relativeTime(modifiedAt)}
+                        {[getWho?.(row), relativeTime(modifiedAt)].filter(Boolean).join(' · ')}
                       </time>
                     ) : getModifiedAt ? (
-                      '—'
+                      <span role="img" aria-label="Last modified time unavailable">
+                        —
+                      </span>
                     ) : (
                       row.type
-                    )}
-                  </td>
-                </tr>
+                    )
+                  }
+                >
+                  {details}
+                </NodeRow>
               );
             })}
-          </tbody>
-        </table>
+          </div>
+        </NodeRows>
         {!rows.length ? (
           <p className="p-4 text-sm text-[var(--text-secondary)]">
             {query.trim() ? 'No matching fields.' : 'No stored fields in this version.'}
           </p>
         ) : null}
       </section>
-      <footer className={inspectionStyles.tnote}>
-        <Eye />
-        {note ??
-          (onToggleRow
-            ? 'Field tree only. For relations, use Version actions → Export State → Full State.'
-            : 'Values are shown as stored. Schema details explain their meaning.')}
-      </footer>
+      {!onToggleRow && (
+        <footer className={inspectionStyles.tnote}>
+          <Eye />
+          {note ?? 'Values are shown as stored. Schema details explain their meaning.'}
+        </footer>
+      )}
+    </div>
+  );
+}
+
+export function StateFieldSearch({
+  query,
+  onQueryChange,
+}: {
+  query: string;
+  onQueryChange: (query: string) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const clear = () => {
+    onQueryChange('');
+    input.current?.focus();
+  };
+  return (
+    <label className={inspectionStyles.find}>
+      <Search aria-hidden="true" />
+      <input
+        ref={input}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && query) {
+            event.preventDefault();
+            clear();
+          }
+        }}
+        aria-label="Find a field or value"
+        placeholder="Find a value"
+        value={query}
+        onChange={(event) => onQueryChange(event.target.value)}
+      />
+      {query.trim() && (
+        <button type="button" aria-label="Clear search" onClick={clear}>
+          <X aria-hidden="true" />
+        </button>
+      )}
+    </label>
+  );
+}
+
+/** The committed value, or what the draft makes of it, as every list of changes shows it. */
+function StoredValue({ row, draft }: { row: StatePointRow; draft?: Drafted }) {
+  const change = draft && !draft.moved && (
+    <ChangeValue
+      kind={draft.added ? 'added' : draft.after === undefined ? 'removed' : 'edited'}
+      before={draft.before}
+      after={draft.after}
+    />
+  );
+  if (change) return change;
+  const stored = (
+    <span
+      className={inspectionStyles.storedValue}
+      data-type={row.type}
+      data-empty={row.value === '' || row.value === 'empty' || undefined}
+      title={row.value}
+    >
+      {row.status === 'missing' ? (
+        <span className={inspectionStyles.issue}>
+          Validation · <span>{row.statusLabel}</span>
+        </span>
+      ) : null}
+      {row.value}
+    </span>
+  );
+  if (!draft?.moved) return stored;
+  const { kind, before, after } = moveChange(draft.moved);
+  return (
+    <div className={inspectionStyles.movedValue}>
+      {stored}
+      {kind === 'renamed' ? (
+        // The Name column shows the exact name, so the new one is exact too.
+        <ChangeValue kind={kind} before={row.key} after={draft.moved.to.split('/').at(-1)} />
+      ) : (
+        <ChangeValue kind={kind} before={before} after={after} />
+      )}
     </div>
   );
 }
@@ -271,7 +258,7 @@ type StateValueRow = StatePointRow & {
 function StateValueCell({ row }: { row: StateValueRow }) {
   if (row.status === 'missing') {
     return (
-      <span className="inline-flex h-5 w-fit items-center rounded-xs bg-[var(--status-warning-muted)] px-1.5 font-sans text-xs font-semibold leading-4 text-[var(--status-warning)]">
+      <span className="inline-flex h-5 w-fit items-center rounded-xs bg-[var(--status-warning-muted)] px-2 font-sans text-xs font-semibold leading-4 text-[var(--status-warning)]">
         Missing
       </span>
     );

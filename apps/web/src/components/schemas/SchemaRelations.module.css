@@ -9,17 +9,24 @@
   min-width: 0;
 }
 .relations header,
-.relations button,
-.row strong,
+.relations header button,
 .formFooter,
-.to {
+.formFooter button,
+.ends {
   display: flex;
   align-items: center;
   gap: 8px;
 }
+.ends {
+  flex-wrap: wrap;
+}
+.ends svg {
+  flex: none;
+  color: var(--text-secondary);
+}
 .relations header {
   min-height: 52px;
-  padding: 10px 16px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--stroke-divider);
 }
 .relations h2 {
@@ -31,72 +38,45 @@
 }
 .relations header span,
 .formFooter span,
-.columns,
-.detail dt,
 .empty p {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
-.relations button {
+.relations header button,
+.formFooter button {
   margin-left: auto;
   cursor: pointer;
-  padding: 5px 10px;
+  padding: 4px 12px;
   background: var(--surface-card);
   border: 1px solid var(--stroke-default);
   color: var(--accent-commit);
   border-radius: var(--radius-sm);
 }
-.relations button:disabled {
+.relations header button:disabled {
   cursor: default;
   color: var(--text-tertiary);
 }
-.relations button:enabled:hover,
-.relations summary:hover {
+.relations header button:enabled:hover,
+.formFooter button:hover {
   background: var(--hover-bg);
 }
-.columns,
-.row summary,
 .form {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) repeat(2, minmax(0, 1fr)) minmax(0, 0.72fr);
-  gap: 18px;
-}
-.columns,
-.row summary {
-  padding: 10px 16px;
-  align-items: center;
-  border-bottom: 1px solid var(--stroke-divider);
-}
-.columns {
-  background: var(--surface-panel);
-}
-.columns span:nth-child(3) {
-  padding-left: 23px;
-}
-.row summary {
-  cursor: pointer;
-  min-height: 46px;
-  list-style: none;
-}
-.row summary::-webkit-details-marker {
-  display: none;
-}
-.row svg {
-  flex: none;
-}
-.row[open] summary {
-  background: var(--accent-commit-soft);
-}
-.row[open] strong svg {
-  transform: rotate(90deg);
-}
-.row strong {
-  font-weight: 500;
-  color: var(--accent-commit);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
 }
 .detail {
-  padding: 16px;
-  border-bottom: 1px solid var(--stroke-divider);
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+.detail > .form,
+.detail > dl {
+  width: 100%;
+}
+.detail dt,
+.detail > p {
+  color: var(--text-secondary);
 }
 .detail dl > div {
   display: grid;
@@ -106,29 +86,25 @@
 .detail dd {
   white-space: pre-wrap;
 }
-.detail > p {
-  color: var(--text-secondary);
-  margin-bottom: 10px;
-}
-.detail [role="alert"],
+.detail > [role="alert"],
 .formFooter button {
   color: var(--status-error);
-}
-.form {
-  padding: 2px 0;
-  row-gap: 12px;
 }
 .form label,
 .form .name {
   display: grid;
-  gap: 5px;
+  gap: 4px;
   align-content: start;
   min-width: 0;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
 }
+.form select {
+  width: 100%;
+  min-width: 0;
+  font-weight: 400;
+}
 .form input,
-.form select,
 .form textarea {
   width: 100%;
   min-width: 0;
@@ -136,13 +112,13 @@
   color: var(--text-primary);
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-sm);
-  font-size: 13px;
-  padding: 6px 8px;
+  font-size: 14px;
+  padding: 4px 8px;
   min-height: 32px;
   font-weight: 400;
 }
 .form :is(input, select, textarea):focus-visible {
-  outline: 2px solid var(--accent-commit);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .long {
@@ -152,25 +128,14 @@
   grid-column: 1 / -1;
 }
 .empty {
-  padding: 20px 18px;
+  padding: 20px 16px;
 }
 .empty {
   padding-block: 32px;
 }
 
-/* On a phone the name has its own line, with the connection under it. */
-@media (max-width: 640px) {
-  .columns {
-    display: none;
-  }
-  .row summary {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 6px 10px;
-  }
-  .row summary strong {
-    grid-column: 1 / -1;
-  }
-  .row summary > span {
-    display: none;
+@container (min-width: 600px) {
+  .form {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }

@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { itemTime } from '@/domain/format/formatters';
+import { When } from '@/components/shared/When';
 import type { ItemStatus } from '@/domain/format/itemStatus';
 import styles from './PageLayout.module.css';
 
@@ -120,6 +120,7 @@ export function PageNumbers({ items }: { items: readonly PageNumber[] }) {
 export function ItemList({
   label,
   columns,
+  withoutStatus,
   before,
   after,
   children,
@@ -127,12 +128,14 @@ export function ItemList({
   label: string;
   /** Leave these out in a short list, where each name says what the row holds. */
   columns?: readonly [string, string, string, string, string];
+  /** For a list where nothing waits. Its values get the room. */
+  withoutStatus?: boolean;
   before?: ReactNode;
   after?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className={styles.list}>
+    <div className={styles.list} data-without-status={withoutStatus || undefined}>
       {before}
       {columns && (
         <div className={styles.columns} aria-hidden="true">
@@ -149,6 +152,10 @@ export function ItemList({
 
 export interface ItemRowProps {
   name: string;
+  /** The number that people use to point at this, such as #5. */
+  reference?: string;
+  /** Says why this row is new for the person reading. It shows as an amber square. */
+  mark?: string;
   /** An icon that says what kind of thing this is, or the depth of a nested row. */
   icon?: ReactNode;
   depth?: number;
@@ -182,6 +189,8 @@ export interface ItemRowProps {
 
 export function ItemRow({
   name,
+  reference,
+  mark,
   icon,
   depth = 0,
   value,
@@ -204,8 +213,7 @@ export function ItemRow({
   folder,
   children,
 }: ItemRowProps) {
-  const when = time ? new Date(time) : undefined;
-  const known = when && Number.isFinite(when.getTime());
+  const known = !!time && Number.isFinite(Date.parse(time));
   const cells = (
     <>
       <span
@@ -215,6 +223,9 @@ export function ItemRow({
       >
         {icon}
         {name}
+        {reference && ' '}
+        {reference && <span className={styles.reference}>{reference}</span>}
+        {mark && <span className={styles.mark} role="img" aria-label={mark} title={mark} />}
       </span>{' '}
       <span className={`${styles.value} ${quiet ? styles.quiet : ''}`} title={value}>
         {value}
@@ -224,13 +235,7 @@ export function ItemRow({
         {who}
       </span>{' '}
       <span className={styles.statusCell}>{status && <StatusLabel status={status} />}</span>{' '}
-      <span className={styles.time}>
-        {known && (
-          <time dateTime={time} title={when.toLocaleString()}>
-            {itemTime(time!)}
-          </time>
-        )}
-      </span>
+      <span className={styles.time}>{known && <When at={time} />}</span>
     </>
   );
   const shared = {

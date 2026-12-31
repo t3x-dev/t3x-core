@@ -36,7 +36,7 @@ it('explains the direction and affected rules without exposing controls in a rea
   expect(screen.getByText('Resolve prerequisites first.')).toBeVisible();
   fireEvent.click(screen.getByText('belongs_to'));
   expect(screen.getByText(/Required by needs_link/)).toBeVisible();
-  expect(screen.queryByRole('button', { name: /Add|Remove/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Add|Edit|Remove/ })).not.toBeInTheDocument();
   rerender(<SchemaRelations definition={{}} />);
   expect(screen.getByText('No relations')).toBeVisible();
   rerender(<SchemaRelations definition={{}} onChange={vi.fn()} />);
@@ -60,6 +60,9 @@ it('distinguishes a collection from its members and only changes the selected ty
   }
   render(<Editor />);
   fireEvent.click(screen.getByText('depends_on'));
+  expect(screen.getByText('Wait for another task.')).toBeVisible();
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit relation depends_on' }));
   fireEvent.change(screen.getByLabelText('from for relation depends_on'), {
     target: { value: 'tasks' },
   });

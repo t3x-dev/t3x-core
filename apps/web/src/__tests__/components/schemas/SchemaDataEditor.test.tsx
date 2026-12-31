@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { SchemaDataEditor } from '@/components/schemas/SchemaDataEditor';
 import type { SchemaEditorNavigation } from '@/components/schemas/useSchemaNavigationGuard';
 import { schemaSourceKey } from '@/domain/schemas/schemaProvenance';
+import { editSchemaRow, openSchemaRow, schemaRow } from '../../fixtures/schemaRows';
 
 const sourcePreview = vi.hoisted(() => ({ refreshing: false }));
 
@@ -93,7 +94,7 @@ it('links both directions without editing the draft or replacing the active deta
       />
     );
     fireEvent.click(screen.getByRole('button', { name: 'Modules · 1' }));
-    fireEvent.focus(screen.getByLabelText('Name alpha/profile'));
+    openSchemaRow('alpha/profile');
     const source = screen.getByRole('button', { name: 'Select source object person/profile' });
     expect(source).toHaveAttribute('data-related', 'true');
     expect(
@@ -103,9 +104,7 @@ it('links both directions without editing the draft or replacing the active deta
     fireEvent.click(source);
     fireEvent.keyDown(screen.getByLabelText('Destination node'), { key: 'Escape' });
     expect(container.querySelectorAll('[data-schema-path][data-related="direct"]')).toHaveLength(2);
-    expect(
-      screen.getByLabelText('Name alpha/profile').closest('[role="treeitem"]')
-    ).toHaveAttribute('aria-selected', 'true');
+    expect(schemaRow('alpha/profile')).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Collapse beta', exact: true }));
     expect(container.querySelector('[data-related="contains"]')).toHaveAttribute(
       'title',
@@ -113,9 +112,9 @@ it('links both directions without editing the draft or replacing the active deta
     );
     vi.mocked(HTMLElement.prototype.scrollIntoView).mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Locate', exact: true }));
-    expect(screen.getByLabelText('Name beta/profile')).toBeVisible();
+    expect(schemaRow('beta/profile')).toBeVisible();
     expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalledOnce();
-    fireEvent.focus(screen.getByLabelText('Name beta/local'));
+    openSchemaRow('beta/local');
     expect(source).not.toHaveAttribute('data-related');
     expect(container.querySelectorAll('[data-schema-path][data-related]')).toHaveLength(0);
     expect(handlers.onPreview).not.toHaveBeenCalled();
@@ -374,7 +373,7 @@ describe('Schema data editor', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(
-      await screen.findByRole('complementary', { name: 'Could not save Schema' })
+      await screen.findByRole('complementary', { name: 'Your changes are not saved yet' })
     ).toHaveTextContent('Save failed');
     expect(screen.getByLabelText('Type checklist/title')).toHaveValue('number');
     expect(handlers.onDirtyChange).toHaveBeenLastCalledWith(true);
@@ -430,11 +429,11 @@ describe('Schema data editor', () => {
         {...callbacks()}
       />
     );
-    expect(screen.getByRole('complementary', { name: 'Could not load Schema' })).toHaveTextContent(
-      'Source unavailable'
-    );
+    expect(
+      screen.getByRole('complementary', { name: 'The schema did not load. Your work is safe.' })
+    ).toHaveTextContent('Source unavailable');
     expect(screen.queryByText('Loading Schema definition…')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledOnce();
   });
   it('restores the visible name when a referenced node cannot be renamed', () => {
@@ -453,7 +452,7 @@ describe('Schema data editor', () => {
     fireEvent.blur(screen.getByLabelText('Name checklist'));
     expect(screen.getByLabelText('Name checklist')).toHaveValue('checklist');
     expect(
-      screen.getByRole('complementary', { name: 'Could not complete Schema edit' })
+      screen.getByRole('complementary', { name: 'That change was not made' })
     ).toHaveTextContent('referenced');
     expect(handlers.onPreview).not.toHaveBeenCalled();
   });
@@ -673,9 +672,9 @@ describe('Schema editor lifecycle states', () => {
     expect(screen.getByText('Loading Schema definition…')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Create schema' })).not.toBeInTheDocument();
     rerender(<SchemaDataEditor {...props} previewError="Snapshot unavailable" />);
-    expect(screen.getByRole('complementary', { name: 'Could not load Schema' })).toHaveTextContent(
-      'Snapshot unavailable'
-    );
+    expect(
+      screen.getByRole('complementary', { name: 'The schema did not load. Your work is safe.' })
+    ).toHaveTextContent('Snapshot unavailable');
     expect(screen.queryByRole('button', { name: 'Create schema' })).not.toBeInTheDocument();
     rerender(<SchemaDataEditor {...props} />);
     expect(
@@ -706,13 +705,9 @@ describe('Schema editor lifecycle states', () => {
       expect(screen.getByRole('button', { name: 'Add section', exact: true })).toBeEnabled()
     );
     expect(screen.queryByRole('button', { name: 'Create schema' })).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(/Change description/, { selector: 'summary' })
-    ).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Move to…' })).not.toBeInTheDocument();
     expect(screen.getByText('No nodes yet')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Add node', exact: true }));
-    expect(screen.getByText(/Change description/, { selector: 'summary' })).toBeVisible();
     expect(handlers.onPreview).toHaveBeenLastCalledWith(
       expect.objectContaining({ nodes: { new_node: expect.any(Object) } }),
       []
@@ -737,10 +732,10 @@ describe('Schema editor lifecycle states', () => {
     expect(screen.queryByRole('button', { name: 'Create schema' })).not.toBeInTheDocument();
     rerender(<SchemaDataEditor {...props} loading={false} previewError="Snapshot missing" />);
     expect(screen.getByRole('region', { name: 'Schema data editor' })).toBe(shell);
-    expect(screen.getByRole('complementary', { name: 'Could not load Schema' })).toHaveTextContent(
-      'Snapshot missing'
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(
+      screen.getByRole('complementary', { name: 'The schema did not load. Your work is safe.' })
+    ).toHaveTextContent('Snapshot missing');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(retry).toHaveBeenCalledOnce();
     expect(screen.queryByRole('button', { name: 'Create schema' })).not.toBeInTheDocument();
     rerender(<SchemaDataEditor {...props} loading={false} />);
@@ -836,7 +831,12 @@ it('edits the field in its own row without saving or losing sibling settings', (
       {...handlers}
     />
   );
-  fireEvent.focus(screen.getByLabelText('Name checklist/title'));
+  // Pressing the row only opens what the field says.
+  fireEvent.click(schemaRow('checklist/title'));
+  expect(schemaRow('checklist/title')).toHaveTextContent('Up to 100 characters');
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Name checklist/title')).not.toBeInTheDocument();
+  editSchemaRow('checklist/title');
   fireEvent.change(screen.getByLabelText('Type checklist/title'), {
     target: { value: 'number' },
   });
@@ -869,14 +869,14 @@ it('adds root nodes and contextual children, and keeps invalid input from being 
   expect(screen.getByLabelText('Name new_node/new_node')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Add to new_node/new_node' }));
   expect(screen.getByLabelText('Name new_node/new_node/new_field')).toBeVisible();
-  fireEvent.focus(screen.getByLabelText('Name new_node'));
+  editSchemaRow('new_node');
   fireEvent.change(screen.getByLabelText('Name new_node'), { target: { value: 'Bad Name' } });
   expect(screen.getByRole('button', { name: 'Add section' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Add to new_node/new_node' })).toBeDisabled();
   expect(handlers.onSave).not.toHaveBeenCalled();
 });
 
-it('opens a field in place and keeps testing and change notes behind their own disclosures', () => {
+it('shows the rules of a field and a place to try a value, before anything can be edited', () => {
   const handlers = callbacks();
   const navigationRef = createRef<SchemaEditorNavigation>();
   render(
@@ -889,17 +889,24 @@ it('opens a field in place and keeps testing and change notes behind their own d
       {...handlers}
     />
   );
-  expect(screen.getByLabelText('Schema change intent')).not.toBeVisible();
   expect(screen.getByRole('textbox', { name: 'Find a section or field' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Add section' })).toBeVisible();
-  expect(screen.queryByLabelText('Sample value')).not.toBeInTheDocument();
-  fireEvent.focus(screen.getByLabelText('Name checklist/title'));
-  expect(screen.getByLabelText('Sample value')).not.toBeVisible();
-  fireEvent.click(screen.getByText('Test a value', { exact: true }));
-  expect(screen.getByLabelText('Sample value')).toBeVisible();
-  act(() => navigationRef.current?.describeChanges());
-  expect(screen.getByLabelText('Schema change intent')).toBeVisible();
-  expect(screen.getByLabelText('Schema change intent')).toHaveFocus();
+  // Before a person opens a place, the card says how strict the whole schema is.
+  const card = () => within(screen.getByRole('complementary', { name: 'Rules' }));
+  expect(card().getByRole('heading', { name: 'How strict it is' })).toBeVisible();
+  expect(card().queryByRole('button')).not.toBeInTheDocument();
+  openSchemaRow('checklist/title');
+  expect(card().getByRole('heading', { name: 'title' })).toBeVisible();
+  expect(card().queryByLabelText('Type checklist/title')).not.toBeInTheDocument();
+  fireEvent.change(card().getByLabelText('Try a value'), { target: { value: 'Pack' } });
+  expect(card().getByText('Fits')).toBeVisible();
+  // A person can still commit a value that breaks a rule, with a recorded reason.
+  fireEvent.change(card().getByLabelText('Try a value'), { target: { value: 'x'.repeat(101) } });
+  expect(card().getByText('Does not fit. Fix it, or commit with a reason.')).toBeVisible();
+  // Another field starts empty.
+  openSchemaRow('checklist');
+  openSchemaRow('checklist/title');
+  expect(card().getByLabelText('Try a value')).toHaveValue('');
   expect(handlers.onPreview).not.toHaveBeenCalled();
   expect(handlers.onSave).not.toHaveBeenCalled();
 });
@@ -928,4 +935,38 @@ it('locates an invalid field without discarding its input', () => {
   expect(input).toHaveAccessibleDescription(
     'Start with a letter, then use letters, numbers, _ or -.'
   );
+});
+
+it('reads every field first and leaves the inputs when another row opens', () => {
+  const handlers = callbacks();
+  render(
+    <SchemaDataEditor
+      workbenchFooter
+      initialDefinition={{
+        nodes: {
+          trip: {
+            slots: {
+              budget: { type: 'integer', description: 'In dollars.', examples: [4200, 5000] },
+              deposit: { type: 'integer', examples: [4200] },
+            },
+          },
+        },
+      }}
+      revisionKey="read-first"
+      loading={false}
+      {...handlers}
+    />
+  );
+  openSchemaRow('trip/budget');
+  expect(screen.getByText('4200, 5000')).toBeVisible();
+  expect(screen.queryByLabelText('Type trip/budget')).not.toBeInTheDocument();
+  editSchemaRow('trip/budget');
+  expect(screen.getByLabelText('Type trip/budget')).toBeVisible();
+  openSchemaRow('trip/deposit');
+  // One number stays a number, without quotation marks.
+  expect(screen.getByText('4200')).toBeVisible();
+  expect(screen.queryByLabelText(/^Type trip/)).not.toBeInTheDocument();
+  openSchemaRow('trip/budget');
+  expect(screen.queryByLabelText(/^Type trip/)).not.toBeInTheDocument();
+  expect(handlers.onPreview).not.toHaveBeenCalled();
 });

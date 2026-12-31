@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { confirmAdoption, expectFixedSchemaReview, schemaMenu } from '../fixtures/schema-review';
+import { saveSchema, schemaMenu, schemaRow } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
+import { openDraft } from '../fixtures/workspace-tools';
 import {
   API_BASE,
   cleanupProject,
@@ -162,7 +163,7 @@ test('reviews a real published upgrade and retains the exact target Workspace th
       }
     );
     await expect(page.getByRole('main', { name: 'Schema editor' })).toBeVisible();
-    await expect(page.getByRole('textbox', { name: 'Name system_architecture', exact: true })).toBeVisible();
+    await expect(schemaRow(page, 'system_architecture')).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('upgrade-active.png'),
       animations: 'disabled',
@@ -224,45 +225,30 @@ test('reviews a real published upgrade and retains the exact target Workspace th
     expect(afterChanges.revision).toBe(beforeChanges.revision);
     expect(afterChanges.schemaBindings).toEqual(beforeChanges.schemaBindings);
     await page.getByRole('tab', { name: 'Fields', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Review changes', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: 'Review changes', exact: true }).click();
-    const adoption = page.getByRole('region', { name: 'Check your schema changes' });
-    await expect(adoption).toContainText("System architecture");
-    await capture('adoption-upgrade');
-    await confirmAdoption(page);
-    await expectFixedSchemaReview(page);
-    await expect(page.getByRole('region', { name: 'Workspace Review' })).toBeVisible();
-    await expect(page).toHaveURL(/\/reviews\/\d+(?:\?|$)/);
-    await page.getByRole('navigation', { name: 'Review subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Schema review' })).toContainText('system_architecture');
-    await page.screenshot({ path: testInfo.outputPath('upgrade-review.png'), animations: 'disabled' });
-    await page.getByRole('link', { name: 'Open Workspace', exact: true }).click();
-    await expect(page).toHaveURL((url) =>
-      url.pathname.endsWith('/branches/target/workspace-shell') &&
-      !url.searchParams.has('workspace')
-    );
-    await expect(page.getByRole('button', { name: /^Draft/ })).toBeVisible();
+    const committed = await saveSchema(page);
+    await expect(page.locator('[title="system_architecture"]')).toBeVisible();
+    await capture('upgrade-saved');
     const current = await workspace(targetWorkspaceId);
-    // Review prepares the upgraded Draft but cannot advance committed history.
+    // One save upgrades the draft and adds one commit to this branch only.
     expect(current.schemaBindings[0]).toMatchObject({ mode: 'pinned', canonicalName, version: '2.0.0' });
-    expect(current.baseCommitHash).toBeNull();
-    expect(current.lastCommitHash ?? null).toBeNull();
+    expect(committed.review_snapshot.objects.commit.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect((await workspace(unrelatedWorkspaceId)).lastCommitHash ?? null).toBeNull();
     expect((await workspace(unrelatedWorkspaceId)).schemaBindings).toEqual([]);
     const candidates = (await (await request.get(`${root}/schema-studio/candidates`)).json()).data
       .items;
     expect(candidates.find((item: { id: string }) => item.id === first.id).source.version).toBe(
       '1.0.0'
     );
-    await page.goto(`/project/${projectId}?tab=workspaces&branch=target&workspace=${encodeURIComponent(targetWorkspaceId)}`, {
-      waitUntil: 'networkidle',
-    });
-    await expect(page.getByRole('region', { name: 'Workspace detail' })).toContainText(
-      'Branch workspace: target'
+    // An older link to this exact draft opens it in Workspace, with its upgraded Schema.
+    await page.goto(
+      `/project/${projectId}?tab=workspaces&branch=target&workspace=${encodeURIComponent(targetWorkspaceId)}`,
+      { waitUntil: 'networkidle' }
     );
-    await page.getByRole('button', { name: 'Open Draft', exact: true }).click();
-    await page.getByRole('navigation', { name: 'Workspace tools' }).getByRole('button', { name: 'Structure', exact: true }).click();
-    await page.getByRole('navigation', { name: 'Draft subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
-    await expect(page.getByLabel('Workspace schema')).not.toHaveValue('');
+    await expect(page.getByRole('button', { name: 'Current branch target' })).toBeVisible();
+    const draft = await openDraft(page);
+    // Saving made one commit of the Schema, so nothing of it is left to decide in the draft.
+    await expect(draft).toBeVisible();
+    await expect(draft.getByText('Changed in this draft')).toHaveCount(0);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({
       path: testInfo.outputPath('upgrade-mobile.png'),

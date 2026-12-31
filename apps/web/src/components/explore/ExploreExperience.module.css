@@ -12,18 +12,18 @@
   background: var(--surface-card);
   border-radius: var(--corner-mark);
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 12px;
   font-family: var(--font-geist-mono), monospace;
   line-height: 1.5;
-  padding: 2px 5px;
+  padding: 2px 4px;
   max-width: 100px;
   overflow-wrap: anywhere;
 }
 .feedback,
 .empty {
   display: block;
-  padding: 25px 18px;
-  margin-bottom: 14px;
+  padding: 25px 16px;
+  margin-bottom: 16px;
   background: var(--surface-app);
   border-radius: var(--corner-surface);
   font-size: 13px;
@@ -43,15 +43,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
-  padding: 14px;
+  padding: 16px;
   border: 1px solid var(--stroke-divider);
   border-radius: var(--corner-surface);
   color: var(--accent-commit);
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
-  margin-top: 18px;
+  margin-top: 16px;
 }
 .scroll {
   flex: 1;
@@ -60,7 +60,7 @@
 }
 .textLink {
   display: inline-flex;
-  gap: 7px;
+  gap: 8px;
   align-items: center;
   color: var(--text-secondary);
   font-size: 13px;

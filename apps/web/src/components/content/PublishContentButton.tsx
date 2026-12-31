@@ -1,5 +1,5 @@
 'use client';
-import { Globe2 } from 'lucide-react';
+import { Globe } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import {
@@ -71,7 +71,7 @@ function PublicationDialog({
     >
       <DialogTrigger asChild>
         <Button type="button" size="sm" variant="canvas-outline">
-          <Globe2 size={14} /> Publish Content
+          <Globe size={14} /> Publish Content
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[88dvh] min-w-0 overflow-x-hidden overflow-y-auto sm:max-w-2xl">

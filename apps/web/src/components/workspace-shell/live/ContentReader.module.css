@@ -4,35 +4,29 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   justify-content: space-between;
 }
 .controls {
   margin: 12px 0;
-  gap: 10px;
+  gap: 8px;
 }
 .controls select {
   min-width: 0;
   max-width: 100%;
-  color: var(--text-primary);
-  background: var(--surface-card);
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--corner-control);
-  padding: 6px 8px;
-  font-size: 13px;
 }
 .modes {
-  padding: 3px;
+  padding: 4px;
   gap: 2px;
-  font-size: 12px;
+  font-size: 13px;
   background: var(--surface-soft);
   border-radius: var(--corner-control);
 }
 .modes button {
   display: inline-flex;
-  gap: 5px;
+  gap: 4px;
   align-items: center;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border-radius: var(--corner-mark);
   color: var(--text-secondary);
 }
@@ -55,7 +49,7 @@
   line-height: 1.65;
 }
 .selected {
-  padding: 10px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--stroke-divider);
   border-radius: var(--corner-control);
   margin-bottom: 12px;
@@ -68,7 +62,7 @@
 }
 .fieldActions,
 .hint {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
   margin: 4px 0 8px;
 }
@@ -85,7 +79,7 @@
 }
 .selected details,
 .selected details code {
-  font-size: 12px;
+  font-size: 13px;
 }
 .link {
   color: var(--accent-commit);

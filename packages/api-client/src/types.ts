@@ -143,6 +143,8 @@ export interface Conversation {
   committed_at?: string | null;
   has_pending_changes?: boolean;
   turns_count?: number;
+  /** When the newest message was written. Null before the first one. */
+  last_message_at?: string | null;
   created_at: string;
   metadata: Record<string, unknown> | null;
   /** Left out by servers older than conversation links. */
@@ -839,6 +841,8 @@ export interface WorkspaceTransitionReviewSnapshotEnvelope {
   };
   /** What moved since this undecided Review was prepared. A Decision on it is refused. */
   outdated?: 'draft' | 'branch';
+  /** With `outdated: 'draft'`: only something around the reviewed changes is new, such as a chat. */
+  same_changes?: boolean;
   schema_review?: import('./schema-studio').WorkspaceFullSchemaReview | null;
   snapshot_id: string;
   snapshot_digest: string;

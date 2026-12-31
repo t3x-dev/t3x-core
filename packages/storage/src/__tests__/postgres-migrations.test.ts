@@ -289,6 +289,26 @@ describe('PostgreSQL schema migrations', () => {
     await expect(add('proposed', null)).rejects.toThrow('page_designs_pkey');
   });
 
+  it('adds issues to a v110 database and removes them with their project', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      INSERT INTO projects(project_id, name, namespace_id, created_at)
+      VALUES ('asked', 'Asked', 'ns_t3x_dev', NOW());
+      DROP TABLE project_issue_events, project_issues;
+      UPDATE _schema_version SET version = 110;
+    `);
+    await migratePostgresStorage({ connectionString: setup.connectionString });
+    await setup.sql.unsafe(`
+      INSERT INTO project_issues(project_id, number, title, author_id, created_at, updated_at)
+      VALUES ('asked', 1, 'Why?', 'human:a', NOW(), NOW());
+      INSERT INTO project_issue_events(event_id, project_id, number, kind, actor_id, created_at)
+      VALUES ('e', 'asked', 1, 'answer', 'human:a', NOW());
+      DELETE FROM projects WHERE project_id = 'asked';
+    `);
+    expect(await setup.sql`SELECT * FROM project_issue_events`).toHaveLength(0);
+  });
+
   it('adds likes to a v104 database, one per person for each project or template', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;
@@ -329,6 +349,27 @@ describe('PostgreSQL schema migrations', () => {
     await add();
     await migratePostgresStorage(config);
     await expect(add()).rejects.toThrow('last_seen_versions_pkey');
+  });
+
+  it('adds the written order of names to a v109 database, removed with its project', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      INSERT INTO projects(project_id, name, namespace_id, created_at)
+      VALUES ('ordered', 'Ordered', 'ns_t3x_dev', NOW());
+      DROP TABLE project_field_orders;
+      UPDATE _schema_version SET version = 109;
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    await setup.sql`INSERT INTO project_field_orders (project_id, field_order)
+      VALUES ('ordered', '[["when"],["attendees"]]')`;
+    await migratePostgresStorage(config);
+    expect(await setup.sql`SELECT field_order FROM project_field_orders`).toEqual([
+      { field_order: [['when'], ['attendees']] },
+    ]);
+    await setup.sql`DELETE FROM projects WHERE project_id = 'ordered'`;
+    expect(await setup.sql`SELECT * FROM project_field_orders`).toEqual([]);
   });
 
   it('adds connected app counts to a v95 database and keeps recorded AI calls', async () => {

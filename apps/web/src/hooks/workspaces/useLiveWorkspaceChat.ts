@@ -1,5 +1,5 @@
 import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   type ChatScope,
   chatFields,
@@ -11,6 +11,7 @@ import {
 import { useChatModelSelection } from '@/hooks/shared/useChatModelSelection';
 import { useWorkspaceAssistantSession } from '@/hooks/sourceThreads/sourceThreadSession';
 import { useSourceThreadGeneration } from '@/hooks/sourceThreads/useSourceThreadGeneration';
+import { useChatStore } from '@/store/chatStore';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 import { useChatProposal } from './useChatProposal';
 import type { useComposeActivity } from './useComposeActivity';
@@ -107,8 +108,23 @@ export function useLiveWorkspaceChat({
       if (message.role === 'assistant') result.set(message.id, readReply(message.rings, scope));
     return result;
   }, [chat.messages, scope]);
+  // A new chat gets its short name in the background, after its first message is saved.
+  const renamed = useChatStore((state) => state.refreshKey);
+  const listed = useRef(renamed);
+  const { refetch } = list;
+  useEffect(() => {
+    if (listed.current === renamed) return;
+    listed.current = renamed;
+    void refetch();
+  }, [renamed, refetch]);
   const last = chat.messages.at(-1);
   const latest = last?.role === 'assistant' ? replies.get(last.id) : undefined;
+  // Storing a Schema proposal is this chat's own write, so it is not a newer draft.
+  const stored = latest?.block?.kind === 'schema' ? latest.block.workspaceRevision : undefined;
+  useEffect(() => {
+    if (stored)
+      acknowledge({ previous_workspace_revision: stored - 1, workspace_revision: stored });
+  }, [stored, acknowledge]);
   const active =
     !blocked &&
     !sources.busy &&

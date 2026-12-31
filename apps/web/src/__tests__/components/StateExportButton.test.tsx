@@ -4,10 +4,11 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest';
 import { StateExportButton } from '@/components/shared/StateExportButton';
 
-const mocks = vi.hoisted(() => ({ fetch: vi.fn(), download: vi.fn() }));
+const mocks = vi.hoisted(() => ({ fetch: vi.fn(), bundle: vi.fn(), download: vi.fn() }));
 vi.mock('@/infrastructure/stateExport', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/infrastructure/stateExport')>()),
   fetchStateExport: mocks.fetch,
+  fetchBundleExport: mocks.bundle,
   downloadStateExport: mocks.download,
 }));
 const digest = `sha256:${'a'.repeat(64)}`;
@@ -41,6 +42,19 @@ it('downloads the displayed exact revision without creating an output', async ()
       expect.any(AbortSignal)
     )
   );
+});
+
+it('downloads the version with its schema as one file, without a choice of format', async () => {
+  const artifact = { content: '{}' };
+  mocks.bundle.mockResolvedValue(artifact);
+  render(<StateExportButton projectId="project" commitDigest={digest} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'With schema' }));
+  expect(screen.queryByRole('radio', { name: 'YAML' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+  await waitFor(() => expect(mocks.download).toHaveBeenCalledWith(artifact));
+  expect(mocks.bundle).toHaveBeenCalledWith('project', digest, expect.any(AbortSignal));
+  expect(mocks.fetch).not.toHaveBeenCalled();
 });
 
 it('shows download failures and permits retry', async () => {

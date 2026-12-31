@@ -9,7 +9,7 @@
   min-width: 2px;
   border-radius: var(--corner-pill);
   background: var(--diff-modified-accent);
-  transition: background-color 160ms ease-out;
+  transition: background-color var(--duration-open) var(--ease-out);
 }
 
 .ribbon [data-tone="added"] {
@@ -18,6 +18,10 @@
 
 .ribbon [data-tone="removed"] {
   background: var(--diff-removed-accent);
+}
+
+.ribbon [data-tone="none"] {
+  background: var(--stroke-default);
 }
 
 .ribbon [data-tone="own"] {

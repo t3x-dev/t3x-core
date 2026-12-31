@@ -73,6 +73,22 @@ describe('Invitations inbox page', () => {
     );
   });
 
+  it('says that an offered repository becomes yours', async () => {
+    listReceivedCollaborationInvitations.mockResolvedValue({
+      invitations: [{ ...invitation, invitation: { ...invitation.invitation, role: 'owner' } }],
+    });
+    render(
+      <InvitationInboxProvider>
+        <InvitationsPageContent />
+      </InvitationInboxProvider>
+    );
+
+    expect(await screen.findByText('You were offered ownership of')).toBeInTheDocument();
+    expect(screen.getByText(/counts toward your plan/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Accept repository' }));
+    expect(await screen.findByText('three-party-demo is now in your account.')).toBeInTheDocument();
+  });
+
   it.each([
     ['Accept invitation', acceptCollaborationInvitationById],
     ['Decline', declineCollaborationInvitation],

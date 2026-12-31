@@ -14,7 +14,7 @@ import {
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
-import { orderDocument, readFieldOrder } from '../lib/field-order';
+import { draftFieldOrder, orderDocument } from '../lib/field-order';
 import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
 import { ReportedSourceError, resolveReportedSource } from '../lib/reported-source';
 import { editChannel } from '../lib/request-principal';
@@ -416,7 +416,9 @@ workspaceAuthoringRoutes.openapi(read, async (c) => {
       beforeSequence: query.before_sequence,
       limit: query.limit,
     }),
-    readFieldOrder(db, projectId),
+    findWorkspaceDraft(db, projectId, workspaceId).then((draft) =>
+      draftFieldOrder(db, projectId, draft?.workspace_state)
+    ),
   ]);
   const data: unknown = {
     ...view,

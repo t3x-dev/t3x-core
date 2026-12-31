@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useMemo, useState } from 'react';
-import { commitTitle } from '@/domain/format/formatters';
 import { useCommitByHash } from './useCommitByHash';
+import { readCommitTitle } from './useCommitTitle';
 
 type Summary = { title: string; committedAt: string };
 type ReadHead = (hash: string) => Promise<Summary | null>;
@@ -14,10 +14,10 @@ export function useBranchHeadReader(projectId: string): ReadHead {
       const known = pending.get(hash);
       if (known) return known;
       const request = loadCommit(hash, projectId)
-        .then((commit) => {
+        .then(async (commit) => {
           if (commit.project_id !== projectId || commit.hash !== hash) return null;
           return {
-            title: commitTitle(commit.message, commit.operation_count),
+            title: await readCommitTitle(commit, projectId, loadCommit),
             committedAt: commit.committed_at,
           };
         })

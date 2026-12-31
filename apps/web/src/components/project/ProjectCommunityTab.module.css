@@ -9,13 +9,6 @@
   line-height: 1.5;
 }
 
-.page h2 {
-  padding: var(--page-top-space) 0 var(--page-section-gap);
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 32px;
-}
-
 .collaborators {
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-surface);
@@ -42,7 +35,7 @@
 }
 
 .openObject {
-  gap: 6px;
+  gap: 8px;
   font-size: 13px;
   font-weight: 500;
   color: var(--accent-commit);
@@ -53,7 +46,7 @@
 }
 
 .openObject:focus-visible {
-  outline: 2px solid var(--accent-commit);
+  outline: 2px solid var(--ring);
   outline-offset: 3px;
 }
 
@@ -81,16 +74,16 @@
 }
 .people th,
 .people td {
-  padding: 11px 16px;
+  padding: 12px 16px;
   border-top: 1px solid var(--stroke-divider);
   text-align: left;
   font-weight: 400;
   vertical-align: top;
 }
 .people thead th {
-  padding-block: 9px;
+  padding-block: 8px;
   font-weight: 500;
-  font-size: 12px;
+  font-size: 13px;
 }
 .people thead th:first-child {
   width: 25%;
@@ -103,13 +96,13 @@
   display: inline-block;
   margin-left: 12px;
   font-weight: 400;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .identity {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 8px;
 }
 .identity svg {
   margin-top: 2px;
@@ -119,17 +112,17 @@
   color: var(--text-primary);
 }
 .identity span {
-  font-size: 12px;
+  font-size: 13px;
   margin-left: 8px;
 }
 .identity code {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
 }
 .contribution {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   scroll-margin-block: 128px;
 }
@@ -156,14 +149,14 @@
 .extra summary {
   width: max-content;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
 }
 .extra[open] summary {
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 .contribution:focus-visible,
 .extra summary:focus-visible {
-  outline: 2px solid var(--accent-commit);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 

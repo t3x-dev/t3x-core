@@ -21,7 +21,7 @@
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/lifecycle.ts",
-      "lines": 928
+      "lines": 930
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/materialize.ts",
@@ -33,8 +33,8 @@
     }
   ],
   "apiRouteAuthorization": {
-    "routeFiles": 85,
-    "filesUsingGetDB": 80,
+    "routeFiles": 86,
+    "filesUsingGetDB": 81,
     "filesUsingAssertProjectAccess": 60,
     "filesUsingRequireTransitionAuthority": 8,
     "getDBWithoutProjectAccess": [
@@ -52,6 +52,7 @@
       "packages/api/src/routes/llm.openapi.ts",
       "packages/api/src/routes/mcp-delegations.openapi.ts",
       "packages/api/src/routes/namespaces.openapi.ts",
+      "packages/api/src/routes/project-issues.openapi.ts",
       "packages/api/src/routes/providers.openapi.ts",
       "packages/api/src/routes/relations.openapi.ts",
       "packages/api/src/routes/status.openapi.ts",
@@ -127,17 +128,13 @@
     "apps/web/src/components/checks/WorkspaceChecksRedirect.tsx",
     "apps/web/src/components/project/ProjectWorkspacesTab.tsx",
     "apps/web/src/components/schemas/SchemaCatalogExperience.tsx",
-    "apps/web/src/components/workspaces/ChangeDecisionHandoff.tsx",
-    "apps/web/src/components/workspaces/SourceTransitionTab.tsx",
     "apps/web/src/components/workspaces/TransitionReviewPanel.tsx",
-    "apps/web/src/components/workspaces/WorkspaceComposeReviewSurface.tsx",
     "apps/web/src/domain/project/objectLocation.ts",
     "apps/web/src/domain/project/repoPath.ts",
     "apps/web/src/domain/project/runNavigation.ts",
     "apps/web/src/domain/workspaces/reviewNavigation.ts",
     "apps/web/src/hooks/workspaces/useWorkspaceComposeReviewController.ts",
     "apps/web/src/hooks/workspaces/useWorkspaceReviewSnapshot.ts",
-    "apps/web/src/hooks/workspaces/useWorkspaceSourceTransition.ts",
     "packages/api/src/lib/workspace-change-decision.ts",
     "packages/api/src/lib/workspace-review-artifacts.ts",
     "packages/api/src/lib/workspace-source-transition.ts",

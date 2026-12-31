@@ -98,6 +98,22 @@ export function blockFromResult(
       operationId,
     });
   if (
+    name === 'showSchemaChangeCard' &&
+    value.status === 'awaiting_confirmation' &&
+    'settings' in value &&
+    value.settings &&
+    typeof value.settings === 'object' &&
+    'settingsId' in value.settings &&
+    'workspaceRevision' in value.settings
+  )
+    return WorkspaceChatBlockSchema.parse({
+      kind: 'schema',
+      settingsId: value.settings.settingsId,
+      ...('intent' in value &&
+        typeof value.intent === 'string' && { intent: value.intent.slice(0, 500) }),
+      workspaceRevision: value.settings.workspaceRevision,
+    });
+  if (
     name === 'preparePullRequest' &&
     value.status === 'available' &&
     'pullRequest' in value &&

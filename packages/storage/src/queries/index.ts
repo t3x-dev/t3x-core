@@ -93,6 +93,7 @@ export {
   type StoredNamespaceRole,
   type StoredProjectGrantDto,
   type StoredProjectGrantRole,
+  type StoredProjectInvitationRole,
   type StoredProjectTransferPlan,
 } from './collaboration-lifecycle';
 export {
@@ -133,8 +134,8 @@ export {
   findConversationById,
   findConversationsByProject,
   findWithheldConversation,
+  getConversationActivity,
   getConversationTurnCount,
-  getConversationTurnCounts,
   insertConversation,
   isConversationOwner,
   type ListConversationsOptions,
@@ -197,6 +198,7 @@ export {
 } from './explore-tag-suggestions';
 // Extraction Feedback (Anchoring L4)
 export { type AdaptiveFeedbackStats, getAdaptiveFeedbackStats } from './extraction-feedback';
+export * from './field-order';
 // Global Settings (key-value config store)
 export { deleteGlobalSetting, getGlobalSetting, setGlobalSetting } from './global-settings';
 export * from './last-seen-versions';
@@ -277,6 +279,7 @@ export {
 } from './pins';
 export * from './project-check-records';
 export { withLocalIds } from './project-import-ids';
+export * from './project-issues';
 export { findProjectLogo, type ProjectLogo, saveProjectLogo } from './project-logos';
 export * from './project-origins';
 export * from './project-reviews';

@@ -109,7 +109,7 @@ function DiffStatsBlock({ diff }: { diff: TreeDiff }) {
   ];
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
         Tree Changes
       </div>
@@ -139,7 +139,7 @@ function RelationChangesBlock({ diff }: { diff: TreeDiff }) {
   if (added === 0 && removed === 0) return null;
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
         Relation Changes
       </div>

@@ -7,6 +7,7 @@
  * deterministic scaffold so local workspace review works without an LLM key.
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { WorkspaceFullSchemaReviewSchema } from '@t3x-dev/api-client';
 import { currentComposition, type DraftActionLedger } from '@t3x-dev/application';
@@ -274,6 +275,10 @@ const WorkspaceTransitionReviewSnapshotResponseSchema = z.object({
   outdated: z.enum(['draft', 'branch']).optional().openapi({
     description:
       'What moved since an undecided Review was prepared. A Decision on it is refused; prepare a new Review.',
+  }),
+  same_changes: z.boolean().optional().openapi({
+    description:
+      'With outdated draft: what was reviewed is still the same. Only something around it changed, such as a new chat.',
   }),
   change_projection: z.any(),
   created_at: z.string(),
@@ -1018,6 +1023,7 @@ workspaceRoutes.openapi(saveWorkspaceRoute, async (c) => {
     schemaPreparations: _ignoredSchemaPreparations,
     authoringDeletionAuthorizations: _ignoredDeletionAuthorizations,
     workspaceSchemaBase: _ignoredWorkspaceSchemaBase,
+    fieldOrder: _ignoredFieldOrder,
     status,
     ...clientWorkspace
   } = workspace;
@@ -1416,6 +1422,19 @@ function transitionPreconditionToWire(precondition: WorkspaceTransitionPrecondit
   };
 }
 
+/** A new chat, file or schema proposal also gives the Draft a new revision. */
+function reviewsSameChanges(
+  canonicalJson: string | undefined,
+  draft: Record<string, unknown> | null | undefined
+) {
+  if (!canonicalJson || !draft?.authoringLedger) return false;
+  const frozen = JSON.parse(canonicalJson);
+  return isDeepStrictEqual(
+    [frozen.ledger, frozen.basis, frozen.schemaBindings],
+    [draft.authoringLedger, draft.authoringBasis, draft.schemaBindings ?? []]
+  );
+}
+
 /** Facts that may change after the immutable snapshot was written. */
 async function currentReviewFacts(db: AnyDB, record: StoredTransitionReviewSnapshot) {
   const { review, objects } = record.snapshot as {
@@ -1438,7 +1457,13 @@ async function currentReviewFacts(db: AnyDB, record: StoredTransitionReviewSnaps
         : draft && draft.revision !== workspaceRevision
           ? ('draft' as const)
           : undefined;
-  return { recorded_outcome, ...(outdated ? { outdated } : {}) };
+  if (outdated !== 'draft') return { recorded_outcome, ...(outdated ? { outdated } : {}) };
+  const preparation = await getTransitionProposalPreparation(db, record.transitionId);
+  return {
+    recorded_outcome,
+    outdated,
+    same_changes: reviewsSameChanges(preparation?.canonicalJson, draft?.workspace_state),
+  };
 }
 
 async function transitionReviewSnapshotToWire(db: AnyDB, record: StoredTransitionReviewSnapshot) {

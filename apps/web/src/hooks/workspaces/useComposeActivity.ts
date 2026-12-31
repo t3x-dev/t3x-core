@@ -106,6 +106,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       poll: 0,
       polling: false,
       reading: false,
+      latest: false,
       node: 0,
       reconciling: false,
       confirmedRevision: 0,
@@ -233,6 +234,8 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       if (!preserveInspected && cache?.current?.key === cacheKey) cache.current = null;
       const token = ++scope.read;
       scope.reading = true;
+      // A background read can replace one that was asked to show the latest version. It still must.
+      if (!preserveInspected) scope.latest = true;
       const isCurrent = () => isActive() && token === scope.read;
       setLoading(true);
       setError(null);
@@ -259,7 +262,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
           !first.synchronization?.required;
         const inspected = viewRef.current;
         if (
-          preserveInspected &&
+          !scope.latest &&
           !matchesSync &&
           inspected &&
           !(
@@ -353,6 +356,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
       } finally {
         if (isCurrent()) {
           scope.reading = false;
+          scope.latest = false;
           setLoading(false);
         }
       }

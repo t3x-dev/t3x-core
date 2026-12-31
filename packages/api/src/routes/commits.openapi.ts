@@ -9,9 +9,14 @@ import { stateOverviewRoutes } from './state-overview.openapi';
  */
 
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
-import { CommittedSchemaBindingSchema } from '@t3x-dev/api-client';
+import {
+  CommittedSchemaBindingSchema,
+  PortableArtifactSchema,
+  StateExportArtifactSchema,
+} from '@t3x-dev/api-client';
 import {
   exportCommittedState,
+  exportPortableArtifact,
   StateExportDocumentError,
   StateExportFormatError,
   StateExportIntegrityError,
@@ -203,12 +208,13 @@ const exportStateRoute = createRoute({
   method: 'get',
   path: '/v1/commits/{hash}/export',
   tags: ['Commits'],
-  summary: 'Export an exact committed State as its value, a plain document, Markdown or a page',
+  summary:
+    'Export an exact committed State as its value, a plain document, Markdown, a page or a bundle with its Schema',
   request: {
     params: z.object({ hash: z.string().regex(/^sha256:[0-9a-f]{64}$/) }),
     query: z.object({
       project_id: z.string().min(1),
-      format: z.enum(['json', 'yaml', 'markdown', 'html']),
+      format: z.enum(['json', 'yaml', 'markdown', 'html', 'bundle']),
       state_digest: z
         .string()
         .regex(/^sha256:[0-9a-f]{64}$/)
@@ -222,33 +228,14 @@ const exportStateRoute = createRoute({
       content: {
         'application/json': {
           schema: SuccessResponseSchema(
-            z.object({
-              format: z.enum(['json', 'yaml', 'markdown', 'html']),
-              scope: z.enum(['full-state-value', 'document']),
-              mimeType: z.string(),
-              filename: z.string(),
-              content: z.string(),
-              byteLength: z.number().int().nonnegative(),
-              byteDigest: z.string(),
-              sourceCommit: z.object({
-                kind: z.literal('commit'),
-                schema: z.literal('t3x/commit/v2'),
-                digest: z.string(),
-              }),
-              sourceState: z.object({
-                kind: z.literal('state'),
-                schema: z.literal('t3x/state/v1'),
-                digest: z.string(),
-              }),
-              codec: z.object({ mediaType: z.string(), version: z.string() }),
-              serialization: z.string(),
-            })
+            z.union([StateExportArtifactSchema, PortableArtifactSchema])
           ),
         },
       },
     },
     400: {
-      description: 'Invalid format or descriptor, or a State a plain document cannot hold',
+      description:
+        'Invalid format or descriptor, a State a plain document cannot hold, or no Schema to bundle',
       content: { 'application/json': { schema: ErrorResponseSchema } },
     },
     403: {
@@ -280,6 +267,21 @@ commitRoutes.openapi(exportStateRoute, async (c) => {
   try {
     const graph = await getVerifiedTransitionCommitGraph(db, projectId, hash);
     if (!graph) return errorResponse(c, 'COMMIT_NOT_FOUND', 'Commit not found in project');
+    if (format === 'bundle') {
+      if (scope) return errorResponse(c, 'INVALID_REQUEST', 'A bundle always holds the full State');
+      if (state_digest && state_digest !== graph.commit.result.digest)
+        return errorResponse(c, 'HASH_CONFLICT', 'The State does not match the Commit');
+      const schema = await readCommittedSchemaBinding(db, projectId, hash);
+      if (schema?.status !== 'bound')
+        return errorResponse(c, 'INVALID_REQUEST', 'This version has no Schema to add to the file');
+      const data = await exportPortableArtifact({
+        commitDigest: hash,
+        commit: graph.commit,
+        state: graph.state,
+        schema,
+      });
+      return c.json({ success: true as const, data }, 200);
+    }
     return c.json(
       {
         success: true as const,

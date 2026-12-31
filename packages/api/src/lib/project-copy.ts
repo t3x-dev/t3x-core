@@ -4,6 +4,7 @@ import {
   type AnyDB,
   addSchemaStudioCandidate,
   findProjectById,
+  findProjectFieldOrder,
   getRepositoryAddress,
   insertProjectOrigin,
   type ProjectOrigin,
@@ -15,6 +16,7 @@ import {
 import { normalizeYSchemaObject, sha256CompositionValue } from '@t3x-dev/yschema';
 import type { Context } from 'hono';
 import {
+  type FieldOrder,
   fieldOrderOfSchema,
   fieldOrderOfValue,
   mergeFieldOrder,
@@ -55,6 +57,8 @@ type Prepared = {
   binding: Record<string, unknown> | null;
   /** The content as repository paths. Null when there is none to copy. */
   content: Record<string, unknown> | null;
+  /** The order of its names, where the new project cannot know it from its Schema. */
+  contentOrder?: FieldOrder;
   title: string;
   /** What the new project says about itself until its owner changes it. */
   about?: { description: string; readme: string; tags: string[] };
@@ -166,7 +170,8 @@ async function prepareProject(
     const hash = await sha256CompositionValue(schema);
     const compositionId = `copied:${hash}`;
     const rootKey = typeof shared.identity?.rootKey === 'string' ? shared.identity.rootKey : null;
-    const fieldOrder = await readFieldOrder(db, project.projectId);
+    // The order of its content travels with the content. The rest could name what was removed.
+    const fieldOrder = ((await findProjectFieldOrder(db, project.projectId)) ?? []) as FieldOrder;
     await saveYSchemaCompositionSnapshot(db, {
       snapshot_id: `copied_${projectId}_${hash.slice(7)}`,
       project_id: projectId,
@@ -198,6 +203,7 @@ async function prepareProject(
   return {
     binding,
     content: trees.length ? semanticValue({ trees, relations: [] }) : null,
+    contentOrder: await readFieldOrder(db, project.projectId),
     title: project.name,
     origin: {
       sourceName: address.canonical_path.slice(1),
@@ -225,10 +231,16 @@ export async function copyIntoProject(
   }
 ): Promise<void> {
   const { projectId, owner, source, withContent } = input;
-  const { binding, content, title, about, origin } =
-    source.kind === 'template'
-      ? await prepareTemplate(c, db, projectId, source)
-      : await prepareProject(db, projectId, source);
+  const {
+    binding,
+    content,
+    contentOrder = [],
+    title,
+    about,
+    origin,
+  } = source.kind === 'template'
+    ? await prepareTemplate(c, db, projectId, source)
+    : await prepareProject(db, projectId, source);
   if (withContent && !content)
     throw new StudioError('INVALID_REQUEST', 'There is no content to use. Start empty instead.');
   if (!withContent && !binding)
@@ -257,6 +269,7 @@ export async function copyIntoProject(
       schemaReview: { verdict: 'needs_review', summary: 'No changes proposed yet.', gaps: [] },
       yopsDraft: { id: `draft:${workspaceId}`, operations: [] },
       outputTargets: [],
+      ...(withContent ? { fieldOrder: contentOrder } : {}),
     },
   });
   const scope = { projectId, workspaceId };

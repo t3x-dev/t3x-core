@@ -64,7 +64,7 @@
 }
 .meta,
 .feedback {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -77,7 +77,7 @@
 }
 .details {
   padding: 12px 0;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
@@ -91,7 +91,7 @@
 .footer {
   border-top: 1px solid var(--stroke-divider);
   background: var(--surface-app);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .footer > :last-child {
@@ -102,7 +102,7 @@
   display: grid;
   gap: 12px;
   min-width: 0;
-  padding: 14px 0;
+  padding: 16px 0;
 }
 .combination summary,
 .decisions button {
@@ -117,22 +117,22 @@
 .summary h3 {
   font-size: 14px;
   font-weight: 600;
-  margin: 0 0 6px;
+  margin: 0 0 8px;
 }
 .summary li,
 .decisions li {
   display: grid;
   align-items: center;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  gap: 10px;
-  padding: 7px 0;
+  gap: 8px;
+  padding: 8px 0;
   border-bottom: 1px solid var(--stroke-divider);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
 .summary li small,
 .summary li span:last-child {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .instructions {
@@ -152,27 +152,26 @@
 .conflict select {
   min-width: 0;
   max-width: 100%;
-  background: var(--surface-card);
 }
 .compare {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .compare pre,
 .combination details > pre {
   background: var(--surface-panel);
   border-radius: var(--radius-sm);
-  padding: 10px;
-  margin: 6px 0 10px;
-  font-size: 12px;
+  padding: 12px;
+  margin: 8px 0 12px;
+  font-size: 13px;
 }
 .changes {
   min-width: 0;
 }
 .changes summary {
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .differences {
@@ -181,13 +180,13 @@
 .pair {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 9px;
-  padding: 6px 8px;
-  font-size: 12px;
+  gap: 8px;
+  padding: 8px 8px;
+  font-size: 13px;
   border-bottom: 1px solid var(--stroke-divider);
 }
 .pair b {
-  font-weight: 550;
+  font-weight: 500;
   color: var(--text-secondary);
 }
 .pair:first-child {
@@ -199,5 +198,5 @@
   overflow-wrap: anywhere;
 }
 .differences summary {
-  margin-top: 6px;
+  margin-top: 8px;
 }

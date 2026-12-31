@@ -135,6 +135,8 @@ export function historyTitle(
   schema?: WorkspaceCommitChanges['schemaReview']
 ) {
   const message = commit.message?.trim();
+  // Without a message, the changes themselves name the commit, as they do in Reviews.
+  if (!message && changes?.length) return changePlaces(named(changes));
   if (!message || (message !== schemaMessage && !workspaceMessage.test(message)))
     return (
       (message && changes?.length && writtenPlaces(message, named(changes))) ||

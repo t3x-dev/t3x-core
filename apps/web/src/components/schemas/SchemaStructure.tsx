@@ -7,18 +7,31 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NodeRows } from '@/components/changes/NodeRow';
-import { StateValueReader } from '@/components/project/StateValueReader';
+import { StoryUnread } from '@/components/changes/SidesStory';
+import { StoryCard, StoryRow, ValueStory } from '@/components/changes/ValueStory';
+import { Skeleton } from '@/components/ui/skeleton';
+import { changeCrumbs } from '@/domain/changes/changePresentation';
 import { stateVersionHref } from '@/domain/project/objectLocation';
 import { workspaceShellLocation } from '@/domain/project/repoPath';
 import type { StateTreeContent } from '@/domain/project/stateViewModel';
-import { fieldConstraintLabels } from '@/domain/schemas/fieldValidation';
 import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import type { bindingFields } from '@/domain/schemas/schemaReading';
+import {
+  levelAround,
+  nodeMode,
+  schemaLevels,
+  schemaMode,
+} from '@/domain/schemas/schemaRestrictions';
 import { readingIdentity } from '@/domain/schemas/schemaSections';
 import { schemaUsage, usageLabels, visibleSchemaRows } from '@/domain/schemas/schemaUsage';
+import { useRuleOrigin } from '@/hooks/schemas/useRuleOrigin';
+import { useCompactViewport } from '@/hooks/shared/useChatCompactViewport';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { ApiCommit } from '@/types/api';
 import { buildReturnTo, withReturnTo } from '@/utils/navigationReturn';
+import { FieldRules, LevelRules, levelLine, OtherFacts, RuleFrame } from './RuleCard';
+import rules from './RuleCard.module.css';
+import { Fact } from './SchemaFieldFacts';
 import { SchemaRow } from './SchemaRow';
 import s from './SchemaStructure.module.css';
 
@@ -117,12 +130,16 @@ export function SchemaStructure({
   });
   const list = useRef<HTMLElement>(null);
   const { rows } = fields;
+  const definition = binding.definition ?? {};
+  const levels = useMemo(() => schemaLevels(definition, rows), [definition, rows]);
+  const wide = !useCompactViewport('(max-width: 999px)');
   const visible = useMemo(
     () => visibleSchemaRows(rows, query, collapsed),
     [rows, query, collapsed]
   );
   const usage = useMemo(() => (content ? schemaUsage(fields, content) : null), [fields, content]);
   const active = selected ? rows.find((row) => row.semanticPath === selected) : undefined;
+  const origin = useRuleOrigin(commit, active?.semanticPath);
   const uses = active ? (usage?.get(active.path) ?? []) : [];
   const labels = usageLabels(uses);
   const selecting = !!query.trim();
@@ -222,51 +239,29 @@ export function SchemaStructure({
       inspectField.current = null;
     };
   });
-  // The row already says the type, whether it is required, and the rules in plain words.
-  const properties = Object.entries(active?.definition ?? {}).filter(
-    ([key, value]) =>
-      !['slots', 'requiredSlots', 'required', 'type', 'repeated', 'provenanceRequired'].includes(
-        key
-      ) &&
-      (!(key in fieldConstraintLabels) ||
-        key === 'pattern' ||
-        (key === 'minLength' && value === 1)) &&
-      (key !== 'children' || value === 'any')
-  );
-  const details = active && (
-    <div className={s.details}>
+  const level = (active && levels.get(active.path)) ?? schemaMode(definition);
+  const lines = active && (
+    <>
       {field && mapped === active.semanticPath && (
-        <p className={s.origin}>
-          From <code>{field}</code>
-        </p>
+        <StoryRow name="Opened from">
+          <code>{field}</code>
+        </StoryRow>
       )}
-      {properties.length > 0 && (
-        <dl>
-          {properties.map(([key, value]) => (
-            <div key={key}>
-              <dt>{fieldConstraintLabels[key] ?? key}</dt>
-              <dd>
-                <StateValueReader value={value} compact />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      <section aria-label="Values">
-        <h3>Values {usage && <span>{uses.length}</span>}</h3>
+      <OtherFacts story row={active} />
+      <StoryRow name={usage && uses.length ? `Values · ${uses.length}` : 'Values'} label="Values">
         {!usage ? (
           <p>
             {pending ? 'Reading the values…' : 'The values could not be read.'}{' '}
             {retry && (
               <button type="button" onClick={retry}>
-                Retry
+                Try again
               </button>
             )}
           </p>
         ) : !uses.length ? (
           <p>No values yet</p>
         ) : (
-          <ul>
+          <ul className={s.uses}>
             {uses.map((use) => (
               <li
                 key={use.path}
@@ -279,22 +274,71 @@ export function SchemaStructure({
                   onClick={remember}
                   prefetch={false}
                 >
-                  <span dir="auto">{labels.get(use.path) ?? use.path}</span>
+                  <span dir="auto">
+                    {labels.get(use.path) ?? changeCrumbs(use.path).join(' › ')}
+                  </span>
                   <ArrowUpRight size={14} aria-hidden="true" />
                 </Link>
                 {use.path === field && <small>Opened from here</small>}
-                {use.value !== undefined && <StateValueReader value={use.value} compact />}
+                {use.value !== undefined && <Fact value={use.value} />}
               </li>
             ))}
           </ul>
         )}
-      </section>
-      {onShowRules && (
-        <button type="button" onClick={() => onShowRules(active.semanticPath)}>
-          View related rules
-        </button>
+      </StoryRow>
+    </>
+  );
+  const actions = active && onShowRules && (
+    <button type="button" onClick={() => onShowRules(active.semanticPath)}>
+      View related rules
+    </button>
+  );
+  const story =
+    active && commit && origin.data ? (
+      <ValueStory
+        flush
+        aboutRule
+        projectId={commit.project_id}
+        repositoryPath={base.startsWith('/project/') ? undefined : base}
+        returnTo={backToDefinition()}
+        origin={origin.data}
+        rows={lines}
+      >
+        {actions}
+      </ValueStory>
+    ) : (
+      <StoryCard flush actions={actions}>
+        {commit &&
+          (origin.error ? (
+            <StoryUnread onRetry={origin.refetch} />
+          ) : (
+            <Skeleton className="my-3 h-5 bg-[var(--surface-panel)]" aria-busy="true" />
+          ))}
+        {lines}
+      </StoryCard>
+    );
+  const details = active && (
+    <RuleFrame
+      level={level}
+      over={levelLine(
+        level,
+        active.parentPath ? active.semanticPath.slice(0, -active.name.length - 1) : 'Section'
       )}
-    </div>
+      title={active.name}
+      about={active.definition.description}
+      onClose={wide ? () => choose(active) : undefined}
+    >
+      {active.kind === 'node' ? (
+        <LevelRules
+          level={level}
+          around={levelAround(rows, active)}
+          own={!!nodeMode(active.definition)}
+        />
+      ) : (
+        <FieldRules row={active} level={level} />
+      )}
+      <div className={rules.story}>{story}</div>
+    </RuleFrame>
   );
   return (
     <section aria-label="Schema fields" ref={list}>
@@ -325,46 +369,56 @@ export function SchemaStructure({
           </button>
         </fieldset>
       </div>
-      <div className={s.list}>
-        {yaml ? (
-          <DefinitionYaml definition={binding.definition!} />
-        ) : (
-          <NodeRows value="Rule" aside="Values">
-            <div role="tree" aria-label="Schema fields">
-              {visible.map((row) => {
-                const closed = collapsed.has(row.path) && !selecting;
-                const count = usage?.get(row.path)?.length;
-                return (
-                  <SchemaRow
-                    key={row.path}
-                    row={row}
-                    open={row === active}
-                    expanded={row.expandable ? !closed : undefined}
-                    aside={count || undefined}
-                    onOpen={() => choose(row)}
-                    onToggle={
-                      selecting
-                        ? undefined
-                        : () => {
-                            const next = new Set(collapsed);
-                            if (closed) next.delete(row.path);
-                            else next.add(row.path);
-                            setCollapsed(next);
-                          }
-                    }
-                  >
-                    {row === active && details}
-                  </SchemaRow>
-                );
-              })}
-            </div>
-            {!visible.length && (
-              <output className={s.empty}>
-                {selecting ? 'No matching fields' : 'No sections yet'}
-              </output>
-            )}
-          </NodeRows>
-        )}
+      <div className={yaml ? undefined : rules.split}>
+        <div className={s.list}>
+          {yaml ? (
+            <DefinitionYaml definition={binding.definition!} />
+          ) : (
+            <NodeRows value="Rule" aside="Values">
+              <div role="tree" aria-label="Schema fields">
+                {visible.map((row) => {
+                  const closed = collapsed.has(row.path) && !selecting;
+                  const count = usage?.get(row.path)?.length;
+                  return (
+                    <SchemaRow
+                      key={row.path}
+                      row={row}
+                      level={levels.get(row.path) ?? 'guided'}
+                      beside={wide}
+                      open={row === active}
+                      expanded={row.expandable ? !closed : undefined}
+                      aside={count || undefined}
+                      onOpen={() => choose(row)}
+                      onToggle={
+                        selecting
+                          ? undefined
+                          : () => {
+                              const next = new Set(collapsed);
+                              if (closed) next.delete(row.path);
+                              else next.add(row.path);
+                              setCollapsed(next);
+                            }
+                      }
+                    >
+                      {row === active && !wide && details}
+                    </SchemaRow>
+                  );
+                })}
+              </div>
+              {!visible.length && (
+                <output className={s.empty}>
+                  {selecting ? 'No matching fields' : 'No sections yet'}
+                </output>
+              )}
+            </NodeRows>
+          )}
+        </div>
+        {!yaml &&
+          ((wide && details) || (
+            <RuleFrame level={schemaMode(definition)} over="Whole schema" title="How strict it is">
+              <LevelRules level={schemaMode(definition)} />
+            </RuleFrame>
+          ))}
       </div>
       {(selected || field) && !active && !yaml && (
         <output className={s.empty}>

@@ -1,6 +1,6 @@
 'use client';
 
-import { Eye, Globe2, Loader2, LockKeyhole } from 'lucide-react';
+import { Eye, Globe, Loader2, LockKeyhole } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useProjectVisibility } from '@/hooks/projects/useProjectVisibility';
@@ -30,7 +30,7 @@ const VISIBILITY_OPTIONS: Array<{
     value: 'public',
     label: 'Public',
     description: PUBLIC_REPOSITORY_NOTE,
-    icon: Globe2,
+    icon: Globe,
   },
 ];
 
@@ -66,13 +66,12 @@ function VisibilityForm({
   return (
     <>
       <label
-        className="grid gap-1.5 text-sm font-semibold text-[var(--text-primary)]"
+        className="grid gap-2 text-sm font-semibold text-[var(--text-primary)]"
         htmlFor="project-visibility"
       >
         Project visibility
         <select
           aria-describedby="visibility-scope"
-          className="h-9 rounded-[var(--radius-control)] border border-[var(--stroke-default)] bg-[var(--surface-card)] px-3 text-sm font-medium text-[var(--text-primary)] outline-none focus:border-[var(--stroke-strong)] focus:ring-2 focus:ring-[var(--ring)]/30"
           disabled={saving}
           id="project-visibility"
           onChange={(event) => {
@@ -177,7 +176,7 @@ export function ProjectVisibilitySettings({ projectId }: { projectId: string }) 
 
   return (
     <SettingsSection
-      description="Choose the repository privacy boundary. Public discovery and managed-AI grants are separate policies."
+      description="Choose who can see this project."
       icon={Eye}
       id="visibility"
       title="Visibility"

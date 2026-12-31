@@ -1,8 +1,11 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { safeAuthCallbackUrl } from '@/domain/authCallback';
 import { isAgentEntry } from '@/domain/mcpDelegation';
 import { hasHumanWebSession } from '@/server/browserApiProxy';
 import { LoginForm } from './LoginForm';
+
+export const metadata: Metadata = { title: 'Sign in · T3X' };
 
 export default async function LoginPage({
   searchParams,

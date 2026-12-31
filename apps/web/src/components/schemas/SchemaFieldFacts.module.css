@@ -1,0 +1,13 @@
+.facts {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.facts > div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 12px;
+  padding-block: 4px;
+}
+.facts dt {
+  color: var(--text-secondary);
+}

@@ -5,6 +5,7 @@ import {
   buildCanonicalStateYaml,
   buildStatePointRows,
   indexStatePointValues,
+  isBasicState,
   readStatePointValue,
   selectPrdRenderModel,
   selectSkillRenderModel,
@@ -234,6 +235,18 @@ const SKILL_CONTENT: SemanticContent = {
     },
   ],
 };
+
+it('counts a list from 1 and keeps the stored key and address', () => {
+  const content = {
+    trees: [{ key: 'trip', slots: { travellers: ['Mia', 'Tom'] }, children: [] }],
+    relations: [],
+  };
+  const items = buildStatePointRows(content).filter((row) => row.item !== undefined);
+  expect(items.map(({ item, key, path }) => [item, key, path])).toEqual([
+    [1, '0', 'trip/travellers/0'],
+    [2, '1', 'trip/travellers/1'],
+  ]);
+});
 
 describe('stateViewModel', () => {
   it('builds YAML-shaped point rows instead of detached cards or diff lines', () => {
@@ -526,4 +539,13 @@ describe('stateViewModel', () => {
       successCriteria: ['Every finding names a path.'],
     });
   });
+});
+
+it('knows the basic rules of State with or without their version', () => {
+  expect(['t3x/state', 't3x/state/v1', 't3x/prd', 'team/state'].map(isBasicState)).toEqual([
+    true,
+    true,
+    false,
+    false,
+  ]);
 });

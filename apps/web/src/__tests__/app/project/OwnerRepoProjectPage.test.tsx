@@ -227,9 +227,29 @@ it('uses authorized document data without starting the repository or inventory r
   expect(screen.getByTestId('view-data')).not.toHaveTextContent('owned-main');
 });
 
-it('uses a standalone loading indicator before a repository shell is available', () => {
+it('shows the name and tabs from the address before anything about the repository is known', () => {
+  mocks.params.repoPath = ['Repo', 'reviews'];
+  mocks.query = '';
   render(<RepositoryLoading />);
-  expect(screen.getByText('Loading repository view...')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Repo', exact: true })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Reviews' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('heading', { name: 'Reviews' })).toBeVisible();
+  expect(screen.getByText('Loading view…')).toBeInTheDocument();
+  expect(screen.queryByText('Private')).not.toBeInTheDocument();
+});
+
+it.each([
+  [[], 'State'],
+  [['reviews'], 'Reviews'],
+  [['history', '1'], 'State'],
+])('keeps the tabs of %j when the repository cannot be read', async (segments, tab) => {
+  mocks.params.repoPath = ['Repo', ...segments];
+  mocks.query = '';
+  mocks.resolve.mockRejectedValue(new Error('Internal server error'));
+  render(<OwnerRepoProjectPage />);
+  expect(await screen.findByRole('button', { name: 'Try again' })).toBeVisible();
+  expect(screen.getByRole('link', { name: tab })).toHaveAttribute('aria-current', 'page');
+  expect(screen.queryByText('Private')).not.toBeInTheDocument();
 });
 
 it('keeps the repository navigation and content frame mounted during loading across all seven tabs', async () => {
@@ -459,7 +479,7 @@ it('starts project details from the directory selection and waits for matching a
   });
   render(<OwnerRepoProjectPage />);
   expect(mocks.resolve).not.toHaveBeenCalled();
-  expect(screen.getByRole('heading', { name: 'Directory summary' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Directory summary' })).toBeInTheDocument();
   expect(screen.queryByTestId('detail')).not.toBeInTheDocument();
   expect(mocks.fetchProject).toHaveBeenCalledExactlyOnceWith('proj_outside_list');
   await act(async () =>
@@ -844,18 +864,21 @@ it('keeps the known header while checking access without exposing the review ear
         name: 'Repo',
         namespace: 'alice',
         canonical_path: '/alice/Repo',
+        visibility: 'private',
       } as ProjectSummary,
     },
   });
   render(<OwnerRepoProjectPage />);
-  expect(screen.getByRole('heading', { name: 'Repo', exact: true })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Repo', exact: true })).toBeInTheDocument();
+  expect(screen.getByText('Private')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
-  expect(screen.getByText('Loading repository...')).toBeInTheDocument();
+  expect(screen.getByText('Loading view…')).toBeInTheDocument();
   expect(screen.queryByTestId('nested')).not.toBeInTheDocument();
   await act(async () => rejectLookup(new Error('Access denied')));
   expect(await screen.findByText('Access denied')).toBeInTheDocument();
   expect(screen.queryByTestId('nested')).not.toBeInTheDocument();
-  expect(screen.queryByRole('heading', { name: 'Repo', exact: true })).not.toBeInTheDocument();
+  // The address still names the repository. Nothing saved about it is shown.
+  expect(screen.queryByText('Private')).not.toBeInTheDocument();
 });
 it('leaves namespace directory and new-repository routes out of repository resolution', () => {
   const directory = render(<OwnerPage />);

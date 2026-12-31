@@ -21,7 +21,7 @@ const tabsListVariants = cva('inline-flex w-fit items-center justify-center', {
     variant: {
       default:
         'h-7 gap-[3px] rounded-xs bg-[var(--surface-app)] p-[1.5px] text-[var(--text-secondary)]',
-      pill: 'h-9 rounded-full border border-border/60 bg-muted/80 p-1 elevation-2 backdrop-blur-md',
+      pill: 'h-9 rounded-full border border-border/60 bg-muted/80 p-1 backdrop-blur-md',
     },
   },
   defaultVariants: {
@@ -58,9 +58,9 @@ const tabsTriggerVariants = cva(
         pill: cn(
           'h-full flex-1 rounded-full px-5 text-xs font-semibold leading-none',
           'text-muted-foreground hover:text-foreground',
-          'data-[state=active]:bg-primary data-[state=active]:text-[var(--on-accent)] data-[state=active]:shadow-md',
+          'data-[state=active]:bg-primary data-[state=active]:text-[var(--on-accent)]',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
-          'transition-colors duration-[var(--duration-normal)]'
+          'transition-colors duration-[var(--duration-quick)]'
         ),
       },
     },

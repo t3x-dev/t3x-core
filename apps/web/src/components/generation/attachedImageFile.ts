@@ -25,14 +25,6 @@ export function clipboardFiles(data: DataTransfer | null): File[] {
   return fromItems.length > 0 ? fromItems : Array.from(data.files ?? []);
 }
 
-export function clipboardImageFiles(data: DataTransfer | null): File[] {
-  return clipboardFiles(data).filter((file) => chatAttachmentKind(file) === 'image');
-}
-
-export function clipboardDocumentFiles(data: DataTransfer | null): File[] {
-  return clipboardFiles(data).filter((file) => chatAttachmentKind(file) === 'file');
-}
-
 export async function fileToAttachedImage(file: File): Promise<AttachedImage> {
   let blob: Blob = file;
   if (file.size > 4 * 1024 * 1024) blob = await resizeImage(file, 2048);

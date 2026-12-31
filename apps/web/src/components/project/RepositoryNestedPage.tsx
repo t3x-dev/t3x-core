@@ -6,13 +6,18 @@ import Changes from '@/app/project/[projectId]/changes/[workspaceId]/[snapshotId
 import Settings from '@/app/project/[projectId]/settings/page';
 import { ProjectChecksPage } from '@/components/checks/ProjectChecksPage';
 import { ProjectReviewsPage } from '@/components/reviews/ProjectReviewsPage';
-import { repositoryBranch } from '@/domain/project/repoPath';
+import {
+  getCanonicalRepositoryPath,
+  getProjectIdRepoPath,
+  repositoryBranch,
+} from '@/domain/project/repoPath';
 import { CHAT_VIEW_VALUE } from '@/domain/sourceEvidenceNavigation';
 import { RepositoryRouteContext } from '@/hooks/projects/repositoryRouteContext';
 import type { UseBranchesResult } from '@/hooks/shared/useBranches';
 import { ProjectRouteShell } from './ProjectRouteShell';
 
 const Diff = dynamic(() => import('@/app/project/[projectId]/diff/page'));
+const Issue = dynamic(() => import('@/components/issues/IssuePage').then((m) => m.IssuePage));
 const Merge = dynamic(() => import('@/app/project/[projectId]/merge/[mergeId]/page'));
 const History = dynamic(() =>
   import('@/components/history/CommitHistoryPage').then((m) => m.CommitHistoryPage)
@@ -53,6 +58,15 @@ export function RepositoryNestedPage({
       break;
     case 'reviews':
       content = <ProjectReviewsPage projectId={projectId} />;
+      break;
+    case 'issues':
+      content = (
+        <Issue
+          projectId={projectId}
+          number={first}
+          repositoryPath={getCanonicalRepositoryPath(pathname) ?? getProjectIdRepoPath(projectId)}
+        />
+      );
       break;
     case 'settings':
       content = <Settings />;

@@ -116,6 +116,17 @@ export const lastSeenVersions = pgTable(
 );
 
 /**
+ * The order people wrote names in, for reading only. Versions sort their names, so it is kept here.
+ * It holds names and no values, and only from changes that were committed.
+ */
+export const projectFieldOrders = pgTable('project_field_orders', {
+  projectId: text('project_id')
+    .primaryKey()
+    .references(() => projects.projectId, { onDelete: 'cascade' }),
+  fieldOrder: jsonb('field_order').$type<unknown[]>().notNull(),
+});
+
+/**
  * What a person said, or read, that led to one saved Draft edit, as reported with that edit.
  * It is kept beside the immutable authoring ledger and never counts as verified evidence.
  */
@@ -391,7 +402,9 @@ export const projectVisibilityEvents = pgTable(
       name: 'project_visibility_events_project_namespace_fk',
       columns: [table.projectId, table.namespaceId],
       foreignColumns: [projects.projectId, projects.namespaceId],
-    }).onDelete('cascade'),
+    })
+      .onUpdate('cascade')
+      .onDelete('cascade'),
     index('idx_project_visibility_events_project_created').on(
       table.projectId,
       table.createdAt,
@@ -779,6 +792,62 @@ export const pullRequestActivity = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   },
   (table) => [index('idx_pull_request_activity_pr').on(table.pullRequestId, table.createdAt)]
+);
+
+/** A question or problem about a project. It shares one count of numbers with the pull requests. */
+export const projectIssues = pgTable(
+  'project_issues',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.projectId, { onDelete: 'cascade' }),
+    number: integer('number').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull().default(''),
+    status: text('status').notNull().default('open').$type<'open' | 'closed'>(),
+    /** The entry it is about, as it was called in this commit. Null for the whole project. */
+    about: jsonb('about').$type<{
+      path: string;
+      branch: string;
+      commit: string;
+      /** The value at that time. Left out for a section. */
+      value?: string | number | boolean | null;
+    }>(),
+    authorId: text('author_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.number] }),
+    check('project_issues_status_valid', sql`${table.status} IN ('open', 'closed')`),
+  ]
+);
+
+/** What happened to an issue after it was raised, oldest first: answers, closing and reopening. */
+export const projectIssueEvents = pgTable(
+  'project_issue_events',
+  {
+    eventId: text('event_id').primaryKey(),
+    projectId: text('project_id').notNull(),
+    number: integer('number').notNull(),
+    kind: text('kind').notNull().$type<'answer' | 'closed' | 'reopened'>(),
+    body: text('body').notNull().default(''),
+    /** The merged pull request that closed it. */
+    pullRequestNumber: integer('pull_request_number'),
+    actorId: text('actor_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.projectId, table.number],
+      foreignColumns: [projectIssues.projectId, projectIssues.number],
+    }).onDelete('cascade'),
+    index('idx_project_issue_events').on(table.projectId, table.number, table.createdAt),
+    check(
+      'project_issue_events_kind_valid',
+      sql`${table.kind} IN ('answer', 'closed', 'reopened')`
+    ),
+  ]
 );
 
 /**

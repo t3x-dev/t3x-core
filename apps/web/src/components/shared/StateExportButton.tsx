@@ -11,7 +11,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { useStateExport } from '@/hooks/commits/useStateExport';
+import { type ExportContents, useStateExport } from '@/hooks/commits/useStateExport';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 
 function ExportChoice<Value extends string>({
@@ -52,6 +52,20 @@ function ExportChoice<Value extends string>({
   );
 }
 
+const CONTENTS: Record<ExportContents, string> = {
+  document: 'Plain file',
+  'full-state-value': 'Full State',
+  'with-schema': 'With schema',
+};
+const ABOUT: Record<ExportContents, string> = {
+  document:
+    'Download the fields at this commit as an ordinary file, without T3X’s storage layout or the root name.',
+  'full-state-value':
+    'Download the full State at this commit in T3X’s storage layout, including all fields and relations.',
+  'with-schema':
+    'Download the full State at this commit together with the schema it follows, as one JSON file.',
+};
+
 export function StateExportButton({
   projectId,
   commitDigest,
@@ -69,7 +83,7 @@ export function StateExportButton({
     options: ['json', 'yaml'],
     defaultValue: 'yaml',
   });
-  const [scope, setScope] = useState<'document' | 'full-state-value'>('document');
+  const [scope, setScope] = useState<ExportContents>('document');
   const { pending, error, downloaded, supported, download, reset } = useStateExport(
     projectId,
     commitDigest
@@ -101,7 +115,7 @@ export function StateExportButton({
             type="button"
             size="sm"
             variant="canvas-outline"
-            className="h-7 px-2.5 text-xs"
+            className="h-7 px-2 text-xs"
             disabled={!supported}
           >
             <Download className="size-3.5" /> Export
@@ -120,17 +134,14 @@ export function StateExportButton({
         <DialogHeader>
           <DialogTitle>Export State</DialogTitle>
           <DialogDescription>
-            {scope === 'document'
-              ? 'Download the fields at this commit as an ordinary file, without T3X’s storage layout or the root name.'
-              : 'Download the full State at this commit in T3X’s storage layout, including all fields and relations.'}{' '}
-            Tree filters and collapsed rows do not change the file.
+            {ABOUT[scope]} Tree filters and collapsed rows do not change the file.
           </DialogDescription>
         </DialogHeader>
         <p className="break-all font-mono text-xs text-[var(--text-secondary)]">{commitDigest}</p>
         <ExportChoice
           legend="Contents"
           name="state-export-scope"
-          options={{ document: 'Plain file', 'full-state-value': 'Full State' }}
+          options={CONTENTS}
           value={scope}
           disabled={pending}
           onChange={(value) => {
@@ -138,22 +149,26 @@ export function StateExportButton({
             reset();
           }}
         />
-        <ExportChoice
-          legend="Format"
-          name="state-export-format"
-          options={{ yaml: 'YAML', json: 'JSON' }}
-          value={format}
-          disabled={pending}
-          onChange={(value) => {
-            setFormat(value);
-            reset();
-          }}
-        />
-        <p className="text-xs text-[var(--text-tertiary)]">
-          {format === 'yaml'
-            ? 'Normalized YAML omits the original comments and formatting.'
-            : 'Normalized JSON.'}
-        </p>
+        {scope !== 'with-schema' && (
+          <>
+            <ExportChoice
+              legend="Format"
+              name="state-export-format"
+              options={{ yaml: 'YAML', json: 'JSON' }}
+              value={format}
+              disabled={pending}
+              onChange={(value) => {
+                setFormat(value);
+                reset();
+              }}
+            />
+            <p className="text-xs text-[var(--text-tertiary)]">
+              {format === 'yaml'
+                ? 'Normalized YAML omits the original comments and formatting.'
+                : 'Normalized JSON.'}
+            </p>
+          </>
+        )}
         {error && (
           <p role="alert" className="text-sm text-[var(--status-error)]">
             {error}

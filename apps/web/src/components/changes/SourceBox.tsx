@@ -52,7 +52,8 @@ export function SourceBox({
   /** In the panel, the name itself opens the original. */
   open?: SourceDescription['open'];
   before?: string;
-  quote: string;
+  /** Left out when T3X recorded only the reason of the AI. */
+  quote?: string;
   after?: string;
   note?: string;
   /** The words lead in large type, for the side panel of a value card. */
@@ -60,7 +61,7 @@ export function SourceBox({
   children?: ReactNode;
 }) {
   const Icon = icons[kind];
-  const quoted = (
+  const quoted = quote && (
     <blockquote className={styles.quote}>
       {before && `${before} `}
       <mark>{quote}</mark>

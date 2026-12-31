@@ -2,10 +2,10 @@
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 34px;
   margin-inline-start: auto;
-  padding: 5px 10px;
+  padding: 4px 8px;
   border-radius: var(--corner-control);
   font-size: 0.8125rem;
   color: var(--text-secondary);
@@ -20,7 +20,7 @@
 }
 .card {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   width: min(340px, calc(100vw - 24px));
   font-size: 0.8125rem;
   line-height: 1.45;
@@ -31,7 +31,7 @@
 .card input {
   width: 100%;
   min-width: 0;
-  padding: 7px 9px;
+  padding: 8px 8px;
   border: 1px solid var(--stroke-divider);
   border-radius: var(--corner-control);
   text-overflow: ellipsis;
@@ -45,9 +45,9 @@
 .card button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 34px;
-  padding: 5px 12px;
+  padding: 4px 12px;
   border: 1px solid var(--stroke-divider);
   border-radius: var(--corner-control);
 }
@@ -61,4 +61,30 @@
 }
 .card button:disabled {
   opacity: 0.55;
+}
+.text {
+  padding-top: 8px;
+  border-top: 1px solid var(--stroke-divider);
+}
+.card .text button {
+  padding-inline: 0;
+  border: none;
+  color: var(--text-secondary);
+}
+.card .text button:hover {
+  background: none;
+  color: var(--text-primary);
+}
+.dialog {
+  width: min(400px, calc(100vw - 24px));
+  gap: 12px;
+}
+.dialog .card {
+  width: 100%;
+}
+.dialog .name {
+  padding-inline-end: 28px;
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }

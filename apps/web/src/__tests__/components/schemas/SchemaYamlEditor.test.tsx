@@ -31,7 +31,6 @@ const initial = {
 };
 function setup() {
   const onSave = vi.fn().mockResolvedValue(undefined);
-  const onReview = vi.fn().mockResolvedValue(undefined);
   const onOpenChange = vi.fn();
   const props = {
     open: true,
@@ -39,27 +38,30 @@ function setup() {
     initialDefinition: initial,
     workspaceTitle: 'Main workspace',
     onSave,
-    onReview,
   };
   const view = render(<SchemaYamlEditor {...props} />);
   const change = (value: string) =>
     fireEvent.change(screen.getByLabelText('Schema definition YAML editor'), { target: { value } });
-  return { ...view, props, onSave, onReview, onOpenChange, change };
+  return { ...view, props, onSave, onOpenChange, change };
 }
 const edited =
   "yschema: '0.1'\nname: example\nnodes: {}\nrules:\n  - id: documented\n    description: Human review\n";
 
 describe('Schema YAML editor', () => {
-  it('saves advanced settings without closing and preserves input during parent refresh', async () => {
-    const { change, onSave, onOpenChange, rerender, props } = setup();
+  it('keeps advanced settings in the draft and closes with Done', async () => {
+    const { change, onSave, onOpenChange } = setup();
     change(edited);
-    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
-    await waitFor(() => expect(screen.getByText('Saved')).toBeVisible());
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ rules: [{ id: 'documented', description: 'Human review' }] }),
       'Edit Schema YAML.'
     );
-    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves input during parent refresh', () => {
+    const { change, rerender, props } = setup();
     change(`${edited}description: still editing\n`);
     rerender(<SchemaYamlEditor {...props} initialDefinition={{ nodes: {} }} />);
     expect(screen.getByLabelText('Schema definition YAML editor')).toHaveValue(
@@ -72,41 +74,23 @@ describe('Schema YAML editor', () => {
     '',
     'nodes: {}',
     'yschema: 0.1\nnodes: {}',
-  ])('rejects invalid or incomplete YAML before either save action: %s', (source) => {
-    const { change, onSave, onReview } = setup();
+  ])('rejects invalid or incomplete YAML before it reaches the draft: %s', (source) => {
+    const { change, onSave } = setup();
     change(source);
     expect(screen.getByRole('alert')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Review changes' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
     expect(onSave).not.toHaveBeenCalled();
-    expect(onReview).not.toHaveBeenCalled();
   });
 
-  it('keeps failed saves editable and does not enter Review', async () => {
-    const { change, onSave, onReview } = setup();
+  it('stays open with the edits when they cannot be kept', async () => {
+    const { change, onSave, onOpenChange } = setup();
     onSave.mockRejectedValue(new Error('Revision conflict'));
     change(edited);
-    fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Revision conflict'));
     expect(screen.getByLabelText('Schema definition YAML editor')).toHaveValue(edited);
-    expect(onReview).not.toHaveBeenCalled();
     expect(screen.getByText('Save failed · edits kept')).toBeVisible();
-  });
-
-  it('retries Review after successful save without resaving the same revision', async () => {
-    const { change, onSave, onReview } = setup();
-    onReview.mockRejectedValueOnce(new Error('Network error'));
-    change(edited);
-    fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
-    await waitFor(() =>
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'Saved. Could not open Review: Network error'
-      )
-    );
-    expect(onSave).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
-    await waitFor(() => expect(onReview).toHaveBeenCalledTimes(2));
-    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it('guards close inline and allows retaining or discarding YAML changes', () => {
@@ -123,7 +107,7 @@ describe('Schema YAML editor', () => {
   });
 
   it('locks editing during save and prevents duplicate submissions', async () => {
-    const { change, onSave } = setup();
+    const { change, onSave, onOpenChange } = setup();
     let finish!: () => void;
     onSave.mockImplementation(
       () =>
@@ -132,11 +116,11 @@ describe('Schema YAML editor', () => {
         })
     );
     change(edited);
-    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.getByLabelText('Schema definition YAML editor')).toHaveAttribute('readonly');
-    fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(onSave).toHaveBeenCalledTimes(1);
     finish();
-    await waitFor(() => expect(screen.getByText('Saved')).toBeVisible());
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 });

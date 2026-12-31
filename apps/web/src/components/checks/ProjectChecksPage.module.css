@@ -27,7 +27,7 @@
 .page h3 {
   font-size: 14px;
   font-weight: 600;
-  margin: 20px 0 10px;
+  margin: 20px 0 8px;
 }
 .page p {
   line-height: 1.6;
@@ -44,7 +44,7 @@
 .back {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 13px;
 }
 .page > .back {
@@ -74,7 +74,7 @@
 }
 .toolbar {
   margin-bottom: 16px;
-  gap: 10px 12px;
+  gap: 8px 12px;
 }
 .search {
   display: flex;
@@ -91,13 +91,12 @@
   font-size: 13px;
 }
 .searchField,
-.toolbar select,
 .scope {
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-sm);
   background: var(--surface-card);
   height: 34px;
-  padding: 0 10px;
+  padding: 0 8px;
   color: var(--text-primary);
 }
 .searchField {
@@ -116,7 +115,7 @@
   padding: 0;
 }
 .searchField:focus-within {
-  outline: 2px solid var(--accent-commit);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .toolbar select,

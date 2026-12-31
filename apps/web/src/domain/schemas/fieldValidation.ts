@@ -1,17 +1,37 @@
-import { SchemaJsonValueSchema, StudioSampleValueSchema } from '@t3x-dev/api-client';
 import type { YValue } from '@t3x-dev/yops';
 import { normalizeYSchemaObject, validateTree } from '@t3x-dev/yschema';
 import type { SchemaDefinition } from './schemaFieldEditing';
 
 export const fieldConstraintLabels: Record<string, string> = {
   enum: 'Allowed values',
-  const: 'Value =',
-  minimum: 'Number ≥',
-  maximum: 'Number ≤',
-  minLength: 'Length ≥',
-  maxLength: 'Length ≤',
-  maxWords: 'Words ≤',
-  pattern: 'Matches pattern',
+  const: 'Always this value',
+  minimum: 'Lowest number',
+  maximum: 'Highest number',
+  minLength: 'Fewest characters',
+  maxLength: 'Most characters',
+  maxWords: 'Most words',
+  pattern: 'Pattern',
+};
+
+/** The name of each setting of a section or field. */
+export const fieldPropertyLabels: Record<string, string> = {
+  description: 'Description',
+  contentGuidance: 'Content guidance',
+  contentKind: 'Content structure',
+  provenanceRequired: 'Needs a source',
+  enum: 'Allowed values',
+  const: 'Fixed value',
+  default: 'Default value',
+  examples: 'Examples',
+  minimum: 'Minimum value',
+  maximum: 'Maximum value',
+  minLength: 'Minimum length',
+  maxLength: 'Maximum length',
+  maxWords: 'Maximum words',
+  pattern: 'Text pattern (regex)',
+  format: 'Format hint',
+  gapQuestion: 'Prompt for missing information',
+  repeated: 'Allow multiple items',
 };
 
 export function fieldConstraintCount(definition: SchemaDefinition) {
@@ -25,21 +45,6 @@ export function schemaDefinitionError(definition: SchemaDefinition): string | un
   } catch (error) {
     return error instanceof Error ? error.message : 'Invalid Schema definition.';
   }
-}
-
-export type FieldTestInputKind = 'text' | 'number' | 'boolean' | 'json' | 'null' | 'missing';
-export function parseFieldTestValue(kind: FieldTestInputKind, text: string): YValue | undefined {
-  if (kind === 'missing') return undefined;
-  if (kind === 'null') return null;
-  const value: unknown = kind === 'text' ? text : JSON.parse(text);
-  if (kind === 'number' && (typeof value !== 'number' || !Number.isFinite(value)))
-    throw new Error('Enter a finite number.');
-  if (kind === 'boolean' && typeof value !== 'boolean') throw new Error('Choose true or false.');
-  const sample = StudioSampleValueSchema.safeParse({ value });
-  if (!sample.success) throw new Error(sample.error.issues[0].message);
-  const json = SchemaJsonValueSchema.safeParse(value);
-  if (!json.success) throw new Error(json.error.issues[0].message);
-  return json.data as YValue;
 }
 
 /** A local one-field probe uses the public validator; context checks stay in Workspace. */

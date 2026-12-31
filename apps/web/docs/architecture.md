@@ -179,7 +179,7 @@ new and changed WebUI links. This section records the current entry points.
 | Schema on a named branch | `/team/repo/branches/feature%2Frelease/schemas` |
 | History for one branch | `/team/repo/branches/main/history?q=fix` |
 | History across branches | `/team/repo/history` |
-| Workspace for an explicit branch | `/team/repo/branches/main/workspaces?workspaceMode=review&reviewPane=yaml` |
+| Another draft in Workspace | `/team/repo/branches/{branch}/workspace-shell?draft={id}` |
 | [Workspace Shell](#workspace-shell-navigation) | `/team/repo/workspace-shell` or `/team/repo/branches/{branch}/workspace-shell` |
 | State at an exact Commit | `/team/repo/commits/42` |
 | History for the same Commit | `/team/repo/history/42` |
@@ -462,7 +462,7 @@ version identity, permission, readiness or recovery.
 | Workspace Content editing and verified proposal publication | Use the authoritative authoring Draft and guarded application capabilities, with the ownership and outcome rules above. |
 | Dedicated or inline Schema editing | Address the same explicit Workspace/candidate and exact definition; share the business rules in B-04. |
 | Exact-source configuration | May use its own supported source-transition capability; it must retain its exact-source semantics and the same application authority. |
-| Legacy `workspaceTool=edit` / `reviewPane=edit` editing addresses | Open Compose for the intended Workspace or branch. Starting the editor and initializing a Draft require an explicit user action. |
+| Earlier `/workspaces` editing addresses | Open the same draft in Workspace. Starting the editor and initializing a Draft require an explicit user action. |
 | Historical Review, Commit and operation evidence | Keep exact-version reads available; historical data does not become current mutation authority. |
 
 A compatibility adapter is supported only when it can identify the exact current

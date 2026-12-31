@@ -4,7 +4,10 @@ import type {
   WorkspaceAuthoringView,
 } from '@t3x-dev/api-client';
 import { useEffect, useRef, useState } from 'react';
-import { SchemaContentPreparationDialog } from '@/components/schemas/SchemaContentPreparationDialog';
+import {
+  SchemaContentPreparationDialog,
+  type SchemaTargetInfo,
+} from '@/components/schemas/SchemaContentPreparationDialog';
 import { matchesReviewDraft } from '@/domain/workspaces/authoringReview';
 import { hasUnappliedSchemaEdit } from '@/domain/workspaces/schemaBindings';
 import type { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
@@ -101,6 +104,8 @@ export function useDraftReviewPreparation({
     compositionRevision: number;
     refHead: string | null;
     target: SchemaPreparationTarget;
+    /** The schema before the change that waits. */
+    before: SchemaTargetInfo;
   }>();
   const prepareSnapshot = async (inspected: WorkspaceAuthoringView) => {
     let prepared: ReviewSnapshotV1 | undefined;
@@ -166,6 +171,14 @@ export function useDraftReviewPreparation({
               revision: authoring.workspaceRevision,
               compositionRevision: authoring.compositionRevision,
               refHead: authoring.basis.refHead,
+              before: {
+                branch: controller.candidate.targetBranch,
+                priorHash:
+                  authoring.currentSchema?.status === 'unbound'
+                    ? null
+                    : authoring.currentSchema?.schemaHash,
+                priorDefinition: authoring.currentSchema?.definition,
+              },
             });
           guardNavigation(inspectMigration);
           return;
@@ -214,17 +227,18 @@ export function useDraftReviewPreparation({
         revision={schemaPreparation.revision}
         inspectedDraft={schemaPreparation}
         target={schemaPreparation.target}
+        targetInfo={schemaPreparation.before}
         open
-        continueToReview
+        next="review"
         onOpenChange={(open) => {
           if (!open) setSchemaPreparation(undefined);
         }}
         onPrepared={async (receipt) => {
           if (!reviewMounted.current) return;
-          const savedDraft = await activity.loadLatest();
+          // The page reads the draft by itself too. When that read replaces this one, ask again.
+          const savedDraft = (await activity.loadLatest()) ?? (await activity.readCurrentDraft());
           if (!reviewMounted.current) return;
           if (
-            !savedDraft ||
             savedDraft.workspaceRevision !== receipt.workspaceRevision ||
             savedDraft.compositionRevision !== receipt.compositionRevision ||
             savedDraft.basis.refHead !== receipt.refHead ||

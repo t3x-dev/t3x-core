@@ -36,7 +36,7 @@ export const PROJECT_SETTINGS: ProjectTabDefinition = { id: 'settings', label: '
 const ROUTABLE_PROJECT_TABS: ProjectTabDefinition[] = [
   ...PROJECT_TABS,
   PROJECT_SETTINGS,
-  { id: 'workspaces', label: 'Classic workspace' },
+  { id: 'workspaces', label: 'Workspace' },
   { id: 'history', label: 'History' },
   { id: 'discover', label: 'Discover' },
   { id: 'browse', label: 'Browse' },
@@ -47,6 +47,7 @@ const PROJECT_TAB_ID_BY_SEGMENT = new Map<string, ProjectTabId>(
 );
 // Pull requests are one kind of review and keep their own address.
 PROJECT_TAB_ID_BY_SEGMENT.set('pull-requests', 'reviews');
+PROJECT_TAB_ID_BY_SEGMENT.set('issues', 'community');
 
 export function getProjectTabSegment(tabId: ProjectTabId): string {
   return PROJECT_TAB_BY_ID.get(tabId)?.segment ?? tabId;

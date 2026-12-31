@@ -1,8 +1,6 @@
 # Workspace chat content and interaction
 
 This guide covers the live conversation in [Workspace Shell](workspace-shell.md#live-chat).
-The classic workspace can still use
-its original assistant flow and read the text of a rich reply.
 
 ## Choose a response
 
@@ -18,6 +16,7 @@ capabilities, version and result.
 | “Show the network settings here.” | Preview card | Show a few values from the inspected Draft and offer details. |
 | “Change the timeout.” | Input card | Ask for a missing value. Offer grounded options or free text. Let the user edit or undo the answer before sending. |
 | “Change only the timeout to 90.” | Action card | Show the verified candidate. A user can inspect the full diff or explicitly save the proposal to the Draft. |
+| “Add a phone number to the schema.” | Schema card | Show the proposed changes and open the draft beside the chat. A person applies or declines each one there. The Schema page shows the result and never a proposal. |
 | “Compare this Draft with its base.” | Tool view | Offer a link to the precise comparison. Leave the reading position and active tool alone until the user opens it. |
 
 Avoid duplicate suggestions. Keep common tools in their usual order.

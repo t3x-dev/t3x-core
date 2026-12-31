@@ -81,7 +81,7 @@ export function StateValueReader({
       {entries.map(([key, child]) => {
         const composite = child !== null && typeof child === 'object';
         return composite ? (
-          <details key={key} open={depth < 2} className={compact ? styles.disclosure : 'py-2.5'}>
+          <details key={key} open={depth < 2} className={compact ? styles.disclosure : 'py-2'}>
             <summary className="cursor-pointer text-sm font-medium text-[var(--text-primary)]">
               {Array.isArray(value) ? `Item ${Number(key) + 1}` : key}
               <span
@@ -104,7 +104,7 @@ export function StateValueReader({
             className={
               compact
                 ? styles.field
-                : 'grid grid-cols-[minmax(80px,0.7fr)_minmax(0,1.3fr)] gap-3 py-2.5'
+                : 'grid grid-cols-[minmax(80px,0.7fr)_minmax(0,1.3fr)] gap-3 py-2'
             }
           >
             <span className="break-words text-xs text-[var(--text-secondary)]">

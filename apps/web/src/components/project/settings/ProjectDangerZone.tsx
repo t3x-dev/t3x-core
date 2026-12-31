@@ -17,6 +17,7 @@ import { getDeletedRepositoriesPath } from '@/domain/project/repoPath';
 import { repositoryMutationError } from '@/hooks/projects/useDeletedProjects';
 import palette from '@/styles/management-palette.module.css';
 import type { ProjectDetail } from '@/types/api';
+import { ProjectHandOver } from './ProjectHandOver';
 import { SettingsSection } from './SettingsSection';
 
 export function ProjectDangerZone({
@@ -47,12 +48,13 @@ export function ProjectDangerZone({
 
   return (
     <SettingsSection
-      description="Actions here affect everyone with access to this repository."
+      description="Actions here affect everyone with access to this project."
       icon={TriangleAlert}
       id="danger"
       title="Danger zone"
       tone="danger"
     >
+      <ProjectHandOver projectId={project.project_id} projectName={project.name} />
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           <p className="text-[13px] font-semibold text-[var(--text-primary)]">
@@ -99,7 +101,7 @@ export function ProjectDangerZone({
             </DialogDescription>
           </DialogHeader>
           <Input
-            aria-label="Repository name confirmation"
+            aria-label="Project name confirmation"
             autoComplete="off"
             disabled={deleting}
             onChange={(event) => setConfirmation(event.target.value)}

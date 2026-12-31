@@ -1,8 +1,22 @@
 import { useCallback } from 'react';
-import { type SchemaCheck, schemaCheck } from '@/domain/project/schemaCheck';
+import { committedSchemaCheck, type SchemaCheck, schemaCheck } from '@/domain/project/schemaCheck';
 import { useBranches } from '@/hooks/shared/useBranches';
 import { useQuery } from '@/hooks/shared/useQuery';
+import { getCommitTransitionView } from '@/infrastructure/commits';
 import { fetchProjectCheck, fetchProjectChecks } from '@/queries/checks';
+import { fetchCommitByHash } from '@/queries/commitByHash';
+
+async function loadCommittedCheck(projectId: string, commit: string, signal: AbortSignal) {
+  try {
+    // The check is saved for the branch where the commit was decided.
+    const { branch } = await fetchCommitByHash(commit, projectId);
+    const view = await getCommitTransitionView(projectId, branch, commit, signal);
+    return committedSchemaCheck(view, commit);
+  } catch {
+    // Without its evidence a version stays unchecked.
+    return undefined;
+  }
+}
 
 async function loadSchemaCheck(
   projectId: string,
@@ -21,7 +35,8 @@ async function loadSchemaCheck(
       const record = await fetchProjectCheck(projectId, check.record.id, signal);
       return schemaCheck([record], commit);
     }
-    if (!page.next_cursor || page.next_cursor === cursor) return check;
+    if (!page.next_cursor || page.next_cursor === cursor)
+      return (await loadCommittedCheck(projectId, commit, signal)) ?? check;
     cursor = page.next_cursor;
   }
 }

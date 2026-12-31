@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceSnapshotReview } from '@/components/workspaces/WorkspaceSnapshotReview';
 import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceReviewSnapshot';
@@ -235,9 +235,9 @@ describe('WorkspaceSnapshotReview', () => {
     expect(back.searchParams.get('reviewPane')).toBe('yaml');
     expect(screen.queryByRole('link', { name: 'View History' })).not.toBeInTheDocument();
     expect(decide).not.toHaveBeenCalled();
-    expect(screen.getByRole('link', { name: 'Edit in Classic workspace' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
       'href',
-      '/project/proj_1?tab=workspaces&workspace=workspace_prd_handoff&workspaceMode=compose&branch=feature%2Frelease'
+      '/project/proj_1?draft=workspace_prd_handoff&tab=workspace-shell&branch=feature%2Frelease'
     );
     expect(screen.getByRole('main')).toHaveTextContent('Needs decision');
     expect(screen.getAllByText('Unavailable for this revision.')).toHaveLength(2);
@@ -407,12 +407,6 @@ it('keeps the original Review and links the committed result without offering St
   );
   expect(screen.queryByRole('link', { name: /View State/i })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Commit' })).not.toBeInTheDocument();
-  const delivery = new URL(
-    screen.getByRole('link', { name: 'Open Delivery' }).getAttribute('href')!,
-    'http://localhost'
-  );
-  expect(delivery.searchParams.get('workspaceTool')).toBe('delivery');
-  expect(delivery.searchParams.get('returnTo')).toContain('reviewSnapshot=rvs_old');
   const history = new URL(
     screen.getByRole('link', { name: 'View in History' }).getAttribute('href')!,
     'http://localhost'
@@ -579,7 +573,7 @@ it('keeps recovery explicit on a stale decision and disables actions during refr
       .getAttribute('href')!,
     'http://localhost'
   );
-  expect(recovery.searchParams.get('workspace')).toBe('workspace_prd_handoff');
+  expect(recovery.searchParams.get('draft')).toBe('workspace_prd_handoff');
   expect(recovery.searchParams.has('reviewSnapshot')).toBe(false);
 });
 
@@ -805,9 +799,10 @@ it('restores the same Workspace view preference in a snapshot and respects an ex
 
 it.each([
   ['draft', 'The draft has changed since this review was prepared.'],
+  ['draft', 'These changes are still the same', true],
   ['branch', 'The branch has moved since this review was prepared.'],
-] as const)('replaces approval with the current draft once the %s moves on', (outdated, text) => {
-  const data = { ...snapshotResponse(), outdated };
+] as const)('replaces approval with the current draft once the %s moves on', (outdated, text, same_changes?: boolean) => {
+  const data = { ...snapshotResponse(), outdated, same_changes };
   vi.mocked(useWorkspaceReviewSnapshot).mockReturnValue({
     decide: vi.fn(),
     load: vi.fn(),
@@ -829,13 +824,18 @@ it.each([
   expect(link.getAttribute('href')).not.toContain('reviewSnapshot');
 });
 
-it('lists the Schema changes below the content changes, closed until they are opened', () => {
+it('lists the Schema changes below the content changes, in the same rows', () => {
   route.query = 'reviewPane=changes';
   const data = snapshotResponse();
   Object.assign(data, {
     schema_review: {
       base: { status: 'unbound', schemaHash: null, definition: null, bindings: [] },
-      draft: { status: 'bound', schemaHash: 'sha256:draft', definition: {}, bindings: [] },
+      draft: {
+        status: 'bound',
+        schemaHash: 'sha256:draft',
+        definition: { nodes: { trip: { slots: { budget: { type: 'integer' } } } } },
+        bindings: [],
+      },
       changes: [{ kind: 'ADD', path: 'nodes.item', summary: 'Item added' }],
       actionCount: 1,
       contentValidation: 'not_applicable',
@@ -858,10 +858,11 @@ it('lists the Schema changes below the content changes, closed until they are op
     />
   );
   expect(screen.getByRole('button', { name: 'Inspect title' })).toBeVisible();
-  const summary = screen.getByText('Schema · 1 change');
-  expect(screen.getByText('nodes.item')).not.toBeVisible();
-  fireEvent.click(summary);
-  expect(screen.getByText('nodes.item')).toBeVisible();
+  const schema = within(screen.getByRole('list', { name: 'Schema changes' }));
+  expect(schema.getAllByRole('listitem')).toHaveLength(2);
+  expect(schema.getByText('Whole number · Optional')).toBeVisible();
+  fireEvent.click(schema.getByRole('button', { name: 'Inspect trip/budget' }));
+  expect(schema.getByText('trip/budget')).toBeVisible();
 });
 
 it.each([

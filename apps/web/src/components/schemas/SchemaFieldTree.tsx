@@ -25,7 +25,6 @@ import {
 } from '@/domain/schemas/schemaSourceRelations';
 import styles from './SchemaDataEditor.module.css';
 import overlay from './SchemaEditorOverlay.module.css';
-import { SchemaEditorSelect } from './SchemaEditorSelect';
 import { type SchemaSourceItem, SchemaVisualSource } from './SchemaModuleSource';
 
 type TransferItem = { row: SchemaFieldRow; source?: SchemaSourceItem };
@@ -56,7 +55,6 @@ export function SchemaFieldTree({
   sourceManagement,
   sourceFeedback,
   toolbar,
-  footer,
   emptyContent,
   studio = false,
   unavailable = false,
@@ -64,6 +62,7 @@ export function SchemaFieldTree({
   onImport,
   onSelect,
   renderRow,
+  renderBeside,
 }: {
   rows: SchemaFieldRow[];
   visible: SchemaFieldRow[];
@@ -77,7 +76,6 @@ export function SchemaFieldTree({
   sourceManagement?: ReactNode;
   sourceFeedback?: string;
   toolbar?: ReactNode;
-  footer?: ReactNode;
   emptyContent?: ReactNode;
   studio?: boolean;
   unavailable?: boolean;
@@ -90,6 +88,8 @@ export function SchemaFieldTree({
     select: () => void,
     move: ReactNode
   ) => ReactNode;
+  /** The card at the side of the list. It gets the button that moves the selected row. */
+  renderBeside?: (move: ReactNode) => ReactNode;
 }) {
   const destinationId = useId();
   const sourcesId = useId();
@@ -221,7 +221,7 @@ export function SchemaFieldTree({
           </div>
           <label className={overlay.field} htmlFor={destinationId}>
             Destination
-            <SchemaEditorSelect
+            <select
               id={destinationId}
               aria-label="Destination node"
               value={destination}
@@ -235,7 +235,7 @@ export function SchemaFieldTree({
                   {row.semanticPath}
                 </option>
               ))}
-            </SchemaEditorSelect>
+            </select>
           </label>
           <div className={overlay.actions}>
             <Button size="sm" variant="ghost" onClick={() => setMoveOpen(false)}>
@@ -445,9 +445,9 @@ export function SchemaFieldTree({
               </div>
             ) : null}
           </div>
-          {footer}
         </section>
       </div>
+      {renderBeside?.(source ? null : transferToolbar)}
       <DragOverlay>
         {dragging ? <div className={styles.dragPreview}>{dragging.row.semanticPath}</div> : null}
       </DragOverlay>

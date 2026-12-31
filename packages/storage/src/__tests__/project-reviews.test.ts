@@ -18,6 +18,7 @@ let cleanup: () => Promise<void>;
 /** Seed only the columns the list reads; trusted writes have their own tests. */
 async function review(input: {
   id: string;
+  project?: string;
   workspace: string;
   at: string;
   transition?: string;
@@ -26,6 +27,7 @@ async function review(input: {
   outcome?: string;
   commit?: string;
   ledger?: object;
+  basis?: object;
   schemaReview?: object;
   accept?: string;
 }) {
@@ -36,7 +38,7 @@ async function review(input: {
      VALUES ($1, $1, $2, $3, $4, 'review', $5::text::jsonb, $6::text::jsonb, $7::text::timestamptz)`,
     [
       `rvs_${input.id}`,
-      PROJECT,
+      input.project ?? PROJECT,
       input.workspace,
       transition,
       JSON.stringify({
@@ -63,7 +65,15 @@ async function review(input: {
     await sql.unsafe(
       `INSERT INTO transition_proposal_preparations (transition_id, canonical_json, digest)
        VALUES ($1, $2, 'digest')`,
-      [transition, JSON.stringify({ ledger: input.ledger, schemaReview: input.schemaReview })]
+      [
+        transition,
+        JSON.stringify({
+          ledger: input.ledger,
+          basis: input.basis,
+          schemaBindings: [],
+          schemaReview: input.schemaReview,
+        }),
+      ]
     );
 }
 
@@ -156,6 +166,7 @@ it('separates what waits for a decision from what is done', async () => {
     ['draft:trn_waiting', 'waiting'],
     ['draft:trn_edited', 'draft_changed'],
   ]);
+  expect(open.reviews[3].same_changes).toBe(false);
   expect(open.reviews[2]).toMatchObject({
     kind: 'draft',
     branch: 'main',
@@ -299,4 +310,58 @@ it('lists what a person can finish now across projects, newest first', async () 
     total: 0,
     reviews: [],
   });
+});
+
+it('says when only something around the reviewed changes is new', async () => {
+  const project = 'proj_around';
+  await sql.unsafe(
+    `INSERT INTO projects (project_id, name, created_at) VALUES ('${project}', 'Around', NOW())`
+  );
+  await sql.unsafe(
+    `INSERT INTO branches (branch_id, project_id, name, head_commit_hash, created_at, updated_at)
+     VALUES ('b_around', '${project}', 'main', '${HEAD}', NOW(), NOW())`
+  );
+  const ledger = { actions: [{ actor: { id: 'user:kim' } }], compositionRevision: 1 };
+  const basis = { refName: 'main', refHead: HEAD };
+  await review({
+    id: 'around',
+    project,
+    workspace: 'main',
+    at: '2026-01-05T00:00:00Z',
+    revision: 2,
+    ledger,
+    basis,
+  });
+  const draft = async (state: object) => {
+    await sql.unsafe(`DELETE FROM drafts WHERE project_id = '${project}'`);
+    await sql.unsafe(
+      `INSERT INTO drafts (id, project_id, workspace_id, title, revision, workspace_state_json, created_at, updated_at)
+       VALUES ('d_around', $1, 'main', 'Main', 3, $2::text::jsonb, NOW(), NOW())`,
+      [project, JSON.stringify(state)]
+    );
+    const { reviews } = await listProjectReviews(db, {
+      projectId: project,
+      state: 'open',
+      limit: 5,
+    });
+    return reviews.map((item) => [item.status, item.same_changes]);
+  };
+  // A new chat is a new source of the draft. What was reviewed did not change.
+  expect(
+    await draft({
+      authoringLedger: ledger,
+      authoringBasis: basis,
+      sourceBundle: [{ type: 'chat', id: 'chat:new' }],
+    })
+  ).toEqual([['draft_changed', true]]);
+  expect(
+    await draft({ authoringLedger: { ...ledger, compositionRevision: 2 }, authoringBasis: basis })
+  ).toEqual([['draft_changed', false]]);
+  expect(
+    await draft({
+      authoringLedger: ledger,
+      authoringBasis: basis,
+      schemaBindings: [{ schemaHash: 'other' }],
+    })
+  ).toEqual([['draft_changed', false]]);
 });

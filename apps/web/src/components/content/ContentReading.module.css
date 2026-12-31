@@ -14,7 +14,7 @@
 .reading h1,
 .reading h2 {
   font-size: 1.5rem;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.25;
 }
 .reading h3 {
@@ -44,7 +44,7 @@
 .reading details button {
   justify-self: start;
   margin: 8px 8px 8px 0;
-  padding: 5px 10px;
+  padding: 4px 8px;
   border: 1px solid var(--stroke-divider);
   border-radius: var(--corner-mark);
   font-size: 0.8125rem;
@@ -64,13 +64,13 @@
 .tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 .tags li {
   background: var(--surface-panel);
-  padding: 3px 8px;
+  padding: 4px 8px;
   border-radius: var(--corner-mark);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 .tags a:hover,
 .tags a:focus-visible {

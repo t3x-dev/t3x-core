@@ -89,6 +89,7 @@ export function CommittedSchemaChanges({
           <ChangeRows>
             {shown.map(({ path, kind, before: from, after: to }) => (
               <ChangeDetailsRow
+                rule
                 key={path}
                 changeId={'schema:' + path}
                 title={path}

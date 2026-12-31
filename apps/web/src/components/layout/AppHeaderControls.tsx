@@ -102,10 +102,13 @@ export function AppHeaderControls({
   current,
   discoverHref = '/explore',
   action,
+  newProjectOwner,
 }: {
   current?: 'discover' | 'repositories';
   discoverHref?: string;
   action?: ReactNode;
+  /** Whose new project the menu offers on a phone, where the button has no room. */
+  newProjectOwner?: string | null;
 }) {
   const { invitations } = useInvitationInbox();
   const hasPendingInvitations = invitations.length > 0;
@@ -115,7 +118,7 @@ export function AppHeaderControls({
   return (
     <>
       {action}
-      <nav aria-label="Global" className={styles.globalNav}>
+      <nav aria-label="Global" className={`${styles.globalNav} ${styles.wideOnly}`}>
         <DiscoverLink current={current} discoverHref={discoverHref} />
         <Link
           href="/repositories"
@@ -133,7 +136,12 @@ export function AppHeaderControls({
       </nav>
       <div className={styles.actions}>
         {!authDisabled() && (
-          <Button asChild variant="ghost" size="icon-sm" className={styles.account}>
+          <Button
+            asChild
+            variant="ghost"
+            size="icon-sm"
+            className={`${styles.account} ${styles.wideOnly}`}
+          >
             <Link
               href="/invitations"
               draggable={false}
@@ -150,7 +158,11 @@ export function AppHeaderControls({
             </Link>
           </Button>
         )}
-        <AccountMenu />
+        <AccountMenu
+          discoverHref={discoverHref}
+          newProjectOwner={newProjectOwner}
+          pendingInvitations={hasPendingInvitations}
+        />
       </div>
     </>
   );

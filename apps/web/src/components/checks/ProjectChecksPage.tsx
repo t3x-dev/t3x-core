@@ -1,9 +1,9 @@
 'use client';
 
-import { ArrowLeft, ArrowRight, ListChecks, RefreshCw, Search } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ListChecks, RotateCw, Search } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { PageTitle } from '@/components/page/PageLayout';
 import { StartRow } from '@/components/project/RepositoryStart';
 import { Button } from '@/components/ui/button';
@@ -57,6 +57,9 @@ export function ProjectChecksPage(props: ProjectChecksProps) {
   if (view === 'agents') return <RunAgents projectId={props.projectId} onChoose={section.select} />;
   return <CheckRecordsPage {...props} onChoose={section.select} />;
 }
+
+/** Search and filters stand open from this many runs. Before that, one press opens them. */
+const MANY_RUNS = 10;
 
 function CheckRecordsPage({
   projectId,
@@ -114,7 +117,9 @@ function CheckRecordsPage({
   const schema = useSchemaCheck(projectId, checkedBranch, showSchemaCheck);
   const page = usePageCheck(projectId, schema.head, showSchemaCheck);
   // An empty list can still have reviews to search or filter: they are left out of it.
-  const showTools = !recordId && Boolean(scoped || current);
+  const [finding, setFinding] = useState(false);
+  const manyRuns = Boolean(current?.next || (current && current.records.length >= MANY_RUNS));
+  const showTools = !recordId && Boolean(scoped || finding || manyRuns);
   const record = recordId ? current?.records[0] : undefined;
   const target = record && reviewTarget(record);
   const title = record && runTitle(record);
@@ -130,6 +135,8 @@ function CheckRecordsPage({
     }
   }
   function clearFilters() {
+    // The search stays, so the next one can start right away.
+    setFinding(true);
     kind.select('');
     result.select('');
     const next = new URLSearchParams(pagination.cleanQuery);
@@ -160,7 +167,7 @@ function CheckRecordsPage({
   }
   const refreshButton = (
     <Button variant="outline" size="sm" disabled={!current} onClick={refreshPage}>
-      <RefreshCw size={14} /> Refresh
+      <RotateCw size={14} /> Refresh
     </Button>
   );
   return (
@@ -192,10 +199,10 @@ function CheckRecordsPage({
           onChoose={onChoose}
           action={
             <>
-              {showTools && (scoped || current?.error || current?.records.length) ? (
-                <Link className={styles.back} href={workspaceHref} prefetch={false}>
-                  Open Workspace <ArrowRight size={14} />
-                </Link>
+              {current && !showTools ? (
+                <Button variant="ghost" size="sm" onClick={() => setFinding(true)}>
+                  <Search size={14} /> Find a run
+                </Button>
               ) : null}
               {refreshButton}
             </>
@@ -239,6 +246,8 @@ function CheckRecordsPage({
                 placeholder="Search runs, IDs or versions"
                 title="Try list/title, main · r31, Review #20, Commit #10, a hash or PR #2"
                 defaultValue={params.get('q') ?? ''}
+                // biome-ignore lint/a11y/noAutofocus: it opens because the person pressed Find a run.
+                autoFocus={finding}
                 maxLength={200}
               />
             </label>
@@ -299,7 +308,7 @@ function CheckRecordsPage({
         <output className={styles.empty}>Loading runs…</output>
       ) : current.error ? (
         <div role="alert" className={styles.empty}>
-          <h2>Runs unavailable</h2>
+          <h2>Runs did not load</h2>
           <p>{current.error}</p>
           <Button variant="outline" onClick={() => refresh()}>
             Try again
@@ -368,11 +377,11 @@ function CheckRecordsPage({
           ) : null}
           <p>Clear the search and filters to see the newest run records.</p>
         </div>
-      ) : (
+      ) : schema.check?.record ? null : (
         <div className={styles.start}>
           <StartRow
             icon={ListChecks}
-            title={schema.check?.record ? 'No other runs yet' : 'No checks or runs yet'}
+            title="No checks or runs yet"
             detail="Drafts and pull requests that need a decision are in Reviews."
           >
             <Link href={workspaceHref} prefetch={false} data-primary>

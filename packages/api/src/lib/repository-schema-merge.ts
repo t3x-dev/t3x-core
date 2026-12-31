@@ -36,9 +36,12 @@ import {
   sha256CompositionValue,
   type YSchema,
 } from '@t3x-dev/yschema';
+import { withoutFinishedSchemaEdit } from './finished-schema-edit';
 import { schemaContentFromDocument } from './schema-evolution-impact';
+import { isSchemaOnlyWorkspaceReview } from './workspace-schema-content';
 import {
   frozenWorkspaceSchemaReview,
+  hasSchemaReviewEvidence,
   recoverCommittedSchema,
   unboundWorkspaceSchema,
 } from './workspace-schema-review';
@@ -185,11 +188,19 @@ async function committedSchema(
       prepared.membership.effectDigest !== describeTransitionObject(graph.effect).digest)
   )
     throw new RepositorySchemaEvidenceError('Schema preparation does not match its exact Commit.');
-  const frozen = prepared ? frozenWorkspaceSchemaReview(prepared)?.draft : undefined;
+  const review = prepared ? frozenWorkspaceSchemaReview(prepared) : null;
+  const frozen = review?.draft;
   if (!hashes.size) {
-    if (frozen?.status === 'bound')
+    if (frozen?.status !== 'bound') return null;
+    // A Schema saved before any content has no values to validate. Its Proposal binds the review.
+    if (
+      !review ||
+      !frozen.schemaHash ||
+      !isSchemaOnlyWorkspaceReview(review) ||
+      !(await hasSchemaReviewEvidence(graph.proposal, review))
+    )
       throw new RepositorySchemaEvidenceError('Committed Schema validation evidence is missing.');
-    return null;
+    hashes.add(frozen.schemaHash);
   }
   if (hashes.size !== 1)
     throw new RepositorySchemaEvidenceError('Committed Schema validation evidence is ambiguous.');
@@ -480,7 +491,7 @@ export async function advanceMergedSchemaWorkspace(input: {
       commitDigest: input.commitDigest,
       result: input.result.value,
       workspace: {
-        ...workspace,
+        ...withoutFinishedSchemaEdit(workspace, contract.schemaHash),
         baseCommitHash: input.commitDigest,
         lastCommitHash: input.commitDigest,
         updatedAt: new Date().toISOString(),

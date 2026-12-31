@@ -18,7 +18,7 @@
   padding: 28px;
 }
 .main h1 {
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 600;
   line-height: 1.4;
 }
@@ -31,7 +31,7 @@
 }
 .field {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 .field > label,
@@ -88,17 +88,17 @@
 .start {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 .start legend {
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 .start > :is(button, a) {
   display: grid;
   align-content: start;
   justify-items: start;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   min-height: 92px;
   padding: 12px;
@@ -159,7 +159,7 @@
 .preview {
   display: grid;
   align-content: start;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
   padding: 28px;
   background: var(--surface-app);
@@ -194,8 +194,8 @@
 .blank {
   display: grid;
   justify-items: start;
-  gap: 6px;
-  padding: 18px 16px;
+  gap: 8px;
+  padding: 16px 16px;
   color: var(--text-secondary);
 }
 .blank strong {
@@ -203,7 +203,7 @@
   font-weight: 600;
 }
 .contents > li {
-  padding: 10px 14px;
+  padding: 8px 16px;
   overflow-wrap: anywhere;
 }
 .contents > li + li {
@@ -212,8 +212,8 @@
 .contents code {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font: 12px / 20px var(--font-mono);
+  gap: 8px;
+  font: 13px / 20px var(--font-mono);
 }
 .contents svg {
   flex: none;

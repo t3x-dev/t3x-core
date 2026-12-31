@@ -227,7 +227,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
     render(<ProjectDetailPage />);
 
     await waitFor(() =>
-      expect(screen.getByRole('heading', { name: 'Test Project' })).toBeInTheDocument()
+      expect(screen.getAllByRole('link', { name: 'Test Project' })[0]).toBeInTheDocument()
     );
     expect(replaceMock).not.toHaveBeenCalled();
     expect(screen.getByRole('link', { name: 'Schema' })).toHaveAttribute(
@@ -254,7 +254,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
 
     const projectNavigation = screen.getByRole('navigation', { name: 'Project views' });
     const projectHeader = within(projectNavigation.closest('header')!);
-    expect(projectHeader.getByRole('heading', { name: 'Test Project' })).toBeInTheDocument();
+    expect(projectHeader.getByRole('link', { name: 'Test Project' })).toBeInTheDocument();
     expect(screen.queryByText('/t3x-dev/test-project')).not.toBeInTheDocument();
     expect(projectHeader.getByRole('link', { name: 'State' })).toHaveAttribute(
       'aria-current',
@@ -278,8 +278,6 @@ describe('ProjectDetailPage — project-first shell states', () => {
 
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
     expect(screen.queryByRole('region', { name: 'Schema experience' })).not.toBeInTheDocument();
-    await act(() => vi.dynamicImportSettled());
-    expect(await screen.findByRole('button', { name: 'Open Draft' })).toBeVisible();
   });
 
   it('opens the requested Structure tab in the repository', async () => {
@@ -314,8 +312,10 @@ describe('ProjectDetailPage — project-first shell states', () => {
 
     render(<ProjectDetailPageContent projectIdOverride="proj_test" />);
 
-    expect((await screen.findAllByText('Validated at HEAD')).length).toBeGreaterThan(0);
-    expect(screen.getByRole('link', { name: 'State' })).toHaveAttribute('aria-current', 'page');
+    expect(await screen.findByRole('link', { name: 'State' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
     expect(stateHookMocks.loadCommit).toHaveBeenCalledWith(STATE_COMMIT.hash, 'proj_test');
     expect((await screen.findAllByText('Committed PRD state')).length).toBeGreaterThan(0);
     expect(screen.queryByRole('region', { name: 'State overview' })).not.toBeInTheDocument();
@@ -396,7 +396,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
         commit_hash: STATE_COMMIT.hash,
         schema_name: 't3x/prd',
       });
-      expect(screen.getAllByText('Validated at HEAD').length).toBeGreaterThan(0);
+      expect(screen.queryByText('Validation pending')).not.toBeInTheDocument();
     });
     expect(screen.queryByText('output-ready')).not.toBeInTheDocument();
   });
@@ -411,7 +411,7 @@ describe('ProjectDetailPage — project-first shell states', () => {
     const projectBanner = projectNavigation.closest('header')!;
     const projectHeader = within(projectBanner);
     expect(screen.getByRole('link', { name: 'T3X home' })).toHaveAttribute('href', '/');
-    expect(projectHeader.getByRole('heading', { name: 'Test Project' })).toBeInTheDocument();
+    expect(projectHeader.getByRole('link', { name: 'Test Project' })).toBeInTheDocument();
     expect(projectBanner).toHaveRole('banner');
     expect(screen.queryByText('/t3x-dev/test-project')).not.toBeInTheDocument();
     expect(screen.queryByText('repo')).not.toBeInTheDocument();
@@ -462,21 +462,15 @@ describe('ProjectDetailPage — project-first shell states', () => {
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
-  it('renders the clean main Workspaces workbench from the query string', async () => {
+  it('sends an old Workspace link to Workspace', async () => {
     searchParamsValue = new URLSearchParams('tab=workspaces');
-
     renderProjectContent();
-
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('aria-current', 'page');
-    await act(() => vi.dynamicImportSettled());
-    expect(await screen.findByRole('button', { name: 'Open Draft' })).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Workspace detail' })).toHaveAccessibleDescription(
-      'Main workspace'
+    await waitFor(() =>
+      expect(replaceMock).toHaveBeenCalledWith(expect.stringContaining('workspace-shell'), {
+        scroll: false,
+      })
     );
-    expect(screen.queryByText('PRD audience handoff')).not.toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'Workspace candidates' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Chat' })).toBeInTheDocument();
-    expect(replaceMock).not.toHaveBeenCalled();
   });
 
   it('opens the Schema reader with three views and explicit setup when there is no commit', async () => {

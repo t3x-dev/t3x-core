@@ -50,6 +50,12 @@ import {
   schemaFieldRows,
 } from '@/domain/schemas/schemaFieldEditing';
 import { type SchemaSourcePin, schemaNodeProvenance } from '@/domain/schemas/schemaProvenance';
+import {
+  levelAround,
+  nodeMode,
+  schemaLevels,
+  schemaMode,
+} from '@/domain/schemas/schemaRestrictions';
 import type { SchemaSection } from '@/domain/schemas/schemaSections';
 import {
   pruneSchemaMappings,
@@ -58,8 +64,12 @@ import {
 } from '@/domain/schemas/schemaSourceMappings';
 import { schemaSourceRelations } from '@/domain/schemas/schemaSourceRelations';
 import type { SchemaSourceIdentity } from '@/hooks/schemas/useSchemaSourceIdentities';
+import { useCompactViewport } from '@/hooks/shared/useChatCompactViewport';
 import type { SchemaSaveState } from '@/types/schemas';
 import { markNavigationTiming } from '@/utils/navigationTiming';
+import { EditButton } from './EditButton';
+import { FieldRules, LevelRules, levelLine, OtherFacts, RuleFrame } from './RuleCard';
+import rules from './RuleCard.module.css';
 import styles from './SchemaDataEditor.module.css';
 import {
   SchemaDefinitionStructure,
@@ -69,9 +79,7 @@ import {
 } from './SchemaDefinitionStructure';
 import { SchemaDetailsPanel } from './SchemaDetailsPanel';
 import overlay from './SchemaEditorOverlay.module.css';
-import { SchemaEditorSelect } from './SchemaEditorSelect';
 import { SchemaFieldTree } from './SchemaFieldTree';
-import { SchemaFieldValueTest } from './SchemaFieldValueTest';
 import type { SchemaSourceItem } from './SchemaModuleSource';
 import { SchemaRelations } from './SchemaRelations';
 import { SchemaRow } from './SchemaRow';
@@ -93,19 +101,6 @@ function schemaEditorValueKey(definition: SchemaDefinition, mappings: SchemaSour
   return canonicalJson({ definition, origins } as YValue);
 }
 
-/** Keeps a press on a control from closing the row that it is in. */
-function Control({ children }: { children: ReactNode }) {
-  return (
-    <span
-      role="presentation"
-      onClick={(event) => event.stopPropagation()}
-      onKeyDown={(event) => event.stopPropagation()}
-    >
-      {children}
-    </span>
-  );
-}
-
 export function SchemaDataEditor({
   navigationRef,
   focusSemanticPath,
@@ -121,7 +116,6 @@ export function SchemaDataEditor({
   externalActions = false,
   workbenchFooter = false,
   onActionsAvailabilityChange,
-  onSaveAvailabilityChange,
   autoSave = false,
   autoSavePaused = false,
   onSaveStateChange,
@@ -172,7 +166,6 @@ export function SchemaDataEditor({
     rules: boolean;
     discard: boolean;
   }) => void;
-  onSaveAvailabilityChange?: (available: boolean) => void;
   autoSave?: boolean;
   autoSavePaused?: boolean;
   onSaveStateChange?: (state: SchemaSaveState) => void;
@@ -213,6 +206,8 @@ export function SchemaDataEditor({
   const [definition, setDefinition] = useState<SchemaDefinition>();
   const [dirty, setDirty] = useState(false);
   const [selected, setSelected] = useState<string>();
+  /** Whether the opened row shows its inputs. Opening a row only reads it. */
+  const [editing, setEditing] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState('');
   const [panel, setPanel] = useState<'properties' | 'rules'>('properties');
@@ -225,9 +220,6 @@ export function SchemaDataEditor({
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState('');
   const [resetKey, setResetKey] = useState(0);
-  const [intent, setIntent] = useState('Edit Schema fields.');
-  const [intentOpen, setIntentOpen] = useState(false);
-  const intentInput = useRef<HTMLTextAreaElement>(null);
   const [addKind, setAddKind] = useState<'node' | 'slot'>();
   const [addParent, setAddParent] = useState('');
   const addButton = useRef<HTMLButtonElement>(null);
@@ -259,8 +251,8 @@ export function SchemaDataEditor({
   const busy = pending || (!autoSave && saving) || !definition;
   const stale = dirty && !(autoSave && loading) && loaded.current !== revisionKey;
   const saveConflict = stale || saveFailure?.status === 'conflict';
-  const latestEdit = useRef({ definition, sourceMappings, intent });
-  latestEdit.current = { definition, sourceMappings, intent };
+  const latestEdit = useRef({ definition, sourceMappings });
+  latestEdit.current = { definition, sourceMappings };
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -333,6 +325,8 @@ export function SchemaDataEditor({
   }, [dirty, validationError, saving]);
 
   const rows = useMemo(() => (definition ? schemaFieldRows(definition) : []), [definition]);
+  const levels = useMemo(() => schemaLevels(definition ?? {}, rows), [definition, rows]);
+  const wide = !useCompactViewport('(max-width: 999px)');
   const nodeCount = rows.filter((row) => row.kind === 'node').length;
   const fieldCount = rows.length - nodeCount;
   const sourceRows = useMemo(
@@ -388,6 +382,7 @@ export function SchemaDataEditor({
     if (!row) return false;
     revealField.current = row.path;
     setSelected(row.path);
+    setEditing(false);
     setPanel('properties');
     setQuery('');
     setCollapsed({});
@@ -437,6 +432,7 @@ export function SchemaDataEditor({
       );
       change(next, mappings);
       setSelected(JSON.stringify(location));
+      if (item) setEditing(false);
       setConflict(undefined);
       if (target) setCollapsed((current) => ({ ...current, [target.path]: false }));
       setNotice(
@@ -458,6 +454,7 @@ export function SchemaDataEditor({
   }
   function select(row: SchemaFieldRow) {
     if (validationError) return;
+    if (row.path !== selected) setEditing(false);
     setSelected(row.path);
     setPanel('properties');
   }
@@ -555,6 +552,7 @@ export function SchemaDataEditor({
       const result = addSchemaField(definition, parent, kind);
       change(result.definition);
       setSelected(result.path);
+      setEditing(true);
       setQuery('');
       setPanel('properties');
       if (parent) setCollapsed((current) => ({ ...current, [parent.path]: false }));
@@ -578,11 +576,7 @@ export function SchemaDataEditor({
     setSaveFailure(undefined);
     setError(undefined);
     try {
-      const saved = await onSave(
-        definition,
-        intent.trim() || 'Edit Schema fields.',
-        sourceMappings
-      );
+      const saved = await onSave(definition, 'Edit Schema fields.', sourceMappings);
       if (!alive.current) return false;
       savedValue.current = {
         key: schemaEditorValueKey(definition, sourceMappings),
@@ -630,6 +624,7 @@ export function SchemaDataEditor({
     setHistory([]);
     setConflict(undefined);
     setSelected(undefined);
+    setEditing(false);
     loaded.current = undefined;
     setDefinition(undefined);
     setResetKey((value) => value + 1);
@@ -650,7 +645,7 @@ export function SchemaDataEditor({
     if (!autoSave || autoSavePaused || !canSave || saveFailure) return;
     const timer = window.setTimeout(() => void saveCurrent.current(), 800);
     return () => window.clearTimeout(timer);
-  }, [autoSave, autoSavePaused, canSave, saveFailure, definition, sourceMappings, intent]);
+  }, [autoSave, autoSavePaused, canSave, saveFailure, definition, sourceMappings]);
   useEffect(() => {
     onSaveStateChange?.(
       saving
@@ -666,9 +661,6 @@ export function SchemaDataEditor({
               : { status: savedOnce ? 'saved' : 'idle' }))
     );
   }, [saving, stale, saveFailure, dirty, validationError, savedOnce, onSaveStateChange]);
-  useEffect(() => {
-    onSaveAvailabilityChange?.(canSave);
-  }, [canSave, onSaveAvailabilityChange]);
   const canUndo = !busy && !!history.length && !validationError && !stale;
   const canOpenRules = !busy && !validationError;
   const canDiscard = !busy && !saving && (dirty || !!validationError);
@@ -708,13 +700,6 @@ export function SchemaDataEditor({
       openRules: () => {
         if (canOpenRules) onShowRules ? onShowRules() : setPanel('rules');
       },
-      describeChanges: () => {
-        if (workbenchFooter) {
-          const disclosure = intentInput.current?.closest('details');
-          if (disclosure) disclosure.open = true;
-          intentInput.current?.focus();
-        } else setIntentOpen(true);
-      },
       discard: () => {
         if (canDiscard) discard();
       },
@@ -748,13 +733,13 @@ export function SchemaDataEditor({
       <div className={styles.emptyState}>
         {previewError ? (
           <Alert
-            title="Could not load Schema"
+            title="The schema did not load. Your work is safe."
             tone="error"
             actions={
               previewErrorAction ??
               (onRetry ? (
                 <Button size="sm" variant="outline" onClick={onRetry}>
-                  Retry
+                  Try again
                 </Button>
               ) : undefined)
             }
@@ -785,7 +770,7 @@ export function SchemaDataEditor({
             <p>Schema definition unavailable.</p>
             {onRetry ? (
               <Button size="sm" variant="canvas-outline" onClick={onRetry}>
-                Retry
+                Try again
               </Button>
             ) : null}
           </>
@@ -895,58 +880,55 @@ export function SchemaDataEditor({
       </DropdownMenu>
     </span>
   );
-  /** The page's own row: names are typed in place, and the rest opens under the pressed row. */
-  const studioRow = (
-    row: SchemaFieldRow,
-    handle: ReactNode,
-    selectRow: () => void,
-    moveTo: ReactNode
-  ) => {
-    const open = selected === row.path;
+  /** What the schema says about one place. Reading comes first; Edit shows the inputs. */
+  const rowRules = (row: SchemaFieldRow, moveTo: ReactNode) => {
+    const edit = editing;
+    const level = levels.get(row.path) ?? 'guided';
     return (
-      <SchemaRow
-        key={row.path}
-        row={row}
-        open={open}
-        change={changes?.get(row.path)}
-        expanded={row.expandable ? !collapsed[row.path] : undefined}
-        onToggle={() => {
-          if (!validationError)
-            setCollapsed((current) => ({ ...current, [row.path]: !current[row.path] }));
-        }}
-        onOpen={() => {
-          if (!open) selectRow();
-          else if (!validationError) setSelected(undefined);
-        }}
-        name={
-          <span
-            className={styles.rowName}
-            onFocus={selectRow}
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => event.stopPropagation()}
-            role="presentation"
-          >
-            {nameInput(row)}
-          </span>
+      <RuleFrame
+        level={level}
+        over={levelLine(
+          level,
+          row.parentPath ? row.semanticPath.slice(0, -row.name.length - 1) : 'Section'
+        )}
+        title={row.name}
+        about={edit ? undefined : row.definition.description}
+        action={
+          <EditButton
+            what={row.semanticPath}
+            editing={edit}
+            disabled={edit ? !!validationError : locked}
+            onChange={setEditing}
+          />
         }
-        controls={
-          open && (
-            <>
-              {row.kind === 'slot' && <Control>{typeSelect(row)}</Control>}
-              <Control>
-                <span className={styles.rowRequired}>{requiredBox(row)} Required</span>
-              </Control>
-            </>
-          )
-        }
-        aside={
-          <span className={styles.rowActions}>
-            {handle}
-            {rowActions(row)}
-          </span>
-        }
+        onClose={validationError || !wide ? undefined : () => setSelected(undefined)}
       >
-        <div className={styles.rowDetails}>
+        {edit && (
+          <div className={styles.rowTools}>
+            {nameInput(row)}
+            {row.kind === 'slot' && typeSelect(row)}
+            <span className={styles.rowRequired}>{requiredBox(row)} Required</span>
+          </div>
+        )}
+        {row.kind === 'node' ? (
+          <LevelRules
+            level={level}
+            around={levelAround(rows, row)}
+            own={!!nodeMode(row.definition)}
+            onChange={
+              edit
+                ? (mode) => {
+                    const { mode: _mode, ...rest } = row.definition;
+                    update(row, row.name, mode ? { ...rest, mode } : rest);
+                  }
+                : undefined
+            }
+          />
+        ) : (
+          !edit && <FieldRules row={row} level={level} />
+        )}
+        {!edit && <OtherFacts row={row} />}
+        {edit && (
           <div className={styles.rowTools}>
             {row.kind === 'node' && (
               <Button
@@ -959,37 +941,74 @@ export function SchemaDataEditor({
               </Button>
             )}
             {moveTo}
-            {onShowRules && (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={!!validationError}
-                onClick={() => onShowRules(row.semanticPath)}
-              >
-                View related rules
-              </Button>
-            )}
             {(row.kind === 'node' || row.definition.type === 'object') && renderSource(row)}
           </div>
+        )}
+        {edit && (
           <SchemaFieldProperties
             key={row.path}
             studio
-            ruleTest={
-              row.kind === 'slot' ? (
-                <SchemaFieldValueTest
-                  disclosure
-                  definition={row.definition}
-                  required={row.required}
-                  path={row.semanticPath}
-                />
-              ) : undefined
-            }
             kind={row.kind}
             path={row.semanticPath}
             value={row.definition}
             onChange={(value) => update(row, row.name, value)}
           />
-        </div>
+        )}
+        {onShowRules && (
+          <button
+            type="button"
+            className={rules.link}
+            disabled={!!validationError}
+            onClick={() => onShowRules(row.semanticPath)}
+          >
+            View related rules
+          </button>
+        )}
+      </RuleFrame>
+    );
+  };
+  /** The level of the whole schema stands here until a person opens a place. On a phone it
+   * stays under the list. */
+  const wholeRules = definition && (
+    <RuleFrame level={schemaMode(definition)} over="Whole schema" title="How strict it is">
+      <LevelRules level={schemaMode(definition)} />
+      <p className={rules.note}>
+        A section can have its own level. Open the section and press Edit.
+      </p>
+    </RuleFrame>
+  );
+  const studioRow = (
+    row: SchemaFieldRow,
+    handle: ReactNode,
+    selectRow: () => void,
+    moveTo: ReactNode
+  ) => {
+    const open = selected === row.path;
+    return (
+      <SchemaRow
+        key={row.path}
+        row={row}
+        level={levels.get(row.path) ?? 'guided'}
+        beside={wide}
+        open={open}
+        change={changes?.get(row.path)}
+        expanded={row.expandable ? !collapsed[row.path] : undefined}
+        onToggle={() => {
+          if (!validationError)
+            setCollapsed((current) => ({ ...current, [row.path]: !current[row.path] }));
+        }}
+        onOpen={() => {
+          if (!open) selectRow();
+          else if (!validationError) setSelected(undefined);
+        }}
+        aside={
+          <span className={styles.rowActions}>
+            {handle}
+            {rowActions(row)}
+          </span>
+        }
+      >
+        {!wide && rowRules(row, moveTo)}
       </SchemaRow>
     );
   };
@@ -1125,7 +1144,8 @@ export function SchemaDataEditor({
                 </div>
                 <label className={overlay.field} htmlFor={`${overlayId}-parent`}>
                   Parent node
-                  <SchemaEditorSelect
+                  <select
+                    // biome-ignore lint/a11y/noAutofocus: the person has just asked for this choice
                     autoFocus
                     id={`${overlayId}-parent`}
                     aria-label="Parent node"
@@ -1151,7 +1171,7 @@ export function SchemaDataEditor({
                             : ''}
                         </option>
                       ))}
-                  </SchemaEditorSelect>
+                  </select>
                 </label>
                 {!rows.some((row) => row.kind === 'node') ? (
                   <p className="text-sm">Add a top-level node first. Fields belong to nodes.</p>
@@ -1195,11 +1215,6 @@ export function SchemaDataEditor({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {!workbenchFooter ? (
-              <DropdownMenuItem onSelect={() => setIntentOpen(true)}>
-                Edit change description…
-              </DropdownMenuItem>
-            ) : null}
             <DropdownMenuItem disabled={busy || (!dirty && !validationError)} onSelect={discard}>
               Discard all unsaved changes
             </DropdownMenuItem>
@@ -1224,13 +1239,13 @@ export function SchemaDataEditor({
       {workbenchFooter ? null : toolbar}
       {(saveConflict ? !externalActions : !!saveFailure) ? (
         <Alert
-          title={saveConflict ? 'Schema changed elsewhere' : 'Could not save Schema'}
+          title={saveConflict ? 'Schema changed elsewhere' : 'Your changes are not saved yet'}
           tone="error"
           layout="banner"
           actions={
             saveConflict ? undefined : (
               <Button size="sm" variant="outline" disabled={!canSave} onClick={() => void save()}>
-                Retry save
+                Save again
               </Button>
             )
           }
@@ -1249,20 +1264,20 @@ export function SchemaDataEditor({
         </Alert>
       ) : null}
       {error ? (
-        <Alert title="Could not complete Schema edit" tone="error" layout="banner">
+        <Alert title="That change was not made" tone="error" layout="banner">
           <p>{error}</p>
         </Alert>
       ) : null}
       {definition && previewError && !previewErrorExplained ? (
         <Alert
-          title="Could not refresh Schema"
+          title="The newest schema did not load"
           tone="error"
           layout="banner"
           actions={
             previewErrorAction ??
             (onRetry ? (
               <Button size="sm" variant="outline" onClick={onRetry}>
-                Retry loading Schema
+                Try again
               </Button>
             ) : undefined)
           }
@@ -1282,7 +1297,11 @@ export function SchemaDataEditor({
         >
           {definition ? (
             <SchemaFieldValidation key={resetKey} onValidationChange={setRelationError}>
-              <SchemaRelations definition={definition} onChange={change} />
+              <SchemaRelations
+                definition={definition}
+                onChange={change}
+                invalid={!!relationError}
+              />
             </SchemaFieldValidation>
           ) : (
             <output>
@@ -1327,31 +1346,11 @@ export function SchemaDataEditor({
         }
       >
         <SchemaFieldValidation key={resetKey} onValidationChange={setFieldError}>
-          <div className={styles.list}>
+          <div className={workbenchFooter ? rules.split : styles.list}>
             <SchemaFieldTree
               studio={workbenchFooter}
               toolbar={workbenchFooter ? toolbar : undefined}
               unavailable={schemaUnavailable}
-              footer={
-                workbenchFooter && definition && rows.length > 0 ? (
-                  <details className={styles.changeNote}>
-                    <summary>
-                      Change description <span>Optional</span>
-                    </summary>
-                    <label className={styles.changeDescription}>
-                      <span>Change description</span>
-                      <textarea
-                        ref={intentInput}
-                        aria-label="Schema change intent"
-                        rows={1}
-                        value={intent}
-                        disabled={busy || !!disabledReason}
-                        onChange={(event) => setIntent(event.target.value)}
-                      />
-                    </label>
-                  </details>
-                ) : undefined
-              }
               emptyContent={emptyContent}
               rows={rows}
               visible={visible}
@@ -1391,6 +1390,11 @@ export function SchemaDataEditor({
               onMove={move}
               onImport={(item, target) => transfer(item.row, target, item)}
               onSelect={select}
+              renderBeside={
+                workbenchFooter && !schemaUnavailable
+                  ? (moveTo) => (wide && active ? rowRules(active, moveTo) : wholeRules)
+                  : undefined
+              }
               renderRow={(row, handle, selectRow, moveTo) =>
                 workbenchFooter ? (
                   studioRow(row, handle, selectRow, moveTo)
@@ -1532,12 +1536,7 @@ export function SchemaDataEditor({
                     />
                     {active.kind === 'slot' ? (
                       <div className="mt-3">
-                        <SchemaFieldValueTest
-                          key={active.path}
-                          definition={active.definition}
-                          required={active.required}
-                          path={active.semanticPath}
-                        />
+                        <FieldRules row={active} level={levels.get(active.path) ?? 'guided'} />
                       </div>
                     ) : null}
                   </div>
@@ -1568,26 +1567,6 @@ export function SchemaDataEditor({
           {notice}
         </output>
       ) : null}
-      <Dialog open={intentOpen} onOpenChange={setIntentOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Change description</DialogTitle>
-            <DialogDescription>
-              This description is saved with your edits when you save or continue to Review.
-            </DialogDescription>
-          </DialogHeader>
-          <label className="space-y-2 text-sm">
-            Change description
-            <textarea
-              aria-label="Schema change intent"
-              className="min-h-24 w-full rounded-md border bg-[var(--surface-card)] p-3"
-              value={intent}
-              onChange={(event) => setIntent(event.target.value)}
-            />
-          </label>
-          <Button onClick={() => setIntentOpen(false)}>Done</Button>
-        </DialogContent>
-      </Dialog>
       {navigation.dialog}
       <Dialog
         open={!!conflict}

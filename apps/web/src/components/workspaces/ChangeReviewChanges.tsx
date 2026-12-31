@@ -50,7 +50,7 @@ export function ChangeReviewChanges({
       aria-label="Changes"
       className="overflow-hidden rounded-lg border border-[var(--stroke-divider)] bg-[var(--surface-card)]"
     >
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--stroke-divider)] px-4 py-2.5">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--stroke-divider)] px-4 py-2">
         <h2 className="text-sm font-semibold text-[var(--text-primary)]">Changes</h2>
         <div
           aria-label="Change view"
@@ -96,7 +96,7 @@ function TabButton({
   return (
     <button
       aria-selected={active}
-      className={`rounded px-2.5 py-1 font-medium transition-colors ${
+      className={`rounded px-2 py-1 font-medium transition-colors ${
         active
           ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-[0_1px_2px_oklch(0_0_0/8%)]'
           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -130,7 +130,7 @@ function FieldGroups({ groups }: { groups: readonly FieldChangeGroup[] }) {
               </div>
               <Badge variant={KIND_BADGE[group.kind]}>{KIND_LABEL[group.kind]}</Badge>
             </div>
-            <dl className="mt-2 grid gap-1.5 text-xs">
+            <dl className="mt-2 grid gap-2 text-xs">
               {group.fields.map((field) => (
                 <div
                   className="grid gap-x-3 gap-y-0.5 sm:grid-cols-[112px_minmax(0,1fr)]"

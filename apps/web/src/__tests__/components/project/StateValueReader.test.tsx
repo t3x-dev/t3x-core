@@ -96,39 +96,15 @@ it('does not guess which value a normalized path denotes', () => {
   expect(collisions.map((row) => row.value)).toEqual(['Unavailable', 'Unavailable']);
 });
 
-it('shows the complete multiline value on request and distinguishes type-only changes', () => {
+it('shows the complete multiline value on request and keeps text apart from a boolean', () => {
   const content = 'line one\n'.repeat(100) + 'the end';
-  const { rerender } = render(
-    <StateFieldDetails
-      name="note"
-      path="root/note"
-      revision="abc123"
-      current={content}
-      previous={null}
-      genesis={false}
-      comparisonUnavailable={false}
-    />
-  );
+  const { rerender } = render(<StateFieldDetails name="note" path="root/note" current={content} />);
   const current = within(screen.getByRole('region', { name: 'Value at this Commit' }));
   expect(current.queryByText(/the end/)).toBeNull();
   fireEvent.click(current.getByRole('button', { name: 'Show full text' }));
   expect(current.getByText(/the end/).textContent).toBe(content);
-  // The change says what the value was, in the words of every other change.
-  expect(screen.getByRole('img', { name: 'Updated' }).parentElement).toHaveTextContent('null');
-  rerender(
-    <StateFieldDetails
-      name="note"
-      path="root/note"
-      revision="abc123"
-      current="false"
-      previous={false}
-      genesis={false}
-      comparisonUnavailable={false}
-    />
-  );
+  rerender(<StateFieldDetails name="note" path="root/note" current="false" />);
   expect(current.getByText('"false"')).toBeVisible();
-  expect(screen.getByText('false')).toBeVisible();
-  expect(screen.queryByText(/no change/)).toBeNull();
 });
 
 it('keeps full nested JSON and array order accessible alongside the field layout', () => {
@@ -143,7 +119,6 @@ it('keeps full nested JSON and array order accessible alongside the field layout
     <StateFieldDetails
       name="obj"
       path="root/obj"
-      revision="abc123"
       current={value}
       previous={undefined}
       genesis={true}

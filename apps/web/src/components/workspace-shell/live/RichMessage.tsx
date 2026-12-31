@@ -1,8 +1,10 @@
 import type { WorkspaceAuthoringAction, WorkspaceClarification } from '@t3x-dev/api-client';
-import { MessageCircleQuestion, Sparkles } from 'lucide-react';
+import { MessageCircleQuestion } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useContext, useMemo, useState } from 'react';
 import { ChangeCard } from '@/components/changes/ChangeCard';
+import { T3XMark } from '@/components/layout/T3XMark';
 import { shortHash } from '@/domain/format/formatters';
+import { copyableReply } from '@/domain/workspaces/chatCopy';
 import type { ReplyTarget } from '@/domain/workspaces/chatReferences';
 import type { ChatScope, ProposalBlock, Reply } from '@/domain/workspaces/richMessages';
 import { useReplyResult } from '@/hooks/workspaces/useWorkspaceReply';
@@ -12,6 +14,7 @@ import { CommitLink } from './Continuation';
 import { GitHubCard } from './GitHubCard';
 import { LiveDraft } from './LiveDraft';
 import type { LiveTools, ReadTool } from './liveTools';
+import { MessageActions } from './MessageActions';
 import { ProposalHeadline, ProposalSummary } from './ProposalChanges';
 import {
   applyButton,
@@ -25,6 +28,7 @@ import { PullRequestCard } from './PullRequestCard';
 import { ToolLink } from './ReadCards';
 import { ReviewNext } from './ReviewNext';
 import styles from './RichMessage.module.css';
+import { SchemaProposalCard } from './SchemaProposalCard';
 
 const Markdown = lazy(() =>
   import('@/components/workspaces/WorkspaceMessageResponse').then(
@@ -253,6 +257,8 @@ interface AnswerProps {
   proposal: Proposal;
   saved?: WorkspaceAuthoringAction;
   streaming?: boolean;
+  /** The newest message keeps its actions in view. */
+  last?: boolean;
   progress?: ReactNode;
 }
 
@@ -271,6 +277,7 @@ export function RichMessage({
   proposal,
   saved,
   streaming,
+  last,
   progress,
 }: AnswerProps) {
   const [missing, setMissing] = useState(false);
@@ -298,8 +305,8 @@ export function RichMessage({
       tabIndex={-1}
     >
       <strong>
-        <Sparkles size={17} data-tone="purple" />
-        T3X
+        <T3XMark size={16} />
+        <span className="sr-only">T3X</span>
       </strong>
       {progress}
       {text && text.trim() !== question?.question && !(turn && text === placeholder) && (
@@ -350,6 +357,9 @@ export function RichMessage({
           open={open}
         />
       )}
+      {block?.kind === 'schema' && (
+        <SchemaProposalCard block={block} visibleTool={visibleTool} open={open} />
+      )}
       {block?.kind === 'pull_request' && reply.subject && (
         <PullRequestCard projectId={reply.subject.projectId} block={block} active={active} />
       )}
@@ -365,6 +375,9 @@ export function RichMessage({
         <output className={styles.notice}>
           This interaction is unavailable for the selected version.
         </output>
+      )}
+      {!streaming && text && text !== placeholder && (
+        <MessageActions text={copyableReply(text)} last={last} />
       )}
     </div>
   );

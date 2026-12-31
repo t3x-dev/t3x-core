@@ -62,7 +62,7 @@
   background: var(--action);
   color: var(--on-accent);
   font-size: 14px;
-  font-weight: 550;
+  font-weight: 500;
   pointer-events: none;
   transform: translateX(-50%);
 }

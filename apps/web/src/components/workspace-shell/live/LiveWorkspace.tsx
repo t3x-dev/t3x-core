@@ -3,6 +3,7 @@
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -13,9 +14,10 @@ import { useRepositoryViewData } from '@/components/project/RepositoryRouteConte
 import { useWorkspaceContentNavigation } from '@/components/workspaces/useWorkspaceContentNavigation';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
-import { branchDraft } from '@/domain/workspaces/navigation';
+import { branchDraft, withoutOthersDrafts } from '@/domain/workspaces/navigation';
 import { hasAuthoring } from '@/domain/workspaces/selectors';
 import type { ChatFolder } from '@/domain/workspaces/shellConversations';
+import { useSchemaProposals } from '@/hooks/schemas/useSchemaProposals';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
@@ -48,7 +50,7 @@ import { ConversationList } from './ConversationList';
 import { draftId } from './DraftCard';
 import { editTools, LiveEditing } from './FieldEditor';
 import { LiveConversation } from './LiveConversation';
-import { type DraftRequest, LiveActivity, LiveDraft } from './LiveDraft';
+import { LiveActivity, LiveDraft } from './LiveDraft';
 import { liveTools } from './liveTools';
 import { manageTool } from './ManageChanges';
 import { type OpeningDraft, openingTools, resumeTools } from './OpeningTools';
@@ -58,7 +60,10 @@ import styles from './RichMessage.module.css';
 import { ShareChat } from './ShareChat';
 import { useFirstMessage } from './useFirstMessage';
 
-type LiveProps = Omit<EntryControls, 'inventory' | 'blocked'>;
+type LiveProps = Omit<EntryControls, 'inventory' | 'blocked'> & {
+  /** Opens this exact draft instead of the person's own draft of the branch. */
+  draftId?: string;
+};
 
 const visibility = ['closed', 'open'] as const;
 
@@ -86,7 +91,7 @@ export default function LiveWorkspace(props: LiveProps) {
   return (
     <LiveSidebar.Provider value={sidebar}>
       <BranchWorkspace
-        key={JSON.stringify([user, epoch, props.projectId, props.branch])}
+        key={JSON.stringify([user, epoch, props.projectId, props.branch, props.draftId])}
         {...props}
       />
     </LiveSidebar.Provider>
@@ -94,7 +99,7 @@ export default function LiveWorkspace(props: LiveProps) {
 }
 
 function BranchWorkspace(props: LiveProps) {
-  const { projectId, branch } = props;
+  const { projectId, branch, draftId } = props;
   const user = useSessionUserId();
   const { branches: inventory, workspaces: list } = useRepositoryViewData(projectId, branch);
   const controls = { ...props, inventory };
@@ -105,7 +110,16 @@ function BranchWorkspace(props: LiveProps) {
     () => getProjectWorkspaceStarterCandidate(projectId, [], branch, head, user),
     [projectId, branch, head, user]
   );
-  const { open: candidate, completed } = branchDraft(list.workspaces, starter, head);
+  const named = draftId
+    ? withoutOthersDrafts(list.workspaces, starter.id).find(
+        (item) => item.id === draftId && item.targetBranch === branch
+      )
+    : undefined;
+  const { open: candidate, completed } = branchDraft(
+    named ? [named] : list.workspaces,
+    starter,
+    head
+  );
   const resumed =
     !candidate &&
     continued &&
@@ -141,6 +155,15 @@ function BranchWorkspace(props: LiveProps) {
     return (
       <ChatStart controls={controls} chooseBranch>
         <p>Branch “{branch}” is unavailable.</p>
+      </ChatStart>
+    );
+  if (draftId && !named && draftId !== starter.id)
+    return (
+      <ChatStart controls={controls}>
+        <p role="alert">This draft is not available on “{branch}”. It may be closed or private.</p>
+        <button type="button" className={styles.link} onClick={() => controls.change(branch)}>
+          Open your own draft
+        </button>
       </ChatStart>
     );
   if (!candidate && !resumed && completed)
@@ -461,13 +484,35 @@ function LiveShell({
     save: saving.save,
     discard: saving.discard,
   });
-  const [request, setRequest] = useState<DraftRequest>({ view: 'brief', count: 0 });
-  const ask = (view: DraftRequest['view']) =>
-    setRequest(({ count }) => ({ view, count: count + 1 }));
+  const { loadLatest } = activity;
+  const followDraft = useCallback(
+    () =>
+      void loadLatest().catch(() => {
+        // Activity owns its read error and offers to refresh.
+      }),
+    [loadLatest]
+  );
+  const schema = useSchemaProposals(
+    session.scope.projectId,
+    session.scope.workspaceId,
+    JSON.stringify([session.revision, session.latest?.block]),
+    followDraft
+  );
+  // Storing a Schema proposal gives the draft a new version. Its content stays the same.
+  const stored =
+    session.latest?.block?.kind === 'schema' &&
+    !session.chat.isStreaming &&
+    !edits.dirty &&
+    !saving.frozen &&
+    view.workspaceRevision < session.revision;
+  useEffect(() => {
+    if (stored) followDraft();
+  }, [stored, followDraft]);
+  const [request, setRequest] = useState(0);
+  const askDraft = () => setRequest((count) => count + 1);
   const open = (target: string | Tool) => {
     const id = typeof target === 'string' ? target : target.id;
-    if (id === 'brief') ask('brief');
-    if (id === draftId || id === 'save') ask('changes');
+    if (id === 'brief' || id === draftId || id === 'save') askDraft();
     workspace.current?.openTool(target);
   };
   const user = useSessionUserId();
@@ -541,7 +586,7 @@ function LiveShell({
         id: draftId,
         count: edits.inputs.size + edits.items.length + catalog.total,
         open: () => {
-          ask('brief');
+          askDraft();
           const brief = catalog.tools.find((tool) => tool.id === draftId);
           if (brief) workspace.current?.openEntry(brief);
         },
@@ -570,7 +615,7 @@ function LiveShell({
           catalog={catalog}
           {...surface}
           open={(tool, source) => {
-            if (tool.id === draftId) ask('changes');
+            if (tool.id === draftId) askDraft();
             surface.open(tool, source);
           }}
         />
@@ -597,6 +642,7 @@ function LiveShell({
             commit: catalog.commit,
             history: catalog.history,
             changes: catalog.changes,
+            schema,
             request,
             browse: catalog.browse,
             working:

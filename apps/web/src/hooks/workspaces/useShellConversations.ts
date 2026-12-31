@@ -5,10 +5,13 @@ import { formatUserFacingError } from '@/domain/format/errors';
 import {
   type ChatFolder,
   type ConversationItem,
+  chatActiveAt,
   chatFolder,
+  chatPinned,
   conversationFolders,
   readFolders,
   withChatFolder,
+  withChatPin,
 } from '@/domain/workspaces/shellConversations';
 import {
   forgetWorkspaceChatDraft,
@@ -93,11 +96,11 @@ export function useShellConversations({
           archived: archived.has(id),
           folder: chat && chatFolder(chat),
           visibility: chat?.visibility,
+          pinned: !!chat && chatPinned(chat),
+          activeAt: chat && chatActiveAt(chat),
         };
       })
-      .sort((a, b) =>
-        (records.get(b.id)?.created_at ?? '').localeCompare(records.get(a.id)?.created_at ?? '')
-      );
+      .sort((a, b) => (b.activeAt ?? '').localeCompare(a.activeAt ?? ''));
     return { archived, linked, records, chats };
   }, [
     candidate.sourceBundle,
@@ -281,17 +284,23 @@ export function useShellConversations({
       );
     });
   }
-  function move(id: string, folder?: ChatFolder) {
+  function changeDetails(
+    id: string,
+    change: (chat: Conversation) => { metadata: Record<string, unknown> }
+  ) {
     return run(async () => {
       check(id);
-      const chat = await load(id);
-      const patch = withChatFolder(chat, workspaceId, folder);
+      const patch = change(await load(id));
       await list.update(id, patch);
       setOlder((rows) =>
         rows.map((row) => (row.conversation_id === id ? { ...row, ...patch } : row))
       );
     });
   }
+  const move = (id: string, folder?: ChatFolder) =>
+    changeDetails(id, (chat) => withChatFolder(chat, workspaceId, folder));
+  const pinChat = (id: string, pinned: boolean) =>
+    changeDetails(id, (chat) => withChatPin(chat, workspaceId, pinned));
   function archive(id: string, value: boolean) {
     return run(async () => {
       check(id);
@@ -400,6 +409,7 @@ export function useShellConversations({
     share,
     rename,
     move,
+    pinChat,
   };
 }
 export type ShellConversations = ReturnType<typeof useShellConversations>;

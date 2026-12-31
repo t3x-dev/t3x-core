@@ -1,8 +1,16 @@
 'use client';
 
 import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
-import { ArrowLeft, GitCommit, ListTree, X } from 'lucide-react';
-import Link from 'next/link';
+import {
+  ArrowLeft,
+  ChevronDown,
+  Ellipsis,
+  FileText,
+  FolderOpen,
+  GitCommit,
+  ListTree,
+  Pencil,
+} from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   type ReactNode,
@@ -14,18 +22,21 @@ import {
   useRef,
   useState,
 } from 'react';
+import { toast } from 'sonner';
 import { StateNodeHistoryPanel } from '@/components/history/StateNodeHistoryPanel';
+import { T3XHome } from '@/components/layout/T3XMark';
 import { AddFiles, type IncomingFiles } from '@/components/project/AddFiles';
 import filesStyles from '@/components/project/AddFiles.module.css';
 import { EditValue } from '@/components/project/EditValue';
-import type { OpenDraftProps } from '@/components/project/OpenDraft';
-import { type PlaceAction, PlaceFile } from '@/components/project/PlaceFile';
+import { EditSession, type OpenDraftProps } from '@/components/project/OpenDraft';
+import { type PlaceAction, PlaceButtons, PlaceFile } from '@/components/project/PlaceFile';
 import {
   RepositoryAddressContext,
   useRepositoryViewData,
 } from '@/components/project/RepositoryRouteContext';
 import { StateCodeView } from '@/components/project/StateCodeView';
 import { StateDraft } from '@/components/project/StateDraft';
+import { StateEditBar, type Unsaved } from '@/components/project/StateEditBar';
 import { StateOverviewView } from '@/components/project/StateOverviewView';
 import { StatePrdReader } from '@/components/project/StatePrdReader';
 import { StatePromptReader } from '@/components/project/StatePromptReader';
@@ -33,6 +44,15 @@ import { StateSkillReader } from '@/components/project/StateSkillReader';
 import { StateValueStory } from '@/components/project/StateValueStory';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs } from '@/components/ui/tabs';
 import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates';
 import {
@@ -40,9 +60,10 @@ import {
   type StructuredDiffChange,
   type StructuredDiffKind,
 } from '@/domain/diff/structuredStateDiff';
-import { commitByline, commitTitle, relativeTime, shortHash } from '@/domain/format/formatters';
+import { commitActor, shortHash } from '@/domain/format/formatters';
+import { valueText } from '@/domain/format/valueText';
 import { commitActorIds } from '@/domain/history/historySearch';
-import { checksHref } from '@/domain/project/checks';
+import { lastingPlace, newIssueHref } from '@/domain/project/issues';
 import {
   commitStructureHref,
   historyCommitHref,
@@ -56,24 +77,29 @@ import {
   repositoryAgentAccessHref,
   repositoryBranch,
   repositoryBranchHref,
-  workspaceShellLocation,
 } from '@/domain/project/repoPath';
 import {
   buildStateDirectory,
+  buildStateFiles,
+  findStateFiles,
   flattenStateDirectory,
   indexStateParents,
   indexWrittenStatePaths,
+  isConfigFileName,
+  type StateFileMatch,
 } from '@/domain/project/stateDirectory';
 import {
   buildStoredStateRows,
   filterCollapsedStateRows,
   filterStateStructureRows,
   isStateStructureRowExpanded,
+  stateValueType,
 } from '@/domain/project/stateFieldTable';
 import { stateAddress } from '@/domain/project/stateNodeHistory';
 import {
   buildCanonicalStateYaml,
   indexStatePointValues,
+  isBasicState,
   resolveStateReaderKind,
   type StateOperationEntry,
   type StatePointRow,
@@ -81,19 +107,22 @@ import {
   selectPrdRenderModel,
   selectPromptRenderModel,
   selectSkillRenderModel,
+  stateYaml,
   workspaceDraftOperationsToStateOperations,
 } from '@/domain/project/stateViewModel';
 import { draftReviewHref, stateWorkspaceHref } from '@/domain/project/workspaceEntry';
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
 import { commitSchemaHref, fieldAtBinding } from '@/domain/schemas/schemaReading';
 import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
-import { draftMoves } from '@/domain/workspaces/draftFileChanges';
+import { draftMoves } from '@/domain/workspaces/draftMoves';
 import {
+  addedInDraft,
   type Drafted,
   followDraft,
-  hasPlace,
+  holdsFiles,
   indexDraft,
   isEditable,
+  placeActions,
 } from '@/domain/workspaces/draftNodes';
 import { branchDraft, withoutOthersDrafts } from '@/domain/workspaces/navigation';
 import { readProjectFiles } from '@/domain/workspaces/projectFiles';
@@ -112,11 +141,12 @@ import {
 } from '@/hooks/projects/useRepositoryProfile';
 import { useSkillArtifact } from '@/hooks/projects/useSkillArtifact';
 import { useSchemaArtifactRegistry } from '@/hooks/schemas/useSchemaArtifactRegistry';
+import { useCompactViewport } from '@/hooks/shared/useChatCompactViewport';
 import { useFileDrop } from '@/hooks/shared/useFileDrop';
 import { useSessionUserId } from '@/hooks/shared/useSession';
 import { useStateViewPreference } from '@/hooks/shared/useStateViewPreference';
-import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useCommitTransitionView } from '@/hooks/workspaces/useCommitTransitionView';
+import type { DraftSession } from '@/hooks/workspaces/useDraftSession';
 import { useStateDraft } from '@/hooks/workspaces/useStateDraft';
 import type { ApiCommit, Project } from '@/types/api';
 import type { WorkspaceCandidate } from '@/types/workspaces';
@@ -126,14 +156,15 @@ import { markNavigationTiming } from '@/utils/navigationTiming';
 import { BranchLoadError } from './BranchLoadError';
 import { StartRow } from './RepositoryStart';
 import { StateArtifactDialog } from './StateArtifactDialog';
+import { StateBranchLine } from './StateBranchLine';
 import { StateEmptyContent } from './StateEmptyContent';
 import { StateFieldDetails } from './StateFieldDetails';
-import { StateFieldTable } from './StateFieldTable';
+import { StateFieldSearch, StateFieldTable } from './StateFieldTable';
 import inspectionStyles from './StateInspection.module.css';
+import lineStyles from './StateLine.module.css';
 import { StatePageFrame } from './StatePageFrame';
 import frameStyles from './StatePageFrame.module.css';
 import { StatePageToolbar } from './StatePageToolbar';
-import { StateSince } from './StateSince';
 
 export type ProjectStateView = 'overview' | 'structure' | 'code';
 type BranchFocus = string;
@@ -505,7 +536,6 @@ export function ProjectStateTab({
   const inspectedBranch = focusedCommitHash && headCommit ? headCommit.branch : branchFocus;
   const reading = useStateReading(projectId, inspectedBranch, headCommit?.hash);
   const addressedField = searchParams.get('field') || undefined;
-  const actorName = useActorName(commitActorIds(headCommit), projectId);
 
   function changeArtifactVisibility(open: boolean) {
     if (!headCommit) return;
@@ -607,15 +637,22 @@ export function ProjectStateTab({
   const overviewPaths = useMemo(
     () =>
       activeView === 'overview'
-        ? flattenStateDirectory(buildStateDirectory(pointRows, headCommit?.content.schemaRoot)).map(
-            (entry) => entry.row.path
-          )
+        ? [
+            ...new Set([
+              // Content without files is one file, which also changes when a section goes away.
+              ...pointRows.filter((row) => row.depth === 0).map((row) => row.path),
+              ...flattenStateDirectory(
+                buildStateDirectory(pointRows, headCommit?.content.schemaRoot)
+              ).map((entry) => entry.row.path),
+            ]),
+          ]
         : undefined,
     [activeView, pointRows, headCommit?.content.schemaRoot]
   );
   const {
     times: modifiedTimes,
     commits: changedBy,
+    parents: changedFrom,
     readParent,
   } = useStateFieldModifiedTimes(
     activeView === 'structure' || overviewPaths?.length ? headCommit : null,
@@ -669,9 +706,10 @@ export function ProjectStateTab({
     projectId,
     activeView === 'structure' || activeView === 'code' ? (headCommit?.hash ?? null) : null
   );
+  // A new branch starts at a commit that was decided on another branch.
   const nativeReview = useCommitTransitionView(
     projectId,
-    inspectedBranch,
+    headCommit?.branch || inspectedBranch,
     isNativeCommit ? (headCommit?.hash ?? null) : null
   );
   const nativeChecks =
@@ -757,11 +795,45 @@ export function ProjectStateTab({
         }
       : undefined;
   const [incoming, setIncoming] = useState<IncomingFiles | null>(null);
-  const [editing, setEditing] = useState<StateEditing | null>(null);
-  const endEditing = useCallback(() => {
-    setEditing(null);
+  // The draft stays the one that was opened, also while the page loads again.
+  const [mode, setMode] = useState<{
+    branch: string;
+    draft: NonNullable<typeof addFiles>;
+    /** Only files brought it here, so it ends when they are not added. */
+    forFiles?: boolean;
+  } | null>(null);
+  const editMode = mode?.branch === inspectedBranch && !focusedCommitHash ? mode : null;
+  const [session, setSession] = useState<DraftSession | null>(null);
+  const [unsaved, setUnsaved] = useState<Unsaved>(null);
+  const [place, setPlace] = useState<{ path: string; action?: PlaceAction } | null>(null);
+  const endEditing = useCallback(() => setPlace(null), []);
+  const leaveEditMode = useCallback(() => {
+    setMode(null);
+    setPlace(null);
     void refreshWorkspaces();
   }, [refreshWorkspaces]);
+  const editDraft = editMode?.draft;
+  const editing = useMemo<StateEditing | null>(
+    () =>
+      place && editDraft && editDraft.head === headCommit?.hash
+        ? { ...place, draft: editDraft }
+        : null,
+    [place, editDraft, headCommit?.hash]
+  );
+  const draftRevision = editMode ? session?.view?.workspaceRevision : undefined;
+  useEffect(() => {
+    if (draftRevision !== undefined) void refreshWorkspaces();
+  }, [draftRevision, refreshWorkspaces]);
+  // Someone else's commit is on the page now, so the draft has to follow it.
+  const newHead =
+    editMode && addFiles && !unsaved && addFiles.head === (headCommit?.hash ?? null)
+      ? addFiles.head !== editMode.draft.head
+      : false;
+  useEffect(() => {
+    if (!newHead || !addFiles) return;
+    setPlace(null);
+    setMode({ branch: inspectedBranch, draft: addFiles });
+  }, [newHead, addFiles, inspectedBranch]);
   const openInStructure = (path?: string) => {
     if (reading && path) {
       delete reading.state.tree;
@@ -769,27 +841,43 @@ export function ProjectStateTab({
     }
     updateActiveView('structure', path);
   };
-  // The draft stays the one that was opened, also while the page loads again.
+  const startEditMode =
+    addFiles && (() => setMode(editMode ?? { branch: inspectedBranch, draft: addFiles }));
   const edit =
-    addFiles &&
-    ((path: string, action?: PlaceAction) => setEditing({ path, action, draft: addFiles }));
-  const drop = useFileDrop(focusedCommitHash || !addFiles ? undefined : setIncoming);
+    editMode || startEditMode
+      ? (path: string, action?: PlaceAction) => {
+          startEditMode?.();
+          setPlace({ path, action });
+        }
+      : undefined;
+  const filesDraft = addFiles ?? editMode?.draft;
+  const takeFiles =
+    filesDraft &&
+    ((next: IncomingFiles | null) => {
+      if (!next) return;
+      setMode(editMode ?? { branch: inspectedBranch, draft: filesDraft, forFiles: true });
+      setIncoming(next);
+    });
+  const drop = useFileDrop(focusedCommitHash || !takeFiles ? undefined : takeFiles);
   const starter = getProjectWorkspaceStarterCandidate(projectId, [], inspectedBranch, null, userId);
   const ownDraft =
     canEditRepository && !focusedCommitHash && !projectWorkspaces.error
       ? branchDraft(withoutOthersDrafts(projectWorkspaces.workspaces, starter.id), starter, null)
           .open
       : undefined;
-  const draftView = useStateDraft(
+  const savedDraft = useStateDraft(
     activeView === 'structure' && ownDraft && hasAuthoring(ownDraft) ? ownDraft : undefined
   );
+  const openDraft = editMode ? session : null;
+  const draftView = openDraft?.view ?? savedDraft;
+  const draftBindings = (openDraft?.view ? openDraft.workspace : ownDraft)?.schemaBindings;
   const draftNodes = useMemo(
     () =>
       // A draft behind the branch also differs where nobody changed anything.
       draftView && draftView.hasChanges !== false && !draftView.synchronization?.required
-        ? readStateDraft(draftView, getWorkspaceYOpsRootKey(ownDraft?.schemaBindings ?? []))
+        ? readStateDraft(draftView, getWorkspaceYOpsRootKey(draftBindings ?? []))
         : undefined,
-    [draftView, ownDraft?.schemaBindings]
+    [draftView, draftBindings]
   );
   const shareHref = workspaceEntry
     ? stateWorkspaceHref(workspaceBase, inspectedBranch, { ...workspaceEntry, intent: 'share' })
@@ -816,7 +904,7 @@ export function ProjectStateTab({
       // Branch creation also persists the owner's inherited Workspace.
       await refreshWorkspaces();
       if (!isCurrent()) return;
-      pushRoute(workspaceShellLocation(repositoryPath ?? getProjectIdRepoPath(projectId), name));
+      updateBranchFocus(name);
     },
     [
       branchCreationScope,
@@ -824,9 +912,7 @@ export function ProjectStateTab({
       createBranch,
       refreshWorkspaces,
       focusedCommitHash,
-      projectId,
-      pushRoute,
-      repositoryPath,
+      updateBranchFocus,
     ]
   );
   const checkCurrentBranchForUpdates = useCallback(async () => {
@@ -896,29 +982,24 @@ export function ProjectStateTab({
     replaceRoute,
   ]);
 
-  const validationPassed =
-    validationReady &&
-    !snapshot.loading &&
-    !(isNativeCommit ? nativeReview.loading : validationLoading);
-  const readinessLabel = snapshot.loading
-    ? 'Loading State'
-    : !headCommit
-      ? 'No committed state'
+  // Content that fits its schema needs no line. Only a problem or a missing check gets one.
+  // The basic rules of State are not a schema that someone could still check.
+  const readinessLabel =
+    snapshot.loading || !headCommit
+      ? undefined
       : isNativeCommit
-        ? nativeReview.loading
-          ? 'Loading validation'
-          : nativeValidationPassed
-            ? 'Native validation passed'
-            : nativeChecks?.observation === 'observed'
-              ? 'Native validation needs review'
-              : nativeReview.error
-                ? 'Validation evidence unavailable'
-                : 'No native validation recorded'
-        : validationLoading
-          ? 'Loading validation'
-          : validationReady && (focusedCommitHash || availableHeadHash)
-            ? 'Validated at this commit'
-            : stateReadinessLabel(validationReady);
+        ? nativeReview.loading || nativeValidationPassed
+          ? undefined
+          : nativeChecks?.observation === 'observed'
+            ? 'Something does not fit the schema'
+            : nativeReview.error
+              ? 'We could not check this version'
+              : isBasicState(schemaName)
+                ? undefined
+                : 'Not checked yet'
+        : validationLoading || validationReady
+          ? undefined
+          : stateReadinessLabel(validationReady);
   const lastCheckedLabel =
     freshnessChecking || branchesLoading
       ? 'Checking…'
@@ -939,7 +1020,42 @@ export function ProjectStateTab({
     }
   }, [snapshot.loading, snapshot.primaryError]);
   const retryState = () => setSnapshotRefreshVersion((version) => version + 1);
-  return (
+  const showSaved = useCallback(
+    (commit: string) => {
+      reading?.continueAt(commit);
+      inspectedHead.hash = commit;
+      setDismissedHeadHash(null);
+      setSnapshotRefreshVersion((version) => version + 1);
+      leaveEditMode();
+      toast.success('Saved as one commit', { icon: <T3XHome size={18} /> });
+    },
+    [inspectedHead, leaveEditMode, reading]
+  );
+  const branchLine =
+    canEditRepository && !focusedCommitHash && !editMode && headCommit ? (
+      <StateBranchLine
+        projectId={projectId}
+        branch={inspectedBranch}
+        head={headCommit.hash}
+        repositoryPath={repositoryPath ?? getProjectIdRepoPath(projectId)}
+      />
+    ) : undefined;
+  const checkLine = readinessLabel ? (
+    <section aria-label="Check of this version" className={lineStyles.line} data-tone="warning">
+      <p>{readinessLabel}</p>
+      {canEditRepository && !isNativeCommit && !validationReady && onRunValidation && headCommit ? (
+        <Button
+          size="sm"
+          variant="canvas-outline"
+          disabled={validationLoading || validationRunning}
+          onClick={() => onRunValidation(headCommit.hash, schemaName)}
+        >
+          {validationRunning ? 'Validating…' : 'Run validation'}
+        </Button>
+      ) : null}
+    </section>
+  ) : undefined;
+  const page = (
     <section
       className={`flex h-full min-h-0 flex-col overflow-hidden bg-[var(--surface-card)] ${filesStyles.target}`}
       data-state-view={activeView}
@@ -953,13 +1069,13 @@ export function ProjectStateTab({
     >
       {detailsError ? (
         <Alert
-          title="Repository details unavailable"
+          title="Project details did not load"
           tone="warning"
           layout="banner"
           actions={
             onRetryDetails ? (
               <Button size="sm" variant="outline" onClick={onRetryDetails}>
-                Retry details
+                Try again
               </Button>
             ) : undefined
           }
@@ -1000,20 +1116,15 @@ export function ProjectStateTab({
               inspectedBranch
             )}
             historical={Boolean(focusedCommitHash)}
+            editing={!!editMode}
             onBranchChange={updateBranchFocus}
             onCreateBranch={handleCreateBranch}
             workspaceHref={workspaceHref}
-            onFiles={addFiles && setIncoming}
             shareHref={shareHref}
             canProposeChanges={canEditRepository}
             canManageAgentAccess={canManageAgentAccess}
           />
-          <StatePageFrame
-            projectName={projectName}
-            branch={inspectedBranch || 'main'}
-            view={activeView}
-            reading={reading}
-          >
+          <StatePageFrame view={activeView} reading={reading}>
             {branchesError || availableHeadHash ? (
               <div className={inspectionStyles.stateNotices}>
                 <BranchLoadError
@@ -1086,7 +1197,7 @@ export function ProjectStateTab({
                 navigation={null}
                 historyHref={historyHref}
                 historyReturnTo={currentStateReturnTo}
-                onFiles={addFiles && setIncoming}
+                onFiles={takeFiles}
                 onEditFile={
                   edit &&
                   ((path) => {
@@ -1133,34 +1244,16 @@ export function ProjectStateTab({
                         reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
                       />
                     )}
-                    {headCommit && !focusedCommitHash && !snapshot.loading ? (
-                      <StateSince
-                        key={`${projectId}:${inspectedBranch}`}
-                        projectId={projectId}
-                        branch={inspectedBranch || 'main'}
-                        head={headCommit}
-                        commitHref={(digest) => historyCommitHref(historyHref, { hash: digest })}
-                      />
-                    ) : null}
+                    {branchLine}
+                    {checkLine}
                   </>
                 }
                 startedFrom={startedFrom}
                 schemaName={schemaName}
                 schemaHref={schemaFromState}
                 changedBy={changedBy}
-                branchCount={branchOptions.length}
+                parents={changedFrom}
                 onViewStructure={openInStructure}
-                runsHref={
-                  headCommit?.project_id === projectId
-                    ? checksHref(projectId, {
-                        repositoryPath,
-                        commit: headCommit.hash,
-                        returnTo: stateVersionHref(repositoryPath, headCommit, 'overview'),
-                      })
-                    : undefined
-                }
-                validationLabel={readinessLabel}
-                validationPassed={validationPassed}
                 refName={inspectedBranch}
                 onAuthorRevision={(digest) => {
                   void refresh();
@@ -1232,35 +1325,8 @@ export function ProjectStateTab({
             headCommit &&
             (activeView === 'structure' || activeView === 'code') ? (
               <>
-                <div className={inspectionStyles.commitSummary}>
-                  <GitCommit aria-hidden="true" />
-                  <Link href={historyCommitHref(historyHref, headCommit)}>
-                    {commitTitle(headCommit.message, headCommit.operation_count)}
-                  </Link>
-                  <span title={commitByline(headCommit)}>
-                    {commitByline(headCommit, actorName)}
-                  </span>
-                  {activeView === 'structure' ? (
-                    <span className={inspectionStyles.validation} data-passed={validationPassed}>
-                      <span>{readinessLabel}</span>
-                      {canEditRepository &&
-                      !isNativeCommit &&
-                      !validationReady &&
-                      onRunValidation ? (
-                        <button
-                          disabled={validationLoading || validationRunning}
-                          onClick={() => onRunValidation(headCommit.hash, schemaName)}
-                          type="button"
-                        >
-                          {validationRunning ? 'Validating…' : 'Run validation'}
-                        </button>
-                      ) : null}
-                    </span>
-                  ) : null}
-                  <time dateTime={headCommit.committed_at}>
-                    {relativeTime(headCommit.committed_at)}
-                  </time>
-                </div>
+                {branchLine}
+                {checkLine}
                 <StateStructureView
                   key={reading?.state.scope}
                   reading={reading}
@@ -1298,15 +1364,21 @@ export function ProjectStateTab({
                   contextLoading={contextLoading}
                   contextError={joinWarnings(stateWarning, context?.error)}
                   headCommit={headCommit}
-                  parentCommit={context?.parentCommit ?? null}
                   modifiedTimes={modifiedTimes}
+                  modifiedBy={changedBy}
+                  projectName={projectName}
                   readParent={readParent}
                   rows={pointRows}
                   schemaName={schemaName}
                   draftNodes={draftNodes}
-                  editing={editing?.draft.head === headCommit.hash ? editing : null}
+                  editing={editing}
+                  editMode={!!editMode}
+                  settled={!!session?.view && session.settled}
+                  onStartEdit={focusedCommitHash ? undefined : startEditMode}
+                  onUnsaved={setUnsaved}
                   onEdit={focusedCommitHash ? undefined : edit}
                   onEdited={endEditing}
+                  canRaise={canEditRepository && !focusedCommitHash}
                   reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
                 />
               </>
@@ -1319,11 +1391,31 @@ export function ProjectStateTab({
           {drop.over ? `Drop into ${drop.over}` : 'Drop to add to your draft'}
         </output>
       )}
-      {addFiles && incoming ? (
-        <AddFiles {...addFiles} incoming={incoming} onClose={() => setIncoming(null)} />
+      {editMode ? (
+        <StateEditBar
+          key={editMode.draft.head}
+          draft={editMode.draft}
+          unsaved={unsaved}
+          reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
+          onSession={setSession}
+          onLeave={leaveEditMode}
+          onSaved={showSaved}
+        />
+      ) : null}
+      {filesDraft && incoming ? (
+        <AddFiles
+          {...filesDraft}
+          incoming={incoming}
+          onAdded={() => setMode((current) => current && { ...current, forFiles: false })}
+          onClose={() => {
+            setIncoming(null);
+            setMode((current) => (current?.forFiles ? null : current));
+          }}
+        />
       ) : null}
     </section>
   );
+  return <EditSession.Provider value={editMode ? session : undefined}>{page}</EditSession.Provider>;
 }
 
 function StateUpdateBanner({
@@ -1340,7 +1432,7 @@ function StateUpdateBanner({
   return (
     <output
       aria-live="polite"
-      className="flex min-h-[38px] shrink-0 flex-wrap items-center gap-2 border-b border-[var(--accent-commit)]/15 bg-[var(--accent-commit)]/5 px-3 py-1.5 text-xs leading-5 text-[var(--accent-commit)]"
+      className="flex min-h-[38px] shrink-0 flex-wrap items-center gap-2 border-b border-[var(--accent-commit)]/15 bg-[var(--accent-commit)]/5 px-3 py-2 text-xs leading-5 text-[var(--accent-commit)]"
     >
       <GitCommit aria-hidden="true" className="size-3.5" />
       <span>
@@ -1351,7 +1443,7 @@ function StateUpdateBanner({
         <span className="font-mono text-xs">{shortHash(hash)}</span>
         {' · just now'}
       </span>
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="ml-auto flex items-center gap-2">
         <Button
           className="h-7 text-xs font-medium px-2"
           onClick={onDismiss}
@@ -1360,7 +1452,7 @@ function StateUpdateBanner({
         >
           Dismiss
         </Button>
-        <Button className="h-7 text-xs font-medium px-2.5" onClick={onViewLatest} size="sm">
+        <Button className="h-7 text-xs font-medium px-2" onClick={onViewLatest} size="sm">
           View latest
         </Button>
       </div>
@@ -1371,29 +1463,76 @@ function StateUpdateBanner({
 function StateStructureHeader({
   dataMode,
   onDataModeChange,
+  title = 'Structure',
+  actions,
   children,
 }: {
   dataMode: 'structure' | 'code';
   onDataModeChange?: (mode: 'structure' | 'code') => void;
+  /** The file on show, or the way to choose one. */
+  title?: ReactNode;
+  actions?: ReactNode;
   children?: ReactNode;
 }) {
+  const code = dataMode === 'code';
   return (
     <header className={inspectionStyles.dataHeader}>
-      <h2>Structure</h2>
+      <h2>{title}</h2>
       {children}
-      <fieldset aria-label="Structure format" className={inspectionStyles.dataModes}>
-        {(['structure', 'code'] as const).map((mode) => (
-          <button
-            type="button"
-            key={mode}
-            aria-pressed={dataMode === mode}
-            onClick={() => onDataModeChange?.(mode)}
-          >
-            {mode === 'structure' ? 'Tree' : 'Code'}
-          </button>
-        ))}
-      </fieldset>
+      <div className={inspectionStyles.dataTools}>
+        <Button
+          size="sm"
+          variant={code ? 'default' : 'outline'}
+          aria-pressed={code}
+          onClick={() => onDataModeChange?.(code ? 'structure' : 'code')}
+        >
+          Code
+        </Button>
+        {actions}
+      </div>
     </header>
+  );
+}
+
+/** The file on show. Pressing its name lists the others. */
+function StateFileChooser({
+  files,
+  file,
+  only,
+  onChoose,
+}: {
+  files: StateFileMatch[];
+  file?: StatePointRow;
+  /** The name of content that is one file. */
+  only: string;
+  onChoose: (id: string | null) => void;
+}) {
+  if (files.length < 2)
+    return (
+      <span className={inspectionStyles.fileName}>
+        <FileText aria-hidden="true" /> {file?.key ?? only}
+      </span>
+    );
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className={inspectionStyles.fileName} aria-label="Choose a file">
+          {file ? <FileText aria-hidden="true" /> : <FolderOpen aria-hidden="true" />}
+          {file?.key ?? 'All files'}
+          <ChevronDown aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className={inspectionStyles.fileMenu}>
+        <DropdownMenuRadioGroup value={file?.id ?? ''} onValueChange={(id) => onChoose(id || null)}>
+          <DropdownMenuRadioItem value="">All files</DropdownMenuRadioItem>
+          {files.map(({ row, filePath }) => (
+            <DropdownMenuRadioItem key={row.id} value={row.id}>
+              {filePath}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -1405,8 +1544,9 @@ function StateStructureView({
   branch,
   diffChanges,
   headCommit,
-  parentCommit,
   modifiedTimes,
+  modifiedBy,
+  projectName,
   readParent,
   rows,
   schemaName,
@@ -1420,10 +1560,23 @@ function StateStructureView({
   schemaHref,
   draftNodes,
   editing,
+  editMode,
+  settled,
+  onStartEdit,
+  onUnsaved,
   onEdit,
   onEdited,
+  canRaise,
   reviewHref,
 }: {
+  /** This person can raise an issue about a value. */
+  canRaise: boolean;
+  /** Everything can be changed until the person saves or leaves. */
+  editMode: boolean;
+  /** The list shows everything that the draft holds. */
+  settled: boolean;
+  onStartEdit?: () => void;
+  onUnsaved: (unsaved: Unsaved) => void;
   reviewHref: string;
   /** What this person's draft holds, by the address of each row. */
   draftNodes?: ReturnType<typeof readStateDraft>;
@@ -1445,8 +1598,9 @@ function StateStructureView({
   branch: string;
   diffChanges: StructuredDiffChange[];
   headCommit: ApiCommit;
-  parentCommit?: ApiCommit | null;
   modifiedTimes: ReadonlyMap<string, string>;
+  modifiedBy?: ReadonlyMap<string, ApiCommit>;
+  projectName: string;
   readParent: ReturnType<typeof useStateFieldModifiedTimes>['readParent'];
   rows: StatePointRow[];
   schemaName: string;
@@ -1457,20 +1611,30 @@ function StateStructureView({
     initial?.expanded ?? {}
   );
   const [selectedRowId, setSelectedRowId] = useState<string | null>(initial?.selected ?? null);
-  const {
-    value: detailsVisible,
-    select: chooseDetails,
-    show: setDetailsVisible,
-  } = useViewPreference({
-    key: 't3x.state.details',
-    options: [false, true],
-    defaultValue: false,
-    initialValue: initial?.details,
-  });
+  // Undefined until the person chose: the page then opens the file that changed last.
+  const [chosenFile, setChosenFile] = useState(initial?.file);
+  const narrow = useCompactViewport('(max-width: 800px)');
   const layoutRef = useRef<HTMLDivElement>(null);
+  const committedValues = useMemo(
+    () => indexStatePointValues(headCommit.content),
+    [headCommit.content]
+  );
   const structureRows = useMemo(
-    () => buildStateStructureRows(rows, diffChanges),
-    [diffChanges, rows]
+    () => withDraftedRows(buildStateStructureRows(rows, diffChanges), committedValues, draftNodes),
+    [committedValues, diffChanges, draftNodes, rows]
+  );
+
+  const files = useMemo(
+    () =>
+      findStateFiles(buildStateDirectory(rows, headCommit.content.schemaRoot), '').filter(
+        ({ row }) => isConfigFileName(row.key)
+      ),
+    [rows, headCommit.content.schemaRoot]
+  );
+  const fileOf = useCallback(
+    (path: string) =>
+      files.find(({ row }) => path === row.path || path.startsWith(`${row.path}/`))?.row,
+    [files]
   );
 
   const lastAddress = useRef<string | undefined>(undefined);
@@ -1488,7 +1652,6 @@ function StateStructureView({
     const target = byId.get(addressedField);
     if (!target || target.virtualGroup) {
       setUnavailableField(true);
-      setDetailsVisible(false);
       setSelectedRowId(null);
       setTreeQuery('');
       return;
@@ -1505,8 +1668,8 @@ function StateStructureView({
     setTreeQuery('');
     revealOnEntry.current = target.id;
     setSelectedRowId(target.id);
-    setDetailsVisible(true);
-  }, [addressedField, reading, structureRows, setDetailsVisible]);
+    setChosenFile(fileOf(target.path)?.id ?? null);
+  }, [addressedField, fileOf, reading, structureRows]);
   // Scroll after the selected row is mounted. Recomputing modified dates must
   // neither cancel the first reveal nor move the reader a second time.
   useLayoutEffect(() => {
@@ -1518,7 +1681,9 @@ function StateStructureView({
       return;
     const initialFocus = document.activeElement;
     const frame = requestAnimationFrame(() => {
-      const selected = layoutRef.current?.querySelector<HTMLElement>('tr[aria-selected=true]');
+      const selected = layoutRef.current?.querySelector<HTMLElement>(
+        '[role=treeitem][aria-selected=true]'
+      );
       if (!selected) return;
       revealOnEntry.current = undefined;
       // A reader may have focused a toolbar action or opened a popover before the frame ran.
@@ -1534,40 +1699,65 @@ function StateStructureView({
     reading.state.tree = {
       selected: selectedRowId,
       query: treeQuery,
-      details: detailsVisible,
+      file: chosenFile,
       expanded: expansionOverrides,
     };
     reading.save();
-  }, [detailsVisible, expansionOverrides, reading, selectedRowId, treeQuery]);
+  }, [chosenFile, expansionOverrides, reading, selectedRowId, treeQuery]);
 
   const searching = treeQuery.trim().length > 0;
-  const visibleRows = useMemo(
-    () =>
-      searching
-        ? filterStateStructureRows(structureRows, treeQuery)
-        : filterCollapsedStateRows(structureRows, (row) =>
-            isStateStructureRowExpanded(row, expansionOverrides)
-          ),
-    [expansionOverrides, searching, structureRows, treeQuery]
+  // The newest value of the version, or of one file.
+  const lastChanged = useCallback(
+    (file?: StatePointRow) => {
+      const values = structureRows.filter(
+        (row) => !row.expandable && !row.added && (!file || row.path.startsWith(`${file.path}/`))
+      );
+      const time = (row: StateStructureRow) => Date.parse(modifiedTimes.get(row.path) ?? '') || 0;
+      const newest = Math.max(0, ...values.map(time));
+      return newest
+        ? values.find((row) => time(row) === newest)
+        : values.find((row) => row.diff?.exact);
+    },
+    [modifiedTimes, structureRows]
   );
-  const selectedRow = useMemo(
-    () =>
-      unavailableField
-        ? null
-        : ((selectedRowId ? visibleRows.find((row) => row.id === selectedRowId) : null) ??
-          visibleRows.find((row) => row.diff?.exact) ??
-          visibleRows.find((row) => !row.expandable) ??
-          visibleRows[0] ??
-          null),
-    [selectedRowId, visibleRows, unavailableField]
-  );
+  const newestRow = useMemo(() => lastChanged(), [lastChanged]);
+  const file = useMemo(() => {
+    if (chosenFile === null) return undefined;
+    const chosen = files.find(({ row }) => row.id === chosenFile)?.row;
+    return chosen ?? (newestRow && fileOf(newestRow.path)) ?? files[0]?.row;
+  }, [chosenFile, fileOf, files, newestRow]);
+  const visibleRows = useMemo(() => {
+    if (searching) return filterStateStructureRows(structureRows, treeQuery);
+    const within = (path: string) => path === file?.path || !!file?.path.startsWith(`${path}/`);
+    const shown = filterCollapsedStateRows(
+      structureRows,
+      (row) => within(row.path) || isStateStructureRowExpanded(row, expansionOverrides)
+    );
+    if (!file) return shown;
+    // The file itself is a row only while editing, where it can be moved or renamed.
+    return shown
+      .filter((row) => (editMode && row.id === file.id) || row.path.startsWith(`${file.path}/`))
+      .map((row) => ({ ...row, depth: row.depth - file.depth - (editMode ? 0 : 1) }));
+  }, [editMode, expansionOverrides, file, searching, structureRows, treeQuery]);
+  // The value that changed last is known once the version before this one is read.
+  const dated = modifiedTimes.size > 0 || !headCommit.parents.length || !!contextError;
+  const selectedRow = useMemo(() => {
+    if (unavailableField) return null;
+    const chosen = selectedRowId ? visibleRows.find((row) => row.id === selectedRowId) : null;
+    // On a phone the story opens under a value, so none is open before a tap.
+    if (chosen || narrow || !dated) return chosen ?? null;
+    const last = lastChanged(file);
+    return (
+      visibleRows.find((row) => row.id === last?.id) ??
+      visibleRows.find((row) => !row.expandable) ??
+      visibleRows[0] ??
+      null
+    );
+  }, [file, lastChanged, narrow, selectedRowId, dated, visibleRows, unavailableField]);
 
-  const committedValues = useMemo(
-    () => indexStatePointValues(headCommit.content),
-    [headCommit.content]
-  );
   const inDraft = (path: string) => followDraft(draftNodes?.moves ?? [], path);
   const drafted = (row: StateStructureRow): Drafted | undefined => {
+    if (row.added) return { after: row.added.value, added: true };
     const committed = committedValues.get(row.path);
     if (!draftNodes || !committed || row.virtualGroup) return undefined;
     const { address, movedTo } = inDraft(row.path);
@@ -1578,6 +1768,7 @@ function StateStructureView({
       composeValuesEqual(committed.value as never, node?.value as never)
       ? undefined
       : {
+          before: committed.value,
           after: node?.value,
           moved:
             movedTo === undefined
@@ -1585,15 +1776,62 @@ function StateStructureView({
               : { from: draftNodes.base.get(row.path)?.keys.join('/') ?? row.key, to: movedTo },
         };
   };
+  const inPlace = (path: string) => {
+    const row = structureRows.find((row) => row.path === path);
+    return row && drafted(row)?.moved;
+  };
   const selectedDraft = selectedRow ? drafted(selectedRow) : undefined;
   const canChange = onEdit && !editing && selectedRow && !selectedRow.virtualGroup;
-  const selectedValue = selectedRow && committedValues.get(selectedRow.path)?.value;
+  const selectedValue =
+    selectedRow && (selectedRow.added ?? committedValues.get(selectedRow.path))?.value;
+  const places = useMemo(() => {
+    if (!selectedRow || selectedRow.virtualGroup) return [];
+    const byId = new Map(structureRows.map((row) => [row.id, row]));
+    const names: string[] = [];
+    let inList = false;
+    for (let row: StateStructureRow | undefined = selectedRow; row; ) {
+      names.unshift(row.key);
+      row = row.parentPath ? byId.get(row.parentPath) : undefined;
+      inList ||= row?.type === 'array';
+    }
+    const roots = rows.filter((row) => row.depth === 0);
+    return placeActions(selectedRow, selectedValue, {
+      names,
+      inList,
+      onlyRoot: roots.length === 1,
+      filesOnly: roots.some((row) =>
+        holdsFiles({ [row.key]: committedValues.get(row.path)?.value })
+      ),
+    });
+  }, [committedValues, rows, selectedRow, selectedValue, structureRows]);
+  const editable =
+    !!canChange &&
+    !(selectedDraft && selectedDraft.after === undefined) &&
+    isEditable(selectedRow, selectedValue);
+  // In Edit mode the value a person picks is ready to change.
+  const pick = editMode && settled && editable && selectedRowId ? selectedRow.path : undefined;
+  useEffect(() => {
+    if (pick !== undefined) onEdit?.(pick);
+  }, [pick]);
+  // The value on show is the one a person means to change.
+  const editedRow = editing && structureRows.find((row) => row.path === editing.path);
+  const startEdit = () => {
+    if (selectedRow && !narrow) setSelectedRowId(selectedRow.id);
+    onStartEdit?.();
+  };
+  const placeSelected = (action: PlaceAction) => {
+    if (!selectedRow) return;
+    // What is added shows below this row.
+    if (action === 'add')
+      setExpansionOverrides((current) => ({ ...current, [selectedRow.id]: true }));
+    onEdit?.(selectedRow.path, action);
+  };
   const stay = useCallback(() => {
     if (!editing) return;
     setTreeQuery('');
     setSelectedRowId(editing.path);
-    setDetailsVisible(true);
-  }, [editing, setDetailsVisible]);
+    setChosenFile(fileOf(editing.path)?.id ?? null);
+  }, [editing, fileOf]);
 
   // Nothing was confirmed, so going to another row leaves everything as it is.
   const left = !!editing?.action && !!selectedRow && selectedRow.path !== editing.path;
@@ -1608,50 +1846,83 @@ function StateStructureView({
     }));
   }, []);
 
-  const fieldCount = rows.filter((row) => row.type !== 'object' && row.type !== 'array').length;
-  const canInspect = dataMode === 'code' || Boolean(selectedRow);
-  const showInspector = canInspect && detailsVisible;
+  const actorName = useActorName(
+    [...(modifiedBy?.values() ?? [])].flatMap(commitActorIds),
+    headCommit.project_id
+  );
+  // An edit keeps its place while it saves, so it stays below the list.
+  const inline = narrow && !editMode && dataMode === 'structure';
+  const choosing = !dated && !selectedRow && !unavailableField && !narrow && rows.length > 0;
+  const showInspector = dataMode === 'code' || choosing || (!!selectedRow && !inline);
   const showDetails = () => {
-    setDetailsVisible(true);
-    if (window.matchMedia?.('(max-width: 800px)').matches) {
-      requestAnimationFrame(() => {
-        const panel = layoutRef.current?.querySelector('aside');
-        panel?.scrollIntoView?.({ block: 'start' });
-        panel?.querySelector('button')?.focus({ preventScroll: true });
-      });
-    }
+    if (narrow && !inline)
+      requestAnimationFrame(() =>
+        layoutRef.current?.querySelector('aside')?.scrollIntoView?.({ block: 'start' })
+      );
   };
-  const closeDetails = () => {
-    chooseDetails(false);
-    layoutRef.current?.querySelector<HTMLElement>('tr[aria-selected=true]')?.focus();
+  const chooseFile = (id: string | null) => {
+    setChosenFile(id);
+    setSelectedRowId(null);
+    setUnavailableField(false);
+    setTreeQuery('');
+    if (addressedField) onAddressChange?.(undefined);
   };
+  const expandAll = (expanded: boolean) =>
+    setExpansionOverrides(
+      Object.fromEntries(
+        structureRows.filter((row) => row.expandable).map((row) => [row.id, expanded])
+      )
+    );
   const renderWorkspace = (content: ReactNode, details: ReactNode) => (
     <section
       aria-label="State structure"
       className={`${inspectionStyles.surface} ${inspectionStyles.page}`}
     >
-      <StateStructureHeader dataMode={dataMode} onDataModeChange={onDataModeChange}>
-        <div className={inspectionStyles.stats}>
-          <span>
-            {fieldCount} {fieldCount === 1 ? 'field' : 'fields'}
-          </span>
-          {contextLoading ? <output>Loading change details…</output> : null}
-        </div>
-        <div className={inspectionStyles.dataTools}>
-          <label className={inspectionStyles.detailsControl}>
-            <input
-              type="checkbox"
-              checked={showInspector}
-              disabled={!canInspect}
-              onChange={(event) => {
-                chooseDetails(event.target.checked);
-                if (event.target.checked) showDetails();
-              }}
-            />
-            Details
-          </label>
-          {artifactAction}
-        </div>
+      <StateStructureHeader
+        dataMode={dataMode}
+        onDataModeChange={onDataModeChange}
+        title={
+          <StateFileChooser
+            files={files}
+            file={file}
+            only={
+              buildStateFiles(rows, projectName, headCommit.content.schemaRoot)[0]?.name ??
+              'Structure'
+            }
+            onChoose={chooseFile}
+          />
+        }
+        actions={
+          <>
+            {dataMode === 'structure' && rows.length ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="icon-sm" variant="ghost" aria-label="More for this list">
+                    <Ellipsis aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => expandAll(true)}>Expand all</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => expandAll(false)}>
+                    Collapse all
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
+            {onStartEdit && !editMode && dataMode === 'structure' && rows.length ? (
+              <Button size="sm" variant="canvas-outline" onClick={startEdit}>
+                <Pencil aria-hidden="true" />
+                Edit
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        {dataMode === 'structure' && rows.length ? (
+          <StateFieldSearch query={treeQuery} onQueryChange={setTreeQuery} />
+        ) : null}
+        {contextLoading ? <output className="sr-only">Loading change details…</output> : null}
+        {artifactAction}
       </StateStructureHeader>
       {unavailableField ? (
         <output className={inspectionStyles.pending}>
@@ -1683,10 +1954,15 @@ function StateStructureView({
       </div>
     </section>
   );
+  const fileValue = file && committedValues.get(file.path);
   if (dataMode === 'code')
     return (
       <StateCodeView
-        yamlText={yamlText ?? buildCanonicalStateYaml(headCommit.content)}
+        yamlText={
+          file && fileValue
+            ? stateYaml(fileValue.value)
+            : (yamlText ?? buildCanonicalStateYaml(headCommit.content))
+        }
         branch={branch}
         rootKey={headCommit.content.trees?.[0]?.key ?? 'state'}
         commitHash={headCommit.hash}
@@ -1697,76 +1973,26 @@ function StateStructureView({
         onReturnToField={() => onDataModeChange?.('structure')}
       />
     );
-  return renderWorkspace(
-    !rows.length ? (
-      <section aria-label="State structure rows" className={inspectionStyles.emptyStored}>
-        No stored fields in this version.
-      </section>
-    ) : (
-      <StateFieldTable
-        rows={visibleRows}
-        getModifiedAt={(row) => (row.virtualGroup ? undefined : modifiedTimes.get(row.path))}
-        query={treeQuery}
-        onQueryChange={setTreeQuery}
-        selectedRowId={selectedRow?.id}
-        isExpanded={(row) => searching || isStateStructureRowExpanded(row, expansionOverrides)}
-        onSelectRow={(row) => {
-          if (addressedField && row.path !== addressedField) {
-            lastAddress.current = row.virtualGroup || row.type === 'unknown' ? undefined : row.path;
-            onAddressChange?.(lastAddress.current);
-          }
-          setUnavailableField(false);
-          setSelectedRowId(row.id);
-          showDetails();
-        }}
-        onToggleRow={toggleRow}
-        drafted={(row) => {
-          const draft = drafted(row);
-          // The values below say what changed inside.
-          const inside = row.expandable && draft?.after !== undefined && !draft.moved;
-          return inside ? undefined : draft;
-        }}
-        onExpandAll={() =>
-          setExpansionOverrides(
-            Object.fromEntries(
-              structureRows.filter((row) => row.expandable).map((row) => [row.id, true])
-            )
-          )
-        }
-        onCollapseAll={() =>
-          setExpansionOverrides(
-            Object.fromEntries(
-              structureRows.filter((row) => row.expandable).map((row) => [row.id, false])
-            )
-          )
-        }
-      />
-    ),
+  const details = choosing ? (
+    // Keeps the place of the story while its value is found.
+    <aside className={inspectionStyles.trace}>
+      <Skeleton className="m-4 h-24" />
+    </aside>
+  ) : (
     <StateFieldTracePanel
       branch={branch}
+      canRaise={canRaise}
       readParent={readParent}
       reading={reading}
       headCommit={headCommit}
-      parentCommit={parentCommit}
-      onClose={closeDetails}
       schemaHref={schemaHref}
       explicitSelection={Boolean(selectedRowId)}
       row={selectedRow}
       committedSchema={committedSchema}
       drafted={selectedDraft}
       reviewHref={reviewHref}
-      onEdit={
-        canChange &&
-        !(selectedDraft && selectedDraft.after === undefined) &&
-        isEditable(selectedRow, selectedValue)
-          ? () => onEdit(selectedRow.path)
-          : undefined
-      }
-      onPlace={
-        canChange && hasPlace(selectedRow, selectedValue, headCommit.content.schemaRoot)
-          ? (action) => onEdit(selectedRow.path, action)
-          : undefined
-      }
+      onPlace={editMode && canChange && places.length ? placeSelected : undefined}
+      places={places}
       editing={
         editing?.action ? (
           editing.path === selectedRow?.path ? (
@@ -1777,6 +2003,7 @@ function StateStructureView({
               address={inDraft(editing.path).address}
               name={selectedRow.key}
               committed={draftNodes?.base.get(editing.path) ?? undefined}
+              onUnsaved={onUnsaved}
               onDone={onEdited}
             />
           ) : null
@@ -1785,17 +2012,62 @@ function StateStructureView({
             key={editing.path}
             draft={editing.draft}
             address={inDraft(editing.path).address}
-            name={rows.find((row) => row.path === editing.path)?.key ?? editing.path}
+            name={editedRow ? rowName(editedRow) : editing.path}
             committed={committedValues.get(editing.path)?.value}
+            moved={inPlace(editing.path)}
             leaving={selectedRow?.path !== editing.path}
             onStay={stay}
             onDone={onEdited}
-            reviewHref={reviewHref}
+            onUnsaved={onUnsaved}
+            tools={(blocked) => (
+              <PlaceButtons places={places} disabled={blocked} onPlace={placeSelected} />
+            )}
           />
         ) : null
       }
       edited={editing?.path === selectedRow?.path}
     />
+  );
+  return renderWorkspace(
+    !rows.length ? (
+      <section aria-label="State structure rows" className={inspectionStyles.emptyStored}>
+        No stored fields in this version.
+      </section>
+    ) : (
+      <StateFieldTable
+        rows={visibleRows}
+        getModifiedAt={(row) => (row.virtualGroup ? undefined : modifiedTimes.get(row.path))}
+        getWho={(row) => {
+          const commit = row.virtualGroup ? undefined : modifiedBy?.get(row.path);
+          return commit && commitActor(commit, actorName);
+        }}
+        query={treeQuery}
+        onQueryChange={setTreeQuery}
+        details={inline ? details : undefined}
+        selectedRowId={selectedRow?.id}
+        isExpanded={(row) =>
+          searching || row.id === file?.id || isStateStructureRowExpanded(row, expansionOverrides)
+        }
+        onSelectRow={(row) => {
+          if (addressedField && row.path !== addressedField) {
+            lastAddress.current =
+              row.virtualGroup || row.added || row.type === 'unknown' ? undefined : row.path;
+            onAddressChange?.(lastAddress.current);
+          }
+          setUnavailableField(false);
+          setSelectedRowId(inline && row.id === selectedRow?.id ? null : row.id);
+          showDetails();
+        }}
+        onToggleRow={toggleRow}
+        drafted={(row) => {
+          const draft = drafted(row);
+          // The values below say what changed inside.
+          const inside = row.expandable && draft?.after !== undefined && !draft.moved;
+          return inside ? undefined : draft;
+        }}
+      />
+    ),
+    details
   );
 }
 
@@ -1814,6 +2086,8 @@ const readStateDraft = (
 ) => ({
   nodes: indexDraft(readProjectFiles(view.current, rootKey)),
   base: indexDraft(readProjectFiles(view.base, rootKey)),
+  /** Everything in it, where State shows one name that holds the project. */
+  whole: readProjectFiles(view.current, rootKey).document,
   moves: draftMoves(view, rootKey),
 });
 
@@ -1823,9 +2097,14 @@ interface StateStructureRow extends StatePointRow {
   diff?: StateStructureDiffMeta;
   parentPath: string | null;
   virtualGroup?: boolean;
+  /** Only this person's draft has it. */
+  added?: { value: unknown };
   /** Path as written, with file names intact. `path` stays the normalized address. */
   writtenPath?: string;
 }
+
+/** What the side card calls a row. An item of a list has only its place. */
+const rowName = (row: StatePointRow) => (row.item === undefined ? row.key : `Item ${row.item}`);
 
 interface StateStructureDiffMeta {
   afterValue: string;
@@ -1837,26 +2116,26 @@ interface StateStructureDiffMeta {
 
 function StateFieldTracePanel({
   branch,
+  canRaise,
   readParent,
   reading,
   headCommit,
-  parentCommit,
-  onClose,
   row,
   committedSchema,
   schemaHref,
   explicitSelection,
   drafted,
   reviewHref,
-  onEdit,
   onPlace,
+  places,
   editing,
   edited,
 }: {
+  canRaise: boolean;
   reviewHref: string;
   drafted?: Drafted;
-  onEdit?: () => void;
   onPlace?: (action: PlaceAction) => void;
+  places: readonly PlaceAction[];
   /** Stays mounted while it saves, also when another row is selected. */
   editing: ReactNode;
   /** Whether it is the selected row that is being edited. */
@@ -1868,8 +2147,6 @@ function StateFieldTracePanel({
   committedSchema?: CommittedSchemaState;
   branch: string;
   headCommit: ApiCommit;
-  parentCommit?: ApiCommit | null;
-  onClose: () => void;
   row: StateStructureRow | null;
 }) {
   const pathname = usePathname();
@@ -1877,13 +2154,6 @@ function StateFieldTracePanel({
   const currentFields = useMemo(
     () => indexStatePointValues(headCommit.content),
     [headCommit.content]
-  );
-  const previousFields = useMemo(
-    () =>
-      parentCommit && !parentCommit.contentUnavailable
-        ? indexStatePointValues(parentCommit.content)
-        : null,
-    [parentCommit]
   );
   const panelRef = useRef<HTMLElement>(null);
   const fieldId = row?.id;
@@ -1899,20 +2169,10 @@ function StateFieldTracePanel({
   useLayoutEffect(() => {
     if (fieldId && panelRef.current) panelRef.current.scrollTop = 0;
   }, [fieldId]);
-  const currentField = row && !row.virtualGroup ? currentFields.get(row.path) : null;
-  const header = (
-    <header className={inspectionStyles.traceHeader}>
-      <GitCommit aria-hidden="true" />
-      <h2>Details</h2>
-      <button aria-label="Hide details" onClick={onClose} type="button">
-        <X />
-      </button>
-    </header>
-  );
+  const currentField = row && !row.virtualGroup ? (row.added ?? currentFields.get(row.path)) : null;
   if (!row || !currentField) {
     return (
       <aside ref={panelRef} aria-label="Field trace" className={inspectionStyles.trace}>
-        {header}
         {editing}
         {!row ? (
           <p>Select a field to inspect it.</p>
@@ -1957,7 +2217,7 @@ function StateFieldTracePanel({
           key={path}
           path={path}
           writtenPath={row.writtenPath}
-          name={row.key}
+          name={rowName(row)}
           commit={headCommit}
           onBack={() => setHistory()}
           field={{
@@ -1972,20 +2232,57 @@ function StateFieldTracePanel({
       </aside>
     );
   }
-  const previousField = previousFields?.get(row.path);
-  const comparisonUnavailable =
-    previousField === null || (!previousFields && headCommit.parents.length > 0);
+  const story = row.added ? null : (
+    <section
+      aria-label={`Where ${rowName(row)} comes from`}
+      className={inspectionStyles.traceSupplement}
+    >
+      <StateValueStory
+        key={row.path}
+        head={headCommit}
+        path={row.path}
+        repositoryPath={repositoryPath}
+        readParent={readParent}
+        returnTo={returnTo}
+        rule={
+          committedSchema && !committedSchema.loading
+            ? {
+                field: fieldAtBinding(committedSchema.snapshot, row.path),
+                href:
+                  schemaHref &&
+                  commitSchemaHref(
+                    schemaHref,
+                    (repositoryPath && headCommit.address_number) || headCommit.hash,
+                    versionReturn,
+                    row.path
+                  ),
+              }
+            : undefined
+        }
+        onHistory={() => setHistory(row.path)}
+        raiseHref={
+          canRaise && repositoryPath
+            ? newIssueHref(repositoryPath, {
+                path: lastingPlace(headCommit.content, row.writtenPath ?? row.path),
+                branch,
+              })
+            : undefined
+        }
+      />
+    </section>
+  );
   return (
     <aside ref={panelRef} aria-label="Field trace" className={inspectionStyles.trace}>
-      {header}
       {editing}
-      {edited ? null : (
+      {edited ? (
+        <div className={inspectionStyles.fieldDetails}>{story}</div>
+      ) : (
         <StateFieldDetails
           key={JSON.stringify([headCommit.project_id, headCommit.hash, row.id])}
-          name={row.key}
+          name={rowName(row)}
           path={row.writtenPath ?? row.path}
           permanentHref={
-            repositoryPath && headCommit.address_number
+            !row.added && repositoryPath && headCommit.address_number
               ? permanentFileHref(
                   repositoryPath,
                   headCommit.address_number,
@@ -1993,47 +2290,15 @@ function StateFieldTracePanel({
                 )
               : undefined
           }
-          revision={shortHash(headCommit.hash)}
           current={currentField.value}
-          previous={previousField?.value}
-          genesis={!headCommit.parents.length}
-          comparisonUnavailable={comparisonUnavailable}
           drafted={drafted}
           reviewHref={reviewHref}
-          onEdit={onEdit}
           onPlace={onPlace}
-        />
+          places={places}
+        >
+          {story}
+        </StateFieldDetails>
       )}
-      <section
-        aria-label={`Where ${row.key} comes from`}
-        className={inspectionStyles.traceSupplement}
-      >
-        <h3 className={inspectionStyles.l}>Where this comes from</h3>
-        <StateValueStory
-          key={row.path}
-          head={headCommit}
-          path={row.path}
-          repositoryPath={repositoryPath}
-          readParent={readParent}
-          returnTo={returnTo}
-          rule={
-            committedSchema && !committedSchema.loading
-              ? {
-                  field: fieldAtBinding(committedSchema.snapshot, row.path),
-                  href:
-                    schemaHref &&
-                    commitSchemaHref(
-                      schemaHref,
-                      (repositoryPath && headCommit.address_number) || headCommit.hash,
-                      versionReturn,
-                      row.path
-                    ),
-                }
-              : undefined
-          }
-          onHistory={() => setHistory(row.path)}
-        />
-      </section>
     </aside>
   );
 }
@@ -2099,6 +2364,59 @@ function workspaceValidationGaps(workspace: WorkspaceCandidate | null): StateVal
 function joinWarnings(...warnings: Array<string | null | undefined>): string | null {
   const message = warnings.filter(Boolean).join(' ');
   return message || null;
+}
+
+/** The same rows, with what only this person's draft adds below each of them. */
+function withDraftedRows(
+  rows: StateStructureRow[],
+  committed: ReturnType<typeof indexStatePointValues>,
+  draft: ReturnType<typeof readStateDraft> | undefined
+): StateStructureRow[] {
+  if (!draft) return rows;
+  const added = new Map<string, StateStructureRow[]>();
+  for (const row of rows) {
+    if (row.type !== 'object' || row.virtualGroup) continue;
+    const { address } = followDraft(draft.moves, row.path);
+    const node = draft.nodes.get(address);
+    // The draft has no address for the root that holds everything.
+    const value = node ? node.value : node === undefined && row.depth === 0 ? draft.whole : null;
+    const found = addedInDraft(committed.get(row.path)?.value, value, address, draft.moves);
+    if (!found.length) continue;
+    added.set(
+      row.id,
+      found.map(({ key, address: path, value }) => ({
+        id: path,
+        path,
+        key,
+        depth: row.depth + 1,
+        parentPath: row.id,
+        expandable: false,
+        issueCount: 0,
+        sourceOp: '',
+        status: 'created',
+        statusLabel: 'Added in your draft',
+        type: stateValueType(value),
+        value: valueText(value),
+        added: { value },
+        writtenPath: `${row.writtenPath ?? row.path}/${key}`,
+      }))
+    );
+  }
+  if (!added.size) return rows;
+  // New rows come after everything that is already inside.
+  const open: StateStructureRow[] = [];
+  const shown: StateStructureRow[] = [];
+  const close = (depth: number) => {
+    while (open.length && open.at(-1)!.depth >= depth)
+      shown.push(...(added.get(open.pop()!.id) ?? []));
+  };
+  for (const row of rows) {
+    close(row.depth);
+    shown.push(added.has(row.id) ? { ...row, expandable: true } : row);
+    open.push(row);
+  }
+  close(0);
+  return shown;
 }
 
 function buildStateStructureRows(

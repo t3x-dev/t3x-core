@@ -76,7 +76,9 @@ export function ProjectRouteShell({
         : 'Run details'
       : view === 'history' && /^[1-9][0-9]*$/.test(detail)
         ? `Commit #${detail} · History`
-        : DETAIL_PAGE_TITLES.get(view);
+        : view === 'issues'
+          ? `Issue #${detail}`
+          : DETAIL_PAGE_TITLES.get(view);
   if (isRetiredRepositoryLocation(suffix, searchParams)) notFound();
 
   // The project index already owns ProjectShell because it also controls the

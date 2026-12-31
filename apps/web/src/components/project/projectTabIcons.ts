@@ -1,29 +1,30 @@
 import {
   BookOpen,
   Boxes,
-  Braces,
-  CheckCircle2,
+  CirclePlay,
+  ClipboardCheck,
   Compass,
-  Database,
-  GitPullRequest,
+  Files,
   History,
-  LayoutGrid,
   type LucideIcon,
-  PanelsTopLeft,
+  MessageSquare,
   Settings,
+  Users,
 } from 'lucide-react';
+import { SchemaMark } from '@/components/icons/SchemaMark';
 import type { ProjectTabId } from './projectTabModel';
 
+/** Each icon says what the page holds. None of them is also the sign of a result. */
 export const tabIcons: Record<ProjectTabId, LucideIcon> = {
-  state: Database,
-  schemas: Braces,
+  state: Files,
+  schemas: SchemaMark,
   discover: Compass,
   browse: BookOpen,
   workspaces: Boxes,
-  'workspace-shell': PanelsTopLeft,
-  reviews: GitPullRequest,
-  checks: CheckCircle2,
+  'workspace-shell': MessageSquare,
+  reviews: ClipboardCheck,
+  checks: CirclePlay,
   history: History,
-  community: LayoutGrid,
+  community: Users,
   settings: Settings,
 };

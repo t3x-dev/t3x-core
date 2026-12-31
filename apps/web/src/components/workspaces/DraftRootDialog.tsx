@@ -83,7 +83,7 @@ export function DraftRootDialog({
           <label className="flex items-center gap-3 text-sm">
             Move fields into
             <select
-              className="rounded-md border bg-transparent px-2 py-1.5"
+              className="rounded-md border bg-transparent px-2 py-2"
               disabled={busy || stale}
               value={destination}
               onChange={(event) => {

@@ -10,7 +10,7 @@
   width: 100%;
   margin: 0 0 8px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .status[data-tone="error"] {
@@ -97,7 +97,7 @@
 }
 
 .row:focus-visible {
-  outline: 2px solid var(--accent-commit);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -119,7 +119,7 @@
 
 .row:not([data-kind="scalar"]) .preview {
   color: var(--text-tertiary);
-  font: 11px var(--font-mono);
+  font: 13px var(--font-mono);
 }
 
 .actions {
@@ -132,7 +132,7 @@
 
 .readOnly {
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: 13px;
   text-align: right;
 }
 
@@ -171,7 +171,7 @@
   max-height: 45dvh;
   overflow: auto;
   margin: 8px 0 0;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--stroke-divider);
   border-radius: var(--radius-md);
   background: var(--surface-panel);
@@ -189,32 +189,32 @@
   padding: 0 8px;
   background: var(--surface-card);
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .keys {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
 }
 
 .keys label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .editor button,
 .picker button {
   height: 28px;
   border-radius: var(--corner-control);
-  padding: 0 10px;
+  padding: 0 8px;
   background: var(--action);
   color: var(--on-accent);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -243,7 +243,7 @@
 .editorHeading code {
   overflow-wrap: anywhere;
   color: var(--text-tertiary);
-  font: 11px var(--font-mono);
+  font: 13px var(--font-mono);
 }
 
 .editor textarea {
@@ -262,7 +262,7 @@
   .row {
     grid-template-columns: minmax(0, 1fr) 110px;
     column-gap: 4px;
-    padding-block: 6px;
+    padding-block: 8px;
   }
 
   .identity {

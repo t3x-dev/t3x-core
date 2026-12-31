@@ -173,7 +173,10 @@ describe('Repository Checks', () => {
       'href',
       '/owner/repo/workspace-shell'
     );
-    expect(screen.getByLabelText('Search run records')).toBeVisible();
+    // A short list needs no search, so one press opens it.
+    expect(screen.queryByLabelText('Search run records')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Find a run' }));
+    expect(screen.getByLabelText('Search run records')).toHaveFocus();
     expect(screen.getByRole('combobox', { name: 'Record type' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
   });
@@ -214,10 +217,6 @@ describe('Repository Checks', () => {
     expect(url.pathname).toBe('/owner/repo/checks/review%3Ar12');
     expect(url.searchParams.get('returnTo')).toBe(
       '/owner/repo/checks?workspace=ws%3Amain&kind=review'
-    );
-    expect(screen.getByRole('link', { name: 'Open Workspace' })).toHaveAttribute(
-      'href',
-      '/owner/repo/workspace-shell'
     );
     fireEvent.click(screen.getByRole('button', { name: /Older records/ }));
     await waitFor(() =>
@@ -349,7 +348,7 @@ describe('Repository Checks', () => {
     mocks.query = 'result=passed';
     mocks.list.mockResolvedValue({ records: [record], next_cursor: 'loop' });
     render(<ProjectChecksPage projectId="p" />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Runs unavailable');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Runs did not load');
     expect(mocks.list).toHaveBeenCalledTimes(2);
     expect(screen.queryByText('No runs match this scope')).not.toBeInTheDocument();
   });
@@ -610,9 +609,9 @@ describe('Repository Checks', () => {
       '/owner/repo/branches/main/workspaces?workspace=ws%3Amain&workspaceMode=review&reviewSnapshot=r12&returnTo=%2Fowner%2Frepo%2Fchecks%2Freview%253Ar12'
     );
     fireEvent.click(screen.getByText('Version and evidence'));
-    expect(screen.getByRole('link', { name: 'Open Classic workspace' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open current Workspace' })).toHaveAttribute(
       'href',
-      '/owner/repo/branches/main/workspaces?workspace=ws%3Amain'
+      '/owner/repo/workspace-shell?draft=ws%3Amain'
     );
     expect(mocks.detail).toHaveBeenCalledWith('p', 'review:r12', expect.any(AbortSignal));
     expect(mocks.list).not.toHaveBeenCalled();

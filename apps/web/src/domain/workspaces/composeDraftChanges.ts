@@ -103,6 +103,9 @@ export function composeDraftChangeCards(
   }
   const visit = (card: WorkspaceAuthoringCard): WorkspaceAuthoringCard[] => {
     if (unchanged(card)) return [];
+    // The container of the sections is structure. A first document is as many changes as it has sections.
+    if (card.path === 'candidate' && record(card.before ?? card.after))
+      return children(card).flatMap(visit);
     if (card.before === undefined || card.after === undefined) return [card];
     const bothObjects = record(card.before) && record(card.after);
     const bothNodeLists =
@@ -150,8 +153,4 @@ export function composeCardsAtPath(cards: readonly WorkspaceAuthoringCard[], pat
     const projected = atPath(card, path);
     return projected && !unchanged(projected) ? [projected] : [];
   });
-}
-
-export function composeDraftValueAtPath(document: TransitionProtocolValue, path: string) {
-  return resolvePath(document, path);
 }

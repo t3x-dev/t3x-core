@@ -2,7 +2,12 @@
 
 import { CircleAlert, GitBranch, GitCommitHorizontal, GitPullRequest, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { workspaceShellLocation } from '@/domain/project/repoPath';
+import { useRouter } from 'next/navigation';
+import { type FormEvent, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { getBranchNameError, normalizeBranchName } from '@/domain/project/branchName';
+import { repositoryBranchHref, workspaceShellLocation } from '@/domain/project/repoPath';
 import { useBranches } from '@/hooks/shared/useBranches';
 import styles from './ProjectReviewsList.module.css';
 import { StartRow } from './RepositoryStart';
@@ -22,7 +27,7 @@ export function FirstPullRequest({
 }) {
   // Only read the branch inventory for an empty repository list. Eligibility
   // still comes from the comparison endpoint when the user starts a PR.
-  const { branches, branchHeads, loading, error, refresh, hasFullList } = useBranches(
+  const { branches, branchHeads, loading, error, refresh, hasFullList, create } = useBranches(
     projectId,
     canEdit
   );
@@ -65,23 +70,90 @@ export function FirstPullRequest({
         </button>
       </StartRow>
     );
+  if (target && !source)
+    return (
+      <SecondBranch
+        from={target}
+        branches={branches}
+        create={(name) => create(name, target)}
+        hrefOf={(name) => repositoryBranchHref(base, '', name)}
+      />
+    );
   return (
     <StartRow
       icon={target ? GitBranch : GitCommitHorizontal}
-      title={
-        !target ? 'No commits yet' : source ? 'No changes to compare' : 'Create a second branch'
-      }
+      title={target ? 'No changes to compare' : 'No commits yet'}
       detail={
-        !target
-          ? `Commit to ${branch} before comparing branches.`
-          : source
-            ? `Commit changes on ${branch}.`
-            : 'Open tools → Branches'
+        target ? `Commit changes on ${branch}.` : `Commit to ${branch} before comparing branches.`
       }
     >
       <Link href={workspaceShellLocation(base, branch)} data-primary prefetch={false}>
         Open Workspace
       </Link>
     </StartRow>
+  );
+}
+
+/** A pull request needs a second branch, so the first one starts here. */
+function SecondBranch({
+  from,
+  branches,
+  create,
+  hrefOf,
+}: {
+  from: string;
+  branches: string[];
+  create: (name: string) => Promise<unknown>;
+  hrefOf: (name: string) => string;
+}) {
+  const router = useRouter();
+  const [text, setText] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  const name = normalizeBranchName(text);
+  const invalid = name ? getBranchNameError(name, branches) : null;
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!name || invalid || creating) return;
+    setCreating(true);
+    setFailed(undefined);
+    try {
+      await create(name);
+      router.push(hrefOf(name));
+    } catch (cause) {
+      setFailed(cause instanceof Error ? cause.message : 'The branch was not created.');
+      setCreating(false);
+    }
+  };
+  const problem = invalid ?? failed;
+  return (
+    <form className={styles.firstBranch} onSubmit={submit}>
+      <h2>Start with a branch</h2>
+      <p>
+        A pull request brings the changes of a branch into {from}. This project only has {from}.
+      </p>
+      <div>
+        <Input
+          aria-label="Name of the new branch"
+          aria-describedby={problem ? 'first-branch-problem' : undefined}
+          aria-invalid={!!problem}
+          autoComplete="off"
+          placeholder="new-prices"
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+            setFailed(undefined);
+          }}
+        />
+        <Button type="submit" disabled={!name || !!invalid || creating}>
+          {creating ? 'Creating…' : 'Create branch'}
+        </Button>
+      </div>
+      {problem ? (
+        <p id="first-branch-problem" role="alert">
+          {problem}
+        </p>
+      ) : null}
+    </form>
   );
 }

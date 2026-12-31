@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { openModules } from '../fixtures/schema-review';
+import { openModules, saveSchemaButton } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
 import { API_BASE, waitForRequestBudget } from '../fixtures/api-helpers';
 
@@ -220,7 +220,7 @@ test('signed-in Studio preserves community releases while enforcing destination 
     });
     await page.getByRole('button', { name: 'Edit schema', exact: true }).click();
     await expect((await openModules(page)).getByText('Community release definition')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Review changes', exact: true })).toBeEnabled();
+    await expect(saveSchemaButton(page)).toBeEnabled();
     await page.screenshot({
       path: testInfo.outputPath('studio-community-release.png'),
       animations: 'disabled',

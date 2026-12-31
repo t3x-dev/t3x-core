@@ -7,7 +7,7 @@
 .states a {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-height: 44px;
   margin-bottom: -1px;
   border-bottom: 2px solid transparent;
@@ -26,6 +26,9 @@
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
+.states .only {
+  margin-left: auto;
+}
 .details {
   display: grid;
   gap: 12px;
@@ -43,6 +46,14 @@
 }
 .changes:first-child {
   margin-top: -14px;
+}
+.more {
+  display: block;
+  padding: 12px 16px;
+  border-top: 1px solid var(--stroke-divider);
+  color: var(--action);
+  font-size: 14px;
+  font-weight: 500;
 }
 .details footer {
   display: flex;

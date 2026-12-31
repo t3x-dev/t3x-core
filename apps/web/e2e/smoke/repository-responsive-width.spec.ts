@@ -33,7 +33,6 @@ async function expectStateLayout(page: Page, expectedWidth: number) {
   for (const region of [
     page.getByRole('tablist', { name: 'State views' }).locator('..'),
     page.getByRole('tabpanel', { name: /^(Overview|Structure)$/ }),
-    page.getByTestId('state-page-footer').locator(':scope > div'),
   ]) {
     await expectCentered(region, pane, expectedWidth);
   }
@@ -89,7 +88,7 @@ test('Repository pages align, the Schema editor included', async ({ page, reques
         ['checks', header('Run')],
         ['reviews', header('Reviews')],
         ['pull-requests', header('Pull requests')],
-        ['community', page.getByRole('heading', { name: 'Community', exact: true })],
+        ['community', header('Community')],
         ['settings', page.locator('[data-repository-settings]')],
       ] as const) {
         await page.goto(`${path}/${route}`);
@@ -116,7 +115,7 @@ test('Repository pages align, the Schema editor included', async ({ page, reques
     }
 });
 
-test('Workspace centers chat alone and gives an open panel the remaining width', async ({
+test('Workspace chat fills the page, centers its messages and gives an open panel the remaining width', async ({
   page,
   request,
 }) => {
@@ -128,21 +127,30 @@ test('Workspace centers chat alone and gives an open panel the remaining width',
     await page.goto(`${(await project.json()).data.canonical_path}/workspace-shell`);
     const workspace = page.getByRole('region', { name: 'Workspace', exact: true });
     const chat = workspace.getByRole('region', { name: 'Chat', exact: true });
+    const box = chat.locator('form');
     const opened = workspace.getByRole('region', { name: 'Panel', exact: true });
     const pane = await bounds(page.locator('[data-project-view="workspace-shell"]'));
+    const list = await bounds(workspace.getByRole('navigation', { name: 'Conversations' }));
+    expect(list.left).toBeCloseTo(pane.left, 0);
+    const beside = { left: list.left + list.width, width: pane.width - list.width };
+    await expectCentered(chat, beside, beside.width);
+    await expectCentered(box, beside, 768);
     await workspace.getByRole('button', { name: 'Close conversations' }).click();
-    await expectCentered(chat, pane, 800);
+    await expectCentered(chat, pane, pane.width);
+    await expectCentered(box, pane, 768);
     await workspace.getByRole('button', { name: 'Draft', exact: true }).click();
     await expect(opened).toBeVisible();
-    expect((await bounds(chat)).left).toBeCloseTo(pane.left + 20, 0);
+    expect((await bounds(chat)).left).toBeCloseTo(pane.left, 0);
     const panel = await bounds(opened);
-    expect(panel.left + panel.width).toBeCloseTo(pane.left + pane.width - 20, 0);
+    expect(panel.left + panel.width).toBeCloseTo(pane.left + pane.width - 16, 0);
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(chat).toBeHidden();
-    await expectCentered(opened, { left: 0, width: 390 }, 366);
+    await expectCentered(opened, { left: 0, width: 390 }, 374);
     await workspace.getByRole('button', { name: 'Close panel', exact: true }).click();
     await expect(opened).toBeHidden();
-    await expectCentered(chat, { left: 0, width: 390 }, 366);
+    await expectCentered(chat, { left: 0, width: 390 }, 390);
+    await expectCentered(box, { left: 0, width: 390 }, 354);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   } finally {
     await cleanupProject(request, projectId);
   }

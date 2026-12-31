@@ -58,7 +58,7 @@
   align-items: center;
   gap: 4px 8px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 16px;
 }
@@ -97,7 +97,7 @@
   flex: 1 1 8rem;
   min-width: 0;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 16px;
 }
 

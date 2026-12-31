@@ -84,6 +84,14 @@ it.each([
   expect((await request(format, projectId, digest, '&scope=full-state-value')).status).toBe(400);
 });
 
+it('says so when a version has no schema to bundle', async () => {
+  const response = await request('bundle');
+  expect(response.status).toBe(400);
+  expect((await response.json()).error.message).toBe(
+    'This version has no Schema to add to the file'
+  );
+});
+
 it('does not resolve a commit from a different project', async () => {
   const other = await insertProject(mockDB, testData.project({ name: 'Other project' }));
   expect((await request('json', other.projectId)).status).toBe(404);

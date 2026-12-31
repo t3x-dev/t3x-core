@@ -28,7 +28,6 @@ import { studioPublicationBlocker } from '@/domain/schemas/studioPublication';
 import { usePreviewStudioPublication } from '@/hooks/schemas/usePreviewStudioPublication';
 import { usePublishStudioSchema } from '@/hooks/schemas/usePublishStudioSchema';
 import { SchemaDefinitionReader } from './SchemaDefinitionReader';
-import { SchemaEditorSelect } from './SchemaEditorSelect';
 import s from './StudioPublishDialog.module.css';
 
 export function StudioPublishDialog({
@@ -293,7 +292,7 @@ export function StudioPublishDialog({
                   </div>{' '}
                   <label htmlFor={`${id}-license`} className="grid gap-1 text-sm">
                     License
-                    <SchemaEditorSelect
+                    <select
                       id={`${id}-license`}
                       value={license}
                       onChange={(event) => setLicense(event.target.value as typeof license)}
@@ -306,7 +305,7 @@ export function StudioPublishDialog({
                           </option>
                         )
                       )}
-                    </SchemaEditorSelect>
+                    </select>
                   </label>
                 </div>
                 <label htmlFor={`${id}-description`} className="grid gap-1 text-sm">
