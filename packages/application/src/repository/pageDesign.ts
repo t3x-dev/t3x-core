@@ -3,7 +3,7 @@ import { canonicalizeProtocolValue, type State } from '@t3x-dev/transition';
 import { type DefaultTreeAdapterMap, parse } from 'parse5';
 import { documentFields, verifyCommittedStateIdentity } from './exportState';
 import { FACT_STYLES, type FactNote, type FactPlace, factKey, writeFact } from './factNotes';
-import { escapeHtml, isRecord, placeholder, type Value, versionLine } from './readableState';
+import { escapeHtml, isRecord, label, placeholder, type Value, versionLine } from './readableState';
 
 /**
  * A page drawn by someone else, often an AI, with empty places that T3X fills from a committed
@@ -12,9 +12,11 @@ import { escapeHtml, isRecord, placeholder, type Value, versionLine } from './re
  *
  * - `{{trip/people}}` is one value. `~1` stands for `/` and `~0` for `~` inside a name.
  * - `{{trip/cost | number}}` writes 195000 as 195,000.
- * - `data-each="trip/stays"` repeats its element for each item, also when the items have names.
- *   `data-sort="date"` orders them by one of their fields. Inside, `{{.}}` is the item,
- *   `{{./name}}` one of its fields and `{{#}}` its number.
+ * - `{{trip/open_questions | name}}` writes the name of the field: Open questions.
+ * - `data-each="trip/stays"` repeats its element for each item of a list or entry of a group. In a
+ *   group that holds both plain values and groups, it repeats for the groups. `data-sort="date"`
+ *   orders them by one of their fields. Inside, `{{.}}` is the item, `{{./name}}` one of its fields
+ *   and `{{#}}` its number.
  * - `data-if="trip/notes"` keeps its element only while that field has a value.
  * - `data-bar="budget/build of budget/total"` makes its element that part of the full width.
  * - `{{@project}}` is the name of the project.
@@ -62,7 +64,7 @@ const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const ENTITIES: Record<string, string> = { lt: '<', gt: '>', quot: '"', '#39': "'", amp: '&' };
 const PLACE = /\{\{([^{}]*)\}\}/g;
 
-type Path = { from: 'document' | 'item'; keys: string[]; number?: true };
+type Path = { from: 'document' | 'item'; keys: string[]; format?: 'number' | 'name' };
 type Place = Path | { from: 'number' } | { from: 'project' };
 type DesignNode =
   | { text: (string | Place)[] }
@@ -170,9 +172,12 @@ export function readPageDesign(source: string): PageDesign {
           : name === '@project'
             ? { from: 'project' }
             : readPath(name);
-      if (format === 'number' && place && 'keys' in place) place.number = true;
+      if ((format === 'number' || format === 'name') && place && 'keys' in place)
+        place.format = format;
       else if (format !== undefined)
-        problems.add(`"${match[0].slice(0, 60)}" has an unknown format. Only "| number" works.`);
+        problems.add(
+          `"${match[0].slice(0, 60)}" has an unknown format. Only "| number" and "| name" work.`
+        );
       if (!place) problems.add(`"${match[0].slice(0, 60)}" does not name a field.`);
       else if (!inList && (place.from === 'item' || place.from === 'number'))
         problems.add(`"${match[0]}" only works inside an element with data-each.`);
@@ -302,12 +307,13 @@ function valuePlaces(value: Value, keys: string[] = []): { keys: string[]; value
   return [{ keys, value }];
 }
 
-/** The items of a list, or of a group whose fields are all groups themselves. */
+/** The items of a list, or the entries of a group. Plain values beside groups are not items. */
 function listItems(value: Value): [string, Value][] | null {
   if (Array.isArray(value)) return value.map((item, index) => [String(index), item]);
   if (!isRecord(value)) return null;
-  const items = Object.entries(value);
-  return items.length && items.every(([, item]) => isRecord(item)) ? items : null;
+  const entries = Object.entries(value);
+  const groups = entries.filter(([, item]) => isRecord(item));
+  return groups.length ? groups : entries;
 }
 
 function fieldOf(value: Value, keys: readonly string[]): Value | undefined {
@@ -394,11 +400,15 @@ export function fillPageDesign(
       missing.add(writePath(keys));
       return none('not set');
     }
+    if (path.format === 'name') {
+      const name = keys.at(-1);
+      return escapeHtml(name === '*' ? String(scope!.number) : label(name ?? title));
+    }
     shown.add(writePath(keys));
     const empty = placeholder(value);
     if (empty) return none(empty);
     const line = (item: Value): string =>
-      path.number && typeof item === 'number'
+      path.format === 'number' && typeof item === 'number'
         ? item.toLocaleString('en-US', { maximumFractionDigits: 20 })
         : Array.isArray(item)
           ? item.map(line).join(', ')
@@ -433,8 +443,13 @@ export function fillPageDesign(
       );
     const element = (inner: Scope) => {
       if (node.when) {
-        const { value } = find(node.when, inner);
-        if (value === undefined || value === false || placeholder(value)) return '';
+        const { value, keys } = find(node.when, inner);
+        if (value === undefined || value === false) return '';
+        if (placeholder(value)) {
+          // Left out on purpose, because it is empty.
+          shown.add(writePath(keys));
+          return '';
+        }
       }
       const attributes = [...node.attributes];
       if (node.bar) {
