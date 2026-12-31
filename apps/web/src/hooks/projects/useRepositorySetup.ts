@@ -89,7 +89,11 @@ export function useRepositorySetup() {
             undefined,
             owner,
             undefined,
-            source ? startFrom(source, withContent) : undefined
+            source
+              ? startFrom(source, withContent)
+              : visibility === 'public'
+                ? { visibility, confirm_publication: true, public_reading: 'values' }
+                : undefined
           );
       setStarted(true);
       const id = state.project.project_id;
@@ -97,7 +101,7 @@ export function useRepositorySetup() {
       if (!store.projects.some((project) => project.id === id))
         store.addToProjects(apiProjectToSummary(state.project));
       if (!source && !file) await openWorkspace(id, name);
-      if (visibility === 'public')
+      if (visibility === 'public' && state.project.visibility !== 'public')
         await changeProjectVisibility(id, {
           expected_visibility: 'private',
           visibility,

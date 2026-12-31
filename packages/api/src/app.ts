@@ -259,10 +259,11 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
     },
   });
 
-  if (options?.projectLifecyclePolicy || options?.guestPolicy) {
+  if (options?.projectLifecyclePolicy || options?.projectVisibilityPolicy || options?.guestPolicy) {
     api.use('*', async (c, next) => {
       const context = c as Context<AppEnv>;
       context.set('projectLifecyclePolicy', options.projectLifecyclePolicy);
+      context.set('projectVisibilityPolicy', options.projectVisibilityPolicy);
       context.set('guestPolicy', options.guestPolicy);
       return next();
     });

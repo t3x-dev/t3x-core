@@ -84,6 +84,10 @@ export interface ProjectWithStats extends Project {
 }
 
 export interface CreateProjectInput {
+  /** Defaults to private. Only an empty project may be published during creation. */
+  visibility?: 'private' | 'public';
+  confirm_publication?: boolean;
+  public_reading?: ProjectPublicReading;
   initialize_readme?: boolean;
   tags?: string[];
   namespace?: string;
