@@ -7,7 +7,11 @@ import {
   type SourceExcerpt,
   writtenPlaces,
 } from '@/domain/workspaces/actionSources';
-import { describeQuoteLocation, sourceFileHref } from '@/domain/workspaces/reportedSource';
+import {
+  describeComment,
+  describeQuoteLocation,
+  sourceFileHref,
+} from '@/domain/workspaces/reportedSource';
 import { useProjectMaterials } from '@/hooks/materials/useProjectMaterials';
 import { useQuoteLocation } from '@/hooks/materials/useQuoteLocation';
 import { useTurn } from '@/hooks/shared/useApi';
@@ -59,6 +63,27 @@ function OriginalMessage({ source, projectId }: { source: SourceExcerpt; project
     </blockquote>
   );
 }
+function CommentSource({
+  pullRequest,
+  quote,
+  projectId,
+  note,
+  panel,
+}: {
+  pullRequest: number;
+  quote?: string;
+  projectId: string;
+  note?: string;
+  panel?: boolean;
+}) {
+  const { kind, name, open } = describeComment(projectId, pullRequest);
+  return (
+    <SourceBox kind={kind} name={name} quote={quote} note={note} open={open} panel={panel}>
+      {!panel && <SourceLink href={open.href}>{open.label}</SourceLink>}
+    </SourceBox>
+  );
+}
+
 /** A source without recorded words. It still opens, so a person can look for them. */
 function Reference({
   source,
@@ -72,6 +97,8 @@ function Reference({
   note?: string;
 }) {
   const [open, setOpen] = useState(false);
+  if (source.pullRequest)
+    return <CommentSource pullRequest={source.pullRequest} projectId={projectId} note={note} />;
   if (source.hash)
     return (
       <SourceBox kind="chat" name="Conversation in T3X" note={note}>
@@ -143,6 +170,16 @@ function Citation({
   const [open, setOpen] = useState(false);
   if (!source.quote)
     return <Reference source={source} projectId={projectId} materials={materials} note={note} />;
+  if (source.pullRequest)
+    return (
+      <CommentSource
+        pullRequest={source.pullRequest}
+        quote={source.quote}
+        projectId={projectId}
+        note={note}
+        panel={panel}
+      />
+    );
   if (!source.hash)
     return visible ? (
       <MaterialQuote
@@ -185,7 +222,7 @@ export function ActionSources({
   const [open, setOpen] = useState(expanded);
   const { bindings, related } = actionSources(projectId, action);
   const unquoted = [...related, ...bindings.flatMap(({ evidence }) => evidence)].some(
-    ({ hash, quote }) => !hash && !quote
+    ({ hash, pullRequest, quote }) => !hash && !pullRequest && !quote
   );
   const { materials } = useProjectMaterials(projectId, open && unquoted);
   if (!action.generation) return null;

@@ -2,9 +2,10 @@ import type { ReactNode } from 'react';
 import {
   describeReportedSource,
   lacksSource,
+  needsVerification,
   type ReportedSourceDetails,
 } from '@/domain/workspaces/reportedSource';
-import { SourceBox, SourceStatement } from './SourceBox';
+import { SourceBox, SourceLink, SourceStatement } from './SourceBox';
 
 /** What an AI tool said led to an edit. */
 export function ReportedSource({
@@ -39,9 +40,13 @@ export function ReportedSource({
       open={open}
       panel={panel}
     >
-      <SourceStatement open={panel ? undefined : open} fact={fact} verifiedBy={verifiedBy}>
-        {children}
-      </SourceStatement>
+      {needsVerification(source) ? (
+        <SourceStatement open={panel ? undefined : open} fact={fact} verifiedBy={verifiedBy}>
+          {children}
+        </SourceStatement>
+      ) : (
+        !panel && open && <SourceLink href={open.href}>{open.label}</SourceLink>
+      )}
     </SourceBox>
   );
 }

@@ -1,3 +1,4 @@
+import type { PullRequestComment } from '@t3x-dev/api-client';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
@@ -12,6 +13,7 @@ import { getProjectIdRepoPath, workspaceShellLocation } from '@/domain/project/r
 import { useDecisionKeys } from '@/hooks/projects/useDecisionKeys';
 import { ChangeDecision } from './ChangeDecision';
 import { ChangeStory } from './ChangeStory';
+import { ChangeComments, type CommentActions } from './PullRequestComments';
 import styles from './PullRequestOverview.module.css';
 
 /** The changes of a pull request. A row opens to where both sides come from. */
@@ -26,6 +28,8 @@ export function PullRequestChangeRows({
   deciding = false,
   decide,
   onOpenChange,
+  comments = [],
+  commentActions,
 }: {
   projectId: string;
   repositoryPath?: string;
@@ -39,6 +43,9 @@ export function PullRequestChangeRows({
   decide?: (id: string, choice?: MergeChoice) => void;
   /** Leave this out where the list itself links to the pull request. */
   onOpenChange?: (path: string, field?: string) => void;
+  comments?: readonly PullRequestComment[];
+  /** Left out where nobody comments. */
+  commentActions?: CommentActions;
 }) {
   const terminal = pullRequest.status === 'merged' || pullRequest.status === 'closed';
   // The first change shows its story at once, a conflict before the others. A person opens the rest.
@@ -113,6 +120,16 @@ export function PullRequestChangeRows({
                 </button>
               )}
             </ChangeStory>
+          )}
+          {review && (
+            <ChangeComments
+              projectId={projectId}
+              repositoryPath={repositoryPath}
+              changeId={row.id}
+              name={row.name}
+              comments={comments}
+              actions={commentActions}
+            />
           )}
         </ChangeRow>
       ))}

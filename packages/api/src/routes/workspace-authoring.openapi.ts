@@ -181,8 +181,16 @@ const ReportedSource = z
       })
       .strict()
       .optional(),
+    comment: z
+      .object({ pull_request_number: z.number().int().positive(), id: Identity })
+      .strict()
+      .optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ url, file, comment }) => !comment || (!url && !file),
+    'A comment is a source of its own. Send it without url and file.'
+  );
 const LocalChanges = z
   .object({
     expected_revision: z.number().int().nonnegative(),

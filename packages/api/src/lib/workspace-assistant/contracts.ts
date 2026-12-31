@@ -7,6 +7,7 @@ import type {
   ProposalGenerationImageInput,
   ProposalGenerationSourceInput,
 } from '../proposal-generation';
+import type { CommentAddress } from '../pull-request-comments';
 import type { SemanticSchemaLayout } from '../semantic-schema-layout';
 import type { WorkspaceAuthoringBasis } from '../workspace-authoring';
 
@@ -43,6 +44,7 @@ export interface AssistantOpenProposal {
   operations: DraftYOp[];
   paths: string[];
   turnHashes: string[];
+  comments: CommentAddress[];
 }
 export interface AssistantFieldChange {
   path: string;
@@ -81,6 +83,15 @@ export interface PreparedAssistantContext {
     candidateWindowTruncated: boolean;
   };
   openProposal?: AssistantOpenProposal;
+  /** Open comments on the pull request of this branch, oldest first. */
+  comments?: Array<{
+    id: string;
+    pullRequest: number;
+    words: string;
+    on?: string;
+    value?: string | number | boolean | null;
+    writtenAt: string;
+  }>;
   turns: AssistantTurn[];
   olderTurnsAvailable: boolean;
   prompt: LLMPrompt;

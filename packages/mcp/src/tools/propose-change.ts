@@ -22,7 +22,7 @@ export const proposeChangeDef: ToolDef = {
     'Propose a change in one call: save it to the private Draft, run the checks and return the Review link. The branch does not change until the person commits it.',
     'Always say which branch the change is on: the result names it.',
     'Use it as soon as the person settles or changes something this repository records.',
-    'Read the current values first, so that paths match: t3x_resolve_repository, then t3x_committed_state.',
+    'Read the current values first, so that paths match: t3x_resolve_repository, then t3x_committed_state. Then read the open comments of that branch with t3x_context.',
     'The result lists every change in the Review as one line: "~ place: before → after", "+ place: new" or "- place: old". Show those lines and the link to the person. With includes_earlier_changes, some lines were already waiting in the Draft; say so.',
   ].join('\n'),
   inputSchema: {
@@ -55,7 +55,18 @@ export const proposeChangeDef: ToolDef = {
         type: 'string',
         maxLength: 4000,
         description:
-          'The exact words in which the person decided this. Copy them; never paraphrase or invent them.',
+          'The exact words in which the person decided this, or the words of the comment. Copy them; never paraphrase or invent them.',
+      },
+      comment: {
+        type: 'object',
+        description:
+          'The open comment that this change answers, from t3x_context. The quote is then the words of that comment. Only when the person agreed to act on it.',
+        properties: {
+          id: { type: 'string' },
+          pull_request_number: { type: 'integer' },
+        },
+        required: ['id', 'pull_request_number'],
+        additionalProperties: false,
       },
       why: {
         type: 'string',
@@ -165,8 +176,16 @@ async function startBranch(
 
 export const proposeChangeHandler: ToolHandler = async (args, options) =>
   withTransitionApi(async (client) => {
-    const { repository, request_id, operations, quote, why, include_existing_edits, new_branch } =
-      args;
+    const {
+      repository,
+      request_id,
+      operations,
+      quote,
+      comment,
+      why,
+      include_existing_edits,
+      new_branch,
+    } = args;
     const from = args.ref ?? 'main';
     const address =
       typeof repository === 'string' ? repository.match(/^\/?([^/\s]+)\/([^/\s]+)$/) : null;
@@ -219,7 +238,10 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
         request_id: actionId,
         ...expected,
         operations: operations as TransitionProtocolValue[],
-        source: { quote } satisfies ReportedChangeSourceInput,
+        source: {
+          quote,
+          ...(comment ? { comment: comment as ReportedChangeSourceInput['comment'] } : {}),
+        },
         ...(text(why) ? { reason: why } : {}),
       });
     if (saved && stable(saved.operations) !== stable(operations)) {

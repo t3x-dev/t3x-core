@@ -1,6 +1,11 @@
 import { isDeepStrictEqual } from 'node:util';
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
-import type { MergeWorkspaceDecision } from '@t3x-dev/api-client';
+import {
+  BranchCommentsSchema,
+  type MergeWorkspaceDecision,
+  type PullRequestComment,
+  PullRequestCommentSchema,
+} from '@t3x-dev/api-client';
 import { MergePathError, uniqueMergePaths, validateMergePaths } from '@t3x-dev/application';
 import {
   collectResult,
@@ -47,7 +52,8 @@ import { getDB } from '../lib/db';
 import { zodErrorHook } from '../lib/errors';
 import { readMergeDraftDecision, type StoredMergeDecision } from '../lib/merge-draft-decisions';
 import { isOwnProposal } from '../lib/own-proposal';
-import { assertProjectAccess } from '../lib/project-access';
+import { assertProjectAccess, assertProjectEditAndRead } from '../lib/project-access';
+import { openBranchComments, pullRequestComments } from '../lib/pull-request-comments';
 import {
   buildCompareCandidates,
   loadRepositoryCommit,
@@ -177,6 +183,9 @@ const PullRequestActivitySchema = z.object({
     'status_changed',
     'checks_reran',
     'commented',
+    'comment_answered',
+    'comment_resolved',
+    'comment_reopened',
     'base_updated',
     'merged',
     'closed',
@@ -201,6 +210,7 @@ const PullRequestDetailSchema = PullRequestSchema.extend({
   diff_summary: PullRequestDiffSummarySchema,
   checks: z.array(PullRequestCheckSchema),
   activity: z.array(PullRequestActivitySchema),
+  comments: z.array(PullRequestCommentSchema),
   required_action: z.object({ kind: z.literal('schema_migration'), branch: z.string() }).nullable(),
   /** The target branch asks for another reviewer, and the person who reads this is the author. */
   needs_another_reviewer: z.boolean(),
@@ -320,6 +330,7 @@ async function toApiDetail(db: AnyDB, pullRequest: StoredPullRequest, reader: Ac
     diff_summary: pullRequest.diffSummary,
     checks: checks.map(toApiCheck),
     activity: activity.map(toApiActivity),
+    comments: pullRequestComments(pullRequest, activity),
     required_action:
       pullRequest.status === 'blocked' &&
       readinessCurrent &&
@@ -1934,6 +1945,171 @@ pullRequestRoutes.openapi(closePullRequestRoute, async (c) => {
 const PullRequestNumberSchema = z.object({
   projectId: z.string().min(1),
   number: z.coerce.number().int().positive(),
+});
+
+/** An app reads comments. Only a person writes one, so nobody mistakes the words of an AI for a wish. */
+async function requireCommenter(c: Context, projectId: string) {
+  const db = await getDB();
+  const access = await assertProjectEditAndRead(c, db, projectId);
+  if (access instanceof Response) return access;
+  const actor = readerOf(c);
+  return actor.kind === 'human'
+    ? { db, actor }
+    : c.json(errorBody('FORBIDDEN', 'Only a person can comment on a pull request.'), 403);
+}
+
+const commentResponses = {
+  403: {
+    description: 'Only a person who can edit the project comments',
+    content: { 'application/json': { schema: ErrorResponseSchema } },
+  },
+  404: {
+    description: 'Project, pull request, change or comment not found',
+    content: { 'application/json': { schema: ErrorResponseSchema } },
+  },
+};
+
+const commentRoute = createRoute({
+  method: 'post',
+  path: '/v1/projects/{projectId}/pull-requests/{number}/comments',
+  tags: ['Pull requests'],
+  summary: 'Comment on a pull request or on one of its changes',
+  request: {
+    params: PullRequestNumberSchema,
+    body: {
+      content: {
+        'application/json': {
+          schema: z.strictObject({
+            body: z.string().trim().min(1).max(10_000),
+            /** The id of a change in the merge review. Leave it out for the whole pull request. */
+            change_id: z.string().min(1).max(8192).optional(),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: 'The pull request with its comments',
+      content: { 'application/json': { schema: SuccessResponseSchema(PullRequestDetailSchema) } },
+    },
+    ...commentResponses,
+  },
+});
+
+pullRequestRoutes.openapi(commentRoute, async (c) => {
+  const { number, projectId } = c.req.valid('param');
+  const { body, change_id: changeId } = c.req.valid('json');
+  const access = await requireCommenter(c, projectId);
+  if (access instanceof Response) return access;
+  const { db, actor } = access;
+  const pullRequest = await findPullRequestByNumber(db, projectId, number);
+  if (!pullRequest)
+    return c.json(errorBody('PULL_REQUEST_NOT_FOUND', 'Pull request not found.'), 404);
+  let about: PullRequestComment['about'] = null;
+  if (changeId) {
+    const { changes } = await reviewRepositoryYOpsMerge({
+      db,
+      projectId,
+      sourceDigest: pullRequest.sourceCommitHash,
+      targetDigest: pullRequest.targetBaseCommitHash,
+    });
+    const change = changes.find(({ id }) => id === changeId);
+    if (!change)
+      return c.json(errorBody('NOT_FOUND', 'This pull request no longer has that change.'), 404);
+    const { node, path, source: value } = change;
+    const single =
+      value === null || ['string', 'number', 'boolean'].includes(typeof value)
+        ? { value: value as string | number | boolean | null }
+        : {};
+    about = { change_id: changeId, node, path, ...single, commit: pullRequest.sourceCommitHash };
+  }
+  const updated = await db.transaction(async (tx) => {
+    await addPullRequestActivity(tx, pullRequest.pullRequestId, {
+      actorId: actor.id,
+      type: 'commented',
+      message: body,
+      details: { ...actorAudit(actor), ...(about && { about }) },
+    });
+    return updatePullRequest(tx, pullRequest.pullRequestId, {});
+  });
+  const data = await toApiDetail(db, updated ?? pullRequest, actor);
+  return c.json({ success: true as const, data }, 201);
+});
+
+const resolveCommentRoute = createRoute({
+  method: 'post',
+  path: '/v1/projects/{projectId}/pull-requests/{number}/comments/{commentId}/resolution',
+  tags: ['Pull requests'],
+  summary: 'Resolve a comment, or open it again',
+  request: {
+    params: PullRequestNumberSchema.extend({ commentId: z.string().min(1).max(200) }),
+    body: {
+      content: { 'application/json': { schema: z.strictObject({ resolved: z.boolean() }) } },
+    },
+  },
+  responses: {
+    200: {
+      description: 'The pull request with its comments',
+      content: { 'application/json': { schema: SuccessResponseSchema(PullRequestDetailSchema) } },
+    },
+    ...commentResponses,
+  },
+});
+
+pullRequestRoutes.openapi(resolveCommentRoute, async (c) => {
+  const { number, projectId, commentId } = c.req.valid('param');
+  const { resolved } = c.req.valid('json');
+  const access = await requireCommenter(c, projectId);
+  if (access instanceof Response) return access;
+  const { db, actor } = access;
+  const pullRequest = await findPullRequestByNumber(db, projectId, number);
+  if (!pullRequest)
+    return c.json(errorBody('PULL_REQUEST_NOT_FOUND', 'Pull request not found.'), 404);
+  const known = await db.transaction(async (tx) => {
+    // Two people who press it at the same time leave one entry.
+    await acquirePullRequestLock(tx, projectId, number);
+    const activity = await listPullRequestActivity(tx, pullRequest.pullRequestId);
+    const comment = pullRequestComments(pullRequest, activity).find(({ id }) => id === commentId);
+    if (comment && !!comment.resolved !== resolved)
+      await addPullRequestActivity(tx, pullRequest.pullRequestId, {
+        actorId: actor.id,
+        type: resolved ? 'comment_resolved' : 'comment_reopened',
+        message: '',
+        details: { ...actorAudit(actor), comment_id: commentId },
+      });
+    return !!comment;
+  });
+  if (!known) return c.json(errorBody('NOT_FOUND', 'Comment not found.'), 404);
+  return c.json({ success: true as const, data: await toApiDetail(db, pullRequest, actor) }, 200);
+});
+
+const branchCommentsRoute = createRoute({
+  method: 'get',
+  path: '/v1/projects/{projectId}/pull-request-comments',
+  tags: ['Pull requests'],
+  summary: 'Read the open comments on the open pull requests of a branch',
+  request: {
+    params: z.object({ projectId: z.string().min(1) }),
+    query: z.object({ branch: z.string().min(1).max(200) }),
+  },
+  responses: {
+    200: {
+      description: 'Open comments, oldest first',
+      content: { 'application/json': { schema: SuccessResponseSchema(BranchCommentsSchema) } },
+    },
+    404: commentResponses[404],
+  },
+});
+
+// @ts-expect-error - OpenAPI handler return type
+pullRequestRoutes.openapi(branchCommentsRoute, async (c) => {
+  const { projectId } = c.req.valid('param');
+  const { access, db } = await requireProject(c, projectId);
+  if (access instanceof Response) return access;
+  const comments = await openBranchComments(db, projectId, c.req.valid('query').branch);
+  c.header('Cache-Control', 'private, no-store');
+  return c.json({ success: true as const, data: { comments } }, 200);
 });
 
 /** Who asks for a change of a pull request. A machine needs the right to propose. */

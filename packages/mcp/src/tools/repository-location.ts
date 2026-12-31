@@ -60,6 +60,25 @@ export const repositoryLocationHandler: ToolHandler = async ({ repository, ref }
   }
 };
 
+/** One branch of an owner/name address. */
+export async function repositoryBranch(
+  client: T3xClient,
+  repository: unknown,
+  ref: unknown,
+  options?: Parameters<ToolHandler>[1]
+) {
+  const parts =
+    typeof repository === 'string' ? repository.match(/^\/?([^/\s]+)\/([^/\s]+)$/) : null;
+  if (!parts || parts.slice(1).some((part) => part === '.' || part === '..'))
+    throw new T3xApiError('INVALID_ARGUMENT', 'repository must be an owner/name address.', 400);
+  if (typeof ref !== 'string' || !ref.trim())
+    throw new T3xApiError('INVALID_ARGUMENT', 'ref must be a branch name.', 400);
+  const { project_id: projectId } = await client.resolveRepository(parts[1], parts[2]);
+  const branch = await findApiBranch(client, projectId, ref, options?.skipMainBranchInitialization);
+  if (!branch) throw new T3xApiError('BRANCH_NOT_FOUND', `Branch ${ref} not found.`, 404);
+  return { projectId, branch };
+}
+
 export async function findApiBranch(
   client: T3xClient,
   projectId: string,

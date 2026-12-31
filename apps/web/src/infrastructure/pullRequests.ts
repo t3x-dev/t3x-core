@@ -1,3 +1,4 @@
+import { BranchCommentsSchema, type PullRequestComment } from '@t3x-dev/api-client';
 import type {
   ApiPullRequestMergeReview,
   MergeChoiceDecision,
@@ -81,6 +82,9 @@ export interface ApiProjectPullRequestActivity {
     | 'status_changed'
     | 'checks_reran'
     | 'commented'
+    | 'comment_answered'
+    | 'comment_resolved'
+    | 'comment_reopened'
     | 'base_updated'
     | 'merged'
     | 'closed'
@@ -101,6 +105,7 @@ export interface ApiProjectPullRequestDetail extends ApiProjectPullRequest {
   };
   checks: ApiProjectPullRequestCheck[];
   activity: ApiProjectPullRequestActivity[];
+  comments: PullRequestComment[];
 }
 
 export interface ProjectPullRequestListData {
@@ -290,6 +295,45 @@ export async function reopenProjectPullRequest(
     { method: 'POST' }
   );
   return handleResponse<ApiProjectPullRequestDetail>(res);
+}
+
+const pullRequestAddress = (projectId: string, number: number) =>
+  `${API_V1}/projects/${encodeURIComponent(projectId)}/pull-requests/${number}`;
+
+async function sendComment(url: string, body: unknown) {
+  const res = await fetchWithTimeout(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return handleResponse<ApiProjectPullRequestDetail>(res);
+}
+
+/** With a change, the comment is about that change. */
+export const commentOnPullRequest = (
+  projectId: string,
+  number: number,
+  body: string,
+  changeId?: string
+) =>
+  sendComment(`${pullRequestAddress(projectId, number)}/comments`, { body, change_id: changeId });
+
+export const resolvePullRequestComment = (
+  projectId: string,
+  number: number,
+  commentId: string,
+  resolved: boolean
+) =>
+  sendComment(
+    `${pullRequestAddress(projectId, number)}/comments/${encodeURIComponent(commentId)}/resolution`,
+    { resolved }
+  );
+
+export async function getBranchComments(projectId: string, branch: string) {
+  const res = await fetchWithTimeout(
+    `${API_V1}/projects/${encodeURIComponent(projectId)}/pull-request-comments?branch=${encodeURIComponent(branch)}`
+  );
+  return BranchCommentsSchema.parse(await handleResponse(res));
 }
 
 export async function rerunProjectPullRequestReadiness(

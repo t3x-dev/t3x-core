@@ -6,6 +6,7 @@ import {
   type ReportedSourceInput,
 } from '@t3x-dev/storage';
 import { readMaterialPages } from './material-pages';
+import { commentUri, findComment } from './pull-request-comments';
 import { hasReadableText, pagesWithQuote, quoteContext } from './source-quote';
 
 /** The author can fix every one of these, so the message says how. */
@@ -17,8 +18,8 @@ function pageList(pages: number[]): string {
 }
 
 /**
- * Check words quoted from a saved file before the edit is saved. Finding them proves that
- * they are in the file, not that they justify the edit. A person decides that in Review.
+ * Check words quoted from a saved file or a comment before the edit is saved. Finding them proves that
+ * they are there, not that they justify the edit. A person decides that in Review.
  */
 export async function resolveReportedSource(
   db: AnyDB,
@@ -27,9 +28,21 @@ export async function resolveReportedSource(
     quote: string;
     url?: string;
     file?: { material_id: string; page?: number; from_image?: boolean };
+    comment?: { pull_request_number: number; id: string };
   }
 ): Promise<ReportedSourceInput> {
-  const { file, ...reported } = source;
+  const { file, comment, ...reported } = source;
+  if (comment) {
+    const address = { pullRequest: comment.pull_request_number, id: comment.id };
+    const found = await findComment(db, projectId, address);
+    if (!found)
+      throw new ReportedSourceError(
+        `Pull request ${address.pullRequest} has no comment ${address.id}.`
+      );
+    if (!quoteContext(found.comment.body, source.quote))
+      throw new ReportedSourceError('These words are not in the comment. Copy them exactly.');
+    return { quote: source.quote, url: commentUri(projectId, address) };
+  }
   if (!file) return reported;
   const { material_id: materialId, page, from_image: fromImage } = file;
   const material = await findMaterialById(db, materialId);

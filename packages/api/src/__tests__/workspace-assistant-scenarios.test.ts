@@ -7,6 +7,8 @@ import {
   resolveNativeYOpsPath,
 } from '@t3x-dev/core';
 import {
+  addPullRequestActivity,
+  createPullRequest,
   findTurnsByConversation,
   findWorkspaceDraft,
   insertBranch,
@@ -14,6 +16,7 @@ import {
   insertProject,
   insertTurn,
   transactWorkspaceAuthoring,
+  updatePullRequest,
   upsertWorkspaceDraft,
   upsertYSchemaArtifactVersion,
 } from '@t3x-dev/storage';
@@ -805,6 +808,69 @@ describe('Workspace conversation', () => {
     const { current } = await readWorkspaceAuthoring(setup.db, third.scope);
     const values = [timeout, path, heading].map((at) => generationValueAtPath(current, at));
     expect(values).toEqual([45, 'Works offline', 'Sync']);
+  });
+  it('names the comment that the user asked to act on, and keeps it when a later message adds to the proposal', async () => {
+    const { pullRequestId, number } = await createPullRequest(setup.db, {
+      projectId,
+      title: 'Faster answers',
+      sourceBranch: 'main',
+      targetBranch: 'release',
+      sourceCommitHash: 'sha256:source',
+      targetBaseCommitHash: 'sha256:target',
+      authorId: actor.id,
+    });
+    const comment = async (message: string) =>
+      (
+        await addPullRequestActivity(setup.db, pullRequestId, {
+          actorId: 'user:kim',
+          type: 'commented',
+          message,
+        })
+      ).activityId;
+    const wanted = await comment('Please wait 45 seconds.');
+    const other = await comment('Nice title.');
+    try {
+      const ask = await fixture();
+      const act = (instruction: string, onlyPaths: string[], commentIds: string[]): Step => ({
+        name: 'requestProposal',
+        input: { instruction, onlyPaths, commentIds },
+      });
+      const first = await ask(
+        'Do what Kim asks about waiting.',
+        [act('Set the timeout to 45', [timeout], [wanted])],
+        [set(timeout, 45)],
+        rich
+      );
+      expect(first.context.pullRequestComments.open.map(({ id }: { id: string }) => id)).toEqual([
+        wanted,
+        other,
+      ]);
+      const second = await ask(
+        'Also name it Sync.',
+        [act('Rename the service', [heading], [])],
+        [set(timeout, 45), set(heading, 'Sync')],
+        rich
+      );
+      const generated = JSON.stringify(runtime.generateStructured.mock.calls[0]);
+      expect(generated).toContain('Please wait 45 seconds.');
+      const publication = {
+        ...second.scope,
+        db: setup.db,
+        actor,
+        requestId: 'compose:' + second.candidate.transitionId,
+        transitionId: second.candidate.transitionId,
+      };
+      expect((await publishWorkspaceGeneration(publication)).value.kind).toBe('published');
+      const { actions } = await readWorkspaceAuthoring(setup.db, second.scope);
+      const sources = JSON.stringify(
+        actions.find(({ actionId }) => actionId === publication.requestId)?.generation?.preparation
+          .context.sources
+      );
+      expect(sources).toContain(`/pull-requests/${number}/comments/${wanted}`);
+      expect(sources).not.toContain(other);
+    } finally {
+      await updatePullRequest(setup.db, pullRequestId, { status: 'closed' });
+    }
   });
   it('leaves out the open proposal when the user turned it down', async () => {
     const ask = await fixture();

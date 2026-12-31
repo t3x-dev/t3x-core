@@ -340,6 +340,7 @@ export {
   createPullRequest,
   findActivePullRequestByBranches,
   findPullRequestByNumber,
+  listActivePullRequestsFromBranch,
   listPullRequestActivity,
   listPullRequestChecks,
   listPullRequestPage,

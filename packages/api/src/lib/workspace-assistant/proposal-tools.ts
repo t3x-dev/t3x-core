@@ -86,13 +86,32 @@ export function createProposalTools(
                 ),
             }
           : {}),
+        ...(prepared.comments?.length
+          ? {
+              commentIds: z
+                .array(z.enum(prepared.comments.map(({ id }) => id) as [string, ...string[]]))
+                .max(10)
+                .default([])
+                .describe(
+                  'The pullRequestComments that the user asked to act on in this edit. T3X then names them as a source. Leave empty when the edit is not about a comment.'
+                ),
+            }
+          : {}),
         onlyPaths: (selectedPath ? paths.default([selectedPath]) : paths.optional()).describe(
           'Exact YOps paths for the requested fields. Use schema.layout slotsPath plus the slot key, or the collection children path for appends, never a future item. On an empty Draft, include the intended initial fields and collections, not envelope metadata or parent containers. Defaults to the selected scalar. Change targets only on request. Omit preserved fields.'
         ),
       })
       .strict(),
     async (
-      { instruction, target, confirmedSettingsId, previewOnly, dropOpenProposal, ...requested },
+      {
+        instruction,
+        target,
+        confirmedSettingsId,
+        previewOnly,
+        dropOpenProposal,
+        commentIds = [],
+        ...requested
+      },
       operationId
     ) => {
       if (target === 'schema') {
@@ -132,6 +151,10 @@ export function createProposalTools(
           ...(open?.turnHashes ?? []),
         ]),
       ];
+      const sourceComments = [
+        ...(prepared.comments ?? []).filter(({ id }) => (commentIds as string[]).includes(id)),
+        ...(open?.comments ?? []),
+      ].filter(({ id }, index, all) => all.findIndex((other) => other.id === id) === index);
       const request = {
         workspaceId: prepared.input.workspaceId,
         expectedRevision: prepared.workspaceRevision,
@@ -159,6 +182,11 @@ export function createProposalTools(
                   JSON.stringify(open.operations),
               ]
             : []),
+          ...(sourceComments.length
+            ? [
+                'The user asked to act on comments that people wrote. They are Sources whose uri holds /comments/. Quote the comment as evidence for each value that follows from it.',
+              ]
+            : []),
           instruction,
         ].join('\n'),
         onlyPaths,
@@ -168,6 +196,7 @@ export function createProposalTools(
         // whose open question it answers. Other earlier chat remains readable context, but must
         // not silently become mutation evidence.
         sourceTurnHashes,
+        sourceComments: sourceComments.map(({ pullRequest, id }) => ({ pullRequest, id })),
         sourceMaterialIds: prepared.sources.flatMap((source) =>
           source.materialId ? [source.materialId] : []
         ),

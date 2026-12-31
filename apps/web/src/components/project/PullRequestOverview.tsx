@@ -1,3 +1,4 @@
+import type { PullRequestComment } from '@t3x-dev/api-client';
 import { ArrowRight, GitBranch, ListChecks, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useMemo } from 'react';
@@ -12,6 +13,7 @@ import { pullRequestChanges } from '@/domain/project/pullRequestChanges';
 import { DecisionTally } from './DecisionTally';
 import { PullRequestChangeRows } from './PullRequestChangeRows';
 import type { PullRequestCheck } from './PullRequestChecksPanel';
+import { type CommentActions, PullRequestComments } from './PullRequestComments';
 import type { MergeReviewLoadState } from './PullRequestMergeReviewPanel';
 import styles from './PullRequestOverview.module.css';
 
@@ -42,6 +44,7 @@ export function PullRequestOverview({
   resultHref,
   onOpenChange,
   onOpenTab,
+  comments: commentActions,
   children,
 }: {
   projectId: string;
@@ -54,6 +57,7 @@ export function PullRequestOverview({
     targetBranch: string;
     mergeCommitId?: string;
     checks?: PullRequestCheck[];
+    comments?: PullRequestComment[];
   };
   authorLabel: string;
   reviewState: MergeReviewLoadState;
@@ -63,6 +67,8 @@ export function PullRequestOverview({
   resultHref?: string;
   onOpenChange: (path: string, field?: string) => void;
   onOpenTab: (tab: 'structured-diff' | 'checks' | 'activity') => void;
+  /** Left out for a person who only reads. */
+  comments?: CommentActions;
   /** The end of the page. */
   children?: ReactNode;
 }) {
@@ -123,6 +129,8 @@ export function PullRequestOverview({
             deciding={deciding}
             decide={decide}
             onOpenChange={onOpenChange}
+            comments={pullRequest.comments}
+            commentActions={commentActions}
           />
         )}
         {items.length > visible.length && (
@@ -162,6 +170,12 @@ export function PullRequestOverview({
           <ArrowRight aria-hidden="true" size={14} />
         </Link>
       )}
+      <PullRequestComments
+        projectId={projectId}
+        repositoryPath={repositoryPath}
+        comments={pullRequest.comments ?? []}
+        actions={commentActions}
+      />
       {children}
     </div>
   );

@@ -42,6 +42,7 @@ import {
 } from './inference';
 import { outOfScopeOperation, trialWorkspaceProposal } from './proposal-generation-trial';
 import { matchOperationsToChanges } from './proposal-operation-intent';
+import { type CommentAddress, commentUri, findComment } from './pull-request-comments';
 import {
   generateSchemaTransitionProposal,
   type SchemaProposalGenerationInput,
@@ -258,6 +259,8 @@ export interface ProposalGenerationRequest {
   onlyPaths?: string[];
   sourceMaterialIds: string[];
   sourceTurnHashes?: string[];
+  /** Comments on a pull request that the person asked to act on. */
+  sourceComments?: CommentAddress[];
   imageMaterialIds?: string[];
   conversationTranscript?: string;
   expectedRevision?: number;
@@ -453,6 +456,9 @@ function generationRequestFacts(request: ProposalGenerationRequest): ProtocolVal
     source_material_ids: [...new Set(request.sourceMaterialIds)].sort(),
     ...(request.sourceTurnHashes?.length
       ? { source_turn_hashes: [...new Set(request.sourceTurnHashes)].sort() }
+      : {}),
+    ...(request.sourceComments?.length
+      ? { source_comments: request.sourceComments.map(({ id }) => id).sort() }
       : {}),
     ...(request.imageMaterialIds?.length
       ? { image_material_ids: [...new Set(request.imageMaterialIds)].sort() }
@@ -731,7 +737,8 @@ export async function resolveProposalGenerationSources(
   db: AnyDB,
   projectId: string,
   sourceMaterialIds: readonly string[],
-  sourceTurnHashes: readonly string[] = []
+  sourceTurnHashes: readonly string[] = [],
+  sourceComments: readonly CommentAddress[] = []
 ): Promise<ProposalGenerationSourceInput[]> {
   const ids = [...new Set(sourceMaterialIds.map((id) => id.trim()))].sort();
   if (ids.some((id) => id.length === 0)) {
@@ -790,6 +797,20 @@ export async function resolveProposalGenerationSources(
       },
       content: turn.content,
       title: 'Original source user turn',
+    });
+  }
+  for (const address of sourceComments) {
+    const found = await findComment(db, projectId, address);
+    if (!found)
+      throw new ProposalGenerationContextError(`Comment ${address.id} is not in this project`);
+    documents.push({
+      resource: {
+        uri: commentUri(projectId, address),
+        mediaType: 'text/plain;charset=utf-8',
+        digest: sha256(found.comment.body),
+      },
+      content: found.comment.body,
+      title: `Comment on pull request ${address.pullRequest}`,
     });
   }
   return documents;
@@ -948,7 +969,8 @@ async function generateContentTransitionProposal(
       input.db,
       input.projectId,
       input.request.sourceMaterialIds,
-      input.request.sourceTurnHashes
+      input.request.sourceTurnHashes,
+      input.request.sourceComments
     );
     const images = await resolveProposalGenerationImages(
       input.db,

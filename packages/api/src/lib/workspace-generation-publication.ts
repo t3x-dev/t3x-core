@@ -15,6 +15,7 @@ import {
   lockTurnsForAuthoring,
   resolveTransitionProposalGraph,
 } from '@t3x-dev/storage';
+import { findComment, readCommentUri } from './pull-request-comments';
 import { isMachineIngestedMaterial } from './source-attachments';
 import {
   findAuthoringCommit,
@@ -203,6 +204,8 @@ export async function publishWorkspaceGeneration(input: {
         conversationId: decodeURIComponent(turn[1]),
         resource,
       };
+    const comment = readCommentUri(input.projectId, resource.uri);
+    if (comment) return { kind: 'comment' as const, comment, resource };
     throw new DraftAuthoringConflictError('Unknown source resource');
   });
   return publishWorkspaceAuthoringAction(
@@ -229,7 +232,10 @@ export async function publishWorkspaceGeneration(input: {
               !isMachineIngestedMaterial(source)
             )
               text = source.content_text;
-          } else {
+          } else if (ref.kind === 'comment')
+            // Nothing changes or removes a comment, so there is nothing to lock.
+            text = (await findComment(tx, input.projectId, ref.comment))?.comment.body;
+          else {
             const turn = turns.find((turn) => turn.turnHash === ref.id);
             if (
               turn?.projectId === input.projectId &&

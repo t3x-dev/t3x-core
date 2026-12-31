@@ -29,6 +29,7 @@ import {
   type ProposalChanges,
   proposalChanges,
 } from '@/domain/workspaces/proposalChanges';
+import { needsVerification } from '@/domain/workspaces/reportedSource';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { changeMessage } from '@/domain/workspaces/reviewTitle';
 import { undoOperation } from '@/domain/workspaces/undoOperation';
@@ -40,6 +41,7 @@ import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceRevie
 import { english } from '../copy';
 import type { Tool } from '../shell';
 import { focusPanelTitle, PanelChrome, ToolCard } from '../ToolCard';
+import { BranchComments } from './BranchComments';
 import { CommitLink, CommitNext } from './Continuation';
 import { DeletionRequests, deletionRequests } from './DeletionRequests';
 import brief from './DraftBrief.module.css';
@@ -249,7 +251,7 @@ function ChangeList({
     action.reportedSource?.confirmation?.actorId ?? sources.confirmed[action.actionId];
   const first = saved.rows.find((row) => {
     const edit = rowEdit(row, activity);
-    return edit?.reportedSource && !verifier(edit);
+    return edit && needsVerification(edit.reportedSource) && !verifier(edit);
   })?.key;
   const editLink = (path: string) => (
     <button
@@ -624,6 +626,11 @@ function DraftCard() {
   const checks = { projectId: candidate.projectId, workspaceId: candidate.id, onOpen: openReview };
   const notices = (
     <>
+      <BranchComments
+        projectId={candidate.projectId}
+        repositoryPath={getCanonicalRepositoryPath(pathname)}
+        branch={candidate.targetBranch}
+      />
       {error && <p role="alert">{error}</p>}
       <SaveOutcome />
       {placement && (

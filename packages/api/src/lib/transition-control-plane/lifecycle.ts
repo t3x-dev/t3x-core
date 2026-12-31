@@ -67,6 +67,7 @@ import {
 import { enforceDelegatedDraftAuthorship } from '../delegated-draft-authorship';
 import { commitFieldOrder } from '../field-order';
 import { isOwnProposal } from '../own-proposal';
+import { answerComments } from '../pull-request-comments';
 import { delegatedActorKey, delegatedRefPolicy } from '../repository-agent-delegation';
 import { needsPullRequest, protectAfterFirstCommit } from '../shared-main';
 import {
@@ -854,6 +855,13 @@ export async function commitTransition(input: {
         graph
       );
       await commitFieldOrder(tx, input.projectId, currentWorkspace.workspace_state?.fieldOrder);
+      await answerComments(tx, {
+        projectId: input.projectId,
+        workspaceId: graph.membership.workspaceId,
+        ledger: currentWorkspace.workspace_state?.authoringLedger,
+        commit: commitDigest,
+        actorId: input.actor.id,
+      });
       const baseWorkspace = {
         ...(currentWorkspace.workspace_state ?? {}),
         id: graph.membership.workspaceId,

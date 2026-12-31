@@ -1,0 +1,135 @@
+/* Spacing uses 4, 8, 12, 16 and 24. See docs/design.md. */
+.comments {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.comments h2 {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-surface);
+  background: var(--surface-card);
+  list-style: none;
+  overflow: clip;
+}
+
+.list li {
+  padding: 12px 16px;
+}
+
+.list li + li {
+  border-top: 1px solid var(--stroke-divider);
+}
+
+.about,
+.foot {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.about {
+  margin-top: 4px;
+}
+
+.about strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.words {
+  max-width: 72ch;
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 24px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.list li[data-resolved] .words {
+  color: var(--text-secondary);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 4px;
+}
+
+.foot button,
+.start {
+  min-height: 24px;
+  color: var(--action);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.foot button:hover,
+.start:hover {
+  text-decoration: underline;
+}
+
+.form {
+  display: grid;
+  gap: 8px;
+  max-width: 760px;
+}
+
+.form textarea {
+  min-height: 72px;
+  background: var(--surface-card);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.error {
+  color: var(--status-error);
+  font-size: 13px;
+}
+
+@media (pointer: coarse) {
+  .foot button,
+  .start {
+    min-height: 44px;
+  }
+}
+
+.change {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 8px;
+  padding: 0 16px 16px;
+}
+
+/* Beside the draft that can answer them. */
+.beside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.beside > ul,
+.change > :not(button) {
+  width: 100%;
+}

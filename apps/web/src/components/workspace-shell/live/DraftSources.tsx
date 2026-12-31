@@ -6,7 +6,12 @@ import type { ItemStatus } from '@/domain/format/itemStatus';
 import { actionSources } from '@/domain/workspaces/actionSources';
 import { writtenReason } from '@/domain/workspaces/manualStaging';
 import { proposalChanges } from '@/domain/workspaces/proposalChanges';
-import { describeReportedSource, lacksSource } from '@/domain/workspaces/reportedSource';
+import {
+  describeComment,
+  describeReportedSource,
+  lacksSource,
+  needsVerification,
+} from '@/domain/workspaces/reportedSource';
 import { useActorLabel } from '@/hooks/accounts/useActorLabel';
 import { useConfirmChangeSource } from '@/hooks/workspaces/useConfirmChangeSource';
 import { ToolCard } from '../ToolCard';
@@ -31,17 +36,22 @@ export function useDraftSources(
         reportedSource?.confirmation?.actorId ?? confirmation.confirmed[action.actionId];
       const names = reportedSource
         ? [describeReportedSource(projectId, reportedSource).name]
-        : [...bindings.flatMap(({ evidence }) => evidence), ...related].map(({ hash }) =>
-            hash ? 'Conversation in T3X' : 'File in T3X'
+        : [...bindings.flatMap(({ evidence }) => evidence), ...related].map(
+            ({ hash, pullRequest }) =>
+              pullRequest
+                ? describeComment(projectId, pullRequest).name
+                : hash
+                  ? 'Conversation in T3X'
+                  : 'File in T3X'
           );
       if (!names.length && !lacksSource(action, reportedSource)) return [];
-      return [{ action, names, verifier, waiting: !!reportedSource && !verifier }];
+      return [{ action, names, verifier, waiting: needsVerification(reportedSource) && !verifier }];
     })
     // What a person still has to check comes first.
     .sort((a, b) => Number(b.waiting) - Number(a.waiting) || b.action.sequence - a.action.sequence);
   const status: ItemStatus | undefined = edits.some((edit) => edit.waiting)
     ? 'Needs decision'
-    : edits.some((edit) => edit.action.reportedSource)
+    : edits.some((edit) => needsVerification(edit.action.reportedSource))
       ? 'Done'
       : undefined;
   return {

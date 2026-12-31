@@ -6,7 +6,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, getTableColumns, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import {
   type NewPullRequest,
@@ -55,6 +55,9 @@ export type PullRequestActivityType =
   | 'status_changed'
   | 'checks_reran'
   | 'commented'
+  | 'comment_answered'
+  | 'comment_resolved'
+  | 'comment_reopened'
   | 'base_updated'
   | 'merged'
   | 'closed'
@@ -204,6 +207,25 @@ export async function findActivePullRequestByBranches(
     )
     .limit(1);
   return pullRequest ?? null;
+}
+
+/** One branch can have a pull request into each of several branches. */
+export function listActivePullRequestsFromBranch(
+  db: AnyDB,
+  projectId: string,
+  sourceBranch: string
+): Promise<PullRequest[]> {
+  return db
+    .select()
+    .from(pullRequests)
+    .where(
+      and(
+        eq(pullRequests.projectId, projectId),
+        eq(pullRequests.sourceBranch, sourceBranch),
+        notInArray(pullRequests.status, ['merged', 'closed'])
+      )
+    )
+    .orderBy(asc(pullRequests.number));
 }
 
 export async function listPullRequestsByProject(

@@ -2,7 +2,9 @@ import { useCallback } from 'react';
 import type { MergeChoiceDecision } from '@/domain/project/pullRequestMergeReview';
 import { dispatchCommitCreated } from '@/hooks/commits/commitEvents';
 import { announceReviewsChanged } from '@/hooks/projects/useProjectReviews';
+import { invalidateQueries } from '@/hooks/shared/useQuery';
 import {
+  commentOnPullRequest,
   completeProjectPullRequest,
   dismissProjectPullRequest,
   editProjectPullRequest,
@@ -15,6 +17,7 @@ import {
   type ProjectPullRequestListOptions,
   reopenProjectPullRequest,
   rerunPullRequestReadiness,
+  resolvePullRequestComment,
   savePullRequestMergeDecision,
 } from '@/queries/projectPullRequests';
 
@@ -102,6 +105,24 @@ export function useProjectPullRequestsApi() {
     return reopened;
   }, []);
 
+  const commentOn = useCallback(
+    async (projectId: string, number: number, body: string, changeId?: string) => {
+      const updated = await commentOnPullRequest(projectId, number, body, changeId);
+      invalidateQueries('branch-comments');
+      return updated;
+    },
+    []
+  );
+
+  const resolveComment = useCallback(
+    async (projectId: string, number: number, commentId: string, resolved: boolean) => {
+      const updated = await resolvePullRequestComment(projectId, number, commentId, resolved);
+      invalidateQueries('branch-comments');
+      return updated;
+    },
+    []
+  );
+
   const rerunReadiness = useCallback((projectId: string, input: { number: number }) => {
     return rerunPullRequestReadiness(projectId, input.number);
   }, []);
@@ -125,6 +146,7 @@ export function useProjectPullRequestsApi() {
 
   return {
     closePullRequest,
+    commentOn,
     createPullRequest,
     editPullRequest,
     fetchCompareCandidates,
@@ -134,6 +156,7 @@ export function useProjectPullRequestsApi() {
     mergePullRequest,
     reopenPullRequest,
     rerunReadiness,
+    resolveComment,
     saveMergeDecision,
   };
 }

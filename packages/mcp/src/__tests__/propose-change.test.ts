@@ -105,6 +105,12 @@ beforeEach(() => {
 });
 
 describe('t3x_propose_change', () => {
+  it('names the comment that the change answers', async () => {
+    const comment = { id: 'pract_1', pull_request_number: 3 };
+    await run({ comment });
+    expect(api.publish.mock.calls[0]?.[2].source).toEqual({ quote: input.quote, comment });
+  });
+
   it('saves one change with the exact revisions and returns lines and the Review link', async () => {
     const result = await run({ why: 'Hotels cost more' });
     expect(api.publish).toHaveBeenCalledWith('p-1', 'w-1', {
