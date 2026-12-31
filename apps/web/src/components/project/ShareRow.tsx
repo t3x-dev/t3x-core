@@ -1,5 +1,14 @@
 import { Check, ChevronDown, Copy, type LucideIcon } from 'lucide-react';
-import { type ComponentProps, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import rows from '@/components/changes/ChangeRow.module.css';
 import { Button } from '@/components/ui/button';
 import { useClipboard } from '@/hooks/shared/useClipboard';
@@ -27,8 +36,8 @@ export function ShareRow({
   onToggle,
   children,
 }: {
-  icon: LucideIcon;
-  name: string;
+  icon: LucideIcon | ReactElement;
+  name: ReactNode;
   brief: ReactNode;
   action?: ReactNode;
   open?: boolean;
@@ -45,7 +54,7 @@ export function ShareRow({
   return (
     <li ref={row} className={rows.row}>
       <div className={styles.line}>
-        <Icon size={18} aria-hidden="true" />
+        {isValidElement(Icon) ? Icon : <Icon size={18} aria-hidden="true" />}
         <div className={styles.text}>
           {onToggle ? (
             <button

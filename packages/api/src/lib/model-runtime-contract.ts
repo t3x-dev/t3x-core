@@ -293,6 +293,8 @@ export interface GenerationModelScope {
 export interface GenerationProviderResolutionInput {
   /** Logical alias or qualified model reference. It is a preference, not authority. */
   requestedModel?: string;
+  /** What the model is for, such as `project.page-design`. A deployment may limit it to a plan. */
+  feature?: string;
   /** Canonical identifiers resolved by authenticated application code. */
   scope?: GenerationModelScope;
   requiredCapabilities?: readonly GenerationModelCapability[];

@@ -33,9 +33,11 @@ import {
   plainNumber,
   sharedLine,
 } from '@/domain/project/pageCheck';
+import { useDesignPage } from '@/hooks/commits/useDesignPage';
 import { usePageDesigns } from '@/hooks/commits/usePageDesigns';
 import { type StateShareFormat, useStateShare } from '@/hooks/commits/useStateShare';
 import { useVersionLink } from '@/hooks/shares/useVersionLink';
+import { DesignByT3X } from './DesignByT3X';
 import { DesignRequest } from './DesignRequest';
 import { CopyAction, RowAction, ShareCard, ShareRow } from './ShareRow';
 
@@ -128,6 +130,7 @@ function ShareFile({
     busy,
     approve,
     remove,
+    reload,
   } = usePageDesigns(projectId, commitDigest);
   const [chosen, setChosen] = useState<Look | null>(null);
   const looks: Look[] = [
@@ -148,6 +151,11 @@ function ShareFile({
   const [row, setRow] = useState<string | null>();
   const openRow = row === undefined ? (look === 'proposed' ? 'design' : null) : row;
   const toggle = (next: string) => setRow(openRow === next ? null : next);
+  const byT3X = useDesignPage(projectId, commitDigest, () => {
+    setChosen(null);
+    setRow(undefined);
+    void reload();
+  });
 
   return (
     <>
@@ -346,13 +354,15 @@ function ShareFile({
             </p>
           ) : null}
           {format === 'html' && canCreateLink && designs && look !== 'proposed' ? (
-            <DesignRequest
-              projectId={projectId}
-              request={request}
-              first={!designs.approved}
-              open={openRow}
-              onToggle={toggle}
-            />
+            <>
+              <DesignRequest
+                projectId={projectId}
+                request={request}
+                open={openRow}
+                onToggle={toggle}
+              />
+              <DesignByT3X design={byT3X} open={openRow === 't3x'} onToggle={() => toggle('t3x')} />
+            </>
           ) : null}
         </div>
       </div>
