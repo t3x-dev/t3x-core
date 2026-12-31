@@ -42,6 +42,22 @@ const MAX_TURNS = 32;
 const MAX_IMAGES = 4;
 const json = (value: unknown) => JSON.stringify(value);
 
+/** Read from the saved operations, so a question mark in ordinary prose does not count. */
+function endedWithQuestion(ringsJson: string | null): boolean {
+  if (!ringsJson) return false;
+  try {
+    const operations = JSON.parse(ringsJson)?.workspace_assistant?.operations;
+    return (
+      Array.isArray(operations) &&
+      operations.some(
+        (operation) => operation?.name === 'askClarification' && operation.status === 'completed'
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Material attachments carried as `image`/`file` content blocks on a user turn. */
 export function turnAttachmentMaterialIds(projectId: string, contentBlocks: unknown) {
   const images: string[] = [];
@@ -321,6 +337,9 @@ export async function prepareAssistantContext(
           role: turn.role as 'user' | 'assistant',
           content: turn.content,
           ...(attachments.images.length ? { imageMaterialIds: attachments.images } : {}),
+          ...(turn.role === 'assistant' && endedWithQuestion(turn.ringsJson)
+            ? { asked: true as const }
+            : {}),
         };
       });
   } else if (input.userTurnHash)

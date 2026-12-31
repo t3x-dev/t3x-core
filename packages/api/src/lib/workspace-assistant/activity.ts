@@ -9,7 +9,7 @@ import {
 import { generationOperationPaths, generationValueAtPath } from '@t3x-dev/core';
 import { proposalTurnUri } from '../proposal-generation';
 import type { ProposalGenerationReviewProjection } from '../proposal-generation-projection';
-import type { AssistantFieldChange, PreparedAssistantContext } from './contracts';
+import type { AssistantFieldChange, AssistantTurn, PreparedAssistantContext } from './contracts';
 
 type ActivityContext = Pick<PreparedAssistantContext, 'input' | 'ledger' | 'current'>;
 
@@ -131,4 +131,23 @@ export function restoresSupersededValue(
     }
   }
   return false;
+}
+
+/**
+ * The user turn of this request, and the earlier ones it completes: the request that made the
+ * assistant ask, back through every question in a row. Any other earlier turn stays out.
+ */
+export function requestTurnHashes(
+  turns: readonly AssistantTurn[] | undefined,
+  userTurnHash: string | undefined
+): string[] {
+  if (!userTurnHash) return [];
+  if (!turns) return [userTurnHash];
+  const hashes = [userTurnHash];
+  let at = turns.findIndex((turn) => turn.hash === userTurnHash);
+  while (at >= 2 && turns[at - 1]!.asked && turns[at - 2]!.role === 'user') {
+    at -= 2;
+    hashes.push(turns[at]!.hash);
+  }
+  return hashes;
 }

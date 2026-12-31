@@ -6,7 +6,7 @@ import {
   ProposalGenerationNoChangeError,
 } from '../proposal-generation';
 import { defaultProposalGenerationModel } from '../proposal-generation-model';
-import { restoresSupersededValue, selectedScalarPath } from './activity';
+import { requestTurnHashes, restoresSupersededValue, selectedScalarPath } from './activity';
 import type { AssistantCapabilities } from './contracts';
 import type { AssistantCapabilityInput, ToolContext } from './tool-context';
 
@@ -104,6 +104,7 @@ export function createProposalTools(
         return blocked(
           'The selected field is unavailable. Select the current field or specify another target.'
         );
+      const sourceTurnHashes = requestTurnHashes(prepared.turns, prepared.input.userTurnHash);
       const request = {
         workspaceId: prepared.input.workspaceId,
         expectedRevision: prepared.workspaceRevision,
@@ -119,14 +120,21 @@ export function createProposalTools(
                 'On an empty Draft, also create the required semantic envelope and only the parents of those paths. Do not add other values.',
               ]
             : []),
+          ...(sourceTurnHashes.length > 1
+            ? [
+                'The request spans several original user turns, because the assistant asked questions in between. Keep every part of it. Where the turns differ, the latest one wins: the Source whose uri ends in /turns/' +
+                  encodeURIComponent(sourceTurnHashes[0]!),
+              ]
+            : []),
           instruction,
         ].join('\n'),
         onlyPaths,
         requestedProvider: proposal.requestedProvider,
         requestedModel: proposal.requestedModel,
-        // "Generate a proposal from this message" authorizes the current user turn.
-        // Earlier chat remains readable context, but must not silently become mutation evidence.
-        sourceTurnHashes: prepared.input.userTurnHash ? [prepared.input.userTurnHash] : [],
+        // "Generate a proposal from this message" authorizes the current user turn, and the turns
+        // whose open question it answers. Other earlier chat remains readable context, but must
+        // not silently become mutation evidence.
+        sourceTurnHashes,
         sourceMaterialIds: prepared.sources.flatMap((source) =>
           source.materialId ? [source.materialId] : []
         ),
