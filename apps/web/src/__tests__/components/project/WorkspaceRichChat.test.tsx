@@ -1797,6 +1797,28 @@ describe('live Workspace Shell replies', () => {
     });
     click('Apply edit');
   }
+  it('adds an edit to the draft with one press', async () => {
+    api.read.mockResolvedValue({ ...view, current: { network: { timeout: 60 } } });
+    await open();
+    openEditor();
+    click('network/timeout 60');
+    fireEvent.change(await screen.findByRole('textbox', { name: 'New value · number' }), {
+      target: { value: '120' },
+    });
+    api.publish.mockImplementationOnce(manualReceipt('published'));
+    api.read.mockResolvedValue({
+      ...view,
+      workspaceRevision: 8,
+      compositionRevision: 3,
+      current: { network: { timeout: 120 } },
+    });
+    click('Add to draft');
+    await waitFor(() => expect(title()).toHaveTextContent('Draft'));
+    expect(api.publish).toHaveBeenCalledTimes(1);
+    expect(api.publish.mock.calls[0][2].operations).toEqual([
+      { set: { path: 'network/timeout', value: 120 } },
+    ]);
+  });
   it('saves only the selected edit, keeps the other local and guards leaving the workspace', async () => {
     const current = { network: { timeout: 60, retry: 3 } };
     api.read.mockResolvedValue({ ...view, current });

@@ -67,8 +67,8 @@ test('edit → Save → one commit → edit again, with a review in between and 
     // The waiting change can also go through a review, which starts in the Workspace.
     await page.getByRole('link', { name: 'Workspace', exact: true }).click();
     await page.getByRole('button', { name: 'Draft', exact: true }).click();
-    await expect(page.getByText('A separate Schema edit is waiting.', { exact: false })).toBeVisible();
-    await page.getByRole('button', { name: 'Preview Schema update', exact: true }).click();
+    await expect(page.getByText('A schema change is not in this draft yet.')).toBeVisible();
+    await page.getByRole('button', { name: 'Look at it and add it', exact: true }).click();
     const waiting = page.getByRole('dialog', { name: 'Check your schema changes', exact: true });
     await expect(waiting).toContainText('Number');
     await expect(waiting).toContainText('Text');

@@ -65,7 +65,8 @@ The conversation enters history when the first message is saved.
    the last commit. If there’s a fixed review, you can also read its snapshot.
    Switch between **Read**, **Structure** and **YAML** on the same version.
 2. Use **Edit field** on an editable field, or find it under
-   **Draft → Edit a field**. **Apply edit** keeps the edit local. Closing the
+   **Draft → Edit a field**. **Add to draft** saves the value and returns to the
+   draft. **Apply edit** keeps it local, to save several edits at once. Closing the
    panel or going back preserves input.
 3. Open **Draft**. Every change is on one card. What is not saved comes
    first and says so: **Editing** or **Not saved**. Select the rows you want, then choose **Save selected changes**. Unchecked rows stay
@@ -77,13 +78,25 @@ The conversation enters history when the first message is saved.
 **Discard or reset**, at the end of the draft, separates two decisions. Discarding clears local input
 and applied edits, including unchecked ones. Resetting restores all saved
 content to the draft base and keeps sources, Schema edits and past reviews.
+**Undo** on a row takes that one change out of the draft. A move and an item of a
+list have no **Undo**.
 
 ### Review and continue
 
-Once nothing is waiting to be saved, the main button of the draft is
-**Review**. It fixes a snapshot for checks and a separate decision, or opens
-the one that already matches the draft. **Edit draft** returns to the draft. A
-newer draft needs a new review.
+Once nothing is waiting to be saved, the draft ends with its next step:
+
+- **Commit to main** checks the draft and commits it in one press. Other branches
+  show their own names.
+- **Pull request** asks for the name of a new branch, moves the draft there with its
+  sources, commits it and opens the pull request. On another branch it commits there
+  and opens the pull request of that branch, also one that exists already.
+- **Review** fixes a snapshot for checks and a separate decision, or opens the one
+  that already matches the draft. **Edit draft** returns to the draft. A newer draft
+  needs a new review.
+
+A schema edit that waits does not stop the commit of content. In chat, "commit it" and
+"create a pull request" answer with a card that has the same buttons. The person presses
+them, never the assistant.
 
 After a confirmed commit, use the commit link to see that version in
 State or choose **Continue on main** to edit again on `main`. Other branches
