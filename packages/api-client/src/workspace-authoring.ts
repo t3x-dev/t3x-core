@@ -257,6 +257,23 @@ export interface WorkspaceAuthoringCapability {
     workspaceId: string,
     input: RestoreWorkspaceContentInput
   ): Promise<RestoreWorkspaceContentResult>;
+  /** Takes every edit of the draft, with its source, to a new branch. */
+  moveToBranch(
+    projectId: string,
+    workspaceId: string,
+    input: {
+      request_id: string;
+      name: string;
+      expected_workspace_revision: number;
+      expected_revision: number;
+      expected_ref_head: string | null;
+    }
+  ): Promise<{
+    branch: string;
+    workspaceId: string;
+    workspaceRevision: number;
+    compositionRevision: number;
+  }>;
   reconcile(
     projectId: string,
     workspaceId: string,

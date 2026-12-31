@@ -89,19 +89,19 @@
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-.actions > a.primary {
+.actions > .primary {
   background: var(--state-primary-bg, var(--accent-commit));
   border-color: var(--state-primary-bg, var(--accent-commit));
   color: var(--state-primary-fg, var(--on-accent));
 }
-.actions > a.primary:hover {
+.actions > .primary:hover {
   background: color-mix(
     in srgb,
     var(--state-primary-bg, var(--accent-commit)) 90%,
     var(--text-primary)
   );
 }
-.actions > a.primary:active {
+.actions > .primary:active {
   background: color-mix(
     in srgb,
     var(--state-primary-bg, var(--accent-commit)) 85%,

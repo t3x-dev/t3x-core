@@ -108,6 +108,8 @@ beforeEach(() => {
     compare_branches: [realCompareCandidate],
   });
   pullRequestApi.createPullRequest.mockReturnValue(new Promise(() => {}));
+  // Old checks run again by themselves. Here they fail, so the page keeps what it had.
+  pullRequestApi.rerunReadiness.mockRejectedValue(new Error('Checks could not start.'));
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -1379,7 +1381,7 @@ describe('ProjectReviewsTab', () => {
     await screen.findByRole('heading', { name: blockedPullRequest.title });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     expect(screen.getByText('6 of 6 passed')).toBeVisible();
-    expect(prStatus()).toBe('Blocked');
+    await waitFor(() => expect(prStatus()).toBe('Blocked'));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled());
     if (state !== 'loading') await screen.findAllByText(/A branch moved after these checks ran/);
     fireEvent.click(screen.getByRole('button', { name: 'Merge PR' }));
@@ -1531,6 +1533,33 @@ describe('ProjectReviewsTab', () => {
     expect(prRows()[0]).not.toHaveTextContent('Ready');
   });
 
+  it('runs old checks again by itself, once', async () => {
+    pullRequestApi.fetchPullRequest.mockResolvedValue({
+      ...blockedPullRequestDetail,
+      readiness_current: false,
+    });
+    pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
+    render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+    expect(await screen.findByText('Checks could not start.')).toBeVisible();
+    expect(pullRequestApi.rerunReadiness).toHaveBeenCalledExactlyOnceWith('proj_real', {
+      number: 1,
+    });
+    expect(screen.getByRole('button', { name: 'Rerun readiness' })).toBeEnabled();
+  });
+
+  it('leaves old checks alone for someone who can only read', async () => {
+    pullRequestApi.fetchPullRequest.mockResolvedValue({
+      ...blockedPullRequestDetail,
+      readiness_current: false,
+    });
+    pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
+    render(
+      <ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} canEdit={false} />
+    );
+    await screen.findByText(/Read-only access/);
+    expect(pullRequestApi.rerunReadiness).not.toHaveBeenCalled();
+  });
+
   it('replaces the migration action with rerun guidance after the source branch moves', async () => {
     pullRequestApi.fetchPullRequest.mockResolvedValue({
       ...blockedPullRequestDetail,
@@ -1540,7 +1569,7 @@ describe('ProjectReviewsTab', () => {
     });
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
     await screen.findByRole('heading', { name: blockedPullRequest.title });
-    expect(prStatus()).toBe('Blocked');
+    await waitFor(() => expect(prStatus()).toBe('Blocked'));
     expect(screen.queryByRole('link', { name: /Open dev Workspace/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Rerun readiness' })).toBeEnabled();
   });
@@ -2074,6 +2103,7 @@ describe('ProjectReviewsTab', () => {
         issues: [],
       },
     });
+    pullRequestApi.saveMergeDecision.mockResolvedValue(3);
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
     await screen.findByDisplayValue('35');
     fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
@@ -2088,7 +2118,9 @@ describe('ProjectReviewsTab', () => {
       expect(recheck()).toBeDisabled();
       expect(screen.getByText(/Choose 1 remaining Schema value/)).toBeVisible();
     } else {
-      expect(recheck()).toBeEnabled();
+      // It runs by itself. When it cannot start, the button is there.
+      await waitFor(() => expect(pullRequestApi.rerunReadiness).toHaveBeenCalledOnce());
+      await waitFor(() => expect(recheck()).toBeEnabled());
     }
     expect(merge).toBeDisabled();
     expect(screen.queryByText(/Checks passed for this draft/)).toBeNull();

@@ -9,7 +9,6 @@ import {
   FolderOpen,
   GitCommit,
   ListTree,
-  Pencil,
 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -1118,6 +1117,14 @@ export function ProjectStateTab({
             )}
             historical={Boolean(focusedCommitHash)}
             editing={!!editMode}
+            onEdit={
+              !focusedCommitHash && startEditMode && headCommit
+                ? () => {
+                    startEditMode();
+                    if (activeView !== 'structure') updateActiveView('structure');
+                  }
+                : undefined
+            }
             onBranchChange={updateBranchFocus}
             onCreateBranch={handleCreateBranch}
             workspaceHref={workspaceHref}
@@ -1375,7 +1382,6 @@ export function ProjectStateTab({
                   editing={editing}
                   editMode={!!editMode}
                   settled={!!session?.view && session.settled}
-                  onStartEdit={focusedCommitHash ? undefined : startEditMode}
                   onUnsaved={setUnsaved}
                   onEdit={focusedCommitHash ? undefined : edit}
                   onEdited={endEditing}
@@ -1563,7 +1569,6 @@ function StateStructureView({
   editing,
   editMode,
   settled,
-  onStartEdit,
   onUnsaved,
   onEdit,
   onEdited,
@@ -1576,7 +1581,6 @@ function StateStructureView({
   editMode: boolean;
   /** The list shows everything that the draft holds. */
   settled: boolean;
-  onStartEdit?: () => void;
   onUnsaved: (unsaved: Unsaved) => void;
   reviewHref: string;
   /** What this person's draft holds, by the address of each row. */
@@ -1833,10 +1837,10 @@ function StateStructureView({
     onEdit?.(pick);
   }, [pick]);
   // The value on show is the one a person means to change.
-  const startEdit = () => {
-    if (selectedRow && !narrow) setSelectedRowId(selectedRow.id);
-    onStartEdit?.();
-  };
+  const shownId = narrow ? undefined : selectedRow?.id;
+  useEffect(() => {
+    if (editMode && shownId !== undefined) setSelectedRowId((current) => current ?? shownId);
+  }, [editMode, shownId]);
   const placeSelected = (action: PlaceAction) => {
     if (!selectedRow) return;
     // What is added shows below this row.
@@ -1951,12 +1955,6 @@ function StateStructureView({
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-            ) : null}
-            {onStartEdit && !editMode && dataMode === 'structure' && rows.length ? (
-              <Button size="sm" variant="canvas-outline" onClick={startEdit}>
-                <Pencil aria-hidden="true" />
-                Edit
-              </Button>
             ) : null}
           </>
         }

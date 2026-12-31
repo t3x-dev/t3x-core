@@ -107,3 +107,28 @@ it('puts the committed value back', async () => {
   await waitFor(() => expect(mocks.publish).toHaveBeenCalledOnce(), { timeout: 2000 });
   expect(operations()).toEqual([{ set: { path: 'files/bread.yaml/rye', value: 5.8 } }]);
 });
+
+it('shows a section as its fields, and names only the one that changed', async () => {
+  const section = { problem: 'No practice', audience: 'Students', active: true };
+  mocks.view = { compositionRevision: 1, current: { summary: section } };
+  render(
+    <EditValue
+      draft={{ projectId: 'p', branch: 'main', head: null, workspaces: [], draftHref: '/draft' }}
+      address="summary"
+      name="summary"
+      committed={section}
+      leaving={false}
+      onStay={stay}
+      onDone={done}
+      onUnsaved={unsaved}
+    />
+  );
+  expect(screen.queryByLabelText('New value of summary')).toBeNull();
+  const audience = screen.getByLabelText('audience');
+  fireEvent.change(audience, { target: { value: 'Graduates' } });
+  fireEvent.blur(audience);
+  expect(operations()).toEqual([{ set: { path: 'summary/audience', value: 'Graduates' } }]);
+  const change = await screen.findByRole('region', { name: 'In your draft' });
+  expect(change).toHaveTextContent(/Students.*Graduates/);
+  expect(change).not.toHaveTextContent('No practice');
+});

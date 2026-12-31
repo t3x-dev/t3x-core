@@ -81,7 +81,7 @@ test('approve, keep and leave out changes one by one, then check the result agai
     await expect(page.getByRole('button', { name: 'Approve prd.title' })).toBeFocused();
     await page.getByRole('button', { name: 'Keep main: prd.title' }).click();
     await page.getByRole('button', { name: 'Leave out: prd.requirements.drop_me' }).click();
-    await page.getByRole('button', { name: 'Check result' }).click();
+    // The last decision checks the result by itself.
     const merge = page.getByRole('button', { name: 'Merge PR' });
     await expect(merge).toBeEnabled();
     await expect(

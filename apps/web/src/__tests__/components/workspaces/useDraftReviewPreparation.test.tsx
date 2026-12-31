@@ -107,7 +107,7 @@ it.each([
     });
     return (
       <>
-        <button type="button" onClick={() => void prepareReview()}>
+        <button type="button" onClick={() => void prepareReview({ withSchema: true })}>
           Review changes
         </button>
         {schemaPreparation}
@@ -151,4 +151,34 @@ it.each([
     expect(prepareReview).not.toHaveBeenCalled();
     expect(onSnapshot).not.toHaveBeenCalled();
   }
+});
+
+it('reviews the draft as it is while a Schema edit waits', async () => {
+  vi.clearAllMocks();
+  const view = {
+    workspaceRevision: 3,
+    compositionRevision: 2,
+    basis: { refName: 'main', refHead: null, baseDigest: 'base' },
+    currentSchema: { schemaHash: 'original' },
+    hasChanges: true,
+  };
+  const start = vi.fn(async (_done: unknown, _view?: unknown) => true);
+  const inputs = {
+    activity: { view, loadLatest: vi.fn(), readCurrentDraft: vi.fn().mockResolvedValue(view) },
+    savedSchema: { candidate: { candidateId: 'candidate', revision: 2 } },
+    controller: { candidate: { projectId: 'p', id: 'w', revision: 3 }, prepareReview: start },
+  } as unknown as DraftReviewInputs;
+  function OpenReview() {
+    const { prepareReview } = useDraftReviewPreparation({ ...inputs, onSnapshot: vi.fn() });
+    return (
+      <button type="button" onClick={() => void prepareReview()}>
+        Review
+      </button>
+    );
+  }
+  render(<OpenReview />);
+  fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+  await waitFor(() => expect(start).toHaveBeenCalledOnce());
+  expect(requests.read).not.toHaveBeenCalled();
+  expect(requests.apply).not.toHaveBeenCalled();
 });

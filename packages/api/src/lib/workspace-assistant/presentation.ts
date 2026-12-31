@@ -113,6 +113,8 @@ export function blockFromResult(
         typeof value.intent === 'string' && { intent: value.intent.slice(0, 500) }),
       workspaceRevision: value.settings.workspaceRevision,
     });
+  if (name === 'prepareCommit' && value.status === 'available' && 'commit' in value)
+    return WorkspaceChatBlockSchema.parse({ kind: 'draft_commit', ...(value.commit as object) });
   if (
     name === 'preparePullRequest' &&
     value.status === 'available' &&

@@ -2450,10 +2450,9 @@ it.each([
     'Unsaved description'
   );
   if (invalid) {
-    fireEvent.click(screen.getByText('Advanced settings', { exact: true }));
-    fireEvent.change(screen.getByLabelText('Add a setting'), { target: { value: 'default' } });
-    fireEvent.change(screen.getByLabelText('Default value for slot task/title'), {
-      target: { value: '{' },
+    fireEvent.change(screen.getByLabelText('Add rule'), { target: { value: 'maxLength' } });
+    fireEvent.change(screen.getByLabelText('Most characters for slot task/title'), {
+      target: { value: 'many' },
     });
   }
   if (invalid) expect(screen.getByRole('button', { name: 'Undo last change' })).toBeDisabled();
@@ -2468,7 +2467,7 @@ it.each([
   );
   editSchemaRow('task/title');
   expect(screen.getByLabelText('Description for slot task/title')).toHaveValue('');
-  expect(screen.queryByLabelText('Default value for slot task/title')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Most characters for slot task/title')).not.toBeInTheDocument();
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
   expect(mocks.apply).not.toHaveBeenCalled();
 });

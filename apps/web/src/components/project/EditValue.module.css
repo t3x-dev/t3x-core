@@ -55,3 +55,14 @@
   font-size: 13px;
   font-weight: 500;
 }
+/* The names of a section's fields stay quiet, so that the values lead. */
+.field {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+.field > span {
+  color: var(--text-secondary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

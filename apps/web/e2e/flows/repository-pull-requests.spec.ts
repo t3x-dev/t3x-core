@@ -186,11 +186,21 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await page.getByRole('tab', { name: 'Checks', exact: true }).click();
     await expect(openCheck).toBeVisible();
 
+    // A moved branch runs the checks again by itself. Until then the old ones say so.
     const advanced = await commit('review-checklist', 3, source);
+    const rerun = deferred<void>();
+    await page.route(
+      '**/checks/rerun',
+      async (route) => {
+        await rerun.promise;
+        await route.continue();
+      },
+      { times: 1 }
+    );
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Previous checks' })).toBeVisible();
     await expect(page.getByTitle(advanced, { exact: true })).toBeVisible();
-    await expect(page.getByText(/A branch moved after these checks ran/)).toBeVisible();
+    await expect(page.getByText(/A branch moved, so the checks run again/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
     await page.screenshot({
       path: testInfo.outputPath('prchecks-old.png'),
@@ -200,7 +210,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
       (response) =>
         response.url().endsWith('/checks/rerun') && response.request().method() === 'POST'
     );
-    await page.getByRole('button', { name: 'Rerun readiness' }).click();
+    rerun.resolve();
     expect((await updated).ok()).toBeTruthy();
     await expect(page.getByRole('heading', { name: 'Readiness checks' })).toBeVisible();
     await expect(

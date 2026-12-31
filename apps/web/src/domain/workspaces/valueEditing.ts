@@ -1,6 +1,10 @@
 import { dump } from 'js-yaml';
+import { isConfigFileName } from '@/domain/project/stateDirectory';
+import { composeValuesEqual } from './composeObjectChanges';
 import { readConfigFile } from './draftFiles';
 import type { DraftYValue } from './draftStructure';
+
+type Fields = Record<string, DraftYValue>;
 
 /** The same content with one value replaced or added. */
 export function withField(
@@ -41,6 +45,25 @@ export function typedValue(before: DraftYValue, text: string): DraftYValue {
 
 /** A list, a group or a file is edited as text. A single value is edited as it is. */
 export const editsAsText = (value: unknown) => value !== null && typeof value === 'object';
+
+/** The single values that a section holds itself. What is inside a deeper section has its own row. */
+export function singleFields(name: string, value: unknown): string[] {
+  if (!editsAsText(value) || Array.isArray(value) || isConfigFileName(name)) return [];
+  return Object.entries(value as Record<string, unknown>).flatMap(([key, item]) =>
+    editsAsText(item) ? [] : [key]
+  );
+}
+
+/** Two versions of a section with only the fields that differ, so a small change reads as one. */
+export function changedFields(before: unknown, after: unknown) {
+  if (![before, after].every((side) => editsAsText(side) && !Array.isArray(side)))
+    return { before, after };
+  const differs = (key: string) =>
+    !composeValuesEqual((before as Fields)[key], (after as Fields)[key]);
+  const only = (side: unknown) =>
+    Object.fromEntries(Object.entries(side as Fields).filter(([key]) => differs(key)));
+  return { before: only(before), after: only(after) };
+}
 
 export const valueAsText = (name: string, value: DraftYValue) =>
   !editsAsText(value)

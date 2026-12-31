@@ -29,3 +29,13 @@ export function changeMessage(
         .trimEnd() + '…'
     : characters.join('');
 }
+
+/** A branch name that says the same as the title, such as update-3-fields-in-summary. */
+export function branchNameFor(title: string) {
+  const name = title
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '');
+  return Array.from(name).slice(0, 48).join('').replace(/-+$/, '') || 'my-changes';
+}

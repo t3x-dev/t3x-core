@@ -41,6 +41,7 @@ export function StatePageToolbar({
   workspaceHref,
   historical,
   editing,
+  onEdit,
   canProposeChanges,
   canManageAgentAccess,
 }: {
@@ -52,6 +53,8 @@ export function StatePageToolbar({
   historical: boolean;
   /** The page is in Edit mode, which ends with its own Save. */
   editing?: boolean;
+  /** Opens the values for editing right here. */
+  onEdit?: () => void;
   branch: string;
   branchOptions: string[];
   headCommit: ApiCommit | null;
@@ -136,15 +139,21 @@ export function StatePageToolbar({
                       ? 'Open your draft on ' + branch + '. This commit stays unchanged.'
                       : undefined
                   }
-                  className={overviewStyles.primary}
+                  className={onEdit ? undefined : overviewStyles.primary}
                 >
-                  <Pencil aria-hidden="true" />
+                  {onEdit ? null : <Pencil aria-hidden="true" />}
                   Propose change
                 </Link>
               ) : null
             ) : (
               <span className={overviewStyles.sidebarHint}>Read-only access</span>
             )}
+            {onEdit && !editing && canProposeChanges ? (
+              <button type="button" className={overviewStyles.primary} onClick={onEdit}>
+                <Pencil aria-hidden="true" />
+                Edit
+              </button>
+            ) : null}
           </div>
         </div>
         {historical ? (

@@ -22,6 +22,7 @@ export function SchemaSaveBar({
   commit,
   onSave,
   onLeave,
+  onDiscard,
 }: {
   /** How the schema on the page differs from the committed one. */
   changes: readonly NamedChange[];
@@ -40,6 +41,8 @@ export function SchemaSaveBar({
   /** The title a person typed, or nothing. The save then names itself, with every value in it. */
   onSave: (title: string) => void;
   onLeave: () => void;
+  /** Asks, then takes the schema back to how it was. */
+  onDiscard?: () => void;
 }) {
   const [title, setTitle] = useState('');
   const { count, suggestedTitle } = useMemo(
@@ -58,6 +61,8 @@ export function SchemaSaveBar({
         onTitleChange={setTitle}
         onSave={() => onSave(title.trim())}
         onLeave={onLeave}
+        onDiscard={onDiscard}
+        discardAsks
         saving={saving}
         blocked={blocked || behind}
       >

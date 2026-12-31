@@ -11,7 +11,6 @@ import {
   useWorkspaceReviewSnapshot,
   type WorkspaceReviewSnapshotState,
 } from './useWorkspaceReviewSnapshot';
-import { useWorkspaceSchemaEditingRequests } from './useWorkspaceSchemaEditingRequests';
 
 export interface SaveProblem {
   message: string;
@@ -40,7 +39,10 @@ function blocker({ data }: WorkspaceReviewSnapshotState) {
   );
 }
 
-/** Checks one draft and commits all of it, in the same way as the review does. */
+/**
+ * Checks one draft and commits all of it, in the same way as the review does. A Schema edit that
+ * is not in the draft yet keeps waiting.
+ */
 export function useSaveDraft({
   projectId,
   workspaceId,
@@ -50,7 +52,6 @@ export function useSaveDraft({
   workspaceId: string;
   onSaved: (commit: string) => void;
 }) {
-  const schema = useWorkspaceSchemaEditingRequests(projectId, workspaceId);
   const [checking, setChecking] = useState(false);
   const [snapshotId, setSnapshotId] = useState<string>();
   const [problem, setProblem] = useState<SaveProblem>();
@@ -63,8 +64,6 @@ export function useSaveDraft({
       try {
         if (view.currentSchema?.status === 'unbound')
           return setProblem({ message: 'This project needs a schema first.', review: true });
-        if (await schema.hasPendingEdit())
-          return setProblem({ message: 'A schema change is waiting too.', review: true });
         const reason = title.trim() || reviewTitle(view);
         const api = getSharedApiClient().workspaces;
         const { workspaceRevision, compositionRevision, basis } = view;
@@ -98,7 +97,7 @@ export function useSaveDraft({
         setChecking(false);
       }
     },
-    [projectId, schema, workspaceId]
+    [projectId, workspaceId]
   );
   const fail = useCallback((found: SaveProblem) => {
     setProblem(found);

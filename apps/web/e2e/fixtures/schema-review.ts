@@ -61,13 +61,10 @@ export function schemaRow(page: Page, path: string) {
     .filter({ has: page.locator(`[title="${path}"]`) });
 }
 
-/** Opens a field and presses Edit, so its name, type and rules can be changed. */
+/** Opens a field. The page is in Edit, so its name, type and rules can be changed. */
 export async function openField(page: Page, path: string) {
   const row = schemaRow(page, path);
   if ((await row.getAttribute('aria-selected')) !== 'true') await row.click();
-  const done = page.getByRole('button', { name: `Done editing ${path}`, exact: true });
-  if (!(await done.isVisible()))
-    await page.getByRole('button', { name: `Edit ${path}`, exact: true }).click();
   return {
     name: page.getByRole('textbox', { name: `Name ${path}`, exact: true }),
     type: page.getByLabel(`Type ${path}`, { exact: true }),

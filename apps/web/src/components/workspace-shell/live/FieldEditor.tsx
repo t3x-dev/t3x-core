@@ -1,7 +1,7 @@
 import { Check, FilePenLine } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { createContext, useContext, useId, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useState } from 'react';
 import { StateValueReader } from '@/components/project/StateValueReader';
 import { valueText } from '@/domain/format/valueText';
 import { getCanonicalRepositoryPath, getProjectIdRepoPath } from '@/domain/project/repoPath';
@@ -152,6 +152,16 @@ function EditField({ path }: { path: string }) {
     'aria-describedby': field.message ? inputId + '-feedback' : undefined,
   };
   const [applied, setApplied] = useState(false);
+  // One press takes the value all the way into the draft.
+  const [adding, setAdding] = useState(false);
+  const { saving, open } = edits;
+  const add = adding && !saving.busy && edits.items.length > 0;
+  useEffect(() => {
+    if (!add) return;
+    setAdding(false);
+    if (!saving.canSave) return open('save');
+    void saving.save().then((done) => open(done ? 'draft' : 'save'));
+  }, [add, saving, open]);
   const change = (raw: string) => {
     setApplied(false);
     edits.input(path, raw);
@@ -164,11 +174,15 @@ function EditField({ path }: { path: string }) {
       action={
         <button
           type="button"
-          disabled={!field.valid}
+          disabled={!field.valid || saving.busy}
           className={ui.primary}
-          onClick={() => setApplied(field.apply())}
+          onClick={() => {
+            const ready = field.apply();
+            setApplied(ready);
+            setAdding(ready);
+          }}
         >
-          {english.applyToCopy}
+          {saving.busy ? 'Adding…' : 'Add to draft'}
         </button>
       }
       footer={
@@ -184,6 +198,16 @@ function EditField({ path }: { path: string }) {
                 }}
               >
                 Discard input
+              </button>
+            )}
+            {field.dirty && (
+              <button
+                type="button"
+                className={ui.link}
+                disabled={!field.valid}
+                onClick={() => setApplied(field.apply())}
+              >
+                {english.applyToCopy}
               </button>
             )}
             {edits.items.length > 0 && (
@@ -229,9 +253,7 @@ function EditField({ path }: { path: string }) {
           <Check size={15} />
           Edit applied. Not saved to the draft yet.
         </output>
-      ) : (
-        <p className={ui.identity}>This edit stays local until you save it to the draft.</p>
-      )}
+      ) : null}
     </ToolCard>
   );
 }

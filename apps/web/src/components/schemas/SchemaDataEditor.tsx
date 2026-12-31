@@ -67,8 +67,7 @@ import type { SchemaSourceIdentity } from '@/hooks/schemas/useSchemaSourceIdenti
 import { useCompactViewport } from '@/hooks/shared/useChatCompactViewport';
 import type { SchemaSaveState } from '@/types/schemas';
 import { markNavigationTiming } from '@/utils/navigationTiming';
-import { EditButton } from './EditButton';
-import { FieldRules, LevelRules, levelLine, OtherFacts, RuleFrame } from './RuleCard';
+import { FieldRules, LevelRules, levelLine, RuleFrame } from './RuleCard';
 import rules from './RuleCard.module.css';
 import styles from './SchemaDataEditor.module.css';
 import {
@@ -207,7 +206,6 @@ export function SchemaDataEditor({
   const [dirty, setDirty] = useState(false);
   const [selected, setSelected] = useState<string>();
   /** Whether the opened row shows its inputs. Opening a row only reads it. */
-  const [editing, setEditing] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState('');
   const [panel, setPanel] = useState<'properties' | 'rules'>('properties');
@@ -382,7 +380,6 @@ export function SchemaDataEditor({
     if (!row) return false;
     revealField.current = row.path;
     setSelected(row.path);
-    setEditing(false);
     setPanel('properties');
     setQuery('');
     setCollapsed({});
@@ -432,7 +429,6 @@ export function SchemaDataEditor({
       );
       change(next, mappings);
       setSelected(JSON.stringify(location));
-      if (item) setEditing(false);
       setConflict(undefined);
       if (target) setCollapsed((current) => ({ ...current, [target.path]: false }));
       setNotice(
@@ -454,7 +450,6 @@ export function SchemaDataEditor({
   }
   function select(row: SchemaFieldRow) {
     if (validationError) return;
-    if (row.path !== selected) setEditing(false);
     setSelected(row.path);
     setPanel('properties');
   }
@@ -552,7 +547,6 @@ export function SchemaDataEditor({
       const result = addSchemaField(definition, parent, kind);
       change(result.definition);
       setSelected(result.path);
-      setEditing(true);
       setQuery('');
       setPanel('properties');
       if (parent) setCollapsed((current) => ({ ...current, [parent.path]: false }));
@@ -624,7 +618,6 @@ export function SchemaDataEditor({
     setHistory([]);
     setConflict(undefined);
     setSelected(undefined);
-    setEditing(false);
     loaded.current = undefined;
     setDefinition(undefined);
     setResetKey((value) => value + 1);
@@ -880,9 +873,8 @@ export function SchemaDataEditor({
       </DropdownMenu>
     </span>
   );
-  /** What the schema says about one place. Reading comes first; Edit shows the inputs. */
+  /** What the schema says about one place. The page is in Edit already, so the rules are inputs. */
   const rowRules = (row: SchemaFieldRow, moveTo: ReactNode) => {
-    const edit = editing;
     const level = levels.get(row.path) ?? 'guided';
     return (
       <RuleFrame
@@ -892,68 +884,50 @@ export function SchemaDataEditor({
           row.parentPath ? row.semanticPath.slice(0, -row.name.length - 1) : 'Section'
         )}
         title={row.name}
-        about={edit ? undefined : row.definition.description}
-        action={
-          <EditButton
-            what={row.semanticPath}
-            editing={edit}
-            disabled={edit ? !!validationError : locked}
-            onChange={setEditing}
-          />
-        }
         onClose={validationError || !wide ? undefined : () => setSelected(undefined)}
       >
-        {edit && (
-          <div className={styles.rowTools}>
-            {nameInput(row)}
-            {row.kind === 'slot' && typeSelect(row)}
-            <span className={styles.rowRequired}>{requiredBox(row)} Required</span>
-          </div>
-        )}
-        {row.kind === 'node' ? (
+        {row.kind === 'node' && (
           <LevelRules
             level={level}
             around={levelAround(rows, row)}
             own={!!nodeMode(row.definition)}
-            onChange={
-              edit
-                ? (mode) => {
-                    const { mode: _mode, ...rest } = row.definition;
-                    update(row, row.name, mode ? { ...rest, mode } : rest);
-                  }
-                : undefined
-            }
-          />
-        ) : (
-          !edit && <FieldRules row={row} level={level} />
-        )}
-        {!edit && <OtherFacts row={row} />}
-        {edit && (
-          <div className={styles.rowTools}>
-            {row.kind === 'node' && (
-              <Button
-                size="sm"
-                variant="canvas-outline"
-                disabled={locked}
-                onClick={() => add(row, 'slot')}
-              >
-                <Plus size={14} aria-hidden="true" /> Add field
-              </Button>
-            )}
-            {moveTo}
-            {(row.kind === 'node' || row.definition.type === 'object') && renderSource(row)}
-          </div>
-        )}
-        {edit && (
-          <SchemaFieldProperties
-            key={row.path}
-            studio
-            kind={row.kind}
-            path={row.semanticPath}
-            value={row.definition}
-            onChange={(value) => update(row, row.name, value)}
+            onChange={(mode) => {
+              const { mode: _mode, ...rest } = row.definition;
+              update(row, row.name, mode ? { ...rest, mode } : rest);
+            }}
           />
         )}
+        <SchemaFieldProperties
+          key={row.path}
+          studio
+          kind={row.kind}
+          path={row.semanticPath}
+          value={row.definition}
+          onChange={(value) => update(row, row.name, value)}
+          rules={
+            <div className={styles.rowTools}>
+              {row.kind === 'slot' && typeSelect(row)}
+              <span className={styles.rowRequired}>{requiredBox(row)} Required</span>
+            </div>
+          }
+          trying={row.kind === 'slot' ? <FieldRules editing row={row} level={level} /> : undefined}
+        >
+          {nameInput(row)}
+        </SchemaFieldProperties>
+        <div className={styles.rowTools}>
+          {row.kind === 'node' && (
+            <Button
+              size="sm"
+              variant="canvas-outline"
+              disabled={locked}
+              onClick={() => add(row, 'slot')}
+            >
+              <Plus size={14} aria-hidden="true" /> Add field
+            </Button>
+          )}
+          {moveTo}
+          {(row.kind === 'node' || row.definition.type === 'object') && renderSource(row)}
+        </div>
         {onShowRules && (
           <button
             type="button"
@@ -972,9 +946,7 @@ export function SchemaDataEditor({
   const wholeRules = definition && (
     <RuleFrame level={schemaMode(definition)} over="Whole schema" title="How strict it is">
       <LevelRules level={schemaMode(definition)} />
-      <p className={rules.note}>
-        A section can have its own level. Open the section and press Edit.
-      </p>
+      <p className={rules.note}>A section can have its own level. Open the section to set it.</p>
     </RuleFrame>
   );
   const studioRow = (

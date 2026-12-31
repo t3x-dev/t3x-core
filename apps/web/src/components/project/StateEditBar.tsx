@@ -53,16 +53,32 @@ export function StateEditBar({
     if (revision !== undefined) reset();
   }, [revision, reset]);
   // Pressing Save also ends the typing. What was typed last belongs to this save.
-  const [asked, setAsked] = useState<'save' | 'leave'>();
+  const [asked, setAsked] = useState<'save' | 'leave' | 'discard'>();
   const settled = session.settled && unsaved === null;
   useEffect(() => {
     if (!asked) return;
+    // What cannot go into the draft is given up with the rest.
+    if (asked === 'discard') {
+      if (!session.settled || unsaved === 'saving') return;
+      setAsked(undefined);
+      setDiscarded(true);
+      void session.discard();
+      return;
+    }
     const stopped = unsaved === 'open' || !!session.error;
     if (!stopped && (!settled || !view)) return;
     setAsked(undefined);
     if (asked === 'leave') onLeave();
     else if (!stopped && view) void save(view, title);
   }, [asked, settled, unsaved, session.error, view, title, save, onLeave]);
+  // The page goes back to how it was before Edit.
+  const [discarded, setDiscarded] = useState(false);
+  const empty = changes?.total === 0 || view?.hasChanges === false;
+  useEffect(() => {
+    if (!discarded) return;
+    if (session.error) setDiscarded(false);
+    else if (empty) onLeave();
+  }, [discarded, empty, session.error, onLeave]);
   // The schema can be the only thing that changed.
   const count = changes?.total || (view?.schemaHasChanges ? 1 : 0);
   return (
@@ -74,7 +90,8 @@ export function StateEditBar({
         onTitleChange={setTitle}
         onSave={() => setAsked('save')}
         onLeave={() => setAsked('leave')}
-        saving={saving || asked === 'save'}
+        onDiscard={changes?.total ? () => setAsked('discard') : undefined}
+        saving={saving || asked === 'save' || asked === 'discard' || discarded}
         blocked={unsaved === 'open' || session.behind || !!session.error}
       >
         {session.behind && !session.follow ? (

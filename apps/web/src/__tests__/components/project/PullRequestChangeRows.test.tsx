@@ -2,13 +2,15 @@
 
 import '@testing-library/jest-dom';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PullRequestChangeRows } from '@/components/project/PullRequestChangeRows';
 import type { PullRequestChange } from '@/domain/project/pullRequestChanges';
 import type { ApiPullRequestMergeReview } from '@/domain/project/pullRequestMergeReview';
 
-vi.mock('@/components/project/ChangeStory', () => ({ ChangeStory: () => null }));
+vi.mock('@/components/project/ChangeStory', () => ({
+  ChangeStory: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+}));
 afterEach(cleanup);
 
 const change = (id: string, decision: PullRequestChange['decision']): PullRequestChange => ({
@@ -102,4 +104,15 @@ it('has no keys where a person cannot decide', () => {
   press('a');
   expect(chosen).not.toHaveBeenCalled();
   expect(screen.queryByText('Move')).not.toBeInTheDocument();
+});
+
+it('leads from a change to the workspace of its own branch, only while people decide', () => {
+  const { unmount } = render(<Rows />);
+  fireEvent.click(row('hotel'));
+  const links = () => screen.queryAllByRole('link', { name: 'Change it in Workspace' });
+  expect(links().at(-1)).toHaveAttribute('href', expect.stringContaining('slow'));
+  unmount();
+  render(<Rows deciding={false} />);
+  fireEvent.click(row('hotel'));
+  expect(links()).toHaveLength(0);
 });

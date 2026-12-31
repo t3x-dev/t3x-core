@@ -122,9 +122,14 @@ export function useDraftReviewPreparation({
     guardNavigation(() => onSnapshot(target));
     return true;
   };
-  const prepareReview = async (
-    reuse: string | false | undefined = authoring?.fixedReview?.snapshotId
-  ) => {
+  /** A Schema edit that waits is only looked at when the person asks to add it to the draft. */
+  const prepareReview = async ({
+    reuse = authoring?.fixedReview?.snapshotId,
+    withSchema = false,
+  }: {
+    reuse?: string | false;
+    withSchema?: boolean;
+  } = {}) => {
     if (preparationBusy.current || controller.isBusy || savedSchema.loading || savedSchema.error)
       return;
     if (newerDraft) {
@@ -139,7 +144,7 @@ export function useDraftReviewPreparation({
     setPreparingSchema(true);
     setPreparationError(undefined);
     try {
-      if (await schemaRequests.hasPendingEdit()) {
+      if (withSchema) {
         if (!reviewMounted.current) return;
         const latest = await schemaRequests.read();
         if (!reviewMounted.current) return;
@@ -185,8 +190,6 @@ export function useDraftReviewPreparation({
         }
         throw new Error('The saved Schema candidate changed. Load the latest Draft and Schema.');
       }
-      if (hasSavedSchema)
-        throw new Error('The saved Schema candidate changed. Load the latest Draft and Schema.');
       if (!reviewMounted.current) return;
       if (reuse) {
         const current = await activity.readCurrentDraft();

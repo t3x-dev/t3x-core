@@ -169,7 +169,7 @@ export function SchemaProposals({
                   </>
                 )}
                 {state === 'saved' && (
-                  <p>Some values must be updated first. Press Preview Schema update to do that.</p>
+                  <p>Some values must be updated first. Press Look at it and add it to do that.</p>
                 )}
                 {schema.edited(id) && !edit && <p>You changed this proposal.</p>}
                 {editable && (
