@@ -1,6 +1,6 @@
 'use client';
 
-import type { ProjectGrant, ProjectGrantRole } from '@t3x-dev/api-client';
+import type { ProjectGrant, ProjectGrantRole, ProjectInvitationRole } from '@t3x-dev/api-client';
 import { useCallback } from 'react';
 import { useQuery } from '@/hooks/shared/useQuery';
 import { getSharedApiClient } from '@/infrastructure/sharedApiClient';
@@ -50,7 +50,7 @@ export function useProjectCollaboration(
     guestsQuery.refetch();
   }
 
-  async function createInvitation(recipient: string, role: ProjectGrantRole) {
+  async function createInvitation(recipient: string, role: ProjectInvitationRole) {
     const response = await client.createProjectInvitation(projectId, {
       recipient: { user_id: recipient, email: null },
       role,

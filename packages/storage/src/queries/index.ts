@@ -93,6 +93,7 @@ export {
   type StoredNamespaceRole,
   type StoredProjectGrantDto,
   type StoredProjectGrantRole,
+  type StoredProjectInvitationRole,
   type StoredProjectTransferPlan,
 } from './collaboration-lifecycle';
 export {

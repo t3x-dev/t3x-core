@@ -402,7 +402,9 @@ export const projectVisibilityEvents = pgTable(
       name: 'project_visibility_events_project_namespace_fk',
       columns: [table.projectId, table.namespaceId],
       foreignColumns: [projects.projectId, projects.namespaceId],
-    }).onDelete('cascade'),
+    })
+      .onUpdate('cascade')
+      .onDelete('cascade'),
     index('idx_project_visibility_events_project_created').on(
       table.projectId,
       table.createdAt,
