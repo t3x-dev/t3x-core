@@ -22,6 +22,7 @@ import {
   withLocalIds,
 } from '@t3x-dev/storage';
 import { normalizeYSchemaObject, sha256CompositionValue } from '@t3x-dev/yschema';
+import { branchRulesFromBinding } from './transition-control-plane/applicable-policy';
 import { initializeWorkspaceAuthoring } from './workspace-authoring';
 import { isSchemaOnlyWorkspaceReview } from './workspace-schema-content';
 import {
@@ -60,7 +61,9 @@ export async function createBranchWorkspace(db: AnyDB, input: CreateBranchWorksp
       throw new DraftAuthoringConflictError('Source branch changed while branching. Try again.');
     if (parent) {
       const parentPolicy = await getTransitionPolicyBinding(tx, input.projectId, parent.name);
-      if (parentPolicy) {
+      // A reviewer is asked for on one branch, as in GitHub. The first commit on a new branch would
+      // otherwise need somebody else before a pull request can exist.
+      if (parentPolicy && branchRulesFromBinding(parentPolicy).commit.source === 'custom') {
         await bindTransitionPolicy(tx, {
           projectId: input.projectId,
           refName: branch.name,

@@ -241,6 +241,32 @@ describe('Branches Routes', () => {
       ).toBe(parentPolicy.resource.digest);
     });
 
+    it('leaves "Require another reviewer" on the branch it was set for', async () => {
+      const project = await insertProject(mockDB, testData.project({ name: 'Reviewed main' }));
+      await app.request(`/v1/branches?project_id=${project.projectId}`);
+      const send = (method: string, path: string, body: unknown) =>
+        app.request(path, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+      const rule = { commit: { require_independent_review: true } };
+      const set = await send('PUT', '/v1/branches/rules', {
+        project_id: project.projectId,
+        branch_name: 'main',
+        rules: rule,
+      });
+      expect(set.status).toBe(200);
+      const made = await send('POST', '/v1/branches', {
+        project_id: project.projectId,
+        name: 'new-prices',
+        parent_branch: 'main',
+      });
+      expect(made.status).toBe(201);
+      expect(await getTransitionPolicyBinding(mockDB, project.projectId, 'new-prices')).toBeNull();
+      expect(await getTransitionPolicyBinding(mockDB, project.projectId, 'main')).not.toBeNull();
+    });
+
     it('returns 400 for invalid JSON', async () => {
       const res = await app.request('/v1/branches', {
         method: 'POST',
