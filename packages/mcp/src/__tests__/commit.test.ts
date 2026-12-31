@@ -8,17 +8,11 @@ vi.mock('@t3x-dev/api-client', async (importOriginal) => ({
 
 import { commitHandler } from '../tools/core/commit.js';
 
-const originalBackend = process.env.T3X_MCP_BACKEND;
-
 describe('t3x_commit handler', () => {
   beforeEach(() => {
-    process.env.T3X_MCP_BACKEND = 'api';
     mockApiClient.commitTransition.mockReset();
   });
-  afterEach(() => {
-    if (originalBackend === undefined) delete process.env.T3X_MCP_BACKEND;
-    else process.env.T3X_MCP_BACKEND = originalBackend;
-  });
+  afterEach(() => {});
 
   it('requires a Decision digest and exact expected head', async () => {
     const result = await commitHandler({ project_id: 'proj_1', transition_id: 'trn_1' });

@@ -10,8 +10,6 @@ type FileConfig = {
   api_key?: string;
 };
 
-export type McpBackend = 'storage' | 'api';
-
 /** Tells T3X that an AI tool sent the edit, since a local T3X asks for no key. */
 const CLIENT = { 'X-T3X-Client': 'mcp' };
 
@@ -56,21 +54,13 @@ function readFileConfig(): FileConfig {
   }
 }
 
-export function getBackend(): McpBackend {
-  const explicit = process.env.T3X_MCP_BACKEND?.trim().toLowerCase();
-  if (explicit === 'api' || explicit === 'storage') {
-    return explicit;
-  }
-
-  if (process.env.T3X_API_URL || process.env.T3X_API_KEY) {
-    return 'api';
-  }
-
-  return 'storage';
-}
-
-export function isApiBackend(): boolean {
-  return getBackend() === 'api';
+/** A T3X without sign-in needs no key; with one, the API checks it in every call. */
+export function hasApiCredential(): boolean {
+  return (
+    requestApiClients.getStore() !== undefined ||
+    process.env.T3X_TRANSPORT === 'http' ||
+    Boolean(process.env.T3X_API_KEY || readFileConfig().api_key)
+  );
 }
 
 export function getApiClient(): T3xClient {

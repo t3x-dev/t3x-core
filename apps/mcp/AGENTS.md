@@ -4,10 +4,10 @@ Follow the [repository guide](../../AGENTS.md). `apps/mcp` owns the runnable std
 
 ## Before changing MCP
 
-- Read the [MCP README](README.md) for setup and existing toolsets. Use the [business capability inventory](docs/business-capabilities.md) for proposed tool groups, current coverage, and the single-user workflow.
+- Read the [MCP README](README.md) for setup and existing tools. Use the [business capability inventory](docs/business-capabilities.md) for proposed tool groups, current coverage, and the single-user workflow.
 - Reuse the API client and the owning application commands. Follow [Request Principal](../../docs/architecture/request-principal-migration-baseline.md) for identity, [Reliable Workspace](../../docs/architecture/reliable-workspace-gate-1.md) for Draft ownership and concurrency, and [Transition Application Convergence](../../docs/architecture/transition-application-convergence.md) for Review and Commit.
 - Pass the credential through the API client. Keep actor, delegation, grants, Workspace ownership, policy, and mutation authority server-owned. Preserve request IDs and exact revisions, Review preconditions, and ref heads on guarded writes. Use the authenticated API path for user and Agent workflows.
-- Keep the current registry and proposed tool groups distinct in docs. Check the handler, required backend, and authority checks before listing a capability as supported. Identify reusable API commands separately from Web Chat behavior.
+- Keep the current registry and proposed tool groups distinct in docs. Check the handler and authority checks before listing a capability as supported. Identify reusable API commands separately from Web Chat behavior.
 
 ## Verification
 

@@ -1,20 +1,16 @@
 import { T3xApiError } from '@t3x-dev/api-client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { prepareReview, getLatestReviewSnapshot, getReviewSnapshot, isApiBackend } = vi.hoisted(
-  () => ({
-    prepareReview: vi.fn(),
-    getLatestReviewSnapshot: vi.fn(),
-    getReviewSnapshot: vi.fn(),
-    isApiBackend: vi.fn(),
-  })
-);
+const { prepareReview, getLatestReviewSnapshot, getReviewSnapshot } = vi.hoisted(() => ({
+  prepareReview: vi.fn(),
+  getLatestReviewSnapshot: vi.fn(),
+  getReviewSnapshot: vi.fn(),
+}));
 
 vi.mock('../backend.js', () => ({
   getApiClient: () => ({
     workspaces: { authoring: { prepareReview }, getLatestReviewSnapshot, getReviewSnapshot },
   }),
-  isApiBackend,
 }));
 
 import { draftReviewHandler } from '../tools/draft-review.js';
@@ -48,7 +44,6 @@ const prepared = {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  isApiBackend.mockReturnValue(true);
   prepareReview.mockResolvedValue(prepared);
   getLatestReviewSnapshot.mockResolvedValue(review);
   getReviewSnapshot.mockResolvedValue(review);
@@ -141,15 +136,5 @@ describe('Draft Review MCP tool', () => {
       error: { code: 'FORBIDDEN', status: 403 },
     });
     expect(getLatestReviewSnapshot).not.toHaveBeenCalled();
-  });
-
-  it('fails closed on storage mode', async () => {
-    isApiBackend.mockReturnValue(false);
-    const result = await draftReviewHandler(prepare);
-    expect(result.isError).toBe(true);
-    expect(JSON.parse(result.content[0]!.text)).toMatchObject({
-      error: { code: 'API_BACKEND_REQUIRED' },
-    });
-    expect(prepareReview).not.toHaveBeenCalled();
   });
 });

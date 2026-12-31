@@ -61,6 +61,6 @@ runtime. Public behavior changes require a changeset and release notes.
 
 ## Preview and Internal Surfaces
 
-CLI, MCP, API, runner, storage, and other workspace packages are available for
+CLI, MCP, API, storage, and other workspace packages are available for
 source development and preview integration work. Their external contracts may
 change before promotion.

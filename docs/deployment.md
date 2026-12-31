@@ -41,7 +41,7 @@ docker build -f apps/mcp/Dockerfile -t t3x-mcp:staging .
 
 Use [the staging environment template](../apps/mcp/staging.env.example) for
 runtime settings. Set the API URL and public MCP URL to the staging domains.
-The image selects the HTTP transport and API backend, listens on
+The image selects the HTTP transport, listens on
 `0.0.0.0:3001` by default, and accepts an injected `PORT`. The staging
 profile allows Draft changes and Commit read-back. Human Review preparation,
 approval, and Commit remain in Web.

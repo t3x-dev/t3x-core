@@ -165,7 +165,7 @@ and these packages:
 - **`@t3x-dev/local` is behind this release.** `npx -p @t3x-dev/local t3x-local`
   installs an August 2026 build and supports Apple silicon Macs only. Run from
   source for the current application.
-- The WebUI, API, CLI, MCP server, runner and storage packages remain internal
+- The WebUI, API, CLI, MCP server and storage packages remain internal
   or preview surfaces and may change.
 
 CI fails when this section does not match the release.

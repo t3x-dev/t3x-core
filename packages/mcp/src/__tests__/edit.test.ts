@@ -19,17 +19,11 @@ vi.mock('@t3x-dev/api-client', async (importOriginal) => ({
 
 import { editHandler } from '../tools/core/edit.js';
 
-const originalBackend = process.env.T3X_MCP_BACKEND;
-
 describe('t3x_edit handler', () => {
   beforeEach(() => {
-    process.env.T3X_MCP_BACKEND = 'api';
     vi.resetAllMocks();
   });
-  afterEach(() => {
-    if (originalBackend === undefined) delete process.env.T3X_MCP_BACKEND;
-    else process.env.T3X_MCP_BACKEND = originalBackend;
-  });
+  afterEach(() => {});
 
   it('requires canonical proposal identity and operations', async () => {
     const result = await editHandler({ project_id: 'proj_1' });
@@ -63,13 +57,9 @@ describe('t3x_edit handler', () => {
 
 describe('immutable Draft commands', () => {
   beforeEach(() => {
-    process.env.T3X_MCP_BACKEND = 'api';
     vi.resetAllMocks();
   });
-  afterEach(() => {
-    if (originalBackend === undefined) delete process.env.T3X_MCP_BACKEND;
-    else process.env.T3X_MCP_BACKEND = originalBackend;
-  });
+  afterEach(() => {});
   const request = {
     mode: 'draft',
     project_id: 'proj_1',
@@ -119,11 +109,9 @@ describe('immutable Draft commands', () => {
     }
     expect(mockApiClient.workspaces.authoring.publish).not.toHaveBeenCalled();
   });
-  it('refuses unguarded saves and storage-only mutation', async () => {
+  it('refuses unguarded saves', async () => {
     expect((await editHandler({ ...request, expected_revision: undefined })).isError).toBe(true);
     expect((await editHandler({ ...request, expected_ref_head: undefined })).isError).toBe(true);
-    process.env.T3X_MCP_BACKEND = 'storage';
-    expect((await editHandler(request)).isError).toBe(true);
     expect(mockApiClient.workspaces.authoring.publish).not.toHaveBeenCalled();
   });
   it('imports an explicit legacy snapshot without inventing old authors', async () => {

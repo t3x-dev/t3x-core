@@ -5,7 +5,7 @@ import {
   validateTree,
   type YSchemaRelation,
 } from '@t3x-dev/yschema';
-import { getApiClient, isApiBackend } from '../backend.js';
+import { getApiClient } from '../backend.js';
 import { isSafeBusinessIdentifier } from '../business-capabilities.js';
 import { apiToolError, fail, ok, type ToolDef, type ToolHandler } from './types.js';
 
@@ -100,9 +100,6 @@ export const schemaRegistryHandler: ToolHandler = async ({
   content,
   relations,
 }) => {
-  if (!isApiBackend()) {
-    return errorResult('API_BACKEND_REQUIRED', 'Schema registry requires T3X_MCP_BACKEND=api.');
-  }
   if (
     (projectId !== undefined && !isSafeBusinessIdentifier(projectId)) ||
     (sourceProjectId !== undefined && !isSafeBusinessIdentifier(sourceProjectId)) ||

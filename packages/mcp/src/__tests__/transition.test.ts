@@ -1,7 +1,7 @@
 import { T3xApiError } from '@t3x-dev/api-client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { apiClient, getApiClientMock, isApiBackendMock } = vi.hoisted(() => {
+const { apiClient, getApiClientMock } = vi.hoisted(() => {
   const client = {
     proposeTransition: vi.fn(),
     inspectTransition: vi.fn(),
@@ -13,17 +13,14 @@ const { apiClient, getApiClientMock, isApiBackendMock } = vi.hoisted(() => {
   return {
     apiClient: client,
     getApiClientMock: vi.fn(() => client),
-    isApiBackendMock: vi.fn(() => true),
   };
 });
 
 vi.mock('../backend.js', () => ({
   getApiClient: getApiClientMock,
-  isApiBackend: isApiBackendMock,
 }));
 
 import {
-  API_BACKEND_REQUIRED,
   attachStatementDef,
   attachStatementHandler,
   commitTransitionDef,
@@ -72,7 +69,6 @@ const SOURCE_ROOT = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  isApiBackendMock.mockReturnValue(true);
 });
 
 describe('Transition MCP tools', () => {
@@ -92,29 +88,6 @@ describe('Transition MCP tools', () => {
       'decide_transition',
       'commit_transition',
     ]);
-  });
-
-  it('fails every Transition handler before validation on direct-storage mode', async () => {
-    isApiBackendMock.mockReturnValue(false);
-    for (const handler of [
-      proposeTransitionHandler,
-      inspectTransitionHandler,
-      verifyTransitionHandler,
-      attachStatementHandler,
-      decideTransitionHandler,
-      commitTransitionHandler,
-    ]) {
-      const result = await handler({});
-      expect(result.isError).toBe(true);
-      expect(parse(result)).toEqual({
-        error: {
-          code: API_BACKEND_REQUIRED,
-          message:
-            'Transition tools require T3X_MCP_BACKEND=api so authority stays at the API boundary.',
-        },
-      });
-    }
-    expect(getApiClientMock).not.toHaveBeenCalled();
   });
 
   it('maps the closed Proposal request without forwarding caller authority fields', async () => {

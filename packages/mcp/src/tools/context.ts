@@ -1,5 +1,5 @@
 import { T3xApiError } from '@t3x-dev/api-client';
-import { getApiClient, isApiBackend } from '../backend.js';
+import { getApiClient, hasApiCredential } from '../backend.js';
 import { repositoryBranch } from './repository-location.js';
 import { apiToolError, ok, type ToolDef, type ToolHandler, toolError } from './types.js';
 
@@ -18,12 +18,13 @@ export const contextDef: ToolDef = {
 };
 
 export const contextHandler: ToolHandler = async ({ repository, ref = 'main' }, options) => {
-  if (!isApiBackend()) {
-    return toolError('API_BACKEND_REQUIRED', 'Context requires the API backend.');
-  }
   try {
     const client = getApiClient();
-    const context = await client.getCredentialContext();
+    const context = await client.getCredentialContext().catch((error: unknown) => {
+      // A T3X without sign-in has no credential to describe, but its repositories can be read.
+      if (repository !== undefined && !hasApiCredential()) return {};
+      throw error;
+    });
     if (repository === undefined) return ok(context);
     const { projectId, branch } = await repositoryBranch(client, repository, ref, options);
     const [{ comments }, { pull_requests }] = await Promise.all([

@@ -36,6 +36,7 @@ async function connectConfiguredClient(envOverrides?: Record<string, string>) {
     args: config.args,
     env: {
       ...config.env,
+      T3X_CONFIG_PATH: '/dev/null',
       ...envOverrides,
     },
     cwd: repoRoot,
@@ -68,7 +69,7 @@ afterEach(async () => {
 
 describe('apps/mcp stdio subprocess smoke', () => {
   it(
-    'starts the dist entrypoint from .mcp.json and advertises the full tool surface',
+    'starts the dist entrypoint from .mcp.json and offers what a connected app gets',
     async () => {
       const { client } = await connectConfiguredClient();
       openClients.push(client);
@@ -81,9 +82,10 @@ describe('apps/mcp stdio subprocess smoke', () => {
           't3x_query',
           't3x_commit',
           't3x_edit',
-          't3x_extract',
           't3x_diff',
-          't3x_admin',
+          't3x_context',
+          't3x_propose_change',
+          't3x_merge_pull_request',
           't3x_resolve_repository',
           't3x_committed_state',
           't3x_open_workspace',
@@ -91,13 +93,15 @@ describe('apps/mcp stdio subprocess smoke', () => {
           't3x_commit_result',
         ])
       );
-      expect(names).not.toContain('t3x_create_leaf');
+      expect(names).not.toContain('t3x_admin');
+      expect(names).not.toContain('t3x_extract');
+      expect(names).not.toContain('attach_statement');
     },
     stdioSmokeTimeoutMs
   );
 
   it(
-    'enforces a read-only business profile for direct calls, resources, and prompts',
+    'enforces a read-only business profile for direct calls and resources',
     async () => {
       const requested: string[] = [];
       const requestIds: string[] = [];
@@ -137,7 +141,6 @@ describe('apps/mcp stdio subprocess smoke', () => {
       });
       await new Promise<void>((resolve) => api.listen(0, '127.0.0.1', resolve));
       const base = {
-        T3X_MCP_BACKEND: 'api',
         T3X_MCP_CAPABILITIES: 'read-only',
         T3X_API_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}/api`,
       };
@@ -167,7 +170,6 @@ describe('apps/mcp stdio subprocess smoke', () => {
         expect(
           (await client.listResourceTemplates()).resourceTemplates.map((item) => item.name)
         ).toEqual(['project', 'commit']);
-        expect((await client.listPrompts()).prompts).toEqual([]);
 
         expect(
           (
@@ -182,12 +184,6 @@ describe('apps/mcp stdio subprocess smoke', () => {
         });
         await expect(
           client.readResource({ uri: 't3x://conversations/conv_fixture' })
-        ).rejects.toThrow('unavailable');
-        await expect(
-          client.getPrompt({
-            name: 'extract_review_commit',
-            arguments: { project_id: 'proj_fixture' },
-          })
         ).rejects.toThrow('unavailable');
         expect(requested).toEqual([]);
 
@@ -316,7 +312,6 @@ describe('apps/mcp stdio subprocess smoke', () => {
       await once(api, 'listening');
       try {
         const { client, transport } = await connectConfiguredClient({
-          T3X_MCP_BACKEND: 'api',
           T3X_MCP_CAPABILITIES: 'sources:ingest,transitions:prepare',
           T3X_API_KEY: 'fixture',
           T3X_API_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}/api`,
@@ -411,7 +406,6 @@ describe('apps/mcp stdio subprocess smoke', () => {
     'selects individual Decision outcomes and limits aliased multi-action tools',
     async () => {
       const { client } = await connectConfiguredClient({
-        T3X_MCP_BACKEND: 'api',
         T3X_MCP_CAPABILITIES: 'workspace:write,transitions,decision:accept',
       });
       openClients.push(client);
@@ -434,7 +428,6 @@ describe('apps/mcp stdio subprocess smoke', () => {
       }
 
       const { client: commitOnly } = await connectConfiguredClient({
-        T3X_MCP_BACKEND: 'api',
         T3X_MCP_CAPABILITIES: 'commit',
       });
       openClients.push(commitOnly);
@@ -442,19 +435,6 @@ describe('apps/mcp stdio subprocess smoke', () => {
         't3x_commit',
         'commit_transition',
       ]);
-    },
-    stdioSmokeTimeoutMs
-  );
-
-  it(
-    'rejects a business profile for direct storage',
-    async () => {
-      await expect(
-        connectConfiguredClient({
-          T3X_MCP_BACKEND: 'storage',
-          T3X_MCP_CAPABILITIES: 'read-only',
-        })
-      ).rejects.toThrow();
     },
     stdioSmokeTimeoutMs
   );
@@ -474,7 +454,7 @@ describe('apps/mcp stdio subprocess smoke', () => {
       });
 
       expect(result.isError).toBe(true);
-      expect(result.content[0].text).toContain('"base" is required');
+      expect(result.content[0].text).toContain('\\"base\\" is required');
     },
     stdioSmokeTimeoutMs
   );
@@ -501,63 +481,6 @@ describe('apps/mcp stdio subprocess smoke', () => {
           }),
         ])
       );
-    },
-    stdioSmokeTimeoutMs
-  );
-
-  it(
-    'refuses Transition resources over stdio when configured for direct storage',
-    async () => {
-      const { client } = await connectConfiguredClient({
-        T3X_TOOLSETS: 'transition',
-        T3X_MCP_BACKEND: 'storage',
-      });
-      openClients.push(client);
-
-      await expect(
-        client.readResource({
-          uri: 't3x://projects/proj_1/transitions/trn_00000000000000000000000000000001',
-        })
-      ).rejects.toThrow('T3X_MCP_BACKEND=api');
-    },
-    stdioSmokeTimeoutMs
-  );
-
-  it(
-    'advertises transition tools while refusing direct-storage authority paths',
-    async () => {
-      const { client } = await connectConfiguredClient({
-        T3X_TOOLSETS: 'transition',
-        T3X_MCP_BACKEND: 'storage',
-      });
-      openClients.push(client);
-
-      const listed = await client.listTools();
-      expect(listed.tools.map((tool) => tool.name)).toEqual([
-        'propose_transition',
-        'inspect_transition',
-        'verify_transition',
-        'attach_statement',
-        'decide_transition',
-        'commit_transition',
-        't3x_draft_review',
-        't3x_commit_result',
-      ]);
-
-      const result = await client.callTool({
-        name: 'inspect_transition',
-        arguments: {
-          project_id: 'project-1',
-          transition_id: 'sha256:transition-1',
-        },
-      });
-
-      expect(result.isError).toBe(true);
-      expect(parseTextResult(result as Parameters<typeof parseTextResult>[0])).toMatchObject({
-        error: {
-          code: 'API_BACKEND_REQUIRED',
-        },
-      });
     },
     stdioSmokeTimeoutMs
   );

@@ -5,20 +5,7 @@
  * `target` parameter that selects the resource type.
  */
 
-import {
-  findBranchesByProject,
-  findConversationById,
-  findConversationsByProject,
-  findPinById,
-  findPinsByProject,
-  findProjectById,
-  findProjects,
-  getVerifiedTransitionCommitGraph,
-  listCommitHistory,
-} from '@t3x-dev/storage';
-
-import { getApiClient, isApiBackend, unwrapListPayload } from '../../backend.js';
-import { getDB } from '../../db.js';
+import { getApiClient, unwrapListPayload } from '../../backend.js';
 import { fail, ok, type ToolDef, type ToolHandler } from '../types.js';
 
 // ── Targets ──
@@ -60,10 +47,10 @@ export const queryDef: ToolDef = {
     '  projects, commits, pins, branches, source_threads, workspaces',
     '',
     'Notes:',
-    '  source_evidence also requires `project_id` and is available through the API backend',
+    '  source_evidence also requires `project_id`',
     '  workspace_activity accepts an optional JSON Pointer path into the current saved Draft.',
     '  workspace_activity shows action-scoped cards and immutable node history; optional action_id, node_id and before_sequence',
-    '  workspace / workspaces require `project_id` and the authenticated API backend',
+    '  workspace / workspaces require `project_id`',
     '  conversation / conversations are compatibility aliases for source_thread / source_threads',
     '',
     'Examples:',
@@ -141,130 +128,12 @@ export const queryHandler: ToolHandler = async (args, options) => {
     );
   }
 
-  if (target === 'workspace_activity' && !isApiBackend())
-    return fail('workspace_activity requires the authenticated API backend');
   const id = args.id as string | undefined;
   const projectId = args.project_id as string | undefined;
   const limit = (args.limit as number | undefined) ?? 20;
   const offset = (args.offset as number | undefined) ?? 0;
 
-  if (isApiBackend()) {
-    const client = getApiClient();
-
-    if ((SINGULAR_TARGETS as readonly string[]).includes(target)) {
-      if (!id) {
-        return fail(
-          `"id" is required for target="${target}".\nProvide the resource ID, e.g. { "target": "${target}", "id": "..." }.`
-        );
-      }
-
-      switch (target) {
-        case 'project':
-          return ok(await client.getProject(id));
-        case 'commit':
-          if (!projectId) {
-            return fail('"project_id" is required for target="commit".');
-          }
-          return ok(await client.getCommit(projectId, id));
-        case 'pin':
-          return ok(await client.getPin(id));
-        case 'source_thread':
-        case 'conversation':
-          return ok(await client.sourceThreads.get(id));
-        case 'source_evidence':
-          if (!projectId) {
-            return fail(
-              '"project_id" is required for target="source_evidence" so the API can enforce project-scoped access.'
-            );
-          }
-          return ok(await client.sourceThreads.evidence(projectId, id, { limit, offset }));
-        case 'workspace_activity': {
-          if (!projectId) return fail('project_id is required for workspace_activity');
-          const path = args.path;
-          if (
-            path !== undefined &&
-            (typeof path !== 'string' || (path !== '' && !/^\/(?:[^~]|~[01])*$/.test(path)))
-          ) {
-            return fail('path must be a JSON Pointer into the current saved Draft.');
-          }
-          const view = await client.workspaces.authoring.read(projectId, id, {
-            limit,
-            ...(typeof args.action_id === 'string' ? { action_id: args.action_id } : {}),
-            ...(typeof args.node_id === 'string' ? { node_id: args.node_id } : {}),
-            ...(typeof args.before_sequence === 'number'
-              ? { before_sequence: args.before_sequence }
-              : {}),
-          });
-          if (path === undefined) return ok(view);
-          const value = readDraftPath(view.current, path);
-          return ok({
-            path,
-            found: value !== undefined,
-            ...(value === undefined ? {} : { value }),
-            workspaceRevision: view.workspaceRevision,
-            compositionRevision: view.compositionRevision,
-            basis: view.basis,
-          });
-        }
-        case 'workspace':
-          if (!projectId) {
-            return fail('"project_id" is required for target="workspace".');
-          }
-          return ok(await client.workspaces.get(projectId, id));
-      }
-    }
-
-    const needsProject = target !== 'projects';
-    if (needsProject && !projectId) {
-      return fail(
-        `"project_id" is required for target="${target}".\nProvide the project scope, e.g. { "target": "${target}", "project_id": "proj_..." }.`
-      );
-    }
-
-    switch (target) {
-      case 'projects':
-        return ok(unwrapListPayload(await client.listProjects({ limit, offset }), 'projects'));
-      case 'commits':
-        return ok(
-          unwrapListPayload(await client.listCommits(projectId!, { limit, offset }), 'commits')
-        );
-      case 'pins':
-        return ok(unwrapListPayload(await client.listPins(projectId!), 'pins'));
-      case 'branches':
-        return ok(
-          unwrapListPayload(
-            await client.listBranches(projectId!, {
-              limit,
-              offset,
-              ...(options?.skipMainBranchInitialization ? { initialize_main: '0' as const } : {}),
-            }),
-            'branches'
-          )
-        );
-      case 'source_threads':
-      case 'conversations':
-        return ok(
-          unwrapListPayload(
-            await client.sourceThreads.list(projectId!, { limit, offset }),
-            'conversations'
-          )
-        );
-      case 'workspaces':
-        return ok((await client.workspaces.list(projectId!)).workspaces);
-      default:
-        return fail(`Unhandled target: ${target}`);
-    }
-  }
-
-  if (target === 'source_evidence' || target === 'workspace' || target === 'workspaces') {
-    return fail(
-      `target="${target}" requires T3X_MCP_BACKEND=api so authorization stays at the Source/Workspace service boundary.`
-    );
-  }
-
-  const db = await getDB();
-
-  // ── Singular targets ──
+  const client = getApiClient();
 
   if ((SINGULAR_TARGETS as readonly string[]).includes(target)) {
     if (!id) {
@@ -274,32 +143,60 @@ export const queryHandler: ToolHandler = async (args, options) => {
     }
 
     switch (target) {
-      case 'project': {
-        const project = await findProjectById(db, id);
-        return project ? ok(project) : fail(`Project not found: ${id}`);
-      }
-      case 'commit': {
+      case 'project':
+        return ok(await client.getProject(id));
+      case 'commit':
         if (!projectId) {
           return fail('"project_id" is required for target="commit".');
         }
-        const commit = await getVerifiedTransitionCommitGraph(db, projectId, id);
-        return commit
-          ? ok({ digest: id, recorded_at: commit.recordedAt, object: commit.commit })
-          : fail(`Commit not found: ${id}`);
-      }
-      case 'pin': {
-        const pin = await findPinById(db, id);
-        return pin ? ok(pin) : fail(`Pin not found: ${id}`);
-      }
+        return ok(await client.getCommit(projectId, id));
+      case 'pin':
+        return ok(await client.getPin(id));
       case 'source_thread':
-      case 'conversation': {
-        const conv = await findConversationById(db, id);
-        return conv ? ok(conv) : fail(`Source thread not found: ${id}`);
+      case 'conversation':
+        return ok(await client.sourceThreads.get(id));
+      case 'source_evidence':
+        if (!projectId) {
+          return fail(
+            '"project_id" is required for target="source_evidence" so the API can enforce project-scoped access.'
+          );
+        }
+        return ok(await client.sourceThreads.evidence(projectId, id, { limit, offset }));
+      case 'workspace_activity': {
+        if (!projectId) return fail('project_id is required for workspace_activity');
+        const path = args.path;
+        if (
+          path !== undefined &&
+          (typeof path !== 'string' || (path !== '' && !/^\/(?:[^~]|~[01])*$/.test(path)))
+        ) {
+          return fail('path must be a JSON Pointer into the current saved Draft.');
+        }
+        const view = await client.workspaces.authoring.read(projectId, id, {
+          limit,
+          ...(typeof args.action_id === 'string' ? { action_id: args.action_id } : {}),
+          ...(typeof args.node_id === 'string' ? { node_id: args.node_id } : {}),
+          ...(typeof args.before_sequence === 'number'
+            ? { before_sequence: args.before_sequence }
+            : {}),
+        });
+        if (path === undefined) return ok(view);
+        const value = readDraftPath(view.current, path);
+        return ok({
+          path,
+          found: value !== undefined,
+          ...(value === undefined ? {} : { value }),
+          workspaceRevision: view.workspaceRevision,
+          compositionRevision: view.compositionRevision,
+          basis: view.basis,
+        });
       }
+      case 'workspace':
+        if (!projectId) {
+          return fail('"project_id" is required for target="workspace".');
+        }
+        return ok(await client.workspaces.get(projectId, id));
     }
   }
-
-  // ── Plural targets ──
 
   const needsProject = target !== 'projects';
   if (needsProject && !projectId) {
@@ -309,35 +206,35 @@ export const queryHandler: ToolHandler = async (args, options) => {
   }
 
   switch (target) {
-    case 'projects': {
-      const rows = await findProjects(db, { limit, offset });
-      return ok(rows);
-    }
-    case 'commits': {
-      const rows = await listCommitHistory(db, projectId!, { limit, offset });
-      return ok(rows);
-    }
-    case 'pins': {
-      const rows = await findPinsByProject(db, projectId!, { limit, offset });
-      return ok(rows);
-    }
-    case 'branches': {
-      const rows = await findBranchesByProject(db, {
-        projectId: projectId!,
-        limit,
-        offset,
-      });
-      return ok(rows);
-    }
+    case 'projects':
+      return ok(unwrapListPayload(await client.listProjects({ limit, offset }), 'projects'));
+    case 'commits':
+      return ok(
+        unwrapListPayload(await client.listCommits(projectId!, { limit, offset }), 'commits')
+      );
+    case 'pins':
+      return ok(unwrapListPayload(await client.listPins(projectId!), 'pins'));
+    case 'branches':
+      return ok(
+        unwrapListPayload(
+          await client.listBranches(projectId!, {
+            limit,
+            offset,
+            ...(options?.skipMainBranchInitialization ? { initialize_main: '0' as const } : {}),
+          }),
+          'branches'
+        )
+      );
     case 'source_threads':
-    case 'conversations': {
-      const rows = await findConversationsByProject(db, {
-        projectId: projectId!,
-        limit,
-        offset,
-      });
-      return ok(rows);
-    }
+    case 'conversations':
+      return ok(
+        unwrapListPayload(
+          await client.sourceThreads.list(projectId!, { limit, offset }),
+          'conversations'
+        )
+      );
+    case 'workspaces':
+      return ok((await client.workspaces.list(projectId!)).workspaces);
     default:
       return fail(`Unhandled target: ${target}`);
   }

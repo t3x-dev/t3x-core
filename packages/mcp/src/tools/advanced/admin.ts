@@ -8,10 +8,7 @@
  *   delete_pin      -- remove a pin
  */
 
-import { createPin, deletePin, insertBranch, insertProject } from '@t3x-dev/storage';
-
-import { getApiClient, isApiBackend } from '../../backend.js';
-import { getDB } from '../../db.js';
+import { getApiClient } from '../../backend.js';
 import { fail, ok, type ToolDef, type ToolHandler } from '../types.js';
 
 // -- Tool definition --
@@ -26,8 +23,8 @@ export const adminDef: ToolDef = {
     'Manage projects, branches, and pins.',
     '',
     'Actions:',
-    '  create_project  -- Create a personal repository with a human credential in API mode.',
-    '  create_branch   -- Create a branch, optionally pinned to an exact Commit in API mode.',
+    '  create_project  -- Create a personal repository with a human credential.',
+    '  create_branch   -- Create a branch, optionally pinned to an exact Commit.',
     '  create_pin      -- Pin a source thread or import material for context.',
     '  delete_pin      -- Remove a pin by ID.',
     '',
@@ -61,7 +58,7 @@ export const adminDef: ToolDef = {
         type: 'string',
         minLength: 1,
         description:
-          'Exact Commit digest in this repository to use as the initial branch head (optional, for create_branch in API mode).',
+          'Exact Commit digest in this repository to use as the initial branch head (optional, for create_branch).',
       },
       description: {
         type: 'string',
@@ -117,19 +114,7 @@ async function handleCreateProject(args: Record<string, unknown>) {
 
   if (!name) return fail('"name" is required for create_project.');
 
-  if (isApiBackend()) {
-    const client = getApiClient();
-    return ok(await client.createProject({ name }));
-  }
-
-  const db = await getDB();
-  const project = await insertProject(db, { name });
-
-  return ok({
-    project_id: project.projectId,
-    name: project.name,
-    created_at: project.createdAt,
-  });
+  return ok(await getApiClient().createProject({ name }));
 }
 
 async function handleCreateBranch(args: Record<string, unknown>) {
@@ -145,37 +130,15 @@ async function handleCreateBranch(args: Record<string, unknown>) {
     return fail('"head_commit_hash" must be a nonempty Commit digest.');
   }
 
-  if (isApiBackend()) {
-    const client = getApiClient();
-    const input: Parameters<typeof client.createBranch>[0] = {
-      project_id: projectId,
-      name,
-    };
-    if (parentBranch !== undefined) input.parent_branch = parentBranch;
-    if (description !== undefined) input.description = description;
-    if (headCommitHash !== undefined) input.head_commit_hash = headCommitHash;
-    return ok(await client.createBranch(input));
-  }
-
-  if (headCommitHash !== undefined) {
-    return fail('Exact Commit branch creation requires T3X_MCP_BACKEND=api.');
-  }
-
-  const db = await getDB();
-  const branch = await insertBranch(db, {
-    projectId,
+  const client = getApiClient();
+  const input: Parameters<typeof client.createBranch>[0] = {
+    project_id: projectId,
     name,
-    parentBranch,
-    description,
-  });
-
-  return ok({
-    branch_id: branch.branchId,
-    name: branch.name,
-    project_id: branch.projectId,
-    parent_branch: branch.parentBranch,
-    created_at: branch.createdAt,
-  });
+  };
+  if (parentBranch !== undefined) input.parent_branch = parentBranch;
+  if (description !== undefined) input.description = description;
+  if (headCommitHash !== undefined) input.head_commit_hash = headCommitHash;
+  return ok(await client.createBranch(input));
 }
 
 async function handleCreatePin(args: Record<string, unknown>) {
@@ -196,30 +159,7 @@ async function handleCreatePin(args: Record<string, unknown>) {
     return fail(`Invalid pin type "${requestedType}". Must be one of: ${PIN_TYPES.join(', ')}.`);
   }
 
-  if (isApiBackend()) {
-    const client = getApiClient();
-    return ok(
-      await client.createPin(projectId, {
-        type,
-        ref_id: refId,
-      })
-    );
-  }
-
-  const db = await getDB();
-  const pin = await createPin(db, {
-    project_id: projectId,
-    type,
-    ref_id: refId,
-  });
-
-  return ok({
-    pin_id: pin.id,
-    project_id: pin.project_id,
-    type: pin.type,
-    ref_id: pin.ref_id,
-    pinned_at: pin.pinned_at,
-  });
+  return ok(await getApiClient().createPin(projectId, { type, ref_id: refId }));
 }
 
 async function handleDeletePin(args: Record<string, unknown>) {
@@ -227,20 +167,5 @@ async function handleDeletePin(args: Record<string, unknown>) {
 
   if (!pinId) return fail('"pin_id" is required for delete_pin.');
 
-  if (isApiBackend()) {
-    const client = getApiClient();
-    return ok(await client.deletePin(pinId));
-  }
-
-  const db = await getDB();
-  const deleted = await deletePin(db, pinId);
-
-  if (!deleted) {
-    return fail(`Pin not found or already deleted: ${pinId}`);
-  }
-
-  return ok({
-    pin_id: pinId,
-    deleted: true,
-  });
+  return ok(await getApiClient().deletePin(pinId));
 }

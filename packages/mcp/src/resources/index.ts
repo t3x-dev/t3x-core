@@ -1,11 +1,4 @@
-import {
-  findConversationById,
-  findProjectById,
-  getVerifiedTransitionCommitGraph,
-} from '@t3x-dev/storage';
-import { getApiClient, isApiBackend } from '../backend.js';
-import { getDB } from '../db.js';
-import { toConversationReadModel, toProjectReadModel } from '../read-models/index.js';
+import { getApiClient } from '../backend.js';
 
 export type ResourceKind = 'project' | 'commit' | 'transition' | 'workspace' | 'source_thread';
 
@@ -114,89 +107,37 @@ export async function readResource(
   const parsed = parseResourceUri(uri);
   await authorize?.(parsed);
 
-  if (isApiBackend()) {
-    const client = getApiClient();
-    switch (parsed.kind) {
-      case 'project':
-        return jsonTextContent(uri, {
-          kind: 'project',
-          ...(await client.getProject(parsed.id)),
-        });
-      case 'commit':
-        if (!parsed.projectId) throw new Error(`Commit resource is missing project scope: ${uri}`);
-        return jsonTextContent(uri, {
-          kind: 'commit',
-          ...(await client.getCommit(parsed.projectId, parsed.id)),
-        });
-      case 'transition':
-        if (!parsed.projectId)
-          throw new Error(`Transition resource is missing project scope: ${uri}`);
-        return jsonTextContent(uri, {
-          kind: 'transition',
-          ...(await client.inspectTransition(parsed.projectId, parsed.id)),
-        });
-      case 'workspace':
-        if (!parsed.projectId)
-          throw new Error(`Workspace resource is missing project scope: ${uri}`);
-        return jsonTextContent(uri, {
-          kind: 'workspace',
-          ...(await client.workspaces.get(parsed.projectId, parsed.id)),
-        });
-      case 'source_thread':
-        return jsonTextContent(uri, {
-          kind: 'source_thread',
-          ...(await client.sourceThreads.get(parsed.id)),
-        });
-      default: {
-        const exhaustiveCheck: never = parsed.kind;
-        throw new Error(`Unhandled resource kind: ${String(exhaustiveCheck)}`);
-      }
-    }
-  }
-
-  if (parsed.kind === 'workspace') {
-    throw new Error(
-      'Workspace resources require T3X_MCP_BACKEND=api so authorization stays at the Workspace service boundary.'
-    );
-  }
-  if (parsed.kind === 'transition') {
-    throw new Error(
-      'Transition resources require T3X_MCP_BACKEND=api so authority and policy projection stay at the API boundary.'
-    );
-  }
-
-  const db = await getDB();
-
+  const client = getApiClient();
   switch (parsed.kind) {
-    case 'project': {
-      const project = await findProjectById(db, parsed.id);
-      if (!project) {
-        throw new Error(`Project not found: ${parsed.id}`);
-      }
-      return jsonTextContent(uri, toProjectReadModel(project));
-    }
-    case 'commit': {
+    case 'project':
+      return jsonTextContent(uri, {
+        kind: 'project',
+        ...(await client.getProject(parsed.id)),
+      });
+    case 'commit':
       if (!parsed.projectId) throw new Error(`Commit resource is missing project scope: ${uri}`);
-      const commit = await getVerifiedTransitionCommitGraph(db, parsed.projectId, parsed.id);
-      if (!commit) {
-        throw new Error(`Commit not found: ${parsed.id}`);
-      }
       return jsonTextContent(uri, {
-        digest: parsed.id,
-        recorded_at: commit.recordedAt,
-        object: commit.commit,
+        kind: 'commit',
+        ...(await client.getCommit(parsed.projectId, parsed.id)),
       });
-    }
-    case 'source_thread': {
-      const conversation = await findConversationById(db, parsed.id);
-      if (!conversation) {
-        throw new Error(`Source thread not found: ${parsed.id}`);
-      }
+    case 'transition':
+      if (!parsed.projectId)
+        throw new Error(`Transition resource is missing project scope: ${uri}`);
       return jsonTextContent(uri, {
-        ...toConversationReadModel(conversation),
+        kind: 'transition',
+        ...(await client.inspectTransition(parsed.projectId, parsed.id)),
+      });
+    case 'workspace':
+      if (!parsed.projectId) throw new Error(`Workspace resource is missing project scope: ${uri}`);
+      return jsonTextContent(uri, {
+        kind: 'workspace',
+        ...(await client.workspaces.get(parsed.projectId, parsed.id)),
+      });
+    case 'source_thread':
+      return jsonTextContent(uri, {
         kind: 'source_thread',
+        ...(await client.sourceThreads.get(parsed.id)),
       });
-    }
     default: {
       const exhaustiveCheck: never = parsed.kind;
       throw new Error(`Unhandled resource kind: ${String(exhaustiveCheck)}`);

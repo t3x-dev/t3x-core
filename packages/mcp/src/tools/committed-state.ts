@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { T3xApiError } from '@t3x-dev/api-client';
-import { getApiClient, isApiBackend } from '../backend.js';
+import { getApiClient } from '../backend.js';
 import { apiToolError, fail, ok, type ToolDef, type ToolHandler } from './types.js';
 
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
@@ -53,9 +53,6 @@ export const committedStateHandler: ToolHandler = async ({
   state_digest: stateDigest,
   format,
 }) => {
-  if (!isApiBackend()) {
-    return errorResult('API_BACKEND_REQUIRED', 'Committed State requires T3X_MCP_BACKEND=api.');
-  }
   if (
     (action !== 'read' && action !== 'export' && action !== 'schema_binding') ||
     typeof projectId !== 'string' ||
