@@ -1,0 +1,24 @@
+.form {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  max-width: 72ch;
+}
+
+.form label {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.form [role="alert"] {
+  color: var(--status-error);
+  font-size: 14px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

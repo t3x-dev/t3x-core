@@ -47,7 +47,7 @@ import { getDB } from '../lib/db';
 import { zodErrorHook } from '../lib/errors';
 import { readMergeDraftDecision, type StoredMergeDecision } from '../lib/merge-draft-decisions';
 import { isOwnProposal } from '../lib/own-proposal';
-import { assertProjectAccess, getUserId } from '../lib/project-access';
+import { assertProjectAccess } from '../lib/project-access';
 import {
   buildCompareCandidates,
   loadRepositoryCommit,
@@ -1890,6 +1890,7 @@ pullRequestRoutes.openapi(closePullRequestRoute, async (c) => {
   const { number, projectId } = c.req.valid('param');
   const { access, db } = await requireProject(c, projectId);
   if (access instanceof Response) return access;
+  const actor = readerOf(c);
   try {
     const closed = await db.transaction(async (tx) => {
       await acquirePullRequestLock(tx, projectId, number);
@@ -1908,9 +1909,10 @@ pullRequestRoutes.openapi(closePullRequestRoute, async (c) => {
       });
       if (!updated) throw new MergeError('PULL_REQUEST_NOT_FOUND', 'Pull request not found.');
       await addPullRequestActivity(tx, updated.pullRequestId, {
-        actorId: getUserId(c) ?? 'current-user',
+        actorId: actor.id,
         type: 'closed',
         message: 'Pull request closed without merging.',
+        details: actorAudit(actor),
         createdAt: closedAt,
       });
       return updated;
@@ -1925,6 +1927,228 @@ pullRequestRoutes.openapi(closePullRequestRoute, async (c) => {
         return c.json(errorBody(error.code, error.message), 409);
       }
     }
+    throw error;
+  }
+});
+
+const PullRequestNumberSchema = z.object({
+  projectId: z.string().min(1),
+  number: z.coerce.number().int().positive(),
+});
+
+/** Who asks for a change of a pull request. A machine needs the right to propose. */
+async function proposingActor(c: Context, db: AnyDB, projectId: string) {
+  const authority = await resolveCompatibilityTransitionAuthority({
+    db,
+    apiKey: transitionApiKey(c),
+    projectId,
+    scopes: ['transition:propose'],
+  });
+  return authority.principal.actor;
+}
+
+function isScopeDenied(error: unknown) {
+  return (
+    error instanceof TransitionScopeDeniedError ||
+    error instanceof TransitionProjectScopeDeniedError
+  );
+}
+
+const editPullRequestRoute = createRoute({
+  method: 'patch',
+  path: '/v1/projects/{projectId}/pull-requests/{number}',
+  tags: ['Pull requests'],
+  summary: 'Change the title or description of a pull request',
+  request: {
+    params: PullRequestNumberSchema,
+    body: {
+      content: {
+        'application/json': {
+          schema: z
+            .strictObject({
+              title: z.string().trim().min(1).max(300).optional(),
+              description: z.string().optional(),
+            })
+            .refine((body) => body.title !== undefined || body.description !== undefined, {
+              message: 'Send a title or a description.',
+            }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Pull request changed',
+      content: { 'application/json': { schema: SuccessResponseSchema(PullRequestDetailSchema) } },
+    },
+    403: {
+      description: 'Credential lacks pull request proposal authority',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: 'Project or pull request not found',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+pullRequestRoutes.openapi(editPullRequestRoute, async (c) => {
+  const { number, projectId } = c.req.valid('param');
+  const body = c.req.valid('json');
+  const { access, db } = await requireProject(c, projectId);
+  if (access instanceof Response) return access;
+  try {
+    const actor = await proposingActor(c, db, projectId);
+    const updated = await db.transaction(async (tx) => {
+      await acquirePullRequestLock(tx, projectId, number);
+      const before = await findPullRequestByNumber(tx, projectId, number);
+      if (!before) return null;
+      const title = body.title ?? before.title;
+      const description = body.description ?? before.description;
+      const retitled = title !== before.title;
+      const described = description !== before.description;
+      if (!retitled && !described) return before;
+      const after = await updatePullRequest(tx, before.pullRequestId, { title, description });
+      if (!after) return null;
+      const createdAt = after.updatedAt;
+      if (retitled)
+        await addPullRequestActivity(tx, after.pullRequestId, {
+          actorId: actor.id,
+          type: 'title_updated',
+          message: `Title changed from "${before.title}" to "${title}".`,
+          details: { ...actorAudit(actor), previous_title: before.title, title },
+          createdAt,
+        });
+      if (described)
+        await addPullRequestActivity(tx, after.pullRequestId, {
+          actorId: actor.id,
+          type: 'description_updated',
+          message: '',
+          details: { ...actorAudit(actor), previous_description: before.description },
+          createdAt,
+        });
+      return after;
+    });
+    if (!updated)
+      return c.json(errorBody('PULL_REQUEST_NOT_FOUND', 'Pull request not found.'), 404);
+    return c.json(
+      { success: true as const, data: await toApiDetail(db, updated, readerOf(c)) },
+      200
+    );
+  } catch (error) {
+    if (isScopeDenied(error)) {
+      const { code, message } = error as TransitionScopeDeniedError;
+      return c.json(errorBody(code, message), 403);
+    }
+    throw error;
+  }
+});
+
+const reopenPullRequestRoute = createRoute({
+  method: 'post',
+  path: '/v1/projects/{projectId}/pull-requests/{number}/reopen',
+  tags: ['Pull requests'],
+  summary: 'Reopen a pull request that was closed without merging',
+  request: { params: PullRequestNumberSchema },
+  responses: {
+    200: {
+      description: 'Pull request open again, with new checks',
+      content: { 'application/json': { schema: SuccessResponseSchema(PullRequestDetailSchema) } },
+    },
+    403: {
+      description: 'Credential lacks pull request proposal authority',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: 'Project or pull request not found',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    409: {
+      description: 'It is not closed, a branch is gone, or another one is open for these branches',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+pullRequestRoutes.openapi(reopenPullRequestRoute, async (c) => {
+  const { number, projectId } = c.req.valid('param');
+  const { access, db } = await requireProject(c, projectId);
+  if (access instanceof Response) return access;
+  try {
+    const actor = await proposingActor(c, db, projectId);
+    const reopened = await db.transaction(async (tx) => {
+      await acquirePullRequestLock(tx, projectId, number);
+      const closed = await findPullRequestByNumber(tx, projectId, number);
+      if (!closed) throw new MergeError('PULL_REQUEST_NOT_FOUND', 'Pull request not found.');
+      if (closed.status !== 'closed')
+        throw new MergeError(
+          'PULL_REQUEST_NOT_CLOSED',
+          closed.status === 'merged'
+            ? 'A merged pull request cannot be reopened. Open a new one.'
+            : 'This pull request is already open.'
+        );
+      for (const branch of [closed.sourceBranch, closed.targetBranch])
+        if (!(await findBranchByName(tx, projectId, branch)))
+          throw new MergeError(
+            'PULL_REQUEST_BRANCH_NOT_FOUND',
+            `The branch "${branch}" no longer exists.`
+          );
+      const other = await findActivePullRequestByBranches(
+        tx,
+        projectId,
+        closed.sourceBranch,
+        closed.targetBranch
+      );
+      if (other)
+        throw new MergeError(
+          'PULL_REQUEST_ALREADY_EXISTS',
+          `Pull request #${other.number} is already open for these branches.`
+        );
+      const open = await updatePullRequest(tx, closed.pullRequestId, {
+        status: 'open',
+        closedAt: null,
+      });
+      if (!open) throw new MergeError('PULL_REQUEST_NOT_FOUND', 'Pull request not found.');
+      await addPullRequestActivity(tx, open.pullRequestId, {
+        actorId: actor.id,
+        type: 'reopened',
+        message: 'Pull request reopened.',
+        details: actorAudit(actor),
+        createdAt: open.updatedAt,
+      });
+      return open;
+    });
+    let checked = reopened;
+    try {
+      const verifier = await resolveCompatibilityTransitionAuthority({
+        db,
+        apiKey: transitionApiKey(c),
+        projectId,
+        scopes: ['transition:verify'],
+      });
+      checked = await runPullRequestReadiness(db, {
+        projectId,
+        number,
+        actor: verifier.principal.actor,
+        pipelineContext: await buildPipelineContext(c, projectId),
+      });
+    } catch {
+      // It is open either way. The checks can be run again from its page.
+    }
+    return c.json(
+      { success: true as const, data: await toApiDetail(db, checked, readerOf(c)) },
+      200
+    );
+  } catch (error) {
+    if (isScopeDenied(error)) {
+      const { code, message } = error as TransitionScopeDeniedError;
+      return c.json(errorBody(code, message), 403);
+    }
+    if (error instanceof MergeError)
+      return c.json(
+        errorBody(error.code, error.message),
+        error.code === 'PULL_REQUEST_NOT_FOUND' ? 404 : 409
+      );
     throw error;
   }
 });

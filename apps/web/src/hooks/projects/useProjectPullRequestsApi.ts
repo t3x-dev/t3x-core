@@ -5,6 +5,7 @@ import { announceReviewsChanged } from '@/hooks/projects/useProjectReviews';
 import {
   completeProjectPullRequest,
   dismissProjectPullRequest,
+  editProjectPullRequest,
   fetchProjectPullRequest,
   fetchProjectPullRequestComparisons,
   fetchProjectPullRequestMergeReview,
@@ -12,6 +13,7 @@ import {
   type MergeProjectPullRequestInput,
   openProjectPullRequest,
   type ProjectPullRequestListOptions,
+  reopenProjectPullRequest,
   rerunPullRequestReadiness,
   savePullRequestMergeDecision,
 } from '@/queries/projectPullRequests';
@@ -82,6 +84,24 @@ export function useProjectPullRequestsApi() {
     return closed;
   }, []);
 
+  const editPullRequest = useCallback(
+    async (
+      projectId: string,
+      { number, ...words }: { number: number; title: string; description: string }
+    ) => {
+      const edited = await editProjectPullRequest(projectId, number, words);
+      announceReviewsChanged(projectId);
+      return edited;
+    },
+    []
+  );
+
+  const reopenPullRequest = useCallback(async (projectId: string, input: { number: number }) => {
+    const reopened = await reopenProjectPullRequest(projectId, input.number);
+    announceReviewsChanged(projectId);
+    return reopened;
+  }, []);
+
   const rerunReadiness = useCallback((projectId: string, input: { number: number }) => {
     return rerunPullRequestReadiness(projectId, input.number);
   }, []);
@@ -106,11 +126,13 @@ export function useProjectPullRequestsApi() {
   return {
     closePullRequest,
     createPullRequest,
+    editPullRequest,
     fetchCompareCandidates,
     fetchMergeReview,
     fetchPullRequest,
     fetchPullRequests,
     mergePullRequest,
+    reopenPullRequest,
     rerunReadiness,
     saveMergeDecision,
   };

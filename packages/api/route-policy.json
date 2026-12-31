@@ -1439,8 +1439,24 @@
     },
     {
       "source": "pull-requests.openapi.ts",
+      "method": "PATCH",
+      "path": "/v1/projects/{projectId}/pull-requests/{number}",
+      "policy": "project",
+      "rationale": "Project ownership or project-scoped resource boundary.",
+      "action": "project:edit"
+    },
+    {
+      "source": "pull-requests.openapi.ts",
       "method": "POST",
       "path": "/v1/projects/{projectId}/pull-requests/{number}/close",
+      "policy": "project",
+      "rationale": "Project ownership or project-scoped resource boundary.",
+      "action": "project:edit"
+    },
+    {
+      "source": "pull-requests.openapi.ts",
+      "method": "POST",
+      "path": "/v1/projects/{projectId}/pull-requests/{number}/reopen",
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",
       "action": "project:edit"

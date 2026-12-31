@@ -2,6 +2,7 @@ import {
   type CreateProjectPullRequestInput,
   closeProjectPullRequest,
   createProjectPullRequest,
+  editProjectPullRequest,
   getProjectPullRequest,
   getProjectPullRequestMergeReview,
   listProjectPullRequestComparisons,
@@ -9,9 +10,11 @@ import {
   type MergeProjectPullRequestInput,
   mergeProjectPullRequest,
   type ProjectPullRequestListOptions,
+  reopenProjectPullRequest,
   rerunProjectPullRequestReadiness,
 } from '@/infrastructure/pullRequests';
 
+export { editProjectPullRequest, reopenProjectPullRequest };
 export type {
   ApiProjectPullRequest,
   ApiProjectPullRequestActivity,

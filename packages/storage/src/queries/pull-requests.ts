@@ -50,13 +50,15 @@ export type PullRequestCheckKind =
 
 export type PullRequestActivityType =
   | 'created'
+  | 'title_updated'
   | 'description_updated'
   | 'status_changed'
   | 'checks_reran'
   | 'commented'
   | 'base_updated'
   | 'merged'
-  | 'closed';
+  | 'closed'
+  | 'reopened';
 
 export interface PullRequestDiffSummary {
   changed_nodes: number;
