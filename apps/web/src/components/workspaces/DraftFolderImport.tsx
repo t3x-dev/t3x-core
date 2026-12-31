@@ -335,11 +335,13 @@ export function DraftFolderImport({
       <div className={styles.end}>
         <output>
           {waiting ??
-            (!plan.operations.length
-              ? 'Nothing to add. The project already has these values.'
-              : plan.problems.length
+            (plan.problems.length
+              ? plan.operations.length
                 ? `${count(plan.problems.length, 'file')} will be left out.`
-                : '')}
+                : `Nothing to add. Fix ${plan.problems.length === 1 ? 'the file' : 'the files'} above and try again.`
+              : plan.operations.length
+                ? ''
+                : 'Nothing to add. The project already has these values.')}
         </output>
         <button type="button" disabled={pending} onClick={clear}>
           {taken ? 'Back' : 'Cancel'}
