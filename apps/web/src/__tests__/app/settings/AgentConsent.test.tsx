@@ -61,7 +61,7 @@ it('displays the resolved client and locked repository with one confirmation', a
   expect(screen.getByText('Calendar')).toBeVisible();
   expect(screen.queryByText('Studio/Calendar')).toBeNull();
   expect(screen.queryByLabelText('Which project?')).toBeNull();
-  for (const module of ['State', 'Schema', 'Review'])
+  for (const module of ['State', 'Schema', 'Pull requests'])
     expect(screen.getByRole('combobox', { name: module })).toHaveValue('write');
   expect(screen.getByText(/All branches · Rules for/)).toHaveTextContent(
     'All branches · Rules for main'
@@ -121,7 +121,7 @@ it('loads a picked repository and displays its independent reviewer before autho
   fireEvent.change(picker, { target: { value: repo.id } });
   expect(await screen.findByText('Changes go in through a pull request.')).toBeVisible();
   // The app asked for no more than proposals, so a person cannot give it more here.
-  expect(within(access('Review')).queryByRole('option', { name: 'Write' })).toBeNull();
+  expect(within(access('Pull requests')).queryByRole('option', { name: 'Write' })).toBeNull();
   expect(access('State')).toHaveValue('write');
   fireEvent.change(access('State'), { target: { value: 'read' } });
   expect(
@@ -277,7 +277,7 @@ it('keeps the Schema prerequisite visible when a user narrows eligible changes t
     });
   render(<AgentConsent />);
   await screen.findByRole('button', { name: 'Connect' });
-  fireEvent.change(access('Review'), { target: { value: 'read' } });
+  fireEvent.change(access('Pull requests'), { target: { value: 'read' } });
   expect(await screen.findByText(/first Schema needs your approval/)).toHaveTextContent(
     'You decide which changes to commit.'
   );
@@ -380,14 +380,14 @@ it('sets one module without changing the others, and ends Schema and Review with
   const set = async (module: string, value: string, expected: string[]) => {
     fireEvent.change(access(module), { target: { value } });
     const values = () =>
-      ['State', 'Schema', 'Review'].map((name) => (access(name) as HTMLSelectElement).value);
+      ['State', 'Schema', 'Pull requests'].map((name) => (access(name) as HTMLSelectElement).value);
     expect(values()).toEqual(expected);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled());
     expect(values()).toEqual(expected);
   };
   await set('Schema', 'read', ['write', 'read', 'write']);
-  await set('Review', 'read', ['write', 'read', 'read']);
+  await set('Pull requests', 'read', ['write', 'read', 'read']);
   await set('Schema', 'write', ['write', 'write', 'read']);
   await set('State', 'read', ['read', 'read', 'read']);
-  await set('Review', 'write', ['write', 'read', 'write']);
+  await set('Pull requests', 'write', ['write', 'read', 'write']);
 });

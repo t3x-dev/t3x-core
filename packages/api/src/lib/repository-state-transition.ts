@@ -841,7 +841,8 @@ export async function commitRepositoryYOpsMerge(
 async function commitRepositoryYOpsMergeInTransaction(
   input: CommitRepositoryYOpsMergeInput
 ): Promise<CommitRepositoryYOpsMergeResult> {
-  const actor = structuredClone(input.actor);
+  // The protocol names who merged. The pull request also keeps for whom an app did it.
+  const actor: ActorRef = { kind: input.actor.kind, id: input.actor.id };
   const policyBindingSource = input.policyBindingSource ?? 'explicit';
   const policyBinding =
     input.policyBinding === undefined ? undefined : structuredClone(input.policyBinding);
@@ -972,6 +973,7 @@ async function commitRepositoryYOpsMergeInTransaction(
       parents: prepared.parents,
       objects: prepared.objects,
       pullRequest: input.proposalActor !== undefined,
+      actor,
       ...(prepared.serverPolicyBindingExpectation === undefined
         ? {}
         : { serverPolicyBindingExpectation: prepared.serverPolicyBindingExpectation }),

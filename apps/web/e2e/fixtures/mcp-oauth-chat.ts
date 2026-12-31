@@ -186,7 +186,9 @@ export function fixtureChat(callback: URL, issuer: string) {
         try {
           await connection.exchange(code);
           await tasks.resume(state, connection.run);
-        } catch {
+        } catch (error) {
+          // The page only says that it failed. The log of the test says why.
+          console.error('[fixture chat]', error);
           response.writeHead(502).end('The client could not establish a confirmed task result.');
           return;
         }

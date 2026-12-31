@@ -47,7 +47,7 @@ export function RepositoryAgentAccess({
             Connect an Agent
           </Link>
         )}
-        {grants.data && <LetAppsApprove allowed={grants.data.appsMayApprove} access={grants} />}
+        {grants.data && <AppsMayMerge allowed={grants.data.appsMayMerge} access={grants} />}
         {grants.error ? (
           <div className={s.scope}>
             <p role="alert">{grants.error}</p>
@@ -73,7 +73,7 @@ export function RepositoryAgentAccess({
   );
 }
 
-function LetAppsApprove({
+function AppsMayMerge({
   allowed,
   access,
 }: {
@@ -86,7 +86,7 @@ function LetAppsApprove({
     setBusy(true);
     setError('');
     try {
-      await access.letAppsApprove(next);
+      await access.letAppsMerge(next);
       access.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to change this setting.');
@@ -103,11 +103,11 @@ function LetAppsApprove({
           disabled={busy}
           onChange={(event) => void change(event.target.checked)}
         />
-        <span>Let apps approve</span>
+        <span>AI apps may merge</span>
         <small>
           {allowed
-            ? 'Any connected app with Review access can approve and merge its own content changes. History shows which app did it, and for whom.'
-            : 'A person approves every change. After that, an app can merge it.'}
+            ? 'An app asks you first, and then merges the pull request. History shows which app did it, and for whom.'
+            : 'An app can commit on a branch, never straight to main, and open a pull request. A person merges it.'}
         </small>
       </label>
       {error && (

@@ -45,6 +45,15 @@ test.skip(
   'Requires an isolated, authenticated OAuth deployment with a registered callback.'
 );
 
+interface PullRequest {
+  number: number;
+  status: string;
+  page: string;
+  version?: string;
+  commit?: string;
+  next_step: string;
+  open_comments: { id: string; words: string }[];
+}
 type ToolClient = Pick<Mcp, 'call'>;
 type ToolResult = Awaited<ReturnType<ToolClient['call']>>;
 async function connectBearer(token: string) {
@@ -238,7 +247,7 @@ async function authorize(
         await page.locator('article').screenshot({ path: test.info().outputPath('consent.png') });
     }
     // An app can write to every module by default. The person can lower each one.
-    for (const name of ['State', 'Schema', 'Review'])
+    for (const name of ['State', 'Schema', 'Pull requests'])
       await expect(page.getByRole('combobox', { name, exact: true })).toHaveValue('write');
     if (options.expectedDetail) await expect(page.getByText(options.expectedDetail)).toBeVisible();
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
@@ -279,7 +288,7 @@ async function previewSchemaReadiness(
   expect(response.status()).toBe(200);
   expect(await response.json()).toMatchObject({
     repositoryLocked: true,
-    selected: { name: repository, branch: 'main', outcome: 'protected', readinessDetail: expected },
+    selected: { name: repository, branch: 'main', outcome: 'eligible', readinessDetail: expected },
   });
   const card = page.locator('article');
   await expect(card.getByText(expected, { exact: false })).toBeVisible();
@@ -326,7 +335,7 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
     await previewSchemaReadiness(
       page,
       repository,
-      'This Workspace has a selected Schema. Its first Schema needs your approval.',
+      'This Workspace has a selected Schema. You commit the first Schema.',
       'first-schema-consent.png'
     );
   });
@@ -382,7 +391,6 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
         const agent = await connectBearer(token);
         try {
           const context = await invoke<{ transition_scopes: string[] }>(agent, 't3x_context', {});
-          expect(context.transition_scopes).not.toContain('transition:decide:accept');
           expect(context).toMatchObject({
             actor_kind: 'agent',
             credential_kind: 'mcp',
@@ -403,62 +411,147 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
           expect(reviewActions?.inputSchema.properties?.action?.enum).toContain('prepare');
           expect(decisions?.inputSchema.properties?.outcome?.enum).toContain('accepted');
           expect(tools.some((tool) => tool.name === 'commit_transition')).toBe(true);
-          const { workspace_id } = await invoke<{ workspace_id: string }>(
-            agent,
-            't3x_open_workspace',
-            {
-              project_id,
-              ref: 'main',
-              expected_head: base,
-              request_id: randomUUID(),
-            }
-          );
-          const proposed = await invoke<{
-            status: string;
-            review_page: string;
-            workspace_id: string;
-          }>(agent, 't3x_propose_change', {
+          const change = (extra: object, value = prd, quote = message) => ({
             repository,
             request_id: randomUUID(),
-            operations: [{ set: { path: 'prd', value: prd } }],
-            quote: message,
+            operations: [{ set: { path: 'prd', value } }],
+            quote,
+            ...extra,
           });
-          expect(proposed).toMatchObject({ status: 'needs_decision', workspace_id });
-          expect(proposed.review_page).toContain(`${issuer}/${repository}/reviews/`);
-          const review = await prepare(agent, project_id, workspace_id);
-          expect(
-            await invoke(agent, 't3x_draft_review', {
-              action: 'read',
-              project_id,
-              workspace_id,
-              snapshot_id: review.review.snapshot_id,
-            })
-          ).toMatchObject({ snapshot_digest: review.review.snapshot_digest });
-          const refused = await agent.call('decide_transition', {
-            project_id,
-            transition_id: review.view.transition_id,
-            request_id: randomUUID(),
-            outcome: 'accepted',
-            precondition: review.view.precondition,
-          });
-          expect(refused.isError).toBe(true);
-          expect(refused.content[0]?.text).toContain('A person must approve this change');
-          // The person approves, and the Agent merges.
-          const commit = await acceptAndCommit(agent, project_id, review, base, human);
-          expect(await invoke(agent, 't3x_diff', { project_id, base, target: commit })).toMatchObject({
-            base: { digest: base },
-            target: { digest: commit },
-          });
-          agentReviewNumber = review.review.address_number;
+          // Main takes no commit from the app. Its work goes on a branch of its own.
+          const straight = await agent.call('t3x_propose_change', change({}));
+          expect(straight.content[0]?.text).toContain('NEW_BRANCH_REQUIRED');
+          type Change = {
+            status: string;
+            commit: string;
+            transition_id: string;
+            review_page: string;
+            pull_request?: PullRequest;
+          };
+          const new_branch = 'december-plan';
+          // A value outside the Schema is the app's own mistake, so the app corrects it.
+          const wrong = structuredClone(prd);
+          wrong.requirements.core.priority = 'maybe';
+          const mistake = await invoke<Change & { failed_checks: { path: string }[] }>(
+            agent,
+            't3x_propose_change',
+            change({ new_branch }, wrong)
+          );
+          expect(mistake.status).toBe('check_failed');
+          expect(JSON.stringify(mistake.failed_checks)).toContain('priority');
+          const first = await invoke<Change>(
+            agent,
+            't3x_propose_change',
+            change({ ref: new_branch })
+          );
+          expect(first.status).toBe('committed');
+          expect(first.review_page).toContain(`${issuer}/${repository}/reviews/`);
           expect(
             await invoke(agent, 't3x_commit_result', {
               project_id,
-              transition_id: review.view.transition_id,
-              commit_digest: commit,
+              transition_id: first.transition_id,
+              commit_digest: first.commit,
             })
           ).toMatchObject({
-            commit: { digest: commit },
-            branch: { head_commit_hash: commit },
+            commit: { digest: first.commit },
+            branch: { head_commit_hash: first.commit },
+          });
+          expect(
+            await invoke(agent, 't3x_resolve_repository', { repository, ref: 'main' })
+          ).toMatchObject({ head_commit_hash: base });
+
+          // "Can I open a pull request?"
+          const opened = await invoke<PullRequest>(agent, 't3x_create_pull_request', {
+            repository,
+            branch: new_branch,
+            title: 'December plan',
+          });
+          expect(opened).toMatchObject({ status: 'ready', into: 'main', branch: new_branch });
+          expect(opened.page).toBe(
+            `${issuer}/${repository}/pull-requests?pr=${opened.number}`
+          );
+          expect(opened.next_step).toContain('Can I merge?');
+          // A new chat finds the open work.
+          expect(await invoke(agent, 't3x_context', { repository })).toMatchObject({
+            open_pull_requests: [
+              { number: opened.number, title: 'December plan', branch: new_branch },
+            ],
+          });
+
+          await waitForRequestBudget(request, 'fresh', owner.session);
+
+          // A reader writes a comment. The app answers it with a commit on the same branch.
+          const words = 'Please name the editors in the audience.';
+          // The page of the person is on its way back to the chat, so this uses the request itself.
+          const comment = await request.post(
+            `${API_BASE}/projects/${project_id}/pull-requests/${opened.number}/comments`,
+            { data: { body: words }, headers: { Authorization: 'Bearer ' + owner.session } }
+          );
+          expect(comment.ok()).toBe(true);
+          const read = await invoke<PullRequest>(agent, 't3x_read_pull_request', {
+            repository,
+            number: opened.number,
+          });
+          expect(read.open_comments).toMatchObject([{ words }]);
+          prd.summary.audience = 'Editors of the news desk';
+          const fixed = await invoke<Change>(
+            agent,
+            't3x_propose_change',
+            change(
+              {
+                ref: new_branch,
+                comment: { id: read.open_comments[0]!.id, pull_request_number: opened.number },
+              },
+              prd,
+              words
+            )
+          );
+          expect(fixed.pull_request).toMatchObject({ number: opened.number, open_comments: [] });
+
+          // The yes was for the version before that commit.
+          const merge = (version?: string) =>
+            agent.call('t3x_merge_pull_request', { repository, number: opened.number, version });
+          const refused = await merge(read.version);
+          expect(refused.content[0]?.text).toContain('PULL_REQUEST_CHANGED');
+          const pullPage = await page.context().newPage();
+          // A person's browser has its own address, and so its own request limit.
+          await pullPage.setExtraHTTPHeaders({ 'x-forwarded-for': '198.51.100.20' });
+          await pullPage.goto(opened.page);
+          await expect(pullPage.getByRole('heading', { name: /December plan/ })).toBeVisible();
+          await expect(pullPage.getByText(clientInfo.name + ' for @').first()).toBeVisible();
+          await pullPage.screenshot({ path: test.info().outputPath('app-pull-request.png') });
+          // Ticking Reviewed and running the same checks again keep the yes.
+          const pull = `${API_BASE}/projects/${project_id}/pull-requests/${opened.number}`;
+          const headers = { Authorization: 'Bearer ' + owner.session };
+          const reviewed = (await (await request.get(`${pull}/merge-review`, { headers })).json())
+            .data;
+          const tick = await request.patch(`${pull}/merge-review`, {
+            headers,
+            data: {
+              draft_id: reviewed.draft_id,
+              expected_decision_revision: reviewed.decision_revision,
+              decisions: {
+                choices: { [reviewed.changes[0].id]: 'source' },
+                keepRelationsFromSource: true,
+                keepRelationsFromTarget: true,
+              },
+            },
+          });
+          expect(tick.ok()).toBe(true);
+          expect((await request.post(`${pull}/checks/rerun`, { headers })).ok()).toBe(true);
+          const merged = JSON.parse(
+            (await merge(fixed.pull_request!.version)).content[0]!.text
+          ) as PullRequest;
+          expect(merged.status).toBe('merged');
+          await pullPage.reload();
+          await expect(pullPage.getByText('merged', { exact: false }).first()).toBeVisible();
+          await pullPage.screenshot({ path: test.info().outputPath('app-merged.png') });
+          await pullPage.close();
+
+          const commit = merged.commit!;
+          expect(await invoke(agent, 't3x_diff', { project_id, base, target: commit })).toMatchObject({
+            base: { digest: base },
+            target: { digest: commit },
           });
           const result = await invoke<{ value: { prd: { title: string } } }>(
             agent,
@@ -466,7 +559,8 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
             { action: 'read', project_id, commit_digest: commit }
           );
           expect(result.value.prd).toMatchObject(prd);
-          agentCommit = commit;
+          agentCommit = first.commit;
+          agentReviewNumber = first.review_page.match(/reviews\/(\d+)/)![1]!;
           return 'Committed ' + result.value.prd.title + ' at ' + commit;
         } finally {
           await agent.close();
@@ -564,7 +658,7 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
     await waitForRequestBudget(request, 90, owner.session);
     const otherGrant = await authorize(page, host, 'List the repository branches.', {
       chooseId: other.project_id,
-      expectedDetail: /After a person approves one, the Agent can merge it/,
+      expectedDetail: /A person merges them/,
     });
     const second = await connectBearer(otherGrant.token);
     clients.push(second);
@@ -649,19 +743,18 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
     const management = page.getByRole('region', { name: 'Agent access' });
     await expect(management.getByRole('button', { name: 'Revoke access' })).toBeVisible();
     await management.screenshot({ path: test.info().outputPath('repository-agent-access.png') });
-    const allow = page.getByRole('checkbox', { name: /^Let apps approve/ });
-    const mayApprove = async () =>
+    const allow = page.getByRole('checkbox', { name: /^AI apps may merge/ });
+    const mayMerge = async () =>
       (
         await invoke<{ transition_scopes: string[] }>(agent, 't3x_context', {})
       ).transition_scopes.includes('transition:decide:accept');
-    await expect(allow).not.toBeChecked();
-    await allow.click();
+    // On for a new project, until the owner says no.
     await expect(allow).toBeChecked();
-    expect(await mayApprove()).toBe(true);
-    await management.screenshot({ path: test.info().outputPath('let-apps-approve.png') });
+    expect(await mayMerge()).toBe(true);
+    await management.screenshot({ path: test.info().outputPath('ai-apps-may-merge.png') });
     await allow.click();
     await expect(allow).not.toBeChecked();
-    expect(await mayApprove()).toBe(false);
+    expect(await mayMerge()).toBe(false);
     await page.getByRole('button', { name: 'Revoke access' }).click();
     await expect(page.getByText(/^Revoked ·/)).toBeVisible();
     await expect(agent.call('t3x_context', {})).rejects.toMatchObject({ code: 401 });

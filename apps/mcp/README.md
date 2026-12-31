@@ -60,18 +60,35 @@ require import, let the owner review them in T3X before retrying.
 
 Use `t3x_propose_change` to do all of this in one call when a person settles or
 changes something. It takes the `owner/name` address, a request ID, YOps and the
-person's exact words. It saves the change to the private Draft, prepares the
-Review and returns one line for each change with the Review link. A reason is
-optional. It needs the `workspace:write` and `transitions:prepare` capabilities;
-the connected app is then told to propose without being asked. The branch does
-not change. If the Draft holds the person's own unfinished edits, the call saves
-nothing and asks first. To retry, send the same request ID and values.
+person's exact words. It needs the `workspace:write` and `transitions:prepare`
+capabilities; the connected app is then told to use it without being asked. A
+reason is optional. If the Draft holds the person's own unfinished edits, the
+call saves nothing and asks first. To retry, send the same request ID and values.
 
-A change can pass every check while the connected app cannot approve it. By
-default a person approves, and then the app can call `commit_transition` with
-the Decision digest. Check `t3x_context` for granted scopes and the fixed Review
-for the caller's decision permissions. Share its `review_page` with the
-reviewer when a person must decide.
+An app that was connected with commit access works on a branch, never straight
+on main. The first
+change names it in `new_branch`, later ones send it as `ref`, and T3X commits
+each change there. The result says `committed`. It says `needs_decision`, with
+the reason and a link, when a person has to commit. It says `check_failed` when
+a value does not fit the Schema: `failed_checks` names each place and problem,
+and the app corrects it on the same branch.
+
+With `commit` and `decision:accept`, three more tools bring the branch to
+`main`, in the words of GitHub:
+
+- `t3x_create_pull_request` opens the pull request and runs its checks.
+- `t3x_read_pull_request` reads changes, checks and open comments, with a
+  `version` for exactly what was read.
+- `t3x_merge_pull_request` merges that version and refuses anything newer. Ticking
+  **Reviewed** or running the same checks again keeps the version.
+
+In a new chat, `t3x_context` with `repository` lists the open pull requests with
+their number, title and branch.
+
+The app asks the person before it opens a pull request and before it merges,
+unless they already asked for it. An owner or administrator can turn off
+**AI apps may merge** in the repository Settings. A person then merges. A
+comment is never a yes to a merge.
 
 Advanced:
 

@@ -39,6 +39,37 @@ afterEach(async () => {
 });
 
 describe('PostgreSQL schema migrations', () => {
+  it('upgrades v112 so that no project or connection gets a new right', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      ALTER TABLE projects DROP COLUMN apps_may_merge;
+      ALTER TABLE repository_agent_delegations DROP COLUMN branch_work;
+      UPDATE _schema_version SET version = 112;
+      INSERT INTO projects (project_id, name, created_at, apps_may_approve)
+        VALUES ('on', 'On', NOW(), TRUE), ('off', 'Off', NOW(), FALSE);
+      INSERT INTO api_keys (id, name, key_prefix, key_hash, created_at)
+        VALUES ('ak_dlg_a', 'A', 'a', 'a', NOW());
+      INSERT INTO repository_agent_delegations (key_id, client_id, branch, branch_only, mode)
+        VALUES ('ak_dlg_a', 'claude', 'main', FALSE, 'commit');
+    `);
+    const config = { connectionString: setup.connectionString };
+    const merging = async () =>
+      (await setup.sql`SELECT project_id FROM projects WHERE apps_may_merge ORDER BY 1`).map(
+        (row) => row.project_id
+      );
+    await migratePostgresStorage(config);
+    expect(await merging()).toEqual(['on']);
+    expect(await setup.sql`SELECT branch_work FROM repository_agent_delegations`).toEqual([
+      { branch_work: false },
+    ]);
+    await setup.sql`INSERT INTO projects (project_id, name, created_at) VALUES ('new', 'New', NOW())`;
+    // Repeating the upgrade keeps later choices.
+    await setup.sql`UPDATE _schema_version SET version = 112`;
+    await migratePostgresStorage(config);
+    expect(await merging()).toEqual(['new', 'on']);
+  });
+
   it('upgrades v99 so only projects where an app can approve today keep that', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;

@@ -144,6 +144,8 @@ export interface CommitPreparedRepositoryTransitionInput {
    * internal explicit policy; `expected: null` seals an observed absence.
    */
   serverPolicyBindingExpectation?: RepositoryWriterServerPolicyBindingExpectation;
+  /** Who merges. A connected app follows the policy of the person who connected it. */
+  actor?: ActorRef;
 }
 
 export interface CommitPreparedRepositoryTransitionResult {
@@ -550,11 +552,25 @@ async function resolvePreparedServerPolicyBinding(input: {
   expectation: NonNullable<
     CommitPreparedRepositoryTransitionInput['serverPolicyBindingExpectation']
   >;
+  actor?: ActorRef;
 }): Promise<TransitionPolicyBinding | null> {
   const locked = await acquireTransitionPolicyBindingLock(input.tx, input.projectId, input.refName);
-  const live = locked.policyBindingFound
+  const bound = locked.policyBindingFound
     ? await getTransitionPolicyBinding(input.tx, input.projectId, input.refName)
     : null;
+  // The same rule as when the request came in, and the app is still connected.
+  const live =
+    delegatedActorKey(input.actor) === null
+      ? bound
+      : await delegatedRefPolicy(
+          input.tx,
+          input.projectId,
+          input.refName,
+          input.actor,
+          bound,
+          true,
+          'merge'
+        );
   if (
     (input.expectation.required && live === null) ||
     (input.expectation.expected === null) !== (live === null) ||
@@ -618,6 +634,7 @@ export async function commitPreparedRepositoryTransition(
             projectId,
             refName,
             expectation: input.serverPolicyBindingExpectation,
+            actor: input.actor,
           });
     const issued = await authorizeDecisionForRepository({
       projectId,

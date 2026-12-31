@@ -31,7 +31,7 @@ const grants = vi.hoisted(() => ({
   approve: vi.fn(),
 }));
 vi.mock('@/infrastructure/mcpDelegations', () => ({
-  letAppsApprove: grants.approve,
+  letAppsMerge: grants.approve,
   readRepositoryDelegations: grants.list,
   updateRepositoryDelegation: grants.update,
   revokeRepositoryDelegation: grants.revoke,
@@ -51,7 +51,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   repository.can_edit = true;
   repository.can_manage_agent_access = true;
-  grants.list.mockResolvedValue({ grants: [grant], appsMayApprove: false });
+  grants.list.mockResolvedValue({ grants: [grant], appsMayMerge: false });
   window.history.replaceState(
     null,
     '',
@@ -84,7 +84,9 @@ it('preserves access after a failed edit and offers its error for recovery', asy
   grants.update.mockRejectedValue(new Error('This branch no longer exists.'));
   render(<ProjectSettingsPage />);
   fireEvent.click(await screen.findByText('Edit or renew access'));
-  fireEvent.change(screen.getByRole('combobox', { name: 'Review' }), { target: { value: 'read' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Pull requests' }), {
+    target: { value: 'read' },
+  });
   fireEvent.click(screen.getByRole('button', { name: 'Save access' }));
   await waitFor(() =>
     expect(grants.update).toHaveBeenCalledWith('repo-1', 'grant-1', {
@@ -143,14 +145,14 @@ it('offers renewal within a day of expiry and keeps the existing branch when nar
   });
 });
 
-it('lets the owner choose whether apps may approve', async () => {
+it('lets the owner choose whether AI apps may merge', async () => {
   grants.list
-    .mockResolvedValueOnce({ grants: [], appsMayApprove: false })
-    .mockResolvedValue({ grants: [], appsMayApprove: true });
+    .mockResolvedValueOnce({ grants: [], appsMayMerge: false })
+    .mockResolvedValue({ grants: [], appsMayMerge: true });
   render(<ProjectSettingsPage />);
-  const allow = await screen.findByRole('checkbox', { name: /^Let apps approve/ });
+  const allow = await screen.findByRole('checkbox', { name: /^AI apps may merge/ });
   expect(allow).not.toBeChecked();
-  expect(screen.getByText(/A person approves every change/)).toBeVisible();
+  expect(screen.getByText(/A person merges it/)).toBeVisible();
   grants.approve.mockRejectedValueOnce(new Error('Try again.'));
   fireEvent.click(allow);
   expect(await screen.findByRole('alert')).toHaveTextContent('Try again.');

@@ -26,6 +26,8 @@ export const CredentialContextSchema = z.object({
   project_id: z.string().nullable(),
   namespace_id: z.string().nullable(),
   transition_scopes: z.array(z.enum(SCOPES)),
+  /** A connected app that commits on its own branch in this project and opens pull requests. */
+  commits_on_branches: z.boolean().optional(),
 });
 
 export type CredentialContext = z.infer<typeof CredentialContextSchema>;

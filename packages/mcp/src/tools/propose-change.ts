@@ -3,10 +3,11 @@ import {
   T3xApiError,
   type T3xClient,
   type TransitionProtocolValue,
-  type WorkspaceAuthoringCard,
   type WorkspaceAuthoringView,
 } from '@t3x-dev/api-client';
+import { changeLine } from './change-line.js';
 import { prepareDraftReview } from './draft-review.js';
+import { describePullRequest, refreshPullRequest } from './pull-request.js';
 import { findApiBranch } from './repository-location.js';
 import { withTransitionApi } from './transition/index.js';
 import type { ToolDef, ToolHandler } from './types.js';
@@ -14,12 +15,12 @@ import type { ToolDef, ToolHandler } from './types.js';
 /** Marks Draft actions written by this tool, whoever's credential it used. */
 const ACTION_PREFIX = 'propose:';
 const MAX_REQUEST_ID = 150;
-const MAX_VALUE = 160;
 
 export const proposeChangeDef: ToolDef = {
   name: 't3x_propose_change',
   description: [
-    'Propose a change in one call: save it to the private Draft, run the checks and return the Review link. The branch does not change until the person commits it.',
+    'Make a change in one call: save it, run the checks and commit it to a branch, never straight to main. status says what happened: committed, check_failed when a value does not fit the Schema and you correct it, or needs_decision when a person has to commit it.',
+    'Main does not change. It takes your work through a pull request: t3x_create_pull_request.',
     'Always say which branch the change is on: the result names it.',
     'Use it as soon as the person settles or changes something this repository records.',
     'Read the current values first, so that paths match: t3x_resolve_repository, then t3x_committed_state. Then read the open comments of that branch with t3x_context.',
@@ -32,12 +33,12 @@ export const proposeChangeDef: ToolDef = {
       ref: {
         type: 'string',
         description:
-          'Branch to change. Default main. Go on with the branch of your last proposal while it is the same piece of work.',
+          'Branch to change. Default main. Go on with the branch of your last change while it is the same piece of work.',
       },
       new_branch: {
         type: 'string',
         description:
-          'Name of a branch to start from ref for this change, such as "japan-trip-in-spring". Use it for work that takes more than one proposal, or when the person asks for a branch.',
+          'Name of a branch to start from ref for this work, such as "japan-trip-in-spring". Use it the first time, and send that name as ref after that.',
       },
       request_id: {
         type: 'string',
@@ -60,7 +61,7 @@ export const proposeChangeDef: ToolDef = {
       comment: {
         type: 'object',
         description:
-          'The open comment that this change answers, from t3x_context. The quote is then the words of that comment. Only when the person agreed to act on it.',
+          'The open comment that this change answers, from t3x_context. The quote is then the words of that comment. Only when the person agreed to act on it, or asked you to bring this branch to the merge.',
         properties: {
           id: { type: 'string' },
           pull_request_number: { type: 'integer' },
@@ -84,6 +85,8 @@ export const proposeChangeDef: ToolDef = {
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
 };
 
+type PreparedView = Awaited<ReturnType<typeof prepareDraftReview>>['prepared']['view'];
+
 const text = (value: unknown): value is string =>
   typeof value === 'string' && value.trim().length > 0;
 
@@ -98,24 +101,6 @@ function stable(value: unknown): string {
       ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
       : item
   );
-}
-
-function shown(value: TransitionProtocolValue) {
-  const plain = (typeof value === 'string' ? value : JSON.stringify(value)).replace(/\s+/g, ' ');
-  return plain.length > MAX_VALUE ? `${plain.slice(0, MAX_VALUE - 1)}…` : plain;
-}
-
-/** One change as plain text, with the same three signs as the web app. */
-export function changeLine({
-  path,
-  before,
-  after,
-}: Pick<WorkspaceAuthoringCard, 'path' | 'before' | 'after'>) {
-  const place = path || 'Document';
-  if (before === undefined && after !== undefined) return `+ ${place}: ${shown(after)}`;
-  if (after === undefined && before !== undefined) return `- ${place}: ${shown(before)}`;
-  if (before === undefined || after === undefined) return `~ ${place}`;
-  return `~ ${place}: ${shown(before)} → ${shown(after)}`;
 }
 
 /** Every action in the Draft, newest page first. */
@@ -174,6 +159,49 @@ async function startBranch(
   return branch;
 }
 
+/** What the checks of this Review found, with the place, so that the app can correct it. */
+function failedChecks({ transition: { checks } }: PreparedView) {
+  return checks.validation.runs.flatMap(({ predicate }) =>
+    predicate.outcome === 'failed'
+      ? [...predicate.errors, ...predicate.gaps].map(({ path, message }) => ({
+          check: 'Schema',
+          path,
+          message,
+        }))
+      : []
+  );
+}
+
+/** Commit the saved Review to a branch other than main, or say why a person has to. */
+async function commitReview(
+  client: T3xClient,
+  projectId: string,
+  actionId: string,
+  { transition_id: transitionId, precondition }: PreparedView
+): Promise<{ commit: string } | { reason: string }> {
+  const { policy_digest } = precondition;
+  if (policy_digest === null)
+    return { reason: 'This branch has no rule that says who may commit.' };
+  try {
+    const { decision_digest } = await client.decideTransition(projectId, transitionId, {
+      request_id: `${actionId}:decide:${transitionId}`,
+      outcome: 'accepted',
+      precondition: { ...precondition, policy_digest },
+    });
+    const { commit_digest } = await client.commitTransition(projectId, transitionId, {
+      request_id: `${actionId}:commit:${transitionId}`,
+      decision_digest,
+      expected_head: precondition.ref_head,
+    });
+    return { commit: commit_digest };
+  } catch (error) {
+    // A failed check, somebody else's edit in the Draft, or a rule on this branch.
+    if (error instanceof T3xApiError && [403, 409].includes(error.status))
+      return { reason: error.message };
+    throw error;
+  }
+}
+
 export const proposeChangeHandler: ToolHandler = async (args, options) =>
   withTransitionApi(async (client) => {
     const {
@@ -212,6 +240,13 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
       options?.skipMainBranchInitialization
     );
     if (!origin) throw new T3xApiError('BRANCH_NOT_FOUND', `Branch ${from} not found.`, 404);
+    const { commits_on_branches: commits } = await client.getCredentialContext(projectId);
+    if (commits && !new_branch && from === 'main' && origin.head_commit_hash)
+      throw new T3xApiError(
+        'NEW_BRANCH_REQUIRED',
+        'Nothing was saved. Your work goes on a branch, never straight to main. Name it in new_branch, or send the branch of this piece of work as ref.',
+        400
+      );
     const branch = new_branch
       ? await startBranch(client, projectId, origin, new_branch.trim(), requestId)
       : origin;
@@ -325,14 +360,54 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
         error.requestId
       );
     });
-    return {
-      status: 'needs_decision',
+    const changes = (draft.writtenChanges ?? draft.netDiff).map(changeLine);
+    const about = {
       branch: ref,
       ...(new_branch ? { started_from: from } : {}),
       review_page: page,
-      changes: (draft.writtenChanges ?? draft.netDiff).map(changeLine),
+      changes,
+    };
+    const committed =
+      commits && ref !== 'main'
+        ? await commitReview(client, projectId, actionId, prepared.view)
+        : { reason: null };
+    if ('commit' in committed) {
+      const pull = await refreshPullRequest(client, projectId, ref).catch((error: unknown) => {
+        // The commit stands. Whoever reads the pull request can run its checks again.
+        if (error instanceof T3xApiError) return null;
+        throw error;
+      });
+      return {
+        status: 'committed',
+        ...about,
+        commit: committed.commit,
+        ...(pull ? { pull_request: await describePullRequest(client, projectId, pull) } : {}),
+        next_step: pull
+          ? `Say what you committed to ${ref}. Pull request #${pull.number} has it already. An earlier yes to merge does not cover it: follow the next step of the pull request.`
+          : `Say what you committed to ${ref}, and go on while there is more to do. When this piece of work is done, show the changes and the link and ask "Can I open a pull request?". If the person already asked for one, call t3x_create_pull_request without asking.`,
+        project_id: projectId,
+        workspace_id: workspaceId,
+        transition_id: prepared.view.transition_id,
+      };
+    }
+    const failed = failedChecks(prepared.view);
+    if (failed.length)
+      return {
+        status: 'check_failed',
+        ...about,
+        failed_checks: failed,
+        ...(hasEdits && !saved ? { includes_earlier_changes: true } : {}),
+        next_step: `Nothing is committed. The change waits in the private Draft on the branch ${ref}. Read failed_checks and correct what your change caused: call t3x_propose_change again with ref ${ref}, a new request_id and the corrected values, without new_branch. Do not hand your own mistake to the person. Ask them only when the right value is theirs to choose, or when the problem was there before your change.`,
+        project_id: projectId,
+        workspace_id: workspaceId,
+        transition_id: prepared.view.transition_id,
+      };
+    return {
+      status: 'needs_decision',
+      ...about,
+      ...(committed.reason ? { not_committed_because: committed.reason } : {}),
       ...(hasEdits && !saved ? { includes_earlier_changes: true } : {}),
-      next_step: `Say that the changes wait in the person's private Draft on the branch ${ref}, and show them with this ${review.review_url ? 'link' : 'path on their T3X site'}. The person opens it to commit to ${ref}. Only they can see the Draft. If ${ref} needs another reviewer, they press Pull request in the Draft and a teammate reviews that. ${ref} has not changed.`,
+      next_step: `Say that the changes wait in the person's private Draft on the branch ${ref}, and show them with this ${review.review_url ? 'link' : 'path on their T3X site'}. The person opens it to commit to ${ref}. Only they can see the Draft. If ${ref} takes changes through a pull request, the page leads to one. ${ref} has not changed.`,
       project_id: projectId,
       workspace_id: workspaceId,
       transition_id: prepared.view.transition_id,

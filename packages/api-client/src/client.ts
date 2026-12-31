@@ -1,4 +1,11 @@
 import { type ProposedPageDesign, ProposedPageDesignSchema } from './page-design';
+import type {
+  CreatePullRequestInput,
+  MergePullRequestInput,
+  PullRequestDetail,
+  PullRequestMergeReview,
+  PullRequestSummary,
+} from './pull-request.js';
 import type { BranchComments } from './pull-request-comment.js';
 import {
   type SchemaCatalogPage,
@@ -486,12 +493,12 @@ export class T3xClient {
   }
 
   /** Current credential binding and scopes; capability checks remain per operation. */
-  async getCredentialContext(): Promise<CredentialContext> {
+  async getCredentialContext(projectId?: string): Promise<CredentialContext> {
     return this.request<CredentialContext>(
       'GET',
       '/v1/auth/me/credential',
       undefined,
-      undefined,
+      projectId === undefined ? undefined : { project_id: projectId },
       undefined,
       CredentialContextSchema
     );
@@ -1390,6 +1397,44 @@ export class T3xClient {
       undefined,
       { branch }
     );
+  }
+
+  private pullRequests(projectId: string, rest = '') {
+    return `/v1/projects/${encodeURIComponent(projectId)}/pull-requests${rest}`;
+  }
+
+  async listPullRequests(projectId: string): Promise<{ pull_requests: PullRequestSummary[] }> {
+    return this.request('GET', this.pullRequests(projectId));
+  }
+
+  async getPullRequest(projectId: string, number: number): Promise<PullRequestDetail> {
+    return this.request('GET', this.pullRequests(projectId, `/${number}`));
+  }
+
+  async getPullRequestMergeReview(
+    projectId: string,
+    number: number
+  ): Promise<PullRequestMergeReview> {
+    return this.request('GET', this.pullRequests(projectId, `/${number}/merge-review`));
+  }
+
+  async createPullRequest(
+    projectId: string,
+    input: CreatePullRequestInput
+  ): Promise<PullRequestDetail> {
+    return this.request('POST', this.pullRequests(projectId), input);
+  }
+
+  async rerunPullRequestChecks(projectId: string, number: number): Promise<PullRequestDetail> {
+    return this.request('POST', this.pullRequests(projectId, `/${number}/checks/rerun`));
+  }
+
+  async mergePullRequest(
+    projectId: string,
+    number: number,
+    input: MergePullRequestInput
+  ): Promise<PullRequestDetail> {
+    return this.request('POST', this.pullRequests(projectId, `/${number}/merge`), input);
   }
 
   async switchBranch(projectId: string, branchName: string): Promise<Branch> {

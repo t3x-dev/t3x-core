@@ -21,7 +21,7 @@
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/lifecycle.ts",
-      "lines": 975
+      "lines": 992
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/materialize.ts",

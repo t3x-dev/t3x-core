@@ -25,6 +25,7 @@ const columns = {
   branchOnly: repositoryAgentDelegations.branchOnly,
   mode: repositoryAgentDelegations.mode,
   schemaWrite: repositoryAgentDelegations.schemaWrite,
+  branchWork: repositoryAgentDelegations.branchWork,
   expiresAt: apiKeys.expiresAt,
   revokedAt: apiKeys.revokedAt,
   createdAt: apiKeys.createdAt,
@@ -118,19 +119,35 @@ export async function findConnectionProjectAccess(
   return row ?? null;
 }
 
-/** Whether a connected app may approve changes in this project, or only a person. */
-export async function appsMayApprove(db: AnyDB, projectId: string) {
+/**
+ * The owner's switch "AI apps may merge". `earlier` is what it says for keys and connections from
+ * before branch work: they keep the rights they had, and get none in a new project by themselves.
+ */
+export async function appsMayMerge(db: AnyDB, projectId: string) {
   const [project] = await db
-    .select({ allowed: projects.appsMayApprove })
+    .select({ allowed: projects.appsMayMerge, earlier: projects.appsMayApprove })
     .from(projects)
     .where(and(eq(projects.projectId, projectId), isNull(projects.deletedAt)));
-  return project?.allowed ?? false;
+  return project ?? { allowed: false, earlier: false };
 }
 
-export async function setAppsMayApprove(db: AnyDB, projectId: string, allowed: boolean) {
+/**
+ * Off ends it for every app. On is for apps that bring their work through a pull request: keys and
+ * connections from before could commit straight to main, so only `straightToMain` turns that on.
+ * It holds for the whole project: every key and every connection from before gets that right with it.
+ */
+export async function setAppsMayMerge(
+  db: AnyDB,
+  projectId: string,
+  allowed: boolean,
+  { straightToMain = false } = {}
+) {
   await db
     .update(projects)
-    .set({ appsMayApprove: allowed })
+    .set({
+      appsMayMerge: allowed,
+      ...(!allowed || straightToMain ? { appsMayApprove: allowed } : {}),
+    })
     .where(and(eq(projects.projectId, projectId), isNull(projects.deletedAt)));
 }
 
@@ -176,7 +193,7 @@ export async function recordAgentDelegation(
   keyId: string,
   clientId: string,
   options: DelegationOptions,
-  connection: { connectionId?: string; allProjects?: boolean } = {}
+  connection: { connectionId?: string; allProjects?: boolean; branchWork?: boolean } = {}
 ) {
   await db.insert(repositoryAgentDelegations).values({
     keyId,

@@ -84,7 +84,7 @@ async function addProject(db: AnyDB, connection: StoredDelegation, projectId: st
       schemaWrite: connection.schemaWrite,
       days: 0,
     },
-    { connectionId: connection.id }
+    { connectionId: connection.id, branchWork: connection.branchWork }
   );
 }
 
@@ -126,7 +126,7 @@ export async function issueAppConnection(
         schemaWrite: input.schemaWrite,
         days: input.days,
       },
-      { allProjects: input.projects === 'all' }
+      { allProjects: input.projects === 'all', branchWork: true }
     );
     const connection = await readAgentDelegation(tx, key.id);
     if (!connection) throw new RepositoryDelegationError(409, 'Connection could not be recorded');

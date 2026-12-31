@@ -1,6 +1,6 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import {
-  appsMayApprove,
+  appsMayMerge,
   createMcpPreselection,
   findApiKeyByValue,
   findBranchByName,
@@ -10,7 +10,7 @@ import {
   readMcpPreselectionStatus,
   recordMcpExchangeOutcome,
   redeemMcpAuthorizationCode,
-  setAppsMayApprove,
+  setAppsMayMerge,
 } from '@t3x-dev/storage';
 import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -192,7 +192,7 @@ const listGrants = createRoute({
   tags: ['MCP authorization'],
   summary: 'List repository Agent delegations',
   responses: {
-    ...success(z.object({ grants: z.array(grantSchema), appsMayApprove: z.boolean() })),
+    ...success(z.object({ grants: z.array(grantSchema), appsMayMerge: z.boolean() })),
     ...failures,
   },
 });
@@ -210,12 +210,12 @@ const editGrant = createRoute({
   summary: 'Update or complete an existing repository delegation',
   responses: { ...success(z.object({ grant: grantSchema })), ...failures },
 });
-const letAppsApprove = createRoute({
+const letAppsMerge = createRoute({
   method: 'put',
   path: '/v1/mcp-delegations/approval',
   tags: ['MCP authorization'],
-  summary: 'Choose whether connected apps may approve changes in one repository',
-  responses: { ...success(z.object({ appsMayApprove: z.boolean() })), ...failures },
+  summary: 'Choose whether AI apps may merge in one repository',
+  responses: { ...success(z.object({ appsMayMerge: z.boolean() })), ...failures },
 });
 const connectedAppSchema = z.object({
   id,
@@ -390,16 +390,24 @@ routes.openapi(listGrants, async (c) => {
   const grants = await listRepositoryAgentDelegations(db, { userId, projectId, branch });
   return c.json({
     grants: grants.map(presentGrant),
-    appsMayApprove: await appsMayApprove(db, projectId),
+    appsMayMerge: (await appsMayMerge(db, projectId)).allowed,
   });
 });
-routes.openapi(letAppsApprove, async (c) => {
+routes.openapi(letAppsMerge, async (c) => {
   const userId = sessionUser(c);
-  const input = z.object({ projectId: id, allowed: z.boolean() }).parse(await c.req.json());
+  const input = z
+    .object({
+      projectId: id,
+      allowed: z.boolean(),
+      // For automation with its own API key. The page does not offer it. It is a setting of the whole
+      // project: apps connected before branch work may then commit straight to main as well.
+      straightToMain: z.boolean().optional(),
+    })
+    .parse(await c.req.json());
   const db = await getDB();
   await assertCanDelegate(db, { userId, projectId: input.projectId });
-  await setAppsMayApprove(db, input.projectId, input.allowed);
-  return c.json({ appsMayApprove: input.allowed });
+  await setAppsMayMerge(db, input.projectId, input.allowed, input);
+  return c.json({ appsMayMerge: input.allowed });
 });
 routes.openapi(revokeGrant, async (c) => {
   const userId = sessionUser(c);

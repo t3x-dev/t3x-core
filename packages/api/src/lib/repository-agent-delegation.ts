@@ -3,7 +3,7 @@ import { API_KEY_VALUE_PREFIX, type ApiKey, type TransitionScope } from '@t3x-de
 import {
   type AnyDB,
   adjustAgentDelegation,
-  appsMayApprove,
+  appsMayMerge,
   createApiKey,
   type DelegationOptions,
   findApiKeyById,
@@ -22,6 +22,7 @@ import {
 import { evaluateProjectAccess } from './project-access';
 import {
   isPullRequestRule,
+  PULL_REQUEST_REF_POLICY,
   UNPROTECTED_REF_POLICY,
 } from './transition-control-plane/applicable-policy';
 
@@ -102,7 +103,7 @@ export async function previewRepositoryAgentDelegation(
   { projectId, options }: { projectId: string; options: DelegationOptions }
 ): Promise<{
   branch: string;
-  /** `merge`: a person approves, then the app can merge. `commit`: the app can do both. */
+  /** `merge`: a person has the last step on this branch. `commit`: the app may take it. */
   outcome: 'read' | 'review' | 'merge' | 'commit' | 'policy-restricted';
 }> {
   if (
@@ -122,10 +123,11 @@ export async function previewRepositoryAgentDelegation(
     if (binding.policy.authorization.decide.actors.mode !== 'any')
       return { branch, outcome: 'policy-restricted' };
   }
-  const mayApprove =
+  // An app that is kept to one branch commits there, but never on main. There it only prepares.
+  const mayMerge =
     binding?.policy.authorization.allowSelfApproval !== false &&
-    (await appsMayApprove(db, projectId));
-  return { branch, outcome: mayApprove ? 'commit' : 'merge' };
+    (options.branchOnly ? branch !== 'main' : (await appsMayMerge(db, projectId)).allowed);
+  return { branch, outcome: mayMerge ? 'commit' : 'merge' };
 }
 export async function issueRepositoryAgentDelegation(
   db: AnyDB,
@@ -154,7 +156,10 @@ export async function issueRepositoryAgentDelegation(
       machineGrantRole: input.options.mode === 'read' ? 'viewer' : 'editor',
       repositoryDelegation: true,
     });
-    await recordAgentDelegation(tx, key.id, input.clientId, input.options);
+    await recordAgentDelegation(tx, key.id, input.clientId, input.options, {
+      // No app connected from now on commits straight to main, also when it is kept to one branch.
+      branchWork: true,
+    });
     const grant = await readAgentDelegation(tx, key.id);
     if (!grant) throw new RepositoryDelegationError(409, 'Delegation could not be recorded');
     if (!grant.expiresAt) throw new RepositoryDelegationError(409, 'Missing credential expiry');
@@ -357,7 +362,7 @@ export async function delegatedRefPolicy(
   actor: { kind: string; id: string } | undefined,
   binding: TransitionPolicyBinding | null,
   lock = false,
-  requiredMode: 'prepare' | 'commit' = 'prepare'
+  use: 'prepare' | 'commit' | 'merge' = 'prepare'
 ): Promise<TransitionPolicyBinding | null> {
   const key = delegatedActorKey(actor);
   // The pull request rule says how changes come in. It must not give a machine a right that
@@ -370,13 +375,14 @@ export async function delegatedRefPolicy(
     !activeGrant(grant) ||
     grant.projectId !== projectId ||
     grant.mode === 'read' ||
-    (requiredMode === 'commit' && grant.mode !== 'commit') ||
+    (use !== 'prepare' && grant.mode !== 'commit') ||
     (grant.branchOnly && grant.branch !== refName)
   )
     return null;
   if (binding) return binding;
   return {
-    ...UNPROTECTED_REF_POLICY,
+    // A merge brings its own replay, which only the pull request policy knows.
+    ...(use === 'merge' ? PULL_REQUEST_REF_POLICY : UNPROTECTED_REF_POLICY),
     projectId,
     refName,
     updatedAt: grant.createdAt.toISOString(),

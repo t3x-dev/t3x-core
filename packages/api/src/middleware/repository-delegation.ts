@@ -1,10 +1,13 @@
 import type { TransitionScope } from '@t3x-dev/core';
-import { appsMayApprove, isAppConnectionKey } from '@t3x-dev/storage';
+import { appsMayMerge, isAppConnectionKey, readAgentDelegation } from '@t3x-dev/storage';
 import type { Context, Next } from 'hono';
 import { getDB } from '../lib/db';
 import { createError } from '../lib/errors';
 import { resolveConnectionRequest } from '../lib/mcp-connections';
-import { allowsRepositoryDelegationRequest } from '../lib/repository-delegation-surface';
+import {
+  allowsRepositoryDelegationRequest,
+  decidesOnOwnBranch,
+} from '../lib/repository-delegation-surface';
 import {
   getRequestPrincipal,
   requestPrincipalFromApiKey,
@@ -52,10 +55,18 @@ export async function repositoryDelegationMiddleware(c: Context<AppEnv>, next: N
   // Every approval route asks for one of these scopes, so this is the only place with the rule.
   const current = getRequestPrincipal(c)!;
   const { projectId } = current.credential;
-  if (
-    current.scopes.some((scope) => APPROVAL.includes(scope)) &&
-    !(projectId && (await appsMayApprove(db, projectId)))
-  )
+  const mayDecide = async () => {
+    if (!projectId) return false;
+    const grant = await readAgentDelegation(db, id);
+    // An app connected for branch work commits there itself, and brings it to main by a merge.
+    if (grant?.branchWork && /\/transitions\/[^/]+\/decisions$/.test(c.req.path))
+      return decidesOnOwnBranch(c, db, grant);
+    // An app that is kept to one branch never merges, so it only decides away from main.
+    if (grant?.branchWork && grant.branchOnly) return grant.branch !== 'main';
+    const switched = await appsMayMerge(db, projectId);
+    return grant?.branchWork ? switched.allowed : switched.earlier;
+  };
+  if (current.scopes.some((scope) => APPROVAL.includes(scope)) && !(await mayDecide()))
     setRequestPrincipal(c, {
       ...current,
       scopes: current.scopes.filter((scope) => !APPROVAL.includes(scope)),
