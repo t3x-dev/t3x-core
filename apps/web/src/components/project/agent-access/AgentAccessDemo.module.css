@@ -192,6 +192,10 @@
   line-height: 1.65;
 }
 
+.description + .primary {
+  margin-top: 16px;
+}
+
 .requestContext {
   display: grid;
   gap: 12px;

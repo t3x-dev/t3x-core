@@ -604,14 +604,13 @@ button.fileName:hover {
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 400;
-  margin-left: 8px;
 }
 .expectedFields {
   margin-top: 16px;
 }
 .expectedFields li {
   display: grid;
-  grid-template-columns: minmax(120px, 1fr) minmax(100px, 2fr) auto;
+  grid-template-columns: minmax(120px, 1fr) minmax(100px, 2fr) 148px;
   gap: 16px;
   align-items: baseline;
   padding: 12px;
@@ -624,6 +623,7 @@ button.fileName:hover {
   font-size: 14px;
 }
 .expectedName {
+  padding-inline-start: var(--indent);
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -646,6 +646,7 @@ button.fileName:hover {
   .expectedDescription {
     grid-column: 1 / -1;
     grid-row: 2;
+    padding-inline-start: var(--indent);
   }
 }
 
