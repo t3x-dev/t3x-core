@@ -1,7 +1,7 @@
 'use client';
 
 import * as Menu from '@radix-ui/react-dropdown-menu';
-import { Moon, Sun, SunMoon } from 'lucide-react';
+import { ArrowUpRight, Moon, Sun, SunMoon } from 'lucide-react';
 import Link from 'next/link';
 import { useTheme } from 'next-themes';
 import { AccountAvatar } from '@/components/settings/AccountAvatar';
@@ -104,6 +104,7 @@ export function AccountMenu({
         <DropdownMenuItem asChild className={styles.item}>
           <a href={HELP} target="_blank" rel="noopener noreferrer">
             Help
+            <ArrowUpRight aria-hidden="true" className="ml-1 size-3.5" />
           </a>
         </DropdownMenuItem>
         {!local && (
