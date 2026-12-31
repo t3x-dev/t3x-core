@@ -371,6 +371,25 @@
   flex: none;
   color: var(--text-secondary);
 }
+/* A long field name gives way, so the old and the new value stay in view. */
+.lastChange > span:first-child:not(.lastText, :only-child) {
+  flex: 0 1 auto;
+  min-width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lastChange > div {
+  flex: none;
+}
+/* On a phone the values take the next line, so no value is ever cut. */
+@media (max-width: 767px) {
+  .lastChange.lastChange {
+    flex-wrap: wrap;
+  }
+  .lastChange > span:first-child:not(.lastText, :only-child) {
+    max-width: 100%;
+  }
+}
 .lastText {
   min-width: 0;
   color: var(--text-primary);
@@ -866,14 +885,6 @@
   .readmeHeader {
     row-gap: 2px;
     padding-block: 8px;
-  }
-  .readmeActions {
-    gap: 0;
-  }
-  .readmeActions button,
-  .readmeActions .sidebarLink {
-    padding-inline: 4px;
-    font-size: 13px;
   }
 }
 

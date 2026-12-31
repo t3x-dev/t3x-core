@@ -409,9 +409,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 8px 24px;
     width: 100%;
-    padding: 20px 0 0;
-    border-left: 0;
-    border-top: 1px solid var(--stroke-default);
+    padding: 16px;
   }
   .sidebar h2 {
     grid-column: 1 / -1;

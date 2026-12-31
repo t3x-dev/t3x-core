@@ -28,9 +28,13 @@ export function ShareChat(props: ShareProps) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" className={styles.trigger}>
+        <button
+          type="button"
+          className={styles.trigger}
+          aria-label={props.chat.visibility === 'project' ? 'Shared' : 'Share'}
+        >
           <Share2 size={15} aria-hidden="true" />
-          <span>{props.chat.visibility === 'project' ? 'Shared' : 'Share'}</span>
+          <span data-wide-only>{props.chat.visibility === 'project' ? 'Shared' : 'Share'}</span>
         </button>
       </PopoverTrigger>
       <PopoverContent

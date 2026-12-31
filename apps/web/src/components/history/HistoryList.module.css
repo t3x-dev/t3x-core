@@ -91,7 +91,10 @@
   padding-block: 0 8px;
 }
 .listTitle .filterControl {
-  width: 260px;
+  flex: 0 1 260px;
+}
+.listTitle .backButton {
+  flex: none;
 }
 .listTitle .backButton[data-active],
 .listTitle .backButton[aria-expanded="true"] {
@@ -280,6 +283,22 @@
   .detailHeader,
   .detailBody {
     padding: 16px;
+  }
+  /* The arrow alone leads back, so the title and its button stay on one row. */
+  header .backButton {
+    justify-content: center;
+    min-width: 44px;
+  }
+  header :is(.backButton span, .backButton + .backButton) {
+    display: none;
+  }
+  /* The links come after the facts, on their own line and from the left. */
+  .context .detailActions {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+  .context > span:has(svg) {
+    flex-wrap: nowrap;
   }
 }
 .commitMeta span {

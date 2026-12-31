@@ -497,7 +497,34 @@
     padding-block: 16px;
   }
   .bar {
+    flex-wrap: nowrap;
     padding-inline: 8px;
+  }
+  /* The draft takes the place of the name of the chat, so everything stays on one row. */
+  .bar > .threadPicker {
+    flex: none;
+  }
+  .bar:has(.open) > .threadPicker span {
+    display: none;
+  }
+  .barActions {
+    flex: none;
+  }
+  .barActions [data-wide-only] {
+    display: none;
+  }
+  /* A title with a status leaves no room for the main button beside it. */
+  .cardHeader:has(.cardTitle > h2 + *) {
+    flex-wrap: wrap;
+  }
+  .cardHeader:has(.cardTitle > h2 + *) > .cardAction {
+    order: 1;
+    flex-basis: calc(100% - 8px);
+    max-width: none;
+  }
+  .cardHeader:has(.cardTitle > h2 + *) > .cardAction > button:only-child {
+    flex: 1;
+    justify-content: center;
   }
   .shell[data-panel="open"] .panes {
     padding: 0 8px 8px;

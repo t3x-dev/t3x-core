@@ -92,6 +92,9 @@
   justify-content: space-between;
   gap: 8px;
 }
+.versions code {
+  flex: none;
+}
 .versions strong {
   font-weight: 500;
 }

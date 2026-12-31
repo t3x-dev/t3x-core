@@ -43,6 +43,7 @@ export function HistoryFilters({
           <GitBranch size={15} aria-hidden="true" />
           <select
             aria-label="History branch filter"
+            data-long
             value={branch}
             onChange={(e) => onBranch(e.target.value)}
           >

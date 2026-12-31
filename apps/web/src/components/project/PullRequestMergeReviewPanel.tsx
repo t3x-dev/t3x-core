@@ -1095,8 +1095,12 @@ function MergeNodeRows({
             </button>
           </span>
         </td>
-        <td className={styles.muted}>{nodeValue(node.presence.target)}</td>
-        <td className={styles.muted}>{nodeValue(node.presence.source)}</td>
+        <td className={styles.muted} data-side={targetBranch}>
+          {nodeValue(node.presence.target)}
+        </td>
+        <td className={styles.muted} data-side={sourceBranch}>
+          {nodeValue(node.presence.source)}
+        </td>
         <td>
           {unresolved ? (
             ended ? null : (
@@ -1132,7 +1136,7 @@ function MergeNodeRows({
           >
             {mark(slot.key)}
             <td>
-              <span className={detailStyles.treeField} style={{ paddingLeft: 22 }}>
+              <span className={detailStyles.treeField} data-field>
                 <button
                   type="button"
                   className={styles.fieldButton}
@@ -1144,9 +1148,9 @@ function MergeNodeRows({
                 </button>
               </span>
             </td>
-            <ValueCell value={slot.target} />
-            <ValueCell value={slot.source} />
-            <td>
+            <ValueCell side={targetBranch} value={slot.target} />
+            <ValueCell side={sourceBranch} value={slot.source} />
+            <td data-side="After merge">
               {open ? (
                 <span className={styles.choosePill}>Choose value</span>
               ) : (
@@ -1205,9 +1209,9 @@ function ValueText({ value }: { value: unknown }) {
   );
 }
 
-function ValueCell({ value }: { value: unknown }) {
+function ValueCell({ side, value }: { side: string; value: unknown }) {
   return (
-    <td>
+    <td data-side={side}>
       <ValueText value={value} />
     </td>
   );

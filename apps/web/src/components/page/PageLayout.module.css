@@ -313,6 +313,19 @@ a.row:hover {
 }
 
 @media (max-width: 760px) {
+  /* The title and its buttons share the first row. A choice of views gets its own row below. */
+  .title:not(:has(> .status)) h1 {
+    flex: 1 1 auto;
+  }
+  .title > .status {
+    margin-right: auto;
+  }
+  .action {
+    margin-left: 0;
+  }
+  .title > :is(nav, [role="group"], [role="radiogroup"], [role="tablist"]) {
+    order: 1;
+  }
   .numbers {
     grid-template-columns: 1fr 1fr;
   }
@@ -356,5 +369,9 @@ a.row:hover {
   }
   .menu {
     top: 14px;
+  }
+  /* A row with only a name has one line. */
+  .row:has(> .value:empty):has(> .time:empty) + .menu {
+    top: 4px;
   }
 }

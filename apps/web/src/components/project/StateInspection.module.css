@@ -125,7 +125,25 @@
     height: 16px;
   }
   .repositoryTitle {
+    flex-basis: 100%;
     font-size: 1.5rem;
+  }
+  /* The branch gives way, so the branch and the buttons share one row. */
+  .headingRow {
+    gap: 8px;
+  }
+  .headingRow > div:last-child {
+    display: contents;
+  }
+  .headingRow > div:not(:last-child) {
+    flex: 100 1 72px;
+  }
+  /* Online a project has two more buttons. Then the main one takes the next row. */
+  .headingRow > div:last-child > a:last-child {
+    flex: 1 0 auto;
+  }
+  .headingRow [data-wide-only] {
+    display: none;
   }
 }
 .headerContext button.latest {

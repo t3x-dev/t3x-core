@@ -223,6 +223,8 @@ export function StoryRow({
   label?: string;
   children: ReactNode;
 }) {
+  // A branch can have a long name, which then stands above the value.
+  const long = (typeof name === 'string' && name.length > 20) || undefined;
   const content = (
     <>
       <span className={styles.name}>{name}</span>
@@ -230,11 +232,13 @@ export function StoryRow({
     </>
   );
   return label ? (
-    <section className={styles.row} aria-label={label}>
+    <section className={styles.row} data-long={long} aria-label={label}>
       {content}
     </section>
   ) : (
-    <div className={styles.row}>{content}</div>
+    <div className={styles.row} data-long={long}>
+      {content}
+    </div>
   );
 }
 

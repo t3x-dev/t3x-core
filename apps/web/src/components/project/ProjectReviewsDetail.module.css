@@ -346,6 +346,9 @@
   font-size: 14px;
   line-height: 20px;
 }
+.treeField[data-field] {
+  padding-left: 22px;
+}
 .treeField b {
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -582,7 +585,73 @@
   .header > .footerActions {
     grid-row: 4;
     grid-column: 1 / -1;
-    justify-content: flex-end;
     margin-top: 12px;
+  }
+  /* The next step takes the full width. The smaller choices share the row under it. */
+  .header > .footerActions > :last-child {
+    flex: 1 0 100%;
+    order: -1;
+  }
+  .header > .footerActions > :last-child > button:only-child,
+  .header > .footerActions > button:last-child {
+    width: 100%;
+  }
+  .footerActions .mergeButton span {
+    max-width: none;
+  }
+  .footerActions button {
+    min-height: 44px;
+  }
+  /* Each value stands under the name of its side, so nothing scrolls sideways. */
+  .tree {
+    display: block;
+    min-width: 0;
+  }
+  .tree :is(colgroup, thead) {
+    display: none;
+  }
+  .tree tbody,
+  .tree tr {
+    display: block;
+  }
+  .tree tr {
+    position: relative;
+    padding: 12px 16px;
+    border-top: 1px solid var(--stroke-divider);
+  }
+  .tree td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+  .tree td:empty {
+    display: none;
+  }
+  .tree td[data-side] {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 4px 16px;
+    padding-top: 8px;
+  }
+  .tree td[data-side]:empty {
+    display: none;
+  }
+  .tree td[data-side]::before {
+    overflow: hidden;
+    color: var(--text-secondary);
+    content: attr(data-side);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tree td:has(> input) {
+    position: absolute;
+    top: 12px;
+    right: 16px;
+  }
+  .tree td:has(> input) + td {
+    padding-right: 32px;
+  }
+  .tree .treeField[data-field] {
+    padding-left: 0;
   }
 }

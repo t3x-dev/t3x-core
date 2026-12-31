@@ -217,3 +217,16 @@
   gap: 4px 12px;
   color: var(--text-secondary);
 }
+@media (max-width: 640px) {
+  .meta {
+    padding-right: 0;
+  }
+  .meta time {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+  .facts summary {
+    position: static;
+    margin-top: 4px;
+  }
+}
