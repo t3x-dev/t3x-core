@@ -2,6 +2,7 @@ import { type PublicRepository, PublicRepositorySchema } from '@t3x-dev/api-clie
 import { yvalueToTrees } from '@t3x-dev/core';
 import { type AnyDB, listYSchemaCatalogReleases } from '@t3x-dev/storage';
 import type { Context } from 'hono';
+import { fieldOrderOfTemplate, orderSchema } from './field-order';
 import { templateRootKey } from './project-copy';
 import { countContent } from './public-repository';
 import { visitorManifest } from './public-schema-projection';
@@ -27,8 +28,20 @@ export async function readVisitorRelease(
   const manifest = visitorManifest.safeParse(view.manifest);
   if (!manifest.success) return null;
   // These examples are shipped by T3X. Match the complete release before displaying a sample.
-  const example = (await shippedStarter(canonicalName, version, view.artifactHash))?.starter;
-  return { view, manifest: manifest.data, example };
+  const shipped = await shippedStarter(canonicalName, version, view.artifactHash);
+  if (!shipped) return { view, manifest: manifest.data };
+  // The registry sorts names. Only the shipped file still has the order they were written in.
+  const order = fieldOrderOfTemplate(shipped);
+  const { schema, contribution } = manifest.data;
+  return {
+    view,
+    manifest: {
+      ...manifest.data,
+      ...(schema && { schema: orderSchema(schema, order) }),
+      ...(contribution && { contribution: orderSchema(contribution, order) }),
+    },
+    example: shipped.starter,
+  };
 }
 
 /** An official template answers at `/owner/name` the way any public project does. */

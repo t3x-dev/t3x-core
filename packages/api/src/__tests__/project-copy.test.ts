@@ -386,6 +386,28 @@ describe('starting a project from something public', () => {
     return { status: response.status, ...(await response.json()) };
   };
 
+  it('shows the Schema of a template in the order it was written', async () => {
+    const { data } = await visit('t3x/trip-plan');
+    const { nodes } = data.values.schema.definition as {
+      nodes: Record<string, { slots: Record<string, unknown> }>;
+    };
+    expect(Object.keys(nodes)).toEqual([
+      'trip.yaml',
+      'budget.yaml',
+      'bookings.yaml',
+      'days',
+      'open-questions.yaml',
+    ]);
+    expect(Object.keys(nodes['trip.yaml']!.slots)).toEqual([
+      'destination',
+      'start',
+      'end',
+      'travellers',
+      'goal',
+    ]);
+    expect(Object.keys(nodes.days!.slots)).toEqual(['date', 'title', 'plan', 'rain_plan']);
+  });
+
   it('shows a template as a public project at its own address', async () => {
     const { status, data } = await visit('t3x/care-checklist');
     expect(status).toBe(200);
