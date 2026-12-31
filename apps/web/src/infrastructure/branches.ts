@@ -11,12 +11,6 @@ export async function listBranches(projectId: string, offset?: number): Promise<
   return handleResponse<BranchListData>(res);
 }
 
-export async function getCurrentBranch(projectId: string): Promise<Branch> {
-  const query = buildQueryString({ project_id: projectId });
-  const res = await fetchWithTimeout(`${API_V1}/branches/current?${query}`);
-  return handleResponse<Branch>(res);
-}
-
 export async function createBranch(
   projectId: string,
   name: string,
@@ -51,25 +45,6 @@ export async function updateBranchRules(
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ project_id: projectId, branch_name: branchName, rules }),
-  });
-  return handleResponse<Branch>(res);
-}
-
-export async function switchBranch(
-  projectId: string,
-  name: string,
-  create = false,
-  fromBranch?: string
-): Promise<Branch> {
-  const res = await fetchWithTimeout(`${API_V1}/branches/switch`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      project_id: projectId,
-      branch_name: name,
-      create_if_missing: create,
-      parent_branch: fromBranch,
-    }),
   });
   return handleResponse<Branch>(res);
 }

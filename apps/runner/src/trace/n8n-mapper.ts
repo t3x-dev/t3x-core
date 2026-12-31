@@ -601,13 +601,3 @@ export function mapN8nExecutionToRunRecord(
 
   return runRecord;
 }
-
-/**
- * Map multiple n8n executions to RunRecords
- */
-export function mapN8nExecutionsToRunRecords(
-  executions: N8nExecution[],
-  options: MapperOptions
-): RunRecord[] {
-  return executions.map((execution) => mapN8nExecutionToRunRecord(execution, options));
-}

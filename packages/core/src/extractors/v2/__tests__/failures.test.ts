@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXTRACTION_FAILURE_CODES, getRetryStrategy, isRetryableFailure } from '../failures';
+import { EXTRACTION_FAILURE_CODES, getRetryStrategy } from '../failures';
 
 describe('extractors/v2 failures', () => {
   it('exposes the canonical failure taxonomy', () => {
@@ -14,14 +14,6 @@ describe('extractors/v2 failures', () => {
       'domain_schema',
       'unverifiable_quote',
     ]);
-  });
-
-  it('derives retryability from failure code rather than route logic', () => {
-    expect(isRetryableFailure('transport')).toBe(true);
-    expect(isRetryableFailure('draft_parse')).toBe(true);
-    expect(isRetryableFailure('compile')).toBe(false);
-    expect(isRetryableFailure('domain_schema')).toBe(false);
-    expect(isRetryableFailure('unverifiable_quote')).toBe(true);
   });
 
   it('returns a deterministic retry strategy per failure code', () => {

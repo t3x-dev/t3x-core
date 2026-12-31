@@ -48,16 +48,6 @@ export async function listDeployAgents(options?: {
 }
 
 /**
- * Get deploy agent by ID from database
- */
-export async function getDeployAgent(deployAgentId: string): Promise<DeployAgent> {
-  const res = await fetchWithTimeout(
-    `${API_V1}/deploy-agents/${encodeURIComponent(deployAgentId)}`
-  );
-  return handleResponse<DeployAgent>(res);
-}
-
-/**
  * Create deploy agent in database
  */
 export async function createDeployAgent(input: {

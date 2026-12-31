@@ -618,7 +618,3 @@ export function compilePrompt(input: CompilePromptInput): PromptCompileResult {
   }
   return result;
 }
-
-export function serializeCompiledPrompt(result: PromptCompileResult): string {
-  return canonicalize(result);
-}

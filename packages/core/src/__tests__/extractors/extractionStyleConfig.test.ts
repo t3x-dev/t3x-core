@@ -1,7 +1,6 @@
 // packages/core/src/__tests__/extractors/extractionStyleConfig.test.ts
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_STYLE,
   type ExtractionStyleConfig,
   matchPreset,
   PRESETS,
@@ -9,10 +8,6 @@ import {
 } from '../../extractors/extractionStyleConfig';
 
 describe('ExtractionStyleConfig', () => {
-  it('DEFAULT_STYLE equals balanced preset', () => {
-    expect(DEFAULT_STYLE).toEqual(PRESETS.balanced);
-  });
-
   it('all presets have valid fields', () => {
     for (const [_name, preset] of Object.entries(PRESETS)) {
       expect(preset.granularity).toBeDefined();

@@ -318,5 +318,4 @@ export {
   parseRulesFromJson,
   parseRulesFromLeaf,
   parseRulesFromYaml,
-  validateRules,
 } from './rule-parser.js';

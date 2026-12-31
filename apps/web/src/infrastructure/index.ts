@@ -12,10 +12,9 @@ export * from './commits';
 export * from './conversations';
 export * from './core';
 export * from './deploy';
-export * from './diff';
+
 export * from './generation';
-export * from './health';
-export * from './leaves';
+
 export * from './llm';
 export * from './misc';
 export * from './pins';

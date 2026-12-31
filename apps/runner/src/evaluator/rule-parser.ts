@@ -231,14 +231,3 @@ export function loadDefaultRules(): EvalRules {
 
   return DEFAULT_RULES;
 }
-
-/**
- * Validate rules object
- *
- * @param rules - Rules object to validate
- * @returns true if valid, throws if invalid
- */
-export function validateRules(rules: unknown): rules is EvalRules {
-  EvalRulesSchema.parse(rules);
-  return true;
-}

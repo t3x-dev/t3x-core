@@ -2,9 +2,6 @@
 export {
   type AppliedWorkspaceSchemaYOps,
   applyWorkspaceSchemaYOps,
-  compileWorkspaceSchemaEditCommand,
-  executeWorkspaceSchemaEditCommand,
-  type WorkspaceSchemaEditCommand,
   WorkspaceSchemaYOpsError,
   type WorkspaceSchemaYOpsErrorCode,
 } from '@t3x-dev/core';

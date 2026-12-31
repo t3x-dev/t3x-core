@@ -9,7 +9,7 @@ export { authMeRoutes } from './auth-me.openapi';
 export { automationsRoutes } from './automations.openapi';
 export { autopilotRoutes } from './autopilot.openapi';
 export { branchRoutes } from './branches.openapi';
-export { chatRoutes, generationRoutes } from './chat.openapi';
+export { generationRoutes } from './chat.openapi';
 export { collaborationCommandRoutes } from './collaboration-commands.openapi';
 export { collaborationInvitationRoutes } from './collaboration-invitations.openapi';
 export { collaborationReadRoutes } from './collaboration-reads.openapi';
@@ -44,10 +44,7 @@ export { projectIssueRoutes } from './project-issues.openapi';
 export { projectLogoRoutes } from './project-logo.openapi';
 export { projectReviewsRoutes } from './project-reviews.openapi';
 export { projectTransferRoutes } from './project-transfer.openapi';
-export {
-  createProjectVisibilityRoutes,
-  projectVisibilityRoutes,
-} from './project-visibility.openapi';
+export { createProjectVisibilityRoutes } from './project-visibility.openapi';
 export { projectRoutes } from './projects.openapi';
 export { promptCompileRoutes } from './prompt-compile.openapi';
 export { providersRoutes } from './providers.openapi';
@@ -74,10 +71,7 @@ export { webhooksRoutes } from './webhooks.openapi';
 export { workspaceAssistantRoutes } from './workspace-assistant.openapi';
 export { workspaceAuthoringRoutes } from './workspace-authoring.openapi';
 export { workspaceExtractionProposalRoutes } from './workspace-extraction-proposals.openapi';
-export {
-  createWorkspaceSourceTransitionRoutes,
-  workspaceSourceTransitionRoutes,
-} from './workspace-source-transition.openapi';
+export { createWorkspaceSourceTransitionRoutes } from './workspace-source-transition.openapi';
 export { workspaceValidationRoutes } from './workspace-validation.openapi';
 export { workspaceRoutes } from './workspaces.openapi';
 export { yopsValidateRoutes } from './yops-validate.openapi';

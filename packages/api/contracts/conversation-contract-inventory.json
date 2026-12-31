@@ -144,7 +144,7 @@
         {
           "kind": "compatibility_adapter",
           "file": "apps/web/src/infrastructure/pins.ts",
-          "token": "getConversationContext("
+          "token": "getConversationMemory("
         }
       ]
     },
@@ -315,11 +315,6 @@
           "kind": "application",
           "file": "apps/web/src/hooks/conversations/useChatHistory.ts",
           "token": "sourceThreadApi.listTurns("
-        },
-        {
-          "kind": "compatibility_adapter",
-          "file": "apps/web/src/infrastructure/turns.ts",
-          "token": "fetchTurnContext("
         },
         {
           "kind": "typed_client",

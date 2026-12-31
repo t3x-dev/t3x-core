@@ -4,7 +4,6 @@ import {
   compilePrompt,
   parsePromptPlaceholders,
   renderPromptTemplate,
-  serializeCompiledPrompt,
   validatePromptPolicy,
 } from '..';
 
@@ -165,58 +164,6 @@ describe('validatePromptPolicy', () => {
 });
 
 describe('compilePrompt', () => {
-  it('produces a deterministic, fully resolved CompiledPrompt', () => {
-    const input = validCompileInput();
-    const first = compilePrompt(input);
-    const second = compilePrompt({
-      ...input,
-      resourceContents: {
-        extraction_policy: input.resourceContents.extraction_policy,
-        response_schema: input.resourceContents.response_schema,
-      },
-      contextContents: {
-        source_material: input.contextContents.source_material,
-        project_sources: input.contextContents.project_sources,
-      },
-    });
-
-    expect(first).toEqual(second);
-    expect(serializeCompiledPrompt(first)).toBe(serializeCompiledPrompt(second));
-    expect(first.compiled).toBe(true);
-    expect(first.issues).toEqual([]);
-    expect(first.compileHash).toMatch(/^sha256:[a-f0-9]{64}$/);
-    expect(first.messages.map((message) => message.key)).toEqual(['system_policy', 'user_task']);
-    expect(first.messages[0]).toMatchObject({
-      sequence: 1,
-      role: 'system',
-      variableKeys: ['response_style'],
-      resourceKeys: ['extraction_policy'],
-    });
-    expect(first.messages[0]?.content).toContain('concise response style');
-    expect(first.messages[1]).toMatchObject({
-      sequence: 2,
-      role: 'user',
-      variableKeys: ['source_material', 'user_request'],
-      contextKeys: ['project_sources'],
-    });
-    expect(first.messages[1]?.content).not.toContain('{{');
-    expect(first.variables.find((variable) => variable.key === 'response_style')).toMatchObject({
-      status: 'defaulted',
-      value: 'concise',
-    });
-    expect(first.contexts[0]).toMatchObject({
-      key: 'project_sources',
-      status: 'resolved',
-      targetMessageKeys: ['user_task'],
-    });
-    expect(first.output).toMatchObject({
-      format: 'json_schema',
-      strict: true,
-      schemaResource: 'response_schema',
-      schemaHash: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
-    });
-  });
-
   it('blocks compilation when a referenced variable cannot be resolved', () => {
     const input = validCompileInput();
     const result = compilePrompt({

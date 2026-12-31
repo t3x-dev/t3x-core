@@ -72,17 +72,3 @@ export function textFromBlocks(blocks: ContentBlock[]): string {
     .filter(Boolean)
     .join('\n');
 }
-
-/**
- * Convert a plain text string to a single TextBlock array.
- */
-export function textToBlocks(text: string): ContentBlock[] {
-  return [{ type: 'text', text }];
-}
-
-/**
- * Check if blocks contain only a single text block (text-only turn).
- */
-export function isTextOnly(blocks: ContentBlock[]): boolean {
-  return blocks.length === 1 && blocks[0].type === 'text';
-}

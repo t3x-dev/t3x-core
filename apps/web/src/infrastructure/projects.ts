@@ -264,13 +264,6 @@ export async function createProject(
   return afterRepositoryWrite(handleResponse<Project>(res));
 }
 
-export async function ensureDemoProject(): Promise<Project> {
-  const res = await fetchWithTimeout(`${API_V1}/projects/demo-workspace`, {
-    method: 'POST',
-  });
-  return afterRepositoryWrite(handleResponse<Project>(res));
-}
-
 export interface DeleteProjectResponse {
   deleted: boolean;
   project_id: string;
@@ -487,45 +480,12 @@ export interface VerifyResult {
   verified_at: string;
 }
 
-/** Quick Merkle root verification result */
-export interface QuickVerifyResult {
-  valid: boolean;
-  checked: number;
-  mismatches: string[];
-  missing_roots: string[];
-  verified_at: string;
-}
-
-/** Merkle root backfill result */
-export interface BackfillResult {
-  updated: number;
-  remaining: boolean;
-  verified_at: string;
-}
-
 /**
  * Verify the hash chain integrity of a project.
  */
 export async function verifyProjectHashChain(projectId: string): Promise<VerifyResult> {
   const res = await fetchWithTimeout(`${API_V1}/projects/${encodeURIComponent(projectId)}/verify`);
   return handleResponse<VerifyResult>(res);
-}
-
-/** Quick verify — checks recent commits' Merkle roots (millisecond-level) */
-export async function quickVerifyProject(projectId: string): Promise<QuickVerifyResult> {
-  const res = await fetchWithTimeout(
-    `${API_V1}/projects/${encodeURIComponent(projectId)}/verify/quick`
-  );
-  return handleResponse<QuickVerifyResult>(res);
-}
-
-/** Backfill missing Merkle roots (batch, max 10K) */
-export async function backfillMerkle(projectId: string): Promise<BackfillResult> {
-  const res = await fetchWithTimeout(
-    `${API_V1}/projects/${encodeURIComponent(projectId)}/backfill-merkle`,
-    { method: 'POST' }
-  );
-  return handleResponse<BackfillResult>(res);
 }
 
 export function resolveRepository(owner: string, name: string): Promise<RepositoryAddress> {

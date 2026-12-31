@@ -80,8 +80,6 @@ export const ExtractionDraftSchema = z
   .strict();
 
 export type ExtractionMode = z.infer<typeof ExtractionModeSchema>;
-export type DraftIntent = z.infer<typeof DraftIntentSchema>;
-export type ReasoningType = z.infer<typeof ReasoningTypeSchema>;
 export type DraftEvidence = z.infer<typeof DraftEvidenceSchema>;
 export type ExtractionDraftItem = z.infer<typeof ExtractionDraftItemSchema>;
 export type ExtractionDraft = z.infer<typeof ExtractionDraftSchema>;

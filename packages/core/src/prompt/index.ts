@@ -1,7 +1,6 @@
 export {
   compilePrompt,
   PROMPT_COMPILER_VERSION,
-  serializeCompiledPrompt,
 } from './compile';
 export { parsePromptPlaceholders, renderPromptTemplate } from './placeholders';
 export type {

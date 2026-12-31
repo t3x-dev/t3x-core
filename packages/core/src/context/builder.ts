@@ -143,21 +143,6 @@ export function buildConversationContext(input: ContextBuildInput): BuiltContext
   };
 }
 
-/**
- * Build memory context from pins only (without a current commit).
- *
- * Useful for building context when starting fresh or for specific pin-based queries.
- *
- * @param input - Partial context build input (no currentCommit required)
- * @returns Built context with pinned items only
- */
-export function buildMemoryFromPins(input: Omit<ContextBuildInput, 'knowledge'>): BuiltContext {
-  return buildConversationContext({
-    ...input,
-    knowledge: undefined,
-  });
-}
-
 // ═══════════════════════════════════════════════════════════════════════════
 // Helper Functions
 // ═══════════════════════════════════════════════════════════════════════════

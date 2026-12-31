@@ -154,13 +154,3 @@ export interface DraftNodeHistoryView {
   readonly current: DraftDocument | undefined;
   readonly entries: readonly DraftNodeHistoryEntry[];
 }
-
-export interface CompensatePreview {
-  readonly actionId: string;
-  readonly operations: readonly YOp[];
-  readonly conflicts: readonly {
-    readonly path: string;
-    readonly expected: DraftDocument | undefined;
-    readonly current: DraftDocument | undefined;
-  }[];
-}

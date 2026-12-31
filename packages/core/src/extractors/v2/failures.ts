@@ -54,10 +54,6 @@ export function getRetryStrategy(code: ExtractionFailureCode): RetryDecision {
   return RETRY_STRATEGIES[code];
 }
 
-export function isRetryableFailure(code: ExtractionFailureCode): boolean {
-  return RETRY_STRATEGIES[code].retryable;
-}
-
 export function createExtractionFailure(
   code: ExtractionFailureCode,
   message: string,

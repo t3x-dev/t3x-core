@@ -56,7 +56,6 @@ export const RetrievedDocumentSchema = z.object({
   score: z.number().optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
-export type RetrievedDocument = z.infer<typeof RetrievedDocumentSchema>;
 
 /**
  * Retrieval Data - Details for retrieval steps (span_kind='retriever')

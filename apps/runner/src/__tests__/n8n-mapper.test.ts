@@ -6,8 +6,7 @@ vi.mock('pino', () => {
   return { default: () => logger };
 });
 
-const { mapN8nExecutionToRunRecord: mapSingle, mapN8nExecutionsToRunRecords: mapMany } =
-  await import('../trace/n8n-mapper.js');
+const { mapN8nExecutionToRunRecord: mapSingle } = await import('../trace/n8n-mapper.js');
 
 import type { N8nExecution, N8nNodeRun } from '../trace/types.js';
 
@@ -19,13 +18,6 @@ type TestMapperOptions = {
 
 function mapN8nExecutionToRunRecord(execution: N8nExecution, options: TestMapperOptions = {}) {
   return mapSingle(execution, { projectId: 'project-test', ...options });
-}
-
-function mapN8nExecutionsToRunRecords(
-  executions: N8nExecution[],
-  options: Omit<TestMapperOptions, 'runId'> = {}
-) {
-  return mapMany(executions, { projectId: 'project-test', ...options });
 }
 
 function makeExecution(overrides: Partial<N8nExecution> = {}): N8nExecution {
@@ -365,26 +357,6 @@ describe('n8n-mapper', () => {
       const record = mapN8nExecutionToRunRecord(exec);
       expect(record.steps[0].type).toBe('llm_call');
       expect(record.steps[0].span_kind).toBe('llm');
-    });
-  });
-
-  // =========================================================================
-  // mapN8nExecutionsToRunRecords (batch)
-  // =========================================================================
-  describe('mapN8nExecutionsToRunRecords', () => {
-    it('maps multiple executions', () => {
-      const executions = [
-        makeExecution({ id: 'exec_1' }),
-        makeExecution({ id: 'exec_2', status: 'error' }),
-      ];
-      const records = mapN8nExecutionsToRunRecords(executions);
-      expect(records).toHaveLength(2);
-      expect(records[0].run_id).toBe('n8n_exec_1');
-      expect(records[1].status).toBe('failed');
-    });
-
-    it('returns empty array for empty input', () => {
-      expect(mapN8nExecutionsToRunRecords([])).toHaveLength(0);
     });
   });
 });

@@ -19,13 +19,9 @@ export {
   type AdaptiveConfig,
   type AdaptiveFeedbackStats,
   type AdaptiveFeedbackTypeStats,
-  type AutoCommitCandidate,
-  type AutoCommitPlan,
   type AutopilotConfig,
   computeAdaptiveConfig,
   DEFAULT_AUTOPILOT_CONFIG,
-  evaluateAutoCommit,
-  mergeAutopilotConfig,
 } from './autopilot';
 // ═══════════════════════════════════════════════════════════════════════════
 // Commit
@@ -37,14 +33,13 @@ export type {
 // ═══════════════════════════════════════════════════════════════════════════
 // Common utilities
 // ═══════════════════════════════════════════════════════════════════════════
-export { canonText, hashText, sha256 } from './common';
+export { sha256 } from './common';
 export { toPlainLetters } from './common/plain-letters';
 // Context Builder
 // @see docs/specification/memory-pin-system-design.md
 // ═══════════════════════════════════════════════════════════════════════════
 export {
   buildConversationContext,
-  buildMemoryFromPins,
   type ContextBuildInput,
   type ConversationData,
   estimateTokens,
@@ -68,14 +63,8 @@ export {
   buildOpenAIChatCompletionBody,
   type CompiledMutationPlan,
   type CompileInput,
-  type CompressionV2Metadata,
-  type CompressionV2PipelineInput,
-  type CompressionV2Result,
-  type CompressionV2Usage,
   canonicalizeMultiValueScalar,
   canonicalizeMultiValueScalarsInRecord,
-  canonicalizeYOp,
-  canonicalizeYOps,
   compileExtractionDraft,
   createExtractionFailure,
   type DroppedExtractionItem,
@@ -84,43 +73,27 @@ export {
   EXTRACTION_MODES,
   type ExtractAndApplyInput,
   type ExtractAndApplyResult,
-  type ExtractAndApplyWithRetryInput,
   type ExtractionDraft,
   type ExtractionDraftItem,
   type ExtractionFailure,
   type ExtractionFailureCode,
   type ExtractionMode,
-  type ExtractionOutcome,
   type ExtractionSchema,
   type ExtractionTarget,
   type ExtractionTargetCatalog,
   type ExtractionTargetValueType,
-  type ExtractionTransportRetryOptions,
   type ExtractionWarning,
-  type ExtractToOutcomeInput,
   extractAndApply,
-  extractAndApplyResilient,
-  extractAndApplyWithRetry,
-  extractToOutcome,
-  type FailureDetails,
   getRetryStrategy,
-  isPartialCompileWarning,
-  isRetryableFailure,
-  type NodeWithSignals,
-  PARTIAL_COMPILE_SALVAGE_PREFIX,
   PROVIDER_EXTRACTION_DRAFT_SCHEMA,
   type PromptTurn,
   type PromptTurnInput,
   type ProviderExtractionDraft,
   ProviderExtractionDraftSchema,
-  type ResilientExtractAndApplyResult,
-  runCompressionV2Pipeline,
   runExtractionV2Pipeline,
-  type Segment,
 } from './extractors';
 // Extraction Style Config
 export {
-  DEFAULT_STYLE,
   type ExtractionStyleConfig,
   type Granularity,
   matchPreset,
@@ -132,60 +105,24 @@ export {
 } from './extractors/extractionStyleConfig';
 export { buildTargetedReaskPrompt } from './extractors/v2/pipeline';
 export { mapProviderErrorToExtractionFailure } from './extractors/v2/providerAdapters';
-export type { Lesson, LessonSource } from './feedback';
-// ═══════════════════════════════════════════════════════════════════════════
-// Feedback Module (Lesson generation + collection)
-// ═══════════════════════════════════════════════════════════════════════════
-export { collectLessonsFromAssertions, generateLesson } from './feedback';
 // ═══════════════════════════════════════════════════════════════════════════
 // Demo fixtures (no-key replay + e2e datasets)
 // ═══════════════════════════════════════════════════════════════════════════
 export {
   DEMO_WORKSPACE_FIXTURE,
-  DEMO_WORKSPACE_REPLAY_GOAL,
   type DemoFlatNode,
-  type DemoSlotValue,
-  type DemoTreeNode,
   type DemoWorkspaceFixture,
-  LANDING_DEMO_CASES,
-  type LandingDemoCase,
-  MEETING_NOTES_EXTRACTION_DEMO,
-  MERGE_SEMANTIC_CHANGES_DEMO,
-  PROMPT_DIFF_DEMO,
 } from './fixtures/demo-workspace';
 // ═══════════════════════════════════════════════════════════════════════════
 // Leaf Module (Generation + Validation)
 // ═══════════════════════════════════════════════════════════════════════════
 export {
-  // Types
-  type BuildPromptOptions,
-  type BuiltPrompt,
-  // Generation (GEN-1)
-  buildLeafPrompt,
-  buildSystemPrompt,
-  type ConstraintCheckResult,
   // Default templates
   DEFAULT_TEMPLATES,
-  deriveLeafSemanticPoints,
-  formatConstraints,
-  formatSelectedSemanticPoints,
   generateAssertionId,
   getAllDefaultTemplates,
   getDefaultTemplate,
-  getIncludedLeafSemanticPoints,
-  getTypeInstructions,
-  type LeafSemanticPoint,
   type LeafTemplate,
-  SEMANTIC_EXCLUDE_THRESHOLD,
-  // Constants
-  SEMANTIC_REQUIRE_THRESHOLD,
-  type SemanticThreshold,
-  type ValidateOptions,
-  type ValidationResult,
-  // Validation (VAL-1, VAL-2)
-  validateConstraints,
-  validateConstraintsExactOnly,
-  validateTemplateSyntax,
 } from './leaf';
 // ═══════════════════════════════════════════════════════════════════════════
 // LLM Provider (interface)
@@ -206,25 +143,20 @@ export {
   isGenerationRuntimeProviderId,
   isPromptImageBlock,
   type LLMBasicGenerateOptions,
-  type LLMCallLog,
-  type LLMCallLogger,
   type LLMGenerateOptions,
   type LLMPrompt,
   type LLMProvider,
   LLMProviderError,
   type LLMResult,
-  LOCAL_GENERATION_PROVIDER_IDS,
   type LocalGenerationProviderId,
   MODEL_CATALOG,
   type ModelInfo,
-  normalizeLLMOutput,
   normalizeLocalProviderId,
   normalizeModelId,
   normalizeRuntimeProviderId,
   type PromptImageBlock,
   type PromptPart,
   type ProviderName,
-  PUBLIC_GENERATION_PROVIDER_IDS,
   PUBLIC_PROVIDER_ID_BY_RUNTIME_PROVIDER,
   PUBLIC_PROVIDER_LABELS,
   promptImageBlock,
@@ -242,53 +174,14 @@ export {
   type ContentBlock,
   type FileBlock,
   type ImageBlock,
-  isTextOnly,
   type TextBlock,
   textFromBlocks,
-  textToBlocks,
 } from './multimodal';
 // ═══════════════════════════════════════════════════════════════════════════
 // Ops (Operation types + runOperation pipeline runner)
 // ═══════════════════════════════════════════════════════════════════════════
 export type { Operation, OpsPipelineContext, PipelineEvent } from './ops';
 export { collectResult, runOperation } from './ops';
-// ═══════════════════════════════════════════════════════════════════════════
-// Pipeline intelligence layer (8-step orchestrator)
-// ═══════════════════════════════════════════════════════════════════════════
-export {
-  type AdvisoryQuestion,
-  type AmbiguityResult,
-  type AnswerApplyResult,
-  applyAnswer,
-  applyStructuralAnswer,
-  applyVaguenessAnswer,
-  checkDiffCompatibility,
-  checkReadiness,
-  computeSessionContext,
-  type DiffCheckResult,
-  type DriftDecision,
-  type DriftResult,
-  decideAction,
-  detectAmbiguity,
-  detectDrift,
-  type ExtractionCompletedEvent,
-  generateCollapseYOps,
-  type PipelineDecision,
-  PipelineEventEmitter,
-  type PipelineEventMap,
-  type PipelineOrchestratorContext,
-  type PreFilterResult,
-  parseAmbiguityResponse,
-  parseDriftResponse,
-  pipelineEmitter,
-  preFilterDrift,
-  type QuestionGeneratedEvent,
-  type ReadinessBlockReason,
-  type ReadinessResult,
-  type SessionContext,
-  type TopicChangedEvent,
-  type UserAnswer,
-} from './pipeline';
 // ═══════════════════════════════════════════════════════════════════════════
 // Portable Prompt policy and deterministic compiler
 // ═══════════════════════════════════════════════════════════════════════════
@@ -299,13 +192,10 @@ export * from './prompt';
 export {
   AllProvidersFailedError,
   type AnyProvider,
-  type CachedEmbeddingConfig,
-  CachedEmbeddingProvider,
   // LLM Provider (implementations)
   ClaudeProvider,
   type ClaudeProviderConfig,
   cosineSimilarity,
-  createCachedEmbeddingProvider,
   createClaudeProvider,
   createDefaultProviderRegistry,
   createGeminiProvider,
@@ -374,7 +264,6 @@ export type {
 // ═══════════════════════════════════════════════════════════════════════════
 export {
   BLOB_TYPES,
-  type BlobType,
   // Business Gate
   BusinessGate,
   buildCoveragePrompt,
@@ -406,7 +295,6 @@ export {
   mergeRelations,
   mergeValues,
   parseCoverageResponse,
-  parseGatesConfig,
   parseSemanticGateResponse,
   prepareMerge,
   // Constants
@@ -422,7 +310,6 @@ export {
   unflattenToTree,
   unflattenToTrees,
   validateIntegrity,
-  validateTreeDepth,
   yamlToTree,
 } from './semantic';
 // JSON Schema export (Zod v4 native)
@@ -440,8 +327,6 @@ export * from './skill';
 // ═══════════════════════════════════════════════════════════════════════════
 export * from './storage';
 export type {
-  ApplyYSchemaFixOpsInput,
-  ApplyYSchemaFixOpsResult,
   CloneOp,
   DefineOp,
   DropOp,
@@ -467,10 +352,8 @@ export type {
   UnrelateOp,
   UnsetOp,
   ValidationTurn,
-  VerifyResult,
   YOp,
   YOpCategory,
-  YOpsDocument,
   YOpsError,
   YOpsResult,
 } from './t3x-yops';
@@ -480,30 +363,23 @@ export type {
 export {
   applySourcedYOps,
   applyYOps,
-  applyYSchemaFixOps,
   classifyYOp,
   extractOpsFromEntries,
   findNode,
   formatYOpsLog,
-  getNodeKey,
-  getParentPath,
   isHumanSource,
   isLLMSource,
   normalizeOpTurnHashes,
   parseYOpsYaml,
   repairOpQuotes,
   replayYOps,
-  replayYOpsLog,
   SNAKE_CASE_KEY,
   treesToYValue,
   validateSource,
-  verifyReplay,
   YOPS_ERRORS,
   YOpSchema,
-  YOpsDocumentSchema,
   yvalueToTrees,
 } from './t3x-yops';
-export { getYOpsJsonSchema } from './t3x-yops/jsonSchema';
 // ═══════════════════════════════════════════════════════════════════════════
 // Transition adapters — one-way integration; native engines stay autonomous
 // ═══════════════════════════════════════════════════════════════════════════
@@ -545,7 +421,6 @@ export {
   // Built Context
   type BuiltContext,
   type CommitAuthor,
-  type CommitSourceRef,
   // Constraint (now belongs to Leaf)
   type Constraint,
   type ConstraintSourceNode,
@@ -555,13 +430,11 @@ export {
   CREDENTIAL_KINDS,
   // Draft (Workbench)
   type CreateDraftInput,
-  type CreateLeafHistoryInput,
   type CreateLeafInput,
   type CreateMaterialInput,
   type CreatePinInput,
   type CredentialKind,
   DEPLOY_TYPES,
-  type DeployType,
   type Draft,
   type DraftConstraint,
   type DraftStatus,
@@ -570,15 +443,10 @@ export {
   ID_PREFIXES,
   isApiKeyPrincipalKind,
   isCredentialKind,
-  isDeployLeaf,
-  isGenerationLeaf,
   isTransitionScope,
-  isTransitionWriteScope,
   LEAF_TYPES,
   type Leaf,
   type LeafConfig,
-  // Leaf History
-  type LeafHistory,
   type LeafSemanticPointOverride,
   type LeafSemanticPointState,
   type LeafType,
@@ -595,7 +463,6 @@ export {
   // Share Token
   type ShareToken,
   TRANSITION_SCOPES,
-  TRANSITION_WRITE_SCOPES,
   type TransitionScope,
   type User,
 } from './types';

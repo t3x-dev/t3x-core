@@ -57,8 +57,6 @@ export const TrajectorySummarySchema = z.object({
   backtrack_count: z.number(), // Number of retries/backtracks
 });
 
-export type TrajectorySummary = z.infer<typeof TrajectorySummarySchema>;
-
 /**
  * TokenStats - Token usage statistics (v2.0)
  */
@@ -68,8 +66,6 @@ export const TokenStatsSchema = z.object({
   total_tokens: z.number(),
   cost_usd: z.number().optional(), // Estimated cost in USD
 });
-
-export type TokenStats = z.infer<typeof TokenStatsSchema>;
 
 /**
  * EvalResult - Complete evaluation result

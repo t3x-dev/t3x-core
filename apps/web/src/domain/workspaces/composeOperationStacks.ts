@@ -24,12 +24,6 @@ export interface OperationStackItem {
   unavailable?: string;
 }
 
-export interface OperationStack {
-  name: string;
-  path: string;
-  items: OperationStackItem[];
-}
-
 function segment(key: string) {
   return !key || /[/[\]="\\]/.test(key) ? JSON.stringify(key) : key;
 }
@@ -115,15 +109,4 @@ export function composeActionOperationItems(
     items.push(item);
   }
   return items;
-}
-
-export function composeOperationStacks(items: readonly OperationStackItem[]): OperationStack[] {
-  const groups = new Map<string, OperationStack>();
-  for (const item of [...items].sort((a, b) => b.sequence - a.sequence || b.index - a.index)) {
-    const key = JSON.stringify([item.name, item.path]);
-    const group = groups.get(key) ?? { name: item.name, path: item.path, items: [] };
-    group.items.push(item);
-    groups.set(key, group);
-  }
-  return [...groups.values()];
 }

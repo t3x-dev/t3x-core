@@ -302,14 +302,6 @@ function buildDraftParseFailure(message: string, rawText?: string): ExtractionFa
   );
 }
 
-function _buildDraftSchemaFailure(message: string, rawText?: string): ExtractionFailure {
-  return createExtractionFailure(
-    'draft_schema',
-    message,
-    rawText ? { details: { rawText } } : undefined
-  );
-}
-
 function buildSchemaFailureFromIssues(
   issues: Array<{ message: string; path?: PropertyKey[] }>,
   rawText?: string,

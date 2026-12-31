@@ -119,30 +119,10 @@ export function unflattenToTrees(flatNodes: FlatNode[]): TreeNode[] {
 }
 
 /**
- * Validate tree depth does not exceed the given maximum.
- * Returns an error message if exceeded, or null if valid.
- */
-export function validateTreeDepth(tree: TreeNode, maxDepth: number): string | null {
-  return checkDepth(tree, 1, maxDepth);
-}
-
-function checkDepth(node: TreeNode, currentDepth: number, maxDepth: number): string | null {
-  if (currentDepth > maxDepth) {
-    return `Tree depth ${currentDepth} exceeds maximum ${maxDepth} at node "${node.key}"`;
-  }
-  for (const child of node.children ?? []) {
-    const err = checkDepth(child, currentDepth + 1, maxDepth);
-    if (err) return err;
-  }
-  return null;
-}
-
-/**
  * Known content blob types. An object with `_type` matching one of these
  * is stored as a slot value (not expanded into a child node).
  */
 export const BLOB_TYPES = ['code', 'plot', 'table', 'image', 'video'] as const;
-export type BlobType = (typeof BLOB_TYPES)[number];
 
 /**
  * Check if a parsed object is a content blob (has `_type` field with known type).

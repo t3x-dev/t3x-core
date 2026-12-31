@@ -58,16 +58,6 @@ export function sectionName(key: string, value: unknown) {
   return typeof title === 'string' && title.trim() ? title.trim() : displayName(key);
 }
 
-/** How many values a person can read here. A plain list is one value. */
-export function countFields(value: unknown): number {
-  if (Array.isArray(value))
-    return value.some((item) => item !== null && typeof item === 'object')
-      ? value.reduce<number>((sum, item) => sum + countFields(item), 0)
-      : 1;
-  if (!isObject(value)) return 1;
-  return Object.values(value).reduce<number>((sum, item) => sum + countFields(item), 0);
-}
-
 export type ValuedChange = NamedChange & { after?: unknown };
 
 /** The first item of an empty group arrives inside that group. Name the item, not the group. */

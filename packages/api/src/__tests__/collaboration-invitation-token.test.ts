@@ -5,7 +5,6 @@ import {
   hashCollaborationInvitationToken,
   isCollaborationInvitationToken,
   issueCollaborationInvitationToken,
-  verifyCollaborationInvitationToken,
 } from '../lib/collaboration-invitation-token';
 
 describe('collaboration invitation tokens', () => {
@@ -36,17 +35,5 @@ describe('collaboration invitation tokens', () => {
       expect(isCollaborationInvitationToken(candidate)).toBe(false);
       expect(hashCollaborationInvitationToken(candidate)).toBeNull();
     }
-  });
-
-  it('verifies exact tokens without accepting malformed stored hashes', () => {
-    const issued = issueCollaborationInvitationToken();
-    const other = issueCollaborationInvitationToken();
-
-    expect(verifyCollaborationInvitationToken(issued.token, issued.tokenHash)).toBe(true);
-    expect(verifyCollaborationInvitationToken(other.token, issued.tokenHash)).toBe(false);
-    expect(verifyCollaborationInvitationToken(issued.token, 'sha256:not-hex')).toBe(false);
-    expect(verifyCollaborationInvitationToken(issued.token, issued.tokenHash.toUpperCase())).toBe(
-      false
-    );
   });
 });

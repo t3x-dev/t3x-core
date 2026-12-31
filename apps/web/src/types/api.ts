@@ -25,31 +25,16 @@ export type {
   MaterialSegment,
 } from '@/infrastructure/materials';
 export type {
-  CreateTemplateInput,
   CreateWebhookInput,
-  ImportParagraph,
-  ImportPreviewResult,
-  ImportResult,
-  ImportStreamEvent,
-  PlatformImportResult,
-  PlatformPreviewResult,
   ProviderInfo,
   RoleAssignment,
   ShareLink,
-  Template,
-  TemplateLeafType,
-  TemplateVariable,
   UpdateWebhookInput,
   WebhookData,
 } from '@/infrastructure/misc';
-// Value-level re-exports (v2 §2.3 — consumers pattern-match via
-// instanceof / numeric comparison; hook-化 applies to functions only).
-export { STREAMING_IMPORT_THRESHOLD } from '@/infrastructure/misc';
-export type { ConversationContext } from '@/infrastructure/pins';
 export type {
   CreateYSchemaValidationRunPayload,
   LatestYSchemaValidationRunOptions,
-  QuickVerifyResult,
   SkillArtifact,
   SkillArtifactCheck,
   SkillArtifactFile,
@@ -68,10 +53,8 @@ export type {
 export type { Relation, RelationType } from '@/infrastructure/relations';
 export type { EngineRun } from '@/infrastructure/runner';
 export type { CommitMeta, DiffResponse } from '@/infrastructure/treeDiff';
-export type { TurnContextData } from '@/infrastructure/turns';
 export type {
   Branch,
-  Commit,
   Conversation,
   LLMProviderInfo,
   Project,

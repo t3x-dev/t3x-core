@@ -14,14 +14,12 @@ export {
 export { treesToYValue, yvalueToTrees } from './convert';
 export { applySourcedYOps, applyYOps } from './engine';
 // ── Helpers (public-facing only) ──
-export { findNode, getNodeKey, getParentPath } from './helpers';
-// ── JSON Schema ──
-export { getYOpsJsonSchema } from './jsonSchema';
-export type { ReplayInput, ReplayResult, VerifyResult } from './replay';
+export { findNode } from './helpers';
+export type { ReplayInput, ReplayResult } from './replay';
 // ── Replay ──
-export { extractOpsFromEntries, replayYOps, replayYOpsLog, verifyReplay } from './replay';
+export { extractOpsFromEntries, replayYOps } from './replay';
 // ── Schema ──
-export { YOpSchema, YOpsDocumentSchema } from './schema';
+export { YOpSchema } from './schema';
 // ── Source provenance ──
 export type { HumanEditSurface, HumanSource, LLMSource, Source, TurnRef } from './source';
 export { isHumanSource, isLLMSource } from './source';
@@ -53,13 +51,7 @@ export type {
   UnrelateOp,
   UnsetOp,
   YOp,
-  YOpsDocument,
   YOpsError,
   YOpsResult,
 } from './types';
 export { SNAKE_CASE_KEY, YOPS_ERRORS } from './types';
-export {
-  type ApplyYSchemaFixOpsInput,
-  type ApplyYSchemaFixOpsResult,
-  applyYSchemaFixOps,
-} from './yschemaFixOps';

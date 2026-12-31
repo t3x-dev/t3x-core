@@ -200,7 +200,3 @@ export function createRateLimitL2(store: RateLimitStore) {
     return next();
   };
 }
-
-// Backward-compatible middleware exports use the persistent self-hosted default.
-export const rateLimitL1 = createRateLimitL1(databaseRateLimitStore);
-export const rateLimitL2 = createRateLimitL2(databaseRateLimitStore);

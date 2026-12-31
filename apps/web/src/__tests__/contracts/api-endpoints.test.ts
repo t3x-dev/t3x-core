@@ -108,18 +108,6 @@ describe('Frontend API Endpoint References', () => {
       expect(functionCode).not.toMatch(/API_V1/);
       expect(apiCode).not.toMatch(/NEXT_PUBLIC_RUNNER_API_URL/);
     });
-
-    it('runEval calls the project-scoped Runner API proxy', () => {
-      // runEval is more complex, extend the search range
-      const pattern = /export async function runEval[\s\S]{0,800}?handleResponse/m;
-      const match = apiCode.match(pattern);
-      expect(match).not.toBeNull();
-
-      const functionCode = match![0];
-
-      expect(functionCode).toMatch(/RUNNER_API/);
-      expect(functionCode).toMatch(/project_id: projectId/);
-    });
   });
 
   describe('Critical Functions Exist', () => {
@@ -128,7 +116,6 @@ describe('Frontend API Endpoint References', () => {
       'getEngineRun',
       'createEngineRun',
       'listDeployAgents',
-      'getDeployAgent',
       'createDeployAgent',
       'updateDeployAgent',
       'deleteDeployAgent',

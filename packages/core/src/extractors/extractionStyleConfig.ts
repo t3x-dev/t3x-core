@@ -51,8 +51,6 @@ export const PRESETS: Record<PresetName, ExtractionStyleConfig> = {
   },
 };
 
-export const DEFAULT_STYLE: ExtractionStyleConfig = PRESETS.balanced;
-
 /** Returns the preset name if config matches a preset exactly, else null. */
 export function matchPreset(config: ExtractionStyleConfig): PresetName | null {
   for (const [name, preset] of Object.entries(PRESETS) as [PresetName, ExtractionStyleConfig][]) {

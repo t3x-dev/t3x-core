@@ -128,7 +128,6 @@
     "apps/web/src/components/checks/WorkspaceChecksRedirect.tsx",
     "apps/web/src/components/project/ProjectWorkspacesTab.tsx",
     "apps/web/src/components/schemas/SchemaCatalogExperience.tsx",
-    "apps/web/src/components/workspaces/TransitionReviewPanel.tsx",
     "apps/web/src/domain/project/objectLocation.ts",
     "apps/web/src/domain/project/repoPath.ts",
     "apps/web/src/domain/project/runNavigation.ts",

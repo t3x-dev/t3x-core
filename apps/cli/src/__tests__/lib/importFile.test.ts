@@ -20,7 +20,6 @@ import {
   collectFiles,
   deriveTitle,
   detectFormat,
-  importDirectory,
   importFile,
   splitToParagraphs,
 } from '../../lib/importFile.js';
@@ -314,28 +313,5 @@ describe('collectFiles', () => {
 
     expect(files).toHaveLength(1);
     expect(files[0]).toContain('file.md');
-  });
-});
-
-describe('importDirectory', () => {
-  const mockClient = {
-    createConversation: vi.fn(),
-    createTurn: vi.fn(),
-  };
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('throws when no importable files found', async () => {
-    mockExistsSync.mockReturnValue(true);
-    mockStatSync.mockReturnValue({
-      isDirectory: () => true,
-    } as fs.Stats);
-    mockReaddirSync.mockReturnValue([]);
-
-    await expect(
-      importDirectory(mockClient as unknown as T3xClient, 'proj_test', '/tmp/empty', {})
-    ).rejects.toThrow('No importable files');
   });
 });

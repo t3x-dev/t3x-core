@@ -5,19 +5,7 @@
  * application boundary consumed by Workspaces and other repository surfaces.
  */
 
-import {
-  type ChatMessage,
-  type ChatRequest,
-  type ChatResponse,
-  type Citation,
-  type ContentBlock,
-  chat,
-} from './chat';
-
-export type GenerationContentBlock = ContentBlock;
-export type GenerationMessage = ChatMessage;
-export type GenerationRequest = ChatRequest;
-export type GenerationResponse = ChatResponse;
+import { type Citation, chat } from './chat';
 export type GenerationCitation = Citation;
 
 export const generationApi = Object.freeze({

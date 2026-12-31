@@ -27,10 +27,3 @@ export const GenerationProvidersResponseDataSchema = z.object({
   providers: z.array(z.string()),
   default: z.string(),
 });
-
-/** @deprecated Compatibility name for the existing /v1/chat wire route. */
-export const ChatRequestBodySchema = GenerationRequestBodySchema;
-/** @deprecated Compatibility name for the existing /v1/chat wire route. */
-export const ChatResponseDataSchema = GenerationResponseDataSchema;
-/** @deprecated Use GenerationProvidersResponseDataSchema. */
-export const ProvidersResponseDataSchema = GenerationProvidersResponseDataSchema;

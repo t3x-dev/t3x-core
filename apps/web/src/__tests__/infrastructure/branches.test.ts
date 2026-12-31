@@ -10,28 +10,13 @@ vi.mock('@/infrastructure/core', () => ({
   handleResponse: (...args: unknown[]) => handleResponseMock(...args),
 }));
 
-import { createBranch, switchBranch } from '@/infrastructure/branches';
+import { createBranch } from '@/infrastructure/branches';
 
 describe('branches infrastructure', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     fetchWithTimeoutMock.mockResolvedValue({ ok: true });
     handleResponseMock.mockResolvedValue({ name: 'main' });
-  });
-
-  it('uses the switch endpoint request contract', async () => {
-    await switchBranch('proj_1', 'main', true, 'feature/source');
-
-    expect(fetchWithTimeoutMock).toHaveBeenCalledWith('/v1/branches/switch', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        project_id: 'proj_1',
-        branch_name: 'main',
-        create_if_missing: true,
-        parent_branch: 'feature/source',
-      }),
-    });
   });
 
   it('sends the exact historical head when creating a branch from an old version', async () => {

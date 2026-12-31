@@ -65,15 +65,3 @@ export const SemanticContentSchema = z.object({
 export const LegacySemanticContentSchema = SemanticContentSchema.extend({
   relations: z.array(LegacyRelationSchema).max(5000).default([]),
 });
-
-// ── Internal: FlatNode Schema (for diff/merge validation only) ──
-
-/** @internal */
-export const FlatNodeSchema = z.object({
-  id: z.string(),
-  type: z.string().min(1),
-  slots: z
-    .record(z.string(), SlotValueSchema)
-    .refine((s) => Object.keys(s).length >= 1, { message: 'FlatNode must have at least one slot' }),
-  source: z.string().optional(),
-});

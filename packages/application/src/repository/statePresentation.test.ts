@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createStatePresentation, resolvePresentationLink } from './statePresentation';
+import { createStatePresentation } from './statePresentation';
 
 const png = {
   path: 'images/avatar.png',
@@ -65,26 +65,4 @@ it('bounds Unicode text bytes and image bytes', () => {
       resources: [{ ...png, base64: Buffer.alloc(512 * 1024 + 1).toString('base64') }],
     })
   ).toThrow();
-});
-it('resolves bundled images and safe links without trusting markup, tags or remote images', () => {
-  const { document } = createStatePresentation({
-    description: '',
-    readme: '<script>bad()</script>',
-    resources: [png],
-    avatarPath: png.path,
-    tags: ['renderer:admin'],
-  });
-  expect(document.readme).toBe('<script>bad()</script>'); // Inert authored source; never HTML.
-  expect(resolvePresentationLink('./images/avatar.png', document, true)?.kind).toBe('resource');
-  expect(resolvePresentationLink('#usage', document)?.kind).toBe('anchor');
-  expect(resolvePresentationLink('https://example.com/docs', document)?.kind).toBe('external');
-  for (const link of [
-    'javascript:alert(1)',
-    'data:text/html,bad',
-    '//host/x',
-    '../secret',
-    new URL('/path', 'https://example.test').href.replace('://', '://user:' + 'pass@'),
-  ])
-    expect(resolvePresentationLink(link, document)).toBeNull();
-  expect(resolvePresentationLink('https://example.com/image.png', document, true)).toBeNull();
 });

@@ -8,9 +8,6 @@ export type GenerationProviderAlias =
   | 'claude'
   | 'gemini'
   | 'gpt';
-
-export const PUBLIC_GENERATION_PROVIDER_IDS = ['anthropic', 'openai', 'google'] as const;
-export const LOCAL_GENERATION_PROVIDER_IDS = PUBLIC_GENERATION_PROVIDER_IDS;
 export const GENERATION_RUNTIME_PROVIDER_IDS = ['anthropic', 'openai', 'google-ai'] as const;
 
 export const PUBLIC_PROVIDER_LABELS: Record<ProviderName, string> = {

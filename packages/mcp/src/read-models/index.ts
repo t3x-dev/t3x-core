@@ -30,35 +30,6 @@ export function toProjectReadModel(project: {
   };
 }
 
-export function toCommitReadModel(commit: {
-  hash: string;
-  project_id: string;
-  branch: string;
-  message: string | null;
-  committed_at: string;
-  parents: string[];
-  author: unknown;
-  provenance: unknown;
-  sources?: unknown[] | null;
-  content: { trees: unknown[]; relations: unknown[] };
-}) {
-  return {
-    kind: 'commit' as const,
-    hash: commit.hash,
-    project_id: commit.project_id,
-    branch: commit.branch,
-    message: commit.message,
-    committed_at: commit.committed_at,
-    parents: commit.parents,
-    author: commit.author,
-    provenance: commit.provenance,
-    sources: commit.sources ?? null,
-    tree_count: commit.content.trees.length,
-    relation_count: commit.content.relations.length,
-    content: commit.content,
-  };
-}
-
 export function toConversationReadModel(conversation: {
   conversationId: string;
   projectId: string;

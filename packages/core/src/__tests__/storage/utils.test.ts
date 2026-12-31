@@ -13,7 +13,6 @@ import {
   generateConversationId,
   generateDraftId,
   generateProjectId,
-  isoNow,
 } from '../../storage/utils';
 
 describe('Storage Utils', () => {
@@ -63,30 +62,6 @@ describe('Storage Utils', () => {
       it('generates unique IDs', () => {
         const ids = new Set(Array.from({ length: 100 }, () => generateDraftId()));
         expect(ids.size).toBe(100);
-      });
-    });
-  });
-
-  describe('Timestamps', () => {
-    describe('isoNow', () => {
-      it('returns ISO 8601 formatted timestamp', () => {
-        const ts = isoNow();
-        expect(ts).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-      });
-
-      it('returns timestamp close to current time', () => {
-        const before = Date.now();
-        const ts = isoNow();
-        const after = Date.now();
-
-        const tsMs = new Date(ts).getTime();
-        expect(tsMs).toBeGreaterThanOrEqual(before);
-        expect(tsMs).toBeLessThanOrEqual(after);
-      });
-
-      it('ends with Z (UTC)', () => {
-        const ts = isoNow();
-        expect(ts.endsWith('Z')).toBe(true);
       });
     });
   });

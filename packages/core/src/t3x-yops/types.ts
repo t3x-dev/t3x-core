@@ -66,7 +66,3 @@ export interface YOpsResult {
 
 // ── Legacy compat ──
 export const SNAKE_CASE_KEY = /^[a-z][a-z0-9_]*$/;
-
-export interface YOpsDocument {
-  yops: YOp[];
-}

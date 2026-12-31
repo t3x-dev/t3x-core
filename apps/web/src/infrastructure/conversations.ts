@@ -4,7 +4,6 @@
 
 import type { ConversationVisibility } from '@t3x-dev/api-client';
 import { API_V1, buildQueryString, fetchWithTimeout, handleResponse } from './core';
-import type { BuiltContext } from './pins';
 import type { Conversation, ConversationListData } from './types';
 import type { WorkspaceChatRevisionReceipt } from './workspaceChatMessages';
 
@@ -85,17 +84,4 @@ export async function updateConversation(
     }
   );
   return handleResponse<Conversation>(res);
-}
-
-/**
- * Fetch conversation memory and return its prompt text.
- * The response is `BuiltContext`; callers that need the estimate or sources
- * use `getConversationMemory`.
- */
-export async function getConversationMemoryText(conversationId: string): Promise<{ text: string }> {
-  const res = await fetchWithTimeout(
-    `${API_V1}/conversations/${encodeURIComponent(conversationId)}/memory`
-  );
-  const memory = await handleResponse<BuiltContext>(res);
-  return { text: memory.text };
 }

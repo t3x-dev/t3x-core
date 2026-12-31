@@ -387,10 +387,6 @@ export type ResourceBinding = z.infer<typeof resourceBindingSchema>;
 export type ReplayVerificationPredicate = z.infer<typeof replayVerificationPredicateSchema>;
 export type YSchemaValidationPredicate = z.infer<typeof yschemaValidationPredicateSchema>;
 export type RunnerValidationPredicate = z.infer<typeof runnerValidationPredicateSchema>;
-export type RunnerValidationFinding = z.infer<typeof runnerFindingSchema>;
-export type YSchemaValidationError = z.infer<typeof validationErrorSchema>;
-export type YSchemaValidationGap = z.infer<typeof validationGapSchema>;
-export type YSchemaFixProposal = z.infer<typeof fixProposalSchema>;
 export type HumanConfirmationPredicate = z.infer<typeof humanConfirmationPredicateSchema>;
 
 export type ReplayVerificationStatement = ExternalStatement<

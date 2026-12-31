@@ -4,10 +4,7 @@
 
 import { traceNavigationRequest } from '@/utils/navigationTiming';
 import { invalidateSessionReads } from './session';
-import type { ApiCommitAnchors, ApiResponse } from './types';
-
-// Browser HTTP stays same-origin. The BFF owns the server-side API credential.
-export const API_BASE = '';
+import type { ApiResponse } from './types';
 export const API_V1 = '/api/v1';
 export const DEFAULT_TIMEOUT = 10000;
 
@@ -27,55 +24,6 @@ export function safeJsonParse<T>(json: string | null, fallback: T): T {
       console.warn('Failed to parse JSON:', json.slice(0, 100));
     }
     return fallback;
-  }
-}
-
-/**
- * Parse CommitAnchors from JSON and pre-compute global positions for UI rendering.
- *
- * The API stores anchor positions relative to their node (start/end).
- * For UI rendering, we need global positions (relative to the full source text).
- * This function adds global_start/global_end (snake_case) to each anchor.
- * These are later converted to camelCase (globalStart/globalEnd) by parseApiConfirmedAnchor.
- *
- * Graceful degradation: Returns null if data is corrupt (logs warning).
- */
-export function _parseAnchorsWithGlobalPositions(json: string | null): ApiCommitAnchors | null {
-  if (!json) return null;
-
-  try {
-    const anchors = JSON.parse(json) as ApiCommitAnchors;
-    if (!anchors?.nodes) return anchors;
-
-    // Pre-compute global positions for each anchor
-    for (let i = 0; i < anchors.nodes.length; i++) {
-      const node = anchors.nodes[i];
-
-      // Graceful degradation: if start_char is missing, warn and return null
-      if (typeof node.start_char !== 'number') {
-        if (process.env.NODE_ENV !== 'production') {
-          console.warn(
-            `[api] Anchor data corrupt: node[${i}].start_char is missing (got ${typeof node.start_char}). ` +
-              `Cannot compute global anchor positions. Anchor highlighting disabled for this commit.`
-          );
-        }
-        return null;
-      }
-
-      const nodeStart = node.start_char;
-      for (const anchor of node.anchors ?? []) {
-        // Add global positions for UI rendering (snake_case for API type consistency)
-        anchor.global_start = nodeStart + anchor.start;
-        anchor.global_end = nodeStart + anchor.end;
-      }
-    }
-
-    return anchors;
-  } catch (err) {
-    if (process.env.NODE_ENV !== 'production') {
-      console.warn('[api] Failed to parse anchors_json:', json?.slice(0, 100), err);
-    }
-    return null;
   }
 }
 

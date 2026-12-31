@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  type ContentBlock,
-  isTextOnly,
-  textFromBlocks,
-  textToBlocks,
-} from '../multimodal/contentBlock';
+import { type ContentBlock, textFromBlocks } from '../multimodal/contentBlock';
 
 describe('textFromBlocks', () => {
   it('extracts text from text blocks', () => {
@@ -130,43 +125,5 @@ describe('textFromBlocks', () => {
     expect(lines[1]).toBe('[Image: Sales chart] Q4 sales up 15%');
     expect(lines[2]).toBe('[Audio] Remember to follow up');
     expect(lines[3]).toBe('[File: data.csv]');
-  });
-});
-
-describe('textToBlocks', () => {
-  it('wraps text in single TextBlock array', () => {
-    const result = textToBlocks('Hello world');
-    expect(result).toHaveLength(1);
-    expect(result[0]).toEqual({ type: 'text', text: 'Hello world' });
-  });
-
-  it('preserves the text content exactly', () => {
-    const input = '  leading spaces\ttabs\nnewlines  ';
-    const result = textToBlocks(input);
-    expect(result[0].text).toBe(input);
-  });
-});
-
-describe('isTextOnly', () => {
-  it('returns true for single text block', () => {
-    const blocks: ContentBlock[] = [{ type: 'text', text: 'Hello' }];
-    expect(isTextOnly(blocks)).toBe(true);
-  });
-
-  it('returns false for single image block', () => {
-    const blocks: ContentBlock[] = [{ type: 'image', url: 'https://example.com/img.png' }];
-    expect(isTextOnly(blocks)).toBe(false);
-  });
-
-  it('returns false for multiple blocks (even if all text)', () => {
-    const blocks: ContentBlock[] = [
-      { type: 'text', text: 'First' },
-      { type: 'text', text: 'Second' },
-    ];
-    expect(isTextOnly(blocks)).toBe(false);
-  });
-
-  it('returns false for empty array', () => {
-    expect(isTextOnly([])).toBe(false);
   });
 });

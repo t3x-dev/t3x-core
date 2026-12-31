@@ -41,7 +41,6 @@ export {
   type IssuedCollaborationInvitationToken,
   isCollaborationInvitationToken,
   issueCollaborationInvitationToken,
-  verifyCollaborationInvitationToken,
 } from './lib/collaboration-invitation-token';
 // Database
 export { closeDB, getDB, getRuntimePostgresClient } from './lib/db';

@@ -11,38 +11,6 @@ import type { LLMProvider } from '../llm/types';
 import type { BusinessGateResult, BusinessRuleConfig, SemanticContent } from './types';
 
 /**
- * Parse and validate a business rules configuration array.
- * Accepts `BusinessRuleConfig[]` directly (JSON format for v1).
- *
- * @throws Error if any rule is missing required fields
- */
-export function parseGatesConfig(rules: BusinessRuleConfig[]): BusinessRuleConfig[] {
-  if (!Array.isArray(rules)) {
-    throw new Error('Business gates config must be an array');
-  }
-  for (const rule of rules) {
-    if (!rule.id || typeof rule.id !== 'string') {
-      throw new Error('Each business rule must have a string "id"');
-    }
-    if (rule.type !== 'rule' && rule.type !== 'llm') {
-      throw new Error(`Rule "${rule.id}": type must be "rule" or "llm", got "${rule.type}"`);
-    }
-    if (rule.severity !== 'error' && rule.severity !== 'warning') {
-      throw new Error(
-        `Rule "${rule.id}": severity must be "error" or "warning", got "${rule.severity}"`
-      );
-    }
-    if (rule.type === 'rule' && !rule.rule) {
-      throw new Error(`Rule "${rule.id}": type "rule" requires a "rule" expression`);
-    }
-    if (rule.type === 'llm' && !rule.prompt) {
-      throw new Error(`Rule "${rule.id}": type "llm" requires a "prompt"`);
-    }
-  }
-  return rules;
-}
-
-/**
  * Reject a legacy executable rule.
  *
  * Rule strings used to be passed to `new Function`, which allowed untrusted

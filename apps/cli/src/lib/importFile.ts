@@ -186,33 +186,3 @@ export function collectFiles(dirPath: string, recursive: boolean): string[] {
   // Sort for deterministic order
   return files.sort();
 }
-
-/**
- * Import a directory of files as conversations.
- *
- * Each file becomes a separate conversation. Returns results
- * for all successfully imported files.
- */
-export async function importDirectory(
-  client: T3xClient,
-  projectId: string,
-  dirPath: string,
-  options: { recursive?: boolean; format?: FileFormat }
-): Promise<ImportResult[]> {
-  const files = collectFiles(dirPath, options.recursive ?? false);
-
-  if (files.length === 0) {
-    throw new Error(`No importable files found in: ${path.resolve(dirPath)}`);
-  }
-
-  const results: ImportResult[] = [];
-
-  for (const filePath of files) {
-    const result = await importFile(client, projectId, filePath, {
-      format: options.format,
-    });
-    results.push(result);
-  }
-
-  return results;
-}

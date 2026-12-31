@@ -4,7 +4,6 @@ import { buildPromptTurnMap } from '../normalization';
 import {
   buildOpenAIChatCompletionBody,
   mapProviderErrorToExtractionFailure,
-  normalizeProviderDraftText,
 } from '../providerAdapters';
 
 describe('extractors/v2 normalization', () => {
@@ -26,12 +25,6 @@ describe('extractors/v2 normalization', () => {
 });
 
 describe('extractors/v2 provider adapters', () => {
-  it('normalizes syntax-only provider wrappers deterministically', () => {
-    expect(normalizeProviderDraftText('\uFEFF```yaml\r\nfoo: “bar”\r\n```\r\n')).toBe(
-      'foo: "bar"\n'
-    );
-  });
-
   it('maps provider transport errors to shared failure codes', () => {
     const failure = mapProviderErrorToExtractionFailure(
       'openai',

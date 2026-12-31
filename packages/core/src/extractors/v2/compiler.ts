@@ -4,12 +4,7 @@ import type { SemanticContent, TreeNode } from '../../semantic/types';
 import { SNAKE_CASE_KEY, type SourcedYOp, type YValue } from '../../t3x-yops/types';
 import { createExtractionFailure, type ExtractionFailure } from './failures';
 import { type ExtractionSchema, isDeclaredPath } from './schemaPaths';
-import type {
-  CompiledMutationPlan,
-  CompileInput,
-  DraftEvidence,
-  ExtractionDraftItem,
-} from './types';
+import type { CompileInput, DraftEvidence, ExtractionDraftItem } from './types';
 
 const DEFAULT_VALUE_SLOT = 'value';
 
@@ -1178,14 +1173,5 @@ export function compileExtractionDraft(input: CompileInput): CompileResult {
     ok: true,
     ops: pruned.ops,
     warnings: [...warnings, ...deduped.warnings, ...pruned.warnings],
-  };
-}
-
-export function toCompiledMutationPlan(
-  result: Extract<CompileResult, { ok: true }>
-): CompiledMutationPlan {
-  return {
-    ops: result.ops,
-    warnings: result.warnings,
   };
 }

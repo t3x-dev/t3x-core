@@ -4,8 +4,6 @@ export {
 } from './decision';
 export {
   type ActorContext,
-  type DecisionCapabilities,
-  deriveDecisionCapabilities,
   type EvaluateAcceptanceInput,
   evaluateAcceptance,
   POLICY_FAILURE_CODES,

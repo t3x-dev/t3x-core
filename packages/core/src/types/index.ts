@@ -35,17 +35,6 @@ export interface CommitAuthor {
   name?: string;
 }
 
-/**
- * Records where the commit's knowledge came from (frozen at commit time).
- */
-export interface CommitSourceRef {
-  type: 'conversation' | 'leaf' | 'import';
-  id: string;
-  title?: string;
-  /** For leaf sources: lessons from selected assertions */
-  assertion_lessons?: string[];
-}
-
 // ═══════════════════════════════════════════════════════════════════════════
 // Constraint (Now belongs to Leaf, not Commit)
 // ═══════════════════════════════════════════════════════════════════════════
@@ -156,8 +145,6 @@ export type LeafType = (typeof LEAF_TYPES)[number];
  */
 export const DEPLOY_TYPES = ['deploy_agent'] as const;
 
-export type DeployType = (typeof DEPLOY_TYPES)[number];
-
 /**
  * All valid types for the `leaves` table `type` column.
  * Union of text generation types + deploy types.
@@ -165,16 +152,6 @@ export type DeployType = (typeof DEPLOY_TYPES)[number];
 export const ALL_LEAF_TYPES = [...LEAF_TYPES, ...DEPLOY_TYPES] as const;
 
 export type AnyLeafType = (typeof ALL_LEAF_TYPES)[number];
-
-/** Check if a type is a text generation leaf (tweet, email, etc.) */
-export function isGenerationLeaf(type: string): type is LeafType {
-  return (LEAF_TYPES as readonly string[]).includes(type);
-}
-
-/** Check if a type is a deploy leaf (deploy_agent) */
-export function isDeployLeaf(type: string): type is DeployType {
-  return (DEPLOY_TYPES as readonly string[]).includes(type);
-}
 
 /**
  * A Leaf is an application of committed state with specific constraints.
@@ -277,59 +254,6 @@ export interface LeafConfig {
 
   /** Allow extension */
   [key: string]: unknown;
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// LeafHistory (Generation History)
-// ═══════════════════════════════════════════════════════════════════════════
-
-/**
- * LeafHistory stores a snapshot of each generation for a Leaf.
- *
- * Each time a Leaf generates output, a history entry is created.
- * This allows viewing and restoring previous outputs.
- */
-export interface LeafHistory {
-  /** Unique ID, format: "lhist_" + nanoid(12) */
-  id: string;
-
-  /** The leaf this history belongs to */
-  leaf_id: string;
-
-  /** Generated output content */
-  output: string;
-
-  /** Configuration used for this generation */
-  config: LeafConfig;
-
-  /** LLM model used for generation */
-  model: string;
-
-  /** When this output was generated, ISO8601 */
-  generated_at: string;
-
-  /** Who triggered this generation */
-  created_by?: string;
-}
-
-/**
- * Input for creating a new LeafHistory entry.
- */
-export interface CreateLeafHistoryInput {
-  /** The leaf this history belongs to */
-  leaf_id: string;
-
-  /** Generated output content */
-  output: string;
-
-  /** Configuration used for this generation */
-  config: LeafConfig;
-
-  /** LLM model used for generation */
-  model: string;
-
-  /** Who triggered this generation */
-  created_by?: string;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -620,11 +544,6 @@ export const TRANSITION_SCOPES = [
 ] as const;
 export type TransitionScope = (typeof TRANSITION_SCOPES)[number];
 
-/** Inspect is the only Transition scope that cannot create a durable fact or move a ref. */
-export const TRANSITION_WRITE_SCOPES = TRANSITION_SCOPES.filter(
-  (scope): scope is Exclude<TransitionScope, 'transition:inspect'> => scope !== 'transition:inspect'
-);
-
 export function isApiKeyPrincipalKind(value: string): value is ApiKeyPrincipalKind {
   return (API_KEY_PRINCIPAL_KINDS as readonly string[]).includes(value);
 }
@@ -635,12 +554,6 @@ export function isCredentialKind(value: string): value is CredentialKind {
 
 export function isTransitionScope(value: string): value is TransitionScope {
   return (TRANSITION_SCOPES as readonly string[]).includes(value);
-}
-
-export function isTransitionWriteScope(
-  scope: TransitionScope
-): scope is Exclude<TransitionScope, 'transition:inspect'> {
-  return scope !== 'transition:inspect';
 }
 
 /**

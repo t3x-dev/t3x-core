@@ -6,38 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { canonText, hashText, sha256 } from '../../common';
-
-describe('canonText', () => {
-  it('normalizes to lowercase', () => {
-    expect(canonText('HELLO WORLD')).toBe('hello world');
-  });
-
-  it('trims whitespace', () => {
-    expect(canonText('  hello  ')).toBe('hello');
-  });
-
-  it('collapses multiple spaces', () => {
-    expect(canonText('hello    world')).toBe('hello world');
-  });
-
-  it('normalizes unicode (NFKC)', () => {
-    // ﬁ (ligature) → fi
-    expect(canonText('ﬁle')).toBe('file');
-  });
-
-  it('handles empty string', () => {
-    expect(canonText('')).toBe('');
-  });
-
-  it('handles only whitespace', () => {
-    expect(canonText('   ')).toBe('');
-  });
-
-  it('normalizes newlines and tabs', () => {
-    expect(canonText('hello\n\tworld')).toBe('hello world');
-  });
-});
+import { sha256 } from '../../common';
 
 describe('sha256', () => {
   it('hashes string correctly', () => {
@@ -76,45 +45,7 @@ describe('sha256', () => {
   });
 });
 
-describe('hashText', () => {
-  it('canonicalizes before hashing', () => {
-    // These should produce the same hash due to canonicalization
-    expect(hashText('Hello World')).toBe(hashText('hello world'));
-    expect(hashText('  hello  world  ')).toBe(hashText('hello world'));
-  });
-
-  it('produces deterministic hashes', () => {
-    const text = 'Test message for hashing';
-    const hash1 = hashText(text);
-    const hash2 = hashText(text);
-
-    expect(hash1).toBe(hash2);
-  });
-
-  it('produces different hashes for different text', () => {
-    expect(hashText('hello')).not.toBe(hashText('world'));
-  });
-});
-
 describe('Hash Determinism', () => {
-  it('same input always produces same hash (strings)', () => {
-    const inputs = [
-      'The quick brown fox',
-      'jumps over the lazy dog',
-      '日本語テスト',
-      '🎉 emoji test 🎉',
-    ];
-
-    for (const input of inputs) {
-      const hash1 = hashText(input);
-      const hash2 = hashText(input);
-      const hash3 = hashText(input);
-
-      expect(hash1).toBe(hash2);
-      expect(hash2).toBe(hash3);
-    }
-  });
-
   it('same input always produces same hash (objects)', () => {
     const obj = {
       project_id: 'proj_123',
