@@ -41,6 +41,7 @@ export type AppEnv = {
     repositoryReadAccess?: {
       projectId: string;
       canEdit?: boolean;
+      canDelete?: boolean;
       canManageAgentAccess?: boolean;
       project?: Project;
     };

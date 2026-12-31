@@ -27,6 +27,7 @@ export function ProjectDangerZone({
   onDelete: () => Promise<void>;
   project: ProjectDetail;
 }) {
+  const canDelete = project.can_delete === true;
   const [open, setOpen] = useState(false);
   const [confirmation, setConfirmation] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -35,7 +36,7 @@ export function ProjectDangerZone({
   const branches = project.branches_count;
 
   async function handleDelete() {
-    if (deleting || error?.refreshRequired) return;
+    if (!canDelete || deleting || error?.refreshRequired) return;
     setDeleting(true);
     setError(null);
     try {
@@ -61,6 +62,13 @@ export function ProjectDangerZone({
             Delete this repository
           </p>
           <p className="mt-0.5 max-w-[520px] text-xs leading-[17px] text-[var(--text-secondary)]">
+            {!canDelete && (
+              <span className="block font-medium text-[var(--text-primary)]">
+                {project.can_delete === false
+                  ? 'You do not have permission to delete this repository.'
+                  : 'Delete permission could not be verified.'}
+              </span>
+            )}
             Removes {project.name}
             {commits !== undefined && branches !== undefined
               ? ` with ${commits} commit${commits === 1 ? '' : 's'} across ${branches} branch${branches === 1 ? '' : 'es'}`
@@ -76,7 +84,12 @@ export function ProjectDangerZone({
             .
           </p>
         </div>
-        <Button onClick={() => setOpen(true)} type="button" variant="destructive">
+        <Button
+          disabled={!canDelete}
+          onClick={() => setOpen(true)}
+          type="button"
+          variant="destructive"
+        >
           Delete repository
         </Button>
       </div>
@@ -90,7 +103,7 @@ export function ProjectDangerZone({
             setError(null);
           }
         }}
-        open={open}
+        open={open && canDelete}
       >
         <DialogContent className={`${palette.scope} sm:max-w-[420px]`}>
           <DialogHeader>
@@ -130,7 +143,7 @@ export function ProjectDangerZone({
               </Button>
             ) : (
               <Button
-                disabled={deleting || confirmation !== project.name}
+                disabled={!canDelete || deleting || confirmation !== project.name}
                 onClick={() => void handleDelete()}
                 type="button"
                 variant="destructive"

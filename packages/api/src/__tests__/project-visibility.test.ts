@@ -227,7 +227,7 @@ describe('project visibility command route', () => {
     expect(response.status).toBe(403);
   });
 
-  it('projects independent edit and delete capabilities into repository list rows', async () => {
+  it('projects independent edit and delete capabilities into list rows and detail reads', async () => {
     for (const [userId, canDelete] of [
       ['user_visibility_owner', true],
       ['user_visibility_editor', false],
@@ -242,6 +242,13 @@ describe('project visibility command route', () => {
           expect.objectContaining({ project_id: projectId, can_edit: true, can_delete: canDelete }),
         ])
       );
+      for (const query of ['', '?include_stats=false']) {
+        const detail = await appFor(userId, projectRoutes).request(
+          `/v1/projects/${projectId}${query}`
+        );
+        expect(detail.status).toBe(200);
+        expect((await detail.json()).data).toMatchObject({ can_edit: true, can_delete: canDelete });
+      }
     }
     await mockDB.insert(projectGrants).values({
       grantId: 'grant_visibility_readonly',
