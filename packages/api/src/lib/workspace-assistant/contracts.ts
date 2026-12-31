@@ -1,5 +1,5 @@
 import type { WorkspaceChatBlock, WorkspaceRichMessage } from '@t3x-dev/api-client';
-import type { DraftActionLedger, DraftDocument } from '@t3x-dev/application';
+import type { DraftActionLedger, DraftDocument, DraftYOp } from '@t3x-dev/application';
 import type { LLMPrompt, LLMProvider } from '@t3x-dev/core';
 import type { InferenceScope } from '../inference';
 import type { GenerationModel } from '../model-runtime-contract';
@@ -34,6 +34,15 @@ export interface AssistantTurn {
   imageMaterialIds?: string[];
   /** The assistant stopped here with a question, so the next user turn answers it. */
   asked?: true;
+  /** The content proposal this reply made. */
+  proposed?: { transitionId: string; onlyPaths?: string[] };
+}
+/** The latest proposal of this chat while it still waits for the user. A new one replaces it. */
+export interface AssistantOpenProposal {
+  transitionId: string;
+  operations: DraftYOp[];
+  paths: string[];
+  turnHashes: string[];
 }
 export interface AssistantFieldChange {
   path: string;
@@ -71,6 +80,7 @@ export interface PreparedAssistantContext {
     }>;
     candidateWindowTruncated: boolean;
   };
+  openProposal?: AssistantOpenProposal;
   turns: AssistantTurn[];
   olderTurnsAvailable: boolean;
   prompt: LLMPrompt;

@@ -3,6 +3,7 @@ import {
   createYOpsState,
   createYSchemaResourceDescriptor,
   describeTransitionObject,
+  generationOperationPaths,
   generationValueAtPath,
   promptImageBlock,
   promptTextLength,
@@ -14,16 +15,21 @@ import {
   findLastTurnInConversation,
   findTurnByHash,
   findTurnsByConversation,
+  getTransitionProposalPreparation,
 } from '@t3x-dev/storage';
 import { canonicalizeProtocolValue } from '@t3x-dev/transition';
 import {
   materialIdFromUri,
+  proposalTurnUri,
   resolveProposalGenerationImages,
   resolveProposalGenerationSources,
 } from '../proposal-generation';
 import { workspaceSemanticSchemaLayout } from '../semantic-schema-layout';
 import { readWorkspaceAuthoringCandidates, workspaceAuthoringState } from '../workspace-authoring';
-import { authoringManifestDigest } from '../workspace-authoring-generation';
+import {
+  authoringManifestDigest,
+  type WorkspaceGenerationPreparation,
+} from '../workspace-authoring-generation';
 import { withStarterSchema } from '../workspace-starter-schema';
 import { resolveWorkspaceTransitionContext } from '../workspace-transition';
 import { resolveWorkspaceYSchema } from '../workspace-yschema';
@@ -34,7 +40,12 @@ import {
   selectedField,
   selectedScalarPath,
 } from './activity';
-import type { AssistantContextInput, AssistantTurn, PreparedAssistantContext } from './contracts';
+import type {
+  AssistantContextInput,
+  AssistantOpenProposal,
+  AssistantTurn,
+  PreparedAssistantContext,
+} from './contracts';
 import { ASSISTANT_SYSTEM, RICH_ASSISTANT_SYSTEM } from './policy';
 
 const DEFAULT_CONTEXT_CHARS = 48_000;
@@ -43,19 +54,62 @@ const MAX_IMAGES = 4;
 const json = (value: unknown) => JSON.stringify(value);
 
 /** Read from the saved operations, so a question mark in ordinary prose does not count. */
-function endedWithQuestion(ringsJson: string | null): boolean {
-  if (!ringsJson) return false;
+function replyOutcome(ringsJson: string | null): Pick<AssistantTurn, 'asked' | 'proposed'> {
+  if (!ringsJson) return {};
   try {
     const operations = JSON.parse(ringsJson)?.workspace_assistant?.operations;
-    return (
-      Array.isArray(operations) &&
-      operations.some(
-        (operation) => operation?.name === 'askClarification' && operation.status === 'completed'
-      )
-    );
+    if (!Array.isArray(operations)) return {};
+    const completed = (name: string) =>
+      operations.filter((entry) => entry?.name === name && entry.status === 'completed');
+    const proposed = completed('requestProposal')
+      .map((entry) => entry.result)
+      .filter((result) => result?.kind === 'content' && result.status === 'candidate')
+      .at(-1);
+    return {
+      ...(completed('askClarification').length ? { asked: true as const } : {}),
+      ...(typeof proposed?.transitionId === 'string'
+        ? {
+            proposed: {
+              transitionId: proposed.transitionId,
+              ...(Array.isArray(proposed.onlyPaths) ? { onlyPaths: proposed.onlyPaths } : {}),
+            },
+          }
+        : {}),
+    };
   } catch {
-    return false;
+    return {};
   }
+}
+
+/** Only the latest proposal of a chat can still be applied from it. */
+async function readOpenProposal(
+  db: AnyDB,
+  { projectId, conversationId }: AssistantContextInput,
+  turns: readonly AssistantTurn[],
+  candidates: NonNullable<PreparedAssistantContext['candidates']>
+): Promise<AssistantOpenProposal | undefined> {
+  const latest = turns.flatMap((turn) => turn.proposed ?? []).at(-1);
+  if (
+    !conversationId ||
+    !candidates.pendingCandidates.some(
+      (entry) => entry.transitionId === latest?.transitionId && entry.status === 'candidate'
+    )
+  )
+    return;
+  const saved = latest && (await getTransitionProposalPreparation(db, latest.transitionId));
+  if (!saved) return;
+  const { operations, generation } = JSON.parse(
+    saved.canonicalJson
+  ) as WorkspaceGenerationPreparation;
+  const prefix = proposalTurnUri(projectId, conversationId, '');
+  return {
+    transitionId: latest.transitionId,
+    operations,
+    paths: latest.onlyPaths ?? [...new Set(operations.flatMap(generationOperationPaths))],
+    turnHashes: generation.context.sources.flatMap(({ uri }) =>
+      uri.startsWith(prefix) ? [decodeURIComponent(uri.slice(prefix.length))] : []
+    ),
+  };
 }
 
 /** Material attachments carried as `image`/`file` content blocks on a user turn. */
@@ -133,6 +187,11 @@ export function renderAssistantContext(
     });
   if (prepared.candidates)
     include('unpublishedCandidates', { ...prepared.candidates, applied: false }, 0.15);
+  if (prepared.openProposal) {
+    const { operations, paths } = prepared.openProposal;
+    if (!include('openProposal', { edits: operations, applied: false }, 0.3))
+      include('openProposal', { paths, applied: false }, 0.3);
+  }
   if (!field && input.selectedNodeId) {
     const node = nodeHistory(ledger, input.selectedNodeId, input.selectedActionId);
     include('currentTarget', {
@@ -337,9 +396,7 @@ export async function prepareAssistantContext(
           role: turn.role as 'user' | 'assistant',
           content: turn.content,
           ...(attachments.images.length ? { imageMaterialIds: attachments.images } : {}),
-          ...(turn.role === 'assistant' && endedWithQuestion(turn.ringsJson)
-            ? { asked: true as const }
-            : {}),
+          ...(turn.role === 'assistant' ? replyOutcome(turn.ringsJson) : {}),
         };
       });
   } else if (input.userTurnHash)
@@ -379,9 +436,14 @@ export async function prepareAssistantContext(
     ledger,
     workspaceRevision: workspace.workspaceRevision,
   });
+  // Elsewhere a proposal is applied without a separate yes, so an open one must not ride along.
+  const openProposal = input.richMessages
+    ? await readOpenProposal(db, input, turns, candidates)
+    : undefined;
   const prepared = {
     schema,
     candidates,
+    openProposal,
     input: { ...input },
     workspaceRevision: workspace.workspaceRevision,
     compositionRevision: ledger.compositionRevision,

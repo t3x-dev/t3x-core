@@ -36,9 +36,13 @@ function operationReceipt(name: string, result: unknown) {
     name === 'requestProposal' &&
     result &&
     typeof result === 'object' &&
-    'generatedEdits' in result
+    ('generatedEdits' in result || 'previousEdits' in result)
   ) {
-    const { generatedEdits: _edits, ...summary } = result;
+    const {
+      generatedEdits: _edits,
+      previousEdits: _previous,
+      ...summary
+    } = result as Record<string, unknown>;
     return summary;
   }
   return result;
