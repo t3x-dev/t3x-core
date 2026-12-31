@@ -52,7 +52,6 @@ import {
   LocalProviderStatusSchema,
   LocalProviderWriteSchema,
   ModelAccessConfigSchema,
-  ProviderConfigSchema,
   ProviderListSchema,
   ProviderTestParamSchema,
   RoleAssignmentListSchema,
@@ -647,114 +646,6 @@ providersRoutes.openapi(testProviderRoute, async (c) => {
       ...(result.latencyMs != null && { latency_ms: result.latencyMs }),
     },
   });
-});
-
-// ============================================================
-// GET /v1/providers/config — Get global config
-// ============================================================
-
-const getConfigRoute = createRoute({
-  method: 'get',
-  path: '/v1/providers/config',
-  tags: ['Providers'],
-  summary: 'Get global provider configuration',
-  responses: {
-    200: {
-      description: 'Provider config',
-      content: {
-        'application/json': {
-          schema: SuccessResponseSchema(ProviderConfigSchema),
-        },
-      },
-    },
-  },
-});
-
-providersRoutes.openapi(getConfigRoute, async (c) => {
-  const registry = await getProviderRegistry();
-  const config = registry.exportConfig();
-
-  return c.json({
-    success: true as const,
-    data: {
-      roles: serializeRoleAssignments(config.roles),
-    },
-  });
-});
-
-// ============================================================
-// PUT /v1/providers/config — Update global config
-// ============================================================
-
-const updateConfigRoute = createRoute({
-  method: 'put',
-  path: '/v1/providers/config',
-  tags: ['Providers'],
-  summary: 'Update global provider configuration',
-  request: {
-    body: {
-      content: {
-        'application/json': {
-          schema: ProviderConfigSchema,
-        },
-      },
-    },
-  },
-  responses: {
-    200: {
-      description: 'Updated config',
-      content: {
-        'application/json': {
-          schema: SuccessResponseSchema(ProviderConfigSchema),
-        },
-      },
-    },
-    400: {
-      description: 'Invalid config',
-      content: {
-        'application/json': { schema: ErrorResponseSchema },
-      },
-    },
-  },
-});
-
-// @ts-expect-error - OpenAPI handler return type
-providersRoutes.openapi(updateConfigRoute, async (c) => {
-  const body = c.req.valid('json');
-  const registry = await getProviderRegistry();
-
-  try {
-    registry.importConfig({
-      roles: body.roles
-        .filter((assignment): assignment is { role: ProviderRole; provider_ids: string[] } =>
-          isCoreProviderRole(assignment.role)
-        )
-        .map((r) => ({
-          role: r.role,
-          providerIds: filterVisibleProviderIds(r.role, r.provider_ids),
-        })),
-    });
-    await saveRegistryConfig();
-
-    const config = registry.exportConfig();
-    return c.json({
-      success: true as const,
-      data: {
-        roles: serializeRoleAssignments(config.roles),
-      },
-    });
-  } catch (err) {
-    return c.json(
-      {
-        success: false as const,
-        error: {
-          code: 'INVALID_CONFIG',
-          message: err instanceof Error ? err.message : 'Failed to update config',
-        },
-      },
-      400
-    );
-  }
 });
 
 // ============================================================

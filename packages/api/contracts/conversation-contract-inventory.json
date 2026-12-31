@@ -298,11 +298,6 @@
           "method": "GET",
           "path": "/v1/turns/{hash}/chain",
           "source": "packages/api/src/routes/turns.openapi.ts"
-        },
-        {
-          "method": "GET",
-          "path": "/v1/turns/{hash}/context",
-          "source": "packages/api/src/routes/turns.openapi.ts"
         }
       ],
       "consumers": [
@@ -394,12 +389,6 @@
       "owner": "repository_review",
       "compatibility": "retained",
       "reason": "Persists and resolves source conversation references in commit history."
-    },
-    {
-      "file": "packages/api/src/routes/curate.openapi.ts",
-      "owner": "repository_review",
-      "compatibility": "retained",
-      "reason": "Accepts an optional source conversation for curation provenance."
     },
     {
       "file": "packages/api/src/routes/export.openapi.ts",

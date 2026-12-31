@@ -448,18 +448,6 @@ export {
 } from './source-text-revisions';
 export * from './state-presentations';
 export * from './stored-bytes';
-// Templates (reusable prompt templates)
-export {
-  type CreateTemplateInput,
-  createTemplate,
-  deleteTemplate,
-  findTemplateById,
-  type ListTemplatesOptions,
-  listTemplateAudit,
-  listTemplates,
-  type TemplateAuditActor,
-  type TemplateProvenance,
-} from './templates';
 // Token Usage (LLM token metering)
 export {
   estimateCost,

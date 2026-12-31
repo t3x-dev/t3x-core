@@ -81,11 +81,9 @@ import {
   createExploreEditorPicksRoutes,
   createProjectVisibilityRoutes,
   createTransitionControlPlaneRoutes,
-  curateRoutes,
   deployAgentRoutes,
   deploymentCapabilitiesRoutes,
   diffRoutes,
-  docsYopsRoutes,
   exploreRoutes,
   exploreShowcaseRoutes,
   gateRoutes,
@@ -95,7 +93,6 @@ import {
   importRoutes,
   ingestRoutes,
   llmRoutes,
-  localConfigRoutes,
   materialsRoutes,
   namespaceRoutes,
   pageDesignRoutes,
@@ -109,19 +106,16 @@ import {
   providersRoutes,
   pullRequestRoutes,
   recipesRoutes,
-  relationsRoutes,
   runnerRoutes,
   runsRoutes,
   schemaStudioRoutes,
   shareRoutes,
-  skillArtifactRoutes,
   sourceChatDraftReplyRoutes,
   sourceEvidenceRoutes,
   sourceIngestionRoutes,
   sourceTextRevisionRoutes,
   stateSinceRoutes,
   statusRoutes,
-  templatesRoutes,
   transitionPolicyBindingRoutes,
   turnRoutes,
   usageRoutes,
@@ -151,8 +145,6 @@ export interface CreateAppOptions {
   skipLocalAuth?: boolean;
   /** Skip built-in API Key auth middleware. Set true when cloud repo provides its own auth. */
   skipBuiltinAuth?: boolean;
-  /** Enable machine-local config routes that read/write ~/.t3x state for standalone local apps only. */
-  enableLocalConfigRoutes?: boolean;
   /** Additional middleware inserted between rateLimitL1 and rateLimitL2 (e.g., auth) */
   middleware?: MiddlewareHandler[];
   /** Additional routes mounted on the OpenAPI router (e.g., auth callback) */
@@ -289,7 +281,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', commitRoutes);
   api.route('/', branchRoutes);
   api.route('/', generationRoutes);
-  api.route('/', curateRoutes);
   api.route('/', diffRoutes);
   api.route('/', runnerRoutes);
   api.route('/', deployAgentRoutes);
@@ -303,8 +294,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', exploreRoutes);
   api.route('/', exploreShowcaseRoutes);
   api.route('/', yschemaCompositionRoutes); // /v1/yschema/artifacts and /v1/yschema/compositions/preview
-  api.route('/', skillArtifactRoutes); // /v1/projects/:projectId/commits/:commitHash/artifacts/skill
-  api.route('/', docsYopsRoutes); // /v1/docs/yops
   api.route('/', configuredRunsRoutes);
   api.route('/', runsRoutes);
   api.route('/', pinsRoutes);
@@ -314,11 +303,9 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', createTransitionControlPlaneRoutes(transitionControlPlane));
   api.route('/', shareRoutes);
   api.route('/', sourceChatDraftReplyRoutes);
-  api.route('/', sourceTextRevisionRoutes);
   api.route('/', sourceEvidenceRoutes);
   api.route('/', sourceIngestionRoutes);
   api.route('/', comparisonsRoutes);
-  api.route('/', templatesRoutes);
   api.route('/', webhooksRoutes);
   api.route('/', recipesRoutes);
   api.route('/', automationsRoutes);
@@ -328,9 +315,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', ingestRoutes);
   api.route('/', providersRoutes);
   api.route('/', llmRoutes);
-  if (options?.enableLocalConfigRoutes) {
-    api.route('/', localConfigRoutes);
-  }
+  api.route('/', sourceTextRevisionRoutes);
   api.route('/', projectChecksRoutes);
   api.route('/', projectLogoRoutes);
   api.route('/', pageDesignRoutes);
@@ -338,7 +323,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', projectReviewsRoutes);
   api.route('/', stateSinceRoutes);
   api.route('/', contextRoutes);
-  api.route('/', relationsRoutes);
   api.route('/', workspaceValidationRoutes);
   api.route('/', workspaceExtractionProposalRoutes);
   api.route('/', workspaceRoutes);

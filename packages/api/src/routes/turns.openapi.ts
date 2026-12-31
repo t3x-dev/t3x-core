@@ -21,7 +21,6 @@ import {
   insertTurn,
   NotFoundError,
   SourceIngestionConflictError,
-  type Turn,
 } from '@t3x-dev/storage';
 import { isAuthenticationDisabled } from '../lib/auth-config';
 import { getDB } from '../lib/db';
@@ -297,39 +296,6 @@ const getTurnChainRoute = createRoute({
           ),
         },
       },
-    },
-    500: {
-      description: 'Server error',
-      content: { 'application/json': { schema: ErrorResponseSchema } },
-    },
-  },
-});
-
-// GET /v1/turns/:hash/context - Get turn with surrounding context
-const getTurnContextRoute = createRoute({
-  method: 'get',
-  path: '/v1/turns/{hash}/context',
-  tags: ['Turns'],
-  summary: 'Get turn context',
-  description:
-    'Returns the target turn with surrounding conversation context. Used for source tracing in merge UI.',
-  request: {
-    params: HashParamSchema,
-    query: z.object({
-      before: z.coerce.number().int().min(0).default(2).optional(),
-      after: z.coerce.number().int().min(0).default(2).optional(),
-      highlight_start: z.string().optional(),
-      highlight_end: z.string().optional(),
-    }),
-  },
-  responses: {
-    200: {
-      description: 'Turn with context',
-      content: { 'application/json': { schema: SuccessResponseSchema(z.unknown()) } },
-    },
-    404: {
-      description: 'Turn not found',
-      content: { 'application/json': { schema: ErrorResponseSchema } },
     },
     500: {
       description: 'Server error',
@@ -627,98 +593,6 @@ turnRoutes.openapi(getTurnChainRoute, async (c) => {
 
     return c.json(
       { success: true as const, data: { chain: apiChain, end_turn_hash: turnHash } },
-      200
-    );
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown error';
-    return errorResponse(c, 'GET_FAILED', message);
-  }
-});
-
-/**
- * GET /v1/turns/:hash/context - Get turn with surrounding context
- *
- * Used for source tracing in merge UI - shows where a node came from
- * with surrounding conversation context.
- *
- * Query params:
- *   before - Number of turns before the target (default: 2)
- *   after - Number of turns after the target (default: 2)
- *   highlight_start - Start character position to highlight (optional)
- *   highlight_end - End character position to highlight (optional)
- */
-turnRoutes.openapi(getTurnContextRoute, async (c) => {
-  const turnHash = decodeURIComponent(c.req.valid('param').hash);
-  const {
-    before: rawBefore,
-    after: rawAfter,
-    highlight_start: highlightStart,
-    highlight_end: highlightEnd,
-  } = c.req.valid('query');
-  const before = rawBefore ?? 2;
-  const after = rawAfter ?? 2;
-
-  try {
-    const db = await getDB();
-
-    // Get the target turn
-    const targetTurn = await findTurnByHash(db, turnHash);
-    if (!targetTurn) {
-      return errorResponse(c, 'NOT_FOUND', `Turn ${turnHash} not found`);
-    }
-    const accessResult = await assertProjectAccess(c, db, targetTurn.projectId);
-    if (accessResult instanceof Response) return accessResult;
-
-    // Get conversation info
-    const conversation = await findConversationById(db, targetTurn.conversationId);
-
-    // Get all turns in this conversation
-    const allTurns = await findTurnsByConversation(db, {
-      conversationId: targetTurn.conversationId,
-      limit: 1000,
-      order: 'asc',
-    });
-
-    // Find target turn index
-    const targetIndex = allTurns.findIndex((t) => t.turnHash === turnHash);
-    if (targetIndex === -1) {
-      return errorResponse(c, 'NOT_FOUND', 'Turn not found in conversation');
-    }
-
-    // Extract context window
-    const startIndex = Math.max(0, targetIndex - before);
-    const endIndex = Math.min(allTurns.length - 1, targetIndex + after);
-    const contextTurns = allTurns.slice(startIndex, endIndex + 1);
-
-    // Convert to API format
-    const toApiTurnWithContext = (t: Turn, isTarget: boolean) => ({
-      turn_hash: t.turnHash,
-      parent_turn_hash: t.parentTurnHash,
-      project_id: t.projectId,
-      conversation_id: t.conversationId,
-      role: t.role,
-      content: t.content,
-      language: t.language,
-      rings: t.ringsJson ? JSON.parse(t.ringsJson) : null,
-      content_blocks: (t.contentBlocks as ContentBlock[]) ?? null,
-      created_at: t.createdAt.toISOString(),
-      is_target: isTarget,
-      highlight:
-        isTarget && highlightStart && highlightEnd
-          ? { start: parseInt(highlightStart, 10), end: parseInt(highlightEnd, 10) }
-          : undefined,
-    });
-
-    return c.json(
-      {
-        success: true as const,
-        data: {
-          target_turn: toApiTurnWithContext(targetTurn, true),
-          context: contextTurns.map((t) => toApiTurnWithContext(t, t.turnHash === turnHash)),
-          conversation_id: targetTurn.conversationId,
-          conversation_title: conversation?.title ?? null,
-        },
-      },
       200
     );
   } catch (err) {

@@ -7,7 +7,6 @@ export {
   DEFAULT_TEMPLATES,
   emailDefaultTemplate,
   getAllDefaultTemplates,
-  getDefaultTemplate,
   linkedinDefaultTemplate,
   redditDefaultTemplate,
   slackDefaultTemplate,

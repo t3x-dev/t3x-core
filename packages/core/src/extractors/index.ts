@@ -1,9 +1,3 @@
-// Types
-export type {
-  AnchorCandidate,
-  AnchorSource,
-  AnchorType,
-} from './types';
 export {
   type CompileResult,
   compileExtractionDraft,

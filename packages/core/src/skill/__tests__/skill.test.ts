@@ -1,6 +1,6 @@
 import { t3xSkillP0Fixtures } from '@t3x-dev/yschema';
 import { describe, expect, it } from 'vitest';
-import { compileSkillBundle, validateSkillPolicy } from '..';
+import { validateSkillPolicy } from '..';
 
 describe('validateSkillPolicy', () => {
   it('accepts the complete Skill fixture', () => {
@@ -46,61 +46,5 @@ describe('validateSkillPolicy', () => {
       'SKILL_CHECK_COMMAND_UNKNOWN',
       'SKILL_FALLBACK_WORKFLOW_UNKNOWN',
     ]);
-  });
-});
-
-describe('compileSkillBundle', () => {
-  it('creates a portable, deterministic SKILL.md bundle', () => {
-    const input = {
-      tree: t3xSkillP0Fixtures.validCandidateTree,
-      relations: t3xSkillP0Fixtures.validRelations,
-      resourceContents: {
-        'data/severity-rules.csv': 'severity,rule\nhigh,authorization bypass\n',
-        'references/review-policy.md': '# Review policy\n',
-        'scripts/validate-review.py': 'raise SystemExit(0)\n',
-      },
-    };
-
-    const first = compileSkillBundle(input);
-    const second = compileSkillBundle(input);
-
-    expect(first).toEqual(second);
-    expect(first.missingResources).toEqual([]);
-    expect(first.files.map((file) => file.path)).toEqual([
-      'SKILL.md',
-      'data/severity-rules.csv',
-      'references/review-policy.md',
-      'scripts/validate-review.py',
-    ]);
-    expect(first.files[0]?.content).toContain('name: review-code');
-    expect(first.files[0]?.content).toContain('Use when: Review this pull request for defects.');
-    expect(first.files[0]?.content).toContain('## Workflows');
-    expect(first.files[0]?.content).toContain('### Review changes');
-    expect(first.files[0]?.content).toContain('## Deterministic checks');
-    expect(first.files[0]?.content).not.toContain('default_freedom:');
-    expect(first.generatedDescription).toContain('Do not use when:');
-    expect(first.checks).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          key: 'validate_review_output',
-          blocking: true,
-          workflowKeys: ['review_changes'],
-        }),
-      ])
-    );
-    expect(first.bundleHash).toMatch(/^sha256:[a-f0-9]{64}$/);
-  });
-
-  it('surfaces declared resources that are not available to the compiler', () => {
-    const bundle = compileSkillBundle({
-      tree: t3xSkillP0Fixtures.validCandidateTree,
-      relations: t3xSkillP0Fixtures.validRelations,
-    });
-    expect(bundle.missingResources).toEqual([
-      'data/severity-rules.csv',
-      'references/review-policy.md',
-      'scripts/validate-review.py',
-    ]);
-    expect(bundle.files.map((file) => file.path)).toEqual(['SKILL.md']);
   });
 });

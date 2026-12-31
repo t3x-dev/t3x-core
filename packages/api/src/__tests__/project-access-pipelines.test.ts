@@ -11,7 +11,6 @@ vi.mock('../lib/db', () => ({
   closeDB: vi.fn(() => Promise.resolve()),
 }));
 
-import { curateRoutes } from '../routes/curate.openapi';
 import { turnRoutes } from '../routes/turns.openapi';
 
 function createAuthenticatedApp(userId: string) {
@@ -29,7 +28,6 @@ function createAuthenticatedApp(userId: string) {
     return next();
   });
   app.route('/', turnRoutes);
-  app.route('/', curateRoutes);
   return app;
 }
 
@@ -58,7 +56,7 @@ describe('project ownership on mutation and pipeline routes', () => {
     await cleanup();
   });
 
-  it('blocks cross-project turn list, create, read, chain, and context', async () => {
+  it('blocks cross-project turn list, create, read, and chain', async () => {
     const turn = await insertTurn(mockDB, {
       projectId: otherProjectId,
       conversationId,
@@ -85,23 +83,5 @@ describe('project ownership on mutation and pipeline routes', () => {
     ).toBe(403);
     expect((await app.request(`/v1/turns/${hash}`)).status).toBe(403);
     expect((await app.request(`/v1/turns/${hash}/chain`)).status).toBe(403);
-    expect((await app.request(`/v1/turns/${hash}/context`)).status).toBe(403);
-  });
-
-  it('blocks cross-project curation before provider work', async () => {
-    const app = createAuthenticatedApp('user_owner');
-
-    const response = await app.request('/v1/curate/preview', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        project_id: otherProjectId,
-        source_text: 'private source',
-        bridge_id: 'summary',
-        intent: 'private',
-        cosine: 0.5,
-      }),
-    });
-    expect(response.status).toBe(403);
   });
 });
