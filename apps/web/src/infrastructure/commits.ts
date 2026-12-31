@@ -4,7 +4,8 @@
 
 import type { CommitDisplayFields, WorkspaceCommitChanges } from '@t3x-dev/api-client';
 import type { SemanticContent, TransitionViewV1 } from '@t3x-dev/core';
-import { API_V1, buildQueryString, fetchWithTimeout, handleResponse } from './core';
+import { readCommitted } from './committedReads';
+import { API_V1, ApiError, buildQueryString, fetchWithTimeout, handleResponse } from './core';
 
 export async function getCommitChanges(
   projectId: string,
@@ -13,13 +14,13 @@ export async function getCommitChanges(
   signal?: AbortSignal
 ): Promise<WorkspaceCommitChanges> {
   const query = buildQueryString({ before_sequence: beforeSequence });
-  const response = await fetchWithTimeout(
-    `${API_V1}/projects/${encodeURIComponent(projectId)}/commits/${encodeURIComponent(hash)}/changes${query ? `?${query}` : ''}`,
-    undefined,
-    undefined,
-    signal
+  const url = `${API_V1}/projects/${encodeURIComponent(projectId)}/commits/${encodeURIComponent(hash)}/changes${query ? `?${query}` : ''}`;
+  // Others may wait for the same read, so one reader who leaves does not stop it.
+  const changes = await readCommitted(url, async () =>
+    handleResponse<WorkspaceCommitChanges>(await fetchWithTimeout(url))
   );
-  return handleResponse<WorkspaceCommitChanges>(response);
+  if (signal?.aborted) throw new ApiError('ABORTED', 'Request was cancelled');
+  return changes;
 }
 
 // ============================================================================
@@ -272,11 +273,13 @@ export function fetchCommits(
  */
 export async function getApiCommit(commitHash: string, projectId?: string): Promise<ApiCommit> {
   const query = buildQueryString({ project_id: projectId });
-  const res = await fetchWithTimeout(
-    `${API_V1}/commits/${encodeURIComponent(commitHash)}${query ? `?${query}` : ''}`
-  );
-  const data = await handleResponse<{ commit: ApiCommit | StoredCommitV2Response }>(res);
-  return normalizeApiCommit(data.commit, { projectId });
+  const url = `${API_V1}/commits/${encodeURIComponent(commitHash)}${query ? `?${query}` : ''}`;
+  return readCommitted(url, async () => {
+    const data = await handleResponse<{ commit: ApiCommit | StoredCommitV2Response }>(
+      await fetchWithTimeout(url)
+    );
+    return normalizeApiCommit(data.commit, { projectId });
+  });
 }
 
 /** Read the server-derived Transition product projection for one commit/ref. */
@@ -360,10 +363,10 @@ export async function getApiCommitOperations(
   projectId?: string
 ): Promise<ApiCommitOperationsResponse> {
   const query = buildQueryString({ project_id: projectId });
-  const res = await fetchWithTimeout(
-    `${API_V1}/commits/${encodeURIComponent(commitHash)}/operations${query ? `?${query}` : ''}`
+  const url = `${API_V1}/commits/${encodeURIComponent(commitHash)}/operations${query ? `?${query}` : ''}`;
+  return readCommitted(url, async () =>
+    handleResponse<ApiCommitOperationsResponse>(await fetchWithTimeout(url))
   );
-  return handleResponse<ApiCommitOperationsResponse>(res);
 }
 
 // ============================================================================
