@@ -111,6 +111,30 @@ it('proposes the design of the AI, which waits for a person', async () => {
   expect(JSON.stringify(sent.values)).not.toContain('x'.repeat(301));
 });
 
+it('asks once more for fields that the page leaves out, and keeps the fuller page', async () => {
+  const part = page('<h1>{{price}}</h1>');
+  const full = page('<h1>{{price}}</h1><p>{{story}}</p><p>{{stops}}</p>');
+  const saved = async () => (await listPageDesigns(mockDB, projectId))[0]!.source;
+  generate.mockResolvedValueOnce(part).mockResolvedValueOnce(full);
+  expect((await design()).status).toBe(200);
+  expect(String(generate.mock.calls[1]![0].request.messages.at(-1)!.content)).toContain('story');
+  expect(await saved()).toBe(full);
+
+  for (const worse of [page('<h1>{{cost}}</h1>'), new Error('service failed')]) {
+    generate.mockReset();
+    generate.mockResolvedValueOnce(part);
+    if (worse instanceof Error) generate.mockRejectedValueOnce(worse);
+    else generate.mockResolvedValueOnce(worse);
+    expect((await design()).status).toBe(200);
+    expect(await saved()).toBe(part);
+  }
+
+  generate.mockReset();
+  generate.mockResolvedValueOnce(full);
+  expect((await design()).status).toBe(200);
+  expect(generate).toHaveBeenCalledTimes(1);
+});
+
 it('gives the AI one more try after a broken rule, and then stops', async () => {
   generate.mockResolvedValueOnce(page('<h1>{{cost}}</h1>'));
   generate.mockResolvedValueOnce(page('<h2>{{price}}</h2>'));
@@ -153,7 +177,7 @@ it('makes one design at a time for a project', async () => {
   const running = design();
   await vi.waitFor(() => expect(generate).toHaveBeenCalled());
   expect((await design()).status).toBe(409);
-  finish(page('<h1>{{price}}</h1>'));
+  finish(page('<h1>{{price}} {{story}} {{stops}}</h1>'));
   expect((await running).status).toBe(200);
   expect(generate).toHaveBeenCalledTimes(1);
 });
