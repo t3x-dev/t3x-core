@@ -115,6 +115,41 @@ describe('useChatModelSelection', () => {
     });
   });
 
+  it('uses the offered default when the saved one is not offered here', async () => {
+    vi.mocked(useAuthMe).mockReturnValue({
+      loadAuthMe: vi
+        .fn()
+        .mockResolvedValue({ default_provider: 'anthropic', default_model: 'claude-sonnet' }),
+      saveAuthMe: vi.fn(),
+    });
+    vi.mocked(useAvailableModels).mockReturnValue({
+      providers: [
+        {
+          name: 'managed',
+          label: 'Managed inference',
+          available: true,
+          models: [makeModel('small', 'Small'), makeModel('large', 'Large')],
+        },
+      ],
+      loading: false,
+      hasConfiguredGenerationProvider: true,
+      defaultProvider: 'managed',
+      defaultModel: 'small',
+      availabilityError: null,
+      loadModels: vi.fn(),
+      refresh: vi.fn(),
+    });
+
+    const { result } = renderHook(() => useChatModelSelection({}));
+    await waitForHook();
+
+    expect(result.current).toMatchObject({
+      selectedProvider: 'managed',
+      selectedModel: 'small',
+      isSelectionReady: true,
+    });
+  });
+
   it('restores the in-memory session selection when there is no route override', async () => {
     vi.mocked(useAvailableModels).mockReturnValue({
       providers: [

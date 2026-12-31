@@ -64,8 +64,11 @@ export function useChatModelSelection({
 
   const candidateProvider = initialProvider ?? sessionProvider;
   const candidateModel = initialModel ?? sessionModel;
-  const fallbackProvider = userDefaultProvider ?? defaultProvider;
-  const fallbackModel = userDefaultModel ?? defaultModel;
+  // A saved default can name a provider that this plan or server does not offer.
+  const ownDefault =
+    !userDefaultProvider || providers.some((provider) => provider.name === userDefaultProvider);
+  const fallbackProvider = (ownDefault && userDefaultProvider) || defaultProvider;
+  const fallbackModel = (ownDefault && userDefaultModel) || defaultModel;
 
   const resolvedSelection = useMemo(() => {
     if (modelsLoading || userPreferenceLoading) {
