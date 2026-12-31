@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import styles from './SaveBar.module.css';
@@ -13,6 +13,8 @@ export function SaveBar({
   onTitleChange,
   onSave,
   onLeave,
+  onDiscard,
+  discardAsks,
   saving,
   blocked,
   children,
@@ -26,12 +28,42 @@ export function SaveBar({
   onSave: () => void;
   /** Leaves Edit mode. The changes stay in the person's draft. */
   onLeave: () => void;
+  /** Takes the changes back for good, after one more question. */
+  onDiscard?: () => void;
+  /** The page asks that question itself. */
+  discardAsks?: boolean;
   saving: boolean;
   /** Something has to be finished before anything can be saved. */
   blocked?: boolean;
   /** What stops the save, in place of who can see the changes. */
   children?: ReactNode;
 }) {
+  const [asking, setAsking] = useState(false);
+  const count = `${changes} ${changes === 1 ? 'change' : 'changes'}`;
+  if (asking && changes && onDiscard)
+    return (
+      <section aria-label="Discard changes" className={styles.bar}>
+        <div className={styles.state}>
+          <strong>Discard {count}?</strong>
+          <span>This cannot be undone.</span>
+        </div>
+        <div className={styles.actions}>
+          <Button type="button" variant="ghost" autoFocus onClick={() => setAsking(false)}>
+            Keep editing
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={() => {
+              setAsking(false);
+              onDiscard();
+            }}
+          >
+            Discard
+          </Button>
+        </div>
+      </section>
+    );
   return (
     <form
       aria-label="Save changes"
@@ -42,9 +74,7 @@ export function SaveBar({
       }}
     >
       <div className={styles.state}>
-        <strong>
-          {changes ? `${changes} ${changes === 1 ? 'change' : 'changes'}` : 'Editing'}
-        </strong>
+        <strong>{changes ? count : 'Editing'}</strong>
         {children ?? (
           <span>
             {changes
@@ -66,6 +96,16 @@ export function SaveBar({
         />
       ) : null}
       <div className={styles.actions}>
+        {changes && onDiscard ? (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={saving}
+            onClick={discardAsks ? onDiscard : () => setAsking(true)}
+          >
+            Discard
+          </Button>
+        ) : null}
         <Button type="button" variant="ghost" disabled={saving} onClick={onLeave}>
           {changes ? 'Save later' : 'Close'}
         </Button>

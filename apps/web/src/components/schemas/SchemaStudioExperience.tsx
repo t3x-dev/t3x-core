@@ -1343,6 +1343,23 @@ export function SchemaStudioExperience({
       !definitionOpen &&
       !applying
   );
+  function askToDiscard() {
+    if (
+      !canDiscardSaved ||
+      !persistedTarget ||
+      persistedTarget.revision === undefined ||
+      !schemaEdit.candidate ||
+      !currentBinding?.schemaHash
+    )
+      return;
+    setDiscardError(undefined);
+    setDiscardRequest({
+      workspaceId: persistedTarget.id,
+      workspaceRevision: persistedTarget.revision,
+      candidateRevision: schemaEdit.candidate.revision,
+      bindingHash: currentBinding.schemaHash,
+    });
+  }
   async function discardSavedDraft() {
     if (!discardRequest || discarding.current) return;
     const request = discardRequest;
@@ -2186,23 +2203,7 @@ export function SchemaStudioExperience({
         canUndo={!editorUnavailable && editorActions.undo && !definitionOpen && !applying}
         onDiscard={() => navigationRef.current?.discard?.()}
         canDiscard={!editorUnavailable && editorActions.discard && !definitionOpen && !applying}
-        onDiscardSaved={() => {
-          if (
-            !canDiscardSaved ||
-            !persistedTarget ||
-            persistedTarget.revision === undefined ||
-            !schemaEdit.candidate ||
-            !currentBinding?.schemaHash
-          )
-            return;
-          setDiscardError(undefined);
-          setDiscardRequest({
-            workspaceId: persistedTarget.id,
-            workspaceRevision: persistedTarget.revision,
-            candidateRevision: schemaEdit.candidate.revision,
-            bindingHash: currentBinding.schemaHash,
-          });
-        }}
+        onDiscardSaved={askToDiscard}
         canDiscardSaved={canDiscardSaved}
       />
       {editing || draftSave.saving ? (
@@ -2220,6 +2221,7 @@ export function SchemaStudioExperience({
           commit={draftSave}
           onSave={(title) => setAsked({ scope: reviewScope, title })}
           onLeave={() => void saveLater()}
+          onDiscard={canDiscardSaved ? askToDiscard : undefined}
         />
       ) : null}
       {sourceManager}

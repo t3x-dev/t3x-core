@@ -1840,7 +1840,7 @@ function StateStructureView({
   const shownId = narrow ? undefined : selectedRow?.id;
   useEffect(() => {
     if (editMode && shownId !== undefined) setSelectedRowId((current) => current ?? shownId);
-  }, [editMode]);
+  }, [editMode, shownId]);
   const placeSelected = (action: PlaceAction) => {
     if (!selectedRow) return;
     // What is added shows below this row.

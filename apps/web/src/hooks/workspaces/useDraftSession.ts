@@ -39,15 +39,29 @@ export function useDraftSession(input: Parameters<typeof useBranchDraft>[0]) {
     },
     [files, publish]
   );
+  const { prepareReconciliation, decideReconciliation, reconciliationPreview } = activity;
+  const [discarding, setDiscarding] = useState<'asked' | 'sent' | 'failed'>();
+  /** Takes every change of content out of the draft again. */
+  const discard = useCallback(async () => {
+    setDiscarding('asked');
+    if (!(await prepareReconciliation('reset_content'))) setDiscarding('failed');
+  }, [prepareReconciliation]);
+  useEffect(() => {
+    if (discarding !== 'asked' || !reconciliationPreview) return;
+    setDiscarding('sent');
+    void decideReconciliation('reset_content').then((done) =>
+      setDiscarding(done ? undefined : 'failed')
+    );
+  }, [discarding, reconciliationPreview, decideReconciliation]);
   const error =
     draft.error ??
     (document === undefined ? activity.error : null) ??
-    (behind ? activity.reconciliationError : null);
+    (behind || discarding === 'failed' ? activity.reconciliationError : null);
   /** The draft shown here holds everything that was written to it. */
   const settled = !writing && !activity.awaitingPublishRefresh;
   return useMemo(
-    () => ({ workspace, view, files, change, error, behind, follow, settled }),
-    [workspace, view, files, change, error, behind, follow, settled]
+    () => ({ workspace, view, files, change, discard, error, behind, follow, settled }),
+    [workspace, view, files, change, discard, error, behind, follow, settled]
   );
 }
 

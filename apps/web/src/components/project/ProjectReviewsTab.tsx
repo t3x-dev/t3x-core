@@ -2335,6 +2335,17 @@ function PullRequestDetailView({
     !pendingConflict
       ? reviewState.checkResult
       : undefined;
+  // Nothing is left to decide, so the result is checked without another press.
+  const checkedRevision = useRef<string>(undefined);
+  const decided =
+    canEdit && !busy && checkResult && saveState !== 'error'
+      ? `${reviewKey} ${savedDecision?.revision ?? ''}`
+      : undefined;
+  useEffect(() => {
+    if (!decided || checkedRevision.current === decided) return;
+    checkedRevision.current = decided;
+    checkResult?.();
+  });
   // The one main button is the next step. Until the PR can merge, that is not the merge.
   const next =
     checksOutdated || draft || firstCheck || checkResult
