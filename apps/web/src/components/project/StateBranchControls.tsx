@@ -30,7 +30,7 @@ interface StateBranchControlsProps {
   onBranchChange: (branch: string) => void;
   onOpen?: () => void;
   loading?: boolean;
-  onCreateBranch?: (name: string, fromBranch: string) => Promise<void>;
+  onCreateBranch?: (name: string, fromBranch: string) => Promise<unknown>;
   showCreate?: boolean;
   requestCreateNavigation?: (create: () => void) => void;
 }

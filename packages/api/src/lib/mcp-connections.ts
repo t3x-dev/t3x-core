@@ -27,7 +27,7 @@ import {
   RepositoryDelegationError,
   type StoredDelegation,
 } from './repository-agent-delegation';
-import { delegatedDiffProject } from './repository-delegation-surface';
+import { delegatedBranchProject, delegatedDiffProject } from './repository-delegation-surface';
 
 /**
  * One app connection can reach several projects. The app holds only the connection's key, which has
@@ -191,6 +191,8 @@ async function requestedProject(c: Context, db: AnyDB): Promise<string | null | 
   const path = c.req.path.replace(/^\/(?:api\/)?v1\//, '');
   const diffProject = await delegatedDiffProject(c, path);
   if (diffProject !== undefined) return diffProject;
+  const branchProject = await delegatedBranchProject(c, path);
+  if (branchProject !== undefined) return branchProject;
   const [collection, first, second, ...rest] = path.split('/').map((part) => {
     try {
       return decodeURIComponent(part);

@@ -66,7 +66,7 @@ it('asks for an update when the branch has newer commits', () => {
     } as unknown as ComponentProps<typeof SchemaSaveBar>['view'],
   });
   expect(screen.getByText(/main has newer commits/)).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Update your draft' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Open your draft' })).toHaveAttribute(
     'href',
     '/team/project/workspace'
   );

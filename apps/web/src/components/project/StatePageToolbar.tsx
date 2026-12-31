@@ -67,7 +67,7 @@ export function StatePageToolbar({
   historyHref: string;
   agentAccessHref: string;
   onBranchChange: (branch: string) => void;
-  onCreateBranch: (name: string, fromBranch: string) => Promise<void>;
+  onCreateBranch: (name: string, fromBranch: string) => Promise<unknown>;
   workspaceHref: string;
   canProposeChanges: boolean;
   canManageAgentAccess: boolean;

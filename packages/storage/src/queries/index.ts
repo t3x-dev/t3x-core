@@ -49,6 +49,7 @@ export {
   ensureMainBranch,
   findBranchByName,
   findBranchesByProject,
+  findBranchLike,
   findCurrentBranch,
   insertBranch,
   type ListBranchesOptions,

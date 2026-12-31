@@ -151,7 +151,7 @@ it('leads to a pull request where the branch asks for one', async () => {
   );
   expect(screen.getByRole('link', { name: 'Open a pull request' })).toHaveAttribute(
     'href',
-    '/draft'
+    '/review'
   );
   expect(mocks.decide).not.toHaveBeenCalled();
 });

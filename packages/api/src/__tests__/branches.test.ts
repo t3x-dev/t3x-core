@@ -205,6 +205,16 @@ describe('Branches Routes', () => {
       ).toBeNull();
     });
 
+    it.each(['Main', 'a  b ?#'])('does not take %j as a name', async (name) => {
+      const res = await app.request('/v1/branches', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project_id: testProjectId, name, parent_branch: 'main' }),
+      });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as ApiResponse).error.message).toMatch(/branch/);
+    });
+
     it('inherits the parent branch decision policy for an immediately usable Workspace', async () => {
       const project = await insertProject(
         mockDB,

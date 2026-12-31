@@ -5,6 +5,7 @@
  */
 
 export * from './assistant-schema-settings';
+export { branchNameProblem } from './branch-name.js';
 export type { T3xClientConfig, T3xRequestOptions } from './client.js';
 export { createClient, T3xApiError, T3xClient } from './client.js';
 export * from './collaboration.js';

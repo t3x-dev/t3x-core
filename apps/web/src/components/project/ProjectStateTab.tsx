@@ -70,6 +70,7 @@ import {
   permanentFileHref,
   stateVersionHref,
 } from '@/domain/project/objectLocation';
+import { planEdit, plannedEdit } from '@/domain/project/plannedEdit';
 import {
   getCanonicalRepositoryPath,
   getProjectIdHistoryPath,
@@ -297,6 +298,7 @@ export function ProjectStateTab({
   const userId = useSessionUserId();
   const {
     branchHeads = EMPTY_BRANCH_HEADS,
+    branchInfo,
     awaitingStateHead: branchHeadUnverified,
     isStateHeadCurrent,
     branches,
@@ -843,6 +845,14 @@ export function ProjectStateTab({
   };
   const startEditMode =
     addFiles && (() => setMode(editMode ?? { branch: inspectedBranch, draft: addFiles }));
+  // A branch made from Edit mode opens in Edit mode as soon as the page has its draft. The person
+  // goes on with the value they had open.
+  useEffect(() => {
+    const next = plannedEdit(projectId, inspectedBranch);
+    if (!next || !addFiles?.head) return;
+    planEdit(undefined);
+    setMode({ branch: inspectedBranch, draft: addFiles });
+  }, [projectId, inspectedBranch, addFiles]);
   const edit =
     editMode || startEditMode
       ? (path: string, action?: PlaceAction) => {
@@ -905,6 +915,7 @@ export function ProjectStateTab({
       await refreshWorkspaces();
       if (!isCurrent()) return;
       updateBranchFocus(name);
+      return true;
     },
     [
       branchCreationScope,
@@ -1415,6 +1426,17 @@ export function ProjectStateTab({
         <StateEditBar
           key={editMode.draft.head}
           draft={editMode.draft}
+          branches={branches}
+          needsPullRequest={branchInfo?.[inspectedBranch]?.needsPullRequest}
+          onNewBranch={async (name) => {
+            planEdit({ projectId, branch: name, from: inspectedBranch });
+            try {
+              if (!(await handleCreateBranch(name))) planEdit(undefined);
+            } catch (error) {
+              planEdit(undefined);
+              throw error;
+            }
+          }}
           unsaved={unsaved}
           reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
           onSession={setSession}

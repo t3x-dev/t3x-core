@@ -238,7 +238,11 @@ function ProjectSettingsPageContent() {
             <DeferredSettingsSection id="branch-rules" icon={GitBranch} title="Branch rules">
               <ProjectBranchRulesSettings
                 projectId={projectId}
-                canChange={project?.can_manage_agent_access !== false}
+                // Run without sign-in, there is nobody else who could be asked.
+                canChange={
+                  project.can_manage_agent_access !== false ||
+                  process.env.NEXT_PUBLIC_AUTH_DISABLED?.toLowerCase() === 'true'
+                }
               />
             </DeferredSettingsSection>
             <DeferredSettingsSection id="ai" icon={Sparkles} title="AI defaults">

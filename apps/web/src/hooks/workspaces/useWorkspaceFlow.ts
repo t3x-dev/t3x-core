@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { createBranch, listBranches } from '@/infrastructure/branches';
+import { getSharedApiClient } from '@/infrastructure/sharedApiClient';
 import { fetchProjectWorkspaces, saveWorkspaceDraft } from '@/queries/workspaces';
 import type { WorkspaceCandidate } from '@/types/workspaces';
 
@@ -22,6 +23,16 @@ export function useWorkspaceFlow() {
   );
   const saveDraft = useCallback((candidate: WorkspaceCandidate) => {
     return saveWorkspaceDraft(candidate.projectId, candidate.id, candidate);
+  }, []);
+
+  /** A new draft starts with the content and the schema of its branch. */
+  const startDraft = useCallback(async (draft: WorkspaceCandidate, head: string) => {
+    if (draft.revision === undefined) return;
+    await getSharedApiClient().workspaces.authoring.initialize(draft.projectId, draft.id, {
+      request_id: crypto.randomUUID(),
+      expected_workspace_revision: draft.revision,
+      expected_ref_head: head,
+    });
   }, []);
 
   const startNextIteration = useCallback(
@@ -122,7 +133,7 @@ export function useWorkspaceFlow() {
       throw new Error('Could not verify the next draft. Reload the workspace.');
     return workspace;
   }
-  return { refreshWorkspaces, saveDraft, startNextIteration, continueAtHead };
+  return { refreshWorkspaces, saveDraft, startDraft, startNextIteration, continueAtHead };
 }
 
 function buildNextWorkspaceIteration(

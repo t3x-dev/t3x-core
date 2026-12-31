@@ -6,6 +6,8 @@ const { api, isApiBackend } = vi.hoisted(() => ({
   api: {
     resolveRepository: vi.fn(),
     listBranches: vi.fn(),
+    createBranch: vi.fn(),
+    getCommittedSchemaBinding: vi.fn(),
     getLatestReviewSnapshot: vi.fn(),
     getReviewSnapshot: vi.fn(),
     open: vi.fn(),
@@ -19,6 +21,8 @@ const { api, isApiBackend } = vi.hoisted(() => ({
 vi.mock('../backend.js', () => ({
   getApiClient: () => ({
     resolveRepository: api.resolveRepository,
+    createBranch: api.createBranch,
+    getCommittedSchemaBinding: api.getCommittedSchemaBinding,
     workspaces: {
       open: api.open,
       getLatestReviewSnapshot: api.getLatestReviewSnapshot,
@@ -85,6 +89,7 @@ beforeEach(() => {
   isApiBackend.mockReturnValue(true);
   api.resolveRepository.mockResolvedValue({ project_id: 'p-1' });
   api.listBranches.mockResolvedValue({ name: 'main', head_commit_hash: head });
+  api.getCommittedSchemaBinding.mockResolvedValue({ status: 'bound' });
   api.open.mockResolvedValue({ workspace_id: 'w-1' });
   api.read.mockResolvedValueOnce(clean).mockResolvedValue(edited);
   api.publish.mockResolvedValue({ kind: 'published' });
@@ -125,6 +130,53 @@ describe('t3x_propose_change', () => {
       checks: { replay: { status: 'pass' } },
     });
     expect(result.includes_earlier_changes).toBeUndefined();
+  });
+
+  it('always names the branch, and starts one from main when asked', async () => {
+    expect(await run()).toMatchObject({
+      branch: 'main',
+      next_step: expect.stringContaining('on the branch main'),
+    });
+    api.createBranch.mockImplementation(async ({ name, description }) => ({
+      name,
+      description,
+      head_commit_hash: head,
+    }));
+    api.read.mockReset().mockResolvedValueOnce(clean).mockResolvedValue(edited);
+    const result = await run({ new_branch: 'spring-trip' });
+    expect(api.createBranch).toHaveBeenCalledExactlyOnceWith({
+      project_id: 'p-1',
+      name: 'spring-trip',
+      parent_branch: 'main',
+      description: expect.stringContaining('request'),
+    });
+    expect(api.open).toHaveBeenLastCalledWith(
+      'p-1',
+      expect.objectContaining({ ref: 'spring-trip', expected_head: head })
+    );
+    expect(result).toMatchObject({ branch: 'spring-trip', started_from: 'main' });
+  });
+
+  it("never goes on with somebody else's branch of the same name", async () => {
+    for (const answer of [
+      () => Promise.resolve({ name: 'trip', description: null, head_commit_hash: head }),
+      () => Promise.reject(new T3xApiError('CONFLICT', 'another parent', 409)),
+    ]) {
+      api.createBranch.mockImplementation(answer);
+      const { error } = await run({ new_branch: 'trip' });
+      expect(error.code).toBe('BRANCH_EXISTS');
+      expect(error.message).toContain('send ref trip');
+    }
+    expect(api.open).not.toHaveBeenCalled();
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+
+  it('makes no branch when a change on it could not be checked', async () => {
+    api.getCommittedSchemaBinding.mockResolvedValue({ status: 'unbound' });
+    expect((await run({ new_branch: 'trip' })).error.code).toBe('SCHEMA_REQUIRED');
+    api.listBranches.mockResolvedValue({ name: 'main', head_commit_hash: null });
+    expect((await run({ new_branch: 'trip' })).error.code).toBe('SCHEMA_REQUIRED');
+    expect(api.createBranch).not.toHaveBeenCalled();
   });
 
   it('does not need a reason', async () => {
@@ -254,6 +306,7 @@ describe('t3x_propose_change', () => {
     [{ operations: [] }],
     [{ quote: ' ' }],
     [{ why: '' }],
+    [{ new_branch: ' ' }],
   ])('refuses %j before any request', async (args) => {
     expect((await run(args)).error.code).toBe('INVALID_ARGUMENT');
     expect(api.resolveRepository).not.toHaveBeenCalled();

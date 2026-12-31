@@ -296,6 +296,22 @@ describe('App connections to several projects', () => {
     await permanentDeleteProject(setup.db, projectId);
   });
 
+  it('lets an app that prepares changes start a branch, only in its own projects', async () => {
+    const start = async (mode: 'read' | 'prepare', projectId: string, query = '') => {
+      const { app } = await using((await connect([one], mode)).credential);
+      const response = await app.request('/api/v1/branches' + query, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project_id: projectId, name: 'work', parent_branch: 'main' }),
+      });
+      return response.status;
+    };
+    expect(await start('read', one)).toBe(403);
+    expect(await start('prepare', two)).toBe(403);
+    expect(await start('prepare', one, `?project_id=${two}`)).toBe(403);
+    expect(await start('prepare', one)).toBe(201);
+  });
+
   it('includes later projects, and keeps a removed project removed', async () => {
     const { credential, grant } = await connect('all', 'read');
     const { get, open, list } = await using(credential);

@@ -111,6 +111,9 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   saveDraft: vi.fn(),
+  initialize: vi.fn(),
+  userId: null as string | null,
+  heads: {} as Record<string, string | null>,
   saveSchemaEdit: vi.fn(),
   schemaEditCandidate: null as null | {
     candidateId: string;
@@ -132,6 +135,16 @@ const mocks = vi.hoisted(() => ({
     baseCommitHash?: string;
     schemaBindings?: WorkspaceSchemaBinding[];
   }>,
+}));
+vi.mock('@/hooks/shared/useSession', () => ({
+  useSession: () => ({ getUser: () => null }),
+  useSessionUserId: () => mocks.userId,
+  useSessionUser: () => null,
+  useSessionReadEpoch: () => 0,
+}));
+vi.mock('@/infrastructure/sharedApiClient', async (original) => ({
+  ...(await original<object>()),
+  getSharedApiClient: () => ({ workspaces: { authoring: { initialize: mocks.initialize } } }),
 }));
 vi.mock('@/hooks/schemas/useSchemaDraftStatus', () => ({
   useSchemaDraftStatus: () => ({
@@ -232,7 +245,8 @@ vi.mock('@/hooks/workspaces/useProjectWorkspaces', () => ({
 }));
 vi.mock('@/hooks/shared/useBranches', () => ({
   useBranches: () => ({
-    branchHeads: {},
+    branchHeads: mocks.heads,
+    branchInfo: {},
     branches: mocks.branches,
     error: mocks.branchesError,
     loading: mocks.branchesLoading,
@@ -353,6 +367,9 @@ beforeEach(() => {
   mocks.replace.mockReset();
   mocks.refresh.mockReset();
   mocks.saveDraft.mockReset();
+  mocks.initialize.mockReset();
+  mocks.userId = null;
+  mocks.heads = {};
   mocks.saveSchemaEdit.mockReset();
   mocks.schemaEditCandidate = null;
   mocks.pendingSchema = { status: 'none', pending: null };
@@ -1534,6 +1551,57 @@ it('creates only the selected Draft after an explicit start action', async () =>
     expect.objectContaining({ targetBranch: 'main', title: 'Main workspace', status: 'draft' })
   );
   expect(mocks.refresh).toHaveBeenCalled();
+});
+
+it.each([
+  ['makes their own', undefined],
+  ['finishes the one that was only named', { schemaBindings: [] }],
+])('starts the draft of a second person with the schema of the branch: %s', async (_, stored) => {
+  mocks.query = '';
+  mocks.branches = ['main'];
+  mocks.heads = { main: 'sha256:head' };
+  mocks.userId = 'user_kim';
+  mocks.refresh.mockResolvedValue(undefined);
+  const id = 'workspace_branch:main:human:user_kim';
+  const draft = { id, projectId: 'p', targetBranch: 'main', status: 'draft', revision: 1 };
+  mocks.saveDraft.mockResolvedValue({ workspace: draft });
+  if (stored) mocks.workspaces = [{ ...draft, ...stored }];
+  render(<SchemaStudioExperience projectId="p" />);
+  expect(screen.queryByText('No schema yet')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit schema' }));
+  await waitFor(() =>
+    expect(mocks.initialize).toHaveBeenCalledWith(
+      'p',
+      id,
+      expect.objectContaining({
+        expected_workspace_revision: 1,
+        expected_ref_head: 'sha256:head',
+      })
+    )
+  );
+  if (stored) expect(mocks.saveDraft).not.toHaveBeenCalled();
+  else expect(mocks.saveDraft).toHaveBeenCalledWith('p', id, expect.anything());
+});
+
+it('gives a draft that was only named its schema when a Schema is added to it', async () => {
+  mocks.query = 'candidate=provider';
+  mocks.branches = ['main'];
+  mocks.heads = { main: 'sha256:head' };
+  mocks.refresh.mockResolvedValue(undefined);
+  mocks.workspaces = [
+    {
+      id: 'named',
+      projectId: 'p',
+      targetBranch: 'main',
+      status: 'draft',
+      revision: 1,
+      schemaBindings: [],
+    } as never,
+  ];
+  render(<SchemaStudioExperience projectId="p" />);
+  await waitFor(() => expect(mocks.initialize).toHaveBeenCalledTimes(1));
+  expect(mocks.initialize).toHaveBeenCalledWith('p', 'named', expect.anything());
+  expect(mocks.saveDraft).not.toHaveBeenCalled();
 });
 
 it('edits Schema fields in the default Data view and saves through the existing candidate API', async () => {

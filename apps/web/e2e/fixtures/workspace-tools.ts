@@ -7,7 +7,7 @@ export const workspacePanel = (page: Page) => page.getByRole('region', { name: '
 export async function openDraft(page: Page) {
   const panel = workspacePanel(page);
   await page.getByRole('button', { name: /^Draft( · \d+ changes?)?$/ }).click();
-  await expect(panel.getByRole('heading', { name: 'Draft', exact: true })).toBeVisible();
+  await expect(panel.getByRole('heading', { name: /^Draft on / })).toBeVisible();
   return panel;
 }
 

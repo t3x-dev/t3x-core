@@ -388,6 +388,7 @@ export interface Branch {
   project_id: string;
   name: string;
   head_commit_hash: string | null;
+  description?: string | null;
   created_at: string;
 }
 

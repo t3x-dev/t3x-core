@@ -67,7 +67,7 @@ import {
 } from '@/domain/schemas/schemaWorkflowStatus';
 import { matchesReviewDraft } from '@/domain/workspaces/authoringReview';
 import { type DraftRootPlacement, missingDraftRoot } from '@/domain/workspaces/draftRoot';
-import { hasAuthoring } from '@/domain/workspaces/selectors';
+import { hasAuthoring, withoutSchema } from '@/domain/workspaces/selectors';
 import {
   listStudioDraftWorkspaces,
   listStudioWorkspacesForBranches,
@@ -136,7 +136,7 @@ export function SchemaStudioExperience({
     initialSchema,
     loadSchemaInventory,
   } = useRepositoryViewData(projectId);
-  const { saveDraft } = useWorkspaceFlow();
+  const { saveDraft, startDraft } = useWorkspaceFlow();
   const [workspaceSetupFailures, setWorkspaceSetupFailures] = useState<{
     scope: object;
     errors: Record<string, string>;
@@ -269,6 +269,7 @@ export function SchemaStudioExperience({
   const openModules = params?.get('schemaTools') === 'modules' && !importSource;
   const requested = importSource ? null : params?.get('candidate');
 
+  const userId = useSessionUserId();
   const draftWorkspaces = useMemo(
     () =>
       listStudioWorkspacesForBranches(workspaces.workspaces, projectBranches.branches, (branch) =>
@@ -276,14 +277,21 @@ export function SchemaStudioExperience({
           projectId,
           [],
           branch,
-          projectBranches.branchHeads[branch] ?? null
+          projectBranches.branchHeads[branch] ?? null,
+          userId
         )
       ),
-    [projectBranches.branchHeads, projectBranches.branches, projectId, workspaces.workspaces]
+    [
+      projectBranches.branchHeads,
+      projectBranches.branches,
+      projectId,
+      userId,
+      workspaces.workspaces,
+    ]
   );
   const workspacesReady = !workspaces.loading && !workspaces.error;
   const targetsReady = workspacesReady && !projectBranches.loading && !projectBranches.error;
-  const implicitScope = JSON.stringify([projectId, pathname, requestedBranch]);
+  const implicitScope = JSON.stringify([projectId, pathname, requestedBranch, userId]);
   const pinned = implicitTarget?.scope === implicitScope ? implicitTarget : undefined;
   const explicitBranchWorkspace =
     requestedBranch && !workspaces.error
@@ -350,7 +358,9 @@ export function SchemaStudioExperience({
   const editorUnavailable = Boolean(invalidTarget || targetCommitted || workspaceSetupError);
   async function setupWorkspace(retry = false) {
     if (!targetsReady || !target || invalidTarget || targetCommitted || readOnly) return;
-    if (workspaces.workspaces.some((item) => item.id === target.id)) return;
+    const head = projectBranches.branchHeads[target.targetBranch] ?? null;
+    const stored = workspaces.workspaces.find((item) => item.id === target.id);
+    if (stored && !withoutSchema(stored, head)) return;
     if (retry) projectScope.attempts.delete(setupKey);
     if (projectScope.attempts.has(setupKey)) return;
     const scope = projectScope;
@@ -362,7 +372,8 @@ export function SchemaStudioExperience({
       errors: { ...(previous?.scope === scope ? previous.errors : {}), [setupKey]: '' },
     }));
     try {
-      await saveDraft(target);
+      const draft = stored ?? (await saveDraft(target)).workspace;
+      if (head) await startDraft(draft, head);
       if (isCurrent()) await workspaces.refresh();
     } catch (error) {
       if (isCurrent()) {
@@ -392,6 +403,12 @@ export function SchemaStudioExperience({
     // The person pressed Edit schema, so a missing draft is made without asking again.
     if (targetsReady && target && takeDraftStart(projectId)) void startOnce.current();
   }, [projectId, targetsReady, target]);
+  const addsToNamedDraft =
+    !!requested && workspaces.workspaces.some((item) => item.id === target?.id);
+  useEffect(() => {
+    // The person pressed Add to schema, so a draft that was only named gets its schema now.
+    if (targetsReady && addsToNamedDraft) void startOnce.current();
+  }, [targetsReady, addsToNamedDraft]);
   const replaceRoute = router.replace;
   useEffect(() => {
     const next = new URLSearchParams(query);
@@ -432,11 +449,15 @@ export function SchemaStudioExperience({
     if (navigationRef.current) navigationRef.current.requestNavigation(navigate);
     else navigate();
   }
-  const persistedTarget =
+  const storedTarget =
     target && !targetCommitted
       ? listStudioDraftWorkspaces(workspaces.workspaces).find((item) => item.id === workspaceId)
       : undefined;
-  const userId = useSessionUserId();
+  const persistedTarget =
+    storedTarget &&
+    withoutSchema(storedTarget, projectBranches.branchHeads[storedTarget.targetBranch] ?? null)
+      ? undefined
+      : storedTarget;
   const workspaceBase = repositoryPath ?? getProjectIdRepoPath(projectId);
   // The Workspace tab opens a person's own draft. A named draft has no other way in.
   const named = !!target && !isBranchDraft(target.id, target.targetBranch, userId);
@@ -2234,6 +2255,11 @@ export function SchemaStudioExperience({
           hidden={workflow.hasChanges}
           view={draftView}
           branch={target?.targetBranch ?? setupBranch}
+          branches={projectBranches.branches}
+          needsPullRequest={
+            projectBranches.branchInfo[target?.targetBranch ?? setupBranch]?.needsPullRequest
+          }
+          onNewBranch={target ? (name) => createSchemaBranch(name, target.targetBranch) : undefined}
           busy={applying || !!asked}
           blocked={stopped || (!reading && !canSave)}
           notice={saveNotice}
