@@ -99,7 +99,7 @@ events — do not collapse.
   responses instead
 - Heartbeats / pings — handled by the WebSocket layer
 - Single-atom operations — yops are emitted at batch level
-- Pure internal state (cache, metrics, logs) — use `metrics_events` table
+- Pure internal state (cache, metrics, logs)
 - Read operations — SELECT does not produce events
 
 ## Client reconnect: replay

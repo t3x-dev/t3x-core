@@ -98,6 +98,33 @@ describe('PostgreSQL schema migrations', () => {
     expect(await allowed()).toEqual([]);
   });
 
+  it('drops the unused tables of v113, but keeps one that still holds rows', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    const left = async () =>
+      (
+        await setup.sql`SELECT tablename FROM pg_tables
+          WHERE schemaname = 'public' AND tablename IN ('agent_drafts', 'node_relations', 'workspace_deployments')`
+      ).map(({ tablename }) => tablename);
+    expect(await left()).toEqual([]);
+    await setup.sql.unsafe(`
+      CREATE TABLE agent_drafts (draft_id TEXT PRIMARY KEY);
+      CREATE TABLE node_relations (id TEXT PRIMARY KEY);
+      CREATE TABLE workspace_deployments (
+        id TEXT PRIMARY KEY, delivery_id TEXT REFERENCES workspace_deliveries(id)
+      );
+      INSERT INTO node_relations VALUES ('kept');
+      UPDATE _schema_version SET version = 113;
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    expect(await left()).toEqual(['node_relations']);
+    expect(await setup.sql`SELECT id FROM node_relations`).toEqual([{ id: 'kept' }]);
+    expect(await setup.sql`SELECT version FROM _schema_version`).toEqual([
+      { version: POSTGRES_SCHEMA_VERSION },
+    ]);
+  });
+
   it('upgrades v92 with an empty public Content catalog and preserves published records on repeat', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;
@@ -586,7 +613,6 @@ describe('PostgreSQL schema migrations', () => {
         ('draft_b', 'numbered', 'B', 'main', 'workspace_b', '{"status":"draft"}',
           'editing', 'human', 'owner_b', '2026-11-01 02:00:00+00', '2026-11-01 02:00:00+00');
     `);
-    if (version < 85) await setup.sql.unsafe('DROP TABLE workspace_deployments');
     const drafts = () => setup.sql`
       SELECT workspace_id, owner_principal_id, status, revision, updated_at
       FROM drafts WHERE project_id = 'numbered' ORDER BY workspace_id
@@ -611,9 +637,6 @@ describe('PostgreSQL schema migrations', () => {
     }
     expect(await setup.sql`SELECT version FROM _schema_version`).toEqual([
       { version: POSTGRES_SCHEMA_VERSION },
-    ]);
-    expect(await setup.sql`SELECT count(*)::int AS count FROM workspace_deployments`).toEqual([
-      { count: 0 },
     ]);
     expect(await drafts()).toEqual(beforeDrafts);
     expect(await builtinTemplates()).toEqual(beforeTemplates);
@@ -922,7 +945,7 @@ describe('PostgreSQL schema migrations', () => {
       "INSERT INTO projects (project_id, name, created_at) VALUES ('migration-delivery', 'Keep me', NOW())"
     );
     await setup.sql.unsafe(
-      'DROP TABLE workspace_deployments; DROP TABLE workspace_deliveries; UPDATE _schema_version SET version = 72'
+      'DROP TABLE workspace_deliveries; UPDATE _schema_version SET version = 72'
     );
     await closePostgresStorage();
     await createPostgresBootstrapStorage({ connectionString: setup.connectionString });

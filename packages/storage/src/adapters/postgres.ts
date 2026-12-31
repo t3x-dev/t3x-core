@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 113;
+export const POSTGRES_SCHEMA_VERSION = 114;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -294,7 +294,7 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
   // v83 already supports one open draft per owner. Replaying the old
   // per-branch deduplication would abandon another owner's draft.
   if (version !== undefined && version >= 83 && version < POSTGRES_SCHEMA_VERSION) {
-    if (version < 85) await ensurePortableDeliverySchema(sql);
+    if (version < 84) await ensurePortableDeliverySchema(sql);
     if (version < 86) await sql.unsafe(REPOSITORY_OBJECT_ADDRESSES_SQL);
     await ensureSourceTextRevisionsSchema(sql);
     await ensurePullRequestsSchema(sql);
@@ -375,36 +375,6 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
     );
     CREATE INDEX IF NOT EXISTS idx_branches_project ON branches(project_id);
 
-    -- Migration: rename drafts_v2 → agent_drafts for existing databases
-    DO $$ BEGIN
-      IF EXISTS (SELECT 1 FROM pg_tables WHERE tablename = 'drafts_v2' AND schemaname = 'public') THEN
-        IF NOT EXISTS (SELECT 1 FROM pg_tables WHERE tablename = 'agent_drafts' AND schemaname = 'public') THEN
-          ALTER TABLE drafts_v2 RENAME TO agent_drafts;
-        ELSE
-          DROP TABLE drafts_v2;
-        END IF;
-      END IF;
-    END $$;
-
-    -- Agent Drafts table (formerly drafts_v2)
-    CREATE TABLE IF NOT EXISTS agent_drafts (
-      draft_id TEXT PRIMARY KEY,
-      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-      conversation_id TEXT NOT NULL REFERENCES conversations(conversation_id) ON DELETE CASCADE,
-      base_commit_hash TEXT,
-      turn_anchor_hash TEXT,
-      bridge_id TEXT NOT NULL,
-      bridge_payload_json TEXT NOT NULL,
-      must_have_json TEXT,
-      mustnt_have_json TEXT,
-      llm_config_json TEXT NOT NULL,
-      text TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'ephemeral',
-      created_at TIMESTAMPTZ NOT NULL,
-      completed_at TIMESTAMPTZ
-    );
-    CREATE INDEX IF NOT EXISTS idx_agent_drafts_project ON agent_drafts(project_id);
-    CREATE INDEX IF NOT EXISTS idx_agent_drafts_base_commit ON agent_drafts(base_commit_hash);
 
     -- Segment Embeddings table
     CREATE TABLE IF NOT EXISTS segment_embeddings (
@@ -628,27 +598,8 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
-    -- Leaf History table (generation history for leaves)
-    CREATE TABLE IF NOT EXISTS leaf_history (
-      id TEXT PRIMARY KEY,
-      leaf_id TEXT NOT NULL REFERENCES leaves(id) ON DELETE CASCADE,
-      output TEXT NOT NULL,
-      config JSONB NOT NULL,
-      model TEXT NOT NULL,
-      generated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      created_by TEXT,
-      attempt_number INTEGER NOT NULL DEFAULT 1,
-      prompt_used TEXT
-    );
-    CREATE INDEX IF NOT EXISTS idx_leaf_history_leaf ON leaf_history(leaf_id);
-    CREATE INDEX IF NOT EXISTS idx_leaf_history_generated_at ON leaf_history(generated_at);
 
-    -- Migration: Add S16 columns to existing leaf_history tables
-    ALTER TABLE leaf_history ADD COLUMN IF NOT EXISTS attempt_number INTEGER NOT NULL DEFAULT 1;
-    ALTER TABLE leaf_history ADD COLUMN IF NOT EXISTS prompt_used TEXT;
 
-    -- Migration: Drop dead columns
-    ALTER TABLE leaf_history DROP COLUMN IF EXISTS corrective_feedback;
     -- NOTE: yops_log DROP COLUMN moved after CREATE TABLE yops_log (see below)
 
     -- Migration: Add provider/model columns to projects and conversations (PR #554)
@@ -1110,78 +1061,10 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
     EXCEPTION WHEN duplicate_object THEN NULL;
     END $$;
 
-    -- Leaf Output Edits (Item 17 — Constraint Reverse Learning)
-    CREATE TABLE IF NOT EXISTS leaf_output_edits (
-      id TEXT PRIMARY KEY,
-      leaf_id TEXT NOT NULL REFERENCES leaves(id) ON DELETE CASCADE,
-      project_id TEXT NOT NULL,
-      original_output TEXT NOT NULL,
-      modified_output TEXT NOT NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-    CREATE INDEX IF NOT EXISTS idx_leaf_output_edits_leaf ON leaf_output_edits(leaf_id);
-    CREATE INDEX IF NOT EXISTS idx_leaf_output_edits_project ON leaf_output_edits(project_id);
 
-    -- Extraction Feedback table (anchoring L4)
-    CREATE TABLE IF NOT EXISTS extraction_feedback (
-      id TEXT PRIMARY KEY,
-      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-      draft_id TEXT NOT NULL,
-      sp_id TEXT NOT NULL,
-      action TEXT NOT NULL,
-      original_text TEXT,
-      inference_type TEXT,
-      zone TEXT,
-      low_coverage BOOLEAN DEFAULT FALSE,
-      edited_text TEXT,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-    CREATE INDEX IF NOT EXISTS idx_extraction_feedback_project ON extraction_feedback(project_id);
-    CREATE INDEX IF NOT EXISTS idx_extraction_feedback_draft ON extraction_feedback(draft_id);
 
-    -- Knowledge Conflicts (S15 conflict detection persistence)
-    CREATE TABLE IF NOT EXISTS knowledge_conflicts (
-      id TEXT PRIMARY KEY,
-      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-      new_node_id TEXT NOT NULL,
-      new_commit_hash TEXT NOT NULL,
-      existing_node_id TEXT NOT NULL,
-      existing_commit_hash TEXT NOT NULL,
-      cosine REAL NOT NULL,
-      jaccard REAL NOT NULL,
-      status TEXT NOT NULL DEFAULT 'open',
-      resolution TEXT,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-    CREATE INDEX IF NOT EXISTS idx_knowledge_conflicts_project ON knowledge_conflicts(project_id);
-    CREATE INDEX IF NOT EXISTS idx_knowledge_conflicts_status ON knowledge_conflicts(status);
 
-    -- Metrics Events (S17 Observable Metrics)
-    CREATE TABLE IF NOT EXISTS metrics_events (
-      id TEXT PRIMARY KEY,
-      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-      event_type TEXT NOT NULL,
-      value REAL NOT NULL,
-      metadata JSONB,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-    CREATE INDEX IF NOT EXISTS idx_metrics_events_project ON metrics_events(project_id);
-    CREATE INDEX IF NOT EXISTS idx_metrics_events_type ON metrics_events(event_type);
-    CREATE INDEX IF NOT EXISTS idx_metrics_events_created_at ON metrics_events(created_at);
 
-    -- Node Modifications (audit trail)
-    CREATE TABLE IF NOT EXISTS node_modifications (
-      id TEXT PRIMARY KEY,
-      draft_id TEXT NOT NULL,
-      sp_id TEXT NOT NULL,
-      action TEXT NOT NULL,
-      previous_text TEXT,
-      new_text TEXT,
-      actor TEXT NOT NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-    CREATE INDEX IF NOT EXISTS idx_nmod_draft ON node_modifications(draft_id);
-    CREATE INDEX IF NOT EXISTS idx_nmod_sp ON node_modifications(sp_id);
 
     -- Recipes table (automation workflows)
     CREATE TABLE IF NOT EXISTS recipes (
@@ -1390,20 +1273,6 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
       END IF;
     END $$;
 
-    -- Node Relations (Inter-node Relations)
-    CREATE TABLE IF NOT EXISTS node_relations (
-      id TEXT PRIMARY KEY,
-      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-      commit_hash TEXT NOT NULL,
-      source_id TEXT NOT NULL,
-      target_id TEXT NOT NULL,
-      type TEXT NOT NULL,
-      reasoning TEXT,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-    CREATE INDEX IF NOT EXISTS idx_nr_commit ON node_relations(commit_hash);
-    CREATE INDEX IF NOT EXISTS idx_nr_project ON node_relations(project_id);
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_nr_pair ON node_relations(commit_hash, source_id, target_id, type);
 
     -- Migration: Add autopilot_config column to projects (Knowledge Autopilot)
     ALTER TABLE projects ADD COLUMN IF NOT EXISTS autopilot_config JSONB;
@@ -1503,7 +1372,7 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
     ALTER TABLE yops_log ADD COLUMN IF NOT EXISTS topic_id TEXT;
   `);
 
-  // ── Schema v30: Trees + Tree Relations tables (live tree state) ──
+  // ── Schema v30: Trees table (live tree state) ──
   await sql.unsafe(`
     CREATE TABLE IF NOT EXISTS trees (
       conversation_id TEXT NOT NULL REFERENCES conversations(conversation_id) ON DELETE CASCADE,
@@ -1526,19 +1395,6 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
     CREATE INDEX IF NOT EXISTS idx_trees_conv_topic ON trees(conversation_id, topic_id);
     CREATE INDEX IF NOT EXISTS idx_trees_manual ON trees(conversation_id, manual_edited) WHERE manual_edited = true;
 
-    CREATE TABLE IF NOT EXISTS tree_relations (
-      id TEXT PRIMARY KEY,
-      conversation_id TEXT NOT NULL REFERENCES conversations(conversation_id) ON DELETE CASCADE,
-      topic_id TEXT,
-      from_tree_id TEXT NOT NULL,
-      to_tree_id TEXT NOT NULL,
-      type TEXT NOT NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-    CREATE INDEX IF NOT EXISTS idx_trel_conversation ON tree_relations(conversation_id);
-    CREATE INDEX IF NOT EXISTS idx_trel_topic ON tree_relations(conversation_id, topic_id);
-    CREATE INDEX IF NOT EXISTS idx_trel_from ON tree_relations(from_tree_id);
-    CREATE INDEX IF NOT EXISTS idx_trel_to ON tree_relations(to_tree_id);
   `);
 
   // ── Schema v32: Rename frames → trees (migration for existing databases) ──
@@ -1549,11 +1405,6 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
       IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'frames') THEN
         ALTER TABLE frames RENAME TO trees;
         ALTER TABLE trees RENAME COLUMN frame_id TO tree_id;
-      END IF;
-      IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'frame_relations') THEN
-        ALTER TABLE frame_relations RENAME TO tree_relations;
-        ALTER TABLE tree_relations RENAME COLUMN from_frame_id TO from_tree_id;
-        ALTER TABLE tree_relations RENAME COLUMN to_frame_id TO to_tree_id;
       END IF;
       -- Rename indexes (safe — no-op if already renamed)
       IF EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'idx_frames_project') THEN
@@ -1568,18 +1419,6 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
       IF EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'idx_frames_manual') THEN
         ALTER INDEX idx_frames_manual RENAME TO idx_trees_manual;
       END IF;
-      IF EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'idx_frel_conversation') THEN
-        ALTER INDEX idx_frel_conversation RENAME TO idx_trel_conversation;
-      END IF;
-      IF EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'idx_frel_topic') THEN
-        ALTER INDEX idx_frel_topic RENAME TO idx_trel_topic;
-      END IF;
-      IF EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'idx_frel_from') THEN
-        ALTER INDEX idx_frel_from RENAME TO idx_trel_from;
-      END IF;
-      IF EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'idx_frel_to') THEN
-        ALTER INDEX idx_frel_to RENAME TO idx_trel_to;
-      END IF;
     END
     $$;
   `);
@@ -1589,23 +1428,7 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
     ALTER TABLE trees ADD COLUMN IF NOT EXISTS slot_quotes JSONB;
   `);
 
-  // ── Schema v35: commit_rewrites — append-only rewrite log ──
   await sql.unsafe(`
-    CREATE TABLE IF NOT EXISTS commit_rewrites (
-      id TEXT PRIMARY KEY,
-      project_id TEXT NOT NULL,
-      branch TEXT NOT NULL,
-      operation TEXT NOT NULL,
-      source_hashes JSONB NOT NULL,
-      result_hash TEXT NOT NULL,
-      base_hash TEXT,
-      ops_replayed INTEGER NOT NULL,
-      yops_log_ids JSONB NOT NULL,
-      author JSONB NOT NULL,
-      created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS idx_commit_rewrites_project ON commit_rewrites(project_id);
-    CREATE INDEX IF NOT EXISTS idx_commit_rewrites_result ON commit_rewrites(result_hash);
 
     -- ═══════════════════════════════════════════════════════════════
     -- Soft Delete support
@@ -2812,32 +2635,6 @@ async function ensurePortableDeliverySchema(sql: postgres.Sql): Promise<void> {
       ADD CONSTRAINT workspace_deliveries_format_check
         CHECK (format IN ('json', 'yaml', 'bundle'));
   `);
-
-  // Schema v85: append-only desired/actual history for fixed portable artifact deployment.
-  await sql.unsafe(`
-    CREATE TABLE IF NOT EXISTS workspace_deployments (
-      id TEXT PRIMARY KEY,
-      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-      workspace_id TEXT NOT NULL,
-      environment TEXT NOT NULL,
-      kind TEXT NOT NULL CHECK (kind IN ('deploy', 'rollback')),
-      delivery_id TEXT NOT NULL REFERENCES workspace_deliveries(id) ON DELETE RESTRICT,
-      artifact_digest TEXT NOT NULL,
-      previous_artifact_digest TEXT,
-      idempotency_key TEXT NOT NULL,
-      request_digest TEXT NOT NULL,
-      adapter TEXT NOT NULL CHECK (adapter = 't3x.fixed-slot/v1'),
-      desired_artifact_digest TEXT NOT NULL,
-      actual_artifact_digest TEXT NOT NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      CHECK (artifact_digest = desired_artifact_digest),
-      CHECK (desired_artifact_digest = actual_artifact_digest)
-    );
-    CREATE UNIQUE INDEX IF NOT EXISTS workspace_deployments_idempotency
-      ON workspace_deployments(project_id, workspace_id, environment, idempotency_key);
-    CREATE INDEX IF NOT EXISTS workspace_deployments_history
-      ON workspace_deployments(project_id, workspace_id, environment, created_at);
-  `);
 }
 
 // v87–89 updates also run on the post-v83 path to preserve principal-owned drafts.
@@ -3289,6 +3086,23 @@ async function recordSchemaVersion(
         ALTER TABLE projects ADD COLUMN apps_may_merge BOOLEAN NOT NULL DEFAULT TRUE;
         UPDATE projects SET apps_may_merge = apps_may_approve;
       END IF;
+    END $$;
+  `);
+  // v114. Tables that no function uses any more. One that still holds rows is kept.
+  await sql.unsafe(`
+    DO $$ DECLARE unused TEXT; used BOOLEAN; BEGIN
+      FOREACH unused IN ARRAY ARRAY[
+        'agent_drafts', 'commit_rewrites', 'leaf_output_edits', 'extraction_feedback',
+        'knowledge_conflicts', 'leaf_history', 'metrics_events', 'node_modifications',
+        'node_relations', 'tree_relations', 'workspace_deployments'
+      ]
+      LOOP
+        IF to_regclass(unused) IS NOT NULL THEN
+          EXECUTE format('LOCK TABLE %I IN ACCESS EXCLUSIVE MODE', unused);
+          EXECUTE format('SELECT EXISTS (SELECT 1 FROM %I)', unused) INTO used;
+          IF NOT used THEN EXECUTE format('DROP TABLE %I', unused); END IF;
+        END IF;
+      END LOOP;
     END $$;
   `);
   await sql.unsafe(`

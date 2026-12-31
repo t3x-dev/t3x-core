@@ -39,13 +39,6 @@ export const aggregateQueries = {
     count(*) FILTER (WHERE runner_assertions IS NOT NULL)::int AS with_runner_assertions,
     count(DISTINCT commit_hash)::int AS referenced_commits
     FROM leaves WHERE project_id = $1`,
-  history: `SELECT count(*)::int AS total FROM leaf_history h
-    JOIN leaves l ON l.id = h.leaf_id WHERE l.project_id = $1`,
-  edits: `SELECT count(*)::int AS total,
-    count(*) FILTER (WHERE l.id IS NULL)::int AS orphaned,
-    count(*) FILTER (WHERE l.id IS NOT NULL AND l.project_id <> e.project_id)::int AS project_mismatches
-    FROM leaf_output_edits e LEFT JOIN leaves l ON l.id = e.leaf_id
-    WHERE e.project_id = $1`,
   pins: `SELECT count(*)::int AS total,
     count(*) FILTER (WHERE l.id IS NULL OR l.project_id <> p.project_id)::int AS unresolved
     FROM pins p LEFT JOIN leaves l ON l.id = p.ref_id

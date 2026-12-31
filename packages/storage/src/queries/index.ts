@@ -163,8 +163,6 @@ export {
   listPublicCatalogTagSuggestions,
   type PublicCatalogTagKind,
 } from './explore-tag-suggestions';
-// Extraction Feedback (Anchoring L4)
-export { type AdaptiveFeedbackStats, getAdaptiveFeedbackStats } from './extraction-feedback';
 export * from './field-order';
 // Global Settings (key-value config store)
 export { deleteGlobalSetting, getGlobalSetting, setGlobalSetting } from './global-settings';

@@ -127,7 +127,6 @@ describe('Project commands (kubectl-style)', () => {
         turns_count: 42,
         commits_count: 10,
         branches_count: 2,
-        drafts_count: 1,
       });
 
       const program = createProgram();

@@ -24,7 +24,7 @@ test('scan is read-only, project-bound and aggregate-only', async () => {
     },
     "project-'--"
   );
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 3);
   for (const call of calls.slice(1)) {
     assert.deepEqual(call.params, ["project-'--"]);
     assert.ok(call.query.includes('project_id = $1'));

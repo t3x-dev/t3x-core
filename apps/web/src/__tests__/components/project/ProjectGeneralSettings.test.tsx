@@ -133,19 +133,14 @@ it('counts active Workspace drafts across branches, independent of agent drafts'
       { ...current, projectId: 'other' },
     ],
   });
-  render(
-    <ProjectGeneralSettings
-      project={{ ...project, drafts_count: 0, branches_count: 1 }}
-      onSave={vi.fn()}
-    />
-  );
+  render(<ProjectGeneralSettings project={{ ...project, branches_count: 1 }} onSave={vi.fn()} />);
   expect(mocks.workspaces).toHaveBeenCalledWith(project.project_id);
   expect(screen.getByText('Workspace drafts').parentElement).toHaveTextContent('2');
   expect(screen.getByText('Branch').parentElement).toHaveTextContent('1');
 });
 
 it('only reports zero after a successful read and can retry without changing settings', () => {
-  const props = { project: { ...project, drafts_count: 7 }, onSave: vi.fn() };
+  const props = { project: project, onSave: vi.fn() };
   const refresh = vi.fn();
   const snapshot = { workspaces: [], refresh };
   mocks.workspaces.mockReturnValue({ ...snapshot, loading: true });

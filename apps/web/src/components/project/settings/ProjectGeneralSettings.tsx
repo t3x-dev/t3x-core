@@ -67,7 +67,7 @@ function CopyValue({ label, value }: { label: string; value: string }) {
 }
 
 function RepositoryStats({ project }: { project: ProjectDetail }) {
-  // Project drafts_count measures agent drafts. Count the active workspaces visible in this session.
+  // Count the active workspaces visible in this session.
   const { workspaces, loading, error, refresh } = useProjectWorkspaces(project.project_id);
   const commits = project.commits_count ?? project.stats?.commits_count;
   const branches = project.branches_count;
