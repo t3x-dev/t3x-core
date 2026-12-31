@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { WorkspaceAssistantEventSchema } from '@t3x-dev/api-client';
-import { type LLMPrompt, type NativeYValue, resolveNativeYOpsPath } from '@t3x-dev/core';
+import {
+  generationValueAtPath,
+  type LLMPrompt,
+  type NativeYValue,
+  resolveNativeYOpsPath,
+} from '@t3x-dev/core';
 import {
   findTurnsByConversation,
   findWorkspaceDraft,
@@ -755,6 +760,103 @@ describe('Workspace conversation', () => {
       [set(path, '随时查看项目')]
     );
     expect(JSON.stringify(runtime.generateStructured.mock.calls[0])).not.toContain('把摘要改短');
+  });
+  it('keeps the edits of a proposal that was not applied when a later message adds to it', async () => {
+    const ask = await fixture();
+    const generated = () => JSON.stringify(runtime.generateStructured.mock.calls[0]);
+    const first = await ask(
+      'Set the timeout to 45 and add offline use.',
+      [proposal('Set the timeout to 45', [timeout])],
+      [set(timeout, 45)],
+      rich
+    );
+    expect(first.context.openProposal).toBeUndefined();
+
+    // The reply asked about offline use in prose. The answer names only that part.
+    const second = await ask(
+      'Say it in the background: works offline.',
+      [proposal('Update the background', [path])],
+      [set(timeout, 45), set(path, 'Works offline')],
+      rich
+    );
+    expect(second.context.openProposal).toMatchObject({ edits: [set(timeout, 45)] });
+    expect(second.candidate).toMatchObject({ status: 'candidate', onlyPaths: [path, timeout] });
+    expect(generated()).toContain('Set the timeout to 45 and add offline use.');
+    expect(generated()).toContain('/turns/' + encodeURIComponent(second.turnHash));
+    expect(JSON.stringify(second.ops)).not.toContain('previousEdits');
+
+    // A third one keeps both, also after a reply that proposed nothing.
+    await ask('Where do I see the timeout?', [show({})], [], rich);
+    const third = await ask(
+      'Rename the service to Sync.',
+      [proposal('Rename the service', [heading])],
+      [set(timeout, 45), set(path, 'Works offline'), set(heading, 'Sync')],
+      rich
+    );
+    expect(generated()).toContain('Set the timeout to 45 and add offline use.');
+    const saved = await publishWorkspaceGeneration({
+      ...third.scope,
+      db: setup.db,
+      actor,
+      requestId: 'compose:' + third.candidate.transitionId,
+      transitionId: third.candidate.transitionId,
+    });
+    expect(saved.value.kind).toBe('published');
+    const { current } = await readWorkspaceAuthoring(setup.db, third.scope);
+    const values = [timeout, path, heading].map((at) => generationValueAtPath(current, at));
+    expect(values).toEqual([45, 'Works offline', 'Sync']);
+  });
+  it('leaves out the open proposal when the user turned it down', async () => {
+    const ask = await fixture();
+    await ask(
+      'Set the title to Sync and add offline use.',
+      [proposal('Rename the service', [heading])],
+      [set(heading, 'Sync')],
+      rich
+    );
+    const fresh = await ask(
+      'Forget all that. Only set the timeout to 60.',
+      [
+        {
+          name: 'requestProposal',
+          input: { instruction: 'Timeout 60', onlyPaths: [timeout], dropOpenProposal: true },
+        },
+      ],
+      [set(timeout, 60)],
+      rich
+    );
+    expect(fresh.candidate.onlyPaths).toEqual([timeout]);
+    expect(JSON.stringify(runtime.generateStructured.mock.calls[0])).not.toContain(
+      'add offline use'
+    );
+  });
+  it('does not bring back a proposal that was applied', async () => {
+    const ask = await fixture();
+    const first = await ask(
+      'Set the timeout to 45.',
+      [proposal('Set the timeout to 45', [timeout])],
+      [set(timeout, 45)],
+      rich
+    );
+    const saved = await publishWorkspaceGeneration({
+      ...first.scope,
+      db: setup.db,
+      actor,
+      requestId: 'compose:' + first.candidate.transitionId,
+      transitionId: first.candidate.transitionId,
+    });
+    expect(saved.value.kind).toBe('published');
+    const next = await ask(
+      'Rename the service to Sync.',
+      [proposal('Rename the service', [heading])],
+      [set(heading, 'Sync')],
+      rich
+    );
+    expect(next.context.openProposal).toBeUndefined();
+    expect(next.candidate.onlyPaths).toEqual([heading]);
+    expect(JSON.stringify(runtime.generateStructured.mock.calls[0])).not.toContain(
+      'Set the timeout to 45.'
+    );
   });
   it('does not publish a generated risk slot outside the bound Schema', async () => {
     const ask = await fixture();
