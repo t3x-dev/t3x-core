@@ -730,6 +730,32 @@ describe('Workspace conversation', () => {
     expect(unsafe.after.current).toEqual(clarification.before.current);
     expect(unsafe.after.pendingCandidates).toEqual([]);
   });
+  it('keeps a whole request as evidence while the user answers questions about it', async () => {
+    const ask = await fixture();
+    const first = '把摘要改短，再把背景改成“离线也能查看项目”。';
+    const question = { question: '摘要要多短？', options: ['一句话', '两句话'] };
+    await ask(first, [{ name: 'askClarification', input: question }]);
+    await ask('一句话', [
+      { name: 'askClarification', input: { question: '保留产品名吗？', options: ['保留'] } },
+    ]);
+    const settled = await ask(
+      '保留',
+      [proposal('Shorten the abstract and update the background', [path])],
+      [set(path, '离线也能查看项目')]
+    );
+    expect(settled.candidate.status).toBe('candidate');
+    const whole = JSON.stringify(runtime.generateStructured.mock.calls[0]);
+    for (const words of ['离线也能查看项目', '一句话', '保留']) expect(whole).toContain(words);
+    expect(whole).toContain('/turns/' + encodeURIComponent(settled.turnHash));
+
+    // That request is done. A new one does not bring the old words back as evidence.
+    await ask(
+      '背景改成“随时查看项目”',
+      [proposal('Update the background', [path])],
+      [set(path, '随时查看项目')]
+    );
+    expect(JSON.stringify(runtime.generateStructured.mock.calls[0])).not.toContain('把摘要改短');
+  });
   it('does not publish a generated risk slot outside the bound Schema', async () => {
     const ask = await fixture();
     const attempt = await ask(
