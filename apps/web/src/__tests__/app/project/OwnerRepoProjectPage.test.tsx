@@ -923,7 +923,9 @@ it('rejects an unknown branch without rendering State or falling back to main', 
   mocks.params.repoPath = ['Repo', 'branches', 'missing', 'schemas'];
   mocks.query = '';
   render(<OwnerRepoProjectPage />);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Branch missing was not found');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'There is no branch called missing. It may have been deleted. Go to main'
+  );
   expect(screen.queryByTestId('detail')).not.toBeInTheDocument();
   expect(mocks.replace).not.toHaveBeenCalled();
 });
@@ -1015,7 +1017,7 @@ it('does not treat a missing main branch as empty State on the short address', a
   mocks.listBranches.mockResolvedValue({ branches: [{ name: 'feature/release' }] });
   mocks.query = '';
   render(<OwnerRepoProjectPage />);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Branch main was not found');
+  expect(await screen.findByRole('alert')).toHaveTextContent('There is no branch called main.');
   expect(screen.queryByTestId('detail')).not.toBeInTheDocument();
   expect(mocks.replace).not.toHaveBeenCalled();
 });

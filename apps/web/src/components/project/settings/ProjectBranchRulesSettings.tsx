@@ -3,6 +3,8 @@
 import { GitBranch, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { branchRules, useBranchRules } from '@/hooks/projects/useBranchRules';
+import { type BranchToDelete, branchToDelete } from '@/hooks/projects/useDeleteBranch';
+import { DeleteBranch } from '../DeleteBranch';
 import { SettingsField, SettingsSection } from './SettingsSection';
 
 const DEFAULT_BRANCH = 'main';
@@ -24,19 +26,24 @@ const RULE_OPTIONS = [
 export function ProjectBranchRulesSettings({
   projectId,
   canChange = true,
+  canDelete = canChange,
 }: {
   projectId: string;
   /** Only an owner or admin changes a rule. Everybody else can read it. */
   canChange?: boolean;
+  /** Everybody who can edit can tidy up a branch. */
+  canDelete?: boolean;
 }) {
-  const { branches, error, loading, save, savingBranch, feedback, clearFeedback } =
+  const { branches, error, loading, save, savingBranch, feedback, clearFeedback, reload } =
     useBranchRules(projectId);
   const [selectedName, setSelectedName] = useState<string | null>(null);
 
+  const [deleted, setDeleted] = useState<BranchToDelete | null>(null);
+  const shown = branches.filter((candidate) => candidate.name !== deleted?.name);
   const branch =
-    branches.find((candidate) => candidate.name === selectedName) ??
-    branches.find((candidate) => candidate.name === DEFAULT_BRANCH) ??
-    branches[0] ??
+    shown.find((candidate) => candidate.name === selectedName) ??
+    shown.find((candidate) => candidate.name === DEFAULT_BRANCH) ??
+    shown[0] ??
     null;
   const commitRule = branch ? branchRules(branch).commit : null;
   // A custom policy has no place for the pull request rule.
@@ -48,7 +55,7 @@ export function ProjectBranchRulesSettings({
       description="Choose how changes reach a branch. As soon as a second person can edit, main takes them through a pull request, and anyone who can edit may merge it."
       icon={GitBranch}
       id="branch-rules"
-      title="Branch rules"
+      title="Branches"
     >
       <div className="grid gap-4">
         {error ? (
@@ -80,10 +87,14 @@ export function ProjectBranchRulesSettings({
                 onChange={(event) => {
                   clearFeedback();
                   setSelectedName(event.target.value);
+                  if (deleted) {
+                    setDeleted(null);
+                    void reload();
+                  }
                 }}
                 value={branch.name}
               >
-                {branches.map((candidate) => (
+                {shown.map((candidate) => (
                   <option key={candidate.name} value={candidate.name}>
                     {candidate.name}
                   </option>
@@ -151,7 +162,34 @@ export function ProjectBranchRulesSettings({
                   </output>
                 ))}
             </SettingsField>
+            {canDelete && branch.name !== DEFAULT_BRANCH && !deleted && (
+              <DeleteBranch
+                key={branch.name}
+                projectId={projectId}
+                branch={branchToDelete(branch)}
+                deleted={false}
+                askFirst
+                onChange={() => setDeleted(branchToDelete(branch))}
+              >
+                Not needed any more?
+              </DeleteBranch>
+            )}
           </>
+        )}
+        {deleted && (
+          <DeleteBranch
+            key={`deleted:${deleted.name}`}
+            projectId={projectId}
+            branch={deleted}
+            deleted
+            onChange={() => {
+              setSelectedName(deleted.name);
+              setDeleted(null);
+              void reload();
+            }}
+          >
+            {null}
+          </DeleteBranch>
         )}
       </div>
     </SettingsSection>

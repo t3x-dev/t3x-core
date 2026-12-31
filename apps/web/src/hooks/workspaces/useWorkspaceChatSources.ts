@@ -4,6 +4,7 @@ import { formatUserFacingError } from '@/domain/format/errors';
 import { useMaterialUpload } from '@/hooks/materials/useMaterialUpload';
 import { useProjectMaterials } from '@/hooks/materials/useProjectMaterials';
 import { usePinsCrud } from '@/hooks/pins/usePinsCrud';
+import { archiveMaterial } from '@/infrastructure/materials';
 import { getSharedApiClient } from '@/infrastructure/sharedApiClient';
 import { usePinsStore } from '@/store/pinsStore';
 import type { WorkspaceCandidate } from '@/types/workspaces';
@@ -61,6 +62,8 @@ export function useWorkspaceChatSources(
     id,
     included: included.has(id),
     attached: attached.has(id),
+    /** Nothing uses it now, so it can leave the list. */
+    unused: !included.has(id) && !attached.has(id),
   }));
 
   function ownsProject() {
@@ -139,6 +142,11 @@ export function useWorkspaceChatSources(
     },
     canUpload: !!view,
     uploadSource,
+    removeSource: (id: string) =>
+      run(async () => {
+        await archiveMaterial(projectId, id);
+        await inventory.refresh();
+      }),
     toggle: (id: string, included: boolean) => run(() => include(id, included)),
   };
 }

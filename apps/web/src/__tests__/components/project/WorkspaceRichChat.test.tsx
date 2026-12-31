@@ -60,6 +60,7 @@ const api = vi.hoisted(() => ({
   save: vi.fn(),
   upload: vi.fn(),
   materials: vi.fn(),
+  archiveMaterial: vi.fn(),
   pins: vi.fn(),
   pin: vi.fn(),
   unpin: vi.fn(),
@@ -208,6 +209,7 @@ vi.mock('@/queries/materials', () => ({ fetchMaterialsByProject: api.materials }
 vi.mock('@/commands/pins', () => ({ createPin: api.pin, deletePin: api.unpin }));
 vi.mock('@/infrastructure/materials', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/infrastructure/materials')>()),
+  archiveMaterial: api.archiveMaterial,
   uploadDocumentMaterial: api.upload,
 }));
 vi.mock('@/infrastructure/workspaceChatMessages', () => ({ saveWorkspaceChatMessage: api.save }));
@@ -935,6 +937,25 @@ describe('Workspace Shell sources', () => {
     expect(api.save.mock.calls[0][2].content_blocks).toBeUndefined();
     expect(api.draft).not.toHaveBeenCalled();
     expect(api.upload).not.toHaveBeenCalled();
+  });
+  it('removes a source that nothing uses, after a question', async () => {
+    const other = { ...source, id: 'm2', title: 'Deferred' };
+    api.materials.mockResolvedValue([source, other]);
+    api.pins.mockResolvedValue([{ id: 'pin1', type: 'import', ref_id: 'm1' }]);
+    await open();
+    await picker();
+    const remove = await screen.findByRole('menuitem', { name: 'Remove Deferred' });
+    expect(screen.queryByRole('menuitem', { name: 'Remove Notes' })).toBeNull();
+    fireEvent.click(remove);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Keep' }));
+    expect(api.archiveMaterial).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove Deferred' }));
+    api.materials.mockResolvedValue([source]);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove source' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('menuitemcheckbox', { name: /Deferred/ })).toBeNull()
+    );
+    expect(api.archiveMaterial).toHaveBeenCalledExactlyOnceWith('project', 'm2');
   });
   it('adds a reusable document with the latest workspace revision and keeps existing sources', async () => {
     await open();

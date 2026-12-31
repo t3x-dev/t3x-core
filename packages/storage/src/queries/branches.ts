@@ -5,9 +5,11 @@
  */
 
 import { generateBranchId } from '@t3x-dev/core';
-import { and, desc, eq, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { type Branch, branches } from '../schema';
+import { transitionPolicyBindings } from '../schema-transition-commits';
+import { drafts } from '../schema-trees';
 import { type CursorPage, decodeCursor, toCursorPage } from './pagination';
 
 export interface CreateBranchInput {
@@ -212,30 +214,126 @@ export async function switchBranch(
   });
 }
 
+/** True when another branch has this commit too, so nothing gets lost without this one. */
+export async function isCommitOnAnotherBranch(
+  db: AnyDB,
+  projectId: string,
+  branchName: string,
+  commit: string
+): Promise<boolean> {
+  const rows = (await db.execute(sql`
+    WITH RECURSIVE history(digest) AS (
+      SELECT ${branches.headCommitHash} FROM ${branches}
+      WHERE ${branches.projectId} = ${projectId} AND ${branches.name} <> ${branchName}
+        AND ${branches.headCommitHash} IS NOT NULL
+      UNION
+      SELECT parent.value ->> 'digest'
+      FROM history
+      JOIN transition_commits member
+        ON member.project_id = ${projectId} AND member.digest = history.digest
+      JOIN transition_objects object ON object.digest = member.digest
+      CROSS JOIN LATERAL jsonb_array_elements(object.canonical_json::jsonb -> 'parents') parent
+    )
+    SELECT 1 FROM history WHERE digest = ${commit} LIMIT 1
+  `)) as unknown as unknown[] | { rows: unknown[] };
+  return (Array.isArray(rows) ? rows : rows.rows).length > 0;
+}
+
+/** Holds a branch still for the rest of the caller's transaction. */
+export async function lockBranch(
+  db: AnyDB,
+  projectId: string,
+  branchName: string
+): Promise<Branch | null> {
+  const [branch] = await db
+    .select()
+    .from(branches)
+    .where(and(eq(branches.projectId, projectId), eq(branches.name, branchName)))
+    .for('update');
+  return branch ?? null;
+}
+
 /**
- * Delete a branch
- *
- * Fix 8: Wrap in transaction. The existence/currency check and the DELETE are
- * wrapped in a transaction so a concurrent switchBranch call cannot make this
- * branch current between the read and the delete.
+ * Takes away the name of a branch and its rule. Its commits stay, and its drafts are put aside
+ * until a branch gets this name again. The caller checks first that nothing gets lost.
  */
 export async function deleteBranch(
   db: AnyDB,
   projectId: string,
   branchName: string
 ): Promise<boolean> {
-  return db.transaction(async (tx) => {
-    // Don't delete current branch — re-read inside the transaction
-    const branch = await findBranchByName(tx as AnyDB, projectId, branchName);
-    if (!branch || branch.isCurrent === 1) return false;
-
-    const result = await tx
-      .delete(branches)
-      .where(and(eq(branches.projectId, projectId), eq(branches.name, branchName)))
-      .returning();
-
-    return result.length > 0;
+  if (branchName === 'main') return false;
+  return db.transaction(async (rawTx) => {
+    const tx = rawTx as AnyDB;
+    const branch = await lockBranch(tx, projectId, branchName);
+    if (!branch) return false;
+    await tx
+      .update(drafts)
+      .set({ status: 'abandoned', updatedAt: new Date() })
+      .where(
+        and(
+          eq(drafts.projectId, projectId),
+          eq(drafts.targetBranch, branchName),
+          eq(drafts.status, 'editing'),
+          isNotNull(drafts.workspaceId)
+        )
+      );
+    await tx
+      .delete(transitionPolicyBindings)
+      .where(
+        and(
+          eq(transitionPolicyBindings.projectId, projectId),
+          eq(transitionPolicyBindings.refName, branchName)
+        )
+      );
+    await tx.delete(branches).where(eq(branches.branchId, branch.branchId));
+    if (branch.isCurrent === 1) {
+      await ensureMainBranch(tx, projectId);
+      await switchBranch(tx, projectId, 'main');
+    }
+    return true;
   });
+}
+
+/** The drafts that were put aside when a branch with this name was deleted. */
+export async function listDraftsOfDeletedBranch(
+  db: AnyDB,
+  projectId: string,
+  branchName: string
+): Promise<{ id: string; workspaceId: string }[]> {
+  const own = `workspace_branch:${encodeURIComponent(branchName)}`;
+  const rows = await db
+    .select({
+      id: drafts.id,
+      workspaceId: drafts.workspaceId,
+      owner: sql<string>`COALESCE(${drafts.ownerPrincipalKind} || ':' || ${drafts.ownerPrincipalId}, ${drafts.id})`,
+    })
+    .from(drafts)
+    .where(
+      and(
+        eq(drafts.projectId, projectId),
+        eq(drafts.targetBranch, branchName),
+        eq(drafts.status, 'abandoned')
+      )
+    )
+    .orderBy(desc(sql`${drafts.workspaceId} = ${own}`), desc(drafts.updatedAt));
+  const owners = new Set<string>();
+  // Nobody can have two drafts on one branch.
+  return rows.flatMap(({ id, workspaceId, owner }) => {
+    if (!workspaceId || (workspaceId !== own && !workspaceId.startsWith(`${own}:`))) return [];
+    if (owners.has(owner)) return [];
+    owners.add(owner);
+    return [{ id, workspaceId }];
+  });
+}
+
+/** Everybody finds the draft again that they had on this branch. */
+export async function reopenDrafts(db: AnyDB, ids: readonly string[]): Promise<void> {
+  if (!ids.length) return;
+  await db
+    .update(drafts)
+    .set({ status: 'editing', updatedAt: new Date() })
+    .where(and(inArray(drafts.id, [...ids]), eq(drafts.status, 'abandoned')));
 }
 
 /**

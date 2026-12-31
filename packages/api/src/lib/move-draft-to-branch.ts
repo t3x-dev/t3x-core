@@ -7,12 +7,13 @@ import {
   DraftAuthoringConflictError,
   findBranchByName,
   findWorkspaceDraft,
+  listDraftsOfDeletedBranch,
   transactWorkspaceAuthoring,
   transactWorkspaceReconciliation,
   type WorkspaceOwner,
 } from '@t3x-dev/storage';
 import { canonicalizeProtocolValue } from '@t3x-dev/transition';
-import { createBranchWorkspace } from './branch-workspace';
+import { branchWorkspaceId, createBranchWorkspace } from './branch-workspace';
 import {
   assertWorkspaceAuthoringCommandBasis,
   type WorkspaceAuthoringBasis,
@@ -84,6 +85,11 @@ export async function moveDraftToBranch(db: AnyDB, input: MoveDraftInput): Promi
       throw new DraftAuthoringConflictError(
         `A branch called ${input.name} exists already. Choose another name.`
       );
+    // Such a branch comes back with the draft that it had, so there is no room for this one.
+    if ((await listDraftsOfDeletedBranch(tx, projectId, input.name)).length)
+      throw new DraftAuthoringConflictError(
+        `${input.name} was the name of a deleted branch. Choose another name.`
+      );
     const branch: Branch = await createBranchWorkspace(tx, {
       projectId,
       name: input.name,
@@ -91,7 +97,7 @@ export async function moveDraftToBranch(db: AnyDB, input: MoveDraftInput): Promi
       actor: input.actor,
       owner: input.owner,
     });
-    const target = `workspace_branch:${encodeURIComponent(branch.name)}`;
+    const target = branchWorkspaceId(branch.name);
     const moved = await transactWorkspaceAuthoring(
       tx,
       { projectId, workspaceId: target, refName: branch.name },

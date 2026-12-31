@@ -206,7 +206,18 @@ function OwnerRepoProjectPageContent() {
     if (!branches.loading && !branches.error)
       return (
         <p role="alert" className="p-6">
-          Branch {branchForPage} was not found in this repository.
+          There is no branch called {branchForPage}.
+          {branchForPage !== 'main' && (
+            <>
+              {' It may have been deleted. '}
+              <Link
+                className="font-semibold underline underline-offset-2"
+                href={address.canonical_path ?? getProjectIdRepoPath(address.project_id)}
+              >
+                Go to main
+              </Link>
+            </>
+          )}
         </p>
       );
   }

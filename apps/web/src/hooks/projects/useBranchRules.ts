@@ -63,6 +63,7 @@ export function useBranchRules(projectId: string) {
     error,
     loading,
     save,
+    reload: load,
     savingBranch,
     feedback,
     clearFeedback: () => setFeedback(null),

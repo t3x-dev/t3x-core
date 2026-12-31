@@ -726,6 +726,21 @@ describe('ProjectReviewsTab', () => {
       expect(await screen.findByRole('button', { name: 'Close pull request' })).toBeVisible();
       expect(screen.queryByRole('button', { name: 'Reopen pull request' })).toBeNull();
     });
+
+    it('offers to restore a deleted branch, before anything can be reopened', async () => {
+      pullRequestApi.fetchPullRequest.mockResolvedValue({
+        ...blockedPullRequestDetail,
+        ...open[0],
+        status: 'closed',
+        current_heads: { source_commit_id: null, target_commit_id: 'sha256:target' },
+      });
+      pullRequestApi.fetchMergeReview.mockResolvedValue({ ...conflictReview, changes: [] });
+      render(<ProjectReviewsTab projectId="list" />);
+      await screen.findByText('Release note cleanup');
+      openPullRequest();
+      expect(await screen.findByRole('button', { name: 'Restore branch' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Reopen pull request' })).toBeNull();
+    });
   });
 
   it('shows loading and failure separately from empty data and retries the list request', async () => {
@@ -1202,7 +1217,7 @@ describe('ProjectReviewsTab', () => {
 
     fireEvent.click(behindOption);
     expect(screen.getByRole('button', { name: 'Create pull request' })).toBeDisabled();
-    expect(screen.getAllByText(/Behind base/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/is already in main/).length).toBeGreaterThan(0);
   });
 
   it('shows committed source branches even when the selected base has no commit', async () => {

@@ -246,7 +246,7 @@ describe('Branches Storage', () => {
       expect(found).toBeNull();
     });
 
-    it('refuses to delete current branch', async () => {
+    it('refuses to delete main', async () => {
       const newProject = await insertProject(db, testData.project({ name: 'No Delete Current' }));
       await insertBranch(db, { projectId: newProject.projectId, name: 'main' });
 
