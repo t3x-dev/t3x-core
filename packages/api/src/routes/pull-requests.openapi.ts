@@ -13,6 +13,7 @@ import {
   acquirePullRequestLock,
   addPullRequestActivity,
   type Branch,
+  closeFixedIssues,
   commitMergeDraft,
   createMergeDraft,
   createPullRequest,
@@ -21,6 +22,7 @@ import {
   findBranchByName,
   findBranchesByProject,
   findPullRequestByNumber,
+  fixedIssueNumbers,
   getMergeDraft,
   listPullRequestActivity,
   listPullRequestChecks,
@@ -40,7 +42,6 @@ import { getAuthorFromContext } from '../lib/auth';
 import { commitDistances } from '../lib/commit-distances';
 import { getDB } from '../lib/db';
 import { zodErrorHook } from '../lib/errors';
-import { computeMergeChecks } from '../lib/merge-checks';
 import { readMergeDraftDecision, type StoredMergeDecision } from '../lib/merge-draft-decisions';
 import { assertProjectAccess, getUserId } from '../lib/project-access';
 import {
@@ -1026,8 +1027,6 @@ async function runPullRequestReadiness(
       const unresolvedConflicts = prepared.conflicts.filter(
         (conflict) => !decisions.conflictResolutions[conflict.path]
       );
-      const serverChecks = await computeMergeChecks(tx, draft);
-      const serverChecksPassed = serverChecks.every((check) => check.passed);
       const schemaInspection = await inspectRepositoryYOpsMergeSchema({ ...mergeInput, decisions });
       const schemaValid =
         !schemaInspection.error &&
@@ -1035,7 +1034,7 @@ async function runPullRequestReadiness(
         (!schemaInspection.validation ||
           schemaInspection.validation.predicate.outcome === 'passed');
       const nextStatus: PullRequestStatus =
-        unresolvedConflicts.length === 0 && serverChecksPassed && schemaValid ? 'ready' : 'blocked';
+        unresolvedConflicts.length === 0 && schemaValid ? 'ready' : 'blocked';
       const diffSummary = {
         changed_nodes:
           prepared.autoKept.length +
@@ -1090,14 +1089,6 @@ async function runPullRequestReadiness(
           startedAt: now,
           completedAt: now,
         },
-        ...serverChecks.map((check) => ({
-          kind: 'review_requirement' as const,
-          status: check.passed ? ('passed' as const) : ('blocked' as const),
-          title: check.label,
-          message: check.detail ?? null,
-          startedAt: now,
-          completedAt: now,
-        })),
         ...(schemaInspection.schema
           ? [
               {
@@ -2124,6 +2115,16 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
         },
         createdAt: mergedAt,
       });
+      // An issue is about what the project says now, which is its main branch.
+      if (updated.targetBranch === 'main')
+        await closeFixedIssues(tx, {
+          projectId,
+          numbers: fixedIssueNumbers(
+            [updated.title, updated.description, updated.linkedWork].join('\n')
+          ),
+          pullRequestNumber: updated.number,
+          actorId,
+        });
       return {
         kind: 'merged' as const,
         pullRequest: updated,

@@ -2,7 +2,7 @@ import type { useRepositoryName } from '@/hooks/projects/useRepositoryName';
 
 export function RepositoryNameFeedback({ check }: { check: ReturnType<typeof useRepositoryName> }) {
   return (
-    <div className="mt-1.5 text-xs text-[var(--text-secondary)]" aria-live="polite">
+    <div className="mt-2 text-xs text-[var(--text-secondary)]" aria-live="polite">
       {check.pending && <p>Checking name and availability…</p>}
       {check.error && (
         <p role="alert">

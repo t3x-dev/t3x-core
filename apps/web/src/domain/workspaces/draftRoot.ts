@@ -1,9 +1,17 @@
 import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
+import { authoringSemanticContent } from './authoringReview';
 import { type DraftYOp, draftPathSegment } from './draftStructure';
 import { applyDraftOpsToCurrent } from './manualStaging';
 
 function mapping(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+// Only offer the built-in definition for the single root supported by preparation.
+export function hasSinglePrdRoot(current: unknown) {
+  const semantic = authoringSemanticContent(current);
+  if (semantic) return semantic.trees.length === 1 && semantic.trees[0]?.key === 'prd';
+  return mapping(current) && Object.keys(current).length === 1 && Object.hasOwn(current, 'prd');
 }
 
 /** A manual relocation, never an implicit reinterpretation of the stored document. */

@@ -9,7 +9,6 @@ import {
   getCanonicalRepositoryPath,
   getProjectIdHistoryPath,
   getProjectIdRepoPath,
-  workspaceLocation,
 } from '@/domain/project/repoPath';
 import { type StateEntry, stateWorkspaceHref } from '@/domain/project/workspaceEntry';
 import { schemaDraftReturn } from '@/domain/schemas/schemaReading';
@@ -115,25 +114,18 @@ export function useRepositoryTools(
     opened.current = address;
     ref.current.openEntry(target, resume ? field?.editor : undefined);
   }, [ref, source, target, address, inspect, review, resume, field?.editor]);
-  const classic = new URLSearchParams();
-  if (draft) classic.set('workspace', draft.workspaceId);
   const links = (
-    <>
-      <Link
-        prefetch={false}
-        href={getProjectIdHistoryPath(projectId, {
-          repositoryPath: repository,
-          branch,
-          field: field ? source?.field : undefined,
-          returnTo: stateWorkspaceHref(base, branch, source, 'history'),
-        })}
-      >
-        History
-      </Link>
-      <Link prefetch={false} href={workspaceLocation(base, branch, classic)}>
-        Classic workspace
-      </Link>
-    </>
+    <Link
+      prefetch={false}
+      href={getProjectIdHistoryPath(projectId, {
+        repositoryPath: repository,
+        branch,
+        field: field ? source?.field : undefined,
+        returnTo: stateWorkspaceHref(base, branch, source, 'history'),
+      })}
+    >
+      History
+    </Link>
   );
   const status = inspect ? (
     <div className={styles.origin}>

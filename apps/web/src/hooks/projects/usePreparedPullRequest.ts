@@ -1,5 +1,6 @@
 import type { WorkspaceChatBlock } from '@t3x-dev/api-client';
 import { useCallback, useEffect, useState } from 'react';
+import { announceReviewsChanged } from '@/hooks/projects/useProjectReviews';
 import {
   type ApiProjectPullRequest,
   fetchProjectPullRequests,
@@ -44,16 +45,16 @@ export function usePreparedPullRequest(projectId: string, block: PullRequestBloc
     setCreating(true);
     setError(undefined);
     try {
-      setCreated(
-        await openProjectPullRequest(projectId, {
-          title: block.title,
-          description: block.description,
-          source_branch: block.sourceBranch,
-          target_branch: block.targetBranch,
-          expected_source_commit_id: block.sourceCommitId,
-          expected_target_commit_id: block.targetCommitId,
-        })
-      );
+      const opened = await openProjectPullRequest(projectId, {
+        title: block.title,
+        description: block.description,
+        source_branch: block.sourceBranch,
+        target_branch: block.targetBranch,
+        expected_source_commit_id: block.sourceCommitId,
+        expected_target_commit_id: block.targetCommitId,
+      });
+      setCreated(opened);
+      announceReviewsChanged(projectId);
     } catch (cause) {
       // A lost response may still have created it.
       const found = await findCreated(projectId, block).catch(() => undefined);

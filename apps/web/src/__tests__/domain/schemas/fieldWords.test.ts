@@ -113,3 +113,17 @@ it('lists one change for each field, then relations and shared rules', () => {
     });
   expect(schemaFieldChanges(after, after)).toEqual([]);
 });
+
+it('lists only what a person wrote when a project gets its first Schema', () => {
+  const first = {
+    yschema: '0.1',
+    name: 'studio:sha256:f164',
+    strict: false,
+    relationTypes: {},
+    nodes: { trip: { slots: {} } },
+  };
+  expect(schemaFieldChanges({}, first).map(({ path }) => path)).toEqual(['trip']);
+  expect(
+    schemaFieldChanges(first, { ...first, name: 'acme/trip', strict: true }).map(({ path }) => path)
+  ).toEqual(['name', 'strict']);
+});

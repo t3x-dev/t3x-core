@@ -1,8 +1,9 @@
 'use client';
 
-import { Braces, ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
-import { useId, useState } from 'react';
+import { type CSSProperties, useId, useState } from 'react';
+import { SchemaMark } from '@/components/icons/SchemaMark';
 import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 import type { CommittedSchemaState } from '@/hooks/commits/useCommittedSchema';
 import styles from './StateInspection.module.css';
@@ -66,7 +67,7 @@ export function StateEmptyContent({
             onClick={() => setExpanded((value) => !value)}
           >
             {expanded ? <ChevronDown /> : <ChevronRight />}
-            <Braces />
+            <SchemaMark />
             Expected structure <span>From committed Schema · No stored values</span>
           </button>
           {expanded ? (
@@ -78,7 +79,10 @@ export function StateEmptyContent({
               {fields.length ? (
                 <ul className={styles.expectedFields}>
                   {visibleFields.map((field) => (
-                    <li key={field.path} style={{ paddingLeft: 12 + field.depth * 24 }}>
+                    <li
+                      key={field.path}
+                      style={{ '--indent': `${field.depth * 24}px` } as CSSProperties}
+                    >
                       <span className={styles.expectedName}>
                         {field.expandable && fields.length > 12 ? (
                           <button

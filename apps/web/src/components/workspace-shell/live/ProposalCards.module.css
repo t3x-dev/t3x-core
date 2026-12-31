@@ -2,7 +2,7 @@
 .evidence summary {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .notice,
@@ -18,7 +18,7 @@
 .note,
 .error,
 .progress {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .notice {
@@ -28,7 +28,7 @@
 .outcome {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 8px;
   padding: 16px;
   background: var(--surface-soft);
   border-radius: var(--corner-control);
@@ -40,7 +40,7 @@
 }
 
 .outcome p {
-  margin: 4px 0 6px;
+  margin: 4px 0 8px;
 }
 
 .outcome strong {
@@ -60,7 +60,7 @@
 
 .warnings li {
   display: flex;
-  gap: 7px;
+  gap: 8px;
   align-items: flex-start;
   padding-block: 4px;
 }
@@ -115,12 +115,12 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   padding-block: 8px;
-  gap: 10px 16px;
+  gap: 8px 16px;
 }
 
 .evidence code {
   color: var(--text-primary);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 @media (prefers-reduced-motion: no-preference) {

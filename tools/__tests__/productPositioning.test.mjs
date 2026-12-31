@@ -66,7 +66,7 @@ test('public first-impression surfaces avoid the retired meaning-first frame', (
     'apps/web/src/app/page.tsx',
     'apps/web/src/app/onboarding/namespace/page.tsx',
     'apps/web/src/components/onboarding/PersonalNamespaceOnboarding.tsx',
-    'apps/web/src/components/workspaces/WorkspaceComposeReviewSurface.tsx',
+    'apps/web/src/components/workspace-shell/live/DraftCard.tsx',
     'tools/screenshot-demo.mjs',
   ];
   const oldPhrases = [

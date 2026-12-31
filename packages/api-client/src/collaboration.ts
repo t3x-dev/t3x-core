@@ -11,6 +11,8 @@ export const CollaborationPrincipalKindSchema = z.enum(['human', 'agent', 'servi
 export const NamespaceRoleSchema = z.enum(['owner', 'admin', 'editor', 'viewer']);
 export const NamespaceMemberRoleSchema = z.enum(['admin', 'editor', 'viewer']);
 export const ProjectGrantRoleSchema = z.enum(['admin', 'editor', 'viewer']);
+/** An invitation can also offer the repository itself. It moves when the person accepts. */
+export const ProjectInvitationRoleSchema = z.enum(['owner', ...ProjectGrantRoleSchema.options]);
 export const CollaborationStatusSchema = z.enum(['active', 'suspended', 'revoked']);
 export const CollaborationInvitationStatusSchema = z.enum([
   'pending',
@@ -51,6 +53,7 @@ export type CollaborationPrincipalKind = z.infer<typeof CollaborationPrincipalKi
 export type NamespaceRole = z.infer<typeof NamespaceRoleSchema>;
 export type NamespaceMemberRole = z.infer<typeof NamespaceMemberRoleSchema>;
 export type ProjectGrantRole = z.infer<typeof ProjectGrantRoleSchema>;
+export type ProjectInvitationRole = z.infer<typeof ProjectInvitationRoleSchema>;
 export type CollaborationStatus = z.infer<typeof CollaborationStatusSchema>;
 export type CollaborationInvitationStatus = z.infer<typeof CollaborationInvitationStatusSchema>;
 export type NamespaceAction = z.infer<typeof NamespaceActionSchema>;
@@ -253,7 +256,7 @@ const ProjectInvitationSchema = CollaborationInvitationBaseSchema.extend({
       project_id: ResourceIdSchema,
     })
     .strict(),
-  role: ProjectGrantRoleSchema,
+  role: ProjectInvitationRoleSchema,
 })
   .strict()
   .superRefine(validateInvitationLifecycle);
@@ -389,7 +392,7 @@ export const CreateProjectInvitationRequestSchema = z
   .object({
     recipient: ProjectInvitationRecipientInputSchema,
     expires_at: InstantSchema,
-    role: ProjectGrantRoleSchema,
+    role: ProjectInvitationRoleSchema,
   })
   .strict();
 
@@ -489,6 +492,13 @@ export const AcceptCollaborationInvitationResponseSchema = z
         .object({
           kind: z.literal('project_grant'),
           grant: ProjectGrantSchema,
+        })
+        .strict(),
+      z
+        .object({
+          kind: z.literal('project_ownership'),
+          project_id: ResourceIdSchema,
+          namespace_id: ResourceIdSchema,
         })
         .strict(),
     ]),

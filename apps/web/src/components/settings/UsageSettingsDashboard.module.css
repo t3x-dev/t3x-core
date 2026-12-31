@@ -1,6 +1,6 @@
 .range {
   min-height: 36px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-control);
   background: var(--surface-card);
@@ -12,7 +12,7 @@
   gap: 20px;
 }
 .details h2 {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 500;
@@ -26,7 +26,7 @@
 .days {
   display: flex;
   align-items: flex-end;
-  gap: 3px;
+  gap: 4px;
   height: 64px;
 }
 .days span {

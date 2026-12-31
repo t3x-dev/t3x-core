@@ -13,6 +13,7 @@ import {
 import type {
   StoredCollaborationInvitationDto,
   StoredCollaborationPrincipalKind,
+  StoredProjectInvitationRole,
 } from './collaboration-lifecycle';
 import { DELETED_USER } from './users';
 
@@ -100,7 +101,7 @@ function invitationDto(
           namespace_id: invitation.namespaceId,
           project_id: invitation.projectId,
         },
-        role: invitation.role as 'admin' | 'editor' | 'viewer',
+        role: invitation.role as StoredProjectInvitationRole,
       }
     : {
         ...base,

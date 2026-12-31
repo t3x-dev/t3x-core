@@ -3,6 +3,7 @@ import {
   type Arrange,
   escapeHtml,
   isRecord,
+  label,
   placeholder,
   readState,
   type Section,
@@ -16,13 +17,6 @@ import {
  * with their values. Values are written exactly as they are.
  */
 const TITLE = /^(title|name)$/i;
-
-/** "open_questions" reads as "Open questions". Names that look like code stay as they are. */
-function label(name: string) {
-  if (!/^[\p{L}\p{N}_ ]+$/u.test(name) || /\p{Ll}\p{Lu}/u.test(name)) return name;
-  const words = name.replace(/_+/g, ' ').trim() || name;
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
 
 /** Text that needs the whole width stands under its name instead of beside it. */
 const isLong = (value: Value): boolean =>

@@ -8,14 +8,6 @@ import {
   type ComposeObjectCard,
   composeObjectChangeCards,
 } from './workspaces/composeObjectChanges';
-
-export interface ComposeActivityEvent {
-  id: string;
-  actions: WorkspaceAuthoringAction[];
-  startedAt: string;
-  endedAt: string;
-  idleBeforeMs: number;
-}
 export interface ComposeActivityMeta {
   eventId: string;
   actionId?: string;
@@ -47,46 +39,10 @@ export function groupComposeActivity(actions: readonly WorkspaceAuthoringAction[
     .reverse();
 }
 
-export function composeEventCards(
-  event: ComposeActivityEvent,
-  cards: Record<string, WorkspaceAuthoringCard[]>
-) {
-  const merged: WorkspaceAuthoringCard[] = [];
-  for (const action of event.actions) {
-    // Expand bootstrap containers first so later edits match their actual nodes.
-    const expanded = expandComposeActivityCards(cards[action.actionId] ?? []);
-    for (const card of expanded) {
-      let index = merged.findIndex((item) => item.path === card.path);
-      if (index < 0 && card.beforePath)
-        index = merged.findIndex((item) => item.path === card.beforePath);
-      if (index < 0) {
-        const identities = merged.flatMap((item, i) => (item.nodeId === card.nodeId ? [i] : []));
-        if (
-          identities.length === 1 &&
-          expanded.filter((item) => item.nodeId === card.nodeId).length === 1
-        )
-          index = identities[0];
-      }
-      const first = merged[index];
-      const combined = first
-        ? { ...card, before: first.before, beforePath: first.beforePath ?? first.path }
-        : { ...card };
-      if (index < 0) merged.push(combined);
-      else merged[index] = combined;
-    }
-  }
-  return merged;
-}
-
 export function expandComposeActivityCards(cards: readonly WorkspaceAuthoringCard[]) {
   return composeObjectChangeCards(cards).flatMap((card) =>
     card.objectChange || card.sourceCards ? [card] : expandComposeActivityCard(card)
   );
-}
-
-/** Preserve the existing operation projection used by Review and assistant receipts. */
-export function expandAuthoringCards(cards: readonly WorkspaceAuthoringCard[]) {
-  return cards.flatMap(expandComposeActivityCard);
 }
 
 function expandComposeActivityCard(card: WorkspaceAuthoringCard): WorkspaceAuthoringCard[] {
@@ -202,24 +158,5 @@ export function activityOperation(
     summary: reason ?? `Change ${card.path}`,
   };
 }
-
-/** The rail describes the change, while the channel badge describes its origin. */
-export function activityChangeKind(cards: readonly WorkspaceAuthoringCard[]) {
-  const kinds = new Set<'added' | 'removed' | 'modified'>();
-  for (const card of cards) {
-    if (card.before === undefined && card.after === undefined) continue;
-    kinds.add(
-      card.before === undefined ? 'added' : card.after === undefined ? 'removed' : 'modified'
-    );
-  }
-  if (kinds.size > 1) return 'mixed' as const;
-  return kinds.values().next().value ?? 'recorded';
-}
 export const activityChannelLabel = (channel?: WorkspaceAuthoringAction['channel']) =>
   channel ? { manual: 'Manual', mcp: 'MCP', assistant: 'AI', import: 'Import' }[channel] : 'Draft';
-export const activityValue = (value: unknown) =>
-  value === undefined
-    ? 'Absent'
-    : typeof value === 'string' && value
-      ? value
-      : JSON.stringify(value);

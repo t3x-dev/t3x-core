@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   checkPage,
   documentValue,
@@ -11,7 +12,7 @@ import type { AnyDB, getVerifiedTransitionCommitGraph, PageDesignRecord } from '
 import { pinoLogger } from '../middleware/logger';
 import { factNotes } from './fact-origins';
 
-type CommitGraph = NonNullable<Awaited<ReturnType<typeof getVerifiedTransitionCommitGraph>>>;
+export type CommitGraph = NonNullable<Awaited<ReturnType<typeof getVerifiedTransitionCommitGraph>>>;
 
 export function fillDesign(
   source: string,
@@ -28,6 +29,26 @@ export function fillDesign(
     title,
     notes,
   });
+}
+
+/** A design may only be proposed when every place exists and no value is typed into it. */
+export function checkedDesign(
+  source: string,
+  commitDigest: string,
+  graph: CommitGraph,
+  title: string
+) {
+  const { missing, copied, notShown, text } = fillDesign(source, commitDigest, graph, title);
+  const problems = [
+    ...missing.map((path) => `This version has no field "${path}".`),
+    ...copied.map((value) => `"${value.slice(0, 80)}" is typed into the design. Use its field.`),
+  ];
+  // A caller that got one path wrong needs to see how the others are written.
+  if (missing.length && notShown.length)
+    problems.push(`Fields this design does not use: ${notShown.slice(0, 40).join(', ')}.`);
+  if (problems.length) throw new PageDesignError(problems);
+  const digest = `sha256:${createHash('sha256').update(source, 'utf8').digest('hex')}`;
+  return { digest, notShown, text };
 }
 
 /** Null when a later version grew past what the design can draw. The simple page still works. */

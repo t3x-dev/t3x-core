@@ -115,7 +115,7 @@ function Row({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 py-3 first:pt-0 last:pb-0">
+    <div className="flex min-w-0 flex-col items-start gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1">
         <p className="text-[13px] font-semibold text-[var(--text-primary)]">{title}</p>
         <p className="mt-0.5 text-xs leading-[17px] text-[var(--text-secondary)]">{description}</p>

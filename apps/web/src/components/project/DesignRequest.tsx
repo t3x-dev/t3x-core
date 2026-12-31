@@ -15,14 +15,11 @@ const APPS = [
 export function DesignRequest({
   projectId,
   request,
-  first,
   open,
   onToggle,
 }: {
   projectId: string;
   request: string;
-  /** This page has no design yet. */
-  first: boolean;
   open: string | null;
   onToggle: (row: string) => void;
 }) {
@@ -51,7 +48,7 @@ export function DesignRequest({
   );
 
   return (
-    <ShareCard title={first ? 'Get your own design' : 'Get a new design'}>
+    <ShareCard title="Design with your own AI">
       {offered.length ? (
         offered.map(({ id, name, is }) => {
           const connected = data?.apps.some(
@@ -146,7 +143,7 @@ function CopyLine({
       <div className="flex items-start gap-1">
         <span
           dir="ltr"
-          className={`min-w-0 flex-1 py-1.5 break-words select-all ${code ? 'font-mono text-xs leading-5' : 'text-sm'}`}
+          className={`min-w-0 flex-1 py-2 break-words select-all ${code ? 'font-mono text-xs leading-5' : 'text-sm'}`}
         >
           {value}
         </span>

@@ -1,6 +1,6 @@
 'use client';
 
-import { CircleCheck, CircleX } from 'lucide-react';
+import { CircleAlert, CircleCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { AppHeader } from '@/components/layout/AppHeader';
@@ -193,7 +193,7 @@ export function PersonalNamespaceOnboarding({
                 {validation.valid ? (
                   <CircleCheck className="size-4" />
                 ) : (
-                  <CircleX className="size-4" />
+                  <CircleAlert className="size-4" />
                 )}
               </span>
             )}

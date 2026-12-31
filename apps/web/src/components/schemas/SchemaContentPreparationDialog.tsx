@@ -15,7 +15,7 @@ import {
   LoaderCircle,
   TriangleAlert,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -45,7 +45,9 @@ import {
   preparationCommands,
   readablePreparationPath,
 } from './SchemaPreparationFields';
+import { SettleValues } from './SettleValues';
 import { requiredContentChange } from './schemaPreparationSuggestions';
+import { settledDecisions, settleId, type ValueToSettle, valuesToSettle } from './valuesToSettle';
 
 const stepClass =
   'space-y-3 rounded-[var(--radius-md)] border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-4';
@@ -63,6 +65,25 @@ export type SchemaTargetInfo = {
   priorDefinition?: Record<string, unknown> | null;
 };
 
+const nextWords = {
+  review: {
+    button: 'Continue to review',
+    effect: 'Nothing is committed yet.',
+    applied: (revision: number) => `Schema applied to draft r${revision}`,
+    waiting: 'Opening Review…',
+    retry: 'Retry review',
+    failed: 'Could not open Review.',
+  },
+  commit: {
+    button: 'Save',
+    effect: 'The schema and these values become one commit.',
+    applied: () => 'Your changes are in your draft',
+    waiting: 'Saving…',
+    retry: 'Try again',
+    failed: 'It is not a commit yet.',
+  },
+};
+
 export function SchemaContentPreparationDialog({
   projectId,
   workspaceId,
@@ -77,7 +98,7 @@ export function SchemaContentPreparationDialog({
   open,
   onOpenChange,
   onPrepared,
-  continueToReview = false,
+  next,
   embedded = false,
 }: {
   projectId: string;
@@ -93,7 +114,8 @@ export function SchemaContentPreparationDialog({
   initialError?: string;
   targetInfo?: SchemaTargetInfo;
   superseded?: boolean;
-  continueToReview?: boolean;
+  /** What follows once the draft fits the schema. Without it, the draft is all that is saved. */
+  next?: 'review' | 'commit';
   embedded?: boolean;
 }) {
   const scope = JSON.stringify([projectId, workspaceId, revision, target, open]);
@@ -106,6 +128,7 @@ export function SchemaContentPreparationDialog({
   const [requirements, setRequirements] = useState<
     Record<string, SchemaPreparationPreview['issues'][number]>
   >({});
+  const [settled, setSettled] = useState<Record<string, ValueToSettle>>({});
   const [stale, setStale] = useState(false);
   const [confirmedChanges, setConfirmedChanges] = useState<string[]>([]);
   const [context, setContext] = useState<SchemaPreparationPreview>();
@@ -118,6 +141,7 @@ export function SchemaContentPreparationDialog({
     const token = ++epoch.current;
     setChanges([]);
     setRequirements({});
+    setSettled({});
     setStale(false);
     setConfirmedChanges([]);
     setContext(initialAttempt?.data);
@@ -189,7 +213,9 @@ export function SchemaContentPreparationDialog({
       setReview(undefined);
       setStale(true);
       setBusy(false);
-      setError('Workspace or source authority may have changed. Preview the migration again.');
+      // With only rows, the next Save checks everything again by itself.
+      if (!simpleNow.current)
+        setError('Workspace or source authority may have changed. Preview the migration again.');
     };
     window.addEventListener('focus', invalidate);
     return () => window.removeEventListener('focus', invalidate);
@@ -203,7 +229,34 @@ export function SchemaContentPreparationDialog({
     setBusy(false);
     setError(undefined);
   }
-  async function preview() {
+  const words = next && nextWords[next];
+  const { rows: waiting, rest } = useMemo(
+    () => (context ? valuesToSettle(context, settled) : { rows: [], rest: [] }),
+    [context, settled]
+  );
+  // By name, so a row stays where it is while a person writes in it.
+  const rows = [
+    ...new Map([...Object.values(settled), ...waiting].map((row) => [row.path, row])).values(),
+  ].sort((a, b) => a.path.localeCompare(b.path));
+  const rowIds = new Set(rows.map(({ path }) => settleId(path)));
+  const planned = new Set(changes.map(({ id }) => id));
+  /** Every open value has its own row, so nothing here needs a custom edit. */
+  const simple = rows.length > 0 && !rest.length && changes.every(({ id }) => rowIds.has(id));
+  const simpleNow = useRef(simple);
+  simpleNow.current = simple;
+  const failed = new Set(
+    stale ? [] : waiting.filter(({ path }) => planned.has(settleId(path))).map(({ path }) => path)
+  );
+  const allSettled = simple && rows.every(({ path }) => planned.has(settleId(path)));
+  function settle(row: ValueToSettle, change?: PreparationChange) {
+    setSettled((current) => {
+      const { [row.path]: _before, ...others } = current;
+      return change ? { ...others, [row.path]: row } : others;
+    });
+    const others = changes.filter(({ id }) => id !== settleId(row.path));
+    changeCommands(change ? [...others, change] : others);
+  }
+  async function preview(): Promise<SchemaPreparationAttempt | undefined> {
     const token = ++epoch.current;
     setReview(undefined);
     setError(undefined);
@@ -213,7 +266,17 @@ export function SchemaContentPreparationDialog({
         target,
         ifRevision: revision,
         commands: preparationCommands(changes),
-        confirmedChanges,
+        confirmedChanges: [
+          ...new Set([
+            ...confirmedChanges,
+            ...(context
+              ? settledDecisions(
+                  context,
+                  rows.filter(({ path }) => planned.has(settleId(path))).map(({ path }) => path)
+                )
+              : []),
+          ]),
+        ],
       });
       const data = await preparation.preview(input);
       if (epoch.current !== token) return;
@@ -222,21 +285,28 @@ export function SchemaContentPreparationDialog({
         throw new Error('The schema changed. Go back and check it again.');
       setContext(data);
       setStale(false);
-      setReview({ data, input, requestId: `schema-preparation:${crypto.randomUUID()}` });
+      const attempt = { data, input, requestId: `schema-preparation:${crypto.randomUUID()}` };
+      setReview(attempt);
+      return attempt;
     } catch (cause) {
       if (epoch.current === token) setError(preparationError(cause));
     } finally {
       if (epoch.current === token) setBusy(false);
     }
   }
+  const canSave =
+    !superseded && (review?.data.canPrepare === true || (!!words && !review && allSettled));
   async function prepare() {
-    if (busy || saving.current || (!saved && (superseded || !review?.data.canPrepare))) return;
+    if (busy || saving.current || (!saved && !canSave)) return;
+    // The rows show what each value becomes, so one press checks them and goes on.
+    const checked = saved || review?.data.canPrepare ? review : await preview();
+    if (!saved && !checked?.data.canPrepare) return;
     const token = ++epoch.current;
     saving.current = true;
     setBusy(true);
     setError(undefined);
     try {
-      const receipt = saved ?? (review && (await preparation.prepare(review)));
+      const receipt = saved ?? (checked && (await preparation.prepare(checked)));
       if (!receipt || epoch.current !== token) return;
       setSaved(receipt);
       try {
@@ -245,8 +315,8 @@ export function SchemaContentPreparationDialog({
       } catch (cause) {
         if (epoch.current === token)
           setError(
-            continueToReview
-              ? `Draft saved. ${cause instanceof Error ? cause.message : 'Could not open Review.'}`
+            words
+              ? `Draft saved. ${cause instanceof Error ? cause.message : words.failed}`
               : 'Draft saved. Refresh to see the updated Draft.'
           );
       }
@@ -336,7 +406,7 @@ export function SchemaContentPreparationDialog({
     );
   }
   const Heading = embedded ? 'h1' : DialogTitle;
-  if (continueToReview && saved) {
+  if (words && saved) {
     return (
       <PreparationShell
         headingId={headingId}
@@ -347,14 +417,14 @@ export function SchemaContentPreparationDialog({
       >
         <div className="space-y-3 p-6">
           <Heading {...(embedded ? { id: headingId } : {})} className={stepTitleClass}>
-            Schema applied to draft r{saved.workspaceRevision}
+            {words.applied(saved.workspaceRevision)}
           </Heading>
           {error ? (
             <p role="alert" className="text-sm text-[var(--status-error)]">
               {error}
             </p>
           ) : (
-            <output>Opening Review…</output>
+            <output>{words.waiting}</output>
           )}
           {error ? (
             <div className="flex flex-wrap gap-2">
@@ -362,7 +432,7 @@ export function SchemaContentPreparationDialog({
                 {embedded ? 'Back to schema' : 'Close'}
               </Button>
               <Button disabled={busy} onClick={() => void prepare()}>
-                Retry review
+                {words.retry}
               </Button>
             </div>
           ) : null}
@@ -371,22 +441,26 @@ export function SchemaContentPreparationDialog({
     );
   }
   const data = review?.data ?? context;
+  // Giving a value its new content is the decision about it.
+  const decided = new Set(
+    data && rows.length
+      ? settledDecisions(
+          data,
+          rows.map(({ path }) => path)
+        )
+      : []
+  );
   const mappingPaths = [
     ...new Set(
       data?.impact.items.filter((item) => item.kind === 'needs_mapping').map((item) => item.path) ??
         []
     ),
-  ];
+  ].filter((path) => !decided.has(path));
   const compact = Boolean(
-    embedded &&
-      continueToReview &&
-      targetInfo &&
-      initialAttempt &&
-      !changes.length &&
-      schemaPreparationKeepsContent(initialAttempt.data) &&
-      data &&
-      schemaPreparationKeepsContent(data)
+    words && targetInfo && !changes.length && data && schemaPreparationKeepsContent(data)
   );
+  // Until the first check is back, nobody knows whether a value has to change.
+  const unknown = Boolean(words && targetInfo && !context && !error);
   const before = targetInfo?.priorHash === null ? {} : targetInfo?.priorDefinition;
   const differences = data && !compact ? contentDifferences(data.before, data.after) : [];
   const Header = embedded ? 'header' : DialogHeader;
@@ -396,7 +470,9 @@ export function SchemaContentPreparationDialog({
     ...Object.fromEntries(
       (context?.issues ?? []).map((issue) => [`required-content:${issue.path}`, issue])
     ),
-  });
+  }).filter((issue) => !rowIds.has(settleId(issue.path)));
+  // As a page it has the width of every other page. As a dialog it has its own.
+  const inset = embedded ? 'px-[var(--page-reading-inset)]' : 'px-6';
   return (
     <PreparationShell
       headingId={headingId}
@@ -405,7 +481,9 @@ export function SchemaContentPreparationDialog({
       busy={busy}
       onOpenChange={onOpenChange}
     >
-      <Header className="shrink-0 border-b border-[var(--stroke-divider)] bg-[var(--surface-elevated)] px-6 py-4 pr-12 text-left">
+      <Header
+        className={`shrink-0 border-b border-[var(--stroke-divider)] bg-[var(--surface-elevated)] py-4 text-left ${embedded ? inset : 'pr-12 pl-6'}`}
+      >
         <div className="flex items-start gap-3">
           <span
             aria-hidden="true"
@@ -415,17 +493,21 @@ export function SchemaContentPreparationDialog({
           </span>
           <div className="min-w-0 space-y-1">
             <Heading {...(embedded ? { id: headingId } : {})} className="text-base font-semibold">
-              {compact ? 'Check your schema changes' : 'Update your content'}
+              {compact || unknown ? 'Check your schema changes' : 'Update your content'}
             </Heading>
             <Description className="max-w-3xl text-xs leading-relaxed">
               {compact
                 ? 'Your values stay as they are.'
-                : 'Some values must change to fit the new schema.'}
+                : unknown
+                  ? 'T3X checks whether your values fit the new schema.'
+                  : 'Some values must change to fit the new schema.'}
             </Description>
           </div>
         </div>
       </Header>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-[var(--surface-app)] px-6 py-5">
+      <div
+        className={`min-h-0 flex-1 space-y-4 overflow-y-auto bg-[var(--surface-app)] py-5 ${inset}`}
+      >
         {superseded && (
           <p role="alert" className="text-sm text-[var(--status-error)]">
             The draft or its schema changed. Go back to check the latest version.
@@ -457,8 +539,17 @@ export function SchemaContentPreparationDialog({
             )}
           </section>
         )}
-        {!compact && (
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
+        {!compact && rows.length > 0 && (
+          <SettleValues
+            rows={rows}
+            changes={changes}
+            failed={failed}
+            disabled={busy || !!saved || superseded}
+            onSettle={settle}
+          />
+        )}
+        {!compact && !unknown && (
+          <CustomEdits only={!rows.length} open={!simple}>
             <div className="min-w-0 space-y-4">
               <section aria-label="Content changes" className={stepClass}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -592,7 +683,7 @@ export function SchemaContentPreparationDialog({
                   {changes.length ? (
                     <fieldset disabled={busy || !context} className="space-y-3">
                       {changes
-                        .filter((change) => !requirements[change.id])
+                        .filter((change) => !requirements[change.id] && !rowIds.has(change.id))
                         .map((change, index) => (
                           <PreparationChangeForm
                             key={change.id}
@@ -821,17 +912,19 @@ export function SchemaContentPreparationDialog({
                 </details>
               </div>
             ) : null}
-          </div>
+          </CustomEdits>
         )}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--stroke-divider)] bg-[var(--surface-elevated)] px-6 py-3">
+      <div
+        className={`flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--stroke-divider)] bg-[var(--surface-elevated)] py-3 ${inset}`}
+      >
         <p id={`${headingId}-effect`} className="mr-auto text-xs text-[var(--text-secondary)]">
-          {compact ? 'Nothing is committed yet.' : 'Nothing is committed yet.'}
+          {words?.effect ?? 'Nothing is committed yet.'}
         </p>
         <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
           {embedded ? 'Back to schema' : 'Cancel'}
         </Button>
-        {(!compact || !review) && (
+        {(!compact || !review) && !(words && simple) && (
           <Button
             variant="outline"
             disabled={busy || !!saved || superseded}
@@ -842,17 +935,40 @@ export function SchemaContentPreparationDialog({
         )}
         <Button
           aria-describedby={saved ? undefined : `${headingId}-effect`}
-          disabled={busy || (!saved && (superseded || !review?.data.canPrepare))}
+          disabled={busy || (!saved && !canSave)}
           onClick={() => void prepare()}
         >
-          {saved
-            ? 'Refresh Draft'
-            : continueToReview
-              ? 'Continue to review'
-              : 'Save prepared Draft'}
+          {saved ? 'Refresh Draft' : (words?.button ?? 'Save prepared Draft')}
         </Button>
       </div>
     </PreparationShell>
+  );
+}
+
+/** Moves, renames and every check in full. Closed while the rows above say all there is to do. */
+function CustomEdits({
+  only,
+  open,
+  children,
+}: {
+  only: boolean;
+  open: boolean;
+  children: ReactNode;
+}) {
+  const columns = (
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
+      {children}
+    </div>
+  );
+  if (only) return columns;
+  return (
+    <details className={detailsClass} open={open || undefined}>
+      <summary className={summaryClass}>
+        <ChevronRight aria-hidden="true" className={chevronClass} />
+        Move content or see every check
+      </summary>
+      <div className="mt-3">{columns}</div>
+    </details>
   );
 }
 

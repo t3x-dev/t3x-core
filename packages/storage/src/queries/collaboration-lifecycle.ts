@@ -1,20 +1,24 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, gt, inArray, ne, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { namespaces, projects } from '../schema';
 import {
+  apiKeys,
   type CollaborationInvitationRecord,
   collaborationInvitations,
   type NamespaceMembershipRecord,
   namespaceMemberships,
   type ProjectGrantRecord,
   projectGrants,
+  webhooks,
 } from '../schema-trees';
 
 export type StoredCollaborationPrincipalKind = 'human' | 'agent' | 'service';
 export type StoredNamespaceRole = 'owner' | 'admin' | 'editor' | 'viewer';
 export type StoredNamespaceMemberRole = Exclude<StoredNamespaceRole, 'owner'>;
 export type StoredProjectGrantRole = 'admin' | 'editor' | 'viewer';
+/** Accepting `owner` moves the repository to the person's own account. */
+export type StoredProjectInvitationRole = StoredProjectGrantRole | 'owner';
 export type StoredMembershipStatus = 'active' | 'revoked';
 export type StoredInvitationStatus = 'pending' | 'accepted' | 'revoked' | 'expired';
 
@@ -70,7 +74,7 @@ export type StoredCollaborationInvitationDto = StoredCollaborationInvitationBase
       }
     | {
         target: Extract<StoredCollaborationInvitationTarget, { kind: 'project' }>;
-        role: StoredProjectGrantRole;
+        role: StoredProjectInvitationRole;
       }
   );
 
@@ -95,7 +99,6 @@ export type CollaborationStorageErrorCode =
   | 'INVITATION_STATE_CONFLICT'
   | 'NAMESPACE_NOT_FOUND'
   | 'OWNERSHIP_TRANSFER_CONFLICT'
-  | 'PROJECT_TRANSFER_BLOCKED'
   | 'PROJECT_TRANSFER_CONFLICT';
 
 export class CollaborationStorageError extends Error {
@@ -134,6 +137,10 @@ export interface PostgresCollaborationLifecycleTransaction {
     grantId: string;
   }): Promise<StoredProjectGrantDto | null>;
   revokeProjectGrant(grantId: string, revokedAt: string): Promise<void>;
+  /**
+   * The repository moves with its people and open invitations. Whatever the previous owner
+   * connected to it stops: keys, machine access and webhooks. Open offers to hand it over end.
+   */
   applyProjectTransfer(plan: StoredProjectTransferPlan): Promise<void>;
   createInvitation(invitation: StoredCollaborationInvitationInsert): Promise<void>;
   findInvitationByTokenHashForUpdate(
@@ -222,7 +229,7 @@ function invitationDto(record: CollaborationInvitationRecord): StoredCollaborati
     ? {
         ...base,
         target: { kind: 'project', namespace_id: record.namespaceId, project_id: record.projectId },
-        role: record.role as StoredProjectGrantRole,
+        role: record.role as StoredProjectInvitationRole,
       }
     : {
         ...base,
@@ -397,30 +404,22 @@ function createTransactionAdapter(db: AnyDB): PostgresCollaborationLifecycleTran
       const lockIds = [plan.source_namespace_id, plan.target_namespace_id].sort();
       for (const namespaceId of lockIds) await lockNamespace(db, namespaceId);
 
-      const [grant] = await db
-        .select({ id: projectGrants.grantId })
-        .from(projectGrants)
-        .where(eq(projectGrants.projectId, plan.project_id))
-        .limit(1);
-      const [invitation] = await db
-        .select({ id: collaborationInvitations.invitationId })
-        .from(collaborationInvitations)
-        .where(eq(collaborationInvitations.projectId, plan.project_id))
-        .limit(1);
-      if (grant || invitation) {
-        throw new CollaborationStorageError(
-          'PROJECT_TRANSFER_BLOCKED',
-          'Project transfer is blocked while project collaboration history exists'
-        );
-      }
-
+      const [target] = await db
+        .select({ ownerUserId: namespaces.ownerUserId })
+        .from(namespaces)
+        .where(eq(namespaces.namespaceId, plan.target_namespace_id));
       const [updated] = await db
         .update(projects)
-        .set({ namespaceId: plan.target_namespace_id })
+        .set({
+          namespaceId: plan.target_namespace_id,
+          ownerId: target?.ownerUserId ?? null,
+          appsMayApprove: false,
+        })
         .where(
           and(
             eq(projects.projectId, plan.project_id),
-            eq(projects.namespaceId, plan.source_namespace_id)
+            eq(projects.namespaceId, plan.source_namespace_id),
+            isNull(projects.deletedAt)
           )
         )
         .returning({ projectId: projects.projectId });
@@ -430,6 +429,43 @@ function createTransactionAdapter(db: AnyDB): PostgresCollaborationLifecycleTran
           'Project no longer belongs to the expected source namespace'
         );
       }
+
+      const now = new Date();
+      await db
+        .update(collaborationInvitations)
+        .set({ status: 'revoked', revokedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(collaborationInvitations.projectId, plan.project_id),
+            eq(collaborationInvitations.role, 'owner'),
+            eq(collaborationInvitations.status, 'pending')
+          )
+        );
+      // The new owner no longer needs access as a guest.
+      const outdated = target?.ownerUserId
+        ? or(
+            ne(projectGrants.principalKind, 'human'),
+            eq(projectGrants.principalId, target.ownerUserId)
+          )
+        : ne(projectGrants.principalKind, 'human');
+      await db
+        .update(projectGrants)
+        .set({ status: 'revoked', revokedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(projectGrants.projectId, plan.project_id),
+            eq(projectGrants.status, 'active'),
+            outdated
+          )
+        );
+      await db
+        .update(apiKeys)
+        .set({ revokedAt: now, revocationReason: 'project_transferred' })
+        .where(and(eq(apiKeys.projectId, plan.project_id), isNull(apiKeys.revokedAt)));
+      await db
+        .update(webhooks)
+        .set({ active: 0, updatedAt: now })
+        .where(eq(webhooks.projectId, plan.project_id));
     },
 
     async createInvitation(invitation) {

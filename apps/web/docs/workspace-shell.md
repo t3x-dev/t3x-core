@@ -17,12 +17,11 @@ in the status bar to switch.
   **Plain file** holds only your fields, such as a Kubernetes manifest, and
   **Full State** keeps T3X's storage layout and relations. **With schema** puts
   the full State and the schema it follows in one JSON file.
-- Choose **Classic workspace** at the top right for Schema settings,
-  delivery or the earlier editor. Existing review links open their original
-  snapshots.
-- In **Workspace**, you choose which applied edits to save. **Classic
-  workspace** automatically saves applied manual edits to its private
-  draft. Check your saved changes before switching editors.
+- Links to the earlier Workspace address open the same draft here. A draft
+  that is not your own draft of the branch adds `?draft=<id>` to the address.
+  Existing review links open their original snapshots.
+- You choose which applied edits to save. When AI or a connected app deletes
+  content, choose **Confirm deletion** in **Draft** before review.
 
 ## Switch or create a branch
 
@@ -68,16 +67,14 @@ The conversation enters history when the first message is saved.
 2. Use **Edit field** on an editable field, or find it under
    **Draft → Edit a field**. **Apply edit** keeps the edit local. Closing the
    panel or going back preserves input.
-3. Open **Draft → Changes**. Every change on the draft is in one list, and each row
-   says where it is: **Editing**, **Not saved**, **Saved** or
-   **In review**. Select the rows you want, then choose **Save selected
-   changes**. Unchecked rows stay unsaved. **Edit** on a row
-   opens its field.
+3. Open **Draft**. Every change is on one card. What is not saved comes
+   first and says so: **Editing** or **Not saved**. Select the rows you want, then choose **Save selected changes**. Unchecked rows stay
+   unsaved. **Edit** on a row opens its field.
 4. Choose **View receipt** to see what one save recorded.
-   **Activity**, inside Changes, lists earlier saves, even if later edits
-   cancelled one.
+   **Activity**, under **Version details** in the draft, lists earlier saves,
+   even if later edits cancelled one.
 
-**Discard or reset**, inside Changes, separates two decisions. Discarding clears local input
+**Discard or reset**, at the end of the draft, separates two decisions. Discarding clears local input
 and applied edits, including unchecked ones. Resetting restores all saved
 content to the draft base and keeps sources, Schema edits and past reviews.
 
@@ -156,7 +153,7 @@ proposal**, including collapsed groups. Switching chats keeps the original
 preview open for reading. Only the current verified proposal can be applied.
 
 For example, saving a timeout change from 60 to 90 seconds updates the
-Draft and the open **Changes** list. The earlier proposal keeps its original
+Draft card. The earlier proposal keeps its original
 range. The Commit stays unchanged.
 
 ### Check a receipt
@@ -200,9 +197,8 @@ reuses the request and uploaded files. **Return to input** is available only
 when the message is known to be unsent or rejected.
 
 Select the model name to search models or change the provider, reasoning
-effort, context or speed. The classic workspace shares the model selection.
-The proposal mode icon selects **Source only**, **Guided** or **Recommend**
-for this workspace.
+effort, context or speed. The proposal mode icon selects **Source only**,
+**Guided** or **Recommend** for this workspace.
 
 ### Organize conversations
 
@@ -230,8 +226,11 @@ thing at a time. It has no tabs and no menu of tools.
 - Press **Draft** at the top right of the chat for the draft as it is now. Its
   button counts the changes since the last commit. The draft shows
   its status, how much was added, updated and removed, and the values before and
-  after. Under them are its **Checks**, **Sources** and **Branch**. Press any of
-  them to see more.
+  after. What you can do about a change is in its own row: edit it, choose it for
+  the save, or open it and choose **Mark as verified** when its source needs a
+  person. The first change that waits for you is already open. Schema changes from
+  the chat stand above the card.
+- The draft shows its **Checks** once a review has run them.
 - The header shows a name, one status and one main button. **Back** appears only
   when you went deeper. **Close panel** gives the chat its full width again.
 - On a phone, the panel takes the full width and starts closed.
@@ -245,16 +244,15 @@ another one, and link to it from the others.
 
 | Name | Its one job | Opens from |
 | --- | --- | --- |
-| Draft | Show the draft now: changes, checks, sources and branch | The **Draft** button |
-| Changes | Take every change from edit to saved | Draft |
-| Sources | Show where the changes came from, and let a person verify them | Draft |
+| Draft | Take every change from edit to saved, and answer it in its row | The **Draft** button |
+| Sources | List what led to every save, also one that a later edit replaced | Draft |
 | Review | Check one fixed copy and decide | Draft, a saved change in chat |
 | All content | Read one version as Read, Structure or YAML | Draft |
 | Edit content | Change one field | Draft, a change, a value in chat |
 | Proposal | Read a whole chat proposal before it is applied | Its card in chat |
 | Receipt | Show what one save recorded | A saved change, Activity |
-| Activity | List every save on this draft | Changes |
-| Discard or reset | Drop local edits, or return the draft to its base | Changes |
+| Activity | List every save on this draft | Draft, Version details |
+| Discard or reset | Drop local edits, or return the draft to its base | Draft |
 | Branch changes | Bring a newer branch commit into the draft | The draft, when the branch moved |
 | Branches | Switch or create a branch | The branch name above the chat |
 | History | Read committed versions and what each changed | **History** above the chat |

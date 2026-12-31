@@ -5,11 +5,6 @@ import type { LiveContext } from '@/hooks/workspaces/useLiveWorkspaceChat';
 import type { useShellReconciliation } from '@/hooks/workspaces/useShellReconciliation';
 import type { Tool } from '../shell';
 
-export interface DraftRequest {
-  view: 'brief' | 'changes';
-  count: number;
-}
-
 // An open read keeps its inspected version. Only the controls follow the live session.
 export const LiveDraft = createContext<
   | (LiveContext & {
@@ -21,8 +16,8 @@ export const LiveDraft = createContext<
       changes: Tool;
       /** What this person's chats proposed for the Schema. The Draft is where it is decided. */
       schema: SchemaProposalsController;
-      /** What was asked for last: the whole brief, or its list of changes. */
-      request: DraftRequest;
+      /** Counts how often the draft was asked for. Each time it starts at its own page again. */
+      request: number;
       history: Tool;
       browse?: Tool;
     })

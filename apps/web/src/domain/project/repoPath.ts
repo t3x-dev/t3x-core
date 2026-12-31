@@ -136,25 +136,6 @@ export function getProjectIdHistoryPath(
   );
 }
 
-export function getProjectIdWorkspacePath(
-  projectId: string,
-  options?: {
-    branch?: string | null;
-    sourceConversationId?: string | null;
-    repositoryPath?: string;
-  }
-): string {
-  const branch = options?.branch?.trim() || 'main';
-  const params = new URLSearchParams({ branch, tab: 'workspaces' });
-  const sourceConversationId = options?.sourceConversationId?.trim();
-  if (sourceConversationId) params.set('sourceConversation', sourceConversationId);
-  return workspaceLocation(
-    options?.repositoryPath ?? getProjectIdRepoPath(projectId),
-    branch,
-    params
-  );
-}
-
 export function pullRequestsHref(
   projectId: string,
   pathname: string,

@@ -1,4 +1,7 @@
-import type { WorkspaceSchemaDefinitionSnapshot as Snapshot } from '@t3x-dev/api-client';
+import type {
+  WorkspaceSchemaDefinitionSnapshot as Snapshot,
+  WorkspaceFullSchemaReview,
+} from '@t3x-dev/api-client';
 import { schemaFieldChanges } from '@/domain/schemas/fieldWords';
 import { schemaRecord } from '@/domain/schemas/schemaFieldEditing';
 
@@ -21,4 +24,16 @@ export function committedSchemaDiff(before?: Snapshot | null, after?: Snapshot |
           ? 'Schema removed'
           : 'Schema changed',
   };
+}
+
+/** The schema rows of a saved review. Without exact definitions, only their number is known. */
+export function reviewedSchema(
+  review?:
+    | (Partial<Pick<WorkspaceFullSchemaReview, 'base' | 'draft'>> & {
+        changes?: readonly unknown[];
+      })
+    | null
+) {
+  const rows = committedSchemaDiff(review?.base, review?.draft)?.changes;
+  return { rows, total: (rows ?? review?.changes)?.length ?? 0 };
 }

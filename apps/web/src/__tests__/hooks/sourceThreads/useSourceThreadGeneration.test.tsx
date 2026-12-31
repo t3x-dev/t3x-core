@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  useSourceThreadSessionState,
+  useWorkspaceAssistantSession,
+} from '@/hooks/sourceThreads/sourceThreadSession';
 import { useSourceThreadGeneration } from '@/hooks/sourceThreads/useSourceThreadGeneration';
 import { ApiError } from '@/infrastructure/core';
 import type { WorkspaceAssistantEvent } from '@/infrastructure/workspaceAssistant';
@@ -949,4 +953,25 @@ it.each([
   expect(mocks.saveMessage.mock.calls[1]?.[2]).toEqual(request);
   expect(mocks.stream).toHaveBeenCalledTimes(1);
   expect(view.result.current.pendingMessage).toBeNull();
+});
+
+it('saves words typed while the saved draft is still opening', async () => {
+  vi.stubGlobal('indexedDB', {});
+  const saved = deferred<Record<string, unknown>>();
+  const file = new File(['PDF'], 'brief.pdf', { type: 'application/pdf' });
+  mocks.readDraft.mockReturnValue(saved.promise);
+  mocks.writeDraft.mockResolvedValue(undefined);
+  const view = renderHook(() => {
+    const session = useWorkspaceAssistantSession('project', 'early', undefined, 'typed-early');
+    return useSourceThreadSessionState(session, 'history.input', '');
+  });
+  act(() => view.result.current[1]('Typed first'));
+  // Writing now could replace what was saved before.
+  expect(mocks.writeDraft).not.toHaveBeenCalled();
+  await act(async () => saved.resolve({ 'compose.attachedFiles': [file], 'history.input': 'Old' }));
+  expect(view.result.current[0]).toBe('Typed first');
+  expect(mocks.writeDraft.mock.lastCall![1]).toEqual({
+    'compose.attachedFiles': [file],
+    'history.input': 'Typed first',
+  });
 });

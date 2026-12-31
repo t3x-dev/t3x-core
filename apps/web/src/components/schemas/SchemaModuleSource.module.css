@@ -13,7 +13,7 @@
 .sourceGroup .sourceItem {
   width: 100%;
   text-align: left;
-  margin-top: 6px;
+  margin-top: 8px;
   cursor: grab;
   overflow-wrap: anywhere;
 }
@@ -24,8 +24,8 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 6px 0 10px;
-  font-size: 12px;
+  padding: 8px 0 12px;
+  font-size: 13px;
   font-weight: 500;
   list-style: none;
 }
@@ -36,7 +36,7 @@
   content: "›";
   margin-left: auto;
   color: var(--text-tertiary);
-  transition: transform var(--motion-fast);
+  transition: transform var(--duration-open) var(--ease-out);
 }
 .sourceGroup[data-studio][open] summary::after {
   transform: rotate(90deg);
@@ -44,13 +44,13 @@
 .sourceFamilyIcon {
   box-sizing: content-box;
   flex: none;
-  padding: 6px;
+  padding: 8px;
   border-radius: var(--radius-md);
   color: var(--source);
   background: var(--source-dim);
 }
 .sourceGroup[data-studio] small {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
   margin-top: 4px;
   color: var(--text-tertiary);
@@ -58,7 +58,7 @@
 .sourceItemName {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 .sourceItemName > span {
   min-width: 0;
@@ -73,12 +73,12 @@
   color: var(--text-tertiary);
 }
 .sourceGroup[data-studio] .sourceItem {
-  padding: 10px;
+  padding: 12px;
   border-radius: var(--radius-md);
-  font-size: 12px;
+  font-size: 13px;
 }
 .sourceGroup[data-studio] .sourceItem small {
-  padding-left: 22px;
+  padding-left: 24px;
 }
 .sourceGroup[data-studio] .sourceItem:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--source) 35%, var(--stroke-divider));
@@ -105,7 +105,7 @@
   background: color-mix(in srgb, var(--source) 5%, var(--surface-card));
   border-color: color-mix(in srgb, var(--source) 30%, var(--stroke-divider));
   border-left: 2px solid color-mix(in srgb, var(--source) 55%, var(--stroke-divider));
-  padding-left: 9px;
+  padding-left: 8px;
 }
 .sourceGroup[data-studio] .sourceItem[aria-pressed="true"] {
   border-color: color-mix(in srgb, var(--accent-commit) 40%, var(--stroke-divider));

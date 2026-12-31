@@ -161,7 +161,7 @@ export function ActionRecord({
         verifiedBy={confirmer && label(confirmer)}
       />
       {action.deletionConfirmation?.status === 'required' && (
-        <ProposalWarnings warnings={['Confirm the deletions in Workspace before review.']} />
+        <ProposalWarnings warnings={['Open Draft and confirm this deletion before review.']} />
       )}
       <ProposalList changes={changes} />
       <ActionSources projectId={projectId} action={action} />

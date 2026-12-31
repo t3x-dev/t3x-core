@@ -293,7 +293,7 @@ it('requires an explicit Schema binding before preparing the inspected Draft', a
   await act(async () => {
     expect(await result.current.prepareReview(undefined, inspected)).toBe(false);
   });
-  expect(result.current.error).toContain('Draft → Structure → Schema');
+  expect(result.current.error).toContain('Bind a Schema to the draft');
   expect(mocks.prepare).not.toHaveBeenCalled();
   mocks.get.mockResolvedValueOnce({
     workspace: {

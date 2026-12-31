@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { ChangeValue } from '@/components/changes/ChangeValue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +16,7 @@ import { valueThatDoesNotFit } from '@/domain/workspaces/fileFit';
 import { editsAsText, readValue, valueAsText } from '@/domain/workspaces/valueEditing';
 import styles from './EditValue.module.css';
 import { OpenDraft, type OpenDraftProps, type OpenedDraft } from './OpenDraft';
+import type { Unsaved } from './StateEditBar';
 
 const IDLE = 800;
 const same = (left: unknown, right: unknown) => composeValuesEqual(left as never, right as never);
@@ -25,12 +26,17 @@ interface EditValueProps {
   address: string;
   name: string;
   committed: unknown;
-  reviewHref?: string;
+  /** Where it goes, when the draft also moves it. */
+  moved?: { from: string; to: string };
   /** The person went on to something else. The last change is saved first. */
   leaving: boolean;
   /** The last change could not be saved, so the person has to see it. */
   onStay: () => void;
+  /** The value is left and everything typed is in the draft. */
   onDone: () => void;
+  onUnsaved: (unsaved: Unsaved) => void;
+  /** What else can be done here. Blocked while something typed is not in the draft. */
+  tools?: (blocked: boolean) => ReactNode;
 }
 
 /** Edits one value of State where it is shown. Every change goes into this person's draft. */
@@ -61,10 +67,12 @@ export function EditValue({ draft, ...props }: EditValueProps & { draft: OpenDra
 function Editor({
   name,
   committed,
-  reviewHref,
+  moved,
   leaving,
   onStay,
   onDone,
+  onUnsaved,
+  tools,
   draft,
   node,
   onOpen,
@@ -87,7 +95,7 @@ function Editor({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const dirty = !same(value, base.value);
-  const settled = !saving && draft.revision >= base.revision;
+  const settled = !saving && draft.settled && draft.revision >= base.revision;
   const elsewhere = settled && !same(saved, base.value);
   const conflict = elsewhere && (dirty || !!reason);
   const ready = dirty && settled && !elsewhere && !error && !reason;
@@ -142,8 +150,13 @@ function Editor({
   const problem = conflict
     ? 'This changed in your draft from somewhere else while you were typing.'
     : error
-      ? `Your last change is not saved yet. ${error}`
-      : reason && `Not saved yet. ${reason}`;
+      ? `Your last change is not in your draft yet. ${error}`
+      : reason && `Not in your draft yet. ${reason}`;
+  const unsaved: Unsaved = problem ? 'open' : dirty || saving ? 'saving' : null;
+  useEffect(() => {
+    onUnsaved(unsaved);
+    return () => onUnsaved(null);
+  }, [unsaved, onUnsaved]);
   const box = {
     'aria-label': `New value of ${name}`,
     'aria-invalid': problem || misfit ? true : undefined,
@@ -184,20 +197,20 @@ function Editor({
         <p role="alert">{problem}</p>
       ) : (
         <output>
-          {saving || dirty
-            ? 'Saving…'
-            : same(value, committed)
-              ? 'Same as committed'
-              : 'Saved in your draft'}
+          {dirty || saving
+            ? 'Adding to your draft…'
+            : same(value, committed) && !moved
+              ? 'Not changed'
+              : null}
         </output>
       )}
-      {misfit && !problem ? <p>This will stop the review. {misfit}</p> : null}
-      {!reason && !same(value, committed) ? (
+      {misfit && !problem ? <p>This cannot be saved yet. {misfit}</p> : null}
+      {!reason && (moved || !same(value, committed)) ? (
         <DraftChange
           before={committed}
           after={value}
+          moved={moved}
           added={committed === undefined}
-          reviewHref={dirty || saving ? undefined : reviewHref}
         />
       ) : null}
       <div className={styles.actions}>
@@ -219,10 +232,8 @@ function Editor({
             Put the committed value back
           </Button>
         )}
-        <Button size="sm" disabled={!!problem || saving || dirty} onClick={onDone}>
-          Done
-        </Button>
       </div>
+      {tools?.(unsaved !== null)}
     </>
   );
 }

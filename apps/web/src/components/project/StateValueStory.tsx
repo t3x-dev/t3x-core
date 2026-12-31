@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { ComponentProps } from 'react';
 import { ValueStory } from '@/components/changes/ValueStory';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -10,18 +11,26 @@ export function StateValueStory({
   path,
   readParent,
   onHistory,
+  raiseHref,
   ...story
-}: Pick<ComponentProps<typeof ValueStory>, 'repositoryPath' | 'returnTo' | 'rule'> & {
+}: Pick<ComponentProps<typeof ValueStory>, 'repositoryPath' | 'returnTo' | 'rule' | 'flush'> & {
   head: ApiCommit;
   path: string;
   readParent: (hash: string, projectId: string) => Promise<ApiCommit>;
-  onHistory: () => void;
+  onHistory?: () => void;
+  /** The form for an issue about this value, for people who can write one. */
+  raiseHref?: string;
 }) {
   const { data, error, refetch } = useStateOrigin(head, path, readParent);
-  const history = (
-    <button type="button" onClick={onHistory}>
-      Field history
-    </button>
+  const history = (onHistory || raiseHref) && (
+    <>
+      {onHistory && (
+        <button type="button" onClick={onHistory}>
+          Field history
+        </button>
+      )}
+      {raiseHref && <Link href={raiseHref}>Raise an issue</Link>}
+    </>
   );
   if (data)
     return (

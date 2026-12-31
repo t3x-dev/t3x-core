@@ -24,6 +24,7 @@ import {
 import { hasAuthoring } from '@/domain/workspaces/selectors';
 import { useMaterialUpload } from '@/hooks/materials/useMaterialUpload';
 import { usePinsCrud } from '@/hooks/pins/usePinsCrud';
+import { announceReviewsChanged } from '@/hooks/projects/useProjectReviews';
 import { validateWorkspaceCandidateYOps } from '@/hooks/workspaces/useWorkspaceYOps';
 import { getSharedApiClient } from '@/infrastructure/sharedApiClient';
 import type {
@@ -49,10 +50,8 @@ export interface WorkspacePreparationOptions {
 }
 
 type WorkspaceDraftCommand = string;
-export type WorkspaceDraftCommandName = WorkspaceDraftCommand;
 
-const REVIEW_SCHEMA_REQUIRED =
-  'Choose and save a Schema in Draft → Structure → Schema before preparing Review.';
+const REVIEW_SCHEMA_REQUIRED = 'Bind a Schema to the draft before preparing Review.';
 
 export const REVIEW_DRAFT_CHANGED =
   'The Draft or branch changed. Load the latest Draft and inspect it before preparing Review.';
@@ -560,6 +559,7 @@ export function useWorkspaceComposeReviewController({
             message: 'Immutable review prepared from the current draft.',
           });
           onPrepared?.(latest.snapshot);
+          announceReviewsChanged(workingCandidate.projectId);
           return true;
         }
 

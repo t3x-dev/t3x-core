@@ -42,7 +42,10 @@ Project grants are isolated from namespace membership:
 - project viewer: read that project;
 - project editor: read/edit that project;
 - project admin: read/edit/delete/restore and manage that project's guests;
-- no project guest may transfer a project or gain other namespace projects.
+- no project guest may transfer a project or gain other namespace projects;
+- a repository goes to another person only through an invitation with the role `owner`, which
+  that person accepts. It moves with its guests, invitations, history and old addresses. Its
+  API keys, webhooks and machine access stop, and the previous owner keeps no access.
 
 Every API key or machine credential is an additional restriction, never an authority
 expansion. Machine principals require an exact project binding and explicit project-action

@@ -303,7 +303,7 @@ export function ConversationSourceEvidencePage({
             <Link
               href={backHref}
               aria-label="Back"
-              className="rounded-md p-1.5 text-[var(--text-tertiary)] transition-colors hover:bg-[var(--hover-bg)] hover:text-[var(--text-primary)]"
+              className="rounded-md p-2 text-[var(--text-tertiary)] transition-colors hover:bg-[var(--hover-bg)] hover:text-[var(--text-primary)]"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
@@ -324,7 +324,7 @@ export function ConversationSourceEvidencePage({
             />
           </div>
           <span
-            className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${presentation.className}`}
+            className={`rounded-full border px-2 py-1 text-xs font-semibold ${presentation.className}`}
           >
             {presentation.label}
           </span>
@@ -335,7 +335,7 @@ export function ConversationSourceEvidencePage({
         data-page-frame
         className="space-y-[var(--page-section-gap)] py-[var(--page-top-space)] [overflow-wrap:anywhere]"
       >
-        <section className="rounded-2xl border border-[var(--stroke-divider)] bg-[var(--surface-panel)] p-5 shadow-[var(--fx-shadow-sm)]">
+        <section className="rounded-2xl border border-[var(--stroke-divider)] bg-[var(--surface-panel)] p-4 shadow-[var(--fx-shadow-sm)]">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
             <div className="min-w-0">
               <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--accent-conversation)]">
@@ -348,19 +348,19 @@ export function ConversationSourceEvidencePage({
             </div>
             <div className="flex flex-wrap gap-2 text-xs text-[var(--text-secondary)]">
               {branch && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2.5 py-1">
+                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2 py-1">
                   <GitBranch className="h-3 w-3" /> {branch}
                 </span>
               )}
               {commitId && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2.5 py-1 font-mono">
+                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-2 py-1 font-mono">
                   <GitCommit className="h-3 w-3" /> {shortDigest(commitId)}
                 </span>
               )}
             </div>
           </div>
           {data.source && (
-            <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t border-[var(--stroke-divider)] pt-4 text-xs text-[var(--text-tertiary)]">
+            <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-[var(--stroke-divider)] pt-4 text-xs text-[var(--text-tertiary)]">
               <span>Created {formatTimestamp(data.source.created_at)}</span>
               {data.source.provider && <span>Provider {data.source.provider}</span>}
               {data.source.model && <span>Model {data.source.model}</span>}
@@ -370,7 +370,7 @@ export function ConversationSourceEvidencePage({
 
         <AvailabilityNotice mode={data.availability.mode} />
 
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
           <section className="min-w-0">
             <div className="mb-3 flex items-end justify-between gap-3">
               <div>
@@ -462,7 +462,7 @@ export function ConversationSourceEvidencePage({
                         </span>
                         <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-tertiary)]" />
                       </div>
-                      <div className="mt-1.5 flex items-center gap-2 font-mono text-[10px] text-[var(--text-tertiary)]">
+                      <div className="mt-2 flex items-center gap-2 font-mono text-[10px] text-[var(--text-tertiary)]">
                         <span>{shortDigest(reference.commit_digest)}</span>
                         <span>·</span>
                         <span>{reference.evidence_refs.length} evidence ref(s)</span>

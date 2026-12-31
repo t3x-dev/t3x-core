@@ -164,9 +164,8 @@ export async function buildCompareCandidates(
         branch: branch.name,
         base_branch: baseBranch.name,
         title: branch.description?.trim() || `Merge ${branch.name}`,
-        description:
-          branch.description?.trim() ||
-          `Review ${branch.name} before merging into ${baseBranch.name}.`,
+        // A pull request already names its branches. Only words that a person wrote describe it.
+        description: branch.description?.trim() ?? '',
         head_commit_id: branch.headCommitHash,
         base_commit_id: baseBranch.headCommitHash,
         updated_at: branch.updatedAt.toISOString(),

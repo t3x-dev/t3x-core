@@ -13,15 +13,12 @@ import { SchemaStudioExperience } from '@/components/schemas/SchemaStudioExperie
 import type { WorkspaceSchemaBinding } from '@/types/workspaces';
 import { editSchemaRow, schemaRow } from '../../fixtures/schemaRows';
 
-function saveNow() {
-  const yamlSave = screen.queryByRole('button', { name: 'Save now', exact: true });
-  if (yamlSave) return yamlSave;
-  if (!screen.queryByRole('menuitem', { name: 'Save now', exact: true })) {
-    fireEvent.keyDown(screen.getByRole('button', { name: 'More schema actions' }), {
-      key: 'Enter',
-    });
-  }
-  return screen.getByRole('menuitem', { name: 'Save now', exact: true });
+/** The one Save of the page. It keeps the last edit in the draft and makes one commit. */
+function saveAction() {
+  return within(screen.getByRole('form', { name: 'Save changes' })).getByRole('button', {
+    name: 'Save',
+    exact: true,
+  });
 }
 /** A field's controls appear in its row after its Edit button is pressed. */
 function control(label: string) {
@@ -40,11 +37,33 @@ function menuItem(name: string) {
   openMore();
   return screen.getByRole('menuitem', { name, exact: true });
 }
+/** Without a change there is nothing to save, so the bar shows no Save at all. */
 function expectSaveEnabled(enabled: boolean) {
-  const action = saveNow();
-  if (enabled) expect(action).not.toHaveAttribute('aria-disabled', 'true');
-  else expect(action).toHaveAttribute('aria-disabled', 'true');
-  fireEvent.keyDown(action, { key: 'Escape' });
+  const save = screen.queryByRole('button', { name: 'Save', exact: true });
+  if (enabled) expect(save).toBeEnabled();
+  else if (save) expect(save).toBeDisabled();
+}
+/** While the page still reads the draft, a press on Save is remembered and nothing is committed. */
+function expectSaveWaits() {
+  fireEvent.click(saveAction());
+  expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+  expect(mocks.commit).not.toHaveBeenCalled();
+}
+/** The end of every save: one commit, and the page reads again. */
+async function expectOneCommit() {
+  await waitFor(() =>
+    expect(mocks.replace).toHaveBeenCalledWith(expect.stringContaining('schemaMode=read'))
+  );
+  expect(mocks.commit).toHaveBeenCalledTimes(1);
+  expect(mocks.push).not.toHaveBeenCalled();
+}
+/** Keeps the YAML in the draft and closes its editor. The Save of the page comes after it. */
+function yamlDone() {
+  fireEvent.click(
+    within(screen.getByRole('dialog', { name: 'Schema YAML editor' })).getByRole('button', {
+      name: 'Done',
+    })
+  );
 }
 
 const mocks = vi.hoisted(() => ({
@@ -53,7 +72,8 @@ const mocks = vi.hoisted(() => ({
   livePreview: vi.fn(),
   contentPreview: vi.fn(),
   prepareContent: vi.fn(),
-  fullReview: vi.fn(),
+  commit: vi.fn(),
+  readDraft: vi.fn(),
   draftView: undefined as unknown,
   draftLoading: false,
   draftError: undefined as string | undefined,
@@ -127,11 +147,24 @@ vi.mock('@/hooks/schemas/useSchemaReviewStatus', () => ({
     return { ...mocks.reviewStatus, refresh: vi.fn() };
   },
 }));
+vi.mock('@/hooks/workspaces/useSaveDraft', () => ({
+  useSaveDraft: ({ onSaved }: { onSaved: (commit: string) => void }) => ({
+    save: async (view: unknown, title: string) => {
+      await mocks.commit(view, title);
+      onSaved('sha256:saved');
+    },
+    reset: vi.fn(),
+    saving: false,
+    problem: undefined,
+    commit: undefined,
+  }),
+  useCommitOnce: vi.fn(),
+}));
 vi.mock('@/hooks/schemas/useSchemaReviewFlow', () => ({
   useSchemaReviewFlow: () => ({
     ensureAuthoring: mocks.ensureAuthoring,
     preview: mocks.livePreview,
-    review: mocks.fullReview,
+    readDraft: mocks.readDraft,
   }),
 }));
 vi.mock('@/infrastructure/schemaStudio', async (importOriginal) => ({
@@ -263,6 +296,7 @@ beforeEach(() => {
   mocks.pathname = '/team/project/schemas';
   mocks.query = 'candidate=provider';
   mocks.draftView = {
+    netDiff: [],
     workspaceRevision: 2,
     compositionRevision: 1,
     hasChanges: true,
@@ -297,9 +331,18 @@ beforeEach(() => {
   mocks.prepareContent
     .mockReset()
     .mockResolvedValue({ outcome: 'prepared', workspaceRevision: 4, compositionRevision: 2 });
-  mocks.fullReview
-    .mockReset()
-    .mockResolvedValue('/project/p?tab=workspaces&reviewSnapshot=exact-review');
+  mocks.commit.mockReset().mockResolvedValue(undefined);
+  // The draft as the server holds it after the last step.
+  mocks.readDraft.mockReset().mockImplementation(async () => {
+    const prepared = mocks.prepareContent.mock.results.at(-1);
+    const checked = await mocks.livePreview.mock.results.at(-1)?.value;
+    return {
+      ...(mocks.draftView as object),
+      hasChanges: true,
+      ...(checked?.workspace ? { workspaceRevision: checked.workspace.revision } : {}),
+      ...(prepared ? { workspaceRevision: 4, compositionRevision: 2 } : {}),
+    };
+  });
   mocks.previewResult = undefined;
   mocks.candidatesLoading = false;
   mocks.restoredSources = [];
@@ -382,6 +425,7 @@ it('checks Review status only once a ready definition has Draft changes', async 
 
   mocks.data = preview;
   mocks.draftView = {
+    netDiff: [],
     ...draft,
     hasChanges: false,
     currentSchema: { status: 'bound', schemaHash: 'definition-hash' },
@@ -662,9 +706,9 @@ it('does not review another Workspace when the deep-linked target is missing', (
   mocks.query = 'candidate=provider&workspace=missing';
   render(<SchemaStudioExperience projectId="p" />);
   expect(
-    screen.getByRole('complementary', { name: 'Schema editing unavailable' })
+    screen.getByRole('complementary', { name: 'This schema cannot be edited here' })
   ).toHaveTextContent('Workspace missing was not found in this project');
-  expect(studioReviewAction()).toBeDisabled();
+  expectSaveEnabled(false);
   expect(screen.queryByRole('button', { name: 'Compose with modules' })).not.toBeInTheDocument();
   expect(mocks.apply).not.toHaveBeenCalled();
 });
@@ -690,10 +734,7 @@ it('protects an in-use source without treating checkbox selection as an applied 
     key: 'Escape',
   });
   closeSources();
-  fireEvent.click(studioReviewAction());
-  expect(
-    screen.getByRole('complementary', { name: 'Could not complete Schema action' })
-  ).toHaveTextContent('Open a draft before the review.');
+  expect(screen.queryByRole('form', { name: 'Save changes' })).not.toBeInTheDocument();
   expect(mocks.apply).not.toHaveBeenCalled();
 });
 
@@ -743,7 +784,7 @@ it.each([
 
   expect(await screen.findByRole('tab', { name: 'Fields', exact: true })).toBeVisible();
   expect(screen.queryByText('Loading Schema definition…')).not.toBeInTheDocument();
-  expect(studioReviewAction()).toBeDisabled();
+  expectSaveWaits();
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
 });
 
@@ -909,7 +950,7 @@ it('previews a recovered Schema edit by server-managed candidate revision', asyn
       schemaEditCandidate: { candidateId: 'schema-edit', revision: 3 },
     })
   );
-  expect(studioReviewAction()).toBeEnabled();
+  expect(saveAction()).toBeEnabled();
 });
 
 it('does not offer the selected candidate as its own comparison', () => {
@@ -1044,7 +1085,7 @@ it('opens the embedded definition workbench and saves the YAML candidate', async
       value: dump({ ...(load(yaml.value) as object), nodes: { new_node: { slots: {} } } }),
     },
   });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Save now', exact: true }));
+  yamlDone();
   await waitFor(() =>
     expect(mocks.saveSchemaEdit).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1113,7 +1154,7 @@ it('starts a new branch editor from its inherited bound definition, not the orig
   )) as HTMLTextAreaElement;
   expect(load(yaml.value)).toEqual(inherited);
   fireEvent.change(yaml, { target: { value: yaml.value.replace('type: string', 'type: number') } });
-  fireEvent.click(saveNow());
+  yamlDone();
   await waitFor(() =>
     expect(mocks.saveSchemaEdit).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1165,7 +1206,7 @@ it('edits existing fields against a frozen Base and retains unsaved input while 
   mocks.data = undefined;
   rerender(<SchemaStudioExperience projectId="p" />);
   expect(screen.getByLabelText('Schema definition YAML editor')).toHaveValue(editedYaml);
-  fireEvent.click(saveNow());
+  yamlDone();
   await waitFor(() =>
     expect(mocks.saveSchemaEdit).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1183,7 +1224,7 @@ it('edits existing fields against a frozen Base and retains unsaved input while 
 it.each([
   false,
   true,
-])('opens the complete Review without adopting a pending candidate (local edit: %s)', async (localEdit) => {
+])('commits a pending candidate that already is in the draft (local edit: %s)', async (localEdit) => {
   mocks.query = 'workspace=workspace_branch%3Amain';
   mocks.pendingSchema = {
     status: 'pending_preparation',
@@ -1235,10 +1276,8 @@ it.each([
       screen.queryByRole('checkbox', { name: 'Select Shared foundation 1.0' })
     ).not.toBeInTheDocument()
   );
-  fireEvent.click(studioReviewAction());
-  await waitFor(() =>
-    expect(mocks.fullReview).toHaveBeenCalledWith('workspace_branch:main', 3, undefined)
-  );
+  fireEvent.click(saveAction());
+  await expectOneCommit();
   expect(mocks.livePreview).toHaveBeenCalledWith({
     candidateIds: ['provider'],
     workspaceId: 'workspace_branch:main',
@@ -1246,9 +1285,6 @@ it.each([
   });
   expect(mocks.apply).not.toHaveBeenCalled();
   expect(mocks.prepareContent).not.toHaveBeenCalled();
-  await waitFor(() =>
-    expect(mocks.push).toHaveBeenCalledWith(expect.stringContaining('reviewSnapshot=exact-review'))
-  );
 });
 
 it('offers an explicit field move when the saved unbound draft is missing the Studio root', async () => {
@@ -1276,13 +1312,13 @@ it('offers an explicit field move when the saved unbound draft is missing the St
     impact: { status: 'blocked', items: [{ code: 'WORKSPACE_IMPACT_UNAVAILABLE' }] },
   });
   render(<SchemaStudioExperience projectId="p" />);
-  fireEvent.click(studioReviewAction());
+  fireEvent.click(saveAction());
   const move = await screen.findByRole('dialog', { name: 'Move fields into the Schema structure' });
   expect(within(move).getByRole('combobox')).toHaveValue('candidate/meeting');
   expect(mocks.push).not.toHaveBeenCalled();
   expect(mocks.apply).not.toHaveBeenCalled();
   expect(mocks.prepareContent).not.toHaveBeenCalled();
-  expect(mocks.fullReview).not.toHaveBeenCalled();
+  expect(mocks.commit).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -1312,15 +1348,15 @@ it.each([
     ...(failure === 'impact' ? { impact: { status: 'blocked', items: [] } } : {}),
   });
   render(<SchemaStudioExperience projectId="p" />);
-  fireEvent.click(studioReviewAction());
+  fireEvent.click(saveAction());
   expect(
-    await screen.findByRole('region', { name: '1 thing to fix before the review' })
+    await screen.findByRole('region', { name: '1 thing to fix before you save' })
   ).toBeVisible();
   expect(screen.getByText('Blocked')).toBeVisible();
   expect(mocks.push).not.toHaveBeenCalled();
   expect(mocks.apply).not.toHaveBeenCalled();
   expect(mocks.prepareContent).not.toHaveBeenCalled();
-  expect(mocks.fullReview).not.toHaveBeenCalled();
+  expect(mocks.commit).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -1328,7 +1364,7 @@ it.each([
   'content changes',
   'changed candidate',
   'failed review',
-] as const)('adopts and reviews a Schema with %s', async (scenario) => {
+] as const)('saves a schema with %s as one commit', async (scenario) => {
   mocks.query = 'workspace=workspace_branch%3Amain&candidate=provider';
   mocks.workspaces = [
     {
@@ -1371,31 +1407,27 @@ it.each([
       reviewHash: 'different-selection',
     });
   } else if (scenario === 'failed review') {
-    mocks.fullReview.mockRejectedValueOnce(new Error('Snapshot unavailable.'));
+    mocks.commit.mockRejectedValueOnce(new Error('Snapshot unavailable.'));
   }
   render(<SchemaStudioExperience projectId="p" />);
-  const adopt = screen.getByRole('button', { name: 'Review changes' });
+  const adopt = screen.getByRole('button', { name: 'Save' });
   await waitFor(() => expect(adopt).toBeEnabled());
   expect(mocks.prepareContent).not.toHaveBeenCalled();
   fireEvent.click(adopt);
   if (scenario === 'changed candidate') {
-    expect(
-      await screen.findByText('The Draft changed. Refresh before preparing review.')
-    ).toBeVisible();
+    expect(await screen.findByText('The draft changed. Look at it and save again.')).toBeVisible();
     expect(mocks.prepareContent).not.toHaveBeenCalled();
-    expect(mocks.fullReview).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
     return;
   }
   if (scenario === 'content changes') {
     const migration = await screen.findByRole('region', { name: 'Update your content' });
-    const next = within(migration).getByRole('button', { name: 'Continue to review' });
-    expect(next).toHaveAccessibleDescription('Nothing is committed yet.');
+    const next = within(migration).getByRole('button', { name: 'Save' });
+    expect(next).toHaveAccessibleDescription('The schema and these values become one commit.');
     await waitFor(() => expect(next).toBeEnabled());
     expect(mocks.prepareContent).not.toHaveBeenCalled();
-    expect(mocks.fullReview).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
     fireEvent.click(next);
-  } else {
-    await confirmAdoption();
   }
   await waitFor(() =>
     expect(mocks.prepareContent).toHaveBeenCalledWith(
@@ -1408,21 +1440,18 @@ it.each([
     )
   );
   if (scenario === 'failed review') {
-    const applied = await screen.findByRole('region', { name: 'Schema applied to draft r4' });
-    expect(within(applied).getByRole('button', { name: 'Back to schema' })).toBeVisible();
-    expect(screen.getByRole('alert')).toHaveTextContent('Snapshot unavailable');
-    fireEvent.click(screen.getByRole('button', { name: 'Retry review' }));
+    expect(await screen.findByText('Snapshot unavailable.')).toBeVisible();
+    expect(mocks.commit).toHaveBeenCalledTimes(1);
+    expect(mocks.replace).not.toHaveBeenCalledWith(expect.stringContaining('schemaMode=read'));
+    return;
   }
-  await waitFor(() =>
-    expect(mocks.push).toHaveBeenCalledWith(expect.stringContaining('reviewSnapshot=exact-review'))
-  );
+  await expectOneCommit();
   expect(mocks.prepareContent).toHaveBeenCalledTimes(1);
   expect(mocks.apply).not.toHaveBeenCalled();
-  expect(mocks.fullReview).toHaveBeenLastCalledWith('workspace_branch:main', 4, {
-    workspaceRevision: 4,
-    compositionRevision: 2,
-    refHead: null,
-  });
+  expect(mocks.commit).toHaveBeenLastCalledWith(
+    expect.objectContaining({ workspaceRevision: 4, compositionRevision: 2 }),
+    expect.any(String)
+  );
 });
 
 it('opens public publication from the checked saved candidate without applying or navigating the Workspace', async () => {
@@ -1465,7 +1494,7 @@ it('opens public publication from the checked saved candidate without applying o
     freshness: { candidateId: 'saved-local', candidateRevision: 3 },
   };
   render(<SchemaStudioExperience projectId="p" />);
-  await waitFor(() => expect(studioReviewAction()).toBeEnabled());
+  await waitFor(() => expect(saveAction()).toBeEnabled());
   closeSources();
   fireEvent.keyDown(screen.getByRole('button', { name: 'More schema actions' }), { key: 'Enter' });
   fireEvent.click(screen.getByRole('menuitem', { name: 'Publish to public catalog…' }));
@@ -1530,7 +1559,7 @@ it('edits Schema fields in the default Data view and saves through the existing 
   expect(screen.queryByRole('tablist', { name: 'Studio view' })).not.toBeInTheDocument();
   fireEvent.click(control('Required checklist/title'));
   expect(screen.getByRole('button', { name: /Switch branches\/tags/ })).toBeEnabled();
-  expect(studioReviewAction()).toBeEnabled();
+  expect(saveAction()).toBeEnabled();
   openSources();
   expect(
     screen.queryByRole('checkbox', { name: 'Select Shared foundation 1.0' })
@@ -1543,7 +1572,7 @@ it('edits Schema fields in the default Data view and saves through the existing 
   );
   expect(screen.getByRole('tree', { name: 'Schema fields' })).toBeVisible();
   expect(control('Required checklist/title')).toBeChecked();
-  fireEvent.click(saveNow());
+  fireEvent.click(saveAction());
   await waitFor(() =>
     expect(mocks.saveSchemaEdit).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1593,11 +1622,13 @@ it('does not replace an unsaved Data edit when another candidate revision arrive
   };
   rerender(<SchemaStudioExperience projectId="p" />);
   expect(control('Type checklist/title')).toHaveValue('number');
-  expect(screen.getByText('Save conflict · edits kept')).toBeVisible();
+  expect(
+    screen.getByText('This draft changed somewhere else. Your edits are still here.')
+  ).toBeVisible();
   expect(
     screen.queryByRole('complementary', { name: 'Schema changed elsewhere' })
   ).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Retry save' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Save again' })).not.toBeInTheDocument();
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
 });
 
@@ -1667,9 +1698,9 @@ it.each([
   };
   render(<SchemaStudioExperience projectId="p" />);
   if (missing) {
-    expect(screen.getByRole('complementary', { name: 'Could not load Schema' })).toHaveTextContent(
-      'team/missing @ 1.0'
-    );
+    expect(
+      screen.getByRole('complementary', { name: 'The schema did not load. Your work is safe.' })
+    ).toHaveTextContent('team/missing @ 1.0');
     expect(screen.getByRole('button', { name: 'Restore pinned sources' })).toBeVisible();
     expect(screen.queryByText('Loading Schema definition…')).not.toBeInTheDocument();
   } else {
@@ -1690,19 +1721,15 @@ it.each([
   );
   closeSources();
   if (missing)
-    expect(screen.getByRole('complementary', { name: 'Could not load Schema' })).toHaveTextContent(
-      'team/missing @ 1.0'
-    );
+    expect(
+      screen.getByRole('complementary', { name: 'The schema did not load. Your work is safe.' })
+    ).toHaveTextContent('team/missing @ 1.0');
   else expect(control('Type chosen/title')).toBeVisible();
 });
 
-it('asks for a draft before a review', () => {
+it('offers no save without a draft', () => {
   render(<SchemaStudioExperience projectId="p" />);
-  fireEvent.click(studioReviewAction());
-  expect(
-    screen.getByRole('complementary', { name: 'Could not complete Schema action' })
-  ).toHaveTextContent('Open a draft before the review.');
-  expect(screen.queryByRole('dialog', { name: 'Schema checks' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('form', { name: 'Save changes' })).not.toBeInTheDocument();
   expect(mocks.apply).not.toHaveBeenCalled();
   expect(mocks.push).not.toHaveBeenCalled();
 });
@@ -1924,10 +1951,9 @@ it('keeps sources beside the fields and opens YAML directly without nested panel
   expect(
     screen.queryByRole('menuitemcheckbox', { name: 'Schema sources' })
   ).not.toBeInTheDocument();
-  expect(screen.getByRole('menuitem', { name: 'Discard unsaved changes' })).toHaveAttribute(
-    'aria-disabled',
-    'true'
-  );
+  expect(
+    screen.queryByRole('menuitem', { name: 'Discard unsaved changes' })
+  ).not.toBeInTheDocument();
   expect(screen.getByRole('menuitem', { name: 'Edit as YAML' })).toBeVisible();
   fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
   fireEvent.click(yamlAction());
@@ -1935,7 +1961,7 @@ it('keeps sources beside the fields and opens YAML directly without nested panel
   expect(screen.getByLabelText('Schema definition YAML editor')).toBeVisible();
   expect(screen.queryByText('Definition details')).not.toBeInTheDocument();
   expect(screen.queryByText('Advanced editing')).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Review changes' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Done' })).toBeVisible();
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
   expect(mocks.apply).not.toHaveBeenCalled();
 });
@@ -1971,19 +1997,6 @@ it('downloads the candidate as YAML without applying it', () => {
     vi.unstubAllGlobals();
   }
 });
-
-async function confirmAdoption() {
-  const confirm = await screen.findByRole('region', { name: 'Check your schema changes' });
-  expect(mocks.prepareContent).not.toHaveBeenCalled();
-  expect(mocks.fullReview).not.toHaveBeenCalled();
-  const next = within(confirm).getByRole('button', { name: 'Continue to review' });
-  await waitFor(() => expect(next).toBeEnabled());
-  fireEvent.click(next);
-}
-
-function studioReviewAction() {
-  return screen.getByRole('button', { name: 'Review changes' });
-}
 
 async function expectBoundSnapshot() {
   await waitFor(() =>
@@ -2029,6 +2042,7 @@ it.each([
     } as StudioSchemaEditCandidate['authoringDraft'],
   };
   mocks.draftView = {
+    netDiff: [],
     hasChanges: !committed,
     basis: { refHead: committed ? 'sha256:committed-head' : null },
   };
@@ -2052,16 +2066,16 @@ it('keeps a failed Review on the editor without navigating to Workspace', async 
     report: { valid: true, issues: [] },
     workspace: { id: 'workspace_branch:main', revision: 2, changes: [] },
   };
-  mocks.fullReview.mockRejectedValue(new Error('The branch moved. Review again.'));
+  mocks.commit.mockRejectedValue(new Error('The branch moved. Review again.'));
   render(<SchemaStudioExperience projectId="p" />);
-  fireEvent.click(studioReviewAction());
+  fireEvent.click(saveAction());
   expect(
-    await screen.findByRole('complementary', { name: 'Could not complete Schema action' })
+    await screen.findByRole('complementary', { name: 'That change was not made' })
   ).toHaveTextContent('The branch moved. Review again.');
   expect(mocks.push).not.toHaveBeenCalled();
 });
 
-it('refreshes the clean Draft after a no-change Review response and disables another attempt', async () => {
+it('shows a clean draft after the server says that nothing changed', async () => {
   mocks.query = 'workspace=workspace_branch%3Amain';
   mocks.workspaces = [boundWorkspace()];
   mocks.data = {
@@ -2069,11 +2083,12 @@ it('refreshes the clean Draft after a no-change Review response and disables ano
     report: { valid: true, issues: [] },
     workspace: { id: 'workspace_branch:main', revision: 2, binding: {}, changes: [] },
   };
-  mocks.fullReview.mockRejectedValue(
+  mocks.commit.mockRejectedValue(
     new Error('No changes to commit. Schema and content match the Base.')
   );
   mocks.draftRefresh.mockImplementation(async () => {
     mocks.draftView = {
+      netDiff: [],
       hasChanges: false,
       basis: { refName: 'main', refHead: 'sha256:committed' },
       currentSchema: {
@@ -2085,31 +2100,14 @@ it('refreshes the clean Draft after a no-change Review response and disables ano
     };
   });
   render(<SchemaStudioExperience projectId="p" />);
-  fireEvent.click(
-    screen.getByRole('button', {
-      name: 'Review changes',
-      exact: true,
-    })
-  );
-  await waitFor(() =>
-    expect(
-      screen.getByRole('button', {
-        name: 'Review changes',
-        exact: true,
-      })
-    ).toBeDisabled()
-  );
-  // The button is also off while the review is on its way. The Draft goes once it is refreshed.
+  fireEvent.click(saveAction());
+  // The Draft goes once it is refreshed, and the bar has nothing more to save.
   await waitFor(() => expect(screen.queryByText('Draft', { exact: true })).not.toBeInTheDocument());
-  expectSaveEnabled(false);
-  expect(screen.getByRole('button', { name: 'Undo last change' })).toBeDisabled();
-  fireEvent.click(
-    screen.getByRole('button', {
-      name: 'Review changes',
-      exact: true,
-    })
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: /^Sav(e|ing…)$/ })).not.toBeInTheDocument()
   );
-  expect(mocks.fullReview).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('button', { name: 'Undo last change' })).toBeDisabled();
+  expect(mocks.commit).toHaveBeenCalledTimes(1);
 });
 
 it('prepares a changed source contract even when its field diff is empty', async () => {
@@ -2118,6 +2116,7 @@ it('prepares a changed source contract even when its field diff is empty', async
   workspace.schemaBindings[0].schemaHash = 'committed-hash';
   mocks.workspaces = [workspace];
   mocks.draftView = {
+    netDiff: [],
     workspaceRevision: 2,
     compositionRevision: 1,
     hasChanges: false,
@@ -2144,7 +2143,7 @@ it('prepares a changed source contract even when its field diff is empty', async
   };
   render(<SchemaStudioExperience projectId="p" />);
   const review = screen.getByRole('button', {
-    name: 'Review changes',
+    name: 'Save',
     exact: true,
   });
   expect(review).toBeEnabled();
@@ -2159,17 +2158,16 @@ it('prepares a changed source contract even when its field diff is empty', async
       })
     )
   );
-  await confirmAdoption();
-  await waitFor(() => expect(mocks.fullReview).toHaveBeenCalled());
+  await waitFor(() => expect(mocks.commit).toHaveBeenCalled());
   expect(mocks.prepareContent).toHaveBeenCalledTimes(1);
 });
 
-it('starts blank explicitly and saves the empty definition before Schema Review', async () => {
+it('starts blank and commits the empty definition', async () => {
   mocks.query = 'workspace=workspace_branch%3Amain';
   const workspace = boundWorkspace();
   workspace.schemaBindings = [];
   mocks.workspaces = [workspace];
-  mocks.draftView = { hasChanges: false, basis: { refHead: null } };
+  mocks.draftView = { netDiff: [], hasChanges: false, basis: { refHead: null } };
   mocks.data = {
     ...(mocks.data as object),
     report: { valid: true, issues: [] },
@@ -2193,9 +2191,8 @@ it('starts blank explicitly and saves the empty definition before Schema Review'
   fireEvent.click(await screen.findByRole('button', { name: 'Create schema' }));
   await waitFor(() => expectSaveEnabled(true));
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
-  fireEvent.click(studioReviewAction());
-  await confirmAdoption();
-  await waitFor(() => expect(mocks.push).toHaveBeenCalled());
+  fireEvent.click(saveAction());
+  await expectOneCommit();
   expect(mocks.saveSchemaEdit).toHaveBeenCalledWith(
     expect.objectContaining({
       candidateIds: [],
@@ -2204,7 +2201,6 @@ it('starts blank explicitly and saves the empty definition before Schema Review'
     })
   );
   expect(mocks.prepareContent).toHaveBeenCalledTimes(1);
-  expect(mocks.fullReview).toHaveBeenCalledTimes(1);
 });
 
 it.each([
@@ -2256,17 +2252,14 @@ it('keeps rejected Review status visible while hiding Schema Review navigation',
   };
   render(<SchemaStudioExperience projectId="p" />);
   expect(screen.queryByText('Ready', { exact: true })).not.toBeInTheDocument();
-  expect(studioReviewAction()).toBeDisabled();
+  expectSaveEnabled(false);
   expect(screen.queryByRole('tab', { name: 'Review', exact: true })).not.toBeInTheDocument();
   expect(mocks.push).not.toHaveBeenCalled();
-  expect(mocks.fullReview).not.toHaveBeenCalled();
+  expect(mocks.commit).not.toHaveBeenCalled();
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
 });
 
-it.each([
-  'loading',
-  'error',
-])('does not navigate to a no-Review empty state while status is %s', (status) => {
+it.each(['loading', 'error'])('saves nothing while the review status is %s', (status) => {
   mocks.query = 'workspace=workspace_branch%3Amain';
   mocks.workspaces = [boundWorkspace()];
   mocks.reviewStatus = {
@@ -2275,16 +2268,16 @@ it.each([
     error: status === 'error' ? 'Offline' : undefined,
   };
   render(<SchemaStudioExperience projectId="p" />);
-  expect(studioReviewAction()).toBeDisabled();
+  if (status === 'loading') expectSaveWaits();
+  else expectSaveEnabled(false);
   expect(screen.queryByRole('tab', { name: 'Review', exact: true })).not.toBeInTheDocument();
-  if (status === 'error')
-    expect(screen.getByRole('button', { name: 'Retry Review status' })).toBeVisible();
+  if (status === 'error') expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
 });
 
 it('does not treat a saved candidate reference as a pending net change', () => {
   mocks.query = 'workspace=workspace_branch%3Amain';
   mocks.workspaces = [boundWorkspace()];
-  mocks.draftView = { hasChanges: false, basis: { refName: 'main', refHead: null } };
+  mocks.draftView = { netDiff: [], hasChanges: false, basis: { refName: 'main', refHead: null } };
   mocks.schemaEditCandidate = {
     candidateId: 'saved',
     revision: 1,
@@ -2292,7 +2285,7 @@ it('does not treat a saved candidate reference as a pending net change', () => {
     origin: { channel: 'studio' },
   };
   render(<SchemaStudioExperience projectId="p" />);
-  expect(studioReviewAction()).toBeDisabled();
+  expectSaveEnabled(false);
   expect(screen.queryByText('Draft', { exact: true })).not.toBeInTheDocument();
 });
 
@@ -2306,6 +2299,7 @@ it.each([
   mocks.workspaces = [workspace];
   const schema = { nodes: { task: { slots: { title: { type: 'string' } } } } };
   mocks.draftView = {
+    netDiff: [],
     hasChanges: false,
     basis: { refName: 'main', refHead: 'sha256:before' },
     currentSchema: {
@@ -2335,6 +2329,7 @@ it.each([
     },
   ];
   mocks.draftView = {
+    netDiff: [],
     hasChanges: false,
     basis: { refName: 'main', refHead: 'sha256:after' },
     currentSchema: {
@@ -2357,11 +2352,13 @@ it.each([
   };
   view.rerender(<SchemaStudioExperience projectId="p" />);
   await waitFor(() => expect(control('Type task/title')).toHaveValue(dirty ? 'number' : 'boolean'));
-  if (dirty) expect(screen.queryByRole('button', { name: 'Retry save' })).not.toBeInTheDocument();
+  if (dirty) expect(screen.queryByRole('button', { name: 'Save again' })).not.toBeInTheDocument();
   else expectSaveEnabled(false);
-  expect(studioReviewAction()).toBeDisabled();
+  expectSaveEnabled(false);
   if (dirty) {
-    expect(screen.getByText('Save conflict · edits kept')).toBeVisible();
+    expect(
+      screen.getByText('This draft changed somewhere else. Your edits are still here.')
+    ).toBeVisible();
     expect(
       screen.queryByRole('complementary', { name: 'Schema changed elsewhere' })
     ).not.toBeInTheDocument();
@@ -2372,15 +2369,14 @@ it.each([
 it.each([
   'loading',
   'error',
-])('waits for the saved Schema candidate before reviewing content when recovery is %s', (status) => {
+])('waits for the saved edit before saving when recovery is %s', (status) => {
   mocks.query = 'workspace=workspace_branch%3Amain';
   mocks.workspaces = [boundWorkspace()];
   mocks.schemaEditLoading = status === 'loading';
   mocks.schemaEditError = status === 'error' ? 'Candidate unavailable' : undefined;
   render(<SchemaStudioExperience projectId="p" />);
-  fireEvent.click(studioReviewAction());
-  expect(studioReviewAction()).toBeDisabled();
-  expect(mocks.fullReview).not.toHaveBeenCalled();
+  expectSaveEnabled(false);
+  expect(mocks.commit).not.toHaveBeenCalled();
 });
 
 it('shows a retry for unknown Draft changes instead of reporting a clean Draft', () => {
@@ -2389,8 +2385,8 @@ it('shows a retry for unknown Draft changes instead of reporting a clean Draft',
   mocks.draftView = undefined;
   mocks.draftError = 'Offline';
   render(<SchemaStudioExperience projectId="p" />);
-  expect(studioReviewAction()).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Retry Draft status' })).toBeVisible();
+  expectSaveEnabled(false);
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
   expect(screen.queryByText('No changes to review')).not.toBeInTheDocument();
 });
 
@@ -2407,7 +2403,7 @@ it('groups editing tools separately from next steps and opens global rules from 
   const undo = screen.getByRole('button', { name: 'Undo last change' });
   expect(undo).toBeDisabled();
   expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Review changes' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Save' })).toBeVisible();
   expect(screen.getAllByRole('button', { name: 'Undo last change' })).toHaveLength(1);
   expect(screen.queryByRole('button', { name: 'Relationships & rules…' })).not.toBeInTheDocument();
   editSchemaRow('task/title');
@@ -2495,6 +2491,7 @@ function setupSavedDraftDiscard(contentChanged = false) {
     workspace: { id: workspace.id, revision: 2, binding: workspace.schemaBindings[0], changes: [] },
   };
   mocks.draftView = {
+    netDiff: [],
     workspaceRevision: 2,
     hasChanges: contentChanged,
     basis: { refName: 'main', refHead: 'committed' },
@@ -2552,13 +2549,13 @@ function openSavedDraftDiscard() {
 
 it('allows abandoning a saved source combination even without local undo history', () => {
   setupSavedDraftDiscard();
-  expectSaveEnabled(false);
+  // What an earlier visit left in the draft can be saved as it is.
+  expectSaveEnabled(true);
   expect(screen.getByRole('button', { name: 'Undo last change' })).toBeDisabled();
   fireEvent.keyDown(screen.getByRole('button', { name: 'More schema actions' }), { key: 'Enter' });
-  expect(screen.getByRole('menuitem', { name: 'Discard unsaved changes' })).toHaveAttribute(
-    'aria-disabled',
-    'true'
-  );
+  expect(
+    screen.queryByRole('menuitem', { name: 'Discard unsaved changes' })
+  ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('menuitem', { name: 'Discard all schema changes…' }));
   fireEvent.click(screen.getByRole('button', { name: 'Keep changes' }));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -2592,13 +2589,8 @@ it.each([
     })
   );
   expect(control('Type task/title')).toHaveValue('boolean');
-  expectSaveEnabled(false);
+  expectSaveEnabled(contentChanged);
   expect(screen.getByRole('button', { name: 'Undo last change' })).toBeDisabled();
-  const review = screen.getByRole('button', {
-    name: 'Review changes',
-  });
-  if (contentChanged) expect(review).toBeEnabled();
-  else expect(review).toBeDisabled();
   expect(mocks.refresh).toHaveBeenCalled();
   expect(mocks.draftRefresh).toHaveBeenCalled();
   expect(mocks.apply).not.toHaveBeenCalled();
@@ -2751,14 +2743,14 @@ it('continues saving Fields edited while its previous Schema save is in flight',
   );
   const type = control('Type checklist/title');
   fireEvent.change(type, { target: { value: 'number' } });
-  fireEvent.click(saveNow());
+  fireEvent.click(saveAction());
   await waitFor(() => expect(mocks.saveSchemaEdit).toHaveBeenCalledTimes(1));
   fireEvent.change(type, { target: { value: 'boolean' } });
 
   await act(async () => finishFirstSave());
   rerender(<SchemaStudioExperience projectId="p" />);
   expect(control('Type checklist/title')).toHaveValue('boolean');
-  fireEvent.click(saveNow());
+  fireEvent.click(saveAction());
   await waitFor(() => expect(mocks.saveSchemaEdit).toHaveBeenCalledTimes(2));
   expect(mocks.saveSchemaEdit.mock.lastCall?.[0]).toMatchObject({
     ifRevision: 1,
@@ -2793,7 +2785,7 @@ it('keeps saving Fields edited while the acknowledged save refreshes the Workspa
   fireEvent.change(control('Type checklist/title'), {
     target: { value: 'number' },
   });
-  fireEvent.click(saveNow());
+  fireEvent.click(saveAction());
   await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
   mocks.schemaEditLoading = true;
   mocks.previewResult = () => undefined;
@@ -2824,7 +2816,7 @@ it('keeps saving Fields edited while the acknowledged save refreshes the Workspa
     schemaDefinition: { nodes: { checklist: { slots: { title: { type: 'boolean' } } } } },
   });
   expect(control('Type checklist/title')).toHaveValue('boolean');
-  expect(studioReviewAction()).toBeEnabled();
+  expect(saveAction()).toBeEnabled();
 });
 
 it('continues saving Fields edited while rereading an already acknowledged candidate', async () => {
@@ -2846,8 +2838,7 @@ it('continues saving Fields edited while rereading an already acknowledged candi
   });
   const type = () => control('Type checklist/title');
   fireEvent.change(type(), { target: { value: 'number' } });
-  fireEvent.click(saveNow());
-  await waitFor(() => expect(screen.getByText('All changes saved')).toBeVisible());
+  await waitFor(() => expect(mocks.saveSchemaEdit).toHaveBeenCalledTimes(1), { timeout: 3000 });
 
   fireEvent.change(type(), { target: { value: 'boolean' } });
   mocks.schemaEditLoading = false;
@@ -2881,7 +2872,7 @@ it('retains unsaved YAML and rejects saving after its Workspace is committed els
   rerender(<SchemaStudioExperience projectId="p" />);
   expect(editor).toBeVisible();
   expect(editor).toHaveValue(edited);
-  fireEvent.click(saveNow());
+  yamlDone();
   const dialog = await screen.findByRole('dialog', { name: 'Schema YAML editor' });
   expect(
     await within(dialog).findByText(/This draft no longer accepts changes|before saving/)
@@ -2890,7 +2881,7 @@ it('retains unsaved YAML and rejects saving after its Workspace is committed els
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
 });
 
-it('carries unsaved fields into YAML, saves in place, and returns to the saved field definition', async () => {
+it('carries unsaved fields into YAML and returns with what Done kept', async () => {
   const { rerender } = setupYamlDraft();
   fireEvent.click(control('Required checklist/title'));
   openYaml();
@@ -2899,16 +2890,12 @@ it('carries unsaved fields into YAML, saves in place, and returns to the saved f
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
   const edited = editor.value.replace('type: string', 'type: number');
   fireEvent.change(editor, { target: { value: edited } });
-  fireEvent.click(saveNow());
-  await waitFor(() =>
-    expect(
-      within(screen.getByRole('dialog', { name: 'Schema YAML editor' })).getByText('Saved')
-    ).toBeVisible()
-  );
+  yamlDone();
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(mocks.saveSchemaEdit.mock.lastCall?.[0].schemaDefinition).toMatchObject({
     nodes: { checklist: { requiredSlots: ['title'], slots: { title: { type: 'number' } } } },
   });
-  // Model the real hook publishing the just-saved candidate while the editor stays open.
+  // Model the real hook publishing the candidate that was just kept.
   mocks.schemaEditCandidate = {
     candidateId: 'schema-edit',
     revision: 1,
@@ -2916,20 +2903,15 @@ it('carries unsaved fields into YAML, saves in place, and returns to the saved f
     origin: { channel: 'studio' },
   };
   rerender(<SchemaStudioExperience projectId="p" />);
-  expect(screen.getByRole('dialog', { name: 'Schema YAML editor' })).toBeVisible();
-  expect(editor).toHaveValue(edited);
-  fireEvent.change(editor, { target: { value: edited.replace('type: number', 'type: boolean') } });
-  fireEvent.click(saveNow());
+  openYaml();
+  fireEvent.change(screen.getByLabelText('Schema definition YAML editor'), {
+    target: { value: edited.replace('type: number', 'type: boolean') },
+  });
+  yamlDone();
   await waitFor(() => expect(mocks.saveSchemaEdit).toHaveBeenCalledTimes(2));
   expect(mocks.saveSchemaEdit.mock.lastCall?.[0]).toMatchObject({ ifRevision: 1 });
   expect(mocks.saveSchemaEdit.mock.lastCall?.[0].rebase).toBeUndefined();
-  await waitFor(() =>
-    expect(
-      within(screen.getByRole('dialog', { name: 'Schema YAML editor' })).getByText('Saved')
-    ).toBeVisible()
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Close', exact: true }));
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(control('Type checklist/title')).toHaveValue('boolean');
   expect(control('Required checklist/title')).toBeChecked();
 });
@@ -2947,72 +2929,68 @@ it('discards only YAML changes when returning to an unsaved field draft', () => 
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
 });
 
-it('saves the field draft before reviewing the exact new YAML candidate revision', async () => {
+it('commits the exact edit that Done in the YAML editor kept', async () => {
   setupYamlDraft();
-  mocks.saveSchemaEdit.mockResolvedValue({
-    workspaceRevision: 3,
-    candidate: { candidateId: 'new-yaml', revision: 7, localContribution: {} },
+  mocks.saveSchemaEdit.mockImplementation(async () => {
+    mocks.schemaEditCandidate = {
+      candidateId: 'new-yaml',
+      revision: 7,
+      localContribution: {},
+      origin: { channel: 'studio' },
+    };
+    return { workspaceRevision: 3, candidate: mocks.schemaEditCandidate };
   });
   fireEvent.click(control('Required checklist/title'));
   openYaml();
-  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
-  await waitFor(() =>
-    expect(mocks.push).toHaveBeenCalledWith(expect.stringContaining('reviewSnapshot=exact-review'))
-  );
+  yamlDone();
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(mocks.commit).not.toHaveBeenCalled();
+  fireEvent.click(saveAction());
+  await expectOneCommit();
   expect(mocks.saveSchemaEdit).toHaveBeenCalledTimes(1);
   expect(mocks.livePreview).toHaveBeenCalledWith({
     workspaceId: 'workspace_branch:main',
     candidateIds: [],
     schemaEditCandidate: { candidateId: 'new-yaml', revision: 7 },
   });
-  expect(mocks.fullReview).toHaveBeenCalledTimes(1);
   expect(mocks.apply).not.toHaveBeenCalled();
-  expect(
-    screen.queryByRole('dialog', { name: 'Save schema draft before leaving?' })
-  ).not.toBeInTheDocument();
 });
 
-it('retains a saved YAML revision when Review fails and retries without saving again', async () => {
+it('keeps the edit when the commit fails and saves again without another draft write', async () => {
   setupYamlDraft();
-  mocks.fullReview.mockRejectedValueOnce(new Error('Review unavailable'));
-  openYaml();
-  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
-  await waitFor(() =>
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Saved. Could not open Review: Review unavailable'
-    )
-  );
-  expect(screen.getByRole('dialog', { name: 'Schema YAML editor' })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
-  await waitFor(() =>
-    expect(mocks.push).toHaveBeenCalledWith(expect.stringContaining('reviewSnapshot=exact-review'))
-  );
+  mocks.commit.mockRejectedValueOnce(new Error('The commit is not available.'));
+  fireEvent.click(control('Required checklist/title'));
+  fireEvent.click(saveAction());
+  expect(await screen.findByText('The commit is not available.')).toBeVisible();
+  expect(mocks.replace).not.toHaveBeenCalledWith(expect.stringContaining('schemaMode=read'));
+  await waitFor(() => expectSaveEnabled(true));
+  fireEvent.click(saveAction());
+  await waitFor(() => expect(mocks.commit).toHaveBeenCalledTimes(2));
   expect(mocks.saveSchemaEdit).toHaveBeenCalledTimes(1);
 });
 
-it('says what to fix in a blocked YAML draft without applying it', async () => {
+it('says what to fix in a blocked draft without applying it', async () => {
   setupYamlDraft();
   mocks.livePreview.mockResolvedValue({ ...mocks.data, report: { valid: false, issues: [] } });
   fireEvent.click(control('Required checklist/title'));
-  openYaml();
-  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+  fireEvent.click(saveAction());
   expect(
-    await screen.findByRole('region', { name: '1 thing to fix before the review' })
+    await screen.findByRole('region', { name: '1 thing to fix before you save' })
   ).toBeVisible();
-  expect(mocks.fullReview).not.toHaveBeenCalled();
+  expect(mocks.commit).not.toHaveBeenCalled();
   expect(mocks.prepareContent).not.toHaveBeenCalled();
   expect(mocks.apply).not.toHaveBeenCalled();
 });
 
-it('previews adoption against the exact saved YAML candidate before changing the Draft', async () => {
+it('checks the values against the exact kept edit before changing the draft', async () => {
   setupYamlDraft();
   mocks.ensureAuthoring.mockResolvedValue(4);
   mocks.livePreview.mockResolvedValue({
     ...mocks.data,
     workspace: { id: 'workspace_branch:main', revision: 4, binding: null, changes: [] },
   });
-  openYaml();
-  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+  fireEvent.click(control('Required checklist/title'));
+  fireEvent.click(saveAction());
   await waitFor(() =>
     expect(mocks.contentPreview).toHaveBeenCalledWith(
       'workspace_branch:main',
@@ -3024,8 +3002,7 @@ it('previews adoption against the exact saved YAML candidate before changing the
       })
     )
   );
-  await confirmAdoption();
-  await waitFor(() => expect(mocks.fullReview).toHaveBeenCalledTimes(1));
+  await expectOneCommit();
   expect(mocks.prepareContent).toHaveBeenCalledTimes(1);
   expect(mocks.apply).not.toHaveBeenCalled();
 });
@@ -3076,7 +3053,7 @@ it('blocks a mismatched branch and Workspace without correcting the URL or editi
   mocks.workspaces = [boundWorkspace()];
   render(<SchemaStudioExperience projectId="p" />);
   expect(
-    screen.getByRole('complementary', { name: 'Schema editing unavailable' })
+    screen.getByRole('complementary', { name: 'This schema cannot be edited here' })
   ).toHaveTextContent('belongs to main, not feature');
   expect(mocks.replace).not.toHaveBeenCalled();
   expect(mocks.saveDraft).not.toHaveBeenCalled();
@@ -3170,15 +3147,17 @@ it.each([
   const { rerender } = render(<SchemaStudioExperience projectId="p" />);
   expect(mocks.saveDraft).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Edit schema' }));
-  await screen.findByRole('button', { name: 'Retry workspace setup' });
-  expect(screen.getByRole('complementary', { name: 'Could not create Draft' })).toHaveTextContent(
+  await screen.findByRole('button', { name: 'Try again' });
+  expect(
+    screen.getByRole('complementary', { name: 'Your draft was not started' })
+  ).toHaveTextContent(
     failure instanceof Error ? failure.message : 'Workspace creation for main conflicted'
   );
   mocks.workspaces = [...mocks.workspaces];
   rerender(<SchemaStudioExperience projectId="p" />);
   await act(async () => {});
   expect(mocks.saveDraft).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole('button', { name: 'Retry workspace setup' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   await waitFor(() => expect(mocks.saveDraft).toHaveBeenCalledTimes(2));
 });
 
@@ -3270,7 +3249,7 @@ it.each([
   await waitFor(() => expect(mocks.saveDraft).toHaveBeenCalledTimes(1));
   expect(mocks.saveDraft.mock.calls[0][2]).toMatchObject({ targetBranch: 'main' });
   expect(mocks.apply).not.toHaveBeenCalled();
-  expect(mocks.fullReview).not.toHaveBeenCalled();
+  expect(mocks.commit).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -3291,7 +3270,7 @@ it.each([
   );
   fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
   fireEvent.click(control('Required task/title'));
-  fireEvent.click(menuItem(entry === 'compose' ? 'Classic workspace' : 'Schema library'));
+  fireEvent.click(menuItem(entry === 'compose' ? 'Open workspace' : 'Schema library'));
   expect(screen.getByRole('dialog', { name: 'Save schema draft before leaving?' })).toBeVisible();
   expect(mocks.push).not.toHaveBeenCalled();
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
@@ -3299,7 +3278,7 @@ it.each([
     fireEvent.click(screen.getByRole('button', { name: 'Discard & continue' }));
     await waitFor(() =>
       expect(mocks.push).toHaveBeenCalledWith(
-        '/team/project/branches/feature/workspaces?workspace=feature-draft&workspaceMode=compose'
+        '/team/project/branches/feature/workspace-shell?draft=feature-draft'
       )
     );
   } else {
@@ -3308,13 +3287,14 @@ it.each([
   }
 });
 
-it('opens the branch Workspace from Studio without copying candidate or source coordinates', () => {
+it('leaves the way to the branch Workspace to the Workspace tab', () => {
   mocks.workspaces = [boundWorkspace()];
   mocks.pathname = '/team/project/branches/main/schemas';
   mocks.query = 'workspace=workspace_branch%3Amain&candidate=provider&returnTo=%2Fexplore';
   render(<SchemaStudioExperience projectId="p" />);
-  fireEvent.click(menuItem('Open workspace'));
-  expect(mocks.push).toHaveBeenCalledWith('/team/project/workspace-shell');
+  expect(menuItem('Edit as YAML')).toBeVisible();
+  expect(screen.queryByRole('menuitem', { name: /workspace/i })).not.toBeInTheDocument();
+  expect(mocks.push).not.toHaveBeenCalled();
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
   expect(mocks.apply).not.toHaveBeenCalled();
 });
@@ -3333,10 +3313,10 @@ it('keeps load recovery visible when an unresolved target hides the editor', () 
   mocks.workspacesError = 'Workspace list unavailable';
   render(<SchemaStudioExperience projectId="p" />);
   expect(screen.queryByRole('region', { name: 'Schema data editor' })).not.toBeInTheDocument();
-  expect(screen.getByRole('complementary', { name: 'Could not load Schema' })).toHaveTextContent(
-    'Workspace list unavailable'
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Retry loading Schema' }));
+  expect(
+    screen.getByRole('complementary', { name: 'The schema did not load. Your work is safe.' })
+  ).toHaveTextContent('Workspace list unavailable');
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(mocks.refresh).toHaveBeenCalledOnce();
 });
 
@@ -3345,8 +3325,8 @@ it('rechecks pending changes when Retry follows a rate-limited pending Schema re
   mocks.pendingSchemaError = 'API key rate limit exceeded. Please try again later.';
   rerender(<SchemaStudioExperience projectId="p" />);
 
-  expect(studioReviewAction()).toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: 'Retry loading Schema' }));
+  expectSaveEnabled(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(mocks.refreshPendingSchema).toHaveBeenCalledOnce();
 });
 
@@ -3368,9 +3348,9 @@ it('names the field when an edit makes the schema contradict itself', async () =
     target: { value: 'A title' },
   });
   fireEvent.blur(screen.getByLabelText('Description for slot task/title'));
-  const problem = await screen.findByRole('region', { name: '1 thing to fix before the review' });
+  const problem = await screen.findByRole('region', { name: '1 thing to fix before you save' });
   expect(problem).toHaveTextContent('Task › TitleThe shortest length is above the longest length.');
-  expect(screen.getByText('Not saved · fix the schema')).toBeVisible();
+  expect(screen.getByText('Fix the schema first.')).toBeVisible();
   expect(screen.getByText('Blocked')).toBeVisible();
-  expect(screen.queryByText('Could not refresh Schema')).not.toBeInTheDocument();
+  expect(screen.queryByText('The newest schema did not load')).not.toBeInTheDocument();
 });

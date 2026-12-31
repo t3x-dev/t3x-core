@@ -5,7 +5,7 @@
 .ok {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .actions {
   flex-wrap: wrap;
@@ -40,8 +40,8 @@
   min-width: 0;
   border-radius: var(--corner-control);
   border: 1px solid var(--stroke-default);
-  padding: 8px 10px;
-  margin: 7px 0 10px;
+  padding: 8px 8px;
+  margin: 8px 0 8px;
   background: var(--surface-card);
   color: var(--text-primary);
   font-size: 14px;
@@ -64,7 +64,7 @@
   align-items: baseline;
   column-gap: 12px;
   overflow-wrap: anywhere;
-  padding: 10px 6px;
+  padding: 8px 8px;
   width: 100%;
   text-align: left;
   font-size: 14px;
@@ -86,14 +86,14 @@
 .fields small,
 .preview > span:first-child {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .preview {
   display: grid;
-  gap: 5px;
+  gap: 4px;
   background: var(--surface-panel);
-  padding: 10px 12px;
-  margin: 14px 0;
+  padding: 8px 12px;
+  margin: 16px 0;
   border-radius: var(--corner-control);
   min-width: 0;
   overflow: auto;
@@ -103,7 +103,7 @@
   display: block;
   font-size: 13px;
   font-weight: 600;
-  margin: 18px 0 8px;
+  margin: 16px 0 8px;
 }
 .ok {
   color: var(--text-secondary);

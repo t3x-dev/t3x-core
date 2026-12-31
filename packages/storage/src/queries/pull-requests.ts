@@ -6,7 +6,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, getTableColumns, inArray, lt, max, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, lt, or, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import {
   type NewPullRequest,
@@ -18,6 +18,7 @@ import {
   pullRequestChecks,
   pullRequests,
 } from '../schema';
+import { nextProjectNumber } from './project-issues';
 
 export type PullRequestStatus =
   | 'draft'
@@ -134,17 +135,14 @@ export async function createPullRequest(
   input: CreatePullRequestInput
 ): Promise<PullRequest> {
   return db.transaction(async (tx) => {
-    const [numberRow] = await tx
-      .select({ value: max(pullRequests.number) })
-      .from(pullRequests)
-      .where(eq(pullRequests.projectId, input.projectId));
+    const number = await nextProjectNumber(tx, input.projectId);
     const now = new Date();
     const [created] = await tx
       .insert(pullRequests)
       .values({
         pullRequestId: `pr_${randomUUID().replaceAll('-', '')}`,
         projectId: input.projectId,
-        number: Number(numberRow?.value ?? 0) + 1,
+        number,
         title: input.title,
         description: input.description ?? '',
         sourceBranch: input.sourceBranch,

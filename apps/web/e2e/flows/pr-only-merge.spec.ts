@@ -303,7 +303,10 @@ for (const side of ['source', 'target'] as const) {
               'id',
               'pr-event-' + encodeURIComponent(item.id)
             );
-            await expect(rows.nth(index)).toContainText(item.actor_id);
+            // The reader's own work says "You", never the stored account id.
+            await expect(rows.nth(index)).toContainText(
+              item.actor_id === 'human:local-user' ? 'You' : item.actor_id
+            );
           }
           const finish = entries.find((event) => event.type === 'merged')!;
           expect(finish.details).toMatchObject({

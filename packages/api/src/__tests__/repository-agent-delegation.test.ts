@@ -126,6 +126,7 @@ describe('Repository delegation', () => {
         .then(({ status }) => status);
     expect(await design('PUT', 'proposed')).toBe(200);
     expect(await design('POST', 'approve')).toBe(403);
+    expect(await design('POST', 'generate')).toBe(403);
     expect(await design('DELETE', 'approved')).toBe(403);
     expect((await open('release')).status).toBe(200);
     await setup.sql`UPDATE namespace_memberships SET role='viewer' WHERE principal_id=${userId}`;

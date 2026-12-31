@@ -14,8 +14,11 @@ import {
   pointerSteps,
 } from './pullRequestMergeReview';
 
-/** `open` waits for a person. `own` is a value that a reviewer wrote. */
-export type ChangeDecision = 'open' | 'approved' | 'kept' | 'own';
+/**
+ * `open` waits for a person. `included` goes in without a conflict, and nobody has answered it yet.
+ * `own` is a value that a reviewer wrote.
+ */
+export type ChangeDecision = 'open' | 'included' | 'approved' | 'kept' | 'own';
 
 /** One change of a pull request, to approve or not. */
 export interface PullRequestChange extends NamedChange {
@@ -74,7 +77,7 @@ function innerCrumbs(field: unknown, steps: string[]) {
 }
 
 const decided = (choice: MergeChoice | undefined, conflict: boolean): ChangeDecision => {
-  if (choice === undefined) return conflict ? 'open' : 'approved';
+  if (choice === undefined) return conflict ? 'open' : 'included';
   return choice === 'source' ? 'approved' : choice === 'target' ? 'kept' : 'own';
 };
 

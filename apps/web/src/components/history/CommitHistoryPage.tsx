@@ -8,11 +8,11 @@ import {
   FeatureTourOverlay,
   type FeatureTourStep,
 } from '@/components/onboarding/FeatureTourOverlay';
-import { ItemList, PageNumbers, PageTitle } from '@/components/page/PageLayout';
+import { ItemList, PageTitle } from '@/components/page/PageLayout';
 import { BranchLoadError } from '@/components/project/BranchLoadError';
 import { Button } from '@/components/ui/button';
 import { formatUserFacingError } from '@/domain/format/errors';
-import { commitByline, perDay, shortHash } from '@/domain/format/formatters';
+import { commitByline, shortHash } from '@/domain/format/formatters';
 import { commitActorIds, historyParticipants } from '@/domain/history/historySearch';
 import { historyTimeline } from '@/domain/history/historyTimeline';
 import { comparisonHref, historyLocation } from '@/domain/project/historyLocation';
@@ -512,11 +512,6 @@ function CommitHistoryContent({
   );
 
   const inList = showList && visibleCommits.some((item) => item.commit.hash === targetHash);
-  const people = new Set(
-    commits.map(
-      ({ commit }) => (commit.committed_by ?? commit.decided_by)?.id ?? commitByline(commit)
-    )
-  );
   const detail =
     targetHash || previewNumber ? (
       <section aria-label="Selected commit" className={styles.detail}>
@@ -615,15 +610,17 @@ function CommitHistoryContent({
             <button
               className={styles.backButton}
               type="button"
+              aria-label="All commits"
               onClick={() => updateQuery({ view: 'list', format: null, trace: null }, true)}
             >
               <ArrowLeft size={15} aria-hidden="true" />
-              All commits
+              <span>All commits</span>
             </button>
           )}
           {returnHref ? (
             <button
               className={styles.backButton}
+              aria-label={backLabel}
               onClick={() => router.push(returnHref)}
               type="button"
             >
@@ -641,19 +638,6 @@ function CommitHistoryContent({
           target={compareTo}
           update={updateQuery}
           href={compareVersions}
-        />
-      )}
-      {showList && commits.length > 0 && (
-        <PageNumbers
-          items={[
-            { label: 'Commits', value: hasMore ? `${commits.length}+` : commits.length },
-            { label: 'People', value: people.size },
-            { label: 'Branches', value: inventory.branches.length || '…' },
-            {
-              label: 'Commits a day',
-              value: perDay(commits.map((row) => row.commit.committed_at)),
-            },
-          ]}
         />
       )}
       <section hidden={!showList} id="commit-history-list" aria-label="Commit list">
@@ -706,7 +690,7 @@ function CommitHistoryContent({
             Choose an end date on or after the start date.
           </p>
         )}
-        {!loading && commits.length > 0 && !invalidRange && (
+        {!loading && commits.length > 0 && !invalidRange && (filtered || hasMore) && (
           <div className={styles.loaded}>
             <output>
               {filtered

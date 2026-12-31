@@ -22,7 +22,7 @@
   border-radius: var(--corner-pill);
   background: color-mix(in srgb, var(--identity-slate) 14%, transparent);
   color: color-mix(in srgb, var(--identity-slate) 55%, var(--text-primary));
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 16px;
 }
@@ -59,4 +59,21 @@
   margin-top: 16px;
   color: var(--action);
   font-size: 14px;
+}
+
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--stroke-divider);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+/* A finger has the buttons. */
+@media (pointer: coarse) {
+  .keys {
+    display: none;
+  }
 }

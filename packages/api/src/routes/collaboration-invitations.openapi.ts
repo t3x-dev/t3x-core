@@ -11,8 +11,11 @@ import {
 import {
   assertInvitationExpiry,
   assertInvitationMayBeAccepted,
+  buildProjectTransferPlan,
   CollaborationInvariantError,
   type HumanPrincipalDto,
+  NAMESPACE_ROLE_ACTIONS,
+  type NamespaceRole,
 } from '@t3x-dev/application';
 import {
   type AnyDB,
@@ -21,8 +24,13 @@ import {
   findCollaborationInvitationViewById,
   findCollaborationInvitationViewByTokenHash,
   findNamespaceById,
+  findNamespaceMembershipForPrincipal,
+  findPersonalNamespaceByOwner,
+  findProjectById,
   findUserById,
   findUserByUsername,
+  lockCollaborationNamespace,
+  repositoryPathError,
   type StoredCollaborationInvitationDto,
   type StoredCollaborationPrincipalDto,
 } from '@t3x-dev/storage';
@@ -38,6 +46,11 @@ import { errorResponse, zodErrorHook } from '../lib/errors';
 import { GuestPolicyDeniedError, getGuestPolicy, guestPolicyDenied } from '../lib/guest-policy';
 import { assertNamespaceAccess, getNamespacePrincipal } from '../lib/namespace-access';
 import { assertProjectAccess } from '../lib/project-access';
+import {
+  getProjectLifecyclePolicy,
+  PROJECT_LIFECYCLE_POLICY_VERSION,
+  ProjectLifecyclePolicyDeniedError,
+} from '../lib/project-lifecycle-policy';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
 export const collaborationInvitationRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
@@ -55,6 +68,21 @@ class InvitationRouteError extends Error {
 
 function invitationError(c: Parameters<typeof errorResponse>[0], error: unknown) {
   if (error instanceof GuestPolicyDeniedError) return guestPolicyDenied(c, error);
+  if (error instanceof ProjectLifecyclePolicyDeniedError) {
+    return c.json(
+      { success: false as const, error: { code: error.code, message: error.message } },
+      error.status === 403 ? 403 : 409
+    );
+  }
+  const pathError = repositoryPathError(error);
+  if (pathError?.code === 'NAME_OCCUPIED') {
+    return errorResponse(
+      c,
+      'NAME_OCCUPIED',
+      'You already have a repository with this name. Rename yours, then accept again.'
+    );
+  }
+  if (pathError) return errorResponse(c, pathError.code, pathError.message);
   if (error instanceof InvitationRouteError) {
     return errorResponse(c, error.code, error.message);
   }
@@ -83,7 +111,7 @@ function safeInvitation(input: {
   invitationId: string;
   target: StoredCollaborationInvitationDto['target'];
   recipient: StoredCollaborationInvitationDto['recipient'];
-  role: 'admin' | 'editor' | 'viewer';
+  role: 'owner' | 'admin' | 'editor' | 'viewer';
   actor: StoredCollaborationPrincipalDto;
   evaluatedAt: string;
   expiresAt: string;
@@ -125,9 +153,129 @@ function acceptStoredInvitation(
   invitation: StoredCollaborationInvitationDto,
   actor: HumanPrincipalDto
 ) {
+  if (invitation.target.kind === 'project' && invitation.role === 'owner') {
+    return acceptProjectOffer(c, db, invitation, invitation.target, actor);
+  }
   return getGuestPolicy(c).execute(db, { namespaceId: invitation.target.namespace_id }, (guarded) =>
     acceptGuardedInvitation(guarded, invitation, actor)
   );
+}
+
+/** An offer needs somebody who can receive the repository, in an account of their own. */
+async function assertMayBeOfferedTo(db: AnyDB, userId: string | null, namespaceId: string) {
+  const account = userId ? await findPersonalNamespaceByOwner(db, userId) : null;
+  if (!account) {
+    throw new InvitationRouteError(
+      'HASH_CONFLICT',
+      'Only a person with their own account can receive this repository.'
+    );
+  }
+  if (account.namespaceId === namespaceId) {
+    throw new InvitationRouteError('HASH_CONFLICT', 'This person already owns the repository.');
+  }
+}
+
+/** Move an offered repository to the account of the person who accepts it. */
+async function acceptProjectOffer(
+  c: Context,
+  db: AnyDB,
+  offer: StoredCollaborationInvitationDto,
+  {
+    project_id: projectId,
+    namespace_id: sourceNamespaceId,
+  }: { project_id: string; namespace_id: string },
+  actor: HumanPrincipalDto
+) {
+  const evaluatedAt = new Date().toISOString();
+  // The limits of the new account are checked next, so a stranger must stop here.
+  assertInvitationMayBeAccepted({
+    invitation: offer,
+    actor,
+    verified_emails: [],
+    evaluated_at: evaluatedAt,
+  });
+  const account = await findPersonalNamespaceByOwner(db, actor.principal_id);
+  const project = await findProjectById(db, projectId);
+  if (!account || !project || project.namespaceId !== sourceNamespaceId) {
+    throw new InvitationRouteError('NOT_FOUND', 'This repository is no longer available.');
+  }
+  const targetNamespaceId = account.namespaceId;
+  const plan = buildProjectTransferPlan({
+    project_id: projectId,
+    source_namespace_id: sourceNamespaceId,
+    target_namespace_id: targetNamespaceId,
+  });
+
+  const move = async (guarded: AnyDB) => {
+    // Somebody who left the account since must not be able to give its repositories away.
+    const sender = await findNamespaceMembershipForPrincipal(guarded, {
+      namespaceId: sourceNamespaceId,
+      principal: {
+        kind: offer.created_by.kind,
+        principalId: offer.created_by.principal_id,
+      },
+    });
+    if (
+      sender?.status !== 'active' ||
+      !NAMESPACE_ROLE_ACTIONS[sender.role as NamespaceRole].includes('project:transfer')
+    ) {
+      throw new InvitationRouteError(
+        'HASH_CONFLICT',
+        'The person who offered this repository can no longer give it away.'
+      );
+    }
+    await createPostgresCollaborationLifecycleUnitOfWork(guarded).transaction(
+      async (transaction) => {
+        const invitation = await transaction.findInvitationByIdForUpdate(offer.invitation_id);
+        if (!invitation) throw new InvitationRouteError('NOT_FOUND', 'Invitation not found');
+        assertInvitationMayBeAccepted({
+          invitation,
+          actor,
+          verified_emails: [],
+          evaluated_at: evaluatedAt,
+        });
+        await transaction.acceptInvitation({
+          invitationId: invitation.invitation_id,
+          acceptedByUserId: actor.principal_id,
+          acceptedAt: evaluatedAt,
+        });
+        await transaction.applyProjectTransfer(plan);
+      }
+    );
+  };
+
+  await getProjectLifecyclePolicy(c).execute(
+    {
+      contractVersion: PROJECT_LIFECYCLE_POLICY_VERSION,
+      operation: 'transfer',
+      namespaceId: targetNamespaceId,
+      projects: [
+        {
+          projectId,
+          fromNamespaceId: sourceNamespaceId,
+          fromVisibility: project.visibility,
+          toVisibility: project.visibility,
+        },
+      ],
+      actor: { kind: 'human', id: actor.principal_id },
+    },
+    () =>
+      db.transaction(async (tx: AnyDB) => {
+        // Two repositories that cross each other must take these locks in the same order.
+        for (const id of [sourceNamespaceId, targetNamespaceId].sort()) {
+          await lockCollaborationNamespace(tx, id);
+        }
+        await getGuestPolicy(c).execute(tx, { namespaceId: targetNamespaceId }, move);
+      })
+  );
+  return {
+    authority: {
+      kind: 'project_ownership' as const,
+      project_id: projectId,
+      namespace_id: targetNamespaceId,
+    },
+    mutation: mutation('invitation.accept', evaluatedAt),
+  };
 }
 
 async function acceptGuardedInvitation(
@@ -152,6 +300,9 @@ async function acceptGuardedInvitation(
         evaluated_at: evaluatedAt,
       });
 
+      if (invitation.role === 'owner') {
+        throw new InvitationRouteError('HASH_CONFLICT', 'This invitation changed. Open it again.');
+      }
       const materialized =
         invitation.target.kind === 'namespace'
           ? {
@@ -317,7 +468,14 @@ const createProjectInvitationRoute = createRoute({
 collaborationInvitationRoutes.openapi(createProjectInvitationRoute, async (c) => {
   const db = await getDB();
   const { id } = c.req.valid('param');
-  const project = await assertProjectAccess(c, db, id, 'project:guests:manage');
+  const input = c.req.valid('json');
+  const offer = input.role === 'owner';
+  const project = await assertProjectAccess(
+    c,
+    db,
+    id,
+    offer ? 'project:transfer' : 'project:guests:manage'
+  );
   if (project instanceof Response) return project;
   if (!project.namespaceId) return errorResponse(c, 'FORBIDDEN', 'Project access denied');
   const actor = getNamespacePrincipal(c);
@@ -325,21 +483,24 @@ collaborationInvitationRoutes.openapi(createProjectInvitationRoute, async (c) =>
   const evaluatedAt = new Date().toISOString();
 
   try {
-    const input = c.req.valid('json');
     assertInvitationExpiry({ expires_at: input.expires_at, evaluated_at: evaluatedAt });
     const recipient =
       'username' in input.recipient ? await findUserByUsername(db, input.recipient.username) : null;
     if ('username' in input.recipient && !recipient) {
       throw new InvitationRouteError('NOT_FOUND', 'Invitation recipient not found');
     }
+    const userId = recipient?.id ?? ('user_id' in input.recipient ? input.recipient.user_id : null);
+    if (offer) await assertMayBeOfferedTo(db, userId, project.namespaceId);
     const issued = issueCollaborationInvitationToken();
     const invitation = safeInvitation({
       invitationId: `inv_${randomUUID().replaceAll('-', '')}`,
       target: { kind: 'project', namespace_id: project.namespaceId, project_id: id },
       recipient: {
-        user_id: recipient?.id ?? ('user_id' in input.recipient ? input.recipient.user_id : null),
+        user_id: userId,
         email:
-          'email' in input.recipient ? (input.recipient.email?.trim().toLowerCase() ?? null) : null,
+          !offer && 'email' in input.recipient
+            ? (input.recipient.email?.trim().toLowerCase() ?? null)
+            : null,
       },
       role: input.role,
       actor,

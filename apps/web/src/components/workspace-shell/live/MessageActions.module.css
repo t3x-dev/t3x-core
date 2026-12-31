@@ -1,7 +1,7 @@
 .actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 30px;
   /* The icon, not its press area, lines up with the text. */
   margin: 4px -7px 0;

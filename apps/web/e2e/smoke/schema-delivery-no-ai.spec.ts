@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
-import { confirmAdoption, expectFixedSchemaReview } from '../fixtures/schema-review';
+import { saveSchema } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
-import { openWorkspaceTool } from '../fixtures/workspace-tools';
+import { openDraft, prepareReview, saveField } from '../fixtures/workspace-tools';
 
 test('no-AI definition adoption, native repair, reviewed decision and exact Commit export', async ({ page, request }, testInfo) => {
   test.setTimeout(120000);
@@ -15,7 +15,7 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
   try {
     const repository = await request.get(`${API_BASE}/projects/${projectId}`);
     expect(repository.ok(), await repository.text()).toBe(true);
-    const workspaceUrl = `${(await repository.json()).data.canonical_path}/branches/main/workspaces?workspace=${workspaceId}&workspaceMode=compose`;
+    const workspaceUrl = `${(await repository.json()).data.canonical_path}/workspace-shell?draft=${workspaceId}`;
     const workspace = { id: workspaceId, projectId, title: 'Daily care', targetBranch: 'main', status: 'draft', summary: '', updatedAt: new Date().toISOString(), baseCommitHash: null, sourceBundle: [], schemaBindings: [], schemaCandidate: { summary: '', fields: [] }, schemaReview: { verdict: 'ready', summary: '', gaps: [] }, yopsDraft: { id: 'care-draft', operations: [] }, outputTargets: [] };
     const saved = await request.patch(endpoint, { data: { workspace } });
     expect(saved.ok(), await saved.text()).toBe(true);
@@ -28,50 +28,31 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     await page.getByLabel('Destination project', { exact: true }).selectOption(projectId);
     await page.getByRole('button', { name: 'Add to schema', exact: true }).click();
     await expect(page.getByRole('main', { name: 'Schema editor' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Review changes', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: 'Review changes', exact: true }).click();
-    await confirmAdoption(page);
-    await expectFixedSchemaReview(page);
-    await expect(page.getByRole('region', { name: 'Workspace Review', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Commit', exact: true })).toBeEnabled();
+    await saveSchema(page);
     const applied = (await (await request.get(endpoint)).json()).data.workspace;
     expect(applied.schemaBindings[0].rootKey).toBe('candidate');
     expect(applied.schemaReview.verdict).toBe('ready');
     await page.goto(workspaceUrl, { waitUntil: 'networkidle' });
     await page.screenshot({ path: testInfo.outputPath('delivery-workspace.png'), animations: 'disabled' });
 
-    const openEditor = async () => {
-      await openWorkspaceTool(page, 'Edit Draft');
-      return page.getByRole('dialog', { name: 'Edit Workspace Draft' });
+    // The first content arrives through the API, as from a connected app without AI in T3X.
+    const change = async (operations: unknown[]) => {
+      const current = (await (await request.get(`${endpoint}/authoring`)).json()).data;
+      const response = await request.post(`${endpoint}/authoring/actions`, { data: {
+        request_id: randomUUID(), expected_workspace_revision: current.workspaceRevision,
+        expected_revision: current.compositionRevision, expected_ref_head: current.basis.refHead,
+        operations,
+      } });
+      expect(response.ok(), await response.text()).toBe(true);
     };
-    const editor = await openEditor();
-    const add = async (parent: string, name: string, value?: string) => {
-      await editor.getByRole('button', { name: `Add inside ${parent}`, exact: true }).click();
-      await editor.getByLabel('New name').fill(name);
-      await editor.getByLabel('What to add').selectOption(value === undefined ? 'node' : 'field');
-      if (value !== undefined) await editor.getByLabel('New value').fill(value);
-      await editor.getByRole('button', { name: 'Apply', exact: true }).click();
-      await expect(editor.getByLabel('New name')).toHaveCount(0);
-    };
-    const save = async () => {
-      await editor.getByRole('button', { name: 'Close', exact: true }).click();
-      await expect(page.getByText(/\d+ unsaved/)).toHaveCount(0);
-      await expect(page.getByText('Saved as a new Draft action.')).toBeVisible();
-    };
-    await add('root', 'candidate');
-    await add('candidate', 'checklist');
-    await add('checklist', 'title', 'Daily dog care');
-    await add('candidate', 'items');
-    await add('items', 'water');
-    await add('water', 'done', 'false');
-    await save();
+    await change([{ set: { path: 'candidate', value: { checklist: { title: 'Dog care' }, items: { water: { done: false } } } } }]);
+    await page.reload({ waitUntil: 'networkidle' });
+    await saveField(page, 'title', 'Daily dog care');
     const browserReview = async () => {
-      await openWorkspaceTool(page, 'Draft preview');
       const response = page.waitForResponse(response => response.url().endsWith(`/workspaces/${workspaceId}/authoring/reviews`) && response.request().method() === 'POST');
-      await page.getByRole('button', { name: 'Review changes', exact: true }).click();
+      const panel = await prepareReview(page);
       const result = await response;
       expect(result.ok(), await result.text()).toBe(true);
-      await expect(page).toHaveURL(/\/reviews\/\d+(?:\?|$)/);
       const { view } = (await result.json()).data;
       const snapshot = await request.get(`${endpoint}/transition/review-snapshots/latest`, {
         params: { transition_id: view.transition_id },
@@ -79,24 +60,20 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
       expect(snapshot.ok(), await snapshot.text()).toBe(true);
       const { snapshot_id: snapshotId, snapshot_digest: snapshotDigest, address_number: addressNumber } =
         (await snapshot.json()).data;
-      expect(new URL(page.url()).pathname).toMatch(new RegExp(`/reviews/${addressNumber}$`));
+      await expect(panel.getByRole('link', { name: 'Open in Reviews' })).toHaveAttribute('href', new RegExp(`/reviews/${addressNumber}(?:\\?|$)`));
       expect(snapshotDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
       const { workspace_revision, ref_head, effect_digest, proposal_digest, statement_digests, policy_digest } = view.precondition;
       return { transition_id: view.transition_id, precondition: { workspace_revision, ref_head, effect_digest, proposal_digest, statement_digests, policy_digest: policy_digest ?? '' }, snapshotId, snapshotDigest };
     };
     const incomplete = await browserReview();
     await page.screenshot({ path: testInfo.outputPath('delivery-blocked.png'), animations: 'disabled' });
-    await page.getByRole('button', { name: 'Edit draft', exact: true }).click();
-    await expect(page.getByRole('tab', { name: 'Changes', exact: true })).toHaveAttribute(
-      'aria-selected', 'true'
-    );
-    await openEditor();
-    await add('water', 'task', 'Refresh the water bowl');
-    await page.screenshot({ path: testInfo.outputPath('delivery-editor.png'), animations: 'disabled' });
+    await expect(page.getByRole('button', { name: 'Commit with override', exact: true })).toBeVisible();
+    await change([{ set: { path: 'candidate/items/water/task', value: 'Refresh the water bowl' } }]);
+    await page.reload({ waitUntil: 'networkidle' });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({ path: testInfo.outputPath('delivery-editor-mobile.png'), animations: 'disabled' });
+    await openDraft(page);
+    await page.screenshot({ path: testInfo.outputPath('delivery-draft-mobile.png'), animations: 'disabled' });
     await page.setViewportSize({ width: 1480, height: 960 });
-    await save();
     // A saved content edit makes the previous decision precondition stale.
     const stale = await request.post(`${endpoint}/transition/decide`, { data: { transition_id: incomplete.transition_id, precondition: incomplete.precondition, outcome: 'accepted' } });
     expect(stale.status(), await stale.text()).toBe(409);
@@ -119,11 +96,9 @@ test('no-AI definition adoption, native repair, reviewed decision and exact Comm
     expect((await retained.json()).data.snapshot_digest).toBe(incomplete.snapshotDigest);
 
     await page.goto(workspaceUrl);
-    await openWorkspaceTool(page, 'Structure');
-    await page.getByRole('navigation', { name: 'Draft subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
-    await expect(page.getByLabel('Workspace schema').locator('option:checked')).toContainText(
-      applied.schemaBindings[0].schemaName
-    );
+    const settled = await openDraft(page);
+    await settled.getByRole('button', { name: 'All content' }).click();
+    await expect(settled).toContainText('Refresh the water bowl');
     await page.screenshot({ path: testInfo.outputPath('delivery-active.png'), animations: 'disabled' });
     const exported = await request.get(`${API_BASE}/commits/${encodeURIComponent(commitHash)}/export?project_id=${projectId}&format=json`);
     const repeatedExport = await request.get(`${API_BASE}/commits/${encodeURIComponent(commitHash)}/export?project_id=${projectId}&format=json`);

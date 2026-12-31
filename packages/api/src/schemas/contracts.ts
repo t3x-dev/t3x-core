@@ -272,12 +272,3 @@ export type ConversationContextResponseType = z.infer<typeof ConversationContext
 // ═══════════════════════════════════════════════════════════════════════════
 // Merge Checks API
 // ═══════════════════════════════════════════════════════════════════════════
-
-export const MergeCheckSchema = z.object({
-  id: z.string(),
-  label: z.string(),
-  passed: z.boolean(),
-  detail: z.string().optional(),
-});
-
-export type MergeCheckType = z.infer<typeof MergeCheckSchema>;

@@ -5,7 +5,7 @@
   border-top: 1px solid var(--stroke-divider);
 }
 .heading {
-  padding: 10px 12px;
+  padding: 8px 12px;
   font-size: 14px;
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -45,7 +45,7 @@
   white-space: nowrap;
 }
 .table th {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .table th[scope="row"] {
@@ -54,11 +54,11 @@
   font-weight: 500;
 }
 .disclosure {
-  padding: 10px 12px;
+  padding: 8px 12px;
 }
 .type {
   margin-left: 8px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
   color: var(--text-secondary);
 }
@@ -89,11 +89,11 @@
   .field {
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;
-    padding: 5px 0;
+    padding: 4px 0;
     overflow-wrap: anywhere;
   }
   .disclosure {
-    padding: 6px 0;
+    padding: 8px 0;
     overflow-wrap: anywhere;
   }
 }

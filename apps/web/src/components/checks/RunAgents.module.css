@@ -9,7 +9,7 @@
 .runner,
 .form {
   margin-bottom: 16px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-surface);
   background: var(--surface-card);

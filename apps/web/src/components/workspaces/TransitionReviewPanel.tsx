@@ -5,7 +5,7 @@ import type {
   TransitionGraphViewV1,
   TransitionViewV1,
 } from '@t3x-dev/core';
-import { AlertTriangle, CheckCircle2, Loader2, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CircleAlert, Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 
@@ -358,7 +358,7 @@ function CheckCard({
         {successful ? (
           <CheckCircle2 aria-hidden="true" className="size-4 text-[var(--status-success)]" />
         ) : observed ? (
-          <XCircle aria-hidden="true" className="size-4 text-[var(--status-error)]" />
+          <CircleAlert aria-hidden="true" className="size-4 text-[var(--status-error)]" />
         ) : (
           <AlertTriangle aria-hidden="true" className="size-4 text-[var(--status-warning)]" />
         )}

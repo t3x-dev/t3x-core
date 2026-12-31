@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
 import type { SchemaPreparationPreview } from '@t3x-dev/api-client';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { SchemaContentPreparationDialog } from '@/components/schemas/SchemaContentPreparationDialog';
 import {
@@ -36,7 +36,9 @@ const preview = (ready = false) => ({
   before: { candidate: { requirements: { title: 'Edited content' } } },
   after: { candidate: { features: { title: 'Edited content' } } },
   operations: [{ assert: { path: 'candidate' } }],
-  impact: { items: [{ kind: 'needs_mapping', path: 'nodes.requirements' }] },
+  impact: {
+    items: [{ kind: 'needs_mapping', path: 'nodes.requirements', affectedPaths: ['requirements'] }],
+  },
   valid: true,
   ready,
   canPrepare: ready,
@@ -384,21 +386,20 @@ it.each([
     ],
   };
   mocks.preview.mockResolvedValue(data);
-  render(<SchemaContentPreparationDialog {...props} continueToReview />);
-  const action = await screen.findByRole('button', {
-    name: hasDefault ? 'Use default for item/title' : 'Fill item/title',
-  });
-  expect(mocks.apply).not.toHaveBeenCalled();
-  fireEvent.click(action);
+  render(<SchemaContentPreparationDialog {...props} next="review" />);
+  if (hasDefault) {
+    fireEvent.click(await screen.findByRole('button', { name: 'Use default for item/title' }));
+    expect(screen.getByLabelText('Value for item/title')).toHaveValue('Suggested title');
+    fireEvent.click(screen.getByRole('button', { name: 'Preview changes' }));
+  } else {
+    const input = await screen.findByLabelText('New value for Item › Title');
+    expect(input).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Continue to review' })).toBeDisabled();
+    fireEvent.change(input, { target: { value: 'User title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to review' }));
+  }
   expect(screen.queryByLabelText('Content path for change 1')).not.toBeInTheDocument();
-  expect(screen.getByLabelText('Value for item/title')).toHaveValue(
-    hasDefault ? 'Suggested title' : ''
-  );
-  if (!hasDefault)
-    fireEvent.change(screen.getByLabelText('Value for item/title'), {
-      target: { value: 'User title' },
-    });
-  fireEvent.click(screen.getByRole('button', { name: 'Preview changes' }));
+  expect(mocks.apply).not.toHaveBeenCalled();
   await waitFor(() =>
     expect(mocks.preview).toHaveBeenLastCalledWith(
       'p',
@@ -496,22 +497,22 @@ it('creates a missing node without exposing its internal envelope, then resolves
           : [{ code: 'REQUIRED_SLOT_MISSING', path: 'item/title', message: 'Title is required' }],
     };
   });
-  render(<SchemaContentPreparationDialog {...props} continueToReview embedded />);
+  render(<SchemaContentPreparationDialog {...props} next="review" embedded />);
   fireEvent.click(await screen.findByRole('button', { name: 'Add node item' }));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Content path for change 1')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Continue to review' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Preview changes' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Fill item/title' }));
-  fireEvent.change(screen.getByLabelText('Value for item/title'), {
+  fireEvent.change(await screen.findByLabelText('New value for Item › Title'), {
     target: { value: 'User title' },
   });
+  expect(mocks.apply).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Preview changes' }));
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'Continue to review' })).toBeEnabled()
   );
   expect(screen.getByRole('region', { name: 'Resolve item' })).toHaveTextContent('Resolved');
-  expect(screen.getByRole('region', { name: 'Resolve item/title' })).toHaveTextContent('Resolved');
+  expect(screen.getByRole('region', { name: 'Values to settle' })).toHaveTextContent('All settled');
   fireEvent.click(screen.getByRole('button', { name: 'Continue to review' }));
   await waitFor(() =>
     expect(mocks.apply).toHaveBeenCalledWith(
@@ -549,4 +550,123 @@ it('withholds confirmation on superseded targets and a refreshed definition diff
   );
   expect(screen.getByRole('button', { name: 'Save prepared Draft' })).toBeDisabled();
   expect(mocks.apply).not.toHaveBeenCalled();
+});
+
+const trip = {
+  ...preview(),
+  before: { candidate: { trip: { budget: 4200, note: 'Bring a map', season: 'fall' } } },
+  after: { candidate: { trip: { budget: 4200, note: 'Bring a map', season: 'fall' } } },
+  schema: {
+    nodes: {
+      trip: {
+        slots: {
+          budget: { type: 'integer', maximum: 4000 },
+          season: { type: 'string', enum: ['spring', 'autumn'] },
+        },
+      },
+    },
+  },
+  impact: {
+    items: [
+      { kind: 'needs_mapping', path: 'trip/budget', affectedPaths: ['trip/budget'] },
+      {
+        kind: 'needs_mapping',
+        code: 'REMOVAL_REQUIRES_MAPPING',
+        path: 'nodes.trip.slots.note',
+        affectedPaths: ['trip/note'],
+      },
+    ],
+  },
+  issues: [
+    { code: 'INVALID_RANGE', path: 'trip/budget', message: 'budget must be at most 4000.' },
+    { code: 'INVALID_ENUM', path: 'trip/season', message: 'season must be spring or autumn.' },
+    { code: 'MAPPING_CONFIRMATION_REQUIRED', path: 'trip/budget', message: 'Confirm it.' },
+    { code: 'CONTENT_MAPPING_REQUIRED', path: 'trip/budget', message: 'Change it.' },
+    { code: 'MAPPING_CONFIRMATION_REQUIRED', path: 'nodes.trip.slots.note', message: 'Confirm.' },
+  ],
+};
+
+it('settles every value in its own row and saves with one press', async () => {
+  mocks.preview.mockImplementation(async (_p, _w, input) =>
+    input.commands.length ? { ...trip, issues: [], canPrepare: true } : trip
+  );
+  render(<SchemaContentPreparationDialog {...props} next="commit" embedded />);
+  const values = await screen.findByRole('region', { name: 'Values to settle' });
+  expect(within(values).getAllByRole('listitem')).toHaveLength(3);
+  expect(values).toHaveTextContent('3 values');
+  expect(values).toHaveTextContent('to settle');
+  expect(values).toHaveTextContent('Must be at most 4000.');
+  const save = screen.getByRole('button', { name: 'Save' });
+  expect(save).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Preview changes' })).not.toBeInTheDocument();
+  expect(screen.queryByText('Confirm affected mappings')).not.toBeInTheDocument();
+  fireEvent.change(within(values).getByLabelText('New value for Trip › Budget'), {
+    target: { value: '4000' },
+  });
+  fireEvent.change(within(values).getByLabelText('New value for Trip › Season'), {
+    target: { value: 'autumn' },
+  });
+  expect(save).toBeDisabled();
+  fireEvent.click(within(values).getByRole('button', { name: 'Remove Trip › Note' }));
+  expect(values).toHaveTextContent('All settled');
+  fireEvent.click(save);
+  await waitFor(() => expect(mocks.prepared).toHaveBeenCalledTimes(1));
+  expect(mocks.apply).toHaveBeenCalledWith(
+    'p',
+    'w',
+    expect.objectContaining({
+      commands: [
+        { kind: 'set', path: 'candidate/trip/budget', value: 4000 },
+        { kind: 'set', path: 'candidate/trip/season', value: 'autumn' },
+        { kind: 'remove', path: 'candidate/trip/note' },
+      ],
+      confirmedChanges: ['trip/budget', 'nodes.trip.slots.note'],
+    })
+  );
+});
+
+it('keeps a new value that still does not fit and says why', async () => {
+  const wrong = {
+    ...trip,
+    impact: { items: [trip.impact.items[0]] },
+    issues: trip.issues.filter(({ path }) => path === 'trip/budget'),
+  };
+  mocks.preview.mockResolvedValue(wrong);
+  render(<SchemaContentPreparationDialog {...props} next="commit" embedded />);
+  const input = await screen.findByLabelText('New value for Trip › Budget');
+  fireEvent.change(input, { target: { value: '5000' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Must be at most 4000.');
+  expect(input).toHaveValue(5000);
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  expect(mocks.apply).not.toHaveBeenCalled();
+});
+
+it('lists the waiting schema changes when every value already fits', async () => {
+  const data = preview(true);
+  const before = { nodes: { trip: { slots: { budget: { type: 'number' } } } } };
+  mocks.preview.mockResolvedValue({
+    ...data,
+    after: data.before,
+    operations: [],
+    impact: {
+      canAdopt: true,
+      status: 'safe',
+      content: { source: 'draft', valid: true, ready: true },
+      items: [],
+    },
+    schema: { nodes: { trip: { slots: { budget: { type: 'integer' } } } } },
+  });
+  render(
+    <SchemaContentPreparationDialog
+      {...props}
+      next="review"
+      targetInfo={{ branch: 'main', priorHash: 'before', priorDefinition: before }}
+    />
+  );
+  expect(screen.queryByText(/must change/)).not.toBeInTheDocument();
+  expect(await screen.findByText('Your values stay as they are.')).toBeVisible();
+  expect(screen.getByRole('region', { name: 'Schema changes' })).toHaveTextContent('Budget');
+  expect(screen.queryByRole('button', { name: 'Preview changes' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Continue to review' })).toBeEnabled();
 });

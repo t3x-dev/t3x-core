@@ -94,7 +94,7 @@ export function SchemaSourceImport({
           <p role="alert" className={`${s.feedback} ${s.error}`}>
             {catalog.error}{' '}
             <Button variant="ghost" size="sm" onClick={catalog.retry} disabled={pending}>
-              Retry
+              Try again
             </Button>
           </p>
         ) : null}

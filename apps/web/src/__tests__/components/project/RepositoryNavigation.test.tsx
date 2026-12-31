@@ -10,7 +10,8 @@ import { RepositoryViewData } from '@/components/project/RepositoryRouteContext'
 import { useStudioPreview } from '@/hooks/schemas/useStudioPreview';
 import { previewStudioSelection } from '@/infrastructure/schemaStudio';
 
-const mocks = vi.hoisted(() => ({ workspaces: vi.fn() }));
+const mocks = vi.hoisted(() => ({ workspaces: vi.fn(), reviews: vi.fn() }));
+vi.mock('@/queries/reviews', () => ({ fetchProjectReviews: mocks.reviews }));
 vi.mock('next/link', () => ({
   useLinkStatus: () => ({ pending: false }),
   default: ({
@@ -34,6 +35,9 @@ vi.mock('next/link', () => ({
       }}
     />
   ),
+}));
+vi.mock('@/components/search/ProjectSearch', () => ({
+  ProjectSearch: () => <p>Search opened</p>,
 }));
 vi.mock('@/hooks/shared/useBranches', () => ({ useBranches: () => ({}) }));
 vi.mock('@/hooks/workspaces/useProjectWorkspaces', () => ({
@@ -117,6 +121,22 @@ it('prefetches Schema in view and other common routes on pointer or keyboard int
   expect(readPreview).not.toHaveBeenCalled();
 });
 
+it.each([
+  ['workspace_branch:trip', '/team/repo/branches/trip/schemas'],
+  ['workspace_branch:trip%2Fkyoto:human:u_1', '/team/repo/branches/trip%2Fkyoto/schemas'],
+])('opens Schema for reading on the branch of a branch draft (%s)', (draft, href) => {
+  render(<Repository workspaceId={draft} />);
+  expect(screen.getByRole('link', { name: 'Schema' })).toHaveAttribute('href', href);
+});
+
+it('keeps the tabs when the draft in the address is damaged', () => {
+  render(<Repository workspaceId="workspace_branch:%" />);
+  expect(screen.getByRole('link', { name: 'Schema' })).toHaveAttribute(
+    'href',
+    '/team/repo/schemas?workspace=workspace_branch%3A%25'
+  );
+});
+
 it('starts the exact bound preview on Schema navigation and shares it with the destination', async () => {
   let finish: (data: Awaited<ReturnType<typeof previewStudioSelection>>) => void = () => {};
   readPreview.mockImplementationOnce(
@@ -174,4 +194,58 @@ it('prefetches an explicitly selected Workspace on the same branch as the startu
     candidateIds: [],
     workspaceId: other.id,
   });
+});
+
+it('shows how many reviews wait, and only to people who can decide', async () => {
+  const counts = { open: 4, done: 0, needs_decision: 2, blocked: 1, ready: 1 };
+  mocks.reviews.mockResolvedValue({ reviews: [], counts, finished: [], next_cursor: null });
+  const tabs = (projectId: string, canDecide: boolean) => (
+    <RepositoryNavigation
+      activeTab="state"
+      repoPath="/team/repo"
+      settingsHref="/team/repo/settings"
+      onSettingsNavigate={() => {}}
+      projectId={projectId}
+      canDecide={canDecide}
+      projectIdNavigation={false}
+    />
+  );
+  const view = render(tabs('reader', false));
+  expect(screen.getByRole('link', { name: 'Reviews' })).toBeVisible();
+  expect(mocks.reviews).not.toHaveBeenCalled();
+  view.rerender(tabs('waiting', true));
+  expect(await screen.findByRole('link', { name: 'Reviews, 3 waiting' })).toHaveTextContent('3');
+
+  mocks.reviews.mockResolvedValue({
+    reviews: [],
+    counts: { ...counts, needs_decision: 0, ready: 0 },
+    finished: [],
+    next_cursor: null,
+  });
+  view.rerender(tabs('nothing', true));
+  expect(await screen.findByRole('link', { name: 'Reviews' })).toBeVisible();
+});
+
+it('opens the search of the project with its button or a slash, but not while typing', async () => {
+  mocks.reviews.mockResolvedValue({ reviews: [], counts: { needs_decision: 0, ready: 0 } });
+  const nav = (projectId?: string) => (
+    <>
+      <input aria-label="Note" />
+      <RepositoryNavigation
+        repoPath="/team/repo"
+        settingsHref="/team/repo/settings"
+        onSettingsNavigate={() => {}}
+        activeTab="state"
+        projectId={projectId}
+        projectIdNavigation={false}
+      />
+    </>
+  );
+  const view = render(nav());
+  expect(screen.queryByRole('button', { name: 'Search this project' })).not.toBeInTheDocument();
+  view.rerender(nav('project'));
+  fireEvent.keyDown(screen.getByLabelText('Note'), { key: '/' });
+  expect(screen.queryByText('Search opened')).not.toBeInTheDocument();
+  fireEvent.keyDown(document.body, { key: '/' });
+  expect(await screen.findByText('Search opened')).toBeInTheDocument();
 });

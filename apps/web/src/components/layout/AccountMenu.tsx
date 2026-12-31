@@ -24,7 +24,15 @@ const THEMES = [
 const HELP = 'https://github.com/t3x-dev/t3x-core#readme';
 
 /** The photo at the end of every header: who this is, Settings, the theme, and the way out. */
-export function AccountMenu() {
+export function AccountMenu({
+  discoverHref = '/explore',
+  newProjectOwner,
+  pendingInvitations = false,
+}: {
+  discoverHref?: string;
+  newProjectOwner?: string | null;
+  pendingInvitations?: boolean;
+}) {
   const { name, photo, local } = useAccountIdentity();
   const plan = useAccountPlan();
   const { theme, setTheme } = useTheme();
@@ -34,6 +42,7 @@ export function AccountMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger className={styles.trigger} aria-label="Account menu">
         <AccountAvatar name={name} photo={photo} paid={paid} size={32} />
+        {pendingInvitations && <span className={styles.dot} aria-hidden="true" />}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={8} className={styles.menu}>
         <div className={styles.person}>
@@ -42,6 +51,27 @@ export function AccountMenu() {
             <strong>{name}</strong>
             {(plan || local) && <span>{plan?.name ?? 'Local'}</span>}
           </div>
+        </div>
+        {/* On a phone the header keeps one row, so its links are here. */}
+        <div className={styles.phone}>
+          {newProjectOwner && (
+            <DropdownMenuItem asChild className={styles.item}>
+              <Link href={`/${encodeURIComponent(newProjectOwner)}/new`}>New project</Link>
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem asChild className={styles.item}>
+            <Link href="/repositories">Your repositories</Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild className={styles.item}>
+            <Link href={discoverHref}>Discover</Link>
+          </DropdownMenuItem>
+          {!local && (
+            <DropdownMenuItem asChild className={styles.item}>
+              <Link href="/invitations">
+                {pendingInvitations ? 'Invitations, pending' : 'Invitations'}
+              </Link>
+            </DropdownMenuItem>
+          )}
         </div>
         <DropdownMenuItem asChild className={styles.item}>
           <Link href="/settings/profile">Account</Link>

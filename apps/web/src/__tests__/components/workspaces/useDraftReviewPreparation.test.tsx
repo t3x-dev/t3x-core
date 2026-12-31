@@ -25,10 +25,12 @@ it.each([
   'matching',
   'moved branch',
   'newer draft',
+  'read replaced',
   'save uncertain',
   'cancelled',
 ])('only prepares the verified version after explicit Schema adoption (%s)', async (scenario) => {
   vi.clearAllMocks();
+  const opens = scenario === 'matching' || scenario === 'read replaced';
   const hash = 'sha256:' + 'a'.repeat(64);
   const edit = { candidateId: 'candidate', revision: 2 };
   const before = {
@@ -76,14 +78,17 @@ it.each([
       workspaceRevision: 4,
       compositionRevision: 3,
     });
+  const readCurrentDraft = vi.fn().mockResolvedValue(saved);
   const loadLatest = vi
     .fn()
     .mockResolvedValue(
-      scenario === 'moved branch'
-        ? { ...saved, synchronization: { required: true, currentRefHead: 'moved' } }
-        : scenario === 'newer draft'
-          ? { ...saved, compositionRevision: 4 }
-          : saved
+      scenario === 'read replaced'
+        ? undefined
+        : scenario === 'moved branch'
+          ? { ...saved, synchronization: { required: true, currentRefHead: 'moved' } }
+          : scenario === 'newer draft'
+            ? { ...saved, compositionRevision: 4 }
+            : saved
     );
   const onSnapshot = vi.fn();
   const prepareReview = vi.fn(async (callback) => {
@@ -91,7 +96,7 @@ it.each([
     return true;
   });
   const inputs = {
-    activity: { view: before, loadLatest },
+    activity: { view: before, loadLatest, readCurrentDraft },
     savedSchema: { candidate: edit },
     controller: { candidate: { projectId: 'p', id: 'w', revision: 3 }, prepareReview },
   } as unknown as DraftReviewInputs;
@@ -122,7 +127,7 @@ it.each([
   } else {
     fireEvent.click(submit);
     fireEvent.click(submit);
-    if (scenario === 'matching') {
+    if (opens) {
       await waitFor(() => expect(onSnapshot).toHaveBeenCalledOnce());
       expect(prepareReview).toHaveBeenCalledExactlyOnceWith(expect.any(Function), saved);
       expect(onSnapshot).toHaveBeenCalledWith(
@@ -142,7 +147,7 @@ it.each([
     }
     expect(requests.apply).toHaveBeenCalledOnce();
   }
-  if (scenario !== 'matching') {
+  if (!opens) {
     expect(prepareReview).not.toHaveBeenCalled();
     expect(onSnapshot).not.toHaveBeenCalled();
   }

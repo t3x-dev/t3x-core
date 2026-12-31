@@ -1,0 +1,49 @@
+/* The page itself shows at once. The gray bars wait, so a fast answer never flashes them. */
+.bars {
+  animation: appear 150ms 500ms both;
+}
+.bar {
+  display: block;
+  height: 12px;
+  border-radius: var(--corner-mark);
+  background: var(--stroke-divider);
+}
+.title {
+  width: 200px;
+  height: 24px;
+}
+.list {
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-surface);
+  background: var(--surface-card);
+  overflow: hidden;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 5fr) 100px;
+  align-items: center;
+  gap: 16px;
+  min-height: 48px;
+  padding-inline: 16px;
+}
+.row:first-child {
+  min-height: 36px;
+  background: var(--surface-panel);
+}
+.row + .row {
+  border-top: 1px solid var(--stroke-divider);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@media (max-width: 760px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) 72px;
+  }
+  .row > :nth-child(2) {
+    display: none;
+  }
+}

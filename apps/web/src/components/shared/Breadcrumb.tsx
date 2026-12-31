@@ -25,11 +25,11 @@ interface BreadcrumbProps {
 
 export function Breadcrumb({ segments, className }: BreadcrumbProps) {
   return (
-    <nav className={cn('flex items-center gap-1.5 text-sm', className)}>
+    <nav className={cn('flex items-center gap-2 text-sm', className)}>
       {segments.map((segment, i) => {
         const isLast = i === segments.length - 1;
         return (
-          <span key={segment.label} className="flex items-center gap-1.5">
+          <span key={segment.label} className="flex items-center gap-2">
             {i > 0 && <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50" />}
             {isLast || !segment.href ? (
               <span className="max-w-[200px] truncate font-medium text-foreground">

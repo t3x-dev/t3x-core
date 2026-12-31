@@ -128,7 +128,13 @@ export function changeHeadline(changes: readonly NamedChange[]) {
     ? 'items'
     : 'fields';
   const fields = `${verb} ${changes.length} ${noun}`;
-  if (owners.length === 1) return owner ? `${fields} in ${owner}` : fields;
+  if (owners.length === 1) {
+    if (owner) return `${fields} in ${owner}`;
+    // Whole sections have their own names, so two of them need no count.
+    return changes.length === 2
+      ? `${verb} ${changes.map(({ crumbs }) => crumbs.at(-1)).join(' and ')}`
+      : fields;
+  }
   if (owners.length === 2 && owners.every(Boolean)) return `${fields} in ${owners.join(' and ')}`;
   return `${fields} in ${owners.length} places`;
 }

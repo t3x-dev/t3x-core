@@ -21,7 +21,7 @@ export const RUN_RESULTS = {
   stale: 'Stale',
   timed_out: 'Timed out',
   environment_required: 'Environment required',
-  not_verified: 'Not verified',
+  not_verified: 'Not checked',
 } as const;
 
 export function resultLabel(status: string) {

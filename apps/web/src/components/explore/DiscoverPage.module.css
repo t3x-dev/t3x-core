@@ -24,17 +24,17 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 .section h2,
 .title {
-  font-size: 22px;
-  font-weight: 650;
+  font-size: 24px;
+  font-weight: 600;
   line-height: 28px;
   letter-spacing: -0.02em;
 }
 .bar ~ .section h2 {
-  font-size: 17px;
+  font-size: 18px;
   line-height: 24px;
 }
 .section > header button,
@@ -42,7 +42,7 @@
   display: inline-flex;
   min-height: 28px;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   color: var(--text-secondary);
   font-weight: 500;
   cursor: pointer;
@@ -70,8 +70,8 @@
   height: 44px;
   flex: 1 1 240px;
   align-items: center;
-  gap: 10px;
-  padding: 0 18px;
+  gap: 8px;
+  padding: 0 16px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-pill);
   color: var(--text-tertiary);
@@ -100,8 +100,8 @@
   min-height: 40px;
   flex: none;
   align-items: center;
-  gap: 7px;
-  padding: 0 15px;
+  gap: 8px;
+  padding: 0 16px;
   border-radius: var(--corner-pill);
   color: var(--text-secondary);
   font-weight: 500;
@@ -128,15 +128,15 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   align-items: start;
-  gap: 14px 20px;
+  gap: 16px 20px;
   margin-bottom: 20px;
-  padding: 16px 18px;
+  padding: 16px 16px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-art);
 }
 .filter {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 500;
@@ -150,17 +150,20 @@
   right: 1px;
   display: grid;
   width: 34px;
-  height: 36px;
+  height: 30px;
   place-items: center;
   cursor: pointer;
 }
 .filter > div input {
   padding-right: 36px;
 }
-.filter :is(select, input) {
+.filter select {
   width: 100%;
-  height: 38px;
-  padding: 0 10px;
+}
+.filter input {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-control);
   background: var(--surface-card);
@@ -178,7 +181,7 @@
   max-width: 100%;
   min-height: 32px;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 0 12px;
   border-radius: var(--corner-pill);
   background: var(--action-soft);
@@ -196,7 +199,7 @@
 .nothing {
   display: grid;
   justify-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 64px 0;
   color: var(--text-secondary);
   font-size: 16px;

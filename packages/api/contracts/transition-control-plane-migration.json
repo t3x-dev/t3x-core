@@ -155,16 +155,7 @@
         "packages/api/src/lib/workspace-source-transition.ts"
       ],
       "writer_sources": [],
-      "consumers": [
-        {
-          "file": "apps/web/src/queries/workspaces.ts",
-          "token": "export function reviewWorkspaceSourceTransition("
-        },
-        {
-          "file": "apps/web/src/queries/workspaces.ts",
-          "token": "export function reviewWorkspaceSourceRevert("
-        }
-      ],
+      "consumers": [],
       "migration_proofs": [
         {
           "file": "packages/api/src/lib/workspace-source-transition.ts",
@@ -173,10 +164,6 @@
         {
           "file": "packages/api/src/routes/workspace-source-transition.openapi.ts",
           "token": "transition_id: reviewed.transitionId"
-        },
-        {
-          "file": "apps/web/src/hooks/workspaces/useWorkspaceSourceTransition.ts",
-          "token": "reviewSnapshot: reviewed.review_snapshot"
         },
         {
           "file": "packages/api/src/lib/workspace-change-decision.ts",

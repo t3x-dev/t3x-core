@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Key } from '@/components/shared/Key';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { shortHash } from '@/domain/format/formatters';
@@ -237,8 +238,8 @@ function BranchCard({
       <div className={styles.modes}>
         <span>{!loading && !error && !incomplete && branchCount}</span>
         <small className={styles.keys} aria-hidden="true">
-          <kbd>↑</kbd>
-          <kbd>↓</kbd> Browse <kbd>↵</kbd>
+          <Key>↑</Key>
+          <Key>↓</Key> Browse <Key>↵</Key>
           {switching && !current ? 'Switch' : selected?.kind === 'create' ? 'Create' : 'Select'}
         </small>
       </div>

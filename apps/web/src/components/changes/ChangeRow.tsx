@@ -53,6 +53,8 @@ interface Change {
   /** Undefined means the value is absent. Null and empty text are values. */
   before?: unknown;
   after?: unknown;
+  /** The change is in a rule of the schema, not in a value. */
+  rule?: boolean;
   title?: string;
   current?: boolean;
   children?: ReactNode;
@@ -64,6 +66,7 @@ export function ChangeRow({
   kind,
   before,
   after,
+  rule,
   title = crumbs.join(' › '),
   expanded = false,
   toggleLabel,
@@ -76,6 +79,7 @@ export function ChangeRow({
   aside,
   source,
   decision,
+  input,
   children,
 }: Change & {
   expanded?: boolean;
@@ -94,6 +98,8 @@ export function ChangeRow({
   source?: ReactNode;
   /** What a person decided. A change that is kept out turns pale. */
   decision?: PullRequestChange['decision'];
+  /** The box for a new value that the person still has to give. */
+  input?: ReactNode;
 }) {
   const valueId = useId();
   const stageId = useId();
@@ -133,7 +139,15 @@ export function ChangeRow({
           {status}
         </div>
         <div className={styles.change}>
-          <ChangeValue id={valueId} kind={kind} before={before} after={after} expanded={expanded} />
+          <ChangeValue
+            id={valueId}
+            kind={kind}
+            before={before}
+            after={after}
+            rule={rule}
+            expanded={expanded}
+            input={input}
+          />
           {!expanded && source && <div className={styles.quiet}>{source}</div>}
         </div>
         {aside && <div className={styles.aside}>{aside}</div>}
@@ -150,6 +164,7 @@ export function ChangeDetailsRow({
   kind,
   before,
   after,
+  rule,
   title,
   defaultOpen = false,
   current,
@@ -171,7 +186,7 @@ export function ChangeDetailsRow({
             <Where crumbs={crumbs} />
           </span>
           <div className={styles.change}>
-            <ChangeValue kind={kind} before={before} after={after} expanded={open} />
+            <ChangeValue kind={kind} before={before} after={after} rule={rule} expanded={open} />
           </div>
           <ChevronDown size={16} aria-hidden="true" />
         </summary>

@@ -6,6 +6,14 @@ import { expect, test } from '../fixtures/test';
 
 const API = `${API_ORIGIN}/api/v1`;
 
+/** Structure opens one file. This shows every file with all its fields. */
+async function showAllFiles(page: Page) {
+  await page.getByRole('button', { name: 'Choose a file' }).click();
+  await page.getByRole('menuitemradio', { name: 'All files' }).click();
+  await page.getByRole('button', { name: 'More for this list' }).click();
+  await page.getByRole('menuitem', { name: 'Expand all' }).click();
+}
+
 test('an empty project starts from a folder, waits for a decision and commits its files', async ({
   page,
   request,
@@ -34,8 +42,8 @@ test('an empty project starts from a folder, waits for a decision and commits it
     await page.getByLabel('Folder', { exact: true }).setInputFiles(folder);
     await button('Add to Draft').click();
     const draft = page.getByRole('region', { name: 'Your draft' });
-    await expect(draft.getByRole('listitem')).toHaveText(['app/web.yamlNew', 'workflow.yamlNew']);
-    const review = draft.getByRole('link', { name: 'Review' });
+    await expect(draft).toContainText('You have a draft with 1 change.');
+    const review = draft.getByRole('link', { name: 'Open draft' });
     const colors = await review.evaluate((element) => {
       const { color, backgroundColor } = getComputedStyle(element);
       return [color, backgroundColor];
@@ -65,9 +73,9 @@ test('an empty project starts from a folder, waits for a decision and commits it
     await expect(state.getByText('files/')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Corner shop' })).toBeVisible();
 
-    await state.getByRole('button', { name: /^workflow\.yaml/ }).click();
+    await state.getByRole('button', { name: 'Actions for workflow.yaml' }).click();
     const download = page.waitForEvent('download');
-    await state.getByRole('button', { name: 'Download workflow.yaml' }).click();
+    await page.getByRole('menuitem', { name: 'Download' }).click();
     const saved = await download;
     expect(saved.suggestedFilename()).toBe('workflow.yaml');
     expect(await readFile(await saved.path(), 'utf8')).toBe('checks:\n  - tests\n');
@@ -90,7 +98,7 @@ test('an empty project starts from a folder, waits for a decision and commits it
     await expect(page.getByText('Drop into app')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('drop.png'), animations: 'disabled' });
     await drop(row, 'drop', 'worker.yaml', 'queue: mail\n');
-    await expect(draft.getByRole('listitem')).toHaveText(['app/worker.yamlNew']);
+    await expect(draft).toContainText('with 1 change.');
 
     // A new file, written here.
     await button('New').click();
@@ -99,10 +107,7 @@ test('an empty project starts from a folder, waits for a decision and commits it
     await page.getByLabel('Content', { exact: true }).fill('rye: 5.80\n');
     await page.screenshot({ path: testInfo.outputPath('new-file.png'), animations: 'disabled' });
     await button('Add to draft').click();
-    await expect(draft.getByRole('listitem')).toHaveText([
-      'app/worker.yamlNew',
-      'prices/bread.yamlNew',
-    ]);
+    await expect(draft).toContainText('with 2 changes.');
 
     // The whole folder again. Values that would be replaced are shown first.
     await writeFile(`${folder}/app/web.yaml`, 'port: 90\n');
@@ -111,11 +116,7 @@ test('an empty project starts from a folder, waits for a decision and commits it
     await expect(listed.getByRole('listitem')).toHaveText(['app/web.yaml1 value changed']);
     await page.screenshot({ path: testInfo.outputPath('more-files.png'), animations: 'disabled' });
     await button('Add to Draft').click();
-    await expect(draft.getByRole('listitem')).toHaveText([
-      'app/web.yamlChanged',
-      'app/worker.yamlNew',
-      'prices/bread.yamlNew',
-    ]);
+    await expect(draft).toContainText('with 3 changes.');
     await page.screenshot({ path: testInfo.outputPath('draft.png'), animations: 'disabled' });
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -125,7 +126,7 @@ test('an empty project starts from a folder, waits for a decision and commits it
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     ).toBeLessThanOrEqual(0);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await draft.getByRole('link', { name: 'Review' }).click();
+    await draft.getByRole('link', { name: 'Open draft' }).click();
     await button('Review').click();
     await button('Commit').click();
     await expect(button('Commit')).toHaveCount(0);
@@ -134,12 +135,14 @@ test('an empty project starts from a folder, waits for a decision and commits it
     await expect(state.getByRole('button', { name: /^bread\.yaml/ })).toContainText('5.8');
     await expect(draft).toHaveCount(0);
     await page.goto(`${project.canonical_path}?view=structure`);
+    await showAllFiles(page);
     await expect(page.getByText('worker.yaml').first()).toBeVisible();
 
     // A new path moves or renames a file. The list shows where it goes.
     const details = page.getByRole('complementary', { name: 'Field trace' });
-    const line = (name: string) => page.getByRole('row').filter({ hasText: name }).first();
+    const line = (name: string) => page.getByRole('treeitem').filter({ hasText: name }).first();
     await line('worker.yaml').click();
+    await button('Edit').click();
     await details.getByRole('button', { name: 'Move or rename' }).click();
     const place = details.getByLabel('New path of worker.yaml');
     await expect(place).toHaveValue('app/worker.yaml');
@@ -156,7 +159,7 @@ test('an empty project starts from a folder, waits for a decision and commits it
     await page.emulateMedia({ colorScheme: 'light' });
     await page.setViewportSize({ width: 1280, height: 900 });
     await details.getByRole('button', { name: 'Move', exact: true }).click();
-    await expect(line('worker.yaml')).toContainText('jobs/mail.yaml');
+    await expect(line('worker.yaml')).toContainText('Jobs › mail.yaml');
     await expect(details.getByRole('region', { name: 'In your draft' })).toContainText(
       /App › worker\.yaml.*Jobs › mail\.yaml/
     );
@@ -181,7 +184,7 @@ test('an empty project starts from a folder, waits for a decision and commits it
     await button('Commit').click();
     await expect(button('Commit')).toHaveCount(0);
     await page.goto(`${project.canonical_path}?view=overview`);
-    await expect(state.getByRole('button', { name: /^mail\.yaml/ })).toContainText('mail');
+    await expect(state.getByRole('button', { name: /^mail\.yaml/ })).toBeVisible();
     await expect(state.getByRole('button', { name: /^(worker|bread)\.yaml/ })).toHaveCount(0);
   } finally {
     await cleanupProject(request, project.project_id);
@@ -223,33 +226,37 @@ test('a project from a template takes files from State', async ({ page, request 
       buffer: Buffer.from('currency: yen\nlimit: 2000\n'),
     });
     const notes = page.getByRole('list', { name: 'Files to add' });
-    await expect(notes).toContainText('This will stop the review.');
+    await expect(notes).toContainText('This cannot be saved yet.');
     await page.screenshot({ path: testInfo.outputPath('misfit.png'), animations: 'disabled' });
     await button('Cancel').click();
     await expect(notes).toHaveCount(0);
 
     // A committed file opens to type in, and says when a value breaks the schema.
     const state = page.getByRole('region', { name: 'Committed State' });
-    await state.getByRole('button', { name: /^budget\.yaml/ }).click();
-    await button('Edit budget.yaml').click();
+    await page.screenshot({ path: testInfo.outputPath('files.png'), animations: 'disabled' });
+    await state.getByRole('button', { name: 'Actions for budget.yaml' }).click();
+    await page.getByRole('menuitem', { name: 'Edit' }).click();
     // It opens in the Details card of Structure, as text. Every list stays in view.
     const details = page.getByRole('complementary', { name: 'Field trace' });
     const text = details.getByLabel('New value of budget.yaml');
     await expect(text).toHaveValue(/limit: \d+/);
     await page.screenshot({ path: testInfo.outputPath('edit-file.png'), animations: 'disabled' });
-    await button('Done').click();
+    const bar = page.getByRole('form', { name: 'Save changes' });
+    await bar.getByRole('button', { name: 'Close' }).click();
     await expect(text).toHaveCount(0);
 
-    // One value: pick it, press Edit and type. There is no Save button.
-    const row = (name: string) => page.getByRole('row', { name: new RegExp(`^\\W*${name}\\b`) });
+    // Edit opens the whole page for changes. Then a value only has to be picked.
+    const row = (name: string) => page.getByRole('treeitem', { name: new RegExp(`^\\W*${name}\\b`) });
     await row('currency').click();
-    await details.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(details.getByRole('textbox')).toHaveCount(0);
+    await button('Edit').click();
     const currency = details.getByLabel('New value of currency');
     await currency.fill('yen');
-    await expect(details.getByText(/This will stop the review/)).toBeVisible();
+    await expect(details.getByText(/This cannot be saved yet/)).toBeVisible();
     await currency.fill('JPY');
-    await expect(details.getByText(/This will stop the review/)).toHaveCount(0);
-    await expect(details.getByText('Saved in your draft', { exact: true })).toBeVisible();
+    await expect(details.getByText(/This cannot be saved yet/)).toHaveCount(0);
+    await expect(details.getByText('Adding to your draft…')).toHaveCount(0);
+    await expect(row('currency')).toContainText('JPY');
     await page.screenshot({ path: testInfo.outputPath('edit.png'), animations: 'disabled' });
 
     // Going to another value saves the last change first.
@@ -259,10 +266,11 @@ test('a project from a template takes files from State', async ({ page, request 
     await expect(row('limit')).not.toContainText('EUR');
     await row('currency').click();
     await expect(details.getByRole('region', { name: 'In your draft' })).toContainText('EUR');
-    await expect(details.getByRole('link', { name: 'Review', exact: true })).toBeVisible();
+    await expect(bar).toContainText('1 change');
     await page.screenshot({ path: testInfo.outputPath('edited.png'), animations: 'disabled' });
     // The root still holds everything, so nothing says that it is gone.
-    await page.getByRole('row').nth(1).click();
+    await showAllFiles(page);
+    await page.getByRole('treeitem').first().click();
     await expect(details.getByRole('heading', { name: 'trip_plan' })).toBeVisible();
     await expect(details.getByRole('region', { name: 'In your draft' })).toHaveCount(0);
     await page.goto(`${project.canonical_path}?view=overview`);
@@ -270,11 +278,8 @@ test('a project from a template takes files from State', async ({ page, request 
     // A new folder keeps its name and needs no other question.
     await page.getByLabel('Folder', { exact: true }).setInputFiles(folder);
     const draft = page.getByRole('region', { name: 'Your draft' });
-    await expect(draft.getByRole('listitem')).toHaveText([
-      'budget.yamlChanged',
-      'extra/team/people.yamlNew',
-    ]);
-    await draft.getByRole('link', { name: 'Review' }).click();
+    await expect(draft).toContainText('with 2 changes.');
+    await draft.getByRole('link', { name: 'Open draft' }).click();
     await button('Review').click();
     await expect(page.getByText('Checks', { exact: true })).toBeVisible();
     const decided = page.waitForResponse((response) =>
@@ -289,8 +294,9 @@ test('a project from a template takes files from State', async ({ page, request 
 
     // A moved file is one move in the draft and in the review, and keeps its history.
     await page.goto(`${project.canonical_path}?view=structure`);
-    await button('Expand all').click();
-    await row('Collapse people.yaml').click();
+    await showAllFiles(page);
+    await page.getByRole('treeitem').filter({ hasText: 'people.yaml' }).first().click();
+    await button('Edit').click();
     await details.getByRole('button', { name: 'Move or rename' }).click();
     await details.getByLabel('New path of people.yaml').fill('team/people.yaml');
     await details.getByRole('button', { name: 'Move', exact: true }).click();
@@ -298,9 +304,9 @@ test('a project from a template takes files from State', async ({ page, request 
       /Moved.*Extra › Team.*Team/
     );
     await page.goto(`${project.canonical_path}?view=overview`);
-    await expect(draft.getByRole('listitem')).toHaveCount(1);
-    await expect(draft.getByRole('listitem')).toContainText('Moved');
-    await draft.getByRole('link', { name: 'Review' }).click();
+    // The file moved, and its folder is empty now.
+    await expect(draft).toContainText('with 2 changes.');
+    await draft.getByRole('link', { name: 'Open draft' }).click();
     await button('Review').click();
     await page.screenshot({ path: testInfo.outputPath('template-move.png'), fullPage: true });
     await button('Commit').click();
@@ -312,12 +318,17 @@ test('a project from a template takes files from State', async ({ page, request 
       '{"from":"trip_plan/extra/team/people.yaml","to":"trip_plan/team/people.yaml"}'
     );
     await page.goto(`${project.canonical_path}?view=structure`);
-    await button('Expand all').click();
-    await row('Collapse people.yaml').click();
+    await showAllFiles(page);
+    await page.getByRole('treeitem').filter({ hasText: 'people.yaml' }).first().click();
     await page.screenshot({ path: testInfo.outputPath('template-moved.png'), fullPage: true });
 
     // A field of a file can be added and renamed by hand, and reaches the commit.
     const act = (name: string) => details.getByRole('button', { name, exact: true });
+    const count = async () =>
+      (await (await request.get(`${API}/projects/${project.project_id}/commits`)).json()).data
+        .commits.length;
+    const before = await count();
+    await button('Edit').click();
     await act('Add field').click();
     await details.getByLabel('Name', { exact: true }).fill('cook');
     await details.getByLabel('Value', { exact: true }).fill('Bo');
@@ -328,16 +339,41 @@ test('a project from a template takes files from State', async ({ page, request 
     await details.getByLabel('New path of lead').fill('team/people.yaml/driver');
     await act('Move').click();
     await expect(row('lead')).toContainText('driver');
-    await details.getByRole('link', { name: 'Review', exact: true }).click();
-    await button('Review').click();
-    await page.screenshot({ path: testInfo.outputPath('template-fields.png'), fullPage: true });
-    await button('Commit').click();
-    await expect(button('Commit')).toHaveCount(0);
-    await page.goto(`${project.canonical_path}?view=structure`);
-    await button('Expand all').click();
+    // Another file, and a value that breaks a rule. Nothing is committed along the way.
+    await row('currency').click();
+    await details.getByLabel('New value of currency').fill('yen');
+    await expect(bar).toContainText('3 changes');
+    await bar.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(bar.getByRole('alert')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('save-refused.png') });
+    expect(await count()).toBe(before);
+    // Pressing Save right after typing takes the last change along, in one commit.
+    await details.getByLabel('New value of currency').fill('CHF');
+    await bar.getByLabel('Title of this save').fill('New crew and Swiss francs');
+    await expect(row('currency')).toContainText('CHF');
+    await expect(row('currency').getByRole('img', { name: 'Updated' })).toHaveText('~');
+    await expect(bar.getByRole('alert')).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('save-bar.png') });
+    await details.getByLabel('New value of currency').fill('NOK');
+    await bar.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(bar).toHaveCount(0);
+    await expect(
+      page.getByRole('link', { name: 'New crew and Swiss francs' }).first()
+    ).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('saved.png') });
+    expect(await count()).toBe(before + 1);
+    await expect(row('currency')).toContainText('NOK');
     await expect(row('driver')).toContainText('Ann');
     await expect(row('cook')).toContainText('Bo');
     await expect(row('lead')).toHaveCount(0);
+    // One name for the person on both views of this version.
+    await expect(page.getByText('local-user')).toHaveCount(0);
+    await page.getByRole('tab', { name: 'Overview', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Current version' })).toContainText(
+      /You.*New crew and Swiss francs/
+    );
+    await expect(page.getByText('local-user')).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('overview.png') });
   } finally {
     await cleanupProject(request, project.project_id);
   }

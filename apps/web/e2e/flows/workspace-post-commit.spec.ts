@@ -10,7 +10,7 @@ import {
   saveWorkspaceChange,
 } from '../fixtures/renewed-workspace';
 import { expect, test } from '../fixtures/test';
-import { openWorkspaceTool } from '../fixtures/workspace-tools';
+import { prepareReview } from '../fixtures/workspace-tools';
 
 async function commitWorkspaceChange(
   request: APIRequestContext,
@@ -61,15 +61,14 @@ test('post-commit: accepted change renews the main Workspace from the committed 
     await page.goto(
       `${fixture.repoPath}/workspaces?workspace=${encodeURIComponent(fixture.workspaceId)}`
     );
-    await expect(page.getByRole('region', { name: 'Workspace detail' })).toBeVisible();
-    await expect(page.getByRole('textbox', { name: 'Workspace instruction' })).toBeVisible();
-    await expect(page.getByRole('tablist', { name: 'Workspace stage' })).toHaveCount(0);
-    await expect(page.getByRole('complementary', { name: 'Post-commit actions' })).toHaveCount(0);
+    // An older link opens the same draft in Workspace. It starts without changes.
+    await expect(page).toHaveURL((url) => url.pathname.endsWith('/workspace-shell'));
+    await expect(page.getByRole('textbox', { name: 'Message' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Draft', exact: true })).toBeVisible();
 
     await page.goto(`${fixture.repoPath}?view=overview&commit=${encodeURIComponent(fixture.commitHash)}`);
     const index = page.getByRole('region', { name: 'Committed State' });
-    await index.getByRole('button', { name: /^Summary/ }).click();
-    await index.getByRole('button', { name: 'Open summary in Structure' }).click();
+    await index.getByRole('list', { name: 'Project files' }).getByRole('button', { name: /^prd\.yaml/ }).click();
     await expect(
       page.getByRole('region', { name: 'State structure rows' })
         .getByText(WORKSPACE_PRD.title, { exact: true })
@@ -100,7 +99,12 @@ test('post-commit: a new branch inherits the committed head and gets its own Wor
     await page.goto(
       `${fixture.repoPath}/workspaces?branch=${encodeURIComponent(branchName)}&workspace=${encodeURIComponent(workspaceId)}`
     );
-    await expect(page.getByText(`Branch workspace: ${branchName}`).first()).toBeVisible();
+    await expect(page).toHaveURL((url) =>
+      url.pathname.endsWith(`/branches/${encodeURIComponent(branchName)}/workspace-shell`)
+    );
+    await expect(
+      page.getByRole('button', { name: `Current branch ${branchName}`, exact: true })
+    ).toBeVisible();
   } finally {
     await cleanupProject(request, fixture.projectId);
   }
@@ -152,7 +156,7 @@ test('post-commit: historical State creates an isolated branch Workspace pinned 
       })
       .click();
     await expect(page).toHaveURL(
-      (url) => url.pathname.endsWith(`/branches/${encodeURIComponent(branchName)}/workspace-shell`)
+      (url) => url.pathname.endsWith(`/branches/${encodeURIComponent(branchName)}`)
     );
 
     const branchWorkspaceId = `workspace_branch:${encodeURIComponent(branchName)}`;
@@ -217,13 +221,12 @@ for (const outcome of ['accepted', 'rejected'] as const) {
           writes.push(new URL(r.url()).pathname);
       });
       await page.setViewportSize({ width: 1087, height: 850 });
-      await page.goto(fixture.repoPath + '/branches/main/workspaces');
-      const prepare = page.getByRole('button', { name: 'Review changes', exact: true });
-      await expect(prepare).toBeEnabled();
-      const [pinned] = await Promise.all([
-        page.waitForResponse((r) => /\/transition\/review-snapshots\/rvs_[^?]+$/.test(r.url())),
-        prepare.click(),
-      ]);
+      await page.goto(fixture.repoPath + '/workspace-shell');
+      const pinnedResponse = page.waitForResponse((r) =>
+        /\/transition\/review-snapshots\/rvs_[^?]+$/.test(r.url())
+      );
+      await prepareReview(page);
+      const pinned = await pinnedResponse;
       expect(pinned.ok(), await pinned.text()).toBe(true);
       const fixed = (await pinned.json()).data;
       expect(fixed.snapshot.review.precondition.refHead).toBe(fixture.commitHash);
@@ -236,7 +239,7 @@ for (const outcome of ['accepted', 'rejected'] as const) {
       await expect(changedField).toContainText(WORKSPACE_PRD.title);
       await expect(changedField).toContainText(title);
       await expect(change).toBeInViewport({ ratio: 1 });
-      await expect(page.getByRole('textbox', { name: 'Workspace instruction' })).toBeVisible();
+      await expect(page.getByRole('textbox', { name: 'Message' })).toBeVisible();
       const approve = page.getByRole('button', { name: 'Commit', exact: true });
       await expect(approve).toBeEnabled();
       if (outcome === 'accepted') {
@@ -353,7 +356,7 @@ for (const outcome of ['accepted', 'rejected'] as const) {
   });
 }
 
-test('inline Review: preserve the chat on back and forward, resolve only the pinned snapshot on direct visits', async ({
+test('inline Review: preserve the chat on the way back, resolve only the pinned snapshot on direct visits', async ({
   page,
   request,
 }, testInfo) => {
@@ -386,42 +389,22 @@ test('inline Review: preserve the chat on back and forward, resolve only the pin
     );
     expect(latest.ok(), await latest.text()).toBe(true);
     const id = (await latest.json()).data.snapshot_id;
-    const start = fixture.repoPath + '/branches/main/workspaces';
-    await page.goto(start);
-    const chat = page.getByRole('textbox', { name: 'Workspace instruction' });
+    await page.goto(fixture.repoPath + '/workspace-shell');
+    const chat = page.getByRole('textbox', { name: 'Message' });
     await chat.fill('Unsent note');
-    await page.getByRole('button', { name: 'Open review', exact: true }).click();
-    const inspect = page.getByRole('button', { name: 'Inspect prd/title' });
+    const panel = await prepareReview(page);
+    const inspect = panel.getByRole('button', { name: 'Inspect prd/title' });
     await expect(inspect).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Open review', exact: true })).toHaveCount(0);
-    await expect(page).toHaveURL(/\/reviews\/\d+\?reviewPane=changes$/);
-    const exact = page.url();
-    await page.getByRole('button', { name: 'Details', exact: true }).click();
-    await page.getByRole('button', { name: 'YAML', exact: true }).click();
-    await expect(page).toHaveURL(/reviewPane=yaml$/);
-    await expect(chat).toHaveValue('Unsent note');
-    await page.getByRole('button', { name: 'Structure', exact: true }).click();
-    await page.getByRole('button', { name: 'Details', exact: true }).click();
-    await expect(page).toHaveURL(exact);
+    // The draft did not change, so it opens the review that was already prepared.
+    const link = await panel.getByRole('link', { name: 'Open in Reviews' }).getAttribute('href');
+    const exact = new URL(link!, page.url()).href;
     const number = new URL(exact).pathname.split('/').at(-1)!;
-    await expect(chat).toHaveValue('Unsent note');
-    await page.goBack();
-    await expect(page).toHaveURL((url) => url.pathname.toLowerCase() === start);
+    await panel.getByRole('button', { name: 'Back to Draft' }).click();
     await expect(inspect).not.toBeVisible();
-    await expect(page.getByRole('button', { name: 'Open review', exact: true })).toBeEnabled();
-    await expect(chat).toHaveValue('Unsent note');
-    await page.goForward();
-    await expect(page).toHaveURL(exact);
+    await panel.getByRole('button', { name: 'Review', exact: true }).click();
     await expect(inspect).toBeVisible();
-    await page.getByRole('button', { name: 'Edit draft', exact: true }).click();
-    await expect(page).toHaveURL((url) => url.pathname.toLowerCase() === start);
-    await expect(page.getByRole('tab', { name: 'Changes', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
-    await expect(chat).toHaveValue('Unsent note');
-    await page.goBack();
-    await expect(inspect).toBeVisible();
+    await panel.getByRole('button', { name: 'Edit draft', exact: true }).click();
+    await expect(panel.getByRole('heading', { name: 'Edit content' })).toBeVisible();
     await expect(chat).toHaveValue('Unsent note');
 
     const ws = encodeURIComponent(fixture.workspaceId);
@@ -435,7 +418,7 @@ test('inline Review: preserve the chat on back and forward, resolve only the pin
       await direct.goto(url);
       await expect(direct).toHaveURL((u) => u.pathname.endsWith('/reviews/' + number));
       await expect(directInspect).toBeVisible();
-      await expect(direct.getByRole('textbox', { name: 'Workspace instruction' })).toHaveCount(0);
+      await expect(direct.getByRole('textbox', { name: 'Message' })).toHaveCount(0);
       if (url.includes('#')) expect(new URL(direct.url()).hash).toBe('#evidence');
     }
     await direct.reload();
@@ -495,16 +478,18 @@ for (const order of ['commit before State', 'State before commit'] as const) {
           const url = new URL(response.url());
           return url.pathname.endsWith('/api/v1/branches') && url.searchParams.get('project_id') === fixture.projectId;
         }),
-        page.goto(`${fixture.repoPath}/branches/main/workspaces`),
+        page.goto(`${fixture.repoPath}/workspace-shell`),
       ]);
       const { branches } = (await heads.json()).data;
       const main = branches.find((branch: { name: string }) => branch.name === 'main');
       expect(main?.head_commit_hash).toBe(fixture.commitHash);
-      await openWorkspaceTool(page, 'Draft preview');
-      await page.getByRole('link', { name: 'Open review', exact: true }).click();
-      await expect(page).toHaveURL(/\/reviews\/\d+(?:\?|$)/);
-      const fixedReviewUrl = page.url();
-      const approve = page.getByRole('button', { name: 'Commit', exact: true });
+      const panel = await prepareReview(page);
+      const fixedReviewUrl = new URL(
+        (await panel.getByRole('link', { name: 'Open in Reviews' }).getAttribute('href'))!,
+        page.url()
+      ).href;
+      const workspaceUrl = page.url();
+      const approve = panel.getByRole('button', { name: 'Commit', exact: true });
       await expect(approve).toBeEnabled();
       let writes = 0;
       const documentRequests: string[] = [];
@@ -528,7 +513,7 @@ for (const order of ['commit before State', 'State before commit'] as const) {
         await expect(page.getByRole('link', { name: 'View in History' })).toBeVisible();
         await expect(page.getByRole('link', { name: /View State/i })).toHaveCount(0);
       }
-      await expect(page).toHaveURL(fixedReviewUrl);
+      await expect(page).toHaveURL(workspaceUrl);
       await page.getByRole('link', { name: 'State', exact: true }).click();
       await expect(page).toHaveURL((url) => url.pathname.toLowerCase() === fixture.repoPath);
       await page.getByRole('tab', { name: 'Structure', exact: true }).click();
@@ -552,10 +537,9 @@ for (const order of ['commit before State', 'State before commit'] as const) {
       await expect(fields.getByText(newTitle, { exact: true })).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath('approved-title-in-structure.png'), animations: 'disabled' });
       await page.getByRole('tab', { name: 'Overview', exact: true }).click();
+      await expect(page).toHaveURL((url) => url.searchParams.get('view') === 'overview');
       const index = page.getByRole('region', { name: 'Committed State' });
-      await expect(index.getByText(newTitle, { exact: true })).toBeVisible();
-      await index.getByRole('button', { name: /^Summary/ }).click();
-      await index.getByRole('button', { name: 'Open summary in Structure' }).click();
+      await index.getByRole('list', { name: 'Project files' }).getByRole('button', { name: /^prd\.yaml/ }).click();
       await expect(fields.getByText(newTitle, { exact: true })).toBeVisible();
       expect(documentRequests).toEqual([]);
       expect(writes).toBe(1);

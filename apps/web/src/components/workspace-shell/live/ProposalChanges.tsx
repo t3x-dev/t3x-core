@@ -7,7 +7,7 @@ import { type ChangeStage, stageLabel } from '@/components/changes/ChangeStatus'
 import { ChangeTally } from '@/components/changes/ChangeTally';
 import { StoryRow } from '@/components/changes/ValueStory';
 import { JsonBlock, JsonDetails } from '@/components/shared/JsonView';
-import { changeKinds, changeWords } from '@/domain/changes/changePresentation';
+import { changeKinds, changeWords, type NamedChange } from '@/domain/changes/changePresentation';
 import { changeInPlace, placeOf } from '@/domain/format/valueText';
 import {
   type ChangeGroup,
@@ -16,7 +16,7 @@ import {
   proposalChanges,
 } from '@/domain/workspaces/proposalChanges';
 import styles from './ProposalChanges.module.css';
-import { RowStory } from './RowStory';
+import { RowStory, useRowSource } from './RowStory';
 
 const pageSize = 8;
 const preview = 3;
@@ -31,6 +31,8 @@ function countLabels(counts: ChangeGroup['counts']) {
 /** Marks the rows of a list that holds changes at more than one stage. */
 interface RowStage {
   stage?: ChangeStage;
+  /** These rows are saved in the draft, so their source is recorded. */
+  saved?: boolean;
   link?: (row: ProposalChange) => ReactNode;
 }
 
@@ -58,10 +60,14 @@ function revealDetails(button: HTMLButtonElement) {
 export function FieldRow({
   row,
   stage,
+  saved = stage === 'draft' || stage === 'reviewing',
   select,
   link,
 }: Omit<RowStage, 'link'> & { row: ProposalChange; select?: ReactNode; link?: ReactNode }) {
-  const [expanded, setExpanded] = useState(false);
+  const source = useRowSource(row, saved);
+  // Undefined follows the draft: it opens the first change whose source needs a person.
+  const [chosen, setChosen] = useState<boolean>();
+  const expanded = chosen ?? source.first;
   return (
     <ChangeRow
       crumbs={row.crumbs}
@@ -71,14 +77,15 @@ export function FieldRow({
       stage={stage}
       select={select}
       aside={link}
+      source={source.waiting && 'Source not verified yet'}
       expanded={expanded}
       toggleLabel={row.crumbs.join(' › ') + ' · ' + changeWords[row.kind] + ' · Details'}
       onToggle={(event) => {
-        setExpanded(!expanded);
+        setChosen(!expanded);
         if (!expanded) revealDetails(event.currentTarget);
       }}
     >
-      <RowStory row={row} saved={stage === 'draft' || stage === 'reviewing'}>
+      <RowStory row={row} saved={saved}>
         <StoryRow name="Values">
           <RawValues row={row} />
         </StoryRow>
@@ -87,14 +94,25 @@ export function FieldRow({
   );
 }
 
-function Fields({ rows, stage, link }: RowStage & { rows: ProposalChange[] }) {
+function Fields({
+  rows,
+  lead,
+  stage,
+  saved,
+  link,
+}: RowStage & {
+  rows: ProposalChange[];
+  /** Rows that come first in the same list. */
+  lead?: ReactNode;
+}) {
   const [shown, setShown] = useState(pageSize);
   const remaining = rows.length - shown;
   return (
     <>
       <ChangeRows>
+        {lead}
         {rows.slice(0, shown).map((row) => (
-          <FieldRow row={row} key={row.key} stage={stage} link={link?.(row)} />
+          <FieldRow row={row} key={row.key} stage={stage} saved={saved} link={link?.(row)} />
         ))}
       </ChangeRows>
       {remaining > 0 && (
@@ -111,6 +129,7 @@ function Group({
   expanded,
   onToggle,
   stage,
+  saved,
   link,
 }: RowStage & {
   group: ChangeGroup;
@@ -136,67 +155,95 @@ function Group({
           <span>{counts}</span>
         </button>
       </h3>
-      {expanded && <Fields rows={group.rows} stage={stage} link={link} />}
+      {expanded && <Fields rows={group.rows} stage={stage} saved={saved} link={link} />}
     </section>
   );
 }
 
-// A large proposal starts with a short reading list. Counts and the save always
-// refer to the whole candidate, regardless of how much has been expanded.
-export function ProposalList({
-  changes,
-  stage,
-  link,
-  counts,
-  children,
-}: RowStage & {
-  changes: ProposalChanges;
-  /** Totals for the whole list, when it starts with rows of another stage. */
-  counts?: ReactNode;
-  children?: ReactNode;
-}) {
-  const { groups, rows, total } = changes;
-  const overview = total > pageSize && groups.length > 1;
+/** A large change starts with its sections, and they open one by one or together. */
+function useChangeSections(
+  { groups, rows, total }: ProposalChanges,
+  row: RowStage,
+  lead?: ReactNode
+) {
   const [open, setOpen] = useState(() => new Set<string>());
   const allOpen = open.size === groups.length;
-  if (!total && !children) return <p className={styles.empty}>No content changes.</p>;
   function toggle(key: string) {
     const next = new Set(open);
     if (next.has(key)) next.delete(key);
     else next.add(key);
     setOpen(next);
   }
-  return (
-    <ChangeBox
-      counts={counts ?? <Counts total={total} parts={countLabels(changes.counts)} />}
-      action={
-        overview && (
-          <button
-            type="button"
-            className={styles.toggle}
-            onClick={() => setOpen(new Set(allOpen ? [] : groups.map((group) => group.key)))}
-          >
-            {allOpen ? 'Collapse all' : 'Expand all'}
-          </button>
-        )
-      }
-    >
-      {children}
-      {overview ? (
-        groups.map((group) => (
+  if (total <= pageSize || groups.length < 2)
+    return { action: undefined, list: <Fields rows={rows} lead={lead} {...row} /> };
+  return {
+    action: (
+      <button
+        type="button"
+        className={styles.toggle}
+        onClick={() => setOpen(new Set(allOpen ? [] : groups.map((group) => group.key)))}
+      >
+        {allOpen ? 'Collapse all' : 'Expand all'}
+      </button>
+    ),
+    list: (
+      <>
+        {lead && <ChangeRows>{lead}</ChangeRows>}
+        {groups.map((group) => (
           <Group
             key={group.key}
             group={group}
             expanded={open.has(group.key)}
             onToggle={() => toggle(group.key)}
-            stage={stage}
-            link={link}
+            {...row}
           />
-        ))
-      ) : (
-        <Fields rows={rows} stage={stage} link={link} />
-      )}
+        ))}
+      </>
+    ),
+  };
+}
+
+// Counts and the save always refer to the whole candidate, regardless of how much has been expanded.
+export function ProposalList({ changes }: { changes: ProposalChanges }) {
+  const { action, list } = useChangeSections(changes, {});
+  if (!changes.total) return <p className={styles.empty}>No content changes.</p>;
+  return (
+    <ChangeBox
+      counts={<Counts total={changes.total} parts={countLabels(changes.counts)} />}
+      action={action}
+    >
+      {list}
     </ChangeBox>
+  );
+}
+
+/** Everything the draft changes, in the card of a pull request: the edits to save, then the rest. */
+export function DraftChanges({
+  changes,
+  tally,
+  note,
+  children,
+  ...row
+}: RowStage & {
+  changes: ProposalChanges;
+  /** Every change on the card, also the ones that are not saved. */
+  tally: readonly NamedChange[];
+  /** More about the whole change, beside its counts. */
+  note?: ReactNode;
+  /** The rows that are not saved. */
+  children?: ReactNode;
+}) {
+  const { action, list } = useChangeSections(changes, row, children);
+  return (
+    <div className={styles.draft}>
+      {(tally.length > 0 || note) && (
+        <div className={styles.tally}>
+          <ChangeTally rows={tally}>{note}</ChangeTally>
+          {action}
+        </div>
+      )}
+      {tally.length > 0 && list}
+    </div>
   );
 }
 

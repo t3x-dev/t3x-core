@@ -5,11 +5,7 @@ import {
   type WorkspaceTransitionReviewSnapshotEnvelope,
 } from '@t3x-dev/api-client';
 import type { TransitionViewV1 } from '@t3x-dev/core';
-import type {
-  WorkspaceCandidate,
-  WorkspaceSourceArtifact,
-  WorkspaceSourceMaterialSelector,
-} from '@/types/workspaces';
+import type { WorkspaceCandidate, WorkspaceSourceMaterialSelector } from '@/types/workspaces';
 import type { WorkspaceYOpsTreeNode } from '@/types/workspaceYops';
 import { API_V1, ApiError, fetchWithTimeout, handleResponse } from './core';
 import { getSharedApiClient } from './sharedApiClient';
@@ -234,93 +230,4 @@ export async function decideProjectWorkspaceTransition(
     }
   );
   return handleResponse<WorkspaceTransitionDecisionResponse>(res);
-}
-
-/** Review an exact-source task; trusted source bytes and authority remain server-owned. */
-export async function reviewProjectWorkspaceSourceTransition(
-  projectId: string,
-  workspaceId: string,
-  input: {
-    artifact: WorkspaceSourceArtifact;
-    change: WorkspaceSourceChange;
-    why?: string;
-    ifRevision: number;
-  }
-): Promise<WorkspaceSourceTransitionReviewResponse> {
-  const res = await fetchWithTimeout(
-    `${API_V1}/projects/${encodeURIComponent(projectId)}/workspaces/${encodeURIComponent(
-      workspaceId
-    )}/source-transition/review`,
-    {
-      body: JSON.stringify({
-        artifact: sourceArtifactToWire(input.artifact),
-        change: sourceChangeToWire(input.change),
-        ...(input.why ? { why: input.why } : {}),
-        if_revision: input.ifRevision,
-      }),
-      headers: { 'Content-Type': 'application/json' },
-      method: 'POST',
-    }
-  );
-  return handleResponse<WorkspaceSourceTransitionReviewResponse>(res);
-}
-
-/** Request a server-derived reverse Effect for the current committed exact-source edit. */
-export async function reviewProjectWorkspaceSourceRevert(
-  projectId: string,
-  workspaceId: string,
-  input: {
-    commitId: string;
-    why?: string;
-    ifRevision: number;
-  }
-): Promise<WorkspaceSourceTransitionReviewResponse> {
-  const res = await fetchWithTimeout(
-    `${API_V1}/projects/${encodeURIComponent(projectId)}/workspaces/${encodeURIComponent(
-      workspaceId
-    )}/source-transition/revert/review`,
-    {
-      body: JSON.stringify({
-        commit_id: input.commitId,
-        ...(input.why ? { why: input.why } : {}),
-        if_revision: input.ifRevision,
-      }),
-      headers: { 'Content-Type': 'application/json' },
-      method: 'POST',
-    }
-  );
-  return handleResponse<WorkspaceSourceTransitionReviewResponse>(res);
-}
-
-function sourceArtifactToWire(artifact: WorkspaceSourceArtifact) {
-  return {
-    format: artifact.format,
-    root_path: artifact.rootPath,
-    resources: artifact.resources.map((resource) => ({
-      path: resource.path,
-      material_id: resource.materialId,
-      ...(resource.contentHash ? { content_hash: resource.contentHash } : {}),
-    })),
-  };
-}
-
-function sourceChangeToWire(change: WorkspaceSourceChange) {
-  if (change.mode === 'import') {
-    return {
-      mode: 'import' as const,
-      root: {
-        material_id: change.root.materialId,
-        ...(change.root.contentHash ? { content_hash: change.root.contentHash } : {}),
-      },
-    };
-  }
-  return {
-    mode: 'edit' as const,
-    operations: change.operations.map((operation) => ({
-      op: operation.op,
-      path: [...operation.path],
-      expect: operation.expect,
-      value: operation.value,
-    })),
-  };
 }

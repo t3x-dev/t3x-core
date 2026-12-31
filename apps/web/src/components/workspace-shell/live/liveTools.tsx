@@ -38,7 +38,7 @@ import { draftTool } from './DraftCard';
 import { editorId, LiveEditing } from './FieldEditor';
 import { DraftPreview } from './ProposalCards';
 import { ProposalHeadline, ProposalSummary } from './ProposalChanges';
-import { ChangeRows, CommitChanges, ReadCard, ValueSummary } from './ReadCards';
+import { CommitChanges, DraftChangeList, ReadCard, ValueSummary } from './ReadCards';
 import { ActionLookup, ActionReceipt, ProposalReceipt, UnchangedReceipt } from './Receipt';
 import { restoreShare, shareTool } from './RepositoryTools';
 import styles from './RichMessage.module.css';
@@ -142,7 +142,7 @@ export function liveTools({ scope, view, rows, actions, cards, savedManual }: Ca
     ...brief,
     label: 'Changes',
     identity: base + ' → ' + draft,
-    summary: <ChangeRows compact cards={diff} />,
+    summary: <DraftChangeList compact cards={diff} />,
   };
   const browse =
     view.current === undefined
