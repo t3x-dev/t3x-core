@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   prepare: vi.fn(),
   decide: vi.fn(),
   retry: vi.fn(),
-  pending: vi.fn(),
   review: {} as Record<string, unknown>,
   blockers: [] as { title: string }[],
 }));
@@ -35,7 +34,7 @@ vi.mock('@/infrastructure/sharedApiClient', () => ({
   }),
 }));
 vi.mock('@/hooks/workspaces/useWorkspaceSchemaEditingRequests', () => {
-  const requests = { hasPendingEdit: mocks.pending };
+  const requests = { read: vi.fn() };
   return { useWorkspaceSchemaEditingRequests: () => requests };
 });
 vi.mock('@/hooks/workspaces/useWorkspaceReviewSnapshot', () => ({
@@ -72,7 +71,6 @@ const press = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.blockers = [];
-  mocks.pending.mockResolvedValue(false);
   mocks.decide.mockReturnValue(new Promise(() => {}));
   mocks.prepare.mockResolvedValue({ view: { transition_id: 't' } });
   mocks.review = { data: { snapshot: { objects: {} } }, loading: false, error: null };

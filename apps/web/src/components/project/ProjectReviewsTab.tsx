@@ -2240,6 +2240,24 @@ function PullRequestDetailView({
     !terminal &&
     (pullRequest.status === 'ready' || pullRequest.status === 'blocked') &&
     pullRequest.readinessCurrent === false;
+  // A branch that moved makes the comparison old. Nobody has to ask for the new one.
+  // Once for each pull request, so an answer that is old again never starts a loop.
+  const rechecked = useRef<number>(undefined);
+  const recheck =
+    checksOutdated &&
+    canEdit &&
+    !detailLoading &&
+    !closing &&
+    !merging &&
+    !rerunning &&
+    saveState !== 'saving' &&
+    saveState !== 'error' &&
+    !readinessError;
+  useEffect(() => {
+    if (!recheck || rechecked.current === pullRequest.number) return;
+    rechecked.current = pullRequest.number;
+    onRerun();
+  });
   const migrationAction = checksOutdated
     ? null
     : (pullRequest.requiredAction ?? reviewState.requiredAction);
@@ -2249,7 +2267,9 @@ function PullRequestDetailView({
       : awaitingResults
         ? 'Checks are running. Refresh this PR to see the latest results.'
         : checksOutdated
-          ? 'A branch moved after these checks ran. Run them again.'
+          ? rerunning
+            ? 'A branch moved, so the checks run again.'
+            : 'A branch moved after these checks ran. Run them again.'
           : migrationAction
             ? `Schema migration required on ${migrationAction.branch}. Commit a validated Schema on that branch, then rerun checks.`
             : reviewState.error
@@ -2294,9 +2314,9 @@ function PullRequestDetailView({
               ? 'ready'
               : pullRequest.status;
   const status: ItemStatus | undefined =
-    !terminal && (checksOutdated || mergeError || closeError || detailError)
+    !terminal && ((checksOutdated && !rerunning) || mergeError || closeError || detailError)
       ? 'Blocked'
-      : REVIEW_STATES[`pr_${readinessStatus}` as const].status;
+      : REVIEW_STATES[`pr_${rerunning ? 'checking' : readinessStatus}` as const].status;
   const checks = pullRequest.checks ?? [];
   const pendingConflict = reviewState.review ? conflictProgress?.next : undefined;
   const openConflict = () => {

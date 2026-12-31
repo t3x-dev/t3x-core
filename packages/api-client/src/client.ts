@@ -286,6 +286,8 @@ export class T3xClient {
       authoring: Object.freeze({
         restoreContent: (projectId, workspaceId, input) =>
           this.request('POST', `${authoringPath(projectId, workspaceId)}/content-restores`, input),
+        moveToBranch: (projectId, workspaceId, input) =>
+          this.request('POST', `${authoringPath(projectId, workspaceId)}/branch`, input),
         reconcile: (projectId, workspaceId, input) =>
           this.request('POST', `${authoringPath(projectId, workspaceId)}/reconciliation`, input),
         prepareReconciliation: (projectId, workspaceId, input) =>

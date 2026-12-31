@@ -41,6 +41,29 @@ export function createPullRequestTools(
   const { projectId } = prepared.input;
   const currentBranch = prepared.basis.refName;
   return {
+    prepareCommit: capability(
+      'prepareCommit',
+      'Offer the changes in the Draft as a card with a button that commits them. Call alone when the user asks to commit, save or finish the Draft, or asks for a branch or a pull request while the Draft has changes. Set pullRequest to true for a branch or a pull request: the button then puts the changes on a new branch, commits them there and opens the pull request. The user presses the button, never you.',
+      z
+        .object({
+          message: z
+            .string()
+            .trim()
+            .min(1)
+            .max(500)
+            .describe('One sentence that points to the button. Never say that it is committed.'),
+          title: z.string().trim().min(1).max(120).describe('What changed, in a few plain words.'),
+          pullRequest: z.boolean().default(false),
+        })
+        .strict(),
+      async ({ message, title, pullRequest }) =>
+        prepared.compositionRevision > 0
+          ? { status: 'available', message, commit: { title, pullRequest } }
+          : {
+              status: 'unavailable',
+              message: 'The Draft has no changes yet. A proposal has to be applied to it first.',
+            }
+    ),
     readPullRequests: capability(
       'readPullRequests',
       'Read T3X pull requests in this repository, and which branches have committed changes ready for one. Give a number to read one pull request with its checks. These are T3X pull requests, not GitHub ones.',

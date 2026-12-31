@@ -13,7 +13,14 @@ import { valueEdits } from '@/domain/workspaces/draftFiles';
 import { type DraftNode, indexDraft } from '@/domain/workspaces/draftNodes';
 import type { DraftYValue } from '@/domain/workspaces/draftStructure';
 import { valueThatDoesNotFit } from '@/domain/workspaces/fileFit';
-import { editsAsText, readValue, valueAsText } from '@/domain/workspaces/valueEditing';
+import {
+  changedFields,
+  editsAsText,
+  readValue,
+  singleFields,
+  typedValue,
+  valueAsText,
+} from '@/domain/workspaces/valueEditing';
 import styles from './EditValue.module.css';
 import { OpenDraft, type OpenDraftProps, type OpenedDraft } from './OpenDraft';
 import type { Unsaved } from './StateEditBar';
@@ -89,6 +96,7 @@ function Editor({
   const [first, setFirst] = useState(saved);
   const [value, setValue] = useState(saved);
   const [text, setText] = useState(() => valueAsText(name, saved));
+  const [asText, setAsText] = useState(false);
   const [reason, setReason] = useState('');
   /** What the draft held when this person's last change was made. */
   const [base, setBase] = useState({ value: saved, revision: draft.revision });
@@ -135,6 +143,16 @@ function Editor({
     else if (!dirty) onDone();
   }, [leaving, saving, dirty, reason, conflict, error, onStay, onDone]);
 
+  // A section shows its fields. A file, and what holds no single value, stay text.
+  const fields = asText ? [] : singleFields(name, first);
+  const writeField = (key: string, next: string) => {
+    setError('');
+    setValue((current) => {
+      const group = { ...(current as Record<string, DraftYValue>) };
+      group[key] = typedValue((first as Record<string, DraftYValue>)[key]!, next);
+      return group;
+    });
+  };
   const write = (next: string) => {
     setText(next);
     setError('');
@@ -167,12 +185,27 @@ function Editor({
       if (ready) void save();
     },
   };
+  const shown = fields.length
+    ? changedFields(committed, value)
+    : { before: committed, after: value };
   const whole = editsAsText(first);
   const long = typeof first === 'string' && (first.length > 60 || first.includes('\n'));
 
   return (
     <>
-      {typeof first === 'boolean' ? (
+      {fields.length ? (
+        fields.map((key, index) => (
+          <Field
+            key={key}
+            name={key}
+            first={(first as Record<string, DraftYValue>)[key]!}
+            value={(value as Record<string, DraftYValue>)[key]!}
+            focus={index === 0}
+            onChange={(next) => writeField(key, next)}
+            onBlur={box.onBlur}
+          />
+        ))
+      ) : typeof first === 'boolean' ? (
         <SegmentedControl
           ariaLabel={`New value of ${name}`}
           items={[
@@ -207,13 +240,26 @@ function Editor({
       {misfit && !problem ? <p>This cannot be saved yet. {misfit}</p> : null}
       {!reason && (moved || !same(value, committed)) ? (
         <DraftChange
-          before={committed}
-          after={value}
+          before={shown.before}
+          after={shown.after}
           moved={moved}
           added={committed === undefined}
         />
       ) : null}
       <div className={styles.actions}>
+        {fields.length && !dirty && !problem ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setText(valueAsText(name, value));
+              setFirst(value);
+              setAsText(true);
+            }}
+          >
+            Edit as text
+          </Button>
+        ) : null}
         {error && !conflict ? (
           <Button size="sm" variant="outline" onClick={() => setError('')}>
             Try again
@@ -227,7 +273,11 @@ function Editor({
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => write(valueAsText(name, committed as DraftYValue))}
+            onClick={() =>
+              fields.length
+                ? setValue(committed as DraftYValue)
+                : write(valueAsText(name, committed as DraftYValue))
+            }
           >
             Put the committed value back
           </Button>
@@ -235,6 +285,56 @@ function Editor({
       </div>
       {tools?.(unsaved !== null)}
     </>
+  );
+}
+
+/** One value of a section, in the same boxes as a value on its own. */
+function Field({
+  name,
+  first,
+  value,
+  focus,
+  onChange,
+  onBlur,
+}: {
+  name: string;
+  first: DraftYValue;
+  value: DraftYValue;
+  focus: boolean;
+  onChange: (text: string) => void;
+  onBlur: () => void;
+}) {
+  // A number keeps what is typed, such as the point in 6.1, until it is a number again.
+  const [typed, setTyped] = useState<{ text: string; value: DraftYValue }>();
+  const text = typed && same(typed.value, value) ? typed.text : value === null ? '' : String(value);
+  const box = {
+    autoFocus: focus,
+    value: text,
+    onBlur,
+    onChange: (event: { target: { value: string } }) => {
+      setTyped({ text: event.target.value, value: typedValue(first, event.target.value) });
+      onChange(event.target.value);
+    },
+  };
+  const long = typeof first === 'string' && (first.length > 40 || first.includes('\n'));
+  return typeof first === 'boolean' ? (
+    <div className={styles.field}>
+      <span>{name}</span>
+      <SegmentedControl
+        ariaLabel={name}
+        items={[
+          { value: 'true', label: 'true' },
+          { value: 'false', label: 'false' },
+        ]}
+        value={text}
+        onValueChange={onChange}
+      />
+    </div>
+  ) : (
+    <label className={styles.field}>
+      <span>{name}</span>
+      {long ? <Textarea {...box} rows={3} /> : <Input {...box} autoComplete="off" />}
+    </label>
   );
 }
 

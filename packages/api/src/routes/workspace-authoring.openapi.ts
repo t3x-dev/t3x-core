@@ -15,6 +15,7 @@ import {
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { draftFieldOrder, orderDocument } from '../lib/field-order';
+import { moveDraftToBranch } from '../lib/move-draft-to-branch';
 import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
 import { ReportedSourceError, resolveReportedSource } from '../lib/reported-source';
 import { editChannel } from '../lib/request-principal';
@@ -50,6 +51,7 @@ import {
 } from '../lib/workspace-reconciliation';
 import { captureWorkspaceSchema } from '../lib/workspace-schema-review';
 import { pinoLogger } from '../middleware/logger';
+import { workspaceOwnerFromContext } from '../middleware/workspace-access';
 import { ErrorResponseSchema } from '../schemas/common';
 
 const Params = z.object({ projectId: z.string().min(1), workspaceId: z.string().min(1) });
@@ -727,6 +729,58 @@ workspaceAuthoringRoutes.openapi(decideReconciliation, async (c) => {
       : {}),
   });
   const data: unknown = { ...result.value, workspaceRevision: result.draft.revision };
+  return c.json({ success: true as const, data }, 200);
+});
+
+const moveDraft = createRoute({
+  method: 'post',
+  path: '/v1/projects/{projectId}/workspaces/{workspaceId}/authoring/branch',
+  tags: ['Workspaces'],
+  summary: 'Move a draft to a new branch',
+  request: {
+    params: Params,
+    body: {
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              request_id: Identity,
+              name: Identity,
+              expected_workspace_revision: z.number().int().positive(),
+              expected_revision: z.number().int().nonnegative(),
+              expected_ref_head: RefHead,
+            })
+            .strict(),
+        },
+      },
+    },
+  },
+  responses,
+});
+workspaceAuthoringRoutes.openapi(moveDraft, async (c) => {
+  const { projectId, workspaceId } = c.req.valid('param');
+  const body = c.req.valid('json');
+  const db = await getDB();
+  const access = await assertProjectAccess(c, db, projectId, 'project:edit');
+  if (access instanceof Response) return access;
+  const principal = requireTransitionAuthority({
+    apiKey: transitionApiKey(c),
+    projectId,
+    scope: 'transition:propose',
+  });
+  if (principal.actor.kind !== 'human')
+    return errorResponse(c, 'FORBIDDEN', 'Only a person can move their draft to a new branch.');
+  const data: unknown = await moveDraftToBranch(db, {
+    projectId,
+    workspaceId,
+    requestId: body.request_id,
+    name: body.name,
+    actor: principal.actor,
+    owner: workspaceOwnerFromContext(c) ?? undefined,
+    expectedWorkspaceRevision: body.expected_workspace_revision,
+    expectedRevision: body.expected_revision,
+    expectedRefHead: body.expected_ref_head,
+  });
   return c.json({ success: true as const, data }, 200);
 });
 

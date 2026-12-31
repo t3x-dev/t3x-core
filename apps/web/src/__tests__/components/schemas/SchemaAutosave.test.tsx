@@ -240,7 +240,6 @@ it('autosaves YAML snapshots without acknowledging newer text or opening Review'
 it('does not dirty or save a Schema when trying a local sample value', async () => {
   const save = vi.fn();
   setup(save);
-  fireEvent.click(screen.getByRole('button', { name: /^Done editing/ }));
   fireEvent.change(screen.getByLabelText('Try a value'), { target: { value: 'sample' } });
   expect(screen.getByText('Fits')).toBeVisible();
   await tick(2000);

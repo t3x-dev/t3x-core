@@ -110,11 +110,35 @@ it('groups Studio rule creation beside validation and keeps lower-frequency sett
 
 it('preserves invalid Studio rule input and blocks saving without exposing unrelated advanced settings', () => {
   setup({ type: 'string', default: 'Untitled' }, true);
-  fireEvent.change(screen.getByLabelText('Add rule'), { target: { value: 'enum' } });
-  fireEvent.change(screen.getByLabelText('Allowed values for slot task/title'), {
-    target: { value: '[' },
+  fireEvent.change(screen.getByLabelText('Add rule'), { target: { value: 'maxWords' } });
+  fireEvent.change(screen.getByLabelText('Most words for slot task/title'), {
+    target: { value: 'many' },
   });
-  expect(screen.getByLabelText('Allowed values for slot task/title')).toHaveValue('[');
+  expect(screen.getByLabelText('Most words for slot task/title')).toHaveValue('many');
   expect(screen.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   expect(screen.getByLabelText('Default value for slot task/title')).not.toBeVisible();
+});
+
+it('takes allowed values one per line, removes a rule, and offers only rules that fit the type', () => {
+  const save = setup({ type: 'string' }, true);
+  const rule = screen.getByLabelText('Add rule');
+  expect(within(rule).queryByRole('option', { name: 'Lowest number' })).not.toBeInTheDocument();
+  fireEvent.change(rule, { target: { value: 'enum' } });
+  const values = screen.getByLabelText('Allowed values for slot task/title');
+  fireEvent.change(values, { target: { value: 'Graduates\n Students \n' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+  expect(save).toHaveBeenLastCalledWith({ type: 'string', enum: ['Graduates', 'Students'] });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Remove Allowed values for slot task/title' })
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+  expect(save).toHaveBeenLastCalledWith({ type: 'string' });
+  expect(screen.queryByLabelText('Allowed values for slot task/title')).not.toBeInTheDocument();
+});
+
+it('means a yes or no rule as soon as it is added', () => {
+  const save = setup({ type: 'string' }, true);
+  fireEvent.change(screen.getByLabelText('Add rule'), { target: { value: 'provenanceRequired' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+  expect(save).toHaveBeenLastCalledWith({ type: 'string', provenanceRequired: true });
 });

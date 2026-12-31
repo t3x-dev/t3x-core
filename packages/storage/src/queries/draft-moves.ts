@@ -1,6 +1,6 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
-import { type SavedMove, savedDraftMoves } from '../schema';
+import { changeSources, type SavedMove, savedDraftMoves } from '../schema';
 
 interface WorkspaceKey {
   projectId: string;
@@ -35,4 +35,25 @@ export async function listDraftMoves(
       )
     );
   return new Map(rows.map(({ actionId, moves }) => [actionId, moves]));
+}
+
+/** Edits that go to another Workspace keep their sources and moves. The first copy stays as history. */
+export async function copyDraftRecords(
+  tx: AnyDB,
+  { projectId, from, to }: { projectId: string; from: string; to: string }
+): Promise<void> {
+  const [sources, moves] = await Promise.all([
+    tx
+      .select()
+      .from(changeSources)
+      .where(and(eq(changeSources.projectId, projectId), eq(changeSources.workspaceId, from))),
+    tx
+      .select()
+      .from(savedDraftMoves)
+      .where(and(eq(savedDraftMoves.projectId, projectId), eq(savedDraftMoves.workspaceId, from))),
+  ]);
+  if (sources.length)
+    await tx.insert(changeSources).values(sources.map((row) => ({ ...row, workspaceId: to })));
+  if (moves.length)
+    await tx.insert(savedDraftMoves).values(moves.map((row) => ({ ...row, workspaceId: to })));
 }

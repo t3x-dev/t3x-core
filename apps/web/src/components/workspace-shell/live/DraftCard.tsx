@@ -1,7 +1,7 @@
 import { Check, FileDiff, ListChecks } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChangeRow } from '@/components/changes/ChangeRow';
 import { ChangesCard } from '@/components/changes/ChangesCard';
 import { CheckBlocks, Fact, Facts } from '@/components/page/Facts';
@@ -25,10 +25,13 @@ import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges
 import { type DraftRootPlacement, missingDraftRoot } from '@/domain/workspaces/draftRoot';
 import {
   cardChange,
+  type ProposalChange,
   type ProposalChanges,
   proposalChanges,
 } from '@/domain/workspaces/proposalChanges';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
+import { changeMessage } from '@/domain/workspaces/reviewTitle';
+import { undoOperation } from '@/domain/workspaces/undoOperation';
 import { getWorkspaceYOpsRootKey } from '@/domain/workspaces/yopsPaths';
 import { useStudioSchemaEditCandidate } from '@/hooks/schemas/useStudioSchemaEditCandidate';
 import type { ShellSave } from '@/hooks/workspaces/useShellSave';
@@ -37,9 +40,10 @@ import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceRevie
 import { english } from '../copy';
 import type { Tool } from '../shell';
 import { focusPanelTitle, PanelChrome, ToolCard } from '../ToolCard';
-import { CommitNext } from './Continuation';
+import { CommitLink, CommitNext } from './Continuation';
 import { DeletionRequests, deletionRequests } from './DeletionRequests';
 import brief from './DraftBrief.module.css';
+import { DraftCommit } from './DraftCommit';
 import { ConfirmSource, SourcesView, useDraftSources } from './DraftSources';
 import styles from './Editing.module.css';
 import { editorId, LiveEditing } from './FieldEditor';
@@ -274,7 +278,14 @@ function ChangeList({
           changes={saved}
           tally={tally}
           saved
-          link={(row) => canEdit && fields.has(row.path) && editLink(row.path)}
+          link={(row) =>
+            canEdit && (
+              <span className={brief.rowTools}>
+                {fields.has(row.path) && editLink(row.path)}
+                {!waiting && <UndoRow row={row} />}
+              </span>
+            )
+          }
           note={waiting > 0 && <span className={brief.local}>{waiting} not saved</span>}
         >
           {waiting > 0 && (
@@ -314,6 +325,37 @@ function ChangeList({
         </DraftChanges>
       </ChangesCard>
     </SourceAnswers.Provider>
+  );
+}
+
+/** Takes one change out of the draft again. The others stay. */
+function UndoRow({ row }: { row: ProposalChange }) {
+  const { activity } = useContext(LiveDraft)!;
+  const [state, setState] = useState<'busy' | 'failed'>();
+  const operation = undoOperation(row);
+  if (!operation) return null;
+  const undo = async () => {
+    setState('busy');
+    try {
+      await activity.publish({
+        request_id: crypto.randomUUID(),
+        operations: [operation],
+        reason: `Undo ${row.label}`,
+      });
+    } catch {
+      setState('failed');
+    }
+  };
+  return (
+    <button
+      type="button"
+      className={ui.link}
+      aria-label={`Undo ${row.label}`}
+      disabled={state === 'busy' || activity.loading || activity.awaitingPublishRefresh}
+      onClick={() => void undo()}
+    >
+      {state === 'busy' ? 'Undoing…' : state === 'failed' ? 'Could not undo. Try again' : 'Undo'}
+    </button>
   );
 }
 
@@ -357,6 +399,8 @@ function DraftCard() {
   // The review stays mounted behind the list, so a decision in progress keeps its result.
   const [fixed, setFixed] = useState<{ target: ReviewTarget; opened: number }>();
   const pathname = usePathname();
+  const [done, setDone] = useState<string>();
+  const [wasMoved, setWasMoved] = useState(false);
   const [move, setMove] = useState<DraftRootPlacement>();
   const target = fixed?.target;
   const reviewing = !!target && part === 'review';
@@ -387,6 +431,13 @@ function DraftCard() {
   } = preparation;
   const { resolveSnapshot } = controller;
   const { loadLatest } = activity;
+  const reload = useCallback(
+    () =>
+      void loadLatest().catch(() => {
+        // Activity owns its read error and offers to refresh.
+      }),
+    [loadLatest]
+  );
   const settled = useRef<string>(undefined);
   const keepEdits = !!dirty || saving.frozen;
   // The person's own commit starts a new draft. Load it, so nothing still looks unfinished.
@@ -395,11 +446,9 @@ function DraftCard() {
       resolveSnapshot(transitionId, commit);
       if (!commit || keepEdits || settled.current === commit) return;
       settled.current = commit;
-      void loadLatest().catch(() => {
-        // Activity owns its read error and offers to refresh.
-      });
+      reload();
     },
-    [resolveSnapshot, loadLatest, keepEdits]
+    [resolveSnapshot, reload, keepEdits]
   );
   const busy =
     working ||
@@ -469,13 +518,13 @@ function DraftCard() {
   const hasChanges = view.hasChanges ?? (view.netDiff.length > 0 || view.schemaHasChanges);
   const reason =
     blocked ||
-    (!hasSavedSchema && !hasChanges
+    (!hasChanges
       ? hasChanges === false
         ? 'No saved changes to review.'
         : 'Change status unavailable.'
-      : !canEdit && (!view.fixedReview || hasSavedSchema)
+      : !canEdit && !view.fixedReview
         ? 'Preparing a review requires edit access.'
-        : schema?.status === 'unbound' && !hasSavedSchema
+        : schema?.status === 'unbound'
           ? 'Bind a Schema before review.'
           : undefined);
   const error = preparationError || controller.error;
@@ -485,6 +534,17 @@ function DraftCard() {
   const count = inputs.size + items.length + saved.total;
   const sources = useDraftSources(candidate.projectId, candidate.id, view, activity.actions);
   const unverified = sources.edits.filter((edit) => edit.waiting).length;
+  // A chat message also gives the draft a new version. Nothing here is lost by loading it.
+  const loaded = useRef<string>(undefined);
+  const outdated =
+    changed && !branchChanged && !dirty && !saving.frozen && !unresolved && !busy
+      ? `${revision}:${view.workspaceRevision}`
+      : undefined;
+  useEffect(() => {
+    if (!outdated || loaded.current === outdated) return;
+    loaded.current = outdated;
+    refresh();
+  });
   const refresh = () => {
     preparation.setPreparationError(undefined);
     controller.clearPreparationError();
@@ -508,16 +568,18 @@ function DraftCard() {
     <button type="button" className={ui.primary} onClick={() => setMove(placement)}>
       Preview field move
     </button>
-  ) : !dirty && (!reason || busy) ? (
+  ) : !canEdit && !reason ? (
     <button
       type="button"
       className={ui.primary}
-      disabled={!!reason || !!schemaPreparation}
+      disabled={!!schemaPreparation}
       onClick={() => void prepareReview()}
     >
-      {preparingSchema ? 'Preparing…' : hasSavedSchema ? 'Preview Schema update' : 'Review'}
+      Review
     </button>
   ) : null;
+  // The draft ends where a person has read it: below the changes.
+  const committing = canEdit && !dirty && (wasMoved || (!action && hasChanges !== false));
   // One sentence, and only when something is in the way. An empty draft already says so.
   const note = savingFirst
     ? savingNote(saving, items.length)
@@ -528,12 +590,11 @@ function DraftCard() {
   const fixedReview = target && !invalid ? target.snapshotId : view.fixedReview?.snapshotId;
   const waiting =
     placement ||
-    hasSavedSchema ||
     undecided > 0 ||
     deletionRequests(activity).length > 0 ||
     sources.status === 'Needs decision';
   const status: ItemStatus | undefined =
-    !count && !hasSavedSchema && !undecided
+    !count && !undecided
       ? undefined
       : failed || error
         ? 'Blocked'
@@ -570,11 +631,27 @@ function DraftCard() {
           preparing a new review.
         </p>
       )}
+      {done && !count && (
+        <output className={styles.ok}>
+          <Check size={16} aria-hidden="true" />
+          <span>Committed to {candidate.targetBranch}</span>
+          <CommitLink candidate={candidate} hash={done} />
+        </output>
+      )}
       {hasSavedSchema && (
-        <p>
-          A separate Schema edit is waiting. Preview its effect on content before including it in
-          the draft.
-        </p>
+        <div className={brief.pending}>
+          <span>A schema change is not in this draft yet.</span>
+          {canEdit && (
+            <button
+              type="button"
+              className={ui.link}
+              disabled={!!blocked || preparingSchema || !!schemaPreparation}
+              onClick={() => void prepareReview({ withSchema: true })}
+            >
+              {preparingSchema ? 'Opening…' : 'Look at it and add it'}
+            </button>
+          )}
+        </div>
       )}
       <DeletionRequests activity={activity} blocked={deletionsWait} />
     </>
@@ -605,12 +682,7 @@ function DraftCard() {
               next: <CommitNext reviewedRevision={target.workspaceRevision} />,
               onEdit: () => (canEdit || !browse ? open('edit') : open(browse)),
               staleReason:
-                blocked ||
-                (hasSavedSchema
-                  ? 'The saved Schema has changed.'
-                  : invalid
-                    ? 'A newer draft or review is available.'
-                    : undefined),
+                blocked || (invalid ? 'A newer draft or review is available.' : undefined),
             }}
           />
         )}
@@ -623,6 +695,26 @@ function DraftCard() {
               status={status && <StatusLabel status={status} />}
               action={action}
               note={note}
+              footer={
+                committing && (
+                  <DraftCommit
+                    projectId={candidate.projectId}
+                    workspaceId={candidate.id}
+                    view={view}
+                    suggestedTitle={changeMessage(saved, view.schemaHasChanges)}
+                    blocked={!!reason || !!schemaPreparation}
+                    onReview={() => (openReview ? openReview() : undefined)}
+                    onMoved={() => {
+                      setWasMoved(true);
+                      reload();
+                    }}
+                    onSaved={(commit) => {
+                      setDone(commit);
+                      reload();
+                    }}
+                  />
+                )
+              }
             >
               {notices}
               <SchemaProposals schema={proposed} blocked={proposalsWait} />

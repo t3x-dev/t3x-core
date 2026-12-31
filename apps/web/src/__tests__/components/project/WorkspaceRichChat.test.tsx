@@ -3030,16 +3030,13 @@ describe('live Workspace Shell replies', () => {
       current: { network: { timeout: 180 } },
     });
     click('Save selected changes');
-    await screen.findByText(/This receipt still shows your original save/);
+    // The newest draft comes by itself, and the receipt keeps what this person saved.
     const panel = within(shown());
-    expect(panel.getByText('Changes saved')).toBeVisible();
+    expect(await panel.findByText('Changes saved')).toBeVisible();
+    await waitFor(() => expect(panel.queryByText('Refresh draft')).toBeNull());
     expect(panel.queryByText(/couldn’t refresh/i)).toBeNull();
     expect(panel.queryByText('Refreshing the draft…')).toBeNull();
     expect(panel.queryByText('Save selected changes')).toBeNull();
-    expect(get('Refresh draft')).toBeEnabled();
-    click('Refresh draft');
-    await waitFor(() => expect(panel.queryByText('Refresh draft')).toBeNull());
-    expect(panel.getByText('Changes saved')).toBeVisible();
     click('View receipt');
     expect(shown()).toHaveTextContent('Content version 2 → 3');
     expect(shown()).not.toHaveTextContent('Content version 2 → 5');
@@ -3376,8 +3373,8 @@ describe('live Workspace Shell replies', () => {
     expect(within(shown()).getByRole('heading', { name: 'Draft' })).toBeVisible();
     api.read.mockResolvedValue({ ...after, workspaceRevision: 10, actions: [], hasChanges: false });
     await act(async () => vi.advanceTimersByTimeAsync(5000));
-    expect(screen.getByText('A newer draft is available.')).toBeVisible();
-    expect(card.queryByRole('button', { name: 'Review changes' })).toBeNull();
+    await waitFor(() => expect(card.queryByRole('button', { name: 'Review changes' })).toBeNull());
+    expect(screen.queryByText('A newer draft is available.')).toBeNull();
   });
 
   it('revalidates a restored preview before allowing a save, then keeps the exact result visible', async () => {

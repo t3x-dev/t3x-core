@@ -1,4 +1,5 @@
 import type { WorkspaceAuthoringAction } from '@t3x-dev/api-client';
+import { authoringSemanticPath } from './authoringSemanticPath';
 
 function record(value: unknown) {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -79,6 +80,24 @@ export function actionSources(projectId: string, action: WorkspaceAuthoringActio
       )
   );
   return { bindings, related };
+}
+
+const LISTED = 3;
+/** The values that a change writes, without the parts of the file that only hold them. */
+export function writtenPlaces(paths: readonly string[]): string {
+  const names = paths.flatMap((path) =>
+    /^(domain|version|content(\/(trees|relations))?)$/.test(path)
+      ? []
+      : [authoringSemanticPath(path) ?? path]
+  );
+  const values = [...new Set(names)].filter(
+    (name) => !names.some((other) => other.startsWith(`${name}/`))
+  );
+  const more = values.length - LISTED;
+  return [
+    ...values.slice(0, LISTED).map((name) => name.split('/').slice(-2).join(' › ')),
+    ...(more > 0 ? [`${more} more`] : []),
+  ].join(', ');
 }
 
 export function excerptOffset(text: string, source: SourceExcerpt) {

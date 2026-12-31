@@ -57,31 +57,33 @@ const result = {
   free: 'Does not fit. Allowed, with a note.',
 };
 
-/** Every rule of one field, and a place to try a value against them. */
-export function FieldRules({ row, level }: { row: SchemaFieldRow; level: SchemaMode }) {
+/** Every rule of one field, then a place to try a value against them. Where the rules are inputs
+ * already, only the ones that a value breaks are listed again. */
+export function FieldRules({
+  row,
+  level,
+  editing = false,
+}: {
+  row: SchemaFieldRow;
+  level: SchemaMode;
+  editing?: boolean;
+}) {
   const [text, setText] = useState('');
   useEffect(() => setText(''), [row.path]);
   const tried = text === '' ? undefined : tryValue(row, typedValue(row.definition, text));
   const fits = tried?.fits;
   return (
     <div className={s.gate} data-fits={fits} data-level={level}>
-      <label className={s.try}>
-        <span>Try a value</span>
-        <input
-          value={text}
-          maxLength={LONGEST}
-          placeholder={String([row.definition.examples].flat()[0] ?? '')}
-          onChange={(event) => setText(event.target.value)}
-        />
-      </label>
       <ul className={s.rules}>
         {ruleLines(row).map((line, index) => {
           const passed = tried?.results[index];
+          if (editing && passed !== false) return null;
           return (
             <li key={line.words} data-passed={passed} title={line.exact}>
               <span
                 className={s.box}
                 role="img"
+                data-idle={passed === undefined || undefined}
                 aria-label={passed ? 'Fits' : passed === false ? 'Does not fit' : 'Rule'}
               >
                 {passed === true && <Check size={12} strokeWidth={3} aria-hidden="true" />}
@@ -92,6 +94,15 @@ export function FieldRules({ row, level }: { row: SchemaFieldRow; level: SchemaM
           );
         })}
       </ul>
+      <label className={s.try}>
+        <span>Try a value</span>
+        <input
+          value={text}
+          maxLength={LONGEST}
+          placeholder={String([row.definition.examples].flat()[0] ?? '')}
+          onChange={(event) => setText(event.target.value)}
+        />
+      </label>
       <output className={s.result}>
         {fits === undefined ? null : fits ? fitsWords(row) : result[level]}
         {tried?.reason && <small>{tried.reason}</small>}

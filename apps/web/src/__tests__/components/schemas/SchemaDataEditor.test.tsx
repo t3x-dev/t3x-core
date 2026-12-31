@@ -831,12 +831,10 @@ it('edits the field in its own row without saving or losing sibling settings', (
       {...handlers}
     />
   );
-  // Pressing the row only opens what the field says.
   fireEvent.click(schemaRow('checklist/title'));
   expect(schemaRow('checklist/title')).toHaveTextContent('Up to 100 characters');
-  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-  expect(screen.queryByLabelText('Name checklist/title')).not.toBeInTheDocument();
-  editSchemaRow('checklist/title');
+  // The page is in Edit already, so the field needs no second Edit.
+  expect(screen.getByLabelText('Name checklist/title')).toHaveValue('title');
   fireEvent.change(screen.getByLabelText('Type checklist/title'), {
     target: { value: 'number' },
   });
@@ -876,7 +874,7 @@ it('adds root nodes and contextual children, and keeps invalid input from being 
   expect(handlers.onSave).not.toHaveBeenCalled();
 });
 
-it('shows the rules of a field and a place to try a value, before anything can be edited', () => {
+it('shows the rules of a field first, and a place to try a value below them', () => {
   const handlers = callbacks();
   const navigationRef = createRef<SchemaEditorNavigation>();
   render(
@@ -897,7 +895,7 @@ it('shows the rules of a field and a place to try a value, before anything can b
   expect(card().queryByRole('button')).not.toBeInTheDocument();
   openSchemaRow('checklist/title');
   expect(card().getByRole('heading', { name: 'title' })).toBeVisible();
-  expect(card().queryByLabelText('Type checklist/title')).not.toBeInTheDocument();
+  expect(card().getByLabelText('Type checklist/title')).toHaveValue('string');
   fireEvent.change(card().getByLabelText('Try a value'), { target: { value: 'Pack' } });
   expect(card().getByText('Fits')).toBeVisible();
   // A person can still commit a value that breaks a rule, with a recorded reason.
@@ -937,7 +935,7 @@ it('locates an invalid field without discarding its input', () => {
   );
 });
 
-it('reads every field first and leaves the inputs when another row opens', () => {
+it('shows the inputs of the one field that is open', () => {
   const handlers = callbacks();
   render(
     <SchemaDataEditor
@@ -958,15 +956,10 @@ it('reads every field first and leaves the inputs when another row opens', () =>
     />
   );
   openSchemaRow('trip/budget');
-  expect(screen.getByText('4200, 5000')).toBeVisible();
-  expect(screen.queryByLabelText('Type trip/budget')).not.toBeInTheDocument();
-  editSchemaRow('trip/budget');
+  expect(screen.getByLabelText('Examples for slot trip/budget')).toHaveValue('4200\n5000');
   expect(screen.getByLabelText('Type trip/budget')).toBeVisible();
   openSchemaRow('trip/deposit');
-  // One number stays a number, without quotation marks.
-  expect(screen.getByText('4200')).toBeVisible();
-  expect(screen.queryByLabelText(/^Type trip/)).not.toBeInTheDocument();
-  openSchemaRow('trip/budget');
-  expect(screen.queryByLabelText(/^Type trip/)).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Type trip/deposit')).toBeVisible();
+  expect(screen.queryByLabelText('Type trip/budget')).not.toBeInTheDocument();
   expect(handlers.onPreview).not.toHaveBeenCalled();
 });

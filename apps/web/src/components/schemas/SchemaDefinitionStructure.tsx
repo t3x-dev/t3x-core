@@ -23,7 +23,9 @@ type Field = {
   key: string;
   label?: string;
   hint?: string;
-  kind?: 'text' | 'number' | 'json' | 'array' | 'boolean';
+  /** Lines hold one value on each line. */
+  kind?: 'text' | 'number' | 'json' | 'array' | 'boolean' | 'lines';
+  numbers?: boolean;
   options?: string[];
 };
 const contentKind: Field = { key: 'contentKind', options: ['prose', 'structured'] };
@@ -873,11 +875,13 @@ function Fields({
   value,
   fields,
   onChange,
+  onRemove,
 }: {
   context: string;
   value: Definition;
   fields: Field[];
   onChange: (value: Definition) => void;
+  onRemove?: (key: string) => void;
 }) {
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -888,6 +892,7 @@ function Fields({
           field={field}
           value={value[field.key]}
           onChange={(next) => onChange(withField(value, field.key, next))}
+          onRemove={onRemove && (() => onRemove(field.key))}
         />
       ))}
     </div>
@@ -899,11 +904,13 @@ function DefinitionField({
   field,
   value,
   onChange,
+  onRemove,
 }: {
   context: string;
   field: Field;
   value: unknown;
   onChange: (value: unknown) => void;
+  onRemove?: () => void;
 }) {
   const label = `${field.label ?? field.key} for ${context}`;
   const id = useId();
@@ -913,7 +920,9 @@ function DefinitionField({
       ? value === undefined
         ? ''
         : JSON.stringify(value, null, 2)
-      : String(value ?? '');
+      : field.kind === 'lines'
+        ? ((value as unknown[] | undefined) ?? []).join('\n')
+        : String(value ?? '');
   const [draft, setDraft] = useState(serialized);
   const [error, setError] = useState<string>();
   useEffect(() => {
@@ -937,6 +946,16 @@ function DefinitionField({
             field.key === 'maxWords' ? 'Enter a positive integer.' : 'Enter a non-negative integer.'
           );
       } else if (field.kind === 'number') next = undefined;
+      if (field.kind === 'lines') {
+        const lines = text
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean);
+        const values = field.numbers ? lines.map(Number) : lines;
+        if (field.numbers && !values.every(Number.isFinite))
+          throw Error('Enter one number per line.');
+        next = values.length ? values : undefined;
+      }
       if (field.kind === 'json' || field.kind === 'array') {
         next = text.trim() ? JSON.parse(text) : undefined;
         if (next !== undefined && field.kind === 'array' && !Array.isArray(next))
@@ -954,13 +973,26 @@ function DefinitionField({
       reportError(id, message);
     }
   };
-  const multiline = ['text', 'json', 'array'].includes(field.kind ?? '');
+  const multiline = ['text', 'json', 'array', 'lines'].includes(field.kind ?? '');
   return (
     <div className={`min-w-0 space-y-1 ${multiline || field.hint ? 'sm:col-span-2' : ''}`}>
-      <label className="block text-xs font-medium text-[var(--text-secondary)]" htmlFor={id}>
-        {field.label ?? field.key}
-        {field.kind === 'json' || field.kind === 'array' ? ' (JSON)' : ''}
-      </label>
+      <span className="flex items-center justify-between gap-2">
+        <label className="block text-xs font-medium text-[var(--text-secondary)]" htmlFor={id}>
+          {field.label ?? field.key}
+          {field.kind === 'json' || field.kind === 'array' ? ' (JSON)' : ''}
+          {field.kind === 'lines' ? ', one per line' : ''}
+        </label>
+        {onRemove ? (
+          <button
+            type="button"
+            className="cursor-pointer text-xs text-[var(--text-secondary)] underline underline-offset-2 hover:text-[var(--text-primary)]"
+            aria-label={`Remove ${label}`}
+            onClick={onRemove}
+          >
+            Remove
+          </button>
+        ) : null}
+      </span>
       {field.hint ? <p className="text-xs text-[var(--text-secondary)]">{field.hint}</p> : null}
       {field.options || field.kind === 'boolean' ? (
         <select
@@ -1157,12 +1189,47 @@ const propertyGroups = [
   { label: 'Advanced', keys: ['format'] },
 ];
 
+/** The rules that can hold a value of this type. */
+function fitsType(key: string, type: unknown): boolean {
+  const types: Record<string, string[]> = {
+    minimum: ['number', 'integer'],
+    maximum: ['number', 'integer'],
+    minLength: ['string', 'array'],
+    maxLength: ['string', 'array'],
+    maxWords: ['string'],
+    pattern: ['string'],
+    enum: ['string', 'number', 'integer'],
+  };
+  return typeof type !== 'string' || !types[key] || types[key].includes(type);
+}
+
+/** Plain text for the values that need no JSON. */
+function plainInput(field: Field, value: Definition): Partial<Field> {
+  const numbers = value.type === 'number' || value.type === 'integer';
+  if (value.type !== 'string' && !numbers) return {};
+  const kind = numbers ? 'number' : 'string';
+  const current = value[field.key];
+  if (field.key === 'enum' || field.key === 'examples')
+    return current === undefined ||
+      (Array.isArray(current) &&
+        current.every((item) => typeof item === kind && !String(item).includes('\n')))
+      ? { kind: 'lines', numbers }
+      : {};
+  if (field.key === 'const' || field.key === 'default')
+    return current === undefined || typeof current === kind
+      ? { kind: numbers ? 'number' : 'text' }
+      : {};
+  return {};
+}
+
 export function SchemaFieldProperties({
   kind,
   path,
   value,
   onChange,
   children,
+  rules: leading,
+  trying,
   studio = false,
 }: {
   kind: 'node' | 'slot';
@@ -1170,6 +1237,10 @@ export function SchemaFieldProperties({
   value: Definition;
   onChange: (next: Definition) => void;
   children?: ReactNode;
+  /** The rules that every field has, such as its type. */
+  rules?: ReactNode;
+  /** A place to try a value, right below the rules. */
+  trying?: ReactNode;
   studio?: boolean;
 }) {
   const [added, setAdded] = useState<string[]>([]);
@@ -1180,6 +1251,7 @@ export function SchemaFieldProperties({
       : [...descriptions, contentKind, { key: 'repeated', kind: 'boolean' } as Field]
   ).map((field) => ({
     ...field,
+    ...(studio ? plainInput(field, value) : {}),
     label:
       value.type === 'array' && ['minLength', 'maxLength'].includes(field.key)
         ? `${field.key === 'minLength' ? 'Fewest' : 'Most'} items`
@@ -1219,6 +1291,9 @@ export function SchemaFieldProperties({
           onChange={(event) => {
             const key = event.target.value;
             if (key) {
+              // A yes or no rule is meant as soon as it is added.
+              if (['provenanceRequired', 'repeated'].includes(key))
+                onChange(withField(value, key, true));
               setAdded((current) => [...current, key]);
               if (!ruleKeys.includes(key)) setAdvancedOpen(true);
             }
@@ -1240,32 +1315,55 @@ export function SchemaFieldProperties({
         </select>
       </label>
     ) : null;
+  const about = (
+    <section aria-label="Basic properties" className={panelClass}>
+      <h3 className="text-xs font-medium">
+        {studio ? 'Name and description' : 'Basic properties'}
+      </h3>
+      {children}
+      <Fields
+        context={context}
+        value={value}
+        fields={fields.filter((field) => field.key === 'description')}
+        onChange={onChange}
+      />
+    </section>
+  );
   return (
     <div className={studio ? 'grid items-start gap-3 md:grid-cols-2' : 'space-y-3'}>
-      <section aria-label="Basic properties" className={panelClass}>
-        <h3 className="text-xs font-medium">Basic properties</h3>
-        {children}
-        <Fields
-          context={context}
-          value={value}
-          fields={fields.filter((field) => field.key === 'description')}
-          onChange={onChange}
-        />
-      </section>
+      {studio ? null : about}
       <section aria-label="Validation rules" className={panelClass}>
-        <h3 className="text-xs font-medium">Validation rules</h3>
+        <h3 className="text-xs font-medium">{studio ? 'Rules' : 'Validation rules'}</h3>
+        {leading}
         {rules.length ? (
-          <Fields context={context} value={value} fields={rules} onChange={onChange} />
-        ) : (
+          <Fields
+            context={context}
+            value={value}
+            fields={rules}
+            onChange={onChange}
+            onRemove={
+              studio
+                ? (key) => {
+                    setAdded((current) => current.filter((item) => item !== key));
+                    onChange(withField(value, key, undefined));
+                  }
+                : undefined
+            }
+          />
+        ) : leading ? null : (
           <p className="text-xs text-[var(--text-secondary)]">No additional rules.</p>
         )}
         {studio
           ? addSetting(
-              available.filter((field) => ruleKeys.includes(field.key)),
+              available.filter(
+                (field) => ruleKeys.includes(field.key) && fitsType(field.key, value.type)
+              ),
               'Add rule'
             )
           : null}
+        {trying}
       </section>
+      {studio ? about : null}
       {!studio ? addSetting(available) : null}
       <details
         className={panelClass}

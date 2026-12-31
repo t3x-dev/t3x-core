@@ -1,15 +1,17 @@
 import type { WorkspaceAuthoringAction } from '@t3x-dev/api-client';
 import { useState } from 'react';
-import { SourceBox, SourceStatement } from '@/components/changes/SourceBox';
+import { SourceBox, SourceLink, SourceStatement } from '@/components/changes/SourceBox';
 import {
   actionSources,
   excerptOffset,
   type SourceExcerpt,
+  writtenPlaces,
 } from '@/domain/workspaces/actionSources';
-import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
-import { describeQuoteLocation } from '@/domain/workspaces/reportedSource';
+import { describeQuoteLocation, sourceFileHref } from '@/domain/workspaces/reportedSource';
+import { useProjectMaterials } from '@/hooks/materials/useProjectMaterials';
 import { useQuoteLocation } from '@/hooks/materials/useQuoteLocation';
 import { useTurn } from '@/hooks/shared/useApi';
+import type { Material } from '@/types/api';
 import ui from './RichMessage.module.css';
 import styles from './SourcePicker.module.css';
 
@@ -57,36 +59,36 @@ function OriginalMessage({ source, projectId }: { source: SourceExcerpt; project
     </blockquote>
   );
 }
+/** A source without recorded words. It still opens, so a person can look for them. */
 function Reference({
   source,
   projectId,
-  related,
+  materials,
+  note,
 }: {
   source: SourceExcerpt;
   projectId: string;
-  related?: boolean;
+  materials: readonly Material[];
+  note?: string;
 }) {
   const [open, setOpen] = useState(false);
-  return (
-    <div>
-      <p>
-        {source.hash
-          ? related
-            ? 'Related conversation'
-            : 'Conversation'
-          : related
-            ? 'Related material'
-            : 'Material'}{' '}
-        · <code>{source.name}</code>
-      </p>
-      {source.quote && <blockquote>{source.quote}</blockquote>}
-      {source.hash && (
+  if (source.hash)
+    return (
+      <SourceBox kind="chat" name="Conversation in T3X" note={note}>
         <details onToggle={(event) => setOpen(event.currentTarget.open)}>
           <summary>Original message</summary>
           {open && <OriginalMessage source={source} projectId={projectId} />}
         </details>
+      </SourceBox>
+    );
+  const file = materials.find((material) => material.id === source.name);
+  return (
+    <SourceBox kind="file" name={file?.filename || file?.title || 'File'} note={note}>
+      <p>No exact words recorded.</p>
+      {file?.source_type === 'document' && file.filename && (
+        <SourceLink href={sourceFileHref(projectId, { materialId: file.id })}>Open file</SourceLink>
       )}
-    </div>
+    </SourceBox>
   );
 }
 
@@ -95,7 +97,9 @@ function MaterialQuote({
   quote,
   projectId,
   note,
+  panel,
 }: {
+  panel?: boolean;
   materialId: string;
   quote: string;
   projectId: string;
@@ -111,8 +115,10 @@ function MaterialQuote({
       before={location?.before}
       after={location?.after}
       note={note}
+      open={open}
+      panel={panel}
     >
-      {location !== undefined && <SourceStatement open={open} fact={fact} />}
+      {location !== undefined && <SourceStatement open={panel ? undefined : open} fact={fact} />}
     </SourceBox>
   );
 }
@@ -121,9 +127,13 @@ function MaterialQuote({
 function Citation({
   source,
   projectId,
+  materials,
   note,
   visible,
+  panel,
 }: {
+  panel?: boolean;
+  materials: readonly Material[];
   source: SourceExcerpt;
   projectId: string;
   note?: string;
@@ -131,7 +141,8 @@ function Citation({
   visible: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  if (!source.quote) return <Reference source={source} projectId={projectId} />;
+  if (!source.quote)
+    return <Reference source={source} projectId={projectId} materials={materials} note={note} />;
   if (!source.hash)
     return visible ? (
       <MaterialQuote
@@ -139,10 +150,17 @@ function Citation({
         quote={source.quote}
         projectId={projectId}
         note={note}
+        panel={panel}
       />
     ) : null;
   return (
-    <SourceBox kind="chat" name="Conversation in T3X" quote={source.quote} note={note}>
+    <SourceBox
+      kind="chat"
+      name="Conversation in T3X"
+      quote={source.quote}
+      note={note}
+      panel={panel}
+    >
       <details onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary>Original message</summary>
         {open && <OriginalMessage source={source} projectId={projectId} />}
@@ -155,15 +173,81 @@ export function ActionSources({
   projectId,
   action,
   expanded = false,
+  panel = false,
 }: {
   projectId: string;
   action: WorkspaceAuthoringAction;
   /** Starts open where the sources are what the person came for. */
   expanded?: boolean;
+  /** Beside the story of one value, the words lead and need no title. */
+  panel?: boolean;
 }) {
   const [open, setOpen] = useState(expanded);
-  if (!action.generation) return null;
   const { bindings, related } = actionSources(projectId, action);
+  const unquoted = [...related, ...bindings.flatMap(({ evidence }) => evidence)].some(
+    ({ hash, quote }) => !hash && !quote
+  );
+  const { materials } = useProjectMaterials(projectId, open && unquoted);
+  if (!action.generation) return null;
+  // Without cited words, what the AI read is the closest a person can get to the source.
+  const cited = bindings.some(({ evidence }) => evidence.length > 0);
+  const content = (
+    <>
+      {bindings.map(({ index, paths, evidence, reason, assumptions }) => {
+        const sources =
+          evidence.length || cited || index !== bindings[0].index ? evidence : related;
+        return (
+          <section key={index}>
+            {bindings.length > 1 && <strong>{writtenPlaces(paths)}</strong>}
+            {sources.map((source, i) => (
+              <Citation
+                key={JSON.stringify([source, i])}
+                projectId={projectId}
+                source={source}
+                materials={materials}
+                note={i === 0 ? reason : undefined}
+                visible={open}
+                panel={panel}
+              />
+            ))}
+            {!sources.length && (
+              <>
+                <p>No source for this change.</p>
+                {reason && (
+                  <p>
+                    <span>AI note</span> {reason}
+                  </p>
+                )}
+              </>
+            )}
+            {assumptions.length > 0 && (
+              <>
+                <h4>Assumed by the AI</h4>
+                {assumptions.map((text) => (
+                  <p key={text}>{text}</p>
+                ))}
+              </>
+            )}
+          </section>
+        );
+      })}
+      {!bindings.length && <p>No source for this change.</p>}
+      {related.length > 0 && (cited || !bindings.length) && (
+        <section>
+          <h4>The AI also read</h4>
+          {related.map((source, i) => (
+            <Reference
+              key={JSON.stringify([source, i])}
+              projectId={projectId}
+              source={source}
+              materials={materials}
+            />
+          ))}
+        </section>
+      )}
+    </>
+  );
+  if (panel) return <div className={styles.evidence}>{content}</div>;
   return (
     <details
       open={open}
@@ -172,58 +256,8 @@ export function ActionSources({
         event.target === event.currentTarget && setOpen(event.currentTarget.open)
       }
     >
-      <summary>Sources and reasoning</summary>
-      {bindings.map(({ index, paths, evidence, reason, assumptions }) => (
-        <section key={index}>
-          {paths.length > 0 && (
-            <strong>{paths.map((path) => authoringSemanticPath(path) ?? path).join(' · ')}</strong>
-          )}
-          {evidence.length > 0 ? (
-            <>
-              <h4>Recorded sources</h4>
-              {evidence.map((source, i) => (
-                <Citation
-                  key={JSON.stringify([source, i])}
-                  projectId={projectId}
-                  source={source}
-                  note={i === 0 ? reason : undefined}
-                  visible={open}
-                />
-              ))}
-            </>
-          ) : (
-            <p>No source cited for this change.</p>
-          )}
-          {reason && !evidence[0]?.quote && (
-            <>
-              <h4>AI explanation</h4>
-              <p>{reason}</p>
-            </>
-          )}
-          {assumptions.length > 0 && (
-            <>
-              <h4>Assumptions</h4>
-              {assumptions.map((text) => (
-                <p key={text}>{text}</p>
-              ))}
-            </>
-          )}
-        </section>
-      ))}
-      {!bindings.length && <p>No field-level sources were recorded.</p>}
-      {related.length > 0 && (
-        <section>
-          <h4>Generation context</h4>
-          {related.map((source, i) => (
-            <Reference
-              key={JSON.stringify([source, i])}
-              projectId={projectId}
-              source={source}
-              related
-            />
-          ))}
-        </section>
-      )}
+      <summary>Sources</summary>
+      {content}
     </details>
   );
 }

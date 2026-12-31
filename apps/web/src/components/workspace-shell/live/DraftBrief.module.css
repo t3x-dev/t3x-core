@@ -12,3 +12,50 @@
 .waiting {
   padding: 0 16px 16px;
 }
+
+/* The end of the draft. The panel can be narrow, so the buttons go below the title. */
+.commit {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  font-size: 14px;
+}
+.commit p[role="alert"] {
+  color: var(--status-error);
+}
+.commitActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.review {
+  margin-right: auto;
+}
+.branch {
+  display: grid;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.pending {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--corner-surface);
+}
+.pending > span {
+  flex: 1 1 200px;
+}
+.inCard {
+  padding: 4px 16px 16px;
+}
+.rowTools {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}

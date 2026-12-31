@@ -92,6 +92,12 @@ export const WorkspaceChatBlockSchema = z.discriminatedUnion('kind', [
   }),
   // A prepared change on GitHub. The server runs exactly this saved block, once, on the person's click.
   z.strictObject({ kind: z.literal('github'), change: GitHubChangeSchema }),
+  // The person's own draft, ready to commit. Only their press on the card commits it.
+  z.strictObject({
+    kind: z.literal('draft_commit'),
+    title: z.string().min(1).max(120),
+    pullRequest: z.boolean(),
+  }),
   // A prepared pull request. The person's own request creates it, against these exact commits.
   z.strictObject({
     kind: z.literal('pull_request'),

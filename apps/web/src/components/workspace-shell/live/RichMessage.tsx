@@ -11,6 +11,7 @@ import { useReplyResult } from '@/hooks/workspaces/useWorkspaceReply';
 import shell from '../Shell.module.css';
 import type { ConversationSurface } from '../WorkspaceShell';
 import { CommitLink } from './Continuation';
+import { DraftCommitCard } from './DraftCommitCard';
 import { GitHubCard } from './GitHubCard';
 import { LiveDraft } from './LiveDraft';
 import type { LiveTools, ReadTool } from './liveTools';
@@ -360,6 +361,7 @@ export function RichMessage({
       {block?.kind === 'schema' && (
         <SchemaProposalCard block={block} visibleTool={visibleTool} open={open} />
       )}
+      {block?.kind === 'draft_commit' && <DraftCommitCard block={block} active={active} />}
       {block?.kind === 'pull_request' && reply.subject && (
         <PullRequestCard projectId={reply.subject.projectId} block={block} active={active} />
       )}

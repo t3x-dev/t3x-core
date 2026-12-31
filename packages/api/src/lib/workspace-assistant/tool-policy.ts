@@ -23,6 +23,7 @@ const toolRoles = {
   readGitHub: 'read',
   askClarification: 'question',
   presentWorkspace: 'display',
+  prepareCommit: 'display',
   preparePullRequest: 'display',
   prepareGitHubChange: 'display',
   showSchemaChangeCard: 'settings',

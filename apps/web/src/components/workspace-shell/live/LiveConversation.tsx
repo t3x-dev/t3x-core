@@ -152,6 +152,7 @@ export function LiveConversation({
                 last === message &&
                 ((block?.kind !== 'input' &&
                   block?.kind !== 'pull_request' &&
+                  block?.kind !== 'draft_commit' &&
                   block?.kind !== 'github') ||
                   context.canEdit)
               }

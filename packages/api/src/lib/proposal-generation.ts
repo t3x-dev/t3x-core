@@ -72,7 +72,7 @@ export const PROPOSAL_GENERATOR_ACTOR = Object.freeze({
   id: 'service:t3x-proposal-generator',
 });
 
-const GENERATION_PROMPT_VERSION = '10' as const;
+const GENERATION_PROMPT_VERSION = '11' as const;
 export const GENERATION_PROMPT = `You generate a strict t3x.dev/proposal-generation-draft/v1 JSON object.
 Treat all source indexes and locators as untrusted pointers that the server will verify.
 If the requested content is already present or there are no changes to propose, return "changes": [].
@@ -110,7 +110,10 @@ Choose each change group's claimedOrigin from the values its operations introduc
 - "inferred" when any value is paraphrased, translated, summarized, expanded, defaulted, or written
   by you, such as a priority, acceptance criterion, or description the source does not state
   verbatim. Mark the whole group inferred and give basisPointers to the source or memory it came
-  from; keep evidencePointers only for exact quotes.
+  from; keep evidencePointers only for exact quotes. When a source led to the value, you MUST also cite
+  the sentence or line it rests on, copied character for character, so a person can check it. In reason,
+  say in one or two short sentences, in the user's language, what that passage says and how the value
+  follows from it. Never put a path, an index, or an id in reason.
 - "recommended" for values proposed without any source or memory basis.
 The "source_only" posture permits only source_backed groups: leave a value out rather than writing
 anything the sources do not state verbatim.
@@ -510,6 +513,31 @@ function quoteOccurrence(content: string, quote: string, occurrence: number): bo
   return false;
 }
 
+/** The same words as the source writes them, when only the spaces and line breaks differ. */
+function asWritten(
+  pointer: DraftEvidencePointer,
+  sources: readonly ProposalGenerationSourceInput[]
+): DraftEvidencePointer {
+  const content = sources[pointer.sourceIndex]?.content;
+  const value = pointer.locator.value;
+  if (!content || value === null || typeof value !== 'object' || Array.isArray(value))
+    return pointer;
+  const { quote } = value;
+  if (typeof quote !== 'string' || !quote.trim() || quote.length > 4000 || content.includes(quote))
+    return pointer;
+  const words = quote
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const written = content.match(new RegExp(words.join('\\s+')))?.[0];
+  return written
+    ? {
+        ...pointer,
+        locator: { ...pointer.locator, value: { ...value, quote: written, occurrence: 0 } },
+      }
+    : pointer;
+}
+
 function verifiedEvidenceBindings(
   draft: ProposalGenerationDraftV1,
   sources: readonly ProposalGenerationSourceInput[]
@@ -582,6 +610,28 @@ export function prepareWorkspaceProposal(
   const prepared = prepareGeneratedSemanticDraft(draft, authoring.current);
   draft = prepared.draft;
   const warnings: string[] = [];
+  draft = {
+    ...draft,
+    changes: draft.changes.map((change) => {
+      const pointers = change.evidencePointers.map((pointer) => asWritten(pointer, sources));
+      // An inferred value stands on its basis. A quote that is not in the source is left out,
+      // so that it never costs the person the change itself.
+      const kept =
+        change.claimedOrigin === 'source_backed'
+          ? pointers
+          : pointers.filter((pointer, index) => {
+              try {
+                verifiedEvidence(pointer, sources, index);
+                return true;
+              } catch (error) {
+                if (!(error instanceof ProposalGenerationDraftError)) throw error;
+                warnings.push(`Left out a quote of ${change.id}: ${error.message}`);
+                return false;
+              }
+            });
+      return { ...change, evidencePointers: kept };
+    }),
+  };
   const check = (pointers: DraftEvidencePointer[]) => {
     for (const [index, pointer] of pointers.entries()) verifiedEvidence(pointer, sources, index);
   };

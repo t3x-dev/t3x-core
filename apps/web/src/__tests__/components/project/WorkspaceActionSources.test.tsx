@@ -4,12 +4,16 @@ import type { WorkspaceAuthoringAction } from '@t3x-dev/api-client';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ActionSources } from '@/components/workspace-shell/live/ActionSources';
-import { actionSources, excerptOffset } from '@/domain/workspaces/actionSources';
+import { actionSources, excerptOffset, writtenPlaces } from '@/domain/workspaces/actionSources';
 
 const read = vi.hoisted(() => vi.fn());
 const locate = vi.hoisted(() => vi.fn());
+const list = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/shared/useApi', () => ({ useTurn: read }));
-vi.mock('@/infrastructure/materials', () => ({ locateMaterialQuote: locate }));
+vi.mock('@/infrastructure/materials', () => ({
+  locateMaterialQuote: locate,
+  listMaterialsByProject: list,
+}));
 afterEach(() => {
   cleanup();
   read.mockReset();
@@ -52,7 +56,7 @@ it('separates evidence from reasoning and locates the recorded occurrence on dem
     data: { project_id: 'p', role: 'user', conversation_id: 'chat', turn_hash: hash, content },
   });
   const { container } = render(<ActionSources action={data} projectId="p" />);
-  fireEvent.click(screen.getByText('Sources and reasoning'));
+  fireEvent.click(screen.getByText('Sources'));
   expect(screen.getByText(quote)).toBeVisible();
   expect(screen.getByText(reason)).toBeVisible();
   expect(screen.getByText('Current week')).toBeVisible();
@@ -90,9 +94,9 @@ it('never exposes another conversation or interprets a related turn as a citatio
     bindings: [{ paths: ['field'], reason }],
   });
   render(<ActionSources action={entry} projectId="p" />);
-  fireEvent.click(screen.getByText('Sources and reasoning'));
-  expect(screen.getByText(/Related conversation/)).toBeVisible();
-  expect(screen.getByText('No source cited for this change.')).toBeVisible();
+  fireEvent.click(screen.getByText('Sources'));
+  expect(screen.getByText('Conversation in T3X')).toBeVisible();
+  expect(screen.queryByRole('blockquote')).toBeNull();
   fireEvent.click(screen.getByText('Original message'));
   await screen.findByRole('alert');
   expect(screen.queryByText('secret')).toBeNull();
@@ -135,7 +139,7 @@ it('shows a quote from a PDF in the same box, with its page and the text around 
   });
   render(<ActionSources action={cited} projectId="p" />);
   expect(locate).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText('Sources and reasoning'));
+  fireEvent.click(screen.getByText('Sources'));
   expect(await screen.findByText('terms.pdf, page 12')).toBeVisible();
   expect(locate).toHaveBeenCalledWith('p', 'mat_1', 'within 45 days');
   expect(screen.getByRole('link', { name: 'Open page 12' })).toHaveAttribute(
@@ -143,4 +147,39 @@ it('shows a quote from a PDF in the same box, with its page and the text around 
     '/api/v1/projects/p/materials/mat_1/file#page=12'
   );
   expect(screen.getByText('The contract allows 45 days.')).toBeVisible();
+});
+
+it('names the file the AI read and opens it when no exact words were recorded', async () => {
+  list.mockResolvedValue([
+    { id: 'mat_1', source_type: 'document', filename: 'interview.pdf', title: 'Interview' },
+  ]);
+  const uncited = action({
+    context: { sources: [{ uri: 't3x://projects/p/materials/mat_1' }] },
+    bindings: [{ paths: ['content', 'content/trees'], reason: 'The notes name graduates.' }],
+  });
+  render(<ActionSources action={uncited} projectId="p" expanded />);
+  expect(await screen.findByText('interview.pdf')).toBeVisible();
+  expect(screen.getByText('No exact words recorded.')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Open file' })).toHaveAttribute(
+    'href',
+    '/api/v1/projects/p/materials/mat_1/file'
+  );
+  expect(screen.getByText('The notes name graduates.')).toBeVisible();
+  expect(screen.queryByText(/content|mat_1/)).toBeNull();
+});
+
+it('names the values a change writes and not the parts that hold them', () => {
+  const tree = 'content/trees/[key=candidate]';
+  expect(
+    writtenPlaces([
+      'domain',
+      'version',
+      'content',
+      'content/trees',
+      tree,
+      `${tree}/children/[key=summary]`,
+      `${tree}/children/[key=summary]/slots/audience`,
+    ])
+  ).toBe('summary › audience');
+  expect(writtenPlaces(['a/b', 'a/c', 'a/d', 'a/e'])).toBe('a › b, a › c, a › d, 1 more');
 });

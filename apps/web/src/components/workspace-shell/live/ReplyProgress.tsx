@@ -7,6 +7,7 @@ import {
   CircleAlert,
   CircleDashed,
   FolderGit2,
+  GitCommitHorizontal,
   GitCompare,
   GitPullRequest,
   Globe,
@@ -39,6 +40,7 @@ const steps = new Map<string, [LucideIcon, string]>([
   ['calculateTable', [Calculator, 'Calculation']],
   ['requestProposal', [Sparkles, 'Proposed changes']],
   ['askClarification', [MessageCircleQuestion, 'Question']],
+  ['prepareCommit', [GitCommitHorizontal, 'Commit']],
   ['readPullRequests', [GitPullRequest, 'Pull requests']],
   ['preparePullRequest', [GitPullRequest, 'New pull request']],
   ['readGitHub', [FolderGit2, 'GitHub']],
@@ -90,6 +92,8 @@ function runningLabel(activity?: WorkspaceAssistantActivity | null) {
       return 'Searching the web…';
     case 'calculateTable':
       return 'Calculating…';
+    case 'prepareCommit':
+      return 'Preparing the commit…';
     case 'preparePullRequest':
       return 'Preparing pull request…';
     case 'readGitHub':

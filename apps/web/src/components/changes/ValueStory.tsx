@@ -145,7 +145,7 @@ export function StorySource({ projectId, story }: { projectId: string; story?: V
           verifiedBy={verifiedBy}
         />
       )}
-      <ActionSources projectId={projectId} action={action} expanded />
+      <ActionSources projectId={projectId} action={action} expanded panel />
     </>
   );
 }
