@@ -211,7 +211,7 @@ const generateRoute = createRoute({
           schema: z
             .object({
               commit: digest,
-              wishes: z.string().trim().max(500).optional(),
+              wishes: z.string().trim().max(1000).optional(),
               model: z.string().trim().min(1).max(200).optional(),
             })
             .strict(),

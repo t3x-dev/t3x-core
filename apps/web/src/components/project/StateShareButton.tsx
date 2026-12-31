@@ -1,6 +1,6 @@
 'use client';
 
-import type { PageDesignView } from '@t3x-dev/api-client';
+import { PAGE_DESIGN_PROMPT, type PageDesignView } from '@t3x-dev/api-client';
 import {
   Check,
   CircleAlert,
@@ -24,6 +24,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { Textarea } from '@/components/ui/textarea';
 import { stateYamlLinePaths } from '@/domain/diff/stateYamlReview';
 import { shortHash } from '@/domain/format/formatters';
 import { framedPage, PAGE_SANDBOX } from '@/domain/project/framedPage';
@@ -123,6 +124,8 @@ function ShareFile({
 }) {
   const [format, setFormat] = useState<StateShareFormat>(line === null ? 'html' : 'yaml');
   const [copyFailed, setCopyFailed] = useState(false);
+  /** One prompt for T3X's own AI and for the request to a person's own AI. */
+  const [prompt, setPrompt] = useState(PAGE_DESIGN_PROMPT);
   const { artifact, error, retry, download } = useStateShare(projectId, commitDigest, format);
   const {
     designs,
@@ -355,13 +358,30 @@ function ShareFile({
           ) : null}
           {format === 'html' && canCreateLink && designs && look !== 'proposed' ? (
             <>
+              <ShareCard title="Design prompt">
+                <li className="p-3">
+                  <Textarea
+                    aria-label="Design prompt"
+                    className="max-h-48"
+                    maxLength={1000}
+                    value={prompt}
+                    onChange={(event) => setPrompt(event.target.value)}
+                    placeholder={PAGE_DESIGN_PROMPT}
+                  />
+                </li>
+              </ShareCard>
               <DesignRequest
                 projectId={projectId}
-                request={request}
+                request={`${request} ${prompt.trim()}`.trim()}
                 open={openRow}
                 onToggle={toggle}
               />
-              <DesignByT3X design={byT3X} open={openRow === 't3x'} onToggle={() => toggle('t3x')} />
+              <DesignByT3X
+                design={byT3X}
+                prompt={prompt}
+                open={openRow === 't3x'}
+                onToggle={() => toggle('t3x')}
+              />
             </>
           ) : null}
         </div>

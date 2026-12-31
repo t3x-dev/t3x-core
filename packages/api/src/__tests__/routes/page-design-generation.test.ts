@@ -1,3 +1,4 @@
+import { PAGE_DESIGN_PROMPT } from '@t3x-dev/api-client';
 import { createYOpsState } from '@t3x-dev/core';
 import { type AnyDB, ensureMainBranch, insertProject, listPageDesigns } from '@t3x-dev/storage';
 import { Hono } from 'hono';
@@ -117,6 +118,10 @@ it('asks once more for fields that the page leaves out, and keeps the fuller pag
   const saved = async () => (await listPageDesigns(mockDB, projectId))[0]!.source;
   generate.mockResolvedValueOnce(part).mockResolvedValueOnce(full);
   expect((await design()).status).toBe(200);
+  // Without words from the person, T3X uses its own prompt.
+  expect(JSON.parse(String(generate.mock.calls[0]![0].request.messages[1]!.content)).wishes).toBe(
+    PAGE_DESIGN_PROMPT
+  );
   expect(String(generate.mock.calls[1]![0].request.messages.at(-1)!.content)).toContain('story');
   expect(await saved()).toBe(full);
 

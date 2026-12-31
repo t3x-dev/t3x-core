@@ -57,7 +57,7 @@ const HTML_ATTRIBUTES = new Set([
 const SVG_ATTRIBUTES = new Set(
   `class id style role viewBox width height d x y x1 y1 x2 y2 cx cy r rx ry fx fy points fill
   fill-rule fill-opacity stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray
-  stroke-dashoffset stroke-opacity opacity transform offset stop-color stop-opacity gradientUnits
+  stroke-dashoffset pathLength stroke-opacity opacity transform offset stop-color stop-opacity gradientUnits
   gradientTransform spreadMethod preserveAspectRatio clip-path clip-rule vector-effect`.split(/\s+/)
 );
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
@@ -105,9 +105,29 @@ function writePath(keys: readonly string[]) {
   return keys.map((key) => key.replace(/~/g, '~0').replace(/\//g, '~1')).join('/');
 }
 
+/** Font names, grid areas and selectors need quoted words. Anywhere else they could be printed. */
+function writesWords(css: string): boolean {
+  let before = '';
+  for (const [part] of css.matchAll(/"[^"\n\r\f]*"|'[^'\n\r\f]*'|[^"']|["']/g)) {
+    if (/^[;{}]$/.test(part)) before = '';
+    else if (!/["']/.test(part)) before += part;
+    else if (part.length === 1) return true;
+    else if (
+      /[\p{L}\p{N}]/u.test(part) &&
+      !/^\s*(font|font-family|grid|grid-template|grid-template-areas)\s*:/i.test(before) &&
+      !/\[[^\]]*$/.test(before)
+    )
+      return true;
+  }
+  return false;
+}
+
 /** The page cannot load anything, but a design that tries to is refused instead of half drawn. */
 function cssProblem(source: string): string | null {
-  const css = source.replace(/\/\*[\s\S]*?\*\//g, ' ');
+  // Quoted text is read first, because "/*" inside it opens no comment.
+  const css = source.replace(/"[^"]*"|'[^']*'|\/\*[\s\S]*?\*\//g, (part) =>
+    part.startsWith('/*') ? ' ' : part
+  );
   if (/[\\<]/.test(css) || css.includes('/*'))
     return 'Styles cannot hold "\\", "<" or an open comment.';
   if (/@(import|font-face|namespace|charset|counter-style)/i.test(css))
@@ -121,14 +141,7 @@ function cssProblem(source: string): string | null {
     return 'Styles cannot use url() or images. Draw with CSS or inline SVG.';
   if (/\b(counter|counters|attr|expression)\s*\(|behavior\s*:|-moz-binding/i.test(css))
     return 'Styles cannot use counter(), attr() or script.';
-  // Font names, grid areas and selectors need words. Anything else in quotes could be printed.
-  const quoted = css
-    .replace(/\[[^\]{}]*\]/g, ' ')
-    .replace(
-      /(^|[;{\s])(font|font-family|grid|grid-template|grid-template-areas)\s*:[^;}]*/gi,
-      ' '
-    );
-  if (/"[^"]*[\p{L}\p{N}][^"]*"|'[^']*[\p{L}\p{N}][^']*'/u.test(quoted))
+  if (writesWords(css))
     return 'Styles cannot write words or numbers. Put words in the page and values in fields.';
   return null;
 }

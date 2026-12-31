@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom';
+import { PAGE_DESIGN_PROMPT } from '@t3x-dev/api-client';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { StateShareButton } from '@/components/project/StateShareButton';
@@ -342,8 +343,20 @@ it("connects a person's own Claude or Codex, and copies the request to send", as
   expect(screen.getByText(`codex mcp add t3x-remote --url ${server}`)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Copy this request' }));
   expect(mocks.copy).toHaveBeenCalledWith(
-    'Use T3X to design a page for Kyoto trip, and send it to me for approval.'
+    `Use T3X to design a page for Kyoto trip, and send it to me for approval. ${PAGE_DESIGN_PROMPT}`
   );
+  // The same prompt goes to a person's own AI, and an empty one adds nothing.
+  const prompt = screen.getByRole('textbox', { name: 'Design prompt' });
+  for (const [text, end] of [
+    ['Like a poster', ' Like a poster'],
+    ['', ''],
+  ]) {
+    fireEvent.change(prompt, { target: { value: text } });
+    fireEvent.click(screen.getByRole('button', { name: 'Copy this request' }));
+    expect(mocks.copy).toHaveBeenLastCalledWith(
+      `Use T3X to design a page for Kyoto trip, and send it to me for approval.${end}`
+    );
+  }
 });
 
 it.each([
@@ -421,7 +434,9 @@ it('lets T3X design the page, also while Share is closed', async () => {
   fireEvent.click(await screen.findByRole('option', { name: 'Small' }));
   // The closed row says it too.
   expect(screen.getAllByText('Small').some((text) => !text.closest('[role=combobox]'))).toBe(true);
-  fireEvent.change(screen.getByLabelText('Any wishes?'), { target: { value: ' calm ' } });
+  const prompt = screen.getByRole('textbox', { name: 'Design prompt' });
+  expect(prompt).toHaveValue(PAGE_DESIGN_PROMPT);
+  fireEvent.change(prompt, { target: { value: ' calm ' } });
   fireEvent.click(screen.getByRole('button', { name: 'Design this page' }));
   expect(await screen.findByText('Designing…')).toBeVisible();
   expect(mocks.generate).toHaveBeenCalledWith(expect.any(String), digest, {
