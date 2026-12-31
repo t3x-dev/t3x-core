@@ -520,13 +520,6 @@ export const DEFAULT_TEMPLATES: Record<LeafType, LeafTemplate> = {
 };
 
 /**
- * Get the default template for a leaf type.
- */
-export function getDefaultTemplate(leafType: LeafType): LeafTemplate {
-  return DEFAULT_TEMPLATES[leafType];
-}
-
-/**
  * Get all default templates.
  */
 export function getAllDefaultTemplates(): LeafTemplate[] {

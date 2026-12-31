@@ -373,9 +373,9 @@ describe('moving a project between two T3X installations', () => {
     const { project_id: _ben, canonical_path: _b, ...other } = ben.data;
     expect(one).toEqual(other);
     // The version exists in several projects, and Ben can open one of them.
-    const version = await call('ben', 'GET', `/commits/${encodeURIComponent(head)}/relations`);
-    expect(version.status).toBe(200);
-    expect(JSON.stringify(await version.json())).not.toContain(ana.data.project_id);
+    const share = await call('ben', 'POST', '/share', { entity_type: 'commit', entity_id: head });
+    expect(share.status).toBe(201);
+    expect(JSON.stringify(await share.json())).not.toContain(ana.data.project_id);
     // The project the file came from is untouched.
     expect((await seen('owner', projectId)).commits).toHaveLength(2);
   });

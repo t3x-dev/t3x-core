@@ -741,54 +741,6 @@ describe('Provider Routes', () => {
     ]);
   });
 
-  it('filters unsupported generation providers from provider config reads and writes', async () => {
-    mockRegistry.exportConfig.mockReturnValue({
-      roles: [
-        { role: 'generation', providerIds: ['anthropic', 'openai', 'google-ai'] },
-        { role: 'embedding', providerIds: ['google-ai-embedding'] },
-      ],
-    });
-
-    const getRes = await app.request('/v1/providers/config');
-    expect(getRes.status).toBe(200);
-
-    const getJson: ApiResponse = await getRes.json();
-    expect(getJson.data).toEqual({
-      roles: [
-        { role: 'generation', provider_ids: ['anthropic', 'openai', 'google-ai'] },
-        { role: 'embedding', provider_ids: ['google-ai-embedding'] },
-      ],
-    });
-
-    const putRes = await app.request('/v1/providers/config', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        roles: [
-          { role: 'generation', provider_ids: ['anthropic', 'deepseek', 'openai', 'ollama'] },
-          { role: 'embedding', provider_ids: ['google-ai-embedding'] },
-        ],
-      }),
-    });
-
-    expect(putRes.status).toBe(200);
-    expect(mockRegistry.importConfig).toHaveBeenCalledWith({
-      roles: [
-        { role: 'generation', providerIds: ['anthropic', 'openai'] },
-        { role: 'embedding', providerIds: ['google-ai-embedding'] },
-      ],
-    });
-
-    const putJson: ApiResponse = await putRes.json();
-    expect(putJson.success).toBe(true);
-    expect(putJson.data).toEqual({
-      roles: [
-        { role: 'generation', provider_ids: ['anthropic', 'openai', 'google-ai'] },
-        { role: 'embedding', provider_ids: ['google-ai-embedding'] },
-      ],
-    });
-  });
-
   it('starts organization model access with Astra as the default', async () => {
     const res = await app.request('/v1/providers/model-access');
     expect(res.status).toBe(200);

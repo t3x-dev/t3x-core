@@ -55,7 +55,6 @@ vi.mock('../lib/repository-state-transition', async (importOriginal) => {
 
 import { diffRoutes } from '../routes/diff.openapi';
 import { importRoutes } from '../routes/import.openapi';
-import { relationsRoutes } from '../routes/relations.openapi';
 import { shareRoutes } from '../routes/share.openapi';
 import { usageRoutes } from '../routes/usage.openapi';
 
@@ -75,7 +74,6 @@ function createAuthenticatedApp(userId: string) {
   });
   app.route('/', diffRoutes);
   app.route('/', importRoutes);
-  app.route('/', relationsRoutes);
   app.route('/', shareRoutes);
   app.route('/', usageRoutes);
   return app;
@@ -252,15 +250,9 @@ describe('project ownership on remaining HTTP project surfaces', () => {
     }
   });
 
-  it('blocks cross-project commit relations and share creation before loading data', async () => {
+  it('blocks cross-project share creation before loading data', async () => {
     const app = createAuthenticatedApp('user_owner');
-    const encodedHash = encodeURIComponent('sha256:private-commit');
 
-    await expectForbidden(
-      await app.request(
-        `/v1/commits/${encodedHash}/relations?project_id=${encodeURIComponent(otherProjectId)}`
-      )
-    );
     await expectForbidden(
       await app.request('/v1/share', {
         method: 'POST',
@@ -280,31 +272,26 @@ describe('project ownership on remaining HTTP project surfaces', () => {
 
   it('fails closed when a commit hash has ambiguous project memberships', async () => {
     const app = createAuthenticatedApp('user_owner');
-    const encodedHash = encodeURIComponent('sha256:shared-commit');
     const { projectId: secondId } = await insertProject(mockDB, {
       name: 'Second owner project',
       ownerId: 'user_owner',
     });
     commitSpies.listProjectIds.mockResolvedValue([ownerProjectId, secondId]);
 
-    const responses = [
-      await app.request(`/v1/commits/${encodedHash}/relations`),
-      await app.request('/v1/share', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ entity_type: 'commit', entity_id: 'sha256:shared-commit' }),
-      }),
-    ];
+    const response = await app.request('/v1/share', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ entity_type: 'commit', entity_id: 'sha256:shared-commit' }),
+    });
 
-    for (const response of responses) expect(response.status).toBe(400);
+    expect(response.status).toBe(400);
     expect(commitSpies.getCommit).not.toHaveBeenCalled();
     expect(commitSpies.createShareToken).not.toHaveBeenCalled();
   });
 
-  it('filters commit relations and shares through one authorized membership', async () => {
+  it('filters shares through one authorized membership', async () => {
     const app = createAuthenticatedApp('user_owner');
     const digest = 'sha256:owner-shared-surface';
-    const encodedHash = encodeURIComponent(digest);
     commitSpies.listProjectIds.mockResolvedValue([ownerProjectId]);
     commitSpies.getCommit.mockImplementation(
       async (_db: AnyDB, commitDigest: string, projectId: string | undefined) => ({
@@ -332,7 +319,6 @@ describe('project ownership on remaining HTTP project surfaces', () => {
       revoked_at: null,
     });
 
-    expect((await app.request(`/v1/commits/${encodedHash}/relations`)).status).toBe(200);
     expect(
       (
         await app.request('/v1/share', {

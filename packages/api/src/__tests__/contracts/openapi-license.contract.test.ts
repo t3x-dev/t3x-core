@@ -75,7 +75,6 @@ describe('OpenAPI metadata contract', () => {
   it('declares every route tag in the top-level OpenAPI metadata', async () => {
     const { app } = createApp({
       skipBuiltinAuth: true,
-      enableLocalConfigRoutes: true,
       rateLimitStore: createTestRateLimitStore(),
     });
     const res = await app.request('/api/openapi.json');

@@ -135,7 +135,6 @@ it('shows a conversation at no address to another member, and at every one to it
     '/v1/turns',
     '/v1/turns/{hash}',
     '/v1/turns/{hash}/chain',
-    '/v1/turns/{hash}/context',
   ]);
 }, 60_000);
 

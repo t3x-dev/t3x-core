@@ -236,48 +236,4 @@ describe('Turns Routes', () => {
       expect(data.data.chain.length).toBeGreaterThanOrEqual(1);
     });
   });
-
-  // =========================================================================
-  // GET /v1/turns/:hash/context
-  // =========================================================================
-  describe('GET /v1/turns/:hash/context', () => {
-    it('returns turn with context', async () => {
-      const turn = await insertTurn(mockDB, {
-        projectId: testProjectId,
-        conversationId: testConversationId,
-        role: 'user',
-        content: 'Context target turn',
-      });
-
-      const res = await app.request(
-        `/v1/turns/${encodeURIComponent(turn.turnHash)}/context?before=1&after=1`
-      );
-      expect(res.status).toBe(200);
-      const data: ApiResponse = await res.json();
-      expect(data.data.target_turn).toBeDefined();
-      expect(data.data.target_turn.is_target).toBe(true);
-      expect(data.data.context.length).toBeGreaterThanOrEqual(1);
-    });
-
-    it('returns 404 for non-existent turn', async () => {
-      const res = await app.request('/v1/turns/sha256:nonexistent/context');
-      expect(res.status).toBe(404);
-    });
-
-    it('includes highlight info when provided', async () => {
-      const turn = await insertTurn(mockDB, {
-        projectId: testProjectId,
-        conversationId: testConversationId,
-        role: 'user',
-        content: 'Highlight test content',
-      });
-
-      const res = await app.request(
-        `/v1/turns/${encodeURIComponent(turn.turnHash)}/context?highlight_start=0&highlight_end=9`
-      );
-      expect(res.status).toBe(200);
-      const data: ApiResponse = await res.json();
-      expect(data.data.target_turn.highlight).toEqual({ start: 0, end: 9 });
-    });
-  });
 });

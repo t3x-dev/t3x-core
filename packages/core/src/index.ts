@@ -29,9 +29,7 @@ export * from './emitters/index';
 // ═══════════════════════════════════════════════════════════════════════════
 export {
   // Anchor types
-  type AnchorCandidate,
-  type AnchorSource,
-  type AnchorType,
+
   type BuildExtractionTargetCatalogInput,
   type BuildExtractionTargetCatalogResult,
   buildExtractionTargetCatalog,
@@ -95,7 +93,6 @@ export {
   // Default templates
   DEFAULT_TEMPLATES,
   getAllDefaultTemplates,
-  getDefaultTemplate,
   type LeafTemplate,
 } from './leaf';
 // ═══════════════════════════════════════════════════════════════════════════

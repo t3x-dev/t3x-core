@@ -59,10 +59,6 @@ export const LocalProviderParamSchema = z.object({
   id: z.string(),
 });
 
-export const ProviderConfigSchema = z.strictObject({
-  roles: z.array(RoleAssignmentSchema),
-});
-
 export const TaskModelDefaultSchema = z.object({
   primary_model: z.string(),
   fallback_model: z.string().nullable(),

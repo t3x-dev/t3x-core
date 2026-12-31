@@ -536,14 +536,6 @@
       "action": "project:read"
     },
     {
-      "source": "curate.openapi.ts",
-      "method": "POST",
-      "path": "/v1/curate/preview",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
       "source": "deploy-agents.openapi.ts",
       "method": "GET",
       "path": "/v1/deploy-agents",
@@ -605,13 +597,6 @@
       "policy": "authenticated",
       "rationale": "Authenticated user surface without a cross-project resource.",
       "action": "project:read"
-    },
-    {
-      "source": "docs-yops.openapi.ts",
-      "method": "GET",
-      "path": "/v1/docs/yops",
-      "policy": "authenticated",
-      "rationale": "Authenticated user surface without a cross-project resource."
     },
     {
       "source": "project-issues.openapi.ts",
@@ -814,34 +799,6 @@
       "path": "/v1/llm/models",
       "policy": "public",
       "rationale": "Explicitly allowlisted unauthenticated surface."
-    },
-    {
-      "source": "local-config.openapi.ts",
-      "method": "GET",
-      "path": "/v1/local-config",
-      "policy": "local-only",
-      "rationale": "Mounted only for the standalone machine-local runtime."
-    },
-    {
-      "source": "local-config.openapi.ts",
-      "method": "PUT",
-      "path": "/v1/local-config",
-      "policy": "local-only",
-      "rationale": "Mounted only for the standalone machine-local runtime."
-    },
-    {
-      "source": "local-config.openapi.ts",
-      "method": "DELETE",
-      "path": "/v1/local-config/api-key",
-      "policy": "local-only",
-      "rationale": "Mounted only for the standalone machine-local runtime."
-    },
-    {
-      "source": "local-config.openapi.ts",
-      "method": "POST",
-      "path": "/v1/local-config/check",
-      "policy": "local-only",
-      "rationale": "Mounted only for the standalone machine-local runtime."
     },
     {
       "source": "materials.openapi.ts",
@@ -1260,14 +1217,6 @@
       "action": "project:read"
     },
     {
-      "source": "projects.openapi.ts",
-      "method": "POST",
-      "path": "/v1/projects/demo-workspace",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
-    },
-    {
       "source": "providers.openapi.ts",
       "method": "GET",
       "path": "/v1/providers",
@@ -1278,20 +1227,6 @@
       "source": "providers.openapi.ts",
       "method": "POST",
       "path": "/v1/providers/{id}/test",
-      "policy": "operator",
-      "rationale": "Explicit server-operator administration boundary."
-    },
-    {
-      "source": "providers.openapi.ts",
-      "method": "GET",
-      "path": "/v1/providers/config",
-      "policy": "operator",
-      "rationale": "Explicit server-operator administration boundary."
-    },
-    {
-      "source": "providers.openapi.ts",
-      "method": "PUT",
-      "path": "/v1/providers/config",
       "policy": "operator",
       "rationale": "Explicit server-operator administration boundary."
     },
@@ -1495,14 +1430,6 @@
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",
       "action": "project:edit"
-    },
-    {
-      "source": "relations.openapi.ts",
-      "method": "GET",
-      "path": "/v1/commits/{hash}/relations",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
     },
     {
       "source": "repository-paths.openapi.ts",
@@ -1718,14 +1645,6 @@
       "action": "project:read"
     },
     {
-      "source": "skill-artifacts.openapi.ts",
-      "method": "GET",
-      "path": "/v1/projects/{projectId}/commits/{commitHash}/artifacts/skill",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
       "source": "source-evidence.openapi.ts",
       "method": "GET",
       "path": "/v1/projects/{projectId}/sources/conversations/{conversationId}",
@@ -1787,41 +1706,6 @@
       "path": "/v1/status",
       "policy": "authenticated",
       "rationale": "Authenticated user surface without a cross-project resource."
-    },
-    {
-      "source": "templates.openapi.ts",
-      "method": "GET",
-      "path": "/v1/templates",
-      "policy": "authenticated",
-      "rationale": "Authenticated user surface without a cross-project resource."
-    },
-    {
-      "source": "templates.openapi.ts",
-      "method": "POST",
-      "path": "/v1/templates",
-      "policy": "operator",
-      "rationale": "Explicit server-operator administration boundary."
-    },
-    {
-      "source": "templates.openapi.ts",
-      "method": "DELETE",
-      "path": "/v1/templates/{id}",
-      "policy": "operator",
-      "rationale": "Explicit server-operator administration boundary."
-    },
-    {
-      "source": "templates.openapi.ts",
-      "method": "GET",
-      "path": "/v1/templates/{id}",
-      "policy": "authenticated",
-      "rationale": "Authenticated user surface without a cross-project resource."
-    },
-    {
-      "source": "templates.openapi.ts",
-      "method": "GET",
-      "path": "/v1/templates/{id}/audit",
-      "policy": "operator",
-      "rationale": "Explicit server-operator administration boundary."
     },
     {
       "source": "transition-control-plane.openapi.ts",
@@ -1955,14 +1839,6 @@
       "source": "turns.openapi.ts",
       "method": "GET",
       "path": "/v1/turns/{hash}/chain",
-      "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:read"
-    },
-    {
-      "source": "turns.openapi.ts",
-      "method": "GET",
-      "path": "/v1/turns/{hash}/context",
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",
       "action": "project:read"

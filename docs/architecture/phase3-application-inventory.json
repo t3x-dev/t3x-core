@@ -33,9 +33,9 @@
     }
   ],
   "apiRouteAuthorization": {
-    "routeFiles": 83,
-    "filesUsingGetDB": 79,
-    "filesUsingAssertProjectAccess": 58,
+    "routeFiles": 77,
+    "filesUsingGetDB": 75,
+    "filesUsingAssertProjectAccess": 56,
     "filesUsingRequireTransitionAuthority": 8,
     "getDBWithoutProjectAccess": [
       "packages/api/src/routes/auth-local.openapi.ts",
@@ -54,9 +54,7 @@
       "packages/api/src/routes/namespaces.openapi.ts",
       "packages/api/src/routes/project-issues.openapi.ts",
       "packages/api/src/routes/providers.openapi.ts",
-      "packages/api/src/routes/relations.openapi.ts",
       "packages/api/src/routes/status.openapi.ts",
-      "packages/api/src/routes/templates.openapi.ts",
       "packages/api/src/routes/webhooks.openapi.ts",
       "packages/api/src/routes/ws.ts"
     ]

@@ -5,9 +5,8 @@ import { expect, test } from './fixtures/test';
  * E2E test to verify source context fix (#218 follow-up)
  *
  * This test verifies that:
- * 1. Curate API returns turn_hash and turn-relative positions
- * 2. V4 commits created through UI have correct source_ref
- * 3. CommitSourceContext displays correct highlighting
+ * 1. V4 commits created through UI have correct source_ref
+ * 2. CommitSourceContext displays correct highlighting
  */
 
 test.describe('Source Context Fix Verification', () => {
@@ -43,51 +42,6 @@ test.describe('Source Context Fix Verification', () => {
     });
     const turnData = await turnRes.json();
     turnHash = turnData.data.turn_hash;
-  });
-
-  test('Curate API returns turn_hash and turn-relative positions', async ({ request }) => {
-    // Call curate preview
-    const curateRes = await request.post(`${API_BASE}/curate/preview`, {
-      data: {
-        project_id: projectId,
-        source_conversation_id: conversationId,
-        bridge_id: 'prose',
-        intent: 'extract preferences',
-        cosine: 0.3,
-      },
-    });
-
-    // Skip if curate API fails (requires Google AI Studio key for embedding)
-    if (!curateRes.ok()) {
-      const body = await curateRes.json().catch(() => ({}));
-      test.skip(
-        true,
-        `Curate API failed: ${body?.error?.code ?? curateRes.status()} — likely missing API key`
-      );
-    }
-    const curateData = await curateRes.json();
-
-    // Verify chunks have turn_hash and turn-relative positions
-    const chunks = curateData.data.chunks;
-    expect(chunks.length).toBeGreaterThan(0);
-
-    for (const chunk of chunks) {
-      // v1.3: Each chunk should have turn_hash
-      expect(chunk.turn_hash).toBe(turnHash);
-
-      // v1.3: Each chunk should have turn-relative positions
-      expect(typeof chunk.turn_start).toBe('number');
-      expect(typeof chunk.turn_end).toBe('number');
-
-      // turn_start/turn_end should be valid positions within turn content
-      expect(chunk.turn_start).toBeGreaterThanOrEqual(0);
-      expect(chunk.turn_end).toBeLessThanOrEqual(turnContent.length);
-      expect(chunk.turn_start).toBeLessThan(chunk.turn_end);
-
-      // The text at turn-relative position should match chunk text
-      const expectedText = turnContent.slice(chunk.turn_start, chunk.turn_end);
-      expect(chunk.text).toBe(expectedText);
-    }
   });
 
   test('V4 commit with correct source_ref shows proper highlighting', async ({ request }) => {

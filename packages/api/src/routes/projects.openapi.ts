@@ -9,12 +9,7 @@ import {
   RepositoryTagsSchema,
 } from '@t3x-dev/api-client';
 import { inspectRepositoryName } from '@t3x-dev/application';
-import {
-  DEMO_WORKSPACE_FIXTURE,
-  generateProjectId,
-  getCanonicalModelId,
-  getModelInfo,
-} from '@t3x-dev/core';
+import { generateProjectId, getCanonicalModelId, getModelInfo } from '@t3x-dev/core';
 import {
   DEFAULT_ORGANIZATION_NAMESPACE_SLUG,
   deleteProject,
@@ -98,32 +93,6 @@ import {
 import type { AppEnv } from '../types';
 
 export const projectRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
-
-function isDemoProject(project: { name: string; metadataJson: string | null }) {
-  if (!project.metadataJson) return false;
-  const metadata = JSON.parse(project.metadataJson) as Record<string, unknown>;
-  return (
-    metadata.demo_fixture_id === DEMO_WORKSPACE_FIXTURE.id ||
-    (metadata.is_demo === true && project.name === DEMO_WORKSPACE_FIXTURE.project.name)
-  );
-}
-
-function toApiProject(project: {
-  projectId: string;
-  namespaceId?: string | null;
-  name: string;
-  visibility: 'private' | 'unlisted' | 'public';
-  createdAt: Date;
-  metadataJson: string | null;
-}) {
-  return {
-    project_id: project.projectId,
-    name: project.name,
-    visibility: project.visibility,
-    created_at: project.createdAt.toISOString(),
-    ...projectMetadataFields(project),
-  };
-}
 
 // List projects route
 const listProjectsRoute = createRoute({
@@ -399,141 +368,6 @@ async function seedDemoWorkspaceIfEmpty(
     await seedDemoWorkspace(db, { ownerId: userId ?? null });
   }
 }
-
-const ensureDemoWorkspaceRoute = createRoute({
-  method: 'post',
-  path: '/v1/projects/demo-workspace',
-  tags: ['Projects'],
-  summary: 'Create or return the bundled demo workspace',
-  description:
-    'Explicitly creates or restores the bundled fixture demo workspace. This is used by the first-run walkthrough and does not run during ordinary project creation.',
-  responses: {
-    200: {
-      description: 'Demo workspace is available',
-      content: {
-        'application/json': {
-          schema: SuccessResponseSchema(ProjectSchema),
-        },
-      },
-    },
-    403: {
-      description: 'Project admission denied',
-      content: { 'application/json': { schema: ErrorResponseSchema } },
-    },
-    409: {
-      description: 'Project capacity conflict',
-      content: { 'application/json': { schema: ErrorResponseSchema } },
-    },
-    429: {
-      description: 'Project admission rate limited',
-      content: { 'application/json': { schema: ErrorResponseSchema } },
-    },
-    500: {
-      description: 'Server error',
-      content: {
-        'application/json': {
-          schema: ErrorResponseSchema,
-        },
-      },
-    },
-  },
-});
-
-projectRoutes.openapi(ensureDemoWorkspaceRoute, async (c) => {
-  try {
-    const db = await getDB();
-    const userId = getUserId(c);
-    const namespace = userId ? await findPersonalNamespaceByOwner(db, userId) : null;
-    if (userId && !namespace) {
-      return errorResponse(c, 'NOT_FOUND', 'Personal namespace not created yet');
-    }
-    if (namespace) {
-      const denied = await assertNamespaceAccess(c, db, namespace, 'project:create');
-      if (denied) return denied;
-    }
-    const existingProjects = await findProjects(db, {
-      limit: 100,
-      ...(userId ? { authority: getProjectListAuthority(c) } : {}),
-    });
-    const existingDemo = existingProjects.find(isDemoProject);
-    if (existingDemo) {
-      return c.json(
-        {
-          success: true as const,
-          data: {
-            ...toApiProject(existingDemo),
-            ...(await getRepositoryAddress(db, existingDemo)),
-          },
-        },
-        200
-      );
-    }
-
-    const projectId = generateProjectId();
-    const actor = resolveProjectLifecycleActor(c);
-    if (!actor) return errorResponse(c, 'FORBIDDEN', 'A canonical actor is required');
-    const mutate = () =>
-      seedDemoWorkspace(db, {
-        projectId,
-        ownerId: userId ?? null,
-        namespaceId: namespace?.namespaceId,
-        resetDeleted: true,
-      });
-    const result = namespace
-      ? await getProjectLifecyclePolicy(c).execute(
-          {
-            contractVersion: PROJECT_LIFECYCLE_POLICY_VERSION,
-            operation: 'create',
-            namespaceId: namespace.namespaceId,
-            projects: [
-              {
-                projectId,
-                fromNamespaceId: null,
-                fromVisibility: null,
-                toVisibility: 'private',
-              },
-            ],
-            actor,
-          },
-          mutate
-        )
-      : await mutate();
-    if (result.project) {
-      return c.json(
-        {
-          success: true as const,
-          data: {
-            ...toApiProject(result.project),
-            ...(await getRepositoryAddress(db, result.project)),
-          },
-        },
-        200
-      );
-    }
-
-    return c.json(
-      {
-        success: false as const,
-        error: {
-          code: 'DEMO_SEED_SKIPPED',
-          message: 'Demo workspace could not be created. Reset the local demo seed and try again.',
-        },
-      },
-      500
-    );
-  } catch (err) {
-    const pathError = repositoryPathError(err);
-    if (pathError) return errorResponse(c, pathError.code, pathError.message);
-    if (err instanceof ProjectLifecyclePolicyDeniedError) {
-      return c.json(
-        { success: false as const, error: { code: err.code, message: err.message } },
-        err.status
-      );
-    }
-    const message = err instanceof Error ? err.message : 'Unknown error';
-    return c.json({ success: false as const, error: { code: 'DEMO_SEED_FAILED', message } }, 500);
-  }
-});
 
 // Create project route
 const createProjectRoute = createRoute({
