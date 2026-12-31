@@ -6,7 +6,11 @@ import {
 } from '@t3x-dev/storage';
 import type { Context } from 'hono';
 import { evaluateProjectAccess } from './project-access';
-import { activeGrant, isRepositoryDelegationKey } from './repository-agent-delegation';
+import {
+  activeGrant,
+  isRepositoryDelegationKey,
+  type StoredDelegation,
+} from './repository-agent-delegation';
 
 /** The two-way diff is a read whose project is in the POST body. An invalid diff
  * must not fall back to the query string when choosing a connection's key. */
@@ -38,6 +42,22 @@ export async function delegatedBranchProject(c: Context, path: string) {
   )
     return null;
   return project;
+}
+
+/**
+ * Whether this request decides a change on a branch, never on main. Only an app that was connected
+ * for branch work has this right. Main takes its changes through a pull request.
+ */
+export async function decidesOnOwnBranch(c: Context, db: AnyDB, grant: StoredDelegation) {
+  const path = c.req.path.replace(/^\/(?:api\/)?v1\//, '');
+  const [, project, transition] = path.match(/^projects\/([^/]+)\/transitions\/([^/]+)\//) ?? [];
+  if (!project || !transition || decodeURIComponent(project) !== grant.projectId) return false;
+  const member = await getTransitionProposalMembership(
+    db,
+    grant.projectId,
+    decodeURIComponent(transition)
+  );
+  return member !== null && member.refName !== 'main';
 }
 
 // A delegated credential represents ordinary repository work. In particular it cannot
@@ -92,7 +112,7 @@ export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, i
     return (
       target === '' ||
       target === 'yschema/catalog' ||
-      /^(?:commits|workspaces|transitions|sources|source-ingestions|materials|runs|schema-studio|yschema-validation|state-overview|branches|pull-request-comments)(?:\/|$)/.test(
+      /^(?:commits|workspaces|transitions|sources|source-ingestions|materials|runs|schema-studio|yschema-validation|state-overview|branches|pull-request-comments|pull-requests)(?:\/|$)/.test(
         target
       )
     );
@@ -101,6 +121,9 @@ export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, i
     return true;
   // A design only waits for a person, who sees it filled before anyone else does.
   if (method === 'PUT' && target === 'page-designs/proposed') return true;
+  // To open a pull request, check it again, or merge it. The merge also asks for the owner's switch.
+  if (method === 'POST' && /^pull-requests(?:\/\d+\/(?:checks\/rerun|merge))?$/.test(target))
+    return grant.branchWork && grant.mode === 'commit' && !grant.branchOnly;
   const json = async () => {
     try {
       return (await c.req.raw.clone().json()) as Record<string, unknown>;

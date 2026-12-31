@@ -39,6 +39,18 @@ export function reviewPage(
   return origin ? { review_path, review_url: origin + review_path } : { review_path };
 }
 
+/** Address a pull request, where a person reads it before an app asks to merge. */
+export function pullRequestPage(
+  repositoryPath: string | null | undefined,
+  number: number,
+  env: NodeJS.ProcessEnv = process.env
+): { page_path?: string; page_url?: string } {
+  if (!repositoryPath) return {};
+  const page_path = `${repositoryPage(repositoryPath)}/pull-requests?pr=${number}`;
+  const origin = webOrigin(env);
+  return origin ? { page_path, page_url: origin + page_path } : { page_path };
+}
+
 const TURN_URI = /^t3x:\/\/projects\/([^/]+)\/conversations\/([^/]+)\/turns\/([^/]+)$/;
 
 /** Words T3X found in that turn before it accepted the edit. Generation refuses any other quote. */

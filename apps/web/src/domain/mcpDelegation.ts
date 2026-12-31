@@ -10,7 +10,12 @@ export interface AppAccess {
 export const accessModules = [
   { id: 'state', name: 'State', detail: 'Edit drafts and propose changes.' },
   { id: 'schema', name: 'Schema', detail: 'Change the rules that content follows.' },
-  { id: 'review', name: 'Review', detail: 'Merge a change after a person approves it.' },
+  {
+    id: 'review',
+    name: 'Pull requests',
+    detail:
+      'Commit on a branch, never straight to main, open pull requests, and merge where the project allows it.',
+  },
 ] as const;
 export type AccessModule = (typeof accessModules)[number]['id'];
 

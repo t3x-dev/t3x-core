@@ -289,7 +289,9 @@ export const projects = pgTable(
     publicReading: text('public_reading', { enum: ['introduction', 'values'] })
       .notNull()
       .default('introduction'),
-    /** When false, only a person can approve a change. A connected app can still propose and merge. */
+    /** When false, only a person can merge. A connected app can still commit on its own branch. */
+    appsMayMerge: boolean('apps_may_merge').notNull().default(true),
+    /** The same switch for connections from before branch work. Off until the owner turns it on. */
     appsMayApprove: boolean('apps_may_approve').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),

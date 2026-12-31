@@ -30,6 +30,7 @@ import {
   findPullRequestByNumber,
   fixedIssueNumbers,
   getMergeDraft,
+  getRepositoryAddresses,
   getTransitionPolicyBinding,
   listPullRequestActivity,
   listPullRequestChecks,
@@ -81,6 +82,7 @@ import {
   TransitionReviewStaleError,
 } from '../lib/repository-state-transition';
 import { getRequestPrincipal } from '../lib/request-principal';
+import { pullRequestPage } from '../lib/review-page';
 import {
   deriveTrustedTransitionPrincipal,
   resolveCompatibilityTransitionAuthority,
@@ -203,6 +205,8 @@ const PullRequestDiffSummarySchema = z.object({
 });
 
 const PullRequestDetailSchema = PullRequestSchema.extend({
+  page_path: z.string().optional(),
+  page_url: z.string().optional(),
   current_heads: z.object({
     source_commit_id: z.string().nullable(),
     target_commit_id: z.string().nullable(),
@@ -307,12 +311,13 @@ function toApiActivity(activity: StoredPullRequestActivity): ApiPullRequestActiv
 const readerOf = (c: Context) => deriveTrustedTransitionPrincipal(getRequestPrincipal(c)).actor;
 
 async function toApiDetail(db: AnyDB, pullRequest: StoredPullRequest, reader: ActorRef) {
-  const [checks, activity, source, target, rule] = await Promise.all([
+  const [checks, activity, source, target, rule, addresses] = await Promise.all([
     listPullRequestChecks(db, pullRequest.pullRequestId),
     listPullRequestActivity(db, pullRequest.pullRequestId),
     findBranchByName(db, pullRequest.projectId, pullRequest.sourceBranch),
     findBranchByName(db, pullRequest.projectId, pullRequest.targetBranch),
     getTransitionPolicyBinding(db, pullRequest.projectId, pullRequest.targetBranch),
+    getRepositoryAddresses(db, [pullRequest.projectId]),
   ]);
   const author = pullRequestAuthorActor(pullRequest);
   const latestRerun = [...activity].reverse().find((item) => item.type === 'checks_reran');
@@ -322,6 +327,7 @@ async function toApiDetail(db: AnyDB, pullRequest: StoredPullRequest, reader: Ac
     target?.headCommitHash === pullRequest.targetBaseCommitHash;
   return {
     ...toApiPullRequest(pullRequest),
+    ...pullRequestPage(addresses.get(pullRequest.projectId)?.canonical_path, pullRequest.number),
     readiness_current: readinessCurrent,
     current_heads: {
       source_commit_id: source?.headCommitHash ?? null,
@@ -2401,6 +2407,7 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
         refName: pullRequest.targetBranch,
         scopes: ['transition:decide:accept', 'transition:commit:create', 'transition:ref:advance'],
         requireMachinePolicyBinding: true,
+        merge: true,
       });
       const author = toTrustedTransitionAuthor(writeAuthority.principal, contextAuthor);
       const actorId = writeAuthority.principal.actor.id;

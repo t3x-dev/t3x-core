@@ -413,6 +413,7 @@ function createTransactionAdapter(db: AnyDB): PostgresCollaborationLifecycleTran
         .set({
           namespaceId: plan.target_namespace_id,
           ownerId: target?.ownerUserId ?? null,
+          appsMayMerge: false,
           appsMayApprove: false,
         })
         .where(

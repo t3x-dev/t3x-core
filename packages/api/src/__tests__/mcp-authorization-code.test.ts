@@ -5,7 +5,7 @@ import {
   ensureMainBranch,
   findApiKeyByValue,
   insertProject,
-  setAppsMayApprove,
+  setAppsMayMerge,
 } from '@t3x-dev/storage';
 import { Hono } from 'hono';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -419,14 +419,21 @@ describe('repository OAuth consent and code exchange', () => {
       'commit',
     ]);
     hosted.params.set('scope', 'repository:commit repository:prepare repository:read');
-    // Write is the default. A person still approves, until the owner lets apps approve.
+    // Write is the default. Where the owner says no, a person merges.
+    await setAppsMayMerge(database.db, projectId, false);
     expect(await (await hosted.preview()).json()).toMatchObject({
       scope: 'commit',
       mode: 'commit',
       schemaWrite: true,
       selected: { outcome: 'protected' },
     });
-    await setAppsMayApprove(database.db, projectId, true);
+    await setAppsMayMerge(database.db, projectId, true, { straightToMain: true });
+    // Kept to main, the app only prepares, also where earlier apps may commit straight to it.
+    expect((await (await hosted.preview()).json()).selected).toMatchObject({
+      outcome: 'protected',
+      detail: 'The Agent can prepare changes. A person commits them.',
+    });
+    hosted.params.set('branchOnly', 'false');
     const commitDecision = (previewVersion: string) =>
       hosted.send({
         previewVersion,
@@ -435,7 +442,7 @@ describe('repository OAuth consent and code exchange', () => {
         mode: 'commit',
         schemaWrite: true,
         branch: 'main',
-        branchOnly: true,
+        branchOnly: false,
         days: 7,
       });
     const eligible = await (await hosted.preview()).json();

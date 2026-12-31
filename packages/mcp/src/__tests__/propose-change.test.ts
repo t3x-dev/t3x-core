@@ -5,6 +5,10 @@ const { api, isApiBackend } = vi.hoisted(() => ({
   isApiBackend: vi.fn(),
   api: {
     resolveRepository: vi.fn(),
+    getCredentialContext: vi.fn(),
+    decideTransition: vi.fn(),
+    commitTransition: vi.fn(),
+    listPullRequests: vi.fn(),
     listBranches: vi.fn(),
     createBranch: vi.fn(),
     getCommittedSchemaBinding: vi.fn(),
@@ -21,6 +25,10 @@ const { api, isApiBackend } = vi.hoisted(() => ({
 vi.mock('../backend.js', () => ({
   getApiClient: () => ({
     resolveRepository: api.resolveRepository,
+    getCredentialContext: api.getCredentialContext,
+    decideTransition: api.decideTransition,
+    commitTransition: api.commitTransition,
+    listPullRequests: api.listPullRequests,
     createBranch: api.createBranch,
     getCommittedSchemaBinding: api.getCommittedSchemaBinding,
     workspaces: {
@@ -37,9 +45,13 @@ vi.mock('../backend.js', () => ({
   }),
   isApiBackend,
 }));
-vi.mock('../tools/repository-location.js', () => ({ findApiBranch: api.listBranches }));
+vi.mock('../tools/repository-location.js', () => ({
+  findApiBranch: api.listBranches,
+  repositoryBranch: vi.fn(),
+}));
 
-import { changeLine, proposeChangeHandler } from '../tools/propose-change.js';
+import { changeLine } from '../tools/change-line.js';
+import { proposeChangeHandler } from '../tools/propose-change.js';
 
 const head = `sha256:${'a'.repeat(64)}`;
 const operations = [{ set: { path: 'trip/budget', value: 3900 } }];
@@ -88,6 +100,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   isApiBackend.mockReturnValue(true);
   api.resolveRepository.mockResolvedValue({ project_id: 'p-1' });
+  api.getCredentialContext.mockResolvedValue({});
   api.listBranches.mockResolvedValue({ name: 'main', head_commit_hash: head });
   api.getCommittedSchemaBinding.mockResolvedValue({ status: 'bound' });
   api.open.mockResolvedValue({ workspace_id: 'w-1' });
@@ -97,7 +110,7 @@ beforeEach(() => {
     view: {
       transition_id: 't-1',
       precondition: { policy_digest: 'policy', review_digest: 'review', ref_name: 'main' },
-      transition: { checks: { replay: { status: 'pass' } } },
+      transition: { checks: { validation: { runs: [] } } },
     },
   });
   api.getLatestReviewSnapshot.mockResolvedValue(review);
@@ -105,6 +118,57 @@ beforeEach(() => {
 });
 
 describe('t3x_propose_change', () => {
+  it('commits to its own branch by itself, and never to main', async () => {
+    api.getCredentialContext.mockResolvedValue({ commits_on_branches: true });
+    await expect(run()).resolves.toMatchObject({ error: { code: 'NEW_BRANCH_REQUIRED' } });
+    expect(api.publish).not.toHaveBeenCalled();
+
+    api.listBranches.mockResolvedValue({ name: 'hotels', head_commit_hash: head });
+    api.decideTransition.mockResolvedValue({ decision_digest: 'decision' });
+    api.commitTransition.mockResolvedValue({ commit_digest: 'commit' });
+    api.listPullRequests.mockResolvedValue({ pull_requests: [] });
+    const result = await run({ ref: 'hotels' });
+    expect(result).toMatchObject({ status: 'committed', branch: 'hotels', commit: 'commit' });
+    expect(result.next_step).toContain('Can I open a pull request?');
+  });
+
+  it('hands the change to a person when it may not commit', async () => {
+    api.getCredentialContext.mockResolvedValue({ commits_on_branches: true });
+    api.listBranches.mockResolvedValue({ name: 'hotels', head_commit_hash: head });
+    api.decideTransition.mockRejectedValue(new T3xApiError('FORBIDDEN', 'Not yours.', 403));
+    await expect(run({ ref: 'hotels' })).resolves.toMatchObject({
+      status: 'needs_decision',
+      not_committed_because: 'Not yours.',
+    });
+  });
+
+  it('names a failed check and lets the app correct it', async () => {
+    api.getCredentialContext.mockResolvedValue({ commits_on_branches: true });
+    api.listBranches.mockResolvedValue({ name: 'hotels', head_commit_hash: head });
+    api.decideTransition.mockRejectedValue(new T3xApiError('CONFLICT', 'Not permitted.', 409));
+    const problem = { path: 'trip/rail_pass', message: 'Expected true or false' };
+    api.prepareReview.mockResolvedValue({
+      view: {
+        transition_id: 't-1',
+        precondition: { policy_digest: 'policy', review_digest: 'review', ref_name: 'hotels' },
+        transition: {
+          checks: {
+            validation: {
+              runs: [{ predicate: { outcome: 'failed', errors: [problem], gaps: [] } }],
+            },
+          },
+        },
+      },
+    });
+    const result = await run({ ref: 'hotels' });
+    expect(result).toMatchObject({
+      status: 'check_failed',
+      failed_checks: [{ check: 'Schema', ...problem }],
+    });
+    expect(result.next_step).toContain('ref hotels, a new request_id');
+    expect(result).not.toHaveProperty('commit');
+  });
+
   it('names the comment that the change answers', async () => {
     const comment = { id: 'pract_1', pull_request_number: 3 };
     await run({ comment });
@@ -133,7 +197,7 @@ describe('t3x_propose_change', () => {
       status: 'needs_decision',
       review_page: review.review_url,
       changes: ['~ trip/budget: 3200 → 3900'],
-      checks: { replay: { status: 'pass' } },
+      checks: { validation: { runs: [] } },
     });
     expect(result.includes_earlier_changes).toBeUndefined();
   });

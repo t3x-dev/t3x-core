@@ -4,7 +4,12 @@ import { contextHandler } from '../tools/context.js';
 
 const { getCredentialContext, isApiBackend, client } = vi.hoisted(() => ({
   getCredentialContext: vi.fn(),
-  client: { resolveRepository: vi.fn(), listBranches: vi.fn(), listBranchComments: vi.fn() },
+  client: {
+    resolveRepository: vi.fn(),
+    listBranches: vi.fn(),
+    listBranchComments: vi.fn(),
+    listPullRequests: vi.fn(),
+  },
   isApiBackend: vi.fn(),
 }));
 
@@ -47,10 +52,22 @@ it('preserves authentication denial and refuses storage mode', async () => {
   expect(getCredentialContext).toHaveBeenCalledOnce();
 });
 
-it('gives the comments that still wait on a branch', async () => {
+it('gives the open pull requests and the comments that still wait on a branch', async () => {
   getCredentialContext.mockResolvedValue({ actor_kind: 'agent' });
   client.resolveRepository.mockResolvedValue({ project_id: 'p-1' });
   client.listBranches.mockResolvedValue({ branches: [{ name: 'ideas' }] });
+  client.listPullRequests.mockResolvedValue({
+    pull_requests: [
+      {
+        number: 3,
+        title: 'Hotels',
+        source_branch: 'ideas',
+        target_branch: 'main',
+        status: 'ready',
+        description: 'long',
+      },
+    ],
+  });
   client.listBranchComments.mockResolvedValue({
     comments: [
       {
@@ -77,6 +94,9 @@ it('gives the comments that still wait on a branch', async () => {
     actor_kind: 'agent',
     project_id: 'p-1',
     branch: 'ideas',
+    open_pull_requests: [
+      { number: 3, title: 'Hotels', branch: 'ideas', into: 'main', status: 'ready' },
+    ],
     open_comments: [
       {
         id: 'pract_1',

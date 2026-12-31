@@ -87,7 +87,7 @@ export function disconnectApp(id: string) {
 }
 
 export function readRepositoryDelegations(query: string, signal: AbortSignal) {
-  return request<{ grants: RepositoryDelegation[]; appsMayApprove: boolean }>(
+  return request<{ grants: RepositoryDelegation[]; appsMayMerge: boolean }>(
     `${path}?${query}`,
     'GET',
     undefined,
@@ -95,7 +95,7 @@ export function readRepositoryDelegations(query: string, signal: AbortSignal) {
   );
 }
 
-export function letAppsApprove(projectId: string, allowed: boolean) {
+export function letAppsMerge(projectId: string, allowed: boolean) {
   return request<void>(`${path}/approval`, 'PUT', { projectId, allowed });
 }
 

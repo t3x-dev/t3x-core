@@ -156,11 +156,13 @@ export async function projectAccessForRequest(
   };
 }
 
+const PREPARES = 'The Agent can prepare changes. A person commits them.';
+
 const severalProjectsDetail: Record<WorkMode, string> = {
   read: 'The Agent can read content and history. It cannot change anything.',
-  prepare: 'The Agent can prepare changes. A person approves and merges them.',
+  prepare: PREPARES,
   commit:
-    'The Agent can prepare changes and merge the ones a person approved. It can approve only in projects that let apps approve.',
+    'The Agent commits on branches, never straight to main, and opens pull requests. It asks you before it merges, and merges only in projects where AI apps may merge.',
 };
 
 async function describeTarget(
@@ -189,16 +191,15 @@ async function describeTarget(
         : 'The requested access covers reading content and history.';
   } else if (effective.outcome === 'commit') {
     outcome = 'eligible';
-    detail =
-      'This project lets apps approve. The Agent can approve and merge its own changes after checks pass.';
+    detail = options.branchOnly
+      ? 'The Agent can commit its own changes to this branch after checks pass.'
+      : 'The Agent commits on a branch, never straight to main, and opens pull requests. It asks you before it merges.';
   } else {
     outcome = 'protected';
     detail =
-      effective.outcome === 'review'
-        ? 'The Agent can prepare changes. A person approves and merges them.'
-        : effective.outcome === 'merge'
-          ? 'The Agent can prepare changes. After a person approves one, the Agent can merge it.'
-          : 'This branch keeps its own rules about who can approve. The Agent can prepare changes.';
+      effective.outcome === 'review' || options.branchOnly
+        ? PREPARES
+        : 'The Agent commits on a branch, never straight to main, and opens pull requests. A person merges them.';
   }
   let readinessDetail: string | undefined;
   if (mode !== 'read') {
@@ -213,8 +214,7 @@ async function describeTarget(
       readinessDetail =
         'The Agent can collect sources now. Choose a Schema before its first content commit.';
     if (schema === 'first-schema')
-      readinessDetail =
-        'This Workspace has a selected Schema. Its first Schema needs your approval.';
+      readinessDetail = 'This Workspace has a selected Schema. You commit the first Schema.';
     if (schema === 'unresolved')
       readinessDetail = 'The Workspace Schema needs attention before content can be verified.';
   }
@@ -238,7 +238,7 @@ export async function consentTerms(
   access: ProjectAccess | null
 ) {
   const scope = scopeAllows(deployment, request.mode) ? request.mode : deployment;
-  // Write is the default. A person still approves each change, unless the project lets apps approve.
+  // Write is the default. The project says whether an app may merge.
   const requested = z.enum(delegationModes).parse(params.get('requestedMode') ?? scope);
   const mode = scopeAllows(scope, requested) ? requested : scope;
   const flag = (name: string, initial: boolean) =>

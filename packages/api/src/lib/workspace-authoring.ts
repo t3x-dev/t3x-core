@@ -582,7 +582,12 @@ export async function publishWorkspaceAuthoringAction(
         ? withStarterSchema(workspace)
         : withFilesSchema(workspace, currentComposition(result.ledger));
       if (placed && result.kind === 'published') await insertDraftMoves(tx, input, placed.moves);
-      if (source && result.kind === 'published')
+      if (source && result.kind === 'published') {
+        // A commit empties the ledger, so a repeated request is known only by its source.
+        if ((await listChangeSources(tx, input, [input.actionId])).size)
+          throw new DraftAuthoringConflictError(
+            'This request already saved a change, and that change is committed. Read the branch before you send another one.'
+          );
         await insertChangeSource(
           tx,
           {
@@ -592,6 +597,7 @@ export async function publishWorkspaceAuthoringAction(
           },
           source
         );
+      }
       // The request still has the order people wrote names in. Once saved, it is gone.
       const fieldOrder = fieldOrderAfter(
         currentComposition(current.ledger),

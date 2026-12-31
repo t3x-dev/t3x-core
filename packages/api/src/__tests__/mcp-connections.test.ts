@@ -237,7 +237,7 @@ describe('App connections to several projects', () => {
     }
   });
 
-  it('lets an app approve only where the owner allows it', async () => {
+  it('lets an app merge only where the owner allows it', async () => {
     const projectId = await project('Approval', userId);
     const { app } = await using((await connect('all', 'commit')).credential);
     const human = await person();
@@ -250,14 +250,15 @@ describe('App connections to several projects', () => {
     const scopes = async () =>
       (await (await app.request(`/api/v1/auth/me/credential?project_id=${projectId}`)).json()).data
         .transition_scopes;
-    expect(await scopes()).toContain('transition:commit:create');
-    expect(await scopes()).not.toContain('transition:decide:accept');
+    // On for a new project, until the owner says no.
+    expect(await scopes()).toContain('transition:decide:accept');
     const allow = (client: typeof human, id: string, allowed = true) =>
       send(client, 'mcp-delegations/approval', { projectId: id, allowed }, 'PUT');
     expect((await allow(app, projectId)).status).toBe(403);
     expect((await allow(human, foreign)).status).toBe(403);
+    await allow(human, projectId, false);
     expect(await scopes()).not.toContain('transition:decide:accept');
-    expect(await (await allow(human, projectId)).json()).toEqual({ appsMayApprove: true });
+    expect(await (await allow(human, projectId)).json()).toEqual({ appsMayMerge: true });
     expect(await scopes()).toContain('transition:decide:accept');
     // The permission is for this repository only, and ends as soon as the owner says so.
     await allow(human, projectId, false);

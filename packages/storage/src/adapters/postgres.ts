@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 112;
+export const POSTGRES_SCHEMA_VERSION = 113;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -3272,6 +3272,23 @@ async function recordSchemaVersion(
           );
         END IF;
       END LOOP;
+    END $$;
+  `);
+  // v113. An app connected from now on commits on its own branch and opens pull requests. Whether
+  // it may also merge is up to the owner. Projects and connections from before keep their rights.
+  // The older column says what the switch means for connections from before.
+  await sql.unsafe(`
+    ALTER TABLE repository_agent_delegations
+      ADD COLUMN IF NOT EXISTS branch_work BOOLEAN NOT NULL DEFAULT FALSE;
+    DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'projects'
+          AND column_name = 'apps_may_merge'
+      ) THEN
+        ALTER TABLE projects ADD COLUMN apps_may_merge BOOLEAN NOT NULL DEFAULT TRUE;
+        UPDATE projects SET apps_may_merge = apps_may_approve;
+      END IF;
     END $$;
   `);
   await sql.unsafe(`

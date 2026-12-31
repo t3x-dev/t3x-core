@@ -20,6 +20,7 @@ import {
   findUserById,
   getGlobalSetting,
   listActiveSessions,
+  readAgentDelegation,
   revokeSession,
   revokeUserSessions,
   setGlobalSetting,
@@ -80,12 +81,15 @@ const credentialContextRoute = createRoute({
   },
 });
 
-authMeRoutes.openapi(credentialContextRoute, (c) => {
+authMeRoutes.openapi(credentialContextRoute, async (c) => {
   c.header('Cache-Control', 'private, no-store');
   const principal = getRequestPrincipal(c);
   if (!principal || principal.ingress !== 'http') {
     return c.json(createError('UNAUTHORIZED', 'An authenticated credential is required'), 401);
   }
+  // What a connected app may do depends on the project that the request names.
+  const { id, projectId } = principal.credential;
+  const grant = id && projectId ? await readAgentDelegation(await getDB(), id) : null;
   return c.json(
     {
       success: true as const,
@@ -95,6 +99,9 @@ authMeRoutes.openapi(credentialContextRoute, (c) => {
         project_id: principal.credential.projectId,
         namespace_id: principal.credential.namespaceId,
         transition_scopes: [...principal.scopes],
+        ...(grant && {
+          commits_on_branches: grant.branchWork && !grant.branchOnly && grant.mode === 'commit',
+        }),
       },
     },
     200

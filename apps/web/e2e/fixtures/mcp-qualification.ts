@@ -270,7 +270,11 @@ export async function registerBrowser(page: Page, identity: FixtureAccount) {
 
 /** Without this, only a person can approve a change in the project. */
 export async function letAppsApprove(actor: ApiCall, projectId: string) {
-  await actor('PUT', '/mcp-delegations/approval', { projectId, allowed: true });
+  await actor('PUT', '/mcp-delegations/approval', {
+    projectId,
+    allowed: true,
+    straightToMain: true,
+  });
 }
 
 export async function mintDirect(

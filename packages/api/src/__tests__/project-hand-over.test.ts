@@ -164,7 +164,7 @@ describe('handing a repository to another person', () => {
     });
     await mockDB
       .update(projects)
-      .set({ appsMayApprove: true })
+      .set({ appsMayMerge: true })
       .where(eq(projects.projectId, projectId));
 
     const id = await offer();
@@ -180,7 +180,7 @@ describe('handing a repository to another person', () => {
     expect(await findProjectById(mockDB, projectId)).toMatchObject({
       namespaceId: target,
       ownerId: NEXT,
-      appsMayApprove: false,
+      appsMayMerge: false,
     });
     const people = await grants();
     expect(people.every(({ namespaceId }) => namespaceId === target)).toBe(true);
