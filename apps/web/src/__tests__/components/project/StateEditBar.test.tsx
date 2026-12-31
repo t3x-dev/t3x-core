@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   retry: vi.fn(),
   reset: vi.fn(),
   review: {} as Record<string, unknown>,
-  blockers: [] as { title: string }[],
+  blockers: [] as { title: string; code?: string }[],
 }));
 vi.mock('@/hooks/workspaces/useBranchDraft', () => {
   const workspace = { id: 'w', projectId: 'p', schemaBindings: [] };
@@ -140,6 +140,20 @@ it('says what stops the commit and makes none', async () => {
   expect(screen.getByRole('link', { name: 'See why' })).toHaveAttribute('href', '/review');
   expect(mocks.decide).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+});
+
+it('leads to a pull request where the branch asks for one', async () => {
+  mocks.blockers = [{ title: 'Needs a pull request', code: 'PULL_REQUEST_REQUIRED' }];
+  render(bar());
+  press('Save');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'main takes changes through a pull request.'
+  );
+  expect(screen.getByRole('link', { name: 'Open a pull request' })).toHaveAttribute(
+    'href',
+    '/draft'
+  );
+  expect(mocks.decide).not.toHaveBeenCalled();
 });
 
 it('checks the first answer again when it got lost', async () => {

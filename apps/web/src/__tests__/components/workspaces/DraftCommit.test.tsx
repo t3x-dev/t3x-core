@@ -54,7 +54,7 @@ const view = (refName: string) =>
   }) as WorkspaceAuthoringView;
 const moved = vi.fn();
 const saved = vi.fn();
-const show = (branch = 'main', blocked = false) =>
+const show = (branch = 'main', blocked = false, needsPullRequest = false) =>
   render(
     <DraftCommit
       projectId="project"
@@ -62,6 +62,7 @@ const show = (branch = 'main', blocked = false) =>
       view={view(branch)}
       suggestedTitle="Update audience"
       blocked={blocked}
+      needsPullRequest={needsPullRequest}
       onMoved={moved}
       onSaved={saved}
     />
@@ -126,6 +127,15 @@ it('goes on from the step that failed and does not move the draft twice', async 
   await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(1));
   expect(mocks.move).toHaveBeenCalledTimes(1);
   expect(mocks.save).toHaveBeenCalledTimes(1);
+});
+
+it('offers only a pull request where main asks for one', async () => {
+  show('main', false, true);
+  expect(await screen.findByText('main takes changes through a pull request.')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Commit to main' })).toBeNull();
+  press('Pull request');
+  expect(await screen.findByLabelText('New branch')).toBeVisible();
+  expect(mocks.save).not.toHaveBeenCalled();
 });
 
 it('returns to the pull request that a working branch already has', async () => {

@@ -278,6 +278,7 @@ export {
   updatePinAssertions,
 } from './pins';
 export * from './project-check-records';
+export { listProjectsWithSeveralEditors, SHARED_MAIN_POLICY_URI } from './project-editors';
 export { withLocalIds } from './project-import-ids';
 export * from './project-issues';
 export { findProjectLogo, type ProjectLogo, saveProjectLogo } from './project-logos';

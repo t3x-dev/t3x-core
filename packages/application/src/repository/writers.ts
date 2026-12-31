@@ -247,6 +247,8 @@ export interface PrepareRepositoryYOpsMergeWriteInput {
   decisions: MergeDecision;
   /** Actor that opened the reviewed change. Defaults to the deciding actor for direct merges. */
   proposalActor?: RepositoryWriterActorRef;
+  /** The deciding person also stands behind the proposal, whichever identity it carries. */
+  ownProposal?: boolean;
   /** Actor authorizing this exact merge Result and ref advance. */
   actor: RepositoryWriterActorRef;
   message: string;
@@ -267,6 +269,7 @@ function createRepositoryDecisionAuthority(input: {
   proposal: ProposalStatement;
   effect: Effect;
   actor: RepositoryWriterActorRef;
+  ownProposal?: boolean;
   observations: readonly StatementObservation[];
   policyBinding: RepositoryWriterPolicyBinding;
   sources: readonly string[];
@@ -299,7 +302,7 @@ function createRepositoryDecisionAuthority(input: {
         );
       }
       return {
-        actorContext: { actor },
+        actorContext: { actor, ...(input.ownProposal ? { ownProposal: true } : {}) },
         observationScope: {
           completeness: 'complete',
           sources: [...input.sources],
@@ -617,6 +620,7 @@ export function prepareRepositoryYOpsMergeWrite(
     proposal: graph.proposal,
     effect: graph.effect,
     actor,
+    ownProposal: input.ownProposal,
     observations,
     policyBinding: input.policyBinding,
     sources: REPOSITORY_MERGE_OBSERVATION_SCOPE.sources,

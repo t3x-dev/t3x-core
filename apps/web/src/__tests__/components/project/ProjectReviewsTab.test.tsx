@@ -1253,6 +1253,25 @@ describe('ProjectReviewsTab', () => {
     fireEvent.click(screen.getByRole('button', { name: /Pull requests \/ #1/ }));
     expect(screen.queryByRole('button', { name: 'Create PR' })).toBeNull();
   });
+  it('tells the author that somebody else has to merge', async () => {
+    pullRequestApi.fetchPullRequest.mockResolvedValue({
+      ...blockedPullRequestDetail,
+      status: 'ready',
+      readiness_current: true,
+      needs_another_reviewer: true,
+      checks: [],
+    });
+    pullRequestApi.fetchMergeReview.mockResolvedValue({
+      ...conflictReview,
+      nodes: [],
+      changes: [],
+    });
+    render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
+    expect(await screen.findByText('Needs another reviewer.')).toBeVisible();
+    await waitFor(() => expect(pullRequestApi.fetchMergeReview).toHaveBeenCalled());
+    expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
+    expect(screen.queryByText('Ready to merge.')).toBeNull();
+  });
   it('checks the current heads on confirmation, discards stale approval, and keeps access errors local', async () => {
     const current = {
       ...blockedPullRequestDetail,

@@ -51,6 +51,7 @@ export const branchRoutes = new OpenAPIHono<AppEnv>({ defaultHook: zodErrorHook 
 const BranchRulesResponse = z
   .object({
     commit: z.object({
+      require_pull_request: z.boolean(),
       require_independent_review: z.boolean(),
       source: z.enum(['default', 'preset', 'custom']),
     }),
@@ -94,6 +95,7 @@ const toApiBranch = (b: BranchRow, binding: TransitionPolicyBinding | null) => {
     is_current: b.isCurrent === 1,
     rules: {
       commit: {
+        require_pull_request: rules.commit.requirePullRequest,
         require_independent_review: rules.commit.requireIndependentReview,
         source: rules.commit.source,
       },
@@ -507,7 +509,7 @@ const updateBranchRulesRoute = createRoute({
   tags: ['Branches'],
   summary: 'Update branch rules',
   description:
-    'Updates the rules of an existing branch. Omitted rule kinds are left unchanged. Requires a human principal.',
+    'Updates the rules of an existing branch. Omitted rule kinds are left unchanged. Requires a human owner or admin of the project.',
   request: {
     body: {
       content: {
@@ -518,7 +520,13 @@ const updateBranchRulesRoute = createRoute({
               branch_name: z.string().min(1),
               rules: z
                 .object({
-                  commit: z.object({ require_independent_review: z.boolean() }).strict().optional(),
+                  commit: z
+                    .object({
+                      require_pull_request: z.boolean().optional(),
+                      require_independent_review: z.boolean().optional(),
+                    })
+                    .strict()
+                    .optional(),
                 })
                 .strict(),
             })
@@ -551,6 +559,7 @@ const updateBranchRulesRoute = createRoute({
   },
 });
 
+// The route policy asks for the right to manage people: an editor cannot lift the rule they work under.
 branchRoutes.openapi(updateBranchRulesRoute, async (c) => {
   const requestPrincipal = getRequestPrincipal(c);
   if (requestPrincipal !== undefined && requestPrincipal.subject.kind !== 'human') {
@@ -574,19 +583,28 @@ branchRoutes.openapi(updateBranchRulesRoute, async (c) => {
       const change = planBranchRuleChange({
         refName: body.branch_name,
         binding,
+        requirePullRequest: body.rules.commit.require_pull_request,
         requireIndependentReview: body.rules.commit.require_independent_review,
       });
+      if (change.action === 'refuse')
+        return errorResponse(
+          c,
+          'INVALID_REQUEST',
+          'These rules do not go together. Another reviewer needs a pull request, and a custom rule cannot ask for one.'
+        );
       if (change.action === 'unbind') {
         await unbindTransitionPolicy(db, body.project_id, body.branch_name);
         binding = null;
       } else if (change.action === 'bind') {
-        binding = await bindTransitionPolicy(db, {
+        await bindTransitionPolicy(db, {
           projectId: body.project_id,
           refName: body.branch_name,
           uri: change.uri,
           policy: change.policy,
           actor: deriveTrustedTransitionPrincipal(requestPrincipal).actor,
         });
+        // T3X's own rule for a shared main rests while only one person can edit.
+        binding = await getTransitionPolicyBinding(db, body.project_id, body.branch_name);
       }
     }
 

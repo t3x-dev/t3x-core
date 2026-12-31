@@ -196,8 +196,8 @@
       "method": "PUT",
       "path": "/v1/branches/rules",
       "policy": "project",
-      "rationale": "Requires project access and a human principal before changing the branch Transition policy binding.",
-      "action": "project:edit"
+      "rationale": "Requires a human owner or admin before changing the branch Transition policy binding.",
+      "action": "project:guests:manage"
     },
     {
       "source": "chat.openapi.ts",
@@ -1881,8 +1881,8 @@
       "method": "DELETE",
       "path": "/v1/projects/{projectId}/transition-policy-binding",
       "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
+      "rationale": "Requires an owner or admin before changing the branch Transition policy binding.",
+      "action": "project:guests:manage"
     },
     {
       "source": "transition-policy-bindings.openapi.ts",
@@ -1897,8 +1897,8 @@
       "method": "PUT",
       "path": "/v1/projects/{projectId}/transition-policy-binding",
       "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
+      "rationale": "Requires an owner or admin before changing the branch Transition policy binding.",
+      "action": "project:guests:manage"
     },
     {
       "source": "turns.openapi.ts",

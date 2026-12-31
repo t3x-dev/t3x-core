@@ -34,6 +34,7 @@ import {
   ProjectLifecyclePolicyDeniedError,
   resolveProjectLifecycleActor,
 } from '../lib/project-lifecycle-policy';
+import { letIn } from '../lib/shared-main';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
 export const collaborationCommandRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
@@ -131,14 +132,16 @@ collaborationCommandRoutes.openapi(upsertMemberRoute, async (c) => {
   try {
     const input = c.req.valid('json');
     const member = await getGuestPolicy(c).execute(db, { namespaceId: id }, (guarded) =>
-      createPostgresCollaborationLifecycleUnitOfWork(guarded).transaction(async (transaction) => {
-        await transaction.lockNamespace(id);
-        return transaction.upsertNamespaceMembership({
-          namespaceId: id,
-          principal: input.principal,
-          role: input.role,
-        });
-      })
+      letIn(guarded, { namespaceId: id }, (tx) =>
+        createPostgresCollaborationLifecycleUnitOfWork(tx).transaction(async (transaction) => {
+          await transaction.lockNamespace(id);
+          return transaction.upsertNamespaceMembership({
+            namespaceId: id,
+            principal: input.principal,
+            role: input.role,
+          });
+        })
+      )
     );
     return c.json({
       success: true as const,
@@ -260,16 +263,18 @@ collaborationCommandRoutes.openapi(upsertGuestRoute, async (c) => {
     assertProjectGrantExpiry({ expires_at: input.expires_at, evaluated_at: evaluatedAt });
     const namespaceId = project.namespaceId;
     const guest = await getGuestPolicy(c).execute(db, { namespaceId }, (guarded) =>
-      createPostgresCollaborationLifecycleUnitOfWork(guarded).transaction(async (transaction) => {
-        await transaction.lockNamespace(namespaceId);
-        return transaction.upsertProjectGrant({
-          namespaceId,
-          projectId: id,
-          principal: input.principal,
-          role: input.role,
-          expiresAt: input.expires_at,
-        });
-      })
+      letIn(guarded, { projectId: id }, (tx) =>
+        createPostgresCollaborationLifecycleUnitOfWork(tx).transaction(async (transaction) => {
+          await transaction.lockNamespace(namespaceId);
+          return transaction.upsertProjectGrant({
+            namespaceId,
+            projectId: id,
+            principal: input.principal,
+            role: input.role,
+            expiresAt: input.expires_at,
+          });
+        })
+      )
     );
     return c.json({
       success: true as const,
@@ -488,8 +493,10 @@ collaborationCommandRoutes.openapi(transferProjectRoute, async (c) => {
         actor,
       },
       () =>
-        createPostgresCollaborationLifecycleUnitOfWork(db).transaction((transaction) =>
-          transaction.applyProjectTransfer(plan)
+        letIn(db, { projectId: id }, (tx) =>
+          createPostgresCollaborationLifecycleUnitOfWork(tx).transaction((transaction) =>
+            transaction.applyProjectTransfer(plan)
+          )
         )
     );
     return c.json({

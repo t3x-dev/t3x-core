@@ -83,6 +83,14 @@ export interface TransitionInspectionPorts<GenerationProjection = unknown> {
     requestKind: TransitionRequestKind;
     preparationFacts: ProtocolValue | null;
   }): ApplicableTransitionPolicyLike;
+  /** Whether the person who looks at it also stands behind it. */
+  isOwnProposal?(input: {
+    graph: TransitionInspectionGraph;
+    actor: TransitionActorRef;
+    policy: ApplicableTransitionPolicyLike;
+  }): Promise<boolean>;
+  /** Whether the branch takes this change only through a pull request. */
+  needsPullRequest?(input: { graph: TransitionInspectionGraph }): Promise<boolean>;
   projectProposalGenerationReview(input: {
     preparationFacts: ProtocolValue | null;
     operations: ProtocolValue[];
@@ -163,7 +171,15 @@ export async function inspectTransition<GenerationProjection = unknown>(
     input.actor === undefined || applicablePolicy === null
       ? undefined
       : {
-          actorContext: { actor: input.actor },
+          actorContext: {
+            actor: input.actor,
+            ownProposal: await ports.isOwnProposal?.({
+              graph,
+              actor: input.actor,
+              policy: applicablePolicy,
+            }),
+            pullRequestRequired: await ports.needsPullRequest?.({ graph }),
+          },
           policy: applicablePolicy.policy,
           policyResource: applicablePolicy.resource,
         };

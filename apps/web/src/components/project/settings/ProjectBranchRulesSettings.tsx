@@ -8,11 +8,27 @@ import { SettingsField, SettingsSection } from './SettingsSection';
 const DEFAULT_BRANCH = 'main';
 
 const RULE_OPTIONS = [
-  { value: 'direct', label: 'Allow direct commits' },
-  { value: 'review', label: 'Require another reviewer' },
+  { value: 'direct', label: 'Allow direct commits', rule: { require_pull_request: false } },
+  {
+    value: 'request',
+    label: 'Require a pull request',
+    rule: { require_pull_request: true, require_independent_review: false },
+  },
+  {
+    value: 'review',
+    label: 'Require a pull request and another reviewer',
+    rule: { require_independent_review: true },
+  },
 ] as const;
 
-export function ProjectBranchRulesSettings({ projectId }: { projectId: string }) {
+export function ProjectBranchRulesSettings({
+  projectId,
+  canChange = true,
+}: {
+  projectId: string;
+  /** Only an owner or admin changes a rule. Everybody else can read it. */
+  canChange?: boolean;
+}) {
   const { branches, error, loading, save, savingBranch, feedback, clearFeedback } =
     useBranchRules(projectId);
   const [selectedName, setSelectedName] = useState<string | null>(null);
@@ -23,10 +39,13 @@ export function ProjectBranchRulesSettings({ projectId }: { projectId: string })
     branches[0] ??
     null;
   const commitRule = branch ? branchRules(branch).commit : null;
+  // A custom policy has no place for the pull request rule.
+  const custom = commitRule?.source === 'custom';
+  const options = RULE_OPTIONS.filter(({ value }) => !custom || value !== 'request');
 
   return (
     <SettingsSection
-      description="Choose whether people can commit their own changes, or someone else must review them first."
+      description="Choose how changes reach a branch. As soon as a second person can edit, main takes them through a pull request, and anyone who can edit may merge it."
       icon={GitBranch}
       id="branch-rules"
       title="Branch rules"
@@ -76,24 +95,39 @@ export function ProjectBranchRulesSettings({ projectId }: { projectId: string })
                 className="mb-2 break-words text-xs leading-5 text-[var(--text-secondary)]"
                 id="branch-rule-timing"
               >
-                Changing this rule saves it immediately for <code>{branch.name}</code>.
-                {commitRule.source === 'custom' &&
-                  ' Custom policy. Only the reviewer requirement changes here.'}
+                {canChange ? (
+                  <>
+                    Changing this rule saves it immediately for <code>{branch.name}</code>.
+                  </>
+                ) : (
+                  'An owner or admin can change this rule.'
+                )}
+                {custom && ' Custom policy. Only the reviewer requirement changes here.'}
               </p>
               <div className="flex items-center gap-2">
                 <select
                   aria-describedby="branch-rule-timing"
                   className="w-full"
-                  disabled={savingBranch !== null}
+                  disabled={!canChange || savingBranch !== null}
                   id="branch-rule-mode"
-                  onChange={(event) =>
-                    void save(branch.name, {
-                      commit: { require_independent_review: event.target.value === 'review' },
-                    })
+                  onChange={({ target }) => {
+                    const option = options.find(({ value }) => value === target.value);
+                    if (option)
+                      void save(branch.name, {
+                        commit: custom
+                          ? { require_independent_review: option.value === 'review' }
+                          : option.rule,
+                      });
+                  }}
+                  value={
+                    commitRule.require_independent_review
+                      ? 'review'
+                      : commitRule.require_pull_request
+                        ? 'request'
+                        : 'direct'
                   }
-                  value={commitRule.require_independent_review ? 'review' : 'direct'}
                 >
-                  {RULE_OPTIONS.map((option) => (
+                  {options.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
                     </option>

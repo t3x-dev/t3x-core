@@ -207,6 +207,12 @@ test('reconcile concurrent Draft edits against exact advancing branch heads', as
       },
     };
     const base = await advance('prd', basePrd);
+    // Three people can edit, so main now asks for a pull request. This test is about commits on main.
+    await owner.actor('PUT', '/branches/rules', {
+      project_id,
+      branch_name: 'main',
+      rules: { commit: { require_pull_request: false } },
+    });
     const local = 'reconciliation-local';
     const initial = await open(local, base);
     const racedEdits = ['Human Draft problem', 'Agent Draft problem'];

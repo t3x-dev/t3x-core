@@ -20,7 +20,10 @@ import {
   type TransitionPolicyBinding,
 } from '@t3x-dev/storage';
 import { evaluateProjectAccess } from './project-access';
-import { UNPROTECTED_REF_POLICY } from './transition-control-plane/applicable-policy';
+import {
+  isPullRequestRule,
+  UNPROTECTED_REF_POLICY,
+} from './transition-control-plane/applicable-policy';
 
 export type { DelegationMode, DelegationOptions } from '@t3x-dev/storage';
 export class RepositoryDelegationError extends Error {
@@ -357,9 +360,12 @@ export async function delegatedRefPolicy(
   requiredMode: 'prepare' | 'commit' = 'prepare'
 ): Promise<TransitionPolicyBinding | null> {
   const key = delegatedActorKey(actor);
-  if (!key) return binding;
+  // The pull request rule says how changes come in. It must not give a machine a right that
+  // nobody gave it.
+  const own = actor && actor.kind !== 'human' && isPullRequestRule(binding) ? null : binding;
+  if (!key) return own;
   const grant = await readAgentDelegation(db, key, lock);
-  if (grant === null && !isRepositoryDelegationKey(key)) return binding;
+  if (grant === null && !isRepositoryDelegationKey(key)) return own;
   if (
     !activeGrant(grant) ||
     grant.projectId !== projectId ||

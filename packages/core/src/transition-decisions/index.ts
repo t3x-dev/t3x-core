@@ -12,6 +12,7 @@ export {
   type PolicyEvaluation,
   type PolicyFailure,
   type PolicyFailureCode,
+  PULL_REQUEST_REQUIRED,
   type RequestedDecisionOutcome,
   type StatementObservation,
 } from './evaluation';

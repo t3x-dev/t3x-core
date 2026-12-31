@@ -16,6 +16,8 @@ export interface SaveProblem {
   message: string;
   /** Whether the review says more about it. */
   review?: boolean;
+  /** This branch takes changes only through a pull request. */
+  pullRequest?: boolean;
   /** The answer got lost, so asking again looks for the first commit before it makes one. */
   retry?: () => void;
 }
@@ -28,15 +30,19 @@ const committed = ({ data, laterResult }: WorkspaceReviewSnapshotState) =>
     )
     .find(Boolean);
 
-function blocker({ data }: WorkspaceReviewSnapshotState) {
+function blocker({ data }: WorkspaceReviewSnapshotState): SaveProblem | undefined {
   const view = workspaceDecisionView(data);
-  if (!data || !view) return 'These changes cannot be saved here.';
-  return (
-    workspaceCommitBlocker(data.schema_review, view) ??
-    (view.capabilities.accept.disposition === 'allowed'
-      ? undefined
-      : (changeDecisionBlockers(view)[0]?.title ?? 'These changes cannot be saved here.'))
-  );
+  if (!data || !view) return { message: 'These changes cannot be saved here.', review: true };
+  const waiting = workspaceCommitBlocker(data.schema_review, view);
+  if (waiting) return { message: waiting, review: true };
+  if (view.capabilities.accept.disposition === 'allowed') return;
+  const [first] = changeDecisionBlockers(view);
+  return {
+    message: first?.title ?? 'These changes cannot be saved here.',
+    review: true,
+    pullRequest:
+      first?.code === 'PULL_REQUEST_REQUIRED' || first?.code === 'SELF_APPROVAL_FORBIDDEN',
+  };
 }
 
 /**
@@ -155,8 +161,8 @@ export function useCommitOnce({
       );
     if (answered) return onProblem({ message: 'Your changes are not saved yet.', review: true });
     if (sent.current || !state.data) return;
-    const message = blocker(state);
-    if (message) return onProblem({ message, review: true });
+    const problem = blocker(state);
+    if (problem) return onProblem(problem);
     sent.current = true;
     void decide('accepted').then(() => setAnswered(true));
   }, [state, commit, answered, decide, retryDecision, onSaved, onProblem]);

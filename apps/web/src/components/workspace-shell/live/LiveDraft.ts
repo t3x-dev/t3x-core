@@ -14,6 +14,8 @@ export const LiveDraft = createContext<
       reconciliation: ReturnType<typeof useShellReconciliation>;
       follow: ReturnType<typeof useFollowBranch>;
       working: boolean;
+      /** Somebody else has to review every change on this branch. */
+      needsPullRequest: boolean;
       commit: (hash: string) => Tool;
       changes: Tool;
       /** What this person's chats proposed for the Schema. The Draft is where it is decided. */

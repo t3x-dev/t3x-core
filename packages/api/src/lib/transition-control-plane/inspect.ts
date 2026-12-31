@@ -4,17 +4,20 @@ import {
   type TransitionInspectionPorts,
   type TransitionInspectionView,
 } from '@t3x-dev/application';
+import type { AcceptancePolicy } from '@t3x-dev/core';
 import {
   type AnyDB,
   getTransitionPolicyBinding,
   resolveTransitionProposalGraph,
 } from '@t3x-dev/storage';
 import type { DecisionStatement } from '@t3x-dev/transition';
+import { isOwnProposal } from '../own-proposal';
 import {
   type ProposalGenerationReviewProjection,
   projectProposalGenerationReview,
 } from '../proposal-generation-projection';
 import { delegatedRefPolicy } from '../repository-agent-delegation';
+import { needsPullRequest } from '../shared-main';
 import { refPolicyForActor, resolveApplicableTransitionPolicy } from './applicable-policy';
 
 export type TransitionControlPlaneView =
@@ -46,6 +49,20 @@ export async function inspectTransition(input: {
         refPolicyBinding,
         requestKind,
         preparationFacts,
+      }),
+    isOwnProposal: ({ graph, actor, policy }) =>
+      isOwnProposal(input.db, {
+        projectId: input.projectId,
+        refName: graph.membership.refName,
+        workspaceId: graph.membership.workspaceId,
+        proposer: graph.proposal.actor as ActorRef,
+        decider: actor,
+        policy: policy.policy as AcceptancePolicy,
+      }),
+    needsPullRequest: ({ graph }) =>
+      needsPullRequest(input.db, {
+        projectId: input.projectId,
+        refName: graph.membership.refName,
       }),
     projectProposalGenerationReview,
   };

@@ -38,6 +38,7 @@ export const POLICY_FAILURE_CODES = [
   'HUMAN_CONFIRMATION_REQUIRED',
   'INVALID_OVERRIDE_RATIONALE',
   'OBSERVATION_SCOPE_INCOMPLETE',
+  'PULL_REQUEST_REQUIRED',
   'REPLAY_CLAIM_FALSE',
   'REPLAY_NOT_VERIFIED',
   'RUNNER_CONFLICT',
@@ -57,6 +58,13 @@ export type RequestedDecisionOutcome = 'accepted' | 'overridden' | 'rejected';
 export interface ActorContext {
   /** Exact identity established by the application authentication boundary. */
   actor: ActorRef;
+  /**
+   * The application knows that the same person stands behind the Proposal, for example because
+   * their own app wrote it. It then counts as their own, whichever identity it carries.
+   */
+  ownProposal?: boolean;
+  /** The application knows that this ref takes changes through a pull request, and this is none. */
+  pullRequestRequired?: boolean;
 }
 
 export interface StatementObservation {
@@ -100,6 +108,7 @@ interface EvaluationFacts {
   actorAuthorizedToDecide: boolean;
   actorAuthorizedToOverride: boolean;
   actorIsProposer: boolean;
+  pullRequestRequired: boolean;
   considered: StatementDescriptor[];
   policyFailures: PolicyFailure[];
 }
@@ -481,12 +490,23 @@ function policyFacts(input: EvaluateAcceptanceInput): {
     facts: {
       actorAuthorizedToDecide: hasAuthority(policy.authorization.decide, input.actorContext),
       actorAuthorizedToOverride: hasAuthority(policy.authorization.override, input.actorContext),
-      actorIsProposer: sameActor(proposal.actor, input.actorContext.actor),
+      actorIsProposer:
+        input.actorContext.ownProposal === true ||
+        sameActor(proposal.actor, input.actorContext.actor),
+      pullRequestRequired: input.actorContext.pullRequestRequired === true,
       considered: sortDescriptors(considered),
       policyFailures: failures,
     },
   };
 }
+
+export const PULL_REQUEST_REQUIRED: PolicyFailure = Object.freeze({
+  code: 'PULL_REQUEST_REQUIRED',
+  path: '$.actorContext',
+  message:
+    'This branch takes changes only through a pull request. Commit to another branch and open one',
+  overrideable: false,
+});
 
 function authorizationFailures(
   outcome: RequestedDecisionOutcome,
@@ -519,6 +539,7 @@ function authorizationFailures(
       overrideable: false,
     });
   }
+  if (outcome !== 'rejected' && facts.pullRequestRequired) failures.push(PULL_REQUEST_REQUIRED);
   return failures;
 }
 

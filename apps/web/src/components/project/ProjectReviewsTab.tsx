@@ -92,6 +92,7 @@ interface ProjectPullRequest {
   mergeCommitId?: string;
   status: PullRequestStatus;
   readinessCurrent?: boolean;
+  needsAnotherReviewer?: boolean;
   currentHeads?: ApiProjectPullRequestDetail['current_heads'];
   checkStates?: ApiProjectPullRequest['check_states'];
   requiredAction?: { kind: 'schema_migration'; branch: string } | null;
@@ -178,6 +179,7 @@ function toProjectPullRequest(api: ApiProjectPullRequest): ProjectPullRequest {
     sourceCommitId: api.source_commit_id,
     status: api.status,
     readinessCurrent: api.readiness_current,
+    needsAnotherReviewer: api.needs_another_reviewer,
     steward: api.steward_id ?? undefined,
     targetBaseCommitId: api.target_base_commit_id,
     targetBranch: api.target_branch,
@@ -2337,6 +2339,8 @@ function PullRequestDetailView({
     !terminal && ((checksOutdated && !rerunning) || mergeError || closeError || detailError)
       ? 'Blocked'
       : REVIEW_STATES[`pr_${rerunning ? 'checking' : readinessStatus}` as const].status;
+  // Everything is fine, but the author cannot be the one who merges.
+  const waitsForReviewer = status === 'Ready' && pullRequest.needsAnotherReviewer === true;
   const checks = pullRequest.checks ?? [];
   const pendingConflict = reviewState.review ? conflictProgress?.next : undefined;
   const openConflict = () => {
@@ -2489,7 +2493,7 @@ function PullRequestDetailView({
         </div>
         <div className={detailStyles.titleRow}>
           <h1>{pullRequest.title}</h1>
-          {status && <StatusLabel status={status} />}
+          {status && <StatusLabel status={waitsForReviewer ? 'Needs decision' : status} />}
         </div>
         {terminal ? (
           <p className={detailStyles.footerSummary}>{readinessMessage}</p>
@@ -2514,7 +2518,11 @@ function PullRequestDetailView({
           onVerifyError={onVerifyError}
           onRefresh={onRefresh}
           mergeAllowed={
-            Boolean(ready) && !detailError && !mustFinishChanges && revision !== undefined
+            Boolean(ready) &&
+            !detailError &&
+            !mustFinishChanges &&
+            !waitsForReviewer &&
+            revision !== undefined
           }
           checkSummary={checkSummary}
           unreviewed={unreviewed}
@@ -2524,11 +2532,13 @@ function PullRequestDetailView({
           tone={
             rerunning || (!status && !terminal)
               ? 'busy'
-              : status === 'Ready'
-                ? 'ready'
-                : pendingConflict || next === 'check'
-                  ? 'wait'
-                  : 'stop'
+              : waitsForReviewer
+                ? 'wait'
+                : status === 'Ready'
+                  ? 'ready'
+                  : pendingConflict || next === 'check'
+                    ? 'wait'
+                    : 'stop'
           }
           before={
             next === 'check'
@@ -2543,13 +2553,16 @@ function PullRequestDetailView({
           <strong>
             {detailLoading
               ? 'Loading pull request details…'
-              : status === 'Ready'
-                ? 'Ready to merge.'
-                : migrationAction
-                  ? `Schema migration needed on ${migrationAction.branch}.`
-                  : readinessMessage}
+              : waitsForReviewer
+                ? 'Needs another reviewer.'
+                : status === 'Ready'
+                  ? 'Ready to merge.'
+                  : migrationAction
+                    ? `Schema migration needed on ${migrationAction.branch}.`
+                    : readinessMessage}
           </strong>
-          {status === 'Ready' && unreviewed > 0 && (
+          {waitsForReviewer && <span>Somebody else reviews and merges your pull request.</span>}
+          {status === 'Ready' && !waitsForReviewer && unreviewed > 0 && (
             <span>
               {unreviewed} {unreviewed === 1 ? 'change was' : 'changes were'} not reviewed yet.
             </span>

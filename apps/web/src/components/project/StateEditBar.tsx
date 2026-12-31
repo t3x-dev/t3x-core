@@ -105,6 +105,11 @@ export function StateEditBar({
           </span>
         ) : unsaved === 'open' && count ? (
           <span>Finish what you are changing first.</span>
+        ) : problem?.pullRequest && !saving ? (
+          <p role="alert">
+            {draft.branch} takes changes through a pull request.{' '}
+            <Link href={draft.draftHref}>Open a pull request</Link>
+          </p>
         ) : problem && !saving ? (
           <p role="alert">
             {problem.message.replace(/\.?$/, '.')}{' '}

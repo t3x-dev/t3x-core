@@ -9,7 +9,7 @@
   "transitionControlPlane": [
     {
       "path": "packages/api/src/lib/transition-control-plane/applicable-policy.ts",
-      "lines": 425
+      "lines": 478
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/index.ts",
@@ -17,11 +17,11 @@
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/inspect.ts",
-      "lines": 62
+      "lines": 79
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/lifecycle.ts",
-      "lines": 930
+      "lines": 967
     },
     {
       "path": "packages/api/src/lib/transition-control-plane/materialize.ts",

@@ -232,6 +232,7 @@ describe('Branches Routes', () => {
       expect(res.status).toBe(201);
       const data: ApiResponse = await res.json();
       expect(data.data.rules.commit).toEqual({
+        require_pull_request: true,
         require_independent_review: true,
         source: 'custom',
       });
@@ -402,7 +403,11 @@ describe('Branches Routes', () => {
     it('exposes default commit rules on every branch', async () => {
       await createBranch('rules-default');
       expect((await listedBranch('rules-default')).rules).toEqual({
-        commit: { require_independent_review: false, source: 'default' },
+        commit: {
+          require_pull_request: false,
+          require_independent_review: false,
+          source: 'default',
+        },
       });
     });
 
@@ -414,6 +419,7 @@ describe('Branches Routes', () => {
       });
       expect(enabled.status).toBe(200);
       expect(((await enabled.json()) as ApiResponse).data.rules.commit).toEqual({
+        require_pull_request: true,
         require_independent_review: true,
         source: 'preset',
       });
@@ -429,6 +435,47 @@ describe('Branches Routes', () => {
       expect(await getTransitionPolicyBinding(mockDB, testProjectId, 'rules-preset')).toBe(null);
     });
 
+    it('lifts the reviewer on main also while only one person can edit', async () => {
+      const set = async (required: boolean) => {
+        const res = await putRules('main', { commit: { require_independent_review: required } });
+        return [res.status, ((await res.json()) as ApiResponse).data?.rules.commit];
+      };
+      const rules = (needed: boolean, source: string) => ({
+        require_pull_request: needed,
+        require_independent_review: needed,
+        source,
+      });
+      await listedBranch('main');
+      expect(await set(true)).toEqual([200, rules(true, 'preset')]);
+      expect(await set(false)).toEqual([200, rules(false, 'default')]);
+      expect((await listedBranch('main')).rules.commit).toEqual(rules(false, 'default'));
+    });
+
+    it('asks for a pull request without asking for another person', async () => {
+      await createBranch('rules-request');
+      const set = async (commit: Record<string, boolean>) => {
+        const res = await putRules('rules-request', { commit });
+        const body = (await res.json()) as ApiResponse;
+        return res.ok ? body.data.rules.commit : body.error.code;
+      };
+      const rules = (pull: boolean, review: boolean, source = 'preset') => ({
+        require_pull_request: pull,
+        require_independent_review: review,
+        source,
+      });
+      expect(await set({ require_pull_request: true })).toEqual(rules(true, false));
+      expect(await set({ require_independent_review: true })).toEqual(rules(true, true));
+      expect(await set({ require_pull_request: true, require_independent_review: false })).toEqual(
+        rules(true, false)
+      );
+      expect(await set({ require_pull_request: false, require_independent_review: true })).toBe(
+        'INVALID_REQUEST'
+      );
+      // Without the pull request, nobody else is asked either.
+      await set({ require_independent_review: true });
+      expect(await set({ require_pull_request: false })).toEqual(rules(false, false, 'default'));
+    });
+
     it('keeps the rest of a custom policy when only self-approval changes', async () => {
       await createBranch('rules-custom');
       await bindTransitionPolicy(mockDB, {
@@ -439,12 +486,14 @@ describe('Branches Routes', () => {
         actor: { kind: 'human', id: 'human:admin' },
       });
       expect((await listedBranch('rules-custom')).rules.commit).toEqual({
+        require_pull_request: true,
         require_independent_review: true,
         source: 'custom',
       });
 
       const res = await putRules('rules-custom', { commit: { require_independent_review: false } });
       expect(((await res.json()) as ApiResponse).data.rules.commit).toEqual({
+        require_pull_request: false,
         require_independent_review: false,
         source: 'custom',
       });
