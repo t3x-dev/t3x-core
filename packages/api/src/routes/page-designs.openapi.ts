@@ -1,5 +1,4 @@
 /** Page designs that T3X fills from a committed version. A person approves each one once. */
-import { createHash } from 'node:crypto';
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import {
   PageDesignsSchema,
@@ -19,11 +18,29 @@ import {
 import { bodyLimit } from 'hono/body-limit';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
-import { fillDesign, fillSavedDesign, pagesWithOrigins } from '../lib/page-design';
+import {
+  createInferenceRuntime,
+  getInferenceRuntime,
+  InferenceAdmissionDeniedError,
+  InferenceExecutionError,
+  resolveInferenceActor,
+  resolveInferenceIngressChannel,
+  resolveInferenceProjectScope,
+  resolveInferenceRunId,
+} from '../lib/inference';
+import { GenerationModelError } from '../lib/model-runtime-contract';
+import { checkedDesign, fillSavedDesign, pagesWithOrigins } from '../lib/page-design';
+import {
+  generatePageDesign,
+  PageDesignUnavailableError,
+  PageDesignUnfinishedError,
+} from '../lib/page-design-generation';
 import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
+import { getGenerationProviderRuntime } from '../lib/provider-runtime';
 import { requestPersonId } from '../lib/request-person';
 import { getRequestPrincipal } from '../lib/request-principal';
 import { sharePage } from '../lib/review-page';
+import { pinoLogger } from '../middleware/logger';
 import { failureResponse, SuccessResponseSchema } from '../schemas/common';
 
 export const pageDesignRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
@@ -160,16 +177,7 @@ pageDesignRoutes.openapi(proposeRoute, async (c) => {
   const graph = await getVerifiedTransitionCommitGraph(db, projectId, commit);
   if (!graph) return errorResponse(c, 'COMMIT_NOT_FOUND', 'Commit not found in project');
   try {
-    const { missing, copied, notShown, text } = fillDesign(source, commit, graph, access.name);
-    const problems = [
-      ...missing.map((path) => `This version has no field "${path}".`),
-      ...copied.map((value) => `"${value.slice(0, 80)}" is typed into the design. Use its field.`),
-    ];
-    // A caller that got one path wrong needs to see how the others are written.
-    if (missing.length && notShown.length)
-      problems.push(`Fields this design does not use: ${notShown.slice(0, 40).join(', ')}.`);
-    if (problems.length) throw new PageDesignError(problems);
-    const design = `sha256:${createHash('sha256').update(source, 'utf8').digest('hex')}`;
+    const { digest: design, notShown, text } = checkedDesign(source, commit, graph, access.name);
     await proposePageDesign(db, { projectId, digest: design, source, createdBy: actor.id });
     const address = (await getRepositoryAddresses(db, [projectId])).get(projectId);
     return c.json(
@@ -187,6 +195,101 @@ pageDesignRoutes.openapi(proposeRoute, async (c) => {
   } catch (error) {
     if (!(error instanceof PageDesignError)) throw error;
     return errorResponse(c, 'INVALID_REQUEST', error.message, { problems: error.problems });
+  }
+});
+
+const generateRoute = createRoute({
+  method: 'post',
+  path: '/v1/projects/{projectId}/page-designs/generate',
+  tags: ['Commits'],
+  summary: 'Let the AI of this T3X propose a page design. It replaces an earlier proposal',
+  request: {
+    params,
+    body: {
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              commit: digest,
+              wishes: z.string().trim().max(500).optional(),
+              model: z.string().trim().min(1).max(200).optional(),
+            })
+            .strict(),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Waiting for a person',
+      content: { 'application/json': { schema: SuccessResponseSchema(saved) } },
+    },
+    400: failureResponse('No AI is set up, or the project is too large'),
+    403: failureResponse('Not a person, or no access to the project'),
+    404: failureResponse('Commit not found in project'),
+    409: failureResponse('A design is already being made'),
+    429: failureResponse('The plan does not allow this AI request now'),
+    502: failureResponse('The AI did not finish the design'),
+  },
+});
+
+const defaultInferenceRuntime = createInferenceRuntime();
+/** One design at a time for a project, so that two presses never pay for two. */
+const designing = new Set<string>();
+
+pageDesignRoutes.openapi(generateRoute, async (c) => {
+  const { projectId } = c.req.valid('param');
+  const { commit, wishes, model } = c.req.valid('json');
+  const db = await getDB();
+  const access = await assertProjectAccess(c, db, projectId);
+  if (access instanceof Response) return access;
+  const createdBy = requestPersonId(c);
+  if (!createdBy) return errorResponse(c, 'FORBIDDEN', 'Only a person can start a design');
+  const graph = await getVerifiedTransitionCommitGraph(db, projectId, commit);
+  if (!graph) return errorResponse(c, 'COMMIT_NOT_FOUND', 'Commit not found in project');
+  if (designing.has(projectId))
+    return errorResponse(c, 'CONFLICT', 'T3X is already designing this page.');
+  designing.add(projectId);
+  try {
+    const design = await generatePageDesign({
+      commitDigest: commit,
+      graph,
+      title: access.name,
+      wishes,
+      requestedModel: model,
+      models: getGenerationProviderRuntime(c),
+      inference: {
+        runtime: getInferenceRuntime(c) ?? defaultInferenceRuntime,
+        runId: resolveInferenceRunId(c),
+        scope: {
+          actor: resolveInferenceActor(c),
+          ingressChannel: resolveInferenceIngressChannel(c),
+          ...resolveInferenceProjectScope(access),
+        },
+      },
+    });
+    const { source } = design;
+    await proposePageDesign(db, { projectId, digest: design.digest, source, createdBy });
+    return c.json({ success: true as const, data: { digest: design.digest } }, 200);
+  } catch (error) {
+    if (error instanceof PageDesignUnavailableError)
+      return errorResponse(c, 'GENERATION_NOT_CONFIGURED', error.message);
+    if (error instanceof InferenceAdmissionDeniedError)
+      return errorResponse(c, 'RATE_LIMITED', error.message);
+    const cause = error instanceof InferenceExecutionError ? error.cause : error;
+    // A plan refuses in its own words before any work starts. A bare code says nothing to people.
+    if (
+      cause instanceof GenerationModelError &&
+      cause.outcome === 'not_started' &&
+      cause.message !== cause.code
+    )
+      return errorResponse(c, 'RATE_LIMITED', cause.message);
+    if (!(error instanceof PageDesignUnfinishedError || error instanceof InferenceExecutionError))
+      throw error;
+    pinoLogger.warn({ err: cause, projectId }, 'page design did not finish');
+    return errorResponse(c, 'PROVIDER_UNAVAILABLE', 'The design did not finish.');
+  } finally {
+    designing.delete(projectId);
   }
 });
 

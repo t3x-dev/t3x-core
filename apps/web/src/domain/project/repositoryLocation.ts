@@ -22,7 +22,7 @@ export function isSupportedRepositorySuffix(suffix: string): boolean {
   return (
     numberedRepositoryObject(suffix) !== null ||
     permanentFile(suffix) !== null ||
-    /^(?:\/?|\/(?:state|workspaces|workspace-shell|pull-requests|reviews|checks|community|schemas|discover|browse|settings|diff|history)\/?|\/checks\/[^/]+\/?|\/merge\/[^/]+\/?|\/changes\/[^/]+\/[^/]+\/?|\/sources\/conversations\/[^/]+\/?)$/.test(
+    /^(?:\/?|\/(?:state|workspaces|workspace-shell|pull-requests|reviews|checks|community|schemas|discover|browse|settings|diff|history)\/?|\/checks\/[^/]+\/?|\/issues\/[1-9]\d{0,8}\/?|\/merge\/[^/]+\/?|\/changes\/[^/]+\/[^/]+\/?|\/sources\/conversations\/[^/]+\/?)$/.test(
       suffix
     )
   );

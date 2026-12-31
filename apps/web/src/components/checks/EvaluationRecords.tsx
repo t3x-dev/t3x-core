@@ -1,5 +1,5 @@
 'use client';
-import { ArrowRight, RefreshCw } from 'lucide-react';
+import { ArrowRight, RotateCw } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -59,7 +59,7 @@ export function EvaluationRecords({
               onClick={refetch}
               disabled={isLoading}
             >
-              <RefreshCw size={14} />
+              <RotateCw size={14} />
               Refresh
             </Button>
           </>
@@ -67,8 +67,8 @@ export function EvaluationRecords({
       />
       {error ? (
         <div role="alert" className={styles.empty}>
-          <h2>Evaluations unavailable</h2>
-          <p>Could not read the runs for this repository.</p>
+          <h2>Evaluations did not load</h2>
+          <p>Your work is safe.</p>
           <button type="button" onClick={refetch}>
             Try again
           </button>

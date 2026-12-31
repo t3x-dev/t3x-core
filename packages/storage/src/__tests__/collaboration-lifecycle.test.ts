@@ -206,7 +206,7 @@ describe('PostgreSQL collaboration lifecycle unit of work', () => {
     );
   });
 
-  it('moves clean projects and fails closed when collaboration history exists', async () => {
+  it('moves projects together with the people who work on them', async () => {
     const source = await insertPersonalNamespace(db, { slug: 'collaboration-transfer-source' });
     const target = await insertPersonalNamespace(db, { slug: 'collaboration-transfer-target' });
     const cleanProject = await insertProject(db, {
@@ -225,34 +225,45 @@ describe('PostgreSQL collaboration lifecycle unit of work', () => {
       namespaceId: target.namespaceId,
     });
 
-    const guardedProject = await insertProject(db, {
-      name: 'Guarded transfer',
+    const sharedProject = await insertProject(db, {
+      name: 'Shared transfer',
       namespaceId: source.namespaceId,
     });
     await unitOfWork().transaction(async (transaction) => {
       await transaction.lockNamespace(source.namespaceId);
       await transaction.upsertProjectGrant({
         namespaceId: source.namespaceId,
-        projectId: guardedProject.projectId,
+        projectId: sharedProject.projectId,
         principal: { kind: 'human', principal_id: 'user_project_guest' },
         role: 'viewer',
         expiresAt: null,
       });
     });
 
+    await unitOfWork().transaction((transaction) =>
+      transaction.applyProjectTransfer({
+        project_id: sharedProject.projectId,
+        source_namespace_id: source.namespaceId,
+        target_namespace_id: target.namespaceId,
+      })
+    );
+    const [grant] = await db
+      .select()
+      .from(projectGrants)
+      .where(eq(projectGrants.projectId, sharedProject.projectId));
+    expect(grant).toMatchObject({ namespaceId: target.namespaceId, status: 'active' });
+
+    // It already left, so a second move from the same place must not happen.
     await expect(
       unitOfWork().transaction((transaction) =>
         transaction.applyProjectTransfer({
-          project_id: guardedProject.projectId,
+          project_id: sharedProject.projectId,
           source_namespace_id: source.namespaceId,
           target_namespace_id: target.namespaceId,
         })
       )
     ).rejects.toMatchObject<Partial<CollaborationStorageError>>({
-      code: 'PROJECT_TRANSFER_BLOCKED',
-    });
-    await expect(findProjectById(db, guardedProject.projectId)).resolves.toMatchObject({
-      namespaceId: source.namespaceId,
+      code: 'PROJECT_TRANSFER_CONFLICT',
     });
   });
 });

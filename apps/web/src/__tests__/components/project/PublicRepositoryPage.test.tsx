@@ -73,6 +73,16 @@ beforeEach(() => {
 it('shows a visitor the values, with only the parts that everyone may open', async () => {
   render(page());
   expect(await screen.findByText('$3,200')).toBeVisible();
+  const group = screen.getByText('$3,200').closest('details')!;
+  const summary = group.querySelector('summary')!;
+  fireEvent.click(summary);
+  expect(group.open).toBe(false);
+  fireEvent.click(summary);
+  expect(group.open).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Show trip / budget in structure' }));
+  expect(screen.getByRole('button', { name: 'budget' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByLabelText('Selected field')).toHaveTextContent('$3,200');
+  expect(screen.getAllByText('$3,200')).toHaveLength(1);
   expect(screen.getByRole('heading', { level: 1, name: 'kyoto' })).toBeVisible();
   const tabs = screen.getByRole('navigation', { name: 'Project views' });
   expect([...tabs.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual([

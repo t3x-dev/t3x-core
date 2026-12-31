@@ -2,7 +2,7 @@
 .status {
   color: var(--text-secondary);
   font-size: 0.8125rem;
-  margin-bottom: 5px;
+  margin-bottom: 4px;
   max-width: 100%;
 }
 
@@ -11,7 +11,7 @@
 .progress li {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-height: 24px;
 }
 
@@ -31,7 +31,7 @@
 }
 
 .progress summary > svg:last-child {
-  transition: transform 140ms ease;
+  transition: transform var(--duration-open) var(--ease-out);
 }
 
 .progress[open] summary > svg:last-child {
@@ -40,11 +40,11 @@
 
 .progress ol {
   display: grid;
-  gap: 3px;
-  margin: 5px 0 10px 7px;
+  gap: 4px;
+  margin: 4px 0 8px 8px;
   border-left: 1px solid var(--stroke-default);
-  padding-left: 13px;
-  font-size: 0.75rem;
+  padding-left: 12px;
+  font-size: 0.8125rem;
   width: fit-content;
 }
 
@@ -59,7 +59,7 @@
 .pulse {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   height: 14px;
   color: var(--accent-commit);
 }

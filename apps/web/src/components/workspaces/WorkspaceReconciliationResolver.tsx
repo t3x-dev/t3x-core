@@ -236,7 +236,7 @@ export function WorkspaceReconciliationResolver({
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-4 py-3">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[var(--status-warning-muted)] text-xs font-bold text-[var(--status-warning)]">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[var(--status-warning-muted)] text-xs font-semibold text-[var(--status-warning)]">
                   {index + 1}
                 </span>
                 <code className="truncate text-xs font-semibold text-[var(--text-primary)]">
@@ -285,7 +285,7 @@ export function WorkspaceReconciliationResolver({
                     data-selected={selected ? 'true' : 'false'}
                     key={choice}
                   >
-                    <div className="flex items-center justify-between gap-2 border-b border-[var(--stroke-divider)] px-3 py-2.5">
+                    <div className="flex items-center justify-between gap-2 border-b border-[var(--stroke-divider)] px-3 py-2">
                       <span className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
                         <span
                           className={cn(
@@ -303,7 +303,7 @@ export function WorkspaceReconciliationResolver({
                         </span>
                       ) : null}
                     </div>
-                    <div className="flex min-h-14 flex-1 items-center bg-[var(--surface-card)] px-3 py-2.5">
+                    <div className="flex min-h-14 flex-1 items-center bg-[var(--surface-card)] px-3 py-2">
                       <p
                         className="line-clamp-2 text-sm font-medium leading-5 text-[var(--text-primary)]"
                         title={summary.value}
@@ -311,7 +311,7 @@ export function WorkspaceReconciliationResolver({
                         {summary.value}
                       </p>
                     </div>
-                    <div className="border-t border-[var(--stroke-divider)] p-2.5">
+                    <div className="border-t border-[var(--stroke-divider)] p-2">
                       <Button
                         aria-pressed={selected}
                         className="w-full"
@@ -411,11 +411,11 @@ export function WorkspaceReconciliationResolver({
             />
           </div>
           {!complete ? (
-            <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+            <p className="mt-2 text-xs text-[var(--text-secondary)]">
               Choose one result for every conflict before applying.
             </p>
           ) : (
-            <p className="mt-1.5 flex items-center gap-1 text-xs text-[var(--status-success)]">
+            <p className="mt-2 flex items-center gap-1 text-xs text-[var(--status-success)]">
               <Check aria-hidden="true" className="size-3.5" /> All conflicts are resolved.
             </p>
           )}

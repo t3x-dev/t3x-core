@@ -26,7 +26,7 @@ import type { Tool } from '../shell';
 import { ToolCard } from '../ToolCard';
 import { LiveEditing } from './FieldEditor';
 import { LiveDraft } from './LiveDraft';
-import { ChangeRows } from './ReadCards';
+import { DraftChangeList } from './ReadCards';
 import ui from './RichMessage.module.css';
 
 export function StateLink({ candidate, hash }: { candidate: WorkspaceCandidate; hash: string }) {
@@ -210,7 +210,7 @@ export function BranchComparison({ preview }: { preview: Preview }) {
   return (
     <>
       <h3>Changes on {preview.refName}</h3>
-      <ChangeRows cards={changes} />
+      <DraftChangeList cards={changes} />
       {schemaBase &&
         schemaTheirs &&
         (schemaBase.status !== schemaTheirs.status ||

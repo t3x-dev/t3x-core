@@ -6,7 +6,7 @@
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-surface);
   background: var(--surface-card);
-  container-type: inline-size;
+  container: story / inline-size;
   font-size: 14px;
   line-height: 20px;
 }
@@ -31,6 +31,7 @@
 }
 
 .rows {
+  container: facts / inline-size;
   display: grid;
   align-content: start;
   min-width: 0;
@@ -44,7 +45,7 @@
   padding: 8px 0;
 }
 
-.row[data-whole] {
+.row:is([data-whole], [data-long]) {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -114,6 +115,7 @@
 .actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px 16px;
   padding: 8px 0;
 }
@@ -127,7 +129,7 @@
   font-size: 13px;
 }
 
-@container (min-width: 560px) {
+@container story (min-width: 560px) {
   .traced {
     margin-inline-start: auto;
   }
@@ -162,6 +164,44 @@
 
 @media (pointer: coarse) {
   .card :is(.value > a, .actions > *) {
-    padding-block: 6px;
+    padding-block: 8px;
   }
+}
+
+/* Beside the words the facts are narrow, so a rule stands under its name and takes the full width. */
+@container facts (max-width: 420px) {
+  .row:has(.guard) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The fence of the schema around the rule. */
+.guard,
+.guard > div {
+  display: flex;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.guard > svg {
+  margin-top: 4px;
+}
+
+.guard > div {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.fits {
+  color: var(--status-success);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.guard[data-fits="false"] .fits {
+  color: var(--status-error);
+}
+
+.guard[data-fits="false"][data-level="free"] .fits {
+  color: var(--status-warning);
 }

@@ -40,34 +40,6 @@ export function getProjectWorkspaceStarterCandidate(
   };
 }
 
-export function repairLeakedWorkspacePreviewCandidate(
-  candidate: WorkspaceCandidate,
-  starter: WorkspaceCandidate
-): WorkspaceCandidate {
-  if (!isLeakedWorkspacePreviewCandidate(candidate)) return candidate;
-
-  return {
-    ...starter,
-    id: candidate.id,
-    ...(candidate.revision === undefined ? {} : { revision: candidate.revision }),
-    sourceBundle: candidate.sourceBundle,
-    updatedAt: candidate.updatedAt,
-  };
-}
-
-function isLeakedWorkspacePreviewCandidate(candidate: WorkspaceCandidate): boolean {
-  return (
-    candidate.projectId !== 'preview_project' &&
-    candidate.id === 'workspace_prd_handoff' &&
-    candidate.title === 'PRD audience handoff' &&
-    candidate.targetBranch === 'feature/prd-audience' &&
-    candidate.baseCommitHash === 'sha256:base-prd' &&
-    candidate.yopsDraft.id === 'draft_prd_handoff' &&
-    candidate.yopsDraft.proposalMode === 'fixture' &&
-    !candidate.lastCommitHash
-  );
-}
-
 export function materialToSourceBundleItem(material: Material) {
   return {
     id: materialSourceId(material.id),

@@ -25,7 +25,7 @@
 }
 .people th,
 .people td {
-  padding: 7px 10px;
+  padding: 8px 8px;
   text-align: left;
   vertical-align: middle;
   overflow-wrap: anywhere;
@@ -33,7 +33,7 @@
   border-bottom: 1px solid var(--stroke-divider);
 }
 .people thead th {
-  font-size: 12px;
+  font-size: 13px;
   background: var(--surface-panel);
   font-weight: 500;
 }
@@ -54,7 +54,7 @@
 .people small {
   display: block;
   margin-top: 4px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .people td .remove {
   font-size: 13px;
@@ -72,7 +72,7 @@
   border-radius: var(--radius-workbench-control);
   border: 1px solid var(--stroke-default);
   background: var(--surface-card);
-  padding: 0 9px;
+  padding: 0 8px;
   font-size: 13px;
   color: var(--text-primary);
 }
@@ -102,7 +102,7 @@
 }
 .error,
 .success {
-  margin-block: 6px;
+  margin-block: 8px;
 }
 .error {
   color: var(--status-error);
@@ -128,7 +128,7 @@
   overflow-wrap: anywhere;
   min-height: 32px;
   height: auto;
-  padding-block: 6px;
+  padding-block: 8px;
 }
 .results,
 .selected {
@@ -144,7 +144,7 @@
   display: flex;
   width: 100%;
   align-items: center;
-  padding: 10px 12px;
+  padding: 8px 12px;
   text-align: left;
   gap: 8px;
   color: var(--text-primary);
@@ -177,13 +177,13 @@
 }
 .user span {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .inviteActions {
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .inviteActions label {
   display: flex;

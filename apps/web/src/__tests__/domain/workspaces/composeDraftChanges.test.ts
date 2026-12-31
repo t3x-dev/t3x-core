@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   composeCardsAtPath,
   composeDraftChangeCards,
-  composeDraftValueAtPath,
 } from '@/domain/workspaces/composeDraftChanges';
 
 const path = 'content/trees/[key=product]';
@@ -82,15 +81,5 @@ describe('All draft changes projection', () => {
     expect(
       composeCardsAtPath([{ nodeId: 'owner', path, after }], `${path}/slots/enabled`)[0].after
     ).toBe(false);
-  });
-
-  it('reads current fields from the actual draft after a value returns to Base, including quoted keys', () => {
-    const document = { content: { trees: [{ ...before, slots: { ...before.slots, 'a/b': 0 } }] } };
-    expect(composeDraftValueAtPath(document, `${path}/slots/title`)).toBe('Old title');
-    expect(composeDraftValueAtPath(document, `${path}/slots/"a/b"`)).toBe(0);
-    expect(composeDraftValueAtPath(document, `${path}/slots/missing`)).toBeUndefined();
-    expect(composeDraftValueAtPath([{ title: 'Left' }, { title: 'Right' }], '[1]/title')).toBe(
-      'Right'
-    );
   });
 });

@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 110;
+export const POSTGRES_SCHEMA_VERSION = 112;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -3214,6 +3214,65 @@ async function recordSchemaVersion(
       project_id TEXT PRIMARY KEY REFERENCES projects(project_id) ON DELETE CASCADE,
       field_order JSONB NOT NULL CHECK (jsonb_typeof(field_order) = 'array')
     );
+  `);
+  // v111. Issues of a project, and what happened to each of them.
+  await sql.unsafe(`
+    CREATE TABLE IF NOT EXISTS project_issues (
+      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+      number INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open'
+        CONSTRAINT project_issues_status_valid CHECK (status IN ('open', 'closed')),
+      about JSONB,
+      author_id TEXT NOT NULL,
+      created_at TIMESTAMPTZ(3) NOT NULL,
+      updated_at TIMESTAMPTZ(3) NOT NULL,
+      PRIMARY KEY (project_id, number)
+    );
+    CREATE TABLE IF NOT EXISTS project_issue_events (
+      event_id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      number INTEGER NOT NULL,
+      kind TEXT NOT NULL
+        CONSTRAINT project_issue_events_kind_valid CHECK (kind IN ('answer', 'closed', 'reopened')),
+      body TEXT NOT NULL DEFAULT '',
+      pull_request_number INTEGER,
+      actor_id TEXT NOT NULL,
+      created_at TIMESTAMPTZ(3) NOT NULL,
+      FOREIGN KEY (project_id, number) REFERENCES project_issues(project_id, number) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_project_issue_events
+      ON project_issue_events(project_id, number, created_at);
+  `);
+  // v112. A person can offer a repository to somebody else. When they accept, it moves together
+  // with its guests, invitations and visibility history.
+  await sql.unsafe(`
+    ALTER TABLE collaboration_invitations
+      DROP CONSTRAINT IF EXISTS collaboration_invitations_role_check;
+    ALTER TABLE collaboration_invitations
+      ADD CONSTRAINT collaboration_invitations_role_check CHECK (
+        role IN ('admin', 'editor', 'viewer')
+        OR (role = 'owner' AND project_id IS NOT NULL AND recipient_user_id IS NOT NULL)
+      );
+    DO $$ DECLARE part TEXT; BEGIN
+      FOREACH part IN ARRAY
+        ARRAY['project_grants', 'collaboration_invitations', 'project_visibility_events']
+      LOOP
+        IF EXISTS (
+          SELECT 1 FROM pg_constraint
+          WHERE conrelid = part::regclass AND conname = part || '_project_namespace_fk'
+            AND confupdtype <> 'c'
+        ) THEN
+          EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', part, part || '_project_namespace_fk');
+          EXECUTE format(
+            'ALTER TABLE %I ADD CONSTRAINT %I FOREIGN KEY (project_id, namespace_id)
+              REFERENCES projects(project_id, namespace_id) ON UPDATE CASCADE ON DELETE CASCADE',
+            part, part || '_project_namespace_fk'
+          );
+        END IF;
+      END LOOP;
+    END $$;
   `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)

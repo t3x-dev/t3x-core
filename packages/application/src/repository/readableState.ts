@@ -21,6 +21,13 @@ export function isRecord(value: Value): value is { [key: string]: Value } {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+/** "open_questions" reads as "Open questions". Names that look like code stay as they are. */
+export function label(name: string) {
+  if (!/^[\p{L}\p{N}_ ]+$/u.test(name) || /\p{Ll}\p{Lu}/u.test(name)) return name;
+  const words = name.replace(/_+/g, ' ').trim() || name;
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 /** Values keep their nesting: a group of fields becomes a section, everything else a field. */
 function section(name: string, value: { [key: string]: Value }): Section {
   const result: Section = { name, fields: [], sections: [] };

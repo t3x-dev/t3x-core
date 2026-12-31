@@ -24,13 +24,13 @@
   display: flex;
   min-height: 32px;
   align-items: center;
-  gap: 7px;
-  padding-inline: 9px;
+  gap: 8px;
+  padding-inline: 8px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-control);
   background: var(--surface-card);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .backButton:hover,
@@ -46,8 +46,8 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
   gap: 8px 12px;
   align-items: center;
-  padding: 12px 14px;
-  margin-bottom: 14px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
   background: var(--surface-card);
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-md);
@@ -64,17 +64,11 @@
   width: 100%;
   text-overflow: ellipsis;
   min-width: 0;
-  height: 32px;
-  padding-inline: 8px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-sm);
-  background: var(--surface-card);
-  color: var(--text-primary);
   font-weight: 400;
 }
 .range p {
   grid-column: 1 / -1;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 
@@ -94,10 +88,13 @@
   gap: 8px;
 }
 .listTitle {
-  padding-block: 0 10px;
+  padding-block: 0 8px;
 }
 .listTitle .filterControl {
-  width: 260px;
+  flex: 0 1 260px;
+}
+.listTitle .backButton {
+  flex: none;
 }
 .listTitle .backButton[data-active],
 .listTitle .backButton[aria-expanded="true"] {
@@ -116,7 +113,17 @@
   min-width: 0;
   border-radius: var(--radius-sm);
 }
-.filterControl select,
+.filterControl select {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding-left: 0;
+  border: 0;
+  background-color: transparent;
+  font-size: 13px;
+  outline: none;
+}
 .filterControl input,
 .searchControl input {
   min-width: 0;
@@ -145,8 +152,8 @@
 .scopeNote,
 .filterStatus,
 .includeMerged {
-  padding: 0 0 10px;
-  font-size: 12px;
+  padding: 0 0 8px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .filterStatus span {
@@ -174,20 +181,20 @@
 
 .spinner {
   display: inline-block;
-  margin-right: 6px;
+  margin-right: 8px;
   vertical-align: middle;
 }
 
 .detailHeader,
 .detailBody {
-  padding: 18px 20px;
+  padding: 16px 20px;
 }
 
 .readError {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px 12px;
+  gap: 8px 12px;
   font-size: 13px;
   overflow-wrap: anywhere;
 }
@@ -202,9 +209,9 @@
 }
 
 .detailHeader h2 {
-  margin-block: 12px 6px;
-  font-size: 20px;
-  font-weight: 700;
+  margin-block: 12px 8px;
+  font-size: 18px;
+  font-weight: 600;
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
@@ -214,7 +221,7 @@
 .baseline,
 .commitId {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .commitId {
@@ -253,7 +260,7 @@
 
 .diffFormats button {
   min-height: 32px;
-  padding: 4px 9px;
+  padding: 4px 8px;
   border-bottom: 2px solid transparent;
   color: var(--text-secondary);
   font-size: 13px;
@@ -262,7 +269,7 @@
 .diffFormats button[aria-pressed="true"] {
   border-color: var(--accent-commit);
   color: var(--text-primary);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 @media (max-width: 760px) {
@@ -275,16 +282,32 @@
   }
   .detailHeader,
   .detailBody {
-    padding: 14px;
+    padding: 16px;
+  }
+  /* The arrow alone leads back, so the title and its button stay on one row. */
+  header .backButton {
+    justify-content: center;
+    min-width: 44px;
+  }
+  header :is(.backButton span, .backButton + .backButton) {
+    display: none;
+  }
+  /* The links come after the facts, on their own line and from the left. */
+  .context .detailActions {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+  .context > span:has(svg) {
+    flex-wrap: nowrap;
   }
 }
 .commitMeta span {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 .commitId {
-  margin-top: 9px;
+  margin-top: 8px;
 }
 .commitId summary {
   width: fit-content;
@@ -293,8 +316,8 @@
   color: var(--accent-commit);
 }
 .commitId dl {
-  margin-top: 9px;
-  padding: 9px 12px;
+  margin-top: 8px;
+  padding: 8px 12px;
   border: 1px solid var(--stroke-divider);
   border-radius: var(--radius-md);
 }
@@ -324,20 +347,20 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 8px 12px;
 }
 .context {
   color: var(--text-secondary);
   font-size: 13px;
 }
 .context span {
-  gap: 5px;
+  gap: 4px;
   overflow-wrap: anywhere;
 }
 .context a {
   gap: 4px;
   min-height: 24px;
-  font-weight: 550;
+  font-weight: 500;
 }
 .detailActions {
   margin-left: auto;
@@ -348,14 +371,14 @@
 .reader {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
+  gap: 16px;
 }
 .reader[data-tracing] {
   grid-template-columns: minmax(0, 1fr) minmax(300px, 37%);
 }
 .trace {
   height: clamp(340px, 55vh, 620px);
-  margin-top: 14px;
+  margin-top: 16px;
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-md);
   overflow: hidden;
@@ -364,7 +387,7 @@
 .rangeList,
 .pullRequests:not(:empty),
 .scopeNote {
-  margin-top: 10px;
+  margin-top: 8px;
   font-size: 13px;
   overflow-wrap: anywhere;
 }
@@ -372,18 +395,18 @@
 .action summary,
 .commitId summary {
   cursor: pointer;
-  font-weight: 550;
-  padding-block: 6px;
+  font-weight: 500;
+  padding-block: 8px;
 }
 .rangeList li {
   justify-content: space-between;
-  padding-block: 6px;
+  padding-block: 8px;
   color: var(--text-secondary);
 }
 .pullRequests {
   display: grid;
   justify-items: start;
-  gap: 6px;
+  gap: 8px;
 }
 .rangeList a,
 .pullRequests a,
@@ -418,10 +441,10 @@
   margin-right: auto;
 }
 .evidence h4 {
-  margin: 16px 0 6px;
+  margin: 16px 0 8px;
 }
 .facts {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 .facts dd {
   color: var(--text-primary);
@@ -435,7 +458,7 @@
 }
 .action summary span {
   display: block;
-  margin: 4px 0 0 15px;
+  margin: 4px 0 0 16px;
   font-weight: 400;
   color: var(--text-secondary);
 }
@@ -468,5 +491,5 @@ li :is(.detailHeader, .detailBody) {
   border: 0;
 }
 li .detailHeader {
-  margin-bottom: 8px;
+  margin-top: 16px;
 }

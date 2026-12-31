@@ -5,7 +5,7 @@
   flex: none;
   min-width: 32px;
   height: 32px;
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: var(--corner-control);
   gap: 4px;
   color: var(--text-secondary);
@@ -17,7 +17,7 @@
 }
 .trigger small {
   color: var(--accent-commit);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 .trigger:disabled {
@@ -25,7 +25,7 @@
 }
 .menu[role="menu"] {
   border-radius: var(--corner-surface);
-  padding: 5px;
+  padding: 4px;
   max-height: min(340px, var(--radix-dropdown-menu-content-available-height));
   overflow-y: auto;
   min-width: 220px;
@@ -35,7 +35,7 @@
 .menu [role="menuitemcheckbox"] {
   min-height: 36px;
   border-radius: var(--corner-control);
-  gap: 9px;
+  gap: 8px;
   font-size: 0.875rem;
   cursor: pointer;
 }
@@ -46,7 +46,7 @@
   color: var(--accent-commit);
 }
 .menu .caption {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--text-tertiary);
 }
 .selected,
@@ -70,7 +70,7 @@
 .evidence section {
   border-top: 1px solid var(--stroke-divider);
   padding: 12px 0;
-  margin-top: 10px;
+  margin-top: 8px;
 }
 .evidence strong,
 .evidence h4 {
@@ -78,14 +78,14 @@
   color: var(--text-primary);
 }
 .evidence h4 {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 .evidence section > div > blockquote,
 .evidence details blockquote {
   white-space: pre-wrap;
   border-inline-start: 2px solid var(--stroke-default);
-  margin: 6px 0;
-  padding-inline-start: 10px;
+  margin: 8px 0;
+  padding-inline-start: 8px;
   color: var(--text-primary);
 }
 .evidence details mark {

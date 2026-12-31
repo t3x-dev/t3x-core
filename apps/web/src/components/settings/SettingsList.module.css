@@ -1,7 +1,7 @@
 /* Every Settings page is built from these parts, so rows line up from page to page. */
 .group {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 .head {
@@ -13,8 +13,8 @@
 }
 .head :is(h1, h2) {
   margin: 0;
-  font-size: 18px;
-  font-weight: 650;
+  font-size: 24px;
+  font-weight: 600;
   line-height: 24px;
   letter-spacing: -0.01em;
 }
@@ -28,7 +28,7 @@
   margin: 0;
   padding: 0;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--corner-art);
+  border-radius: var(--corner-surface);
   background: var(--surface-card);
   list-style: none;
   container-type: inline-size;
@@ -41,9 +41,9 @@
   grid-template-columns: 44px minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.1fr) 116px;
   align-items: center;
   align-content: center;
-  gap: 2px 14px;
+  gap: 2px 16px;
   min-height: 60px;
-  padding: 9px 16px;
+  padding: 8px 16px;
   font-size: 15px;
 }
 .list[data-columns="facts"] .row {
@@ -106,7 +106,7 @@
 .status {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
   font-size: 14px;
   color: var(--text-secondary);
@@ -120,7 +120,7 @@
   content: "";
 }
 .status[data-tone] {
-  font-weight: 550;
+  font-weight: 500;
 }
 .status[data-tone="good"] {
   color: var(--status-success);
@@ -137,13 +137,13 @@
   justify-content: flex-end;
 }
 .more {
-  padding: 4px 16px 18px;
+  padding: 4px 16px 16px;
 }
 .meter {
   display: block;
   max-width: 220px;
   height: 8px;
-  margin-top: 6px;
+  margin-top: 8px;
   border-radius: var(--corner-pill);
   background: var(--stroke-default);
   overflow: hidden;
@@ -166,9 +166,9 @@
   align-items: center;
   gap: 8px 16px;
   min-height: 60px;
-  padding: 9px 16px;
+  padding: 8px 16px;
   border: 1px solid var(--stroke-default);
-  border-radius: var(--corner-art);
+  border-radius: var(--corner-surface);
   background: var(--surface-card);
   color: var(--text-secondary);
   font-size: 15px;
@@ -184,14 +184,14 @@
 .form > label,
 .form fieldset > label {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   font-size: 14px;
-  font-weight: 550;
+  font-weight: 500;
 }
 .form fieldset {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -213,7 +213,7 @@
 }
 .form code {
   display: block;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-radius: var(--corner-surface);
   background: var(--surface-panel);
   overflow-wrap: anywhere;
@@ -223,14 +223,6 @@
 }
 .select {
   width: 100%;
-  min-height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--corner-control);
-  background: var(--surface-card);
-  color: inherit;
-  font: inherit;
-  font-weight: 400;
 }
 /* A phone, or a tablet beside the menu. */
 @container (max-width: 560px) {
@@ -240,6 +232,19 @@
   }
   .icon {
     grid-row: 1 / 3;
+  }
+  /* The task stands above its value, so neither is cut. */
+  .list[data-columns="facts"] .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+  }
+  .list[data-columns="facts"] .detail {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .list[data-columns="facts"] .action {
+    grid-row: 1 / 3;
+    grid-column: 2;
   }
   .list:not([data-columns]) .detail {
     display: none;
@@ -257,9 +262,6 @@
   .list:not([data-columns]) .action {
     grid-row: 1 / 3;
     grid-column: 3;
-  }
-  .list[data-columns="facts"] .row {
-    grid-template-columns: 74px minmax(0, 1fr) auto;
   }
   .list[data-columns="summary"] .row {
     grid-template-columns: minmax(0, 1fr) auto;

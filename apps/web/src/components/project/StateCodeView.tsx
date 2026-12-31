@@ -323,17 +323,17 @@ export function StateCodeView({
           <span>· {error ? '—' : lines.length} lines</span>
         </div>
       </div>
-      <div className={styles.noteRow}>
-        <span className={styles.infoIcon}>
-          <Info aria-hidden="true" />
-        </span>
-        <span>
-          This view and its copies show the field tree for <code>{commitHash}</code>.
-          {renderLayout
-            ? ' For relations, use Version actions → Export State → Full State.'
-            : ' Use Export for the complete State, including relations.'}
-        </span>
-      </div>
+      {!renderLayout && (
+        <div className={styles.noteRow}>
+          <span className={styles.infoIcon}>
+            <Info aria-hidden="true" />
+          </span>
+          <span>
+            This view and its copies show the field tree for <code>{commitHash}</code>. Use Export
+            for the complete State, including relations.
+          </span>
+        </div>
+      )}
     </div>
   );
   const details = (

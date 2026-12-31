@@ -2,7 +2,6 @@
 
 import {
   Blocks,
-  Braces,
   CalendarDays,
   FilePenLine,
   FilePlus2,
@@ -16,6 +15,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import Link from 'next/link';
+import { SchemaMark } from '@/components/icons/SchemaMark';
 import { StartChoice, StartRow } from '@/components/project/RepositoryStart';
 import { repositoryBranchHref, workspaceShellLocation } from '@/domain/project/repoPath';
 import { draftSchemaHref, schemaName } from '@/domain/schemas/schemaReading';
@@ -121,7 +121,7 @@ export function SchemaStart({
     workspace.revision !== undefined
   ) {
     return (
-      <StartRow icon={Braces} title={schemaName(effective)} detail="In your draft">
+      <StartRow icon={SchemaMark} title={schemaName(effective)} detail="In your draft">
         <Link
           href={draftSchemaHref(
             base,
@@ -145,7 +145,7 @@ export function SchemaStart({
   }
   if (workspace?.schemaBindings?.length)
     return (
-      <StartRow icon={Braces} title="Schema in your draft" detail="No draft yet">
+      <StartRow icon={SchemaMark} title="Schema in your draft" detail="No draft yet">
         <Link href={studio} prefetch={false} data-primary>
           Edit schema
         </Link>

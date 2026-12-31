@@ -34,7 +34,7 @@ export function RepositoryIconSettings({
       id="appearance"
       icon={Shapes}
       title="Logo"
-      description="People see it wherever this repository is listed."
+      description="People see it wherever this project is listed."
     >
       <div className="flex flex-wrap items-center gap-3">
         <RepositoryMark icon={icon} name={name} />
@@ -56,7 +56,7 @@ export function RepositoryIconSettings({
       </div>
       {open && (
         <PicturePicker
-          title="Repository logo"
+          title="Project logo"
           letters={{ shown: firstLetter(name), action: 'Use first letter' }}
           current={icon ? <RepositoryMark icon={icon} name={name} className={styles.fill} /> : null}
           selected={icon ? RepositoryIconSelectionSchema.safeParse(icon).data : null}

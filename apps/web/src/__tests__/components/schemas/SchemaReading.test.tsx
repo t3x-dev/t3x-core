@@ -200,7 +200,7 @@ describe('Read a specific Schema version', () => {
     data.draft.mockReturnValue({ error: 'Draft read failed' });
     ui.rerender(<SchemaReading projectId="p" canEdit />);
     expect(screen.getByRole('alert')).toHaveTextContent('Draft read failed');
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Create schema' })).toBeNull();
     data.draft.mockReturnValue({ view });
     ui.rerender(<SchemaReading projectId="p" canEdit={false} />);
@@ -232,6 +232,23 @@ describe('Read a specific Schema version', () => {
       rerender(<SchemaReading projectId="p" canEdit />);
       expect(screen.queryByText('Newer changes are in the editor')).not.toBeInTheDocument();
     }
+  });
+  it('opens for reading and says in one line that schema changes wait in the draft', () => {
+    data.draft.mockReturnValue({ view: { ...view, schemaHasChanges: true }, loading: false });
+    const { rerender } = render(<SchemaReading projectId="p" canEdit />);
+    expect(screen.getByRole('link', { name: 'Edit schema' })).toBeVisible();
+    const line = /schema changes that are not saved yet/;
+    expect(screen.getByText(line)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'See changes' }));
+    data.query = window.location.search;
+    rerender(<SchemaReading projectId="p" canEdit />);
+    expect(screen.queryByText(line)).not.toBeInTheDocument();
+    data.query = '';
+    rerender(<SchemaReading key="reader" projectId="p" />);
+    expect(screen.queryByText(line)).not.toBeInTheDocument();
+    data.draft.mockReturnValue({ view, loading: false });
+    rerender(<SchemaReading key="clean" projectId="p" canEdit />);
+    expect(screen.queryByText(line)).not.toBeInTheDocument();
   });
   it('pins the requested version even after the branch advanced, then returns to the same field', () => {
     const back = '/org/repo/commits/5?view=structure&field=' + encodeURIComponent(field);
@@ -345,7 +362,7 @@ describe('Read a specific Schema version', () => {
   it('keeps a missing or unbound snapshot distinct from a known draft', () => {
     data.commit.mockReturnValue({ snapshot: null, loading: false });
     const ui = render(<SchemaReading projectId="p" canEdit />);
-    expect(screen.getByText('Schema unavailable')).toBeVisible();
+    expect(screen.getByText('This version has no schema to show')).toBeVisible();
     expect(screen.queryByText('Weekly goals')).not.toBeInTheDocument();
     data.commit.mockReturnValue({ snapshot: { status: 'unbound' }, loading: false });
     ui.rerender(<SchemaReading projectId="p" canEdit />);
@@ -387,7 +404,7 @@ describe('Read a specific Schema version', () => {
     render(<SchemaReading projectId="p" canEdit />);
     expect(screen.getByRole('alert')).toHaveTextContent('Unavailable');
     expect(screen.queryByText('2.0')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(refresh).toHaveBeenCalledTimes(1);
   });
   it('does not allow editing a candidate from a historical commit', () => {

@@ -4,12 +4,12 @@ import {
   ArrowLeft,
   BookOpen,
   CheckCircle,
+  CircleAlert,
   Clock,
   Download,
   GitCompare,
   Loader2,
-  RefreshCw,
-  XCircle,
+  RotateCw,
 } from 'lucide-react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo } from 'react';
@@ -286,7 +286,7 @@ export default function RunDetailPage() {
       <div className="flex h-full flex-col gap-[var(--space-section)] p-[var(--space-page)]">
         <Card className="mx-auto max-w-md">
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-            <XCircle className="mb-[var(--space-group)] h-12 w-12 text-[var(--status-error)]" />
+            <CircleAlert className="mb-[var(--space-group)] h-12 w-12 text-[var(--status-error)]" />
             <h2 className="text-lg font-semibold">Report unavailable</h2>
             <p className="mt-2 text-sm text-muted-foreground">
               Could not read this report for the requested run and repository.
@@ -427,7 +427,7 @@ export default function RunDetailPage() {
               </DropdownMenuContent>
             </DropdownMenu>
             <Button variant="outline" size="sm" aria-label="Refresh report" onClick={refetch}>
-              <RefreshCw className="h-4 w-4" />
+              <RotateCw className="h-4 w-4" />
             </Button>
           </div>
         </header>
@@ -625,7 +625,7 @@ export default function RunDetailPage() {
                             >
                               <div className="flex items-start gap-3">
                                 {isFailed ? (
-                                  <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-error)]" />
+                                  <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-error)]" />
                                 ) : isWarning ? (
                                   <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-warning)]" />
                                 ) : (

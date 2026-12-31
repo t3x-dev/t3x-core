@@ -771,6 +771,17 @@ describe('ProjectDirectoryPage', () => {
     expect(screen.queryByRole('heading', { name: 'No repositories yet' })).not.toBeInTheDocument();
   });
 
+  it('answers an address that nobody has with a page that was not found', () => {
+    hookError = 'Namespace not found';
+    hookProjects = [];
+    render(<ProjectDirectoryPage ownerSlug="mistyped" />);
+    expect(screen.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+    const answer = screen.getByRole('alert');
+    expect(within(answer).getByRole('link', { name: 'Your repositories' })).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'New project' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
   it('retries a failed initial repository load from the failure state', () => {
     hookError = 'Network request failed. Check your connection and try again.';
     hookProjects = [];

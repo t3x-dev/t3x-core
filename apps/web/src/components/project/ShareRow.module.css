@@ -36,6 +36,14 @@
 .line:has([aria-expanded="true"]) > svg:last-child {
   transform: rotate(180deg);
 }
+.art {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  margin-inline: -4px;
+  border-radius: var(--corner-control);
+  overflow: hidden;
+}
 .text {
   display: grid;
   min-width: 0;

@@ -44,18 +44,18 @@ async function readSince(
     await markStateSeen(projectId, branch, head.hash);
     return null;
   }
+  // The next visit starts from here. This one keeps its marks until the person leaves.
+  if (!signal.aborted) await markStateSeen(projectId, branch, head.hash).catch(() => {});
   return { head: head.hash, personId: since.person_id, lastSeenAt: seen.at, baseline, changes };
 }
 
 /** What changed on this branch since the person last looked. The page works without it. */
 export function useStateSince(projectId: string, branch: string, head: ApiCommit | null) {
   const [list, setList] = useState<SinceList | null>(null);
-  const [error, setError] = useState(false);
   const usable = head && !head.contentUnavailable && head.project_id === projectId ? head : null;
 
   useEffect(() => {
     setList(null);
-    setError(false);
     if (!usable) return;
     const controller = new AbortController();
     readSince(projectId, branch, usable, controller.signal).then(
@@ -67,18 +67,5 @@ export function useStateSince(projectId: string, branch: string, head: ApiCommit
     return () => controller.abort();
   }, [projectId, branch, usable]);
 
-  return {
-    list: list?.head === usable?.hash ? list : null,
-    error,
-    async markSeen() {
-      if (!list) return;
-      setError(false);
-      try {
-        await markStateSeen(projectId, branch, list.head);
-        setList(null);
-      } catch {
-        setError(true);
-      }
-    },
-  };
+  return list?.head === usable?.hash ? list : null;
 }

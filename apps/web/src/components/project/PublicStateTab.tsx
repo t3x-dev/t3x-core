@@ -362,7 +362,6 @@ export function PublicStateTab({
       visitor={{
         fields,
         contents,
-        count: project.fields ?? model?.leaves.length,
         times: values?.commits.map(({ at }) => at) ?? [],
         moreTimes: values?.moreCommits ?? false,
         empty: values ? 'Nothing here yet' : 'The owner shares only the introduction',

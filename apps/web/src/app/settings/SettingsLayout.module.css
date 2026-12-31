@@ -22,7 +22,7 @@
   top: 24px;
 }
 .menu p {
-  margin: 18px 12px 4px;
+  margin: 16px 12px 4px;
   color: var(--text-secondary);
   font-size: 13px;
   line-height: 18px;
@@ -69,7 +69,7 @@
     max-width: none;
     margin-inline: 16px;
     width: auto;
-    padding: 14px 0 40px;
+    padding: 16px 0 40px;
   }
   .pick {
     display: flex;
@@ -77,7 +77,7 @@
     justify-content: space-between;
     width: 100%;
     min-height: 44px;
-    padding: 0 14px;
+    padding: 0 16px;
     border: 1px solid var(--stroke-default);
     border-radius: var(--corner-surface);
     background: var(--surface-card);
@@ -91,10 +91,10 @@
   .menu {
     position: static;
     display: none;
-    margin-top: 6px;
-    padding: 6px;
+    margin-top: 8px;
+    padding: 8px;
     border: 1px solid var(--stroke-default);
-    border-radius: var(--corner-art);
+    border-radius: var(--corner-surface);
     background: var(--surface-card);
   }
   .menu[data-open] {
@@ -104,7 +104,7 @@
     min-height: 44px;
   }
   .menu p {
-    margin-top: 10px;
+    margin-top: 8px;
   }
   .content {
     margin-top: 16px;

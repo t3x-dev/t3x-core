@@ -5,8 +5,9 @@ import type {
   StudioPreview,
   StudioSchemaEditCandidateSaveResult,
 } from '@t3x-dev/api-client';
-import { expect, type Page, test } from '@playwright/test';
-import { expectFixedSchemaReview } from '../fixtures/schema-review';
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import { waitForRequestBudget } from '../fixtures/api-helpers';
+import { expectSchemaCommit, saveSchemaButton } from '../fixtures/schema-review';
 import {
   account,
   authoringScopes,
@@ -26,19 +27,43 @@ type Activity = DraftVersion & {
   currentSchema: { schemaHash: string | null; definition: Record<string, unknown> | null };
 };
 
-async function submitPreparation(page: Page, path: string, previewHash: string) {
-  const save = page.getByRole('button', { name: 'Continue to review', exact: true });
+/** One press on Save: the checked preparation is applied and becomes one commit. */
+async function savePreparation(
+  page: Page,
+  path: string,
+  previewHash: string,
+  save: Locator,
+  beforeCommit?: (sent: unknown) => Promise<void>
+) {
+  const commits = '**/authoring/reviews';
+  let checked: Promise<void> | undefined;
+  if (beforeCommit)
+    await page.route(commits, async (route) => {
+      if (route.request().method() === 'POST') {
+        checked = response.then((result) => beforeCommit(result.request().postDataJSON()));
+        await checked.catch(() => undefined);
+      }
+      await route.continue();
+    });
   const response = page.waitForResponse(
     (result) =>
       result.request().method() === 'POST' && new URL(result.url()).pathname === `/api/v1${path}`
   );
-  await save.click();
+  await expect(save).toBeEnabled();
+  const { review_snapshot } = await expectSchemaCommit(page, () => save.click());
   const applied = await response;
+  if (beforeCommit) {
+    await page.unroute(commits);
+    expect(checked, 'The preparation was not repeated before the commit').toBeDefined();
+    await checked;
+  }
   expect(applied.ok(), `Schema preparation status ${applied.status()}`).toBe(true);
   const sent = applied.request().postDataJSON();
   expect(sent.previewHash).toBe(previewHash);
-  await expectFixedSchemaReview(page);
-  return sent as SchemaPreparationInput & { previewHash: string; requestId: string };
+  return {
+    sent: sent as SchemaPreparationInput & { previewHash: string; requestId: string },
+    commit: review_snapshot.objects.commit.digest as string,
+  };
 }
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
@@ -47,7 +72,7 @@ test.skip(
   'Requires an isolated authentication-enabled Schema authoring qualification stack.'
 );
 
-test('saved Schema candidate, read-only stdio preview, explicit Web adoption, and fixed Review', async ({
+test('saved Schema candidate, read-only stdio preview, one Save on the Web, and fixed Review', async ({
   page,
   request,
 }, testInfo) => {
@@ -162,11 +187,16 @@ test('saved Schema candidate, read-only stdio preview, explicit Web adoption, an
     expect(await activity()).toEqual(unattached);
 
     await page.goto(studioUrl);
-    await page.getByRole('button', { name: 'Review changes', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Check your schema changes' })).toBeVisible();
+    await expect(saveSchemaButton(page)).toBeEnabled();
     expect(await activity()).toEqual(unattached);
-    await submitPreparation(page, preparePath, initialPreview.previewHash);
+    const first = await savePreparation(
+      page,
+      preparePath,
+      initialPreview.previewHash,
+      saveSchemaButton(page)
+    );
     const adopted = await activity();
+    expect(adopted.basis.refHead).toBe(first.commit);
     expect(adopted.currentSchema.schemaHash).toBe(initialPreview.schemaHash);
     expect(adopted.current).toEqual(unattached.current);
 
@@ -268,41 +298,55 @@ test('saved Schema candidate, read-only stdio preview, explicit Web adoption, an
     expect(confirmedPreview.canPrepare).toBe(true);
     expect(confirmedPreview.after).toMatchObject({ candidate: { item: { title: 'Retained' } } });
 
+    // This test does in seconds what takes a person minutes.
+    await waitForRequestBudget(request, 'fresh');
     await page.goto(studioUrl);
-    await page.getByRole('button', { name: 'Review changes', exact: true }).click();
-    const save = page.getByRole('button', { name: 'Continue to review', exact: true });
+    await saveSchemaButton(page).click();
     await expect(page.getByRole('heading', { name: 'Update your content' })).toBeVisible();
+    const save = page.getByRole('button', { name: 'Save', exact: true });
     await expect(save).toBeDisabled();
-    await page.getByText('Advanced content edits', { exact: true }).click();
-    await page.getByRole('button', { name: '+ Add change', exact: true }).click();
-    await page.getByLabel('Action for change 1').selectOption('remove');
-    await page.getByLabel('Content path for change 1').fill(contentPath);
-    for (const checkbox of await page
-      .getByRole('group', { name: 'Confirm affected mappings' })
-      .getByRole('checkbox')
-      .all()) {
-      await checkbox.check();
-    }
-    await page.getByRole('button', { name: 'Preview changes', exact: true }).click();
-    await expect(save).toBeEnabled();
+    const values = page.getByRole('region', { name: 'Values to settle', exact: true });
+    await expect(values).toContainText('Remove this value');
+    await values.getByRole('button', { name: 'Remove Item › Obsolete', exact: true }).click();
     await page.screenshot({
       path: testInfo.outputPath('schema-adoption-preview.png'),
       animations: 'disabled',
     });
-    const exactRequest = await submitPreparation(page, preparePath, confirmedPreview.previewHash);
-    expect(await owner.actor('POST', preparePath, exactRequest)).toMatchObject({
-      outcome: 'reused',
-    });
+    const { sent: exactRequest, commit } = await savePreparation(
+      page,
+      preparePath,
+      confirmedPreview.previewHash,
+      save,
+      // An answer that got lost can be asked for again until the commit.
+      async (sent) =>
+        expect(await owner.actor('POST', preparePath, sent)).toMatchObject({ outcome: 'reused' })
+    );
+    // After it, the same request is refused and changes nothing, as the checks below show.
+    await expect(owner.actor('POST', preparePath, exactRequest)).rejects.toThrow('409');
     const prepared = await activity();
     expect(prepared.currentSchema.schemaHash).toBe(confirmedPreview.schemaHash);
     expect(prepared.current).toEqual({ candidate: { item: { title: 'Retained' } } });
+    expect(prepared.basis.refHead).toBe(commit);
+
+    // A later edit through MCP still goes through a fixed Review, which commits nothing itself.
+    await invoke(human, 't3x_edit', {
+      ...scope,
+      mode: 'draft',
+      source: { quote: 'Use a clearer title' },
+      request_id: randomUUID(),
+      expected_workspace_revision: prepared.workspaceRevision,
+      expected_revision: prepared.compositionRevision,
+      expected_ref_head: commit,
+      operations: [{ set: { path: 'candidate/item/title', value: 'A clearer title' } }],
+    });
+    const latest = await activity();
     const fixed = await invoke<PreparedReview>(human, 't3x_draft_review', {
       ...scope,
       action: 'prepare',
       request_id: randomUUID(),
-      expected_workspace_revision: prepared.workspaceRevision,
-      expected_revision: prepared.compositionRevision,
-      expected_ref_head: prepared.basis.refHead,
+      expected_workspace_revision: latest.workspaceRevision,
+      expected_revision: latest.compositionRevision,
+      expected_ref_head: commit,
     });
     const frozen = await invoke(human, 't3x_draft_review', {
       ...scope,
@@ -311,7 +355,7 @@ test('saved Schema candidate, read-only stdio preview, explicit Web adoption, an
     });
     expect(frozen).toMatchObject({ snapshot_digest: fixed.review.snapshot_digest });
     expect(JSON.stringify(frozen)).toContain(confirmedPreview.schemaHash);
-    expect((await activity()).basis.refHead).toBeNull();
+    expect((await activity()).basis.refHead).toBe(commit);
   } finally {
     await Promise.allSettled([human, machine, foreign, reader].map((client) => client.close()));
   }

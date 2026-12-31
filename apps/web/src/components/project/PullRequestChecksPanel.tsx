@@ -1,9 +1,17 @@
 'use client';
 
-import { ArrowRight, CircleDashed, RefreshCw, ShieldCheck, XCircle } from 'lucide-react';
+import {
+  ArrowRight,
+  CircleAlert,
+  CircleCheck,
+  Clock3,
+  LoaderCircle,
+  TriangleAlert,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import { CheckBlocks } from '@/components/page/Facts';
+import { When } from '@/components/shared/When';
 import { shortHash } from '@/domain/format/formatters';
 import { checksHref, orderedPrChecks, passedCheckCount } from '@/domain/project/checks';
 import { pullRequestsHref } from '@/domain/project/repoPath';
@@ -19,13 +27,12 @@ export interface PullRequestCheck {
   id: string;
   label: string;
   completedAt?: string | null;
-  status: ApiProjectPullRequestCheck['status'] | 'not_verified';
+  status: ApiProjectPullRequestCheck['status'];
   detail: string;
 }
 
 export const CHECK_STATUS_LABELS: Record<PullRequestCheck['status'], string> = {
   passed: 'Passed',
-  not_verified: 'Not verified',
   failed: 'Failed',
   blocked: 'Blocked',
   warning: 'Warning',
@@ -35,27 +42,25 @@ export const CHECK_STATUS_LABELS: Record<PullRequestCheck['status'], string> = {
 
 export function CheckIcon({ status }: { status: PullRequestCheck['status'] }) {
   if (status === 'passed') {
-    return <ShieldCheck aria-hidden="true" />;
+    return <CircleCheck aria-hidden="true" />;
   }
 
   if (status === 'blocked') {
-    return <XCircle aria-hidden="true" />;
+    return <CircleAlert aria-hidden="true" />;
   }
 
   if (status === 'failed') {
-    return <XCircle aria-hidden="true" />;
-  }
-
-  if (status === 'not_verified') {
-    return <CircleDashed aria-hidden="true" />;
+    return <CircleAlert aria-hidden="true" />;
   }
 
   if (status === 'warning') {
-    return <RefreshCw aria-hidden="true" />;
+    return <TriangleAlert aria-hidden="true" />;
   }
 
-  return (
-    <RefreshCw aria-hidden="true" className={status === 'running' ? 'animate-spin' : undefined} />
+  return status === 'running' ? (
+    <LoaderCircle aria-hidden="true" className="animate-spin" />
+  ) : (
+    <Clock3 aria-hidden="true" />
   );
 }
 
@@ -240,8 +245,7 @@ export function PullRequestChecksPanel({
                   </>
                 ) : (
                   // Only a problem needs words here. All evidence is in Run.
-                  !['passed', 'not_verified'].includes(check.status) &&
-                  check.detail && <p>{check.detail}</p>
+                  check.status !== 'passed' && check.detail && <p>{check.detail}</p>
                 )}
                 {onConflict && check === conflict && (
                   <button type="button" className={detailStyles.textButton} onClick={onConflict}>
@@ -295,10 +299,7 @@ export function PullRequestChecksPanel({
             <h2>Run</h2>
             {checkedAt > 0 && (
               <p className={styles.timestamp}>
-                Last result{' '}
-                <time dateTime={new Date(checkedAt).toISOString()}>
-                  {new Date(checkedAt).toLocaleString()}
-                </time>
+                Last result <When at={new Date(checkedAt).toISOString()} />
               </p>
             )}
             <Link className={styles.run} prefetch={false} href={summaryHref}>

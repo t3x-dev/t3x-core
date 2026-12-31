@@ -24,9 +24,7 @@ export function commitActor(
 ) {
   const actor = commit.committed_by ?? commit.decided_by;
   if (!actor) return commit.author?.name ?? commit.author?.id;
-  return (
-    actorName(actor.id) ?? (actor.id === 'human:local-user' ? 'You' : actor.id.replace(/^\w+:/, ''))
-  );
+  return actorName(actor.id) ?? actor.id.replace(/^\w+:/, '');
 }
 
 export function commitByline(
@@ -39,7 +37,7 @@ export function commitByline(
   const actor = commit.committed_by ?? commit.decided_by;
   if (actor) {
     const label =
-      actorName?.(actor.id) ??
+      actorName?.(actor.id)?.replace(/^You$/, 'you') ??
       (actor.id.startsWith(`${actor.kind}:`) ? actor.id : `${actor.kind} ${actor.id}`);
     return `${commit.committed_by ? 'Committed' : 'Decided'} by ${label}`;
   }
@@ -66,7 +64,7 @@ export function commitTitle(message: string | null | undefined, operationCount?:
   if (recorded) return workspaceMessage.test(recorded) ? 'Workspace submission' : recorded;
   return operationCount === undefined
     ? 'No commit message'
-    : `Recorded effect · ${operationCount} operation${operationCount === 1 ? '' : 's'}`;
+    : `No message · ${operationCount} edit${operationCount === 1 ? '' : 's'}`;
 }
 
 /** Human-friendly relative time string from an ISO-8601 timestamp. */

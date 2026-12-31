@@ -30,7 +30,7 @@
   color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.35;
-  margin-top: 3px;
+  margin-top: 4px;
 }
 .body {
   flex: 1;
@@ -62,7 +62,7 @@
   height: auto;
   min-height: 36px;
   line-height: 1.25;
-  padding-block: 6px;
+  padding-block: 8px;
 }
 .frame :is(button, a, summary):focus-visible {
   outline: 2px solid var(--ring);
@@ -73,7 +73,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 8px 12px;
 }
 .title h2 {
   min-width: 0;
@@ -81,7 +81,7 @@
 .tools {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-left: auto;
 }
 .title a {
@@ -89,7 +89,7 @@
   align-items: center;
   min-height: 32px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.35;
 }
 .frame > header:has(.title) {

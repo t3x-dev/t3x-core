@@ -14,7 +14,7 @@
   grid-template-columns: minmax(180px, 1fr) minmax(215px, 1.1fr) minmax(0, 2.5fr) auto;
   align-items: start;
   gap: 12px 16px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .ruleForm[data-relation] {
   grid-template-columns: minmax(165px, 1fr) minmax(210px, 1.2fr) repeat(3, minmax(0, 1fr));
@@ -25,7 +25,7 @@
   display: grid;
   align-items: start;
   gap: 4px;
-  font-size: 12px;
+  font-size: 13px;
   min-width: 0;
 }
 .ruleForm > label > select {
@@ -39,7 +39,7 @@
 }
 .ruleForm > div:last-of-type label {
   line-height: 16px;
-  font-size: 12px;
+  font-size: 13px;
   margin: 0;
   color: inherit;
 }
@@ -50,8 +50,8 @@
 .ruleForm input {
   width: 100%;
   min-width: 0;
-  height: 34px;
-  font-size: 13px;
+  height: 32px;
+  font-size: 14px;
 }
 .ruleForm > button {
   margin-top: 20px;

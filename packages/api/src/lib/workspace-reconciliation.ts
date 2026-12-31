@@ -37,6 +37,7 @@ import {
 } from '@t3x-dev/storage';
 import { canonicalizeProtocolValue } from '@t3x-dev/transition';
 import { normalizeYSchemaObject, validateTree } from '@t3x-dev/yschema';
+import { hasWaitingSchemaEdit, withoutFinishedSchemaEdit } from './finished-schema-edit';
 import {
   applyMoves,
   movedApart,
@@ -773,7 +774,7 @@ export async function decideWorkspaceReconciliation(
     };
     return {
       workspace: {
-        ...workspace,
+        ...withoutFinishedSchemaEdit(workspace, nextSchema.schemaHash),
         authoringLedger: ledger,
         authoringBasis: nextBasis,
         baseCommitHash: preparation.currentRefHead,
@@ -845,7 +846,7 @@ export async function reconcileWorkspaceAuthoring(
     if (
       input.onlyIfClean &&
       (!isDeepStrictEqual(local, current.ledger.base) ||
-        workspace.schemaEditCandidate ||
+        hasWaitingSchemaEdit(workspace) ||
         workspace.schemaPending)
     )
       return { workspace: null, value: { kind: 'pending' as const } };
@@ -894,7 +895,7 @@ export async function reconcileWorkspaceAuthoring(
     };
     return {
       workspace: {
-        ...workspace,
+        ...withoutFinishedSchemaEdit(workspace, preparation.schemaMerged.schemaHash),
         authoringLedger: ledger,
         authoringBasis: nextBasis,
         baseCommitHash: preparation.currentRefHead,

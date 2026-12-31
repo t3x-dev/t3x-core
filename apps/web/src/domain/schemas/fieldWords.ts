@@ -1,9 +1,11 @@
 import type { YValue } from '@t3x-dev/yops';
 import { canonicalJson } from '@t3x-dev/yops/canonical';
+import type { SchemaMode } from '@t3x-dev/yschema';
 import type { ChangeKind, NamedChange } from '@/domain/changes/changePresentation';
 import { reviewChangedFields } from '@/domain/workspaces/reviewComparison';
 import { fieldConstraintLabels } from './fieldValidation';
 import { type SchemaDefinition, type SchemaFieldRow, schemaFieldRows } from './schemaFieldEditing';
+import { schemaModeLabels } from './schemaRestrictions';
 
 export const schemaFieldTypeLabels: Record<string, string> = {
   string: 'Text',
@@ -57,7 +59,7 @@ export function ruleWords({ definition }: Pick<SchemaFieldRow, 'definition'>): s
 }
 
 /** What the row itself holds. Its fields and child sections are rows of their own. */
-function ownValue({ definition, required }: SchemaFieldRow) {
+export function rowRule({ definition, required }: SchemaFieldRow) {
   const { slots: _slots, requiredSlots: _required, children, ...own } = definition;
   const entries = Object.entries({
     ...own,
@@ -92,7 +94,7 @@ export function schemaRowChanges(
   for (const row of rows) {
     const old = before.get(row.path);
     before.delete(row.path);
-    const kind = !old ? 'added' : ownValue(old) === ownValue(row) ? undefined : 'edited';
+    const kind = !old ? 'added' : rowRule(old) === rowRule(row) ? undefined : 'edited';
     if (!kind) continue;
     changed.set(row.path, { kind, before: old });
     all.push({ kind, crumbs: row.semanticPath.split('/') });
@@ -124,6 +126,7 @@ export function fieldSummary(
     ...others.map(([key, value]): string => {
       if (key === 'description') return said(value);
       if (key === 'examples') return examples(value);
+      if (key === 'mode') return schemaModeLabels[value as SchemaMode]?.name ?? said(value);
       if (key === 'items' && value && typeof value === 'object' && !Array.isArray(value))
         return `Each: ${fieldSummary({
           kind: 'slot',
@@ -158,6 +161,22 @@ export interface SchemaFieldChange {
   after?: unknown;
 }
 
+const isEmpty = (value: unknown) =>
+  value === undefined ||
+  value === false ||
+  (value !== null && typeof value === 'object' && !Object.keys(value).length);
+
+/** A new Schema also stores its format, a name that T3X made and empty lists. Nobody wrote those. */
+function isWritten({ node, before, after }: ReturnType<typeof reviewChangedFields>[number]) {
+  const values = [before?.value, after?.value];
+  return !(
+    node.path === 'yschema' ||
+    (node.path === 'name' &&
+      values.every((name) => name === undefined || String(name).startsWith('studio:'))) ||
+    values.every(isEmpty)
+  );
+}
+
 /** One change for each section or field, then the relations and shared rules. */
 export function schemaFieldChanges(
   before: SchemaDefinition,
@@ -184,7 +203,7 @@ export function schemaFieldChanges(
       changes.push({ path: row.semanticPath, kind: 'removed', before: fieldSummary(row) });
   const { nodes: _before, ...beforeRest } = before;
   const { nodes: _after, ...afterRest } = after;
-  for (const row of reviewChangedFields(beforeRest, afterRest))
+  for (const row of reviewChangedFields(beforeRest, afterRest).filter(isWritten))
     changes.push({
       path: row.node.path,
       kind: row.kind === 'added' || row.kind === 'removed' ? row.kind : 'edited',

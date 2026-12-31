@@ -42,7 +42,7 @@ describe('ProjectVisibilitySettings', () => {
       'private'
     );
     expect(screen.getByRole('button', { name: 'Save visibility' })).toBeDisabled();
-    expect(screen.getByText(/Public discovery and managed-AI grants are separate/)).toBeVisible();
+    expect(screen.getByText('Choose who can see this project.')).toBeVisible();
   });
 
   it('requires explicit publication confirmation and sends compare-and-set input', async () => {

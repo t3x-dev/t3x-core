@@ -2,7 +2,7 @@
 .bar {
   display: grid;
   grid-template-columns: repeat(24, minmax(0, 1fr));
-  gap: 3px;
+  gap: 4px;
   height: 18px;
   color: var(--action);
 }
@@ -15,11 +15,6 @@
 }
 .bar > [data-filled] {
   background: currentColor;
-  animation: stand 0.3s ease-out calc(var(--place) * 18ms) backwards;
-}
-/* Like the fourth block of the logo, the newest one comes from outside and finds its place. */
-.bar > [data-newest] {
-  animation: home 0.75s cubic-bezier(0.25, 1.25, 0.4, 1) calc(var(--place) * 18ms + 0.2s) backwards;
 }
 .bar[data-level="near"] > [data-newest] {
   background: var(--status-warning);
@@ -27,21 +22,11 @@
 .bar[data-level="full"] > [data-newest] {
   background: var(--status-error);
 }
-@keyframes stand {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes home {
-  from {
-    opacity: 0;
-    transform: translate(12px, -12px);
-  }
-}
 
+/* The row around the bar. Only a hosted account with a plan shows it. */
 .row {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   padding: 16px;
 }
 .head,
@@ -76,12 +61,4 @@
   .row {
     padding-inline: 12px;
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  .bar > [data-filled] {
-    animation: none;
-  }
-}
-:global([data-reduced-motion="true"]) .bar > [data-filled] {
-  animation: none;
 }

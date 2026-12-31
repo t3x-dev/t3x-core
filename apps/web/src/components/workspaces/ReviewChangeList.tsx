@@ -39,6 +39,9 @@ export function ReviewChangeList({
   operations,
   sources,
   base,
+  proposed,
+  columns,
+  rules,
 }: {
   changes: readonly ReviewedChange[];
   label: string;
@@ -49,6 +52,12 @@ export function ReviewChangeList({
   sources?: ReviewSources;
   /** The version that these changes start from, so a row can say what it replaces. */
   base?: DraftBase;
+  /** The branch that already holds the changes, such as the source of a pull request. */
+  proposed?: DraftBase;
+  /** Leave the column names out inside another list. */
+  columns?: boolean;
+  /** The changes are in the rules of a schema. */
+  rules?: boolean;
 }) {
   // Undefined follows the review: it opens the next change whose source needs a person.
   const [chosen, setChosen] = useState<string | null>();
@@ -57,13 +66,13 @@ export function ReviewChangeList({
       ? changes.map((change) => changedPlace(change).id).find((id) => sources?.needsPerson(id))
       : chosen;
   return (
-    <div className={styles.changedFields}>
+    <div className={styles.changedFields} data-inside={columns === false || undefined}>
       {sources && sources.total > 0 && (
         <p className={styles.sourceCount}>
           {sources.checked} of {sources.total} sources checked
         </p>
       )}
-      <ChangeRows label={label}>
+      <ChangeRows label={label} columns={columns}>
         {changes.map((change) => {
           const { path, kind, before, after, crumbs } = change;
           const { id, move } = changedPlace(change);
@@ -77,6 +86,7 @@ export function ReviewChangeList({
               kind={kind}
               before={before}
               after={after}
+              rule={rules}
               expanded={expanded}
               toggleLabel={`Inspect ${path || '(root)'}`}
               onToggle={() => setChosen(expanded ? null : id)}
@@ -84,9 +94,12 @@ export function ReviewChangeList({
             >
               <DraftStory
                 base={base}
+                proposed={proposed}
                 path={shown}
                 beforePath={move && (authoringSemanticPath(move.from) || move.from)}
                 added={kind === 'added'}
+                removed={kind === 'removed'}
+                after={rules ? undefined : after}
                 words={sources?.story(id, () => setChosen(undefined))}
               >
                 {recorded.length > 0 && (

@@ -52,7 +52,7 @@ export function ChangeStory({
       }}
       conflict={change.conflict}
       openInState
-      approved={merged && change.decision === 'approved'}
+      approved={merged && (change.decision === 'approved' || change.decision === 'included')}
       flush={flush}
       rows={
         change.conflict &&

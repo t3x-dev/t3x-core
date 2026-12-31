@@ -22,6 +22,10 @@ function invitationHref(item: ReceivedCollaborationInvitation): string {
     : '/settings/members';
 }
 
+function isOffer(item: ReceivedCollaborationInvitation): boolean {
+  return item.invitation.role === 'owner';
+}
+
 export function InvitationsPageContent() {
   const client = getSharedApiClient();
   const { invitations, loading, error, refresh, refreshOnEntry, remove } = useInvitationInbox();
@@ -89,7 +93,9 @@ export function InvitationsPageContent() {
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium">Invitation accepted</p>
               <p className="truncate text-xs text-[var(--text-secondary)]">
-                You can now collaborate on {invitationTarget(accepted)}.
+                {isOffer(accepted)
+                  ? `${accepted.project?.name} is now in your account.`
+                  : `You can now collaborate on ${invitationTarget(accepted)}.`}
               </p>
             </div>
             <Button asChild size="sm">
@@ -125,24 +131,29 @@ export function InvitationsPageContent() {
               return (
                 <section
                   key={item.invitation.invitation_id}
-                  className="rounded-2xl border border-[var(--stroke-divider)] bg-[var(--surface-primary)] p-5"
+                  className="rounded-2xl border border-[var(--stroke-divider)] bg-[var(--surface-primary)] p-4"
                 >
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
                     <div className="min-w-0 flex-1">
                       <p className="text-sm text-[var(--text-secondary)]">
-                        You were invited to collaborate on
+                        {isOffer(item)
+                          ? 'You were offered ownership of'
+                          : 'You were invited to collaborate on'}
                       </p>
                       <h2 className="mt-1 truncate text-lg font-semibold text-[var(--text-primary)]">
                         {invitationTarget(item)}
                       </h2>
                       <p className="mt-1 text-xs text-[var(--text-tertiary)]">
-                        {item.invitation.role} access · expires{' '}
-                        {new Date(item.invitation.expires_at).toLocaleDateString()}
+                        {isOffer(item)
+                          ? 'Moves to your account and counts toward your plan'
+                          : `${item.invitation.role} access`}{' '}
+                        · expires {new Date(item.invitation.expires_at).toLocaleDateString()}
                       </p>
                     </div>
                     <div className="flex gap-2">
                       <Button disabled={busy} onClick={() => void accept(item)}>
-                        {busy && <Loader2 className="h-4 w-4 animate-spin" />} Accept invitation
+                        {busy && <Loader2 className="h-4 w-4 animate-spin" />}{' '}
+                        {isOffer(item) ? 'Accept repository' : 'Accept invitation'}
                       </Button>
                       <Button disabled={busy} variant="outline" onClick={() => void decline(item)}>
                         <X className="h-4 w-4" /> Decline

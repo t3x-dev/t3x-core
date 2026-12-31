@@ -136,4 +136,53 @@ describe('visual token contract', () => {
     expect(inStyles).toBeLessThanOrEqual(94);
     expect(inClasses).toBeLessThanOrEqual(197);
   });
+
+  /** Declarations that leave a shared scale. Discover's posters are artwork. */
+  const strays = (rule: RegExp, allowed: (value: string) => boolean) =>
+    styleSheets
+      .filter(({ name }) => name.startsWith('components/') && !name.includes('explore/showcase/'))
+      .flatMap(({ name, content }) =>
+        Array.from(content.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(rule))
+          .filter(([, value]) => !allowed(value ?? ''))
+          .map(([found]) => name + ' ' + found.trim())
+      );
+  // The classic workspace still holds most of these. Lower the limits, never raise them.
+  it.each([
+    [
+      'text sizes',
+      /font-size:\s*(\d+(?:\.\d+)?)px/g,
+      (value: string) => ['13', '14', '15', '16', '18', '24'].includes(value),
+      276,
+    ],
+    [
+      'text weights',
+      /font-weight:\s*(\d+)/g,
+      (value: string) => ['400', '500', '600'].includes(value),
+      43,
+    ],
+    [
+      'distances between parts',
+      /(?<![\w-])gap:\s*([^;}]+)/g,
+      (value: string) =>
+        !/\d+px/.test(value) ||
+        (value.match(/\d+(?=px)/g) ?? []).every((n) =>
+          ['0', '1', '2', '4', '8', '12', '16', '20', '24', '32'].includes(n)
+        ),
+      125,
+    ],
+    [
+      'shadows',
+      /box-shadow:\s*([^;}]+)/g,
+      (value: string) => /none|var\(--shadow|inset|0 0 0 /.test(value),
+      23,
+    ],
+    [
+      'motion times',
+      /transition(?:-duration)?:\s*([^;}]+)/g,
+      (value: string) => !/(?<![\w-])\d*\.?\d+m?s/.test(value),
+      12,
+    ],
+  ] as const)('does not add %s outside the shared scale', (_, rule, allowed, limit) => {
+    expect(strays(rule, allowed).length).toBeLessThanOrEqual(limit);
+  });
 });

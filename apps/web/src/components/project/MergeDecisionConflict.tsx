@@ -24,7 +24,10 @@ function decisionRows(
   const refused = new Set(
     [content, other].flatMap((choices) =>
       pullRequestChanges(review, choices)
-        .filter(({ conflict, decision }) => conflict || decision !== 'approved')
+        .filter(
+          ({ conflict, decision }) =>
+            conflict || (decision !== 'approved' && decision !== 'included')
+        )
         .map(({ id }) => id)
     )
   );

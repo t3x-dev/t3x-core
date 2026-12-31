@@ -1,9 +1,9 @@
 .select {
   min-width: 0;
-  height: 36px;
-  padding: 6px 10px;
+  height: 32px;
+  padding: 4px 12px;
   gap: 8px;
-  background: var(--surface-panel);
+  background: var(--surface-card);
   border: 1px solid var(--stroke-default);
   border-radius: var(--corner-control);
   color: var(--text-primary);
@@ -28,19 +28,19 @@
   min-width: var(--radix-select-trigger-width);
   max-width: min(360px, calc(100vw - 24px));
   border: 1px solid var(--stroke-default);
-  border-radius: var(--corner-control);
+  border-radius: var(--corner-surface);
   background: var(--surface-elevated);
-  box-shadow: var(--fx-shadow-lg);
+  box-shadow: var(--shadow-menu);
 }
 .selectMenu .selectItem {
   min-height: 36px;
   gap: 8px;
-  padding: 8px 32px 8px 10px;
+  padding: 8px 32px 8px 8px;
   font-size: 14px;
   line-height: 20px;
 }
 .tagTrigger {
-  min-height: 36px;
+  min-height: 32px;
   font-size: 14px;
   gap: 8px;
 }
@@ -51,7 +51,7 @@
   height: 20px;
   border-radius: var(--radius-sm);
   background: var(--surface-panel);
-  font-size: 12px;
+  font-size: 13px;
 }
 .tagPanel {
   width: 340px;
@@ -61,28 +61,28 @@
   border-color: var(--stroke-default);
   background: var(--surface-elevated);
   color: var(--text-primary);
-  box-shadow: var(--fx-shadow-lg);
+  box-shadow: var(--shadow-menu);
 }
 .panelHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 16px 10px;
+  padding: 16px 16px 8px;
 }
 .panelHeader h3 {
   font-size: 16px;
   font-weight: 600;
 }
 .panelHeader button {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 .panelSearch {
   position: relative;
-  margin: 0 12px 10px;
+  margin: 0 12px 8px;
 }
 .panelSearch > svg {
   position: absolute;
@@ -105,9 +105,9 @@
 .tagOption {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-height: 42px;
-  padding: 6px 8px;
+  padding: 8px 8px;
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
@@ -122,18 +122,18 @@
 .tagOption > span:last-child {
   margin-left: auto;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .panelFooter {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   border-top: 1px solid var(--stroke-divider);
   background: var(--surface-app);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
 }
 .panelEmpty {
   padding: 20px 16px;
@@ -151,7 +151,7 @@
 }
 .tagEditor {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 .tagEditorHeading label {
   font-size: 14px;
@@ -160,7 +160,7 @@
 .selectedTags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 .tagEditorHeading {
@@ -177,7 +177,7 @@
 .tagEditor > p {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
 }
 .tagEditor > p[role="alert"] {

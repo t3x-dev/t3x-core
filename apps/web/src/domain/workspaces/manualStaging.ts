@@ -1,11 +1,7 @@
 import type { TransitionProtocolValue, WorkspaceAuthoringCard } from '@t3x-dev/api-client';
 import { applyYOps, type YOp, type YValue } from '@t3x-dev/yops';
 import { resolvePath } from '@t3x-dev/yops/paths';
-import {
-  type ComposeObjectCard,
-  composeObjectChangeCards,
-  composeValuesEqual,
-} from './composeObjectChanges';
+import { composeValuesEqual } from './composeObjectChanges';
 import {
   type DraftYOp,
   draftOpReason,
@@ -22,13 +18,6 @@ export interface StagedManualCard {
   createdAt: string;
   beforeDocument?: unknown;
 }
-
-export interface ManualStagingControls {
-  items: StagedManualCard[];
-  current?: TransitionProtocolValue;
-}
-
-export const MANUAL_STAGING_EVENT_ID = 'manual-staging';
 
 export function applyDraftOpsToCurrent(current: unknown, operations: readonly DraftYOp[]): unknown {
   const result = applyYOps((current ?? {}) as YValue, operations as YOp[]);
@@ -97,33 +86,6 @@ export function stageDraftOp(
   };
 }
 
-export function stageDraftOps(
-  current: unknown,
-  operations: readonly DraftYOp[],
-  reason?: string
-): { current: unknown; items: StagedManualCard[] } {
-  let next = current;
-  const items: StagedManualCard[] = [];
-  for (const operation of operations) {
-    const staged = stageDraftOp(next, operation, reason ?? draftOpReason(operation));
-    next = staged.current;
-    items.push(staged.item);
-  }
-  return { current: next, items };
-}
-
-export function previewStagedCurrent<T>(
-  published: T,
-  items: readonly Pick<StagedManualCard, 'operation'>[]
-): T {
-  return items.length
-    ? (applyDraftOpsToCurrent(
-        published,
-        items.map((item) => item.operation)
-      ) as T)
-    : published;
-}
-
 /** Keep browser-only edits, but never apply stale values over a changed branch silently. */
 export function assertStagedEditsCurrent<T>(published: T, items: readonly StagedManualCard[]): T {
   let current: unknown = published;
@@ -163,36 +125,3 @@ export function writtenReason(action: { channel: string; reason?: string }) {
     action.channel === 'manual' && /^(Manual edits \(\d+\)|[a-z_]+ \S+)$/.test(action.reason ?? '');
   return generated ? undefined : action.reason;
 }
-
-/** Group display only; the original items remain the ordered operations sent together. */
-export function stagedObjectGroups(
-  items: readonly StagedManualCard[],
-  current?: TransitionProtocolValue
-): { card: ComposeObjectCard; items: StagedManualCard[] }[] {
-  let preview: TransitionProtocolValue | undefined;
-  try {
-    preview = current === undefined ? undefined : previewStagedCurrent(current, items);
-  } catch {
-    return items.map((item) => ({ card: item.card, items: [item] }));
-  }
-  const cards = composeObjectChangeCards(
-    items.map((item) => item.card),
-    current,
-    preview,
-    { includeUnchanged: true }
-  );
-  const groups = cards.map((card) => ({
-    card,
-    items: items.filter((item) =>
-      (card.objectChange?.sources ?? card.sourceCards ?? [card]).includes(item.card)
-    ),
-  }));
-  // Even canceled or legacy operations remain visible.
-  for (const item of items)
-    if (!groups.some((group) => group.items.includes(item)))
-      groups.push({ card: item.card, items: [item] });
-  return groups;
-}
-
-export const UNGROUPED_MANUAL_HINT =
-  'Wait for your local changes to save before asking the assistant to add changes.';

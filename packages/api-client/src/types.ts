@@ -841,6 +841,8 @@ export interface WorkspaceTransitionReviewSnapshotEnvelope {
   };
   /** What moved since this undecided Review was prepared. A Decision on it is refused. */
   outdated?: 'draft' | 'branch';
+  /** With `outdated: 'draft'`: only something around the reviewed changes is new, such as a chat. */
+  same_changes?: boolean;
   schema_review?: import('./schema-studio').WorkspaceFullSchemaReview | null;
   snapshot_id: string;
   snapshot_digest: string;

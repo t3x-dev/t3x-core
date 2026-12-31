@@ -15,7 +15,7 @@ describe('Checks identity and navigation', () => {
   it('orders readiness by status then name without reordering the recorded evidence', () => {
     const raw = [
       { status: 'passed', title: 'Target', id: 't' },
-      { status: 'not_verified', title: 'Evidence', id: 'e' },
+      { status: 'warning', title: 'Evidence', id: 'e' },
       { status: 'blocked', title: 'Conflict', id: 'c' },
       { status: 'passed', title: 'Source', id: 's' },
     ];
@@ -226,8 +226,7 @@ describe('Checks identity and navigation', () => {
         ],
       },
     });
-    expect(items[0].status).toBe('not_verified');
-    expect(items[1].status).toBe('failed');
-    expect(items[0].evidence).toMatchObject({ status: 'passed' });
+    // The first line never checked anything, so it is not listed.
+    expect(items.map(({ id, status }) => [id, status])).toEqual([['f', 'failed']]);
   });
 });

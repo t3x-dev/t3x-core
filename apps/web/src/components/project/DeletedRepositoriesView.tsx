@@ -6,8 +6,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Info,
-  RefreshCw,
   RotateCcw,
+  RotateCw,
   Search,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -171,7 +171,7 @@ export function DeletedRepositoriesView({
             size="icon"
             variant="outline"
           >
-            <RefreshCw
+            <RotateCw
               aria-hidden="true"
               className={list.loading ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
             />

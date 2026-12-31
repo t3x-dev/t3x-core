@@ -7,7 +7,8 @@ export function describePullRequestCheck(message: string) {
   return match ? `${shortHash(match[1])} was the head of ${match[2]} when checked.` : message;
 }
 
-export function isUnverifiedPullRequestCheck(message: string) {
+/** Older pull requests also saved two lines that never checked anything. No page shows them. */
+export function isEmptyPullRequestCheck(message: string) {
   return /No CommitV2 Statement constraint provider configured|node\(s\) in merge result|No nodes to verify/.test(
     message
   );
@@ -196,18 +197,16 @@ export function checkItems(record: CheckRecord): CheckItem[] {
     }));
   }
   if (record.kind === 'pull-request') {
-    return entries(p.checks).map((check) => {
+    return entries(p.checks).flatMap((check) => {
       const message = textValue(check.message);
-      const unverified = check.status === 'passed' && isUnverifiedPullRequestCheck(message);
+      if (check.status === 'passed' && isEmptyPullRequestCheck(message)) return [];
       return {
         id: textValue(check.checkId),
         title: textValue(check.title),
-        status: unverified ? 'not_verified' : textValue(check.status),
+        status: textValue(check.status),
         summary: describePullRequestCheck(message),
         findings:
-          !unverified &&
-          ['blocked', 'failed', 'warning'].includes(textValue(check.status)) &&
-          message
+          ['blocked', 'failed', 'warning'].includes(textValue(check.status)) && message
             ? [
                 {
                   message,
@@ -241,7 +240,6 @@ function prOutcome(items: readonly CheckItem[]) {
   if (has('blocked')) return 'blocked';
   if (has('pending', 'running')) return 'pending';
   if (items.every((item) => item.status === 'passed')) return 'passed';
-  if (has('not_verified')) return 'not_verified';
   return has('warning') ? 'warning' : 'no_conclusion';
 }
 
@@ -313,7 +311,6 @@ const priority: Record<string, number> = {
   running: 1,
   pending: 1,
   warning: 2,
-  not_verified: 3,
   passed: 4,
 };
 

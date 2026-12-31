@@ -25,7 +25,7 @@ function inviteeName(user: CollaborationUserSearchResult): string {
   return user.display_name || user.username || user.user_id;
 }
 
-function inviteeLabel(user: CollaborationUserSearchResult): string {
+export function inviteeLabel(user: CollaborationUserSearchResult): string {
   return user.username ? `@${user.username}` : inviteeName(user);
 }
 
@@ -69,34 +69,27 @@ function UserLabel({ user }: { user: CollaborationUserSearchResult }) {
   );
 }
 
-type InvitationProps = Pick<
-  ReturnType<typeof useProjectCollaboration>,
-  'createInvitation' | 'searchUsers'
-> & {
-  onInvited: (recipientId: string, name: string, role: ProjectGrantRole) => void;
-  onStart: () => void;
-};
-
-export function ProjectInvitationDialog({
-  createInvitation,
+/** Find one person by name. The parent mounts it only while its dialog is open. */
+export function PersonPicker({
+  disabled,
+  onChange,
   searchUsers,
-  onInvited,
-  onStart,
-}: InvitationProps) {
-  const [open, setOpen] = useState(false);
+  selected,
+}: {
+  disabled: boolean;
+  onChange: (user: CollaborationUserSearchResult | null) => void;
+  searchUsers: ReturnType<typeof useProjectCollaboration>['searchUsers'];
+  selected: CollaborationUserSearchResult | null;
+}) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<CollaborationUserSearchResult[]>([]);
-  const [selected, setSelected] = useState<CollaborationUserSearchResult | null>(null);
-  const [role, setRole] = useState<ProjectGrantRole>('editor');
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
-  const [inviteError, setInviteError] = useState('');
-  const [sending, setSending] = useState(false);
 
   useEffect(() => {
     setResults([]);
     setSearchError('');
-    if (!open || selected || query.trim().length < 2) {
+    if (selected || query.trim().length < 2) {
       setSearching(false);
       return;
     }
@@ -118,7 +111,76 @@ export function ProjectInvitationDialog({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [open, query, selected, searchUsers]);
+  }, [query, selected, searchUsers]);
+
+  return selected ? (
+    <button
+      type="button"
+      className={styles.selected}
+      disabled={disabled}
+      onClick={() => onChange(null)}
+    >
+      <UserLabel user={selected} />
+      <span>Change</span>
+    </button>
+  ) : (
+    <div className="grid gap-2">
+      <div className="relative">
+        <Search
+          aria-hidden="true"
+          className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--text-secondary)]"
+        />
+        <Input
+          autoFocus
+          aria-label="Search users"
+          className="pl-9"
+          placeholder="Search by username or display name"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </div>
+      {searching ? (
+        <output className={styles.hint}>Searching…</output>
+      ) : searchError ? (
+        <p role="alert" className={styles.error}>
+          {searchError}
+        </p>
+      ) : query.trim().length < 2 ? (
+        <p className={styles.hint}>Type at least two characters.</p>
+      ) : !results.length ? (
+        <p className={styles.hint}>No users found.</p>
+      ) : (
+        <div className={styles.results}>
+          {results.map((user) => (
+            <button key={user.user_id} type="button" onClick={() => onChange(user)}>
+              <UserLabel user={user} />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+type InvitationProps = Pick<
+  ReturnType<typeof useProjectCollaboration>,
+  'createInvitation' | 'searchUsers'
+> & {
+  onInvited: (recipientId: string, name: string, role: ProjectGrantRole) => void;
+  onStart: () => void;
+};
+
+export function ProjectInvitationDialog({
+  createInvitation,
+  searchUsers,
+  onInvited,
+  onStart,
+}: InvitationProps) {
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<CollaborationUserSearchResult | null>(null);
+  const [role, setRole] = useState<ProjectGrantRole>('editor');
+  const [inviteError, setInviteError] = useState('');
+  const [sending, setSending] = useState(false);
 
   async function invite() {
     if (!selected || sending) return;
@@ -129,7 +191,6 @@ export function ProjectInvitationDialog({
       onInvited(selected.user_id, inviteeLabel(selected), role);
       setOpen(false);
       setSelected(null);
-      setQuery('');
       setRole('editor');
     } catch (cause) {
       setInviteError(formatUserFacingError(cause, 'Failed to create project invitation.'));
@@ -161,56 +222,15 @@ export function ProjectInvitationDialog({
               : 'Search by username or display name to invite a project guest.'}
           </DialogDescription>
         </DialogHeader>
-        {selected ? (
-          <button
-            type="button"
-            className={styles.selected}
-            disabled={sending}
-            onClick={() => {
-              setSelected(null);
-              setInviteError('');
-            }}
-          >
-            <UserLabel user={selected} />
-            <span>Change</span>
-          </button>
-        ) : (
-          <div className="grid gap-2">
-            <div className="relative">
-              <Search
-                aria-hidden="true"
-                className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--text-secondary)]"
-              />
-              <Input
-                autoFocus
-                aria-label="Search users"
-                className="pl-9"
-                placeholder="Search by username or display name"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </div>
-            {searching ? (
-              <output className={styles.hint}>Searching…</output>
-            ) : searchError ? (
-              <p role="alert" className={styles.error}>
-                {searchError}
-              </p>
-            ) : query.trim().length < 2 ? (
-              <p className={styles.hint}>Type at least two characters.</p>
-            ) : !results.length ? (
-              <p className={styles.hint}>No users found.</p>
-            ) : (
-              <div className={styles.results}>
-                {results.map((user) => (
-                  <button key={user.user_id} type="button" onClick={() => setSelected(user)}>
-                    <UserLabel user={user} />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+        <PersonPicker
+          disabled={sending}
+          onChange={(user) => {
+            setSelected(user);
+            setInviteError('');
+          }}
+          searchUsers={searchUsers}
+          selected={selected}
+        />
         {inviteError && (
           <p className={styles.error} role="alert">
             {inviteError}

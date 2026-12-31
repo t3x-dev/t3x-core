@@ -98,7 +98,7 @@ export function ShareLinkButton({ entityType, entityId, className }: ShareLinkBu
           size="sm"
           onClick={handleCreate}
           disabled={loading}
-          className={cn('gap-1.5', className)}
+          className={cn('gap-2', className)}
         >
           {loading ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -118,14 +118,14 @@ export function ShareLinkButton({ entityType, entityId, className }: ShareLinkBu
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className={cn('gap-1.5', className)}>
+        <Button variant="outline" size="sm" className={cn('gap-2', className)}>
           <Link2 className="h-3.5 w-3.5" />
           Share
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
         {activeLinks.map((link) => (
-          <div key={link.id} className="flex items-center gap-2 px-2 py-1.5">
+          <div key={link.id} className="flex items-center gap-2 px-2 py-2">
             <span className="flex-1 truncate text-xs font-mono text-[var(--text-secondary)]">
               {shareUrl(link.token)}
             </span>

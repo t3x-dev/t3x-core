@@ -14,6 +14,10 @@ const mocks = vi.hoisted(() => ({
   revoke: vi.fn(),
   designs: vi.fn(),
   approve: vi.fn(),
+  generate: vi.fn(),
+  plan: vi.fn(),
+  upgrade: vi.fn(),
+  models: vi.fn(),
   remove: vi.fn(),
   search: vi.fn(),
   choices: vi.fn(),
@@ -28,8 +32,14 @@ vi.mock('@/hooks/shared/useClipboard', () => ({ useClipboard: () => ({ copy: moc
 vi.mock('@/infrastructure/pageDesigns', () => ({
   fetchPageDesigns: mocks.designs,
   approvePageDesign: mocks.approve,
+  generatePageDesign: mocks.generate,
   removePageDesign: mocks.remove,
 }));
+vi.mock('@/components/settings/accountPlan', () => ({
+  useAccountPlan: mocks.plan,
+  useUpgradeAction: mocks.upgrade,
+}));
+vi.mock('@/hooks/shared/useAvailableModels', () => ({ useAvailableModels: mocks.models }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(mocks.search()) }));
 
 vi.mock('@/infrastructure/mcpDelegations', () => ({
@@ -68,6 +78,9 @@ beforeEach(() => {
   mocks.choices.mockResolvedValue({ clients: [], repositories: [] });
   mocks.apps.mockResolvedValue({ apps: [] });
   mocks.designs.mockResolvedValue({ approved: null, proposed: null });
+  mocks.models.mockReturnValue({
+    providers: [{ name: 'openai', label: 'OpenAI', models: [{ id: 'small', label: 'Small' }] }],
+  });
 });
 
 it('shows the page of this exact version with no access to the app, and downloads it', async () => {
@@ -386,9 +399,71 @@ it('shows a design that arrives while the person is in the other app', async () 
 it('starts with the default page, and says that the look is the T3X default', async () => {
   mocks.list.mockResolvedValue([]);
   open(true);
-  expect(await screen.findByRole('region', { name: 'Get your own design' })).toBeVisible();
+  expect(await screen.findByRole('region', { name: 'Design with your own AI' })).toBeVisible();
   expect(await shownPage()).toHaveAttribute('srcdoc', 'html file');
   expect(screen.getByText('T3X default')).toBeVisible();
   expect(screen.queryByRole('tab', { name: 'Default' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Check' })).toBeNull();
+});
+
+it('lets T3X design the page, also while Share is closed', async () => {
+  mocks.list.mockResolvedValue([]);
+  mocks.plan.mockReturnValue(null);
+  let finish = () => {};
+  mocks.generate.mockReturnValue(
+    new Promise<void>((done) => {
+      finish = done;
+    })
+  );
+  open(true);
+  fireEvent.click(await screen.findByRole('button', { name: /^T3X/ }));
+  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Model' }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('option', { name: 'Small' }));
+  // The closed row says it too.
+  expect(screen.getAllByText('Small').some((text) => !text.closest('[role=combobox]'))).toBe(true);
+  fireEvent.change(screen.getByLabelText('Any wishes?'), { target: { value: ' calm ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Design this page' }));
+  expect(await screen.findByText('Designing…')).toBeVisible();
+  expect(mocks.generate).toHaveBeenCalledWith(expect.any(String), digest, {
+    wishes: 'calm',
+    model: 'openai:small',
+  });
+
+  cleanup();
+  mocks.fetch.mockClear();
+  open(true);
+  expect(await screen.findByText('Designing…')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Design this page' })).toBeDisabled();
+  mocks.designs.mockResolvedValue({ approved: null, proposed: design('made') });
+  finish();
+  expect(await screen.findByRole('button', { name: 'Use this design' })).toBeVisible();
+  expect(mocks.generate).toHaveBeenCalledTimes(1);
+});
+
+it('says when a design did not finish, or why T3X may not start one', async () => {
+  mocks.list.mockResolvedValue([]);
+  mocks.plan.mockReturnValue({ name: 'Pro', paid: true });
+  mocks.generate.mockRejectedValueOnce(new ApiError('PROVIDER_UNAVAILABLE', 'upstream 502'));
+  open(true);
+  const button = await screen.findByRole('button', { name: 'Design this page' });
+  fireEvent.click(button);
+  expect(await screen.findByText('Did not finish')).toHaveAttribute('role', 'alert');
+  mocks.generate.mockRejectedValueOnce(new ApiError('RATE_LIMITED', 'Used up until the 1st.'));
+  fireEvent.click(button);
+  expect(await screen.findByText('Used up until the 1st.')).toBeVisible();
+});
+
+it('offers Pro to a free plan only when it can be bought', async () => {
+  mocks.list.mockResolvedValue([]);
+  mocks.plan.mockReturnValue({ name: 'Free', paid: false });
+  mocks.upgrade.mockReturnValue(<a href="/settings/usage">Upgrade</a>);
+  open(true);
+  expect(await screen.findByRole('link', { name: 'Upgrade' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Design this page' })).toBeNull();
+  cleanup();
+  mocks.fetch.mockClear();
+  mocks.upgrade.mockReturnValue(null);
+  open(true);
+  await screen.findByRole('button', { name: 'Copy request' });
+  expect(screen.queryByText('T3X Pro')).toBeNull();
 });

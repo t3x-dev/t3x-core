@@ -153,7 +153,7 @@ describe('History node navigation', () => {
     expect(new URLSearchParams(mocks.search).get('q')).toBe('title');
   });
 
-  it('shows the numbers, then each commit by what it touched and what changed', async () => {
+  it('names each commit by what it touched and what changed', async () => {
     const generated = {
       ...selected,
       message: 'Edit Title in Prd',
@@ -176,10 +176,12 @@ describe('History node navigation', () => {
     expect(list.children[1]).toContainElement(
       screen.getByRole('region', { name: 'Selected commit' })
     );
-    const number = (label: string) => screen.getByText(label).nextElementSibling;
-    expect(number('Commits')).toHaveTextContent('2');
-    expect(number('People')).toHaveTextContent('2');
-    expect(number('Branches')).toHaveTextContent('1');
+    // With nothing more to load, a count would only repeat the list.
+    expect(screen.queryByText(/commits loaded/)).toBeNull();
+    // What changed comes before who, when and compared with what.
+    const detail = screen.getByRole('region', { name: 'Selected commit' });
+    const text = detail.textContent ?? '';
+    expect(text.indexOf('Content')).toBeLessThan(text.indexOf('Open commit'));
   });
 
   it('opens a direct version without reading the list until requested', async () => {
@@ -545,11 +547,10 @@ describe('History node navigation', () => {
 
     const list = screen.getByRole('region', { name: 'Commit list' });
     const card = await screen.findByRole('region', { name: 'Selected commit' });
-    expect(await within(list).findByRole('button', { name: /No commit message/ })).toHaveAttribute(
-      'aria-expanded',
-      'true'
-    );
-    expect(within(card).getByRole('heading', { name: 'No commit message' })).toBeInTheDocument();
+    expect(
+      await within(list).findByRole('button', { name: /^Prd/, expanded: true })
+    ).toHaveAttribute('aria-expanded', 'true');
+    expect(within(card).getByRole('heading', { name: 'Prd' })).toBeInTheDocument();
     const change = (name: string) => {
       const row = within(card)
         .getAllByRole('listitem')
@@ -565,7 +566,7 @@ describe('History node navigation', () => {
     expect(change('Reviewers')).toEqual([['added', 'secondfirst']]);
   });
 
-  it('uses the exact committer and recorded Effect when no commit message is available', async () => {
+  it('uses the exact committer and names the change when no commit message is available', async () => {
     mocks.loadCommits.mockResolvedValue([
       {
         ...selected,
@@ -579,12 +580,8 @@ describe('History node navigation', () => {
     render(<CommitHistoryPage projectId="proj_test" />);
     const list = screen.getByRole('region', { name: 'Commit list' });
     const card = await screen.findByRole('region', { name: 'Selected commit' });
-    expect(
-      await within(list).findByRole('button', { name: /Recorded effect · 3 operations/ })
-    ).toBeVisible();
-    expect(
-      within(card).getByRole('heading', { name: 'Recorded effect · 3 operations' })
-    ).toBeVisible();
+    expect(await within(list).findByRole('button', { name: /^Prd/, expanded: true })).toBeVisible();
+    expect(within(card).getByRole('heading', { name: 'Prd' })).toBeVisible();
     expect(within(card).getByText('Committed by agent:editor')).toBeVisible();
     expect(within(card).queryByText(/reviewer/)).toBeNull();
   });

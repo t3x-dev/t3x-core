@@ -70,13 +70,13 @@
 .tag {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   max-width: 100%;
   min-height: 26px;
-  padding: 3px 8px;
+  padding: 4px 8px;
   border: 1px solid transparent;
   border-radius: var(--radius-full);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 18px;
   vertical-align: middle;
@@ -120,12 +120,12 @@ button.tag:hover,
 .visibility {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex: none;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border: 1px solid var(--stroke-divider);
   border-radius: var(--radius-full);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 18px;
 }

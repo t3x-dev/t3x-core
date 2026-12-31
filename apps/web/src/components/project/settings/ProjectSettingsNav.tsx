@@ -23,7 +23,7 @@ export const PROJECT_SETTINGS_GROUPS: Array<{
   items: Array<{ icon: LucideIcon; id: string; label: string }>;
 }> = [
   {
-    label: 'Repository',
+    label: 'Project',
     items: [
       { id: 'general', label: 'General', icon: Info },
       { id: 'appearance', label: 'Appearance', icon: Shapes },

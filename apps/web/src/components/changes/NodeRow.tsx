@@ -43,6 +43,8 @@ export function NodeRow({
   section,
   open,
   expanded,
+  beside,
+  level,
   onOpen,
   onToggle,
   children,
@@ -59,6 +61,10 @@ export function NodeRow({
   open: boolean;
   /** Whether the rows inside are shown. Leave it out for a place that holds none. */
   expanded?: boolean;
+  /** The details open in a card at the side, not under the row. */
+  beside?: boolean;
+  /** How hard the schema holds this place. Draws the rail at the left. */
+  level?: 'strict' | 'guided' | 'free';
   onOpen: () => void;
   onToggle?: () => void;
   children?: ReactNode;
@@ -67,10 +73,10 @@ export function NodeRow({
   const details = useRef<HTMLDivElement>(null);
   // Show as much of the opened details as fits, and always the row they belong to.
   useEffect(() => {
-    if (!open) return;
+    if (!open || beside) return;
     details.current?.scrollIntoView?.({ block: 'nearest' });
     line.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [open]);
+  }, [open, beside]);
   return (
     <>
       <div
@@ -81,6 +87,8 @@ export function NodeRow({
         aria-level={depth + 1}
         className={styles.line}
         data-section={section || undefined}
+        data-beside={beside || undefined}
+        data-level={level}
         tabIndex={0}
         onClick={onOpen}
         onKeyDown={(event) => {
@@ -118,7 +126,11 @@ export function NodeRow({
         {aside != null && aside !== false && (
           <div className={`${shared.aside} ${styles.aside}`}>{aside}</div>
         )}
-        <ChevronDown size={16} aria-hidden="true" />
+        {beside ? (
+          <ChevronRight size={16} aria-hidden="true" />
+        ) : (
+          <ChevronDown size={16} aria-hidden="true" />
+        )}
       </div>
       {open && children && (
         <div ref={details} className={styles.details}>

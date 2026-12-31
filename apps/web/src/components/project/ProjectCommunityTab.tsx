@@ -2,8 +2,13 @@
 
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { IssueList } from '@/components/issues/IssueList';
+import { NewIssue } from '@/components/issues/NewIssue';
+import { PageTitle } from '@/components/page/PageLayout';
+import { Button } from '@/components/ui/button';
 import { collaborators } from '@/domain/project/community';
+import { newIssueHref } from '@/domain/project/issues';
 import { getCanonicalRepositoryPath, getProjectIdRepoPath } from '@/domain/project/repoPath';
 import { useProjectCollaboration } from '@/hooks/accounts/useProjectCollaboration';
 import { useProjectNamespaceMembers } from '@/hooks/accounts/useProjectNamespaceMembers';
@@ -14,13 +19,17 @@ import styles from './ProjectCommunityTab.module.css';
 interface ProjectCommunityTabProps {
   projectId: string;
   namespaceId?: string | null;
+  canEdit?: boolean;
 }
 
 export function ProjectCommunityTab({
   projectId,
   namespaceId: resolvedNamespaceId,
+  canEdit = false,
 }: ProjectCommunityTabProps) {
   const pathname = usePathname();
+  const repositoryPath = getCanonicalRepositoryPath(pathname);
+  const raising = useSearchParams().has('new') && canEdit;
   const { guestsQuery, canManageGuests } = useProjectCollaboration(projectId, {
     includeInvitations: false,
     guestsStaleTime: 0,
@@ -36,11 +45,29 @@ export function ProjectCommunityTab({
     confirmedNamespaceId ? (members ?? []) : [],
     guests?.guests.filter((guest) => guest.project_id === projectId) ?? []
   );
-  const projectPath = getCanonicalRepositoryPath(pathname) ?? getProjectIdRepoPath(projectId);
+  const projectPath = repositoryPath ?? getProjectIdRepoPath(projectId);
   const settingsPath = `${projectPath}/settings`;
+  if (repositoryPath && raising)
+    return (
+      <section className={styles.page}>
+        <PageTitle title="New issue" />
+        <NewIssue projectId={projectId} repositoryPath={repositoryPath} />
+      </section>
+    );
   return (
     <section className={styles.page}>
-      <h2>Community</h2>
+      <PageTitle
+        title="Community"
+        action={
+          repositoryPath &&
+          canEdit && (
+            <Button asChild size="sm">
+              <Link href={newIssueHref(repositoryPath)}>New issue</Link>
+            </Button>
+          )
+        }
+      />
+      {repositoryPath && <IssueList projectId={projectId} repositoryPath={repositoryPath} />}
       <section aria-labelledby="community-collaborators-title" className={styles.collaborators}>
         <div className={styles.headingRow}>
           <h3 id="community-collaborators-title">Collaborators</h3>
@@ -50,18 +77,19 @@ export function ProjectCommunityTab({
               href={`${settingsPath}#access`}
               onNavigate={() => rememberRepositorySettingsReturn(projectId, settingsPath)}
             >
-              Manage project access <ArrowRight aria-hidden="true" />
+              {people.size > 0 ? 'Manage project access' : 'Invite someone'}{' '}
+              <ArrowRight aria-hidden="true" />
             </Link>
           ) : null}
         </div>
         {guestsQuery.error ? (
           <p className={styles.message} role="alert">
-            Project collaborators unavailable or access denied.
+            The people in this project did not load. You may not have access.
           </p>
         ) : null}
         {membersFailed ? (
           <p className={styles.message} role="alert">
-            Namespace members unavailable or access denied. Only project guests are shown.
+            The organization's people did not load. Only project guests are shown.
           </p>
         ) : null}
         {guestsQuery.isLoading || membersLoading ? (
@@ -74,7 +102,9 @@ export function ProjectCommunityTab({
         people.size === 0 &&
         !guestsQuery.error &&
         !membersFailed ? (
-          <p className={styles.message}>No collaborators visible.</p>
+          <p className={styles.message}>
+            {canManageGuests ? 'Only you are here. Invite someone.' : 'No one else is here yet.'}
+          </p>
         ) : null}
         {people.size > 0 && (
           <CollaboratorList

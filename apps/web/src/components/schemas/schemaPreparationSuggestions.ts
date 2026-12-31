@@ -8,6 +8,47 @@ const record = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
+/** What the schema says about the field or section at a logical path. */
+export function preparationDefinition(
+  schema: SchemaPreparationPreview['schema'],
+  parts: readonly string[],
+  section = false
+): Record<string, unknown> | undefined {
+  let children = record(schema.nodes);
+  let definition: Record<string, unknown> = {};
+  for (let index = 0; index < parts.length; index++) {
+    definition = record(children[parts[index]!]);
+    if (!Object.keys(definition).length) return;
+    if (definition.repeated && index < parts.length - 1) index++;
+    if (index === parts.length - 2 && !section) {
+      const key = parts.at(-1)!;
+      return record(
+        record(definition.slots)[key] ?? record(record(definition.children)[key]).value
+      );
+    }
+    children = record(definition.children);
+  }
+  // A top-level single value, such as `kind`, is a slot of the document root.
+  return !section && parts.length === 1 ? record(definition.value) : definition;
+}
+
+/** Follows the keys of a structured document to one node and the place it is stored at. */
+export function semanticNode(trees: readonly unknown[], keys: readonly string[]) {
+  let nodes = trees;
+  let node: Record<string, unknown> | undefined;
+  let path = '';
+  let listPath = 'content/trees';
+  for (const key of keys) {
+    const index = nodes.findIndex((item) => record(item).key === key);
+    if (index < 0) return; // Do not guess a missing semantic ancestor.
+    node = record(nodes[index]);
+    path = `${listPath}/[${index}]`;
+    nodes = Array.isArray(node.children) ? node.children : [];
+    listPath = `${path}/children`;
+  }
+  return node && { node, path, listPath };
+}
+
 /** Resolve validation's logical path to an explicit edit in the original document. */
 export function requiredContentChange(
   data: SchemaPreparationPreview,
@@ -18,50 +59,25 @@ export function requiredContentChange(
     return;
   const parts = issue.path.split('/');
   if (!parts.length || parts.some((part) => !isItemKey(part))) return;
-  let children = record(data.schema.nodes);
-  let definition: Record<string, unknown> = {};
-  for (let index = 0; index < parts.length; index++) {
-    definition = record(children[parts[index]]);
-    if (!Object.keys(definition).length) return;
-    if (definition.repeated && index < parts.length - 1) index++;
-    if (index === parts.length - 2 && !nodeMissing) {
-      const key = parts.at(-1)!;
-      definition = record(
-        record(definition.slots)[key] ?? record(record(definition.children)[key]).value
-      );
-      break;
-    }
-    children = record(definition.children);
-  }
-  // A top-level single value, such as `kind`, is a slot of the document root.
-  if (!nodeMissing && parts.length === 1) definition = record(definition.value);
+  const definition = preparationDefinition(data.schema, parts, nodeMissing);
+  if (!definition) return;
   const defaultValue = definition.default ?? definition.const;
   const value = nodeMissing ? {} : defaultValue !== undefined ? defaultValue : '';
   const logical = [data.rootKey, ...parts];
   let path = logical.map(draftPathSegment).join('/');
   let change: PreparationChange;
   if (isSemanticEnvelope(data.after)) {
-    let nodes = data.after.content.trees;
-    let listPath = 'content/trees';
-    let nodePath = '';
-    const nodeParts = logical.slice(0, -1);
-    for (const key of nodeParts) {
-      const index = nodes.findIndex((node) => record(node).key === key);
-      if (index < 0) return; // Do not guess a missing semantic ancestor.
-      nodePath = `${listPath}/[${index}]`;
-      const nested = record(nodes[index]).children;
-      nodes = Array.isArray(nested) ? nested : [];
-      listPath = `${nodePath}/children`;
-    }
+    const parent = semanticNode(data.after.content.trees, logical.slice(0, -1));
+    if (!parent) return;
     change = nodeMissing
       ? editablePreparationCommand({
           kind: 'append',
-          path: listPath,
+          path: parent.listPath,
           value: { key: parts.at(-1)!, slots: {}, children: [] },
         })
       : editablePreparationCommand({
           kind: 'set',
-          path: `${nodePath}/slots/${draftPathSegment(parts.at(-1)!)}`,
+          path: `${parent.path}/slots/${draftPathSegment(parts.at(-1)!)}`,
           value: value as TransitionProtocolValue,
         });
   } else {

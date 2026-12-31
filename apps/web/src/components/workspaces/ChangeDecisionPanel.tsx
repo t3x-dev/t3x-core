@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronRight,
+  CircleAlert,
   CircleDashed,
   GitBranch,
   History,
@@ -11,7 +12,6 @@ import {
   Pencil,
   ShieldAlert,
   Sparkles,
-  XCircle,
 } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useId, useRef, useState } from 'react';
@@ -188,7 +188,7 @@ export function ChangeDecisionPanel({
             Rejecting keeps an audit record and leaves the branch unchanged.
           </DropdownMenuLabel>
           <DropdownMenuItem disabled={busy} onSelect={() => onDecide('rejected')}>
-            <XCircle aria-hidden="true" className="mr-2 size-4" />
+            <CircleAlert aria-hidden="true" className="mr-2 size-4" />
             Reject change
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -238,14 +238,14 @@ export function ChangeDecisionPanel({
             <dt className="text-[var(--text-tertiary)]">
               {decided || historical ? 'Branch' : 'Commit to'}
             </dt>
-            <dd className="inline-flex min-w-0 items-center gap-1 rounded bg-[var(--surface-panel)] px-1.5 py-0.5 font-mono font-semibold text-[var(--text-primary)]">
+            <dd className="inline-flex min-w-0 items-center gap-1 rounded bg-[var(--surface-panel)] px-2 py-0.5 font-mono font-semibold text-[var(--text-primary)]">
               <GitBranch aria-hidden="true" className="size-3 shrink-0" />
               <span className="truncate">{branch ?? 'main'}</span>
             </dd>
           </div>
           <div className="flex items-center justify-between gap-3">
             <dt className="text-[var(--text-tertiary)]">Proposed by</dt>
-            <dd className="flex min-w-0 items-center gap-1.5 font-medium text-[var(--text-primary)]">
+            <dd className="flex min-w-0 items-center gap-2 font-medium text-[var(--text-primary)]">
               <span className="truncate">{composeActorLabel(view.claims.actor.id)}</span>
               {isGeneratedChange(view) ? (
                 <Badge className="gap-1" variant="pending-subtle">
@@ -320,7 +320,7 @@ export function ChangeDecisionPanel({
           ) : null}
           {overrideAllowed ? (
             <label
-              className="grid gap-1.5 text-xs font-semibold text-[var(--text-secondary)]"
+              className="grid gap-2 text-xs font-semibold text-[var(--text-secondary)]"
               htmlFor={reasonId}
             >
               Why commit despite the failed check?
@@ -367,7 +367,11 @@ export function ChangeDecisionPanel({
 
 function CheckRow({ check, summaryOnly }: { check: ChangeCheckRow; summaryOnly?: boolean }) {
   const Icon =
-    check.status === 'passed' ? CheckCircle2 : check.status === 'failed' ? XCircle : CircleDashed;
+    check.status === 'passed'
+      ? CheckCircle2
+      : check.status === 'failed'
+        ? CircleAlert
+        : CircleDashed;
   const tone =
     check.status === 'passed'
       ? 'text-[var(--status-success)]'
@@ -405,7 +409,7 @@ function CheckRow({ check, summaryOnly }: { check: ChangeCheckRow; summaryOnly?:
         <ul className="mt-1 mb-1 ml-6 grid gap-1">
           {check.findings.map((finding) => (
             <li
-              className="rounded bg-[var(--surface-panel)] px-2 py-1.5 text-xs leading-4 text-[var(--text-secondary)]"
+              className="rounded bg-[var(--surface-panel)] px-2 py-2 text-xs leading-4 text-[var(--text-secondary)]"
               key={`${finding.code}-${finding.path ?? ''}-${finding.message}`}
             >
               <span className="font-mono font-semibold text-[var(--text-primary)]">
@@ -469,7 +473,7 @@ function panelStatus(
     if (view.decision.outcome === 'rejected')
       return {
         tone: 'rejected' as const,
-        icon: XCircle,
+        icon: CircleAlert,
         title: 'Rejected',
         detail: 'The decision is recorded. The branch was not changed.',
       };

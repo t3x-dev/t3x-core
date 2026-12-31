@@ -175,7 +175,7 @@ describe('Application header navigation', () => {
     expect(screen.queryByRole('link', { name: 'Invitations' })).not.toBeInTheDocument();
     expect(listReceivedCollaborationInvitations).not.toHaveBeenCalled();
   });
-  it('preserves the branch in Workspace and the exact draft in Schema from a classic tab', () => {
+  it('preserves the branch in Workspace and in Schema from a classic tab', () => {
     const settingsHref = '/orbit/release/settings';
     render(
       <ProjectShell
@@ -210,7 +210,8 @@ describe('Application header navigation', () => {
     );
     expect(schema.pathname).toBe('/orbit/release/branches/feature%2Frelease/schemas');
     expect(schema.searchParams.has('branch')).toBe(false);
-    expect(schema.searchParams.get('workspace')).toBe('workspace_branch:feature/release');
+    // Schema opens for reading and finds the draft of its branch by itself.
+    expect(schema.searchParams.has('workspace')).toBe(false);
     const reviews = new URL(
       tabs.getByRole('link', { name: 'Reviews' }).getAttribute('href')!,
       'http://localhost'

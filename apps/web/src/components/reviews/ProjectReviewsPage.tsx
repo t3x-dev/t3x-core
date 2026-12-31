@@ -1,15 +1,14 @@
 'use client';
 
-import { ArrowRight, ClipboardCheck, RefreshCw } from 'lucide-react';
+import { ArrowRight, ClipboardCheck, RotateCw, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
-import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import page from '@/components/checks/ProjectChecksPage.module.css';
-import { ItemList, ItemRow, PageNumbers, PageTitle } from '@/components/page/PageLayout';
+import { readFailure } from '@/components/layout/ApiStatus';
+import { ItemList, ItemRow, PageTitle } from '@/components/page/PageLayout';
 import { StartRow } from '@/components/project/RepositoryStart';
 import { Button } from '@/components/ui/button';
-import { perDay } from '@/domain/format/formatters';
 import {
   getCanonicalRepositoryPath,
   getProjectIdRepoPath,
@@ -25,13 +24,18 @@ import {
   reviewChanges,
   reviewReference,
   reviewState,
+  reviewStep,
   reviewSummary,
 } from '@/domain/project/reviews';
 import { useActorLabel } from '@/hooks/accounts/useActorLabel';
 import { useProjectReviews } from '@/hooks/projects/useProjectReviews';
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
 import styles from './ProjectReviewsPage.module.css';
+import { ReviewRowChanges } from './ReviewRowChanges';
 import { ReviewSections } from './ReviewSections';
+
+/** The first ones that wait are open, so the page starts with what changes. */
+const STARTS_OPEN = 3;
 
 const STATES: { id: ProjectReviewState; label: string }[] = [
   { id: 'open', label: 'Open' },
@@ -77,10 +81,10 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
               disabled={isLoading}
               onClick={() => refetch()}
             >
-              <RefreshCw size={14} aria-hidden="true" />
+              <RotateCw size={14} aria-hidden="true" />
             </Button>
             {repositoryPath && (
-              <Button asChild size="sm">
+              <Button asChild size="sm" variant="outline">
                 <Link href={`${repositoryPath}/pull-requests?new=1`} prefetch={false}>
                   New pull request
                 </Link>
@@ -91,31 +95,22 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
       >
         <ReviewSections repositoryPath={repositoryPath} />
       </PageTitle>
-      {data && !error && data.counts.open + data.counts.done > 0 ? (
-        <PageNumbers
-          items={[
-            ...(Object.keys(REVIEW_NEEDS) as ProjectReviewNeed[]).map((id) => ({
-              label: REVIEW_NEEDS[id],
-              value: data.counts[id],
-              // Pressing the chosen number again shows every open review.
-              href: href('open', undefined, need === id ? undefined : id),
-              current: need === id,
-            })),
-            { label: 'Finished a day', value: perDay(data.finished) },
-          ]}
-        />
-      ) : null}
       <nav aria-label="Review states" className={styles.states}>
         {STATES.map(({ id, label: name }) => (
           <Link key={id} href={href(id)} aria-current={state === id ? 'page' : undefined}>
             {name} {data && !error ? <span>{data.counts[id]}</span> : null}
           </Link>
         ))}
+        {need && (
+          <Link href={href('open')} className={styles.only}>
+            Only {REVIEW_NEEDS[need]} <X size={14} aria-label="Show all open reviews" />
+          </Link>
+        )}
       </nav>
       {error ? (
         <div role="alert" className={page.empty}>
-          <h2>Reviews unavailable</h2>
-          <p>{error.message}</p>
+          <h2>Reviews did not load</h2>
+          <p>{readFailure(error)}</p>
           <Button variant="outline" onClick={() => refetch()}>
             Try again
           </Button>
@@ -124,10 +119,13 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
         <output className={page.empty}>Loading reviews…</output>
       ) : reviews.length ? (
         <ItemList label="Reviews" columns={['Name', 'Change', 'Who', 'Status', 'Time']}>
-          {reviews.map((review) => (
+          {reviews.map((review, index) => (
             <ReviewRow
               key={review.id}
+              projectId={projectId}
+              repositoryPath={repositoryPath}
               review={review}
+              startsOpen={state === 'open' && !cursor && index < STARTS_OPEN}
               href={projectReviewHref(projectId, review, repositoryPath, href(state, cursor, need))}
               actor={reviewActor(review, label)}
             />
@@ -179,21 +177,24 @@ export function ProjectReviewsPage({ projectId }: { projectId: string }) {
   );
 }
 
-const SHOWN = 5;
-
 function ReviewRow({
+  projectId,
+  repositoryPath,
   review,
+  startsOpen,
   href,
   actor,
 }: {
+  projectId: string;
+  repositoryPath?: string;
   review: ProjectReview;
+  startsOpen: boolean;
   href: string;
   actor?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startsOpen);
   const changes = useMemo(() => reviewChanges(review), [review]);
   const { status, note } = reviewState(review);
-  const hidden = changes.length - SHOWN;
   return (
     <ItemRow
       {...reviewSummary(review, changes)}
@@ -205,26 +206,23 @@ function ReviewRow({
     >
       <div className={styles.details}>
         {note && <p>{note}</p>}
-        {changes.length > 0 && (
-          <div className={styles.changes}>
-            <ChangeRows label="Changes" columns={false}>
-              {changes.slice(0, SHOWN).map(({ key, crumbs, kind, before, after }) => (
-                <ChangeRow key={key} crumbs={crumbs} kind={kind} before={before} after={after} />
-              ))}
-            </ChangeRows>
-          </div>
-        )}
+        <ReviewRowChanges
+          projectId={projectId}
+          repositoryPath={repositoryPath}
+          review={review}
+          changes={changes}
+          href={href}
+        />
         <footer>
           <Button asChild size="sm">
             <Link href={href}>
-              Open {review.kind === 'draft' ? 'review' : 'pull request'}
+              {reviewStep(review)}
               <ArrowRight aria-hidden="true" />
             </Link>
           </Button>
           <span>
             {reviewReference(review)}
             {review.branch ? ` · ${review.branch}` : ''}
-            {hidden > 0 ? ` · ${hidden} more ${hidden === 1 ? 'change' : 'changes'}` : ''}
           </span>
         </footer>
       </div>

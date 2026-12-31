@@ -209,7 +209,7 @@ export function ProjectDetailPageContent({
         <div className="rounded-2xl bg-muted/50 p-8 text-center backdrop-blur-sm">
           <p className="text-lg font-semibold text-foreground">Project not found</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            The project <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{projectId}</code>{' '}
+            The project <code className="rounded bg-muted px-2 py-0.5 text-xs">{projectId}</code>{' '}
             does not exist or was deleted.
           </p>
           <button
@@ -295,6 +295,7 @@ export function ProjectDetailPageContent({
             canEdit={canEdit}
             reviewSource={checksReturnTo(searchParams.get('returnTo'), projectId, pathname)}
             startNew={searchParams.has('new')}
+            startFrom={searchParams.get('from') ?? undefined}
             initialPullRequestNumber={Number(searchParams.get('pr')) || undefined}
             initialDetailTab={searchParams.get('prTab') ?? undefined}
             initialCheckId={
@@ -312,6 +313,8 @@ export function ProjectDetailPageContent({
             onPullRequestNumberChange={(number) => {
               const next = new URLSearchParams(searchParams.toString());
               next.delete('prCheck');
+              next.delete('new');
+              next.delete('from');
               if (number) next.set('pr', String(number));
               else {
                 next.delete('pr');
@@ -331,6 +334,7 @@ export function ProjectDetailPageContent({
         return (
           <ProjectCommunityTab
             projectId={projectId}
+            canEdit={projectIdOverride ? fetchedProject?.canEdit === true : project.canEdit}
             namespaceId={
               fetchedProject?.namespaceId === undefined
                 ? namespaceIdOverride

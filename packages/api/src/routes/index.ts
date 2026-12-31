@@ -40,6 +40,7 @@ export { namespaceRoutes } from './namespaces.openapi';
 export { pageDesignRoutes } from './page-designs.openapi';
 export { pinsRoutes } from './pins.openapi';
 export { projectChecksRoutes } from './project-checks.openapi';
+export { projectIssueRoutes } from './project-issues.openapi';
 export { projectLogoRoutes } from './project-logo.openapi';
 export { projectReviewsRoutes } from './project-reviews.openapi';
 export { projectTransferRoutes } from './project-transfer.openapi';

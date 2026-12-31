@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { confirmAdoption, expectFixedSchemaReview, schemaMenu } from '../fixtures/schema-review';
+import { saveSchema, saveSchemaButton, schemaMenu } from '../fixtures/schema-review';
+import { openDraft } from '../fixtures/workspace-tools';
 import { expect, test } from '../fixtures/test';
 import { API_BASE, cleanupProject, createTestProject } from '../fixtures/api-helpers';
 
-test('Studio combines exact sources, reviews apply, and returns to active diagnostics', async ({ page, request }, testInfo) => {
+test('Studio combines exact sources, saves them as one commit, and returns to active diagnostics', async ({ page, request }, testInfo) => {
   test.setTimeout(120000);
   const { projectId } = await createTestProject(request, `Studio journey ${randomUUID().slice(0, 8)}`);
   const errors: string[] = [];
@@ -25,7 +26,7 @@ test('Studio combines exact sources, reviews apply, and returns to active diagno
     await page.setViewportSize({ width: 1480, height: 960 });
     await page.goto(`${branchUrl}/schemas?workspace=${workspaceId}&candidate=${candidates['t3x/prd-core']}`, { waitUntil: 'networkidle' });
     await expect(page.getByRole('main', { name: 'Schema editor' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Review changes', exact: true })).toBeEnabled();
+    await expect(saveSchemaButton(page)).toBeEnabled();
     await schemaMenu(page, 'Combine modules…');
     // Legacy V1 requires are suggestions in open V2 composition, not mandatory locks.
     await page.getByRole('checkbox', { name: 'Select Technology Stack for combination' }).check();
@@ -53,16 +54,9 @@ test('Studio combines exact sources, reviews apply, and returns to active diagno
     for await (const chunk of stream!) yaml += chunk.toString();
     expect(yaml).toContain('system_architecture');
     await page.getByRole('dialog', { name: 'Schema YAML editor' }).getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('button', { name: 'Review changes', exact: true }).click();
-    await confirmAdoption(page);
-    await expectFixedSchemaReview(page);
-    await expect(page.getByRole('region', { name: 'Workspace Review' })).toBeVisible();
-    await page.getByRole('navigation', { name: 'Review subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Schema review' })).toContainText('system_architecture');
-    await expect(page.getByRole('button', { name: 'Commit', exact: true })).toBeEnabled();
-    await page.screenshot({ path: testInfo.outputPath('studio-review.png'), animations: 'disabled' });
-    await page.getByRole('link', { name: 'Edit in Classic workspace', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Workspace detail' })).toBeVisible();
+    const committed = await saveSchema(page);
+    await expect(page.locator('[title="system_architecture"]')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('studio-saved.png'), animations: 'disabled' });
     const applied = (await (await request.get(`${API_BASE}/projects/${projectId}/workspaces/${workspaceId}`)).json()).data.workspace;
     expect(applied.schemaBindings[0]).toMatchObject({ mode: 'draft_override', compositionRevision: 1 });
     const candidate = (await (await request.get(`${API_BASE}/projects/${projectId}/schema-studio/edit-candidates/${workspaceId}`)).json()).data;
@@ -71,22 +65,23 @@ test('Studio combines exact sources, reviews apply, and returns to active diagno
     expect(draft.currentSchema.definition.nodes).toHaveProperty('system_architecture');
     expect(draft.currentSchema.schemaHash).toBe(applied.schemaBindings[0].schemaHash);
     expect(applied.schemaReview.verdict).toBe('ready');
-    expect(applied.baseCommitHash).toBeNull();
-    expect(applied.lastCommitHash ?? null).toBeNull();
+    expect(draft.basis.refHead).toBe(committed.review_snapshot.objects.commit.digest);
+    expect(draft.hasChanges).toBe(false);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: testInfo.outputPath('studio-mobile.png'), animations: 'disabled' });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    const workspaceBox = await page.getByRole('region', { name: 'Workspace detail' }).boundingBox();
+    await page.goto(`${branchUrl}/workspace-shell?draft=${workspaceId}`, { waitUntil: 'networkidle' });
+    const workspaceBox = await page.getByRole('region', { name: 'Workspace', exact: true }).boundingBox();
     expect(workspaceBox!.x + workspaceBox!.width).toBeLessThanOrEqual(390);
     await page.setViewportSize({ width: 1480, height: 960 });
+    // An older link opens this same draft.
     await page.goto(`${branchUrl}/workspaces?workspace=${workspaceId}&workspaceMode=compose`, { waitUntil: 'networkidle' });
-    await expect(page.getByRole('region', { name: 'Workspace detail' })).toContainText('Release planning');
-    await page.getByRole('button', { name: 'Open Draft', exact: true }).click();
-    await page.getByRole('navigation', { name: 'Workspace tools' }).getByRole('button', { name: 'Structure', exact: true }).click();
-    await page.getByRole('navigation', { name: 'Draft subject' }).getByRole('button', { name: 'Schema', exact: true }).click();
-    await expect(page.getByLabel('Workspace schema')).not.toHaveValue('');
+    await expect(page).toHaveURL((url) => url.pathname.endsWith('/workspace-shell') && url.searchParams.get('draft') === workspaceId);
+    const panel = await openDraft(page);
+    // Saving made one commit of the Schema, so nothing of it is left to decide in the draft.
+    await expect(panel).toBeVisible();
+    await expect(panel.getByText('Changed in this draft')).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('studio-active.png'), animations: 'disabled' });
-    await expect(page.getByRole('region', { name: 'Workspace detail' })).toBeVisible();
     expect(errors).toEqual([]);
   } finally { await cleanupProject(request, projectId); }
 });

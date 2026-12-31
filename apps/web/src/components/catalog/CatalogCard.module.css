@@ -15,9 +15,9 @@
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr);
   align-content: start;
-  column-gap: 14px;
-  padding: 14px 0;
-  border-radius: var(--corner-art);
+  column-gap: 16px;
+  padding: 16px 0;
+  border-radius: var(--corner-surface);
   color: var(--text-primary);
 }
 .card:hover .name {
@@ -39,8 +39,8 @@
   grid-column: 1;
   width: 48px;
   height: 48px;
-  border-radius: var(--corner-art);
-  font-size: 19px;
+  border-radius: var(--corner-surface);
+  font-size: 18px;
 }
 .mark svg {
   width: 24px;
@@ -52,11 +52,14 @@
   justify-content: space-between;
   gap: 8px;
 }
+.name > span {
+  flex: none;
+}
 .name strong {
   min-width: 0;
   overflow: hidden;
-  font-size: 17px;
-  font-weight: 650;
+  font-size: 18px;
+  font-weight: 600;
   line-height: 24px;
   letter-spacing: -0.01em;
   text-overflow: ellipsis;

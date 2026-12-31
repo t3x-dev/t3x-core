@@ -86,9 +86,17 @@ function compact(message: string): string {
   return message.replace(/\s+/g, ' ').trim();
 }
 
+/** A fault inside T3X. Its message names no cause a person can act on. */
+export function isServerFault(error: unknown): boolean {
+  return (
+    rawCode(error) === 'INTERNAL_ERROR' ||
+    /^(internal server error|(http\s*)?500\b.*)$/i.test(compact(rawMessage(error)))
+  );
+}
+
 export function formatUserFacingError(
   error: unknown,
-  fallback = 'Something went wrong. Try again.'
+  fallback = 'That did not work. Try again.'
 ): string {
   const message = compact(rawMessage(error));
   const code = rawCode(error);
@@ -128,7 +136,7 @@ export function formatUserFacingError(
     return 'This workspace is not ready for private project capacity yet.';
   }
 
-  if (!message) return fallback;
+  if (!message || isServerFault(error)) return fallback;
 
   if (/\b(failed to fetch|networkerror|network request failed)\b/i.test(message)) {
     return 'Network request failed. Check your connection and try again.';

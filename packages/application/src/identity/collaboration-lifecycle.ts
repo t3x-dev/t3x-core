@@ -28,6 +28,8 @@ export const COLLABORATION_COMMAND_KINDS = [
 export type CollaborationCommandKind = (typeof COLLABORATION_COMMAND_KINDS)[number];
 
 export type NamespaceMemberRole = Exclude<NamespaceRole, 'owner'>;
+/** Accepting `owner` moves the repository to the person's own account. */
+export type ProjectInvitationRole = ProjectGrantRole | 'owner';
 export type HumanPrincipalDto = CanonicalPrincipalDto & { kind: 'human' };
 
 export type CollaborationInvitationTarget =
@@ -57,7 +59,7 @@ export type CollaborationInvitationDto = CollaborationInvitationBaseDto &
       }
     | {
         target: Extract<CollaborationInvitationTarget, { kind: 'project' }>;
-        role: ProjectGrantRole;
+        role: ProjectInvitationRole;
       }
   );
 
@@ -121,7 +123,7 @@ export type CollaborationLifecycleCommand =
             kind: 'invitation.create';
             target: Extract<CollaborationInvitationTarget, { kind: 'project' }>;
             recipient: { user_id: string | null; email: string | null };
-            role: ProjectGrantRole;
+            role: ProjectInvitationRole;
             token_hash: string;
             expires_at: string;
           }

@@ -33,8 +33,8 @@ test('a person adds, renames, moves and deletes fields in the Details card', asy
     const details = page.getByRole('complementary', { name: 'Field trace' });
     const act = (name: string) => details.getByRole('button', { name, exact: true });
     const row = (name: string) =>
-      page.getByRole('row').filter({ has: page.getByText(name, { exact: true }) }).first();
-    await button('Expand all').click();
+      page.getByRole('treeitem').filter({ has: page.getByText(name, { exact: true }) }).first();
+    await expect(row('close')).toBeVisible();
 
     // A click only opens the row. Nothing can be typed before a button is pressed.
     await row('bread').click();
@@ -72,7 +72,8 @@ test('a person adds, renames, moves and deletes fields in the Details card', asy
     await act('Move or rename').click();
     await details.getByLabel('New path of owner').fill('team/owner');
     await act('Move').click();
-    await expect(row('owner')).toContainText('team/owner');
+    await expect(row('owner')).toContainText('Moved');
+    await expect(row('owner')).toContainText('Team');
 
     await row('spelt').click();
     await act('Delete').click();
@@ -98,7 +99,13 @@ test('a person adds, renames, moves and deletes fields in the Details card', asy
     await bar.getByRole('button', { name: 'Save later' }).click();
     await expect(bar).toHaveCount(0);
     await expect(row('sourdough')).toContainText('8');
-    await details.getByRole('link', { name: 'Review', exact: true }).click();
+
+    // Overview says in one line that a draft waits. Its changes are read in Workspace.
+    await page.goto(`/project/${projectId}?view=overview`);
+    const yours = page.getByRole('region', { name: 'Your draft' });
+    await expect(yours).toContainText('You have a draft with 5 changes.');
+    await page.screenshot({ path: testInfo.outputPath('draft.png') });
+    await yours.getByRole('link', { name: 'Open draft', exact: true }).click();
     const draft = page.getByRole('main');
     await expect(draft.getByText('1 moved')).toBeVisible();
     await expect(draft.getByText('1 renamed')).toBeVisible();
