@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import type { Locator } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { API_ORIGIN, cleanupProject } from '../fixtures/api-helpers';
 import { expect, test } from '../fixtures/test';
 

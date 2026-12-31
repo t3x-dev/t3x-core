@@ -149,7 +149,7 @@ test('schema findings use the exact failed validation report, keep field locatio
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
     const commitHash = await createTestCommitFromTrees(request, fixture.projectId, [
-      { key: 'outline', slots: { title: 'Notify the team' } },
+      { key: 'outline', slots: { title: 'Notify the team' }, children: [] },
     ]);
     const response = await request.post(
       `${API_BASE}/projects/${fixture.projectId}/yschema-validation/runs`,

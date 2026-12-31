@@ -11,6 +11,7 @@ import {
   prepareWorkspaceChange,
   type RenewedWorkspaceFixture,
 } from '../fixtures/renewed-workspace';
+import type { DemoTreeNode } from '../fixtures/open-source-demo-datasets';
 import { expect, test } from '../fixtures/test';
 
 const requirement = (title: string) => ({ title, priority: 'must', acceptance: [title] });
@@ -110,7 +111,7 @@ test('merge every change of a branch, and write an own value for a conflict', as
   request,
 }) => {
   const { projectId, name } = await createTestProject(request, 'pr-items-' + Date.now());
-  const commit = (branch: string, slots: Record<string, unknown>, expectedHead?: string) =>
+  const commit = (branch: string, slots: DemoTreeNode['slots'], expectedHead?: string) =>
     createTestCommitFromTrees(request, projectId, [{ key: 'trip', slots, children: [] }], {
       branch,
       message: branch,

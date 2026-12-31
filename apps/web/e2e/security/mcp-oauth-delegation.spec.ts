@@ -531,7 +531,7 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
               draft_id: reviewed.draft_id,
               expected_decision_revision: reviewed.decision_revision,
               decisions: {
-                choices: { [reviewed.changes[0].id]: 'source' },
+                choices: { [reviewed.changes[0]!.id]: 'source' },
                 keepRelationsFromSource: true,
                 keepRelationsFromTarget: true,
               },
@@ -540,7 +540,7 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
           expect(tick.ok()).toBe(true);
           expect((await request.post(`${pull}/checks/rerun`, { headers })).ok()).toBe(true);
           const merged = JSON.parse(
-            (await merge(fixed.pull_request!.version)).content[0]!.text
+            (await merge(fixed.pull_request!.version)).content[0]?.text ?? ''
           ) as PullRequest;
           expect(merged.status).toBe('merged');
           await pullPage.reload();
@@ -891,11 +891,11 @@ test('one app connection reaches the chosen projects until it is disconnected', 
   const host = fixtureChat(callback, issuer);
   host.server.listen(Number(callback.port), '127.0.0.1');
   await once(host.server, 'listening');
-  const clients: Mcp[] = [];
+  const clients: Pick<Mcp, 'close'>[] = [];
   const run = async () => 'Connected';
-  const reach = async (agent: Mcp, project_id: string) =>
+  const reach = async (agent: ToolClient, project_id: string) =>
     !(await agent.call('t3x_query', { target: 'branches', project_id })).isError;
-  const listed = async (agent: Mcp) =>
+  const listed = async (agent: ToolClient) =>
     (await invoke<{ project_id: string }[]>(agent, 't3x_query', { target: 'projects' }))
       .map((item) => item.project_id)
       .sort();
