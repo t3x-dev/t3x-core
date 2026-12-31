@@ -24,7 +24,6 @@ test('qualification selects existing phase scenarios across all business groups'
   assert.equal(phases.length, new Set(phases.map(({ name }) => name)).size);
   assert.deepEqual([...new Set(phases.flatMap(({ capabilities }) => capabilities))].sort(), [
     'context',
-    'delivery',
     'repositories',
     'runs',
     'schemas',

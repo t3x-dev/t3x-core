@@ -33,7 +33,6 @@ export { PAGE_DESIGN_PROMPT, PAGE_DESIGN_RULES } from './page-design-rules';
 export * from './project-issue';
 export * from './pull-request';
 export * from './pull-request-comment';
-export * from './recipe-triggers.js';
 export * from './repository-profile.js';
 export type {
   ListRepositoryRunsInput,
@@ -68,9 +67,9 @@ export * from './state-overview';
 export * from './state-presentation.js';
 export * from './state-since';
 export type * from './types.js';
+export * from './webhook-events.js';
 export * from './workspace-assistant.js';
 export type * from './workspace-authoring';
-export * from './workspace-delivery.js';
 export type {
   RunWorkspaceValidationInput,
   WorkspaceValidationDetails,

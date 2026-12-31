@@ -98,11 +98,3 @@ export function computeTurnHash(data: {
     schema_version: 'turn_v1',
   });
 }
-
-/**
- * Compute text hash for draft verification
- */
-export function computeTextHash(text: string): string {
-  const hash = createHash('sha256').update(text, 'utf8').digest('hex');
-  return `sha256:${hash}`;
-}

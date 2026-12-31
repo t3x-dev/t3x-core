@@ -50,12 +50,6 @@ export {
   reopenDrafts,
   switchBranch,
 } from './branches';
-// Business Rules
-export {
-  type BusinessRuleConfig,
-  getBusinessRules,
-  putBusinessRules,
-} from './business-rules';
 export {
   assertSameChangeSource,
   type ChangeSource,
@@ -346,18 +340,6 @@ export {
   cleanupExpiredRateLimitBuckets,
   consumeRateLimit,
 } from './rate-limits';
-// Recipes (workflow automation)
-export {
-  type CreateRecipeInput,
-  createRecipe,
-  deleteRecipe,
-  findRecipeById,
-  findRecipesByEvent,
-  listRecipesByProject,
-  type RecipeOutput,
-  type UpdateRecipeInput,
-  updateRecipe,
-} from './recipes';
 export * from './repository-agent-delegations';
 export * from './repository-object-addresses';
 export * from './repository-paths';
@@ -431,21 +413,6 @@ export {
   listConversationCommitReferences,
 } from './source-evidence-references';
 export * from './source-ingestion';
-// Source Text Revisions
-export {
-  findLatestSourceTextRevisionByTurn,
-  findSourceTextRevisionById,
-  hashSourceText,
-  type InsertSourceTextRevisionInput,
-  insertSourceTextRevision,
-  listSourceTextRevisionsByConversation,
-  type SourceTextRevisionAction,
-  type SourceTextRevisionSpan,
-  type SourceTextRevisionStatus,
-  type SourceTextRevisionTurnRole,
-  type UpdateSourceTextRevisionInput,
-  updateSourceTextRevision,
-} from './source-text-revisions';
 export * from './state-presentations';
 export * from './stored-bytes';
 // Token Usage (LLM token metering)
@@ -596,7 +563,6 @@ export {
   updateWebhook,
   type WebhookOutput,
 } from './webhooks';
-export * from './workspace-deliveries';
 // YOps Log (Phase 2 — semantic yops tracking)
 export {
   acquireProjectSupersedeLock,

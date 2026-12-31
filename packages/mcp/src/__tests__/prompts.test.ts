@@ -52,7 +52,6 @@ vi.mock('@t3x-dev/core', async (importOriginal) => ({
   ],
   diffCommits: vi.fn(),
   Extractor: vi.fn(),
-  GateRunner: vi.fn(),
   runTransforms: vi.fn(),
   createDefaultProviderRegistry: vi.fn(() => ({
     tryWithFallback: vi.fn(),

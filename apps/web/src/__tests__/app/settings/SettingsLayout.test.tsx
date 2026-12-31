@@ -70,7 +70,7 @@ it('has one menu with every page, and marks the current one', () => {
     ['AI models', '/settings/providers'],
     ['Connections', '/settings/connections'],
     ['Members', '/settings/members'],
-    ['Automations', '/settings/automations'],
+    ['Webhooks', '/settings/automations'],
     ['Published', '/settings/content'],
     ['Usage', '/settings/usage'],
   ]);

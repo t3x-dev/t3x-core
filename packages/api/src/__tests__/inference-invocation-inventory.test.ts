@@ -98,8 +98,6 @@ describe('server-side inference invocation inventory', () => {
     ['packages/api/src/lib/proposal-generation.ts', 1],
     ['packages/api/src/lib/inference-provider.ts', 3],
     ['packages/core/src/extractors/v2/pipeline.ts', 3],
-    ['packages/core/src/semantic/businessGate.ts', 1],
-    ['packages/core/src/semantic/gate.ts', 2],
   ])('records migrated call family %s', (file, coveredCount) => {
     const source = inventory.sources.find((candidate) => candidate.file === file);
     expect(source).toMatchObject({ status: 'migrated', coveredCount, observedCount: coveredCount });

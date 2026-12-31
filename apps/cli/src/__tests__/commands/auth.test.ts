@@ -10,7 +10,6 @@ const mockExit = vi.spyOn(process, 'exit').mockImplementation((() => {}) as neve
 import { Command } from 'commander';
 import { registerAuthCommands } from '../../commands/auth.js';
 import { registerListBranches } from '../../commands/branches.js';
-import { registerGateCommands } from '../../commands/gate.js';
 
 function createProgram() {
   const program = new Command();
@@ -79,37 +78,6 @@ describe('auth commands', () => {
     delete process.env.T3X_API_KEY;
     await createProgram().parseAsync(['node', 'test', 'auth', 'logout']);
     expect(await listBranches()).toBeNull();
-    expect(mockExit).not.toHaveBeenCalled();
-  });
-
-  it('sends the saved key when fetching a commit and running its gate check', async () => {
-    const fetchMock = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(
-        Response.json({
-          success: true,
-          data: { semantic: { frames: [{}], relations: [] } },
-        })
-      )
-      .mockResolvedValueOnce(
-        Response.json({
-          success: true,
-          data: { passed: true, structure: { passed: true, checks: {} } },
-        })
-      );
-    vi.stubGlobal('fetch', fetchMock);
-    await createProgram().parseAsync(['node', 'test', 'auth', 'use-key', 't3xk_file_key']);
-    const program = createProgram();
-    registerGateCommands(program);
-    await program.parseAsync(['node', 'test', 'gate', 'check', 'commit_1', '--structure-only']);
-
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    for (const [, init] of fetchMock.mock.calls) {
-      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer t3xk_file_key');
-    }
-    expect(new Headers(fetchMock.mock.calls[1][1]?.headers).get('Content-Type')).toBe(
-      'application/json'
-    );
     expect(mockExit).not.toHaveBeenCalled();
   });
 

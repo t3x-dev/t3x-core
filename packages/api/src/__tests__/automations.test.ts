@@ -1,6 +1,5 @@
 import {
   type AnyDB,
-  createRecipe,
   createSession,
   createUser,
   createWebhook,
@@ -26,12 +25,6 @@ async function account(name: string) {
     expiresAt: new Date(Date.now() + 3_600_000),
   });
   const { projectId } = await insertProject(setup.db, { name: name, ownerId: userId });
-  await createRecipe(setup.db, {
-    projectId,
-    name: `${name} recipe`,
-    trigger: { event: 'merge.completed' },
-    steps: [{ action: 'export_report', config: {} }],
-  });
   await createWebhook(setup.db, {
     projectId,
     url: `https://${name}.example.test`,
@@ -59,7 +52,7 @@ afterAll(async () => {
   await setup?.cleanup();
 });
 
-it('lists only the automations of projects the caller may list', async () => {
+it('lists only the webhooks of projects the caller may list', async () => {
   vi.stubEnv('AUTH_DISABLED', 'false');
   const first = await account('first');
   await account('second');
@@ -67,12 +60,9 @@ it('lists only the automations of projects the caller may list', async () => {
   const { data } = await list('first');
   expect(data).toMatchObject({
     projects: [{ project_id: first, name: 'first', can_edit: true }],
-    recipes: [{ project_id: first, name: 'first recipe' }],
     webhooks: [{ project_id: first, url: 'https://first.example.test', secret: '****1234' }],
   });
-  expect([data.projects, data.recipes, data.webhooks].map((rows) => rows.length)).toEqual([
-    1, 1, 1,
-  ]);
+  expect([data.projects, data.webhooks].map((rows) => rows.length)).toEqual([1, 1]);
 
   vi.stubEnv('AUTH_DISABLED', 'true');
   const local = (await list()).data;

@@ -1,11 +1,5 @@
 import type { AnyDB } from '@t3x-dev/storage';
-import {
-  createPin,
-  createWebhook,
-  insertConversation,
-  insertProject,
-  insertRun,
-} from '@t3x-dev/storage';
+import { createPin, createWebhook, insertProject, insertRun } from '@t3x-dev/storage';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setupTestDB } from './setup';
@@ -17,7 +11,6 @@ vi.mock('../lib/db', () => ({
   closeDB: vi.fn(() => Promise.resolve()),
 }));
 
-import { gateRoutes } from '../routes/gate.openapi';
 import { pinsRoutes } from '../routes/pins.openapi';
 import { pullRequestRoutes } from '../routes/pull-requests.openapi';
 import { runsRoutes } from '../routes/runs.openapi';
@@ -37,7 +30,6 @@ function createAuthenticatedApp(userId: string) {
     });
     return next();
   });
-  app.route('/', gateRoutes);
   app.route('/', pullRequestRoutes);
   app.route('/', pinsRoutes);
   app.route('/', webhooksRoutes);
@@ -168,25 +160,5 @@ describe('project ownership on child-resource routes', () => {
     expect((await app.request(`/v1/runs/configurations?project_id=${otherProjectId}`)).status).toBe(
       403
     );
-  });
-
-  it('blocks gate checks from resolving a conversation in another project', async () => {
-    const conversation = await insertConversation(mockDB, {
-      projectId: otherProjectId,
-      title: 'Private gate conversation',
-    });
-    const app = createAuthenticatedApp('user_owner');
-
-    const response = await app.request('/v1/gate/check', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        content: { trees: [], relations: [] },
-        gates: ['structure'],
-        conversation_id: conversation.conversationId,
-      }),
-    });
-
-    expect(response.status).toBe(403);
   });
 });

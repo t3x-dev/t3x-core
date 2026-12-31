@@ -43,13 +43,6 @@ export type {
   YSchemaValidationRun,
   YSchemaValidationRunStatus,
 } from '@/infrastructure/projects';
-export type {
-  CreateRecipeInput,
-  Recipe,
-  RecipeStep,
-  RecipeTrigger,
-  UpdateRecipeInput,
-} from '@/infrastructure/recipes';
 export type { Relation, RelationType } from '@/infrastructure/relations';
 export type { EngineRun } from '@/infrastructure/runner';
 export type { CommitMeta, DiffResponse } from '@/infrastructure/treeDiff';

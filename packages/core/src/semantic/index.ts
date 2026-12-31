@@ -5,23 +5,9 @@
  * Zero dependencies on other @t3x/core modules.
  */
 
-// ── Business Gate (Gate 3) ──
-export { BusinessGate, evaluateRule } from './businessGate';
-
 // ── Diff ──
 export { diffCommits, diffSlots } from './diff';
 
-// ── Gate (Gate 2 — Semantic) ──
-export {
-  buildCoveragePrompt,
-  buildSemanticGatePrompt,
-  parseCoverageResponse,
-  parseSemanticGateResponse,
-  SemanticGate,
-} from './gate';
-
-// ── Gate Runner (Orchestrator) ──
-export { GateRunner, type GateRunnerOptions } from './gateRunner';
 export { executeMerge, type MergeRules, mergeRelations, prepareMerge } from './merge';
 // ── Merge ──
 export {
@@ -59,24 +45,15 @@ export {
 
 // ── Types ──
 export type {
-  BusinessGateResult,
-  BusinessRuleConfig,
-  CoverageResult,
-  DimensionResult,
-  GateDimension,
-  GateResult,
   MergeDecision,
   MergeResolution,
   MergeResult,
   Relation,
   RelationType,
   SemanticContent,
-  SemanticGateResult,
-  SemanticIssue,
   SlotConflict,
   SlotDiff,
   SlotValue,
-  StructureGateResult,
   TreeDiff,
   TreeNode,
   ValidationError,
