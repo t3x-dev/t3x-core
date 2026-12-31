@@ -14,6 +14,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/hooks/accounts/useActorLabel', () => ({
   useActorLabel: () => (id: string) => (id.startsWith('agent:') ? 'Claude for @dana' : '@kim'),
   useActorName: () => () => '@kim',
+  useAppNames: () => [],
 }));
 vi.mock('@/hooks/projects/useProjectReviews', () => ({
   useProjectReviews: (...args: unknown[]) => {

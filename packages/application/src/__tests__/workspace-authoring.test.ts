@@ -336,6 +336,17 @@ describe('publishDraftAction guards', () => {
     expect(() => restoreDocumentOperations(base, 42)).toThrow(/mapping/);
   });
 
+  it('restores only the values that differ, at any depth', () => {
+    const base = { plan: { title: 'New', price: 1, 'a/b': { x: 1, y: 2 }, extra: true }, note: 1 };
+    const historical = { note: 1, plan: { 'a/b': { x: 1 }, gone: {}, price: 1, title: 'Old' } };
+    expect(restoreDocumentOperations(base, historical)).toEqual([
+      { unset: { path: '"plan"/"a/b"/"y"' } },
+      { set: { path: '"plan"/"gone"', value: {} } },
+      { set: { path: '"plan"/"title"', value: 'Old' } },
+      { unset: { path: '"plan"/"extra"' } },
+    ]);
+  });
+
   it('restores a historical value by appending a current-state change', () => {
     const throughA3 = fixtureThroughA3();
     const restore = restoreNodeToAction(throughA3, nodeIdForPath('allocation'), 'A1');

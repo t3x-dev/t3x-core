@@ -1,8 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { SaveBar } from '@/components/shared/SaveBar';
+import { formatUserFacingError } from '@/domain/format/errors';
+import type { PlannedEdit } from '@/domain/project/plannedEdit';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import { proposalChanges } from '@/domain/workspaces/proposalChanges';
 import { changeMessage } from '@/domain/workspaces/reviewTitle';
@@ -19,6 +21,7 @@ export function StateEditBar({
   branches,
   onNewBranch,
   needsPullRequest,
+  restore,
   unsaved,
   reviewHref,
   onSession,
@@ -31,6 +34,8 @@ export function StateEditBar({
   onNewBranch?: (name: string) => Promise<void>;
   /** This branch takes changes only through a pull request, so editing starts with a branch. */
   needsPullRequest?: boolean;
+  /** The draft starts with the content of this older commit. */
+  restore?: PlannedEdit['restore'];
   unsaved: Unsaved;
   reviewHref: string;
   onSession: (session: DraftSession | null) => void;
@@ -42,6 +47,7 @@ export function StateEditBar({
   useEffect(() => () => onSession(null), [onSession]);
   const { view, workspace } = session;
   const [title, setTitle] = useState('');
+  const restoring = useRestoredContent(session, restore, setTitle);
   const changes = useMemo(
     () =>
       view && view.hasChanges !== false
@@ -95,7 +101,7 @@ export function StateEditBar({
         branch={draft.branch}
         branches={branches}
         requestHref={needsPullRequest ? reviewHref : undefined}
-        onNewBranch={view && settled ? onNewBranch : undefined}
+        onNewBranch={view && settled && !restoring.busy ? onNewBranch : undefined}
         changes={count}
         title={title}
         suggestedTitle={changes ? changeMessage(changes, view?.schemaHasChanges) : ''}
@@ -104,9 +110,11 @@ export function StateEditBar({
         onLeave={() => setAsked('leave')}
         onDiscard={changes?.total ? () => setAsked('discard') : undefined}
         saving={saving || asked === 'save' || asked === 'discard' || discarded}
-        blocked={unsaved === 'open' || session.behind || !!session.error}
+        blocked={unsaved === 'open' || session.behind || !!session.error || restoring.busy}
       >
-        {session.behind && !session.follow ? (
+        {restoring.busy ? (
+          <span>Going back to commit {restore?.label}…</span>
+        ) : session.behind && !session.follow ? (
           <span>
             {session.asks
               ? `${draft.branch} and your draft changed the same value.`
@@ -133,11 +141,61 @@ export function StateEditBar({
               <Link href={reviewHref}>See why</Link>
             ) : null}
           </p>
+        ) : restoring.message ? (
+          <span role="alert">{restoring.message}</span>
         ) : undefined}
       </SaveBar>
       {commit ? <Commit key={commit.snapshotId} {...commit} /> : null}
     </>
   );
+}
+
+/** Going back never touches what is already in the draft. It waits until the draft is empty. */
+function useRestoredContent(
+  session: DraftSession,
+  restore: PlannedEdit['restore'],
+  onTitle: (title: string) => void
+) {
+  const [state, setState] = useState<'waiting' | 'sent' | 'done'>(restore ? 'waiting' : 'done');
+  const [message, setMessage] = useState<string>();
+  /** Why the old content does not fit the Schema of today. */
+  const [misfit, setMisfit] = useState<string>();
+  const cleared = useRef(false);
+  const { view, settled, behind, error, discard, restore: fill } = session;
+  useEffect(() => {
+    if (!restore || state !== 'waiting' || !view || !settled || behind || error) return;
+    if (view.hasChanges !== false) {
+      setState('done');
+      setMessage(
+        `Your draft already has changes. Save or discard them, then go back to commit ${restore.label} again.`
+      );
+      return;
+    }
+    // Changes that were taken back by hand still count as steps of this draft.
+    if (view.compositionRevision > 0) {
+      if (!cleared.current) void discard();
+      cleared.current = true;
+      return;
+    }
+    setState('sent');
+    fill(restore.commit)
+      .then(({ kind, issues }) => {
+        if (kind === 'no_change') {
+          setMessage(`Commit ${restore.label} has the same content.`);
+          return;
+        }
+        onTitle(`Go back to commit ${restore.label}`);
+        if (issues?.length)
+          setMisfit(
+            `Commit ${restore.label} does not fit the Schema of today. ${issues[0].message.replace(/\.?$/, '.')}${issues.length > 1 ? ` ${issues.length - 1} more.` : ''} Change it here before you save.`
+          );
+      })
+      .catch((cause) => setMessage(formatUserFacingError(cause, 'The content was not restored.')))
+      .finally(() => setState('done'));
+  }, [restore, state, view, settled, behind, error, discard, fill, onTitle]);
+  // Going back is the first step of the draft. After the next one, Save checks the content again.
+  const untouched = view?.compositionRevision === 1;
+  return { busy: state !== 'done' && !error, message: message ?? (untouched ? misfit : undefined) };
 }
 
 function Commit(props: Parameters<typeof useCommitOnce>[0]) {

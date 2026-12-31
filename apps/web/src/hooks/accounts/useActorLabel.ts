@@ -80,6 +80,24 @@ export function useActorName(actorIds: readonly (string | undefined)[] = [], pro
   };
 }
 
+/** Name the apps that wrote the given edits, each once. A person can commit what an app wrote. */
+export function useAppNames(
+  actions: readonly { channel: string; actor?: { id: string } }[] = [],
+  projectId?: string
+) {
+  const ids = [
+    ...new Set(
+      actions.flatMap(({ channel, actor }) => (channel === 'mcp' ? [actor?.id ?? ''] : []))
+    ),
+  ];
+  const actors = useProjectActors(ids, projectId);
+  return [
+    ...new Set(
+      ids.map((id) => actors?.find((entry) => entry.actor_id === id)?.name ?? 'an AI app')
+    ),
+  ];
+}
+
 export function useActorLabel(actorIds: readonly (string | undefined)[] = [], projectId?: string) {
   const name = useActorName(actorIds, projectId);
   return (id: string) => name(id) ?? composeActorLabel(id);

@@ -3,7 +3,7 @@ import { type ContextType, createContext, type ReactNode, useContext } from 'rea
 import { DraftStory } from '@/components/changes/DraftStory';
 import { ReportedSource } from '@/components/changes/ReportedSource';
 import { channels, StoryBy } from '@/components/changes/ValueStory';
-import { delegatedActorLabel } from '@/domain/composePresentation';
+import { delegatedActorLabel, isMachineCredential } from '@/domain/composePresentation';
 import { getCanonicalRepositoryPath } from '@/domain/project/repoPath';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import { editsInPlace } from '@/domain/workspaces/changeEdits';
@@ -116,7 +116,7 @@ export function RowStory({
               <StoryBy
                 who={delegatedActorLabel(action.actor, label)}
                 title={action.actor.id}
-                how={channels[action.channel]}
+                how={isMachineCredential(action.actor.id) ? undefined : channels[action.channel]}
                 at={action.publishedAt}
               />
               {!quoted && reason && <p>{reason}</p>}

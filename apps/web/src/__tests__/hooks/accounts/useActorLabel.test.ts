@@ -2,7 +2,12 @@
 
 import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { useActorLabel, useActorName, useRecordedUser } from '@/hooks/accounts/useActorLabel';
+import {
+  useActorLabel,
+  useActorName,
+  useAppNames,
+  useRecordedUser,
+} from '@/hooks/accounts/useActorLabel';
 import { clearQueryCache } from '@/hooks/shared/useQuery';
 
 const identity = vi.hoisted(() => ({
@@ -101,4 +106,19 @@ it('leaves an unknown recorded identity to the caller', () => {
 it('names someone from an imported project without looking for an account', () => {
   const { result } = renderHook(() => useActorName(['imported:Dana Lee']));
   expect(result.current('imported:Dana Lee')).toBe('Dana Lee (imported)');
+});
+
+it('names each app that wrote an edit once, and no person', async () => {
+  identity.resolveProjectActors.mockResolvedValue({
+    actors: [{ actor_id: 'agent:api-key:ak_1', kind: 'agent', name: 'Claude' }],
+  });
+  const edits = [
+    { channel: 'mcp', actor: { id: 'agent:api-key:ak_1' } },
+    { channel: 'mcp', actor: { id: 'agent:api-key:ak_1' } },
+    { channel: 'mcp', actor: { id: 'agent:api-key:gone' } },
+    { channel: 'manual', actor: { id: 'user:user_a1' } },
+  ];
+  const { result } = renderHook(() => useAppNames(edits, 'proj_1'));
+  await waitFor(() => expect(result.current).toEqual(['Claude', 'an AI app']));
+  expect(renderHook(() => useAppNames(undefined, 'proj_1')).result.current).toEqual([]);
 });

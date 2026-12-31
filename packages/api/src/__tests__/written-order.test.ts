@@ -211,6 +211,38 @@ describe('the order people wrote names in', () => {
     expect(text(await shown(`${root}archive/first.yaml`))).toBe(text(meeting));
   });
 
+  it.each([
+    'blank',
+    'template',
+  ] as const)('stays when a %s project goes back to a commit', async (kind) => {
+    const { projectId, workspaceId, edit, commit, shown } = await start(kind);
+    const root = kind === 'template' ? 'trip_plan/' : `${FILES_ROOT_KEY}/`;
+    await edit({ set: { path: `${root}novel.yaml`, value: novel } });
+    await edit({ set: { path: `${root}notes.yaml`, value: meeting } });
+    await commit();
+    const { head: older } = await getTransitionRefHead(db, { projectId, refName: 'main' });
+    await edit({ set: { path: `${root}novel.yaml/premise`, value: 'Changed.' } });
+    await edit({ unset: { path: `${root}notes.yaml` } });
+    await commit();
+    const now = await readWorkspaceAuthoring(db, { projectId, workspaceId });
+    const back = await post(
+      `/v1/projects/${projectId}/workspaces/${encodeURIComponent(workspaceId)}/authoring/content-restores`,
+      {
+        request_id: 'back',
+        source_commit_digest: older,
+        expected_workspace_revision: now.workspaceRevision,
+        expected_ref_head: now.basis.refHead,
+      }
+    );
+    expect(back.data).toMatchObject({ kind: 'published', sourceCommitDigest: older });
+    // Going back fills the draft. The branch moves with the commit after it.
+    const { head } = await getTransitionRefHead(db, { projectId, refName: 'main' });
+    expect(head).toBe(now.basis.refHead);
+    await commit();
+    expect(JSON.stringify(await shown(`${root}novel.yaml`))).toBe(JSON.stringify(novel));
+    expect(JSON.stringify(await shown(`${root}notes.yaml`))).toBe(JSON.stringify(meeting));
+  });
+
   it('keeps names in place in an older project where nothing was written down', () => {
     const add = [{ set: { path: 'notes/aim', value: 1 } }] as DraftYOp[];
     expect(fieldOrderAfter({ notes: { when: 1, budget: 2 } }, add, [])).toEqual([

@@ -173,11 +173,26 @@ export function restoreDocumentOperations(base: DraftDocument, historical: Draft
     throw new TypeError(
       'Content restore requires mapping documents supported by Workspace authoring'
     );
-  const operations = diffSetOps(base, historical);
+  const operations = changedValueOps(base, historical);
   const replay = applyDraftYOps(base, operations);
   if (!replay.ok || canonicalJson(replay.doc) !== canonicalJson(historical))
     throw new TypeError('Historical content cannot be replayed exactly in this Draft');
   return operations;
+}
+
+/** Only what differs, so that everything else keeps its place and its author. */
+function changedValueOps(base: DraftDocument, current: DraftDocument, parent = ''): YOp[] {
+  if (!isMapping(base) || !isMapping(current)) return [];
+  const names = new Set([...Object.keys(current), ...Object.keys(base)]);
+  return [...names].flatMap((name): YOp[] => {
+    const path = parent + JSON.stringify(name);
+    const from = Object.hasOwn(base, name) ? base[name] : undefined;
+    const to = Object.hasOwn(current, name) ? current[name] : undefined;
+    if (yValuesEqual(from, to)) return [];
+    if (to === undefined) return [{ unset: { path } }];
+    if (isMapping(from) && isMapping(to)) return changedValueOps(from, to, `${path}/`);
+    return [{ set: { path, value: to } }];
+  });
 }
 
 function diffSetOps(base: DraftDocument, current: DraftDocument): YOp[] {

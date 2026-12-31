@@ -23,7 +23,7 @@ import {
 } from '@/domain/schemas/schemaReading';
 import { schemaLevels } from '@/domain/schemas/schemaRestrictions';
 import { lacksSource } from '@/domain/workspaces/reportedSource';
-import { useActorName } from '@/hooks/accounts/useActorLabel';
+import { useActorName, useAppNames } from '@/hooks/accounts/useActorLabel';
 import { useApproval } from '@/hooks/projects/useChangeOrigins';
 import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
 import { ReportedSource } from './ReportedSource';
@@ -67,6 +67,7 @@ export function useValueStory(
     [...commitActorIds(commit), ...commitActorIds(approval?.merge), confirmer],
     projectId
   );
+  const [app] = useAppNames(action && [action], projectId);
   if (!found || !commit) return undefined;
   const path = placePath(found.place);
   const proposal = aboutRule ? ruleProposal(changes.data?.schemaCards, path) : undefined;
@@ -86,7 +87,7 @@ export function useValueStory(
     action,
     link: { prefetch: false, ...(newTab && { target: '_blank', rel: 'noopener noreferrer' }) },
     who: commitActor(commit, actorName) ?? 'Author not recorded',
-    how: proposal ? channels.assistant : action && channels[action.channel],
+    how: proposal ? channels.assistant : app ? `with ${app}` : action && channels[action.channel],
     /** The reason the AI gave for a rule. The words of the chat are not recorded with it. */
     note: proposal?.settings.intent,
     aboutRule,

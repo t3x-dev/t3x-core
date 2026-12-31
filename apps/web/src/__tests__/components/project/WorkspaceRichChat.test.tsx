@@ -95,6 +95,7 @@ vi.mock('@/infrastructure/auth', async (importOriginal) => ({
 vi.mock('@/hooks/accounts/useActorLabel', () => ({
   useActorLabel: () => (id: string) => (id === 'human:local-user' ? 'You' : id),
   useActorName: () => (id: string) => id,
+  useAppNames: () => [],
 }));
 vi.mock('@/hooks/shared/useBranches', () => ({
   useBranches: () => ({

@@ -7,7 +7,10 @@ import { DraftStory } from '@/components/changes/DraftStory';
 const read = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ usePathname: () => '/team/trip/reviews/7' }));
 vi.mock('@/queries/commitByHash', () => ({ fetchCommitByHash: read }));
-vi.mock('@/hooks/accounts/useActorLabel', () => ({ useActorName: () => () => '@dana' }));
+vi.mock('@/hooks/accounts/useActorLabel', () => ({
+  useActorName: () => () => '@dana',
+  useAppNames: () => [],
+}));
 vi.mock('@/hooks/workspaces/useWorkspaceCommitChanges', () => ({
   useWorkspaceCommitChanges: () => ({ loading: false }),
 }));
