@@ -21,7 +21,7 @@ export function repositoryModeForCapabilities(
     ].every(has)
   )
     return 'read';
-  return ['decision:accept', 'decision:reject', 'commit'].every(has) ? 'commit' : 'prepare';
+  return ['decision:accept', 'commit'].every(has) ? 'commit' : 'prepare';
 }
 
 function encryptionKey(secret: string): Buffer {

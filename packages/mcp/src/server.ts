@@ -194,7 +194,7 @@ Transition lifecycle (only if the opt-in transition toolset and API backend are 
 8. inspect_transition — inspect task state, assurance, and immutable preconditions
 9. verify_transition — run mandatory Replay plus configured external checks
 10. attach_statement — attach an allowlisted claim through authenticated API authority
-11. decide_transition — record an accepted, rejected, or overridden Decision from the latest review precondition
+11. decide_transition — record an accepted or overridden Decision from the latest review precondition
 12. commit_transition — create CommitV2 and advance the ref by exact expected-head CAS
 - t3x_commit_result — read back the fixed Commit and current ref and authorized Workspace
 

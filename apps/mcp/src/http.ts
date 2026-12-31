@@ -29,7 +29,6 @@ export const managedMcpCapabilities = [
   'transitions:prepare',
   'transitions:verify',
   'decision:accept',
-  'decision:reject',
   'commit',
   'pages:propose',
 ] satisfies NonNullable<McpServerOptions['capabilities']>;

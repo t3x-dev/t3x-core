@@ -392,7 +392,7 @@ export const attachStatementHandler: ToolHandler = async (args) =>
 export const decideTransitionDef: ToolDef = {
   name: 'decide_transition',
   description: [
-    'Record an accepted, rejected, or overridden Decision for a verified Transition.',
+    'Record an accepted or overridden Decision for a verified Transition.',
     'The review precondition must be copied from the latest inspect_transition response.',
     'The API derives actor, policy, and observed Statements; callers cannot supply authority facts.',
   ].join('\n'),
@@ -407,7 +407,7 @@ export const decideTransitionDef: ToolDef = {
       },
       outcome: {
         type: 'string',
-        enum: ['accepted', 'overridden', 'rejected'],
+        enum: ['accepted', 'overridden'],
         description: 'Requested Decision outcome.',
       },
       rationale: {
@@ -438,10 +438,10 @@ export const decideTransitionHandler: ToolHandler = async (args) =>
         400
       );
     }
-    if (!['accepted', 'overridden', 'rejected'].includes(outcome)) {
+    if (!['accepted', 'overridden'].includes(outcome)) {
       throw new T3xApiError(
         'INVALID_ARGUMENT',
-        'outcome must be accepted, overridden, or rejected.',
+        'outcome must be accepted or overridden. To drop a change, edit or discard the draft.',
         400
       );
     }
@@ -469,7 +469,7 @@ export const decideTransitionHandler: ToolHandler = async (args) =>
     }
     return client.decideTransition(projectId, transitionId, {
       request_id: requestId,
-      outcome: outcome as 'accepted' | 'overridden' | 'rejected',
+      outcome: outcome as 'accepted' | 'overridden',
       ...(rationale === undefined ? {} : { rationale }),
       precondition,
     });

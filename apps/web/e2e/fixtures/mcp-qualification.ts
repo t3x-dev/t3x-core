@@ -10,7 +10,7 @@ const requireMcp = createRequire(resolve(root, 'apps/mcp/package.json'));
 const { Client } = requireMcp('@modelcontextprotocol/sdk/client/index.js');
 const { StdioClientTransport } = requireMcp('@modelcontextprotocol/sdk/client/stdio.js');
 const capabilities =
-  'read-only,workspace,workspace:write,schemas:write,transitions,transitions:prepare,transitions:verify,decision:accept,decision:reject,commit';
+  'read-only,workspace,workspace:write,schemas:write,transitions,transitions:prepare,transitions:verify,decision:accept,commit';
 export const authoringScopes = ['transition:inspect', 'transition:propose', 'transition:verify'];
 export const selectedScopes = [
   ...authoringScopes,

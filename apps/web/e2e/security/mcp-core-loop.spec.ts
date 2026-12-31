@@ -189,11 +189,11 @@ async function qualifyCore(input: {
     expect(machineSchema.isError).toBe(true);
     expect(machineSchema.content[0]?.text).toContain('human principal');
     const firstReview = await prepare(workspace_id);
-    const decideArgs = (review: PreparedReview, outcome: 'accepted' | 'rejected') => ({
+    const decideArgs = (review: PreparedReview) => ({
       project_id,
       transition_id: review.view.transition_id,
       request_id: randomUUID(),
-      outcome,
+      outcome: 'accepted',
       precondition: review.view.precondition,
     });
     const fromSnapshot = await invoke<{ snapshot_digest: string }>(human, 't3x_draft_review', {
@@ -203,7 +203,7 @@ async function qualifyCore(input: {
       snapshot_id: firstReview.review.snapshot_id,
     });
     expect(fromSnapshot.snapshot_digest).toBe(firstReview.review.snapshot_digest);
-    await denied(machine, 'decide_transition', decideArgs(firstReview, 'accepted'));
+    await denied(machine, 'decide_transition', decideArgs(firstReview));
     let initialCommit: string | null;
     if (input.web) {
       const page = input.web;
@@ -219,7 +219,7 @@ async function qualifyCore(input: {
       const accepted = await invoke<{ decision_digest: string }>(
         human,
         'decide_transition',
-        decideArgs(firstReview, 'accepted')
+        decideArgs(firstReview)
       );
       expect((await branch(human, 'main')).head_commit_hash).toBeNull();
       const result = await invoke<{ commit_digest: string }>(human, 'commit_transition', {
@@ -287,15 +287,17 @@ async function qualifyCore(input: {
       requirements: { core: { ...valid.requirements.core, priority: 'invalid-priority' } },
     });
     const invalid = await prepare(one.workspace_id);
-    await denied(machine, 'decide_transition', decideArgs(invalid, 'accepted'));
-    const rejection = await invoke(machine, 'decide_transition', decideArgs(invalid, 'rejected'));
-    expect(rejection).toMatchObject({ decision: { predicate: { outcome: 'rejected' } } });
+    await denied(machine, 'decide_transition', decideArgs(invalid));
+    await denied(machine, 'decide_transition', {
+      ...decideArgs(invalid),
+      outcome: 'rejected',
+    });
     expect((await branch(human, ref)).head_commit_hash).toBe(initialCommit);
     await write(valid);
     const selfReview = await prepare(one.workspace_id, machine);
-    await denied(machine, 'decide_transition', decideArgs(selfReview, 'accepted'));
+    await denied(machine, 'decide_transition', decideArgs(selfReview));
     const review = await prepare(one.workspace_id);
-    const args = decideArgs(review, 'accepted');
+    const args = decideArgs(review);
     await denied(limited, 'decide_transition', args);
     const decision = await invoke<{ decision_digest: string }>(machine, 'decide_transition', args);
     expect((await branch(human, ref)).head_commit_hash).toBe(initialCommit);
@@ -551,7 +553,7 @@ async function qualifyCore(input: {
       const laterDecision = await invoke<{ decision_digest: string }>(
         machine,
         'decide_transition',
-        decideArgs(later, 'accepted')
+        decideArgs(later)
       );
       const advanced = await invoke<{ commit_digest: string }>(machine, 'commit_transition', {
         project_id,
@@ -610,7 +612,7 @@ async function qualifyCore(input: {
       const acceptedRestore = await invoke<{ decision_digest: string }>(
         machine,
         'decide_transition',
-        decideArgs(restoreReview, 'accepted')
+        decideArgs(restoreReview)
       );
       expect((await branch(machine, ref)).head_commit_hash).toBe(advanced.commit_digest);
       const finalCommit = await invoke<{ commit_digest: string }>(machine, 'commit_transition', {
@@ -727,7 +729,7 @@ async function qualifyCore(input: {
     const winningDecision = await invoke<{ decision_digest: string }>(
       machine,
       'decide_transition',
-      decideArgs(winningReview, 'accepted')
+      decideArgs(winningReview)
     );
     const advanced = await invoke<{ commit_digest: string }>(machine, 'commit_transition', {
       project_id,
@@ -751,7 +753,7 @@ async function qualifyCore(input: {
       request_id: randomUUID(),
     });
     expect(next.artifact.byteDigest).not.toBe(portable.artifact.byteDigest);
-    await denied(machine, 'decide_transition', decideArgs(losingReview, 'accepted'));
+    await denied(machine, 'decide_transition', decideArgs(losingReview));
     const historical = await invoke(machine, 't3x_commit_result', {
       project_id,
       transition_id: review.view.transition_id,
