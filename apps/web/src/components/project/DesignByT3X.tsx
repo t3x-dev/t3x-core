@@ -11,7 +11,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import type { useDesignPage } from '@/hooks/commits/useDesignPage';
 import { useAvailableModels } from '@/hooks/shared/useAvailableModels';
 import { RowAction, ShareCard, ShareRow } from './ShareRow';
@@ -20,10 +19,12 @@ import styles from './ShareRow.module.css';
 /** T3X's own AI designs the page. With plans, that is part of a paid one. */
 export function DesignByT3X({
   design: { working, problem, start },
+  prompt,
   open,
   onToggle,
 }: {
   design: ReturnType<typeof useDesignPage>;
+  prompt: string;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -31,7 +32,6 @@ export function DesignByT3X({
   const upgrade = useUpgradeAction();
   const offered = plan === null || plan?.paid === true;
   const { providers } = useAvailableModels(offered);
-  const [wishes, setWishes] = useState('');
   const [choice, setChoice] = useState(AUTO);
   const id = useId();
   // The plan is not known yet, or nobody can buy a better one.
@@ -79,7 +79,7 @@ export function DesignByT3X({
             disabled={working}
             onClick={() =>
               void start({
-                wishes: wishes.trim() || undefined,
+                wishes: prompt.trim() || undefined,
                 model: chosen ? choice : undefined,
               })
             }
@@ -88,7 +88,7 @@ export function DesignByT3X({
           </RowAction>
         }
         open={open}
-        onToggle={onToggle}
+        onToggle={working || providers.length ? onToggle : undefined}
       >
         {working ? (
           <p>This can take two minutes. You can close Share, and the design will wait here.</p>
@@ -117,15 +117,6 @@ export function DesignByT3X({
                 </Select>
               </>
             ) : null}
-            <label htmlFor={id}>Any wishes?</label>
-            <Textarea
-              id={id}
-              rows={2}
-              maxLength={500}
-              value={wishes}
-              onChange={(event) => setWishes(event.target.value)}
-              placeholder="Calm, with a timeline"
-            />
           </>
         )}
       </ShareRow>

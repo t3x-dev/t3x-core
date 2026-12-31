@@ -28,7 +28,7 @@ export * from './explore-editor-picks.js';
 export * from './explore-showcase.js';
 export * from './merge-workspace';
 export * from './page-design';
-export { PAGE_DESIGN_RULES } from './page-design-rules';
+export { PAGE_DESIGN_PROMPT, PAGE_DESIGN_RULES } from './page-design-rules';
 export * from './project-issue';
 export * from './recipe-triggers.js';
 export * from './repository-profile.js';

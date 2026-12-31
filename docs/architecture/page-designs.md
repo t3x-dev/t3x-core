@@ -42,7 +42,10 @@ page always shows approved values.
 - **From a chat.** Claude or ChatGPT sends a design with `t3x_propose_page_design` and gives the
   person a link that opens Share.
 - **From T3X itself.** In Share, **Design** lets the AI of this T3X write a design, with the same rules
-  and checks. It uses the configured AI key, and the person can choose the model. It sees what the values look like, with long texts and
+  and checks. It uses the configured AI key, and the person can choose the model.
+  **Design prompt** in Share says how the page should look. It starts with T3X's own words, a person can
+  change them, and the request for their own Claude or Codex carries the same words. The rules above
+  always apply. It sees what the values look like, with long texts and
   lists cut. A broken rule or a field that is left out gets one more try, and all of it stops after two minutes. A hosted T3X can
   limit it to a plan through the `project.page-design` feature.
 - **Every version.** The approved design is used for each version and behind public links. If a
