@@ -17,7 +17,7 @@ import {
   type RepositoryDecisionAuthority,
   type State,
 } from '@t3x-dev/core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AnyDB } from '../adapters';
 import { verifyCommitHash, verifyHashChain } from '../backup/verify';
 import { ensureMainBranch } from '../queries/branches';
@@ -25,9 +25,18 @@ import { insertProject } from '../queries/projects';
 import {
   createTransitionCommit,
   getTransitionCommit,
+  getVerifiedTransitionCommitGraph,
   recordRepositoryDecisionAuthorization,
 } from '../queries/transition-commits';
 import { createTestDB, testData } from './setup';
+
+vi.mock('../queries/transition-commits', async (original) => {
+  const queries = await original<typeof import('../queries/transition-commits')>();
+  return {
+    ...queries,
+    getVerifiedTransitionCommitGraph: vi.fn(queries.getVerifiedTransitionCommitGraph),
+  };
+});
 
 const DECIDED_AT = '2026-07-28T00:00:00.000Z';
 
@@ -259,6 +268,26 @@ describe('CommitV2 graph verification', () => {
       expect(result.verified_depth).toBeGreaterThanOrEqual(1);
       expect(result.entry_points).toBeGreaterThanOrEqual(1);
     });
+  });
+
+  it('does not call a history intact when something in it was altered', async () => {
+    const project = await insertProject(db, testData.project({ name: 'Altered Verify Project' }));
+    await ensureMainBranch(db, project.projectId);
+    const stored = await commitState(db, {
+      projectId: project.projectId,
+      suffix: 'altered',
+      base: state({}),
+      result: state({ note: 'What people approved' }),
+      expectedHead: null,
+    });
+    vi.mocked(getVerifiedTransitionCommitGraph).mockRejectedValueOnce(
+      new Error('Stored object does not match its digest')
+    );
+
+    const result = await verifyHashChain(db, project.projectId);
+
+    expect(result.valid).toBe(false);
+    expect(result.errors.other).toEqual([expect.stringContaining(stored.digest.slice(0, 16))]);
   });
 
   describe('verifyCommitHash', () => {

@@ -83,6 +83,7 @@ export async function verifyHashChain(db: AnyDB, projectId: string): Promise<Ver
 
   // Index all commits by digest for O(1) lookup.
   const commitMap = new Map<string, CommitV2>();
+  let failed = 0;
   for (const stored of commits) {
     commitMap.set(describeCommitV2(stored.commit).digest, stored.commit);
   }
@@ -93,6 +94,7 @@ export async function verifyHashChain(db: AnyDB, projectId: string): Promise<Ver
     try {
       await getVerifiedTransitionCommitGraph(db, projectId, digest);
     } catch (err) {
+      failed += 1;
       other.push(
         `CommitV2 ${digest.slice(0, 16)}: graph verification failed: ${err instanceof Error ? err.message : String(err)}`
       );
@@ -169,8 +171,13 @@ export async function verifyHashChain(db: AnyDB, projectId: string): Promise<Ver
   const merkleMismatches: string[] = [];
 
   return {
+    // The limit is only a warning. A commit that cannot be verified never counts as intact.
     valid:
-      hashMismatch.length === 0 && parentNotFound.length === 0 && merkleMismatches.length === 0,
+      failed === 0 &&
+      unreachable.length === 0 &&
+      hashMismatch.length === 0 &&
+      parentNotFound.length === 0 &&
+      merkleMismatches.length === 0,
     total: commits.length,
     verified_depth: maxDepth,
     entry_points: entryPoints,
