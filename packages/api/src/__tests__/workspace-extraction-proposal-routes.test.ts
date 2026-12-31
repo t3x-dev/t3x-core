@@ -91,7 +91,6 @@ function app(apiKey: ApiKey) {
 }
 
 const path = '/v1/projects/proj_1/workspaces/workspace_1/extraction-proposals';
-const linkPath = '/v1/projects/proj_1/workspaces/workspace_1/extraction-transition';
 const body = {
   source: { type: 'conversation', id: 'conv_1', turn_hashes: ['turn_1'] },
   if_revision: 2,
@@ -196,33 +195,5 @@ describe('Workspace extraction proposal routes', () => {
 
     expect(response.status).toBe(400);
     expect(proposalMock.createWorkspaceExtractionProposal).not.toHaveBeenCalled();
-  });
-
-  it('resolves the durable Transition for the current Workspace candidate', async () => {
-    const response = await app(key(['transition:inspect'])).request(linkPath);
-
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({
-      data: {
-        transition_id: `trn_${'a'.repeat(32)}`,
-        candidate_id: 'candidate:abc',
-        workspace_revision: 3,
-      },
-    });
-    expect(storageMock.listTransitionProposalsForWorkspaceRevision).toHaveBeenCalledWith(
-      expect.anything(),
-      { projectId: 'proj_1', workspaceId: 'workspace_1', workspaceRevision: 3 }
-    );
-  });
-
-  it('does not link a Transition created for a replaced extraction candidate', async () => {
-    storageMock.findWorkspaceDraft.mockResolvedValueOnce({
-      revision: 3,
-      workspace_state: { backendCandidateId: 'candidate:replaced' },
-    });
-
-    const response = await app(key(['transition:inspect'])).request(linkPath);
-
-    expect(response.status).toBe(404);
   });
 });

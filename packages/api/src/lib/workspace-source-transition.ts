@@ -7,7 +7,6 @@ import {
 } from '@t3x-dev/application';
 import {
   bindEspHomeSourceInputs,
-  buildReplayVerificationStatement,
   type CommitV2,
   compileProposalDraft,
   createAcceptancePolicyResource,
@@ -20,18 +19,14 @@ import {
   deriveYamlSourceRevertOperations,
   describeTransitionObject,
   type EspHomeSourceInputIssue,
-  InMemoryTransitionObjectResolver,
   type ProposalStatement,
   parseAcceptancePolicy,
-  projectTransitionView,
   type ReadyEspHomeSourceInputs,
   RUNNER_VALIDATION_PREDICATE_TYPE,
   type State,
   type StatementObservation,
-  stateImportMutationDrivers,
   type TransitionViewV1,
   type YamlSourceReplaceScalarOperation,
-  yamlSourceMutationDrivers,
   yamlSourceStateCodec,
 } from '@t3x-dev/core';
 import {
@@ -53,7 +48,6 @@ import {
   type CanonicalTimestamp,
   type ProtocolValue,
   TransitionProtocolError,
-  verifyEffect,
 } from '@t3x-dev/transition';
 import { isMachineIngestedMaterial } from './source-attachments';
 import type { TransitionNativeStatementProvider } from './transition-control-plane';
@@ -80,10 +74,7 @@ import {
   type WorkspaceTransitionPrecondition,
   WorkspaceTransitionReviewStaleError,
 } from './workspace-transition';
-import {
-  type EsphomeRunnerStatementResult,
-  runEsphomeRunnerStatement,
-} from './workspace-validation/esphome-runner-statement';
+import { runEsphomeRunnerStatement } from './workspace-validation/esphome-runner-statement';
 import type { LocalOciCommandExecutor } from './workspace-validation/local-oci-provider';
 
 type ActorRef = ProposalStatement['actor'];
@@ -242,17 +233,6 @@ export interface WorkspaceSourceTransitionPrecondition {
   policyDigest: string;
 }
 
-export interface ReviewWorkspaceSourceTransitionInput {
-  projectId: string;
-  workspaceId: string;
-  artifact: WorkspaceSourceArtifactSelector;
-  change: WorkspaceSourceChange;
-  why?: string;
-  expectedRevision?: number;
-  actor: ActorRef;
-  policyBinding?: TransitionPolicyBinding | null;
-}
-
 export interface BuildWorkspaceSourceProposalInput {
   projectId: string;
   workspaceId: string;
@@ -288,13 +268,6 @@ export interface ReviewWorkspaceSourceTransitionResult {
   changeProjection: ChangeProjectionV1;
 }
 
-export interface DecideWorkspaceSourceTransitionInput extends ReviewWorkspaceSourceTransitionInput {
-  transitionId?: string;
-  outcome: 'accepted' | 'overridden' | 'rejected';
-  decisionReason?: string;
-  precondition: WorkspaceSourceTransitionPrecondition;
-}
-
 export interface DecideWorkspaceSourceReviewInput {
   projectId: string;
   workspaceId: string;
@@ -313,16 +286,6 @@ export interface DecideWorkspaceSourceTransitionResult
   workspace?: Record<string, unknown>;
 }
 
-export interface ReviewWorkspaceSourceRevertInput {
-  projectId: string;
-  workspaceId: string;
-  commitId: string;
-  why?: string;
-  expectedRevision?: number;
-  actor: ActorRef;
-  policyBinding?: TransitionPolicyBinding | null;
-}
-
 export interface BuildWorkspaceSourceRevertProposalInput {
   projectId: string;
   workspaceId: string;
@@ -330,13 +293,6 @@ export interface BuildWorkspaceSourceRevertProposalInput {
   why?: string;
   expectedRevision?: number;
   actor: ActorRef;
-}
-
-export interface DecideWorkspaceSourceRevertInput extends ReviewWorkspaceSourceRevertInput {
-  transitionId?: string;
-  outcome: 'accepted' | 'overridden' | 'rejected';
-  decisionReason?: string;
-  precondition: WorkspaceSourceTransitionPrecondition;
 }
 
 export class WorkspaceSourceArtifactError extends Error {
@@ -990,43 +946,6 @@ function buildEffect(input: {
   return { base, effect: created.effect, result: created.result };
 }
 
-function runnerStatusWithoutExecution(bound: BoundSourceInputs): WorkspaceSourceRunnerStatus {
-  if (bound.unavailableSecrets !== null) {
-    return {
-      mode: 'inputs_unavailable',
-      reason: bound.unavailableSecrets.reason,
-      secretReferenceNames: [...bound.unavailableSecrets.names],
-    };
-  }
-  return { mode: 'not_configured' };
-}
-
-function runnerStatusFromResult(result: EsphomeRunnerStatementResult): WorkspaceSourceRunnerStatus {
-  if (result.outcome === 'no_statement') return { mode: 'no_statement', reason: result.reason };
-  return {
-    mode: 'statement',
-    statementDigest: describeTransitionObject(result.statement).digest,
-    outcome: result.statement.predicate.outcome,
-  };
-}
-
-function samePrecondition(
-  left: WorkspaceSourceTransitionPrecondition,
-  right: WorkspaceSourceTransitionPrecondition
-): boolean {
-  return (
-    left.workspaceRevision === right.workspaceRevision &&
-    left.refHead === right.refHead &&
-    left.sourceSelectorDigest === right.sourceSelectorDigest &&
-    left.sourceInputManifestDigest === right.sourceInputManifestDigest &&
-    left.effectDigest === right.effectDigest &&
-    left.proposalDigest === right.proposalDigest &&
-    left.policyDigest === right.policyDigest &&
-    left.statementDigests.length === right.statementDigests.length &&
-    left.statementDigests.every((digest, index) => digest === right.statementDigests[index])
-  );
-}
-
 async function buildWorkspaceSourceProposalInternal(
   db: AnyDB,
   input: BuildWorkspaceSourceProposalInput,
@@ -1107,134 +1026,6 @@ export async function buildWorkspaceSourceProposal(
   const built = await buildWorkspaceSourceProposalInternal(db, input);
   const { head: _head, resolvedSourceArtifact: _resolved, ...safe } = built;
   return safe;
-}
-
-async function completeWorkspaceSourceTransition(
-  input: {
-    projectId: string;
-    workspaceId: string;
-    policyBinding?: TransitionPolicyBinding | null;
-  },
-  capabilities: WorkspaceSourceTransitionCapabilities,
-  built: BuiltWorkspaceSourceProposalInternal,
-  requestKind: PreparedWorkspaceSourceTransition['requestKind']
-): Promise<PreparedWorkspaceSourceTransition> {
-  const {
-    actor,
-    base,
-    effect,
-    head,
-    proposal,
-    resolvedSourceArtifact: sourceArtifact,
-    result,
-    workspace,
-  } = built;
-
-  const recordedAt = asCanonicalTimestamp(built.workspaceUpdatedAt);
-  const replayed = await verifyEffect(effect, {
-    resolver: new InMemoryTransitionObjectResolver([base, result]),
-    drivers: head.format === 'empty' ? stateImportMutationDrivers : yamlSourceMutationDrivers,
-  });
-  const replay = buildReplayVerificationStatement({
-    effect,
-    actor: REPLAY_ACTOR,
-    predicate: {
-      outcome: 'verified',
-      result: replayed.resultDescriptor,
-      tool: REPLAY_TOOL,
-      run: {
-        id: `workspace:${input.workspaceId}:revision:${built.workspaceRevision}:source-replay`,
-        recordedAt,
-      },
-      environment: UNSPECIFIED_ENVIRONMENT,
-    },
-  });
-  const observations: StatementObservation[] = [
-    { statement: replay, issuerContext: { actor: REPLAY_ACTOR } },
-  ];
-  const bound = await bindSourceInputs(input, sourceArtifact, result, capabilities);
-  let runner = runnerStatusWithoutExecution(bound);
-  if (capabilities.runner !== undefined && bound.ready !== null && bound.secretValues !== null) {
-    const executed = await runEsphomeRunnerStatement({
-      state: result,
-      sourceInputs: bound.ready,
-      actor: RUNNER_ACTOR,
-      run: {
-        id: `workspace:${input.workspaceId}:revision:${built.workspaceRevision}:esphome`,
-        recordedAt,
-      },
-      secretValues: bound.secretValues,
-      image: capabilities.runner.image,
-      executor: capabilities.runner.executor,
-      tempRoot: capabilities.runner.tempRoot,
-      preflightTimeoutMs: capabilities.runner.preflightTimeoutMs,
-      configTimeoutMs: capabilities.runner.configTimeoutMs,
-    });
-    runner = runnerStatusFromResult(executed);
-    if (executed.outcome === 'statement') {
-      observations.push({ statement: executed.statement, issuerContext: { actor: RUNNER_ACTOR } });
-    }
-  }
-  const statementDigests = observations
-    .map((observation) => describeTransitionObject(observation.statement).digest)
-    .sort(comparePortable);
-  const policyBinding = input.policyBinding ?? WORKSPACE_SOURCE_POLICY;
-  const precondition: WorkspaceSourceTransitionPrecondition = {
-    workspaceRevision: built.workspaceRevision,
-    refHead: head.head,
-    sourceSelectorDigest: sourceArtifact.selectorDigest,
-    sourceInputManifestDigest: bound.ready?.manifestResource.digest ?? null,
-    effectDigest: describeTransitionObject(effect).digest,
-    proposalDigest: describeTransitionObject(proposal).digest,
-    statementDigests,
-    policyDigest: policyBinding.resource.digest,
-  };
-  const transition = projectTransitionView({
-    mode: 'transition',
-    effect,
-    proposal,
-    observations,
-    observationScope: OBSERVATION_SCOPE,
-    objectIntegrity: 'verified',
-    capabilityContext: {
-      actorContext: { actor },
-      policy: policyBinding.policy,
-      policyResource: policyBinding.resource,
-    },
-  });
-  return {
-    actor,
-    base,
-    effect,
-    head,
-    observations,
-    precondition,
-    projectId: input.projectId,
-    proposal,
-    requestKind,
-    result,
-    runner,
-    sourceArtifact: sourceArtifact.persistedSelector,
-    targetBranch: built.refName,
-    transition,
-    workspace,
-    workspaceId: input.workspaceId,
-  };
-}
-
-async function prepareWorkspaceSourceTransition(
-  db: AnyDB,
-  input: ReviewWorkspaceSourceTransitionInput,
-  capabilities: WorkspaceSourceTransitionCapabilities,
-  expectedPrecondition?: WorkspaceSourceTransitionPrecondition
-): Promise<PreparedWorkspaceSourceTransition> {
-  const built = await buildWorkspaceSourceProposalInternal(db, input, expectedPrecondition);
-  return completeWorkspaceSourceTransition(
-    input,
-    capabilities,
-    built,
-    input.change.mode === 'import' ? 'exact_source_import' : 'exact_source_edit'
-  );
 }
 
 function sameObjectDescriptor(
@@ -1323,16 +1114,6 @@ export async function buildWorkspaceSourceRevertProposal(
   return safe;
 }
 
-async function prepareWorkspaceSourceRevert(
-  db: AnyDB,
-  input: ReviewWorkspaceSourceRevertInput,
-  capabilities: WorkspaceSourceTransitionCapabilities,
-  expectedPrecondition?: WorkspaceSourceTransitionPrecondition
-): Promise<PreparedWorkspaceSourceTransition> {
-  const built = await buildWorkspaceSourceRevertProposalInternal(db, input, expectedPrecondition);
-  return completeWorkspaceSourceTransition(input, capabilities, built, 'exact_source_revert');
-}
-
 function sourceReviewPrecondition(
   precondition: WorkspaceSourceTransitionPrecondition,
   refName: string
@@ -1345,31 +1126,6 @@ function sourceReviewPrecondition(
     proposalDigest: precondition.proposalDigest,
     statementDigests: [...precondition.statementDigests],
     policyDigest: precondition.policyDigest,
-  };
-}
-
-function materializedPreparedSourceInspection(input: {
-  materialized: MaterializedPreparedWorkspaceSourceTransition;
-  prepared: PreparedWorkspaceSourceTransition;
-  transition?: TransitionViewV1;
-}): TransitionInspectionView {
-  const membership = input.materialized.membership;
-  return {
-    transitionId: membership.transitionId,
-    projectId: membership.projectId,
-    workspaceId: membership.workspaceId,
-    requestKind: membership.requestKind,
-    requestId: membership.requestId,
-    createdAt: membership.createdAt,
-    precondition: sourceReviewPrecondition(input.prepared.precondition, membership.refName),
-    transition: input.transition ?? input.prepared.transition,
-    statements: input.materialized.statements.map((statement) => ({
-      digest: statement.statementDigest,
-      source: statement.source,
-      issuer: statement.issuer,
-      requestId: statement.requestId,
-      createdAt: statement.createdAt,
-    })),
   };
 }
 
@@ -1465,50 +1221,6 @@ async function materializePreparedWorkspaceSourceTransition(
     statements.push(persisted.membership);
   }
   return { membership: created.membership, statements };
-}
-
-export async function reviewWorkspaceSourceTransition(
-  db: AnyDB,
-  input: ReviewWorkspaceSourceTransitionInput,
-  capabilities: WorkspaceSourceTransitionCapabilities = {}
-): Promise<ReviewWorkspaceSourceTransitionResult> {
-  const prepared = await prepareWorkspaceSourceTransition(db, input, capabilities);
-  const materialized = await materializePreparedWorkspaceSourceTransition(db, prepared);
-  const inspection = materializedPreparedSourceInspection({ materialized, prepared });
-  const artifacts = buildWorkspaceReviewArtifacts({
-    inspection,
-    createdAt: materialized.membership.createdAt,
-  });
-  await persistWorkspaceReviewArtifacts(db, artifacts);
-  return {
-    transitionId: materialized.membership.transitionId,
-    transition: prepared.transition,
-    precondition: prepared.precondition,
-    runner: prepared.runner,
-    ...artifacts,
-  };
-}
-
-export async function reviewWorkspaceSourceRevert(
-  db: AnyDB,
-  input: ReviewWorkspaceSourceRevertInput,
-  capabilities: WorkspaceSourceTransitionCapabilities = {}
-): Promise<ReviewWorkspaceSourceTransitionResult> {
-  const prepared = await prepareWorkspaceSourceRevert(db, input, capabilities);
-  const materialized = await materializePreparedWorkspaceSourceTransition(db, prepared);
-  const inspection = materializedPreparedSourceInspection({ materialized, prepared });
-  const artifacts = buildWorkspaceReviewArtifacts({
-    inspection,
-    createdAt: materialized.membership.createdAt,
-  });
-  await persistWorkspaceReviewArtifacts(db, artifacts);
-  return {
-    transitionId: materialized.membership.transitionId,
-    transition: prepared.transition,
-    precondition: prepared.precondition,
-    runner: prepared.runner,
-    ...artifacts,
-  };
 }
 
 type WorkspaceSourceDecisionInput = {
@@ -1864,81 +1576,6 @@ async function decidePreparedWorkspaceSourceTransition(
     }
     throw error;
   }
-}
-
-function recoverablePreparationError(error: unknown): boolean {
-  return (
-    error instanceof ConflictError ||
-    error instanceof WorkspaceSourceArtifactError ||
-    error instanceof WorkspaceSourceInputsError ||
-    error instanceof WorkspaceSourceRevertUnavailableError ||
-    error instanceof WorkspaceTransitionReviewStaleError ||
-    error instanceof TransitionProtocolError
-  );
-}
-
-export async function decideWorkspaceSourceTransition(
-  db: AnyDB,
-  input: DecideWorkspaceSourceTransitionInput,
-  capabilities: WorkspaceSourceTransitionCapabilities = {}
-): Promise<DecideWorkspaceSourceTransitionResult> {
-  let prepared: PreparedWorkspaceSourceTransition | undefined;
-  try {
-    prepared = await prepareWorkspaceSourceTransition(
-      db,
-      {
-        ...input,
-        expectedRevision: input.precondition.workspaceRevision,
-      },
-      capabilities,
-      input.precondition
-    );
-  } catch (error) {
-    if (!recoverablePreparationError(error)) throw error;
-    if (input.transitionId === undefined) throw new WorkspaceTransitionReviewStaleError();
-  }
-  if (prepared !== undefined && !samePrecondition(input.precondition, prepared.precondition)) {
-    throw new WorkspaceTransitionReviewStaleError();
-  }
-  return decidePreparedWorkspaceSourceTransition(
-    db,
-    input,
-    prepared,
-    input.change.mode === 'import' ? 'exact_source_import' : 'exact_source_edit',
-    capabilities
-  );
-}
-
-export async function decideWorkspaceSourceRevert(
-  db: AnyDB,
-  input: DecideWorkspaceSourceRevertInput,
-  capabilities: WorkspaceSourceTransitionCapabilities = {}
-): Promise<DecideWorkspaceSourceTransitionResult> {
-  let prepared: PreparedWorkspaceSourceTransition | undefined;
-  try {
-    prepared = await prepareWorkspaceSourceRevert(
-      db,
-      {
-        ...input,
-        expectedRevision: input.precondition.workspaceRevision,
-      },
-      capabilities,
-      input.precondition
-    );
-  } catch (error) {
-    if (!recoverablePreparationError(error)) throw error;
-    if (input.transitionId === undefined) throw new WorkspaceTransitionReviewStaleError();
-  }
-  if (prepared !== undefined && !samePrecondition(input.precondition, prepared.precondition)) {
-    throw new WorkspaceTransitionReviewStaleError();
-  }
-  return decidePreparedWorkspaceSourceTransition(
-    db,
-    input,
-    prepared,
-    'exact_source_revert',
-    capabilities
-  );
 }
 
 export async function decideWorkspaceSourceReviewFromChanges(

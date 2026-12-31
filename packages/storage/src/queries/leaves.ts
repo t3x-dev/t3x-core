@@ -17,7 +17,7 @@ import type {
   LeafConfig,
   LeafType,
 } from '@t3x-dev/core';
-import { generateAssertionId, generateConstraintId, generateLeafId } from '@t3x-dev/core';
+import { generateConstraintId, generateLeafId } from '@t3x-dev/core';
 import { and, desc, eq, lt, or } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { type LeafRecord, leaves } from '../schema-trees';
@@ -243,74 +243,6 @@ export async function findLeavesByProject(
     .offset(offset);
 
   return rows.map(rowToLeaf);
-}
-
-/**
- * Update a Leaf
- *
- * @param db - Database instance
- * @param id - Leaf ID
- * @param updates - Fields to update
- * @returns Updated leaf or null if not found
- */
-export async function updateLeaf(
-  db: AnyDB,
-  id: string,
-  updates: UpdateLeafInput
-): Promise<Leaf | null> {
-  const updateData: Record<string, unknown> = {};
-
-  if (updates.title !== undefined) {
-    updateData.title = updates.title;
-  }
-  if (updates.constraints !== undefined) {
-    // Generate IDs for constraints if not provided
-    updateData.constraints = updates.constraints.map((c) => ({
-      ...c,
-      id: c.id || generateConstraintId(),
-    }));
-  }
-  if (updates.config !== undefined) {
-    updateData.config = updates.config;
-  }
-  if (updates.output !== undefined) {
-    updateData.output = updates.output;
-    updateData.generatedAt = new Date();
-  }
-  if (updates.assertions !== undefined) {
-    // Generate IDs for assertions if not provided
-    updateData.assertions = updates.assertions.map((a) => ({
-      ...a,
-      id: a.id || generateAssertionId(),
-    }));
-  }
-
-  if (Object.keys(updateData).length === 0) {
-    return findLeafById(db, id);
-  }
-
-  const [updated] = await db.update(leaves).set(updateData).where(eq(leaves.id, id)).returning();
-
-  return updated ? rowToLeaf(updated) : null;
-}
-
-/**
- * Update leaf output
- *
- * Convenience method for setting generated content.
- * Pass null to clear the output and generated_at timestamp.
- */
-export async function updateLeafOutput(
-  db: AnyDB,
-  id: string,
-  output: string | null
-): Promise<Leaf | null> {
-  const setData =
-    output === null ? { output: null, generatedAt: null } : { output, generatedAt: new Date() };
-
-  const [updated] = await db.update(leaves).set(setData).where(eq(leaves.id, id)).returning();
-
-  return updated ? rowToLeaf(updated) : null;
 }
 
 // ============================================================

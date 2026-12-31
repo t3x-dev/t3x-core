@@ -16,13 +16,10 @@ export {
   isAccountClosed,
   reopenAccount,
 } from './account-closure';
-export {
-  type AgentDraftStatus,
-  type CreateAgentDraftInput,
-  findAgentDraftById,
-  findAgentDraftsByProject,
-  insertAgentDraft,
-  type ListAgentDraftsOptions,
+export type {
+  AgentDraftStatus,
+  CreateAgentDraftInput,
+  ListAgentDraftsOptions,
 } from './agent-drafts';
 // API Keys
 export {
@@ -36,12 +33,6 @@ export {
   touchLastUsed,
 } from './api-keys';
 export * from './automations';
-// Autopilot
-export {
-  type AutopilotConfigOutput,
-  getAutopilotConfig,
-  updateAutopilotConfig,
-} from './autopilot';
 // Branches
 export {
   type CreateBranchInput,
@@ -170,7 +161,6 @@ export {
   ConflictError,
   commitDraft,
   DraftAuthoringConflictError,
-  deleteDraft,
   findDraftById,
   findSchemaStartupWorkspace,
   findWorkspaceDraft,
@@ -178,7 +168,6 @@ export {
   findWorkspaceDraftOwner,
   insertDraft,
   type ListDraftOptions,
-  listDraftsByProject,
   listOpenWorkspaceDrafts,
   listWorkspaceDrafts,
   listWorkspaceDraftsForOwner,
@@ -217,8 +206,6 @@ export {
   findLeavesByProject,
   type ListLeavesOptions,
   type UpdateLeafInput,
-  updateLeaf,
-  updateLeafOutput,
 } from './leaves';
 export {
   findMaterialFile,
@@ -231,7 +218,6 @@ export {
 export {
   archiveMaterial,
   createMaterial,
-  deleteMaterial,
   findMaterialById,
   findMaterialByProjectHash,
   findMaterialsByIds,
@@ -302,7 +288,6 @@ export {
 // Projects
 export {
   type CreateProjectInput,
-  claimUnownedProjects,
   deleteProject,
   findMainStateDocuments,
   findProjectById,
@@ -311,7 +296,6 @@ export {
   findProjectListDetails,
   findProjects,
   findProjectWithStats,
-  findUnownedProjects,
   insertProject,
   type ListProjectsOptions,
   type ProjectStats,

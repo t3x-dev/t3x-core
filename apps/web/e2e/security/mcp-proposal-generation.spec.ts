@@ -340,11 +340,6 @@ test('extract a compatibility proposal from one immutable Source turn through st
       { assert: { path: 'device', equals: {} } },
       { set: { path: 'device', value: { name: extractionQuote } } },
     ]);
-    expect(await actor('GET', `${path}/extraction-transition`)).toMatchObject({
-      candidate_id: extracted.candidate_id,
-      transition_id: proposed.transition_id,
-      workspace_revision: extracted.workspace.revision,
-    });
     const verified = await invoke<ProposeTransitionResult>(agent, 'verify_transition', {
       project_id,
       transition_id: proposed.transition_id,

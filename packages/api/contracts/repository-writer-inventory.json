@@ -36,16 +36,6 @@
       "removal_gate": "Retain while the WebUI needs Workspace-shaped requests; the adapter must continue deriving Transition authority facts on the server."
     },
     {
-      "id": "rest-workspace-source-transition-adapter",
-      "surface": "rest",
-      "state": "canonical_adapter",
-      "authority": "transition_control_plane",
-      "file": "packages/api/src/routes/workspace-source-transition.openapi.ts",
-      "anchors": ["createWorkspaceSourceTransitionRoutes", "decideWorkspaceSourceTransition("],
-      "replacement": null,
-      "removal_gate": "Retain while exact-source operations need a server-owned Workspace adapter; it may not create a second commit authority."
-    },
-    {
       "id": "web-workspace-review-snapshot-decision",
       "surface": "webui",
       "state": "canonical_adapter",

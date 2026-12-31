@@ -7,12 +7,11 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AnyDB } from '../adapters';
-import { insertAgentDraft } from '../queries/agent-drafts';
+
 import {
   deleteProject,
   findProjectById,
   findProjectByIdIncludingDeleted,
-  findProjectListCounts,
   findProjects,
   findProjectWithStats,
   insertProject,
@@ -338,45 +337,6 @@ describe('Projects Storage', () => {
         commitsCount: 0,
         branchesCount: 0,
         draftsCount: 0,
-        outputsCount: 0,
-      });
-    });
-
-    it('returns correct counts for all related entities', async () => {
-      const seeded = await seedDemoWorkspace(db, { ownerId: 'project-stats' });
-      const projectId = seeded.project!.projectId;
-      const conversation = seeded.conversation!;
-
-      await insertAgentDraft(db, {
-        projectId,
-        conversationId: conversation.conversationId,
-        bridgeId: 'test',
-        bridgePayload: {},
-        llmConfig: { provider: 'test', model: 'test' },
-        text: 'Draft text',
-      });
-      const result = await findProjectWithStats(db, projectId);
-
-      expect(result).toBeDefined();
-      expect(result!.stats.conversationsCount).toBe(1);
-      expect(result!.stats.turnsCount).toBe(1);
-      expect(result!.stats.branchesCount).toBe(1);
-      expect(result!.stats.draftsCount).toBe(1);
-      expect(result!.stats.commitsCount).toBe(1);
-      expect(result!.stats.outputsCount).toBe(0);
-
-      const other = await insertProject(db, testData.project({ name: 'Other project' }));
-      const counts = await findProjectListCounts(db, [projectId, other.projectId]);
-      expect(counts.get(projectId)).toMatchObject({
-        conversationsCount: 1,
-        commitsCount: 1,
-        branchesCount: 1,
-        outputsCount: 0,
-      });
-      expect(counts.get(other.projectId)).toEqual({
-        conversationsCount: 0,
-        commitsCount: 0,
-        branchesCount: 0,
         outputsCount: 0,
       });
     });

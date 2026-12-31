@@ -11,12 +11,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { WorkspaceFullSchemaReviewSchema } from '@t3x-dev/api-client';
 import { currentComposition, type DraftActionLedger } from '@t3x-dev/application';
-import {
-  type Draft,
-  describeTransitionObject,
-  type SemanticContent,
-  type SourcedYOp,
-} from '@t3x-dev/core';
+import type { Draft } from '@t3x-dev/core';
 import {
   type AnyDB,
   ConflictError,
@@ -28,7 +23,6 @@ import {
   getRepositoryAddresses,
   getTransitionProposalPreparation,
   getTransitionReviewSnapshot,
-  insertYOpsLogEntry,
   listChangeSources,
   listDraftMoves,
   listTransitionReviewSnapshots,
@@ -60,7 +54,6 @@ import { decideWorkspaceChange } from '../lib/workspace-change-decision';
 import { readWorkspaceReviewOutcome } from '../lib/workspace-review-artifacts';
 import { captureWorkspaceSchema } from '../lib/workspace-schema-review';
 import {
-  decideWorkspaceTransition,
   reviewWorkspaceTransition,
   WorkspaceTransitionDecisionDeniedError,
   WorkspaceTransitionLegacyHeadError,
@@ -80,22 +73,6 @@ import { workspaceDeliveryRoutes } from './workspace-deliveries.openapi';
 
 const SaveWorkspaceRequestSchema = z.strictObject({
   workspace: WorkspaceInputSchema,
-  if_revision: z.number().int().min(1).optional(),
-});
-
-const WorkspaceValidationOverrideSchema = z.object({
-  kind: z.literal('schema_review'),
-  reason: z.string().trim().min(1).max(500),
-  blockers: z.array(z.string().trim().min(1)).min(1).max(100),
-});
-
-const CommitWorkspaceRequestSchema = z.strictObject({
-  content: z.object({
-    trees: z.any(),
-    relations: z.any().optional(),
-  }),
-  message: z.string().optional(),
-  validationOverride: WorkspaceValidationOverrideSchema.optional(),
   if_revision: z.number().int().min(1).optional(),
 });
 
@@ -166,18 +143,6 @@ const WorkspaceResponseSchema = z.object({
   candidate_id: z.string(),
   yops_draft_id: z.string().optional(),
   workspace: z.record(z.string(), z.unknown()),
-});
-
-const WorkspaceCommitResponseSchema = WorkspaceResponseSchema.extend({
-  commit: z
-    .object({
-      hash: TransitionDigestSchema,
-      schema: z.literal('t3x/commit/v2'),
-      parents: z.array(TransitionDigestSchema),
-      decision: TransitionDigestSchema,
-      result: TransitionDigestSchema,
-    })
-    .strict(),
 });
 
 const WorkspaceTransitionReviewResponseSchema = z.object({
@@ -293,8 +258,6 @@ const ListWorkspacesResponseSchema = z.object({
 });
 
 const REVIEW_SAVE_STATUSES = new Set(['draft', 'ready_for_yops', 'schema_review']);
-
-type TxRunner = { transaction: <T>(fn: (tx: unknown) => Promise<T>) => Promise<T> };
 
 const projectWorkspacesParams = z.object({
   projectId: z.string(),
@@ -414,55 +377,6 @@ const saveWorkspaceRoute = createRoute({
     },
     409: {
       description: 'Workspace revision or target branch conflict',
-      content: {
-        'application/json': { schema: ErrorResponseSchema },
-      },
-    },
-  },
-});
-
-const commitWorkspaceRoute = createRoute({
-  method: 'post',
-  path: '/v1/projects/{projectId}/workspaces/{workspaceId}/commit',
-  tags: ['Workspaces'],
-  summary: 'Commit a reviewed workspace staged state',
-  request: {
-    params: workspaceParams,
-    body: {
-      content: {
-        'application/json': {
-          schema: CommitWorkspaceRequestSchema,
-        },
-      },
-    },
-  },
-  responses: {
-    200: {
-      description: 'Workspace committed',
-      content: {
-        'application/json': {
-          schema: SuccessResponseSchema(WorkspaceCommitResponseSchema),
-        },
-      },
-    },
-    403: {
-      description: 'Project access denied',
-      content: { 'application/json': { schema: ErrorResponseSchema } },
-    },
-    404: {
-      description: 'Workspace not found',
-      content: {
-        'application/json': { schema: ErrorResponseSchema },
-      },
-    },
-    409: {
-      description: 'Review confirmation, workspace revision, or branch head conflict',
-      content: {
-        'application/json': { schema: ErrorResponseSchema },
-      },
-    },
-    500: {
-      description: 'Commit failed',
       content: {
         'application/json': { schema: ErrorResponseSchema },
       },
@@ -1105,137 +1019,6 @@ workspaceRoutes.openapi(saveWorkspaceRoute, async (c) => {
   });
 });
 
-workspaceRoutes.openapi(commitWorkspaceRoute, async (c) => {
-  const { projectId, workspaceId } = c.req.valid('param');
-  const { content, message, validationOverride, if_revision: ifRevision } = c.req.valid('json');
-
-  try {
-    const db = await getDB();
-    const access = await assertProjectAccess(c, db, projectId);
-    if (access instanceof Response) return access;
-    const authority = await resolveWorkspaceTransitionAuthority({
-      db,
-      apiKey: getRequestPrincipal(c),
-      projectId,
-      workspaceId,
-      operation: {
-        kind: 'decide',
-        outcome: validationOverride ? 'overridden' : 'accepted',
-      },
-    });
-    const commitWorkspace = async (txOrDb: AnyDB) => {
-      const storedDraft = await findWorkspaceDraft(txOrDb, projectId, workspaceId);
-
-      if (!storedDraft?.workspace_state) {
-        return null;
-      }
-
-      if (ifRevision !== undefined && storedDraft.revision !== ifRevision) {
-        throw new ConflictError(storedDraft.id, ifRevision);
-      }
-
-      const storedWorkspace = storedDraft.workspace_state;
-      const commitContent = workspaceCommitContent(content);
-      const schemaReviewBlockers = workspaceSchemaReviewBlockers(storedWorkspace, commitContent);
-      if (schemaReviewBlockers.length > 0 && !validationOverride) {
-        return {
-          reviewRequired: errorResponse(
-            c,
-            'REVIEW_REQUIRED',
-            'Explicit confirmation is required to commit unresolved schema review gaps.',
-            { blockers: schemaReviewBlockers }
-          ),
-        };
-      }
-      if (validationOverride && !sameStringSet(validationOverride.blockers, schemaReviewBlockers)) {
-        return {
-          reviewRequired: errorResponse(
-            c,
-            'REVIEW_REQUIRED',
-            'Schema review blockers changed. Review them again before forcing the commit.',
-            { blockers: schemaReviewBlockers }
-          ),
-        };
-      }
-      const why =
-        message ??
-        `Workspace commit: ${stringFromWorkspace(storedWorkspace, 'title', workspaceId)}`;
-      const actor = authority.principal.actor;
-      const reviewed = await reviewWorkspaceTransition(txOrDb, {
-        projectId,
-        workspaceId,
-        content: commitContent,
-        why,
-        expectedRevision: ifRevision,
-        actor,
-        policyBinding: authority.policyBinding,
-      });
-      const yopsLogIds = await materializeWorkspaceYOpsLog(
-        txOrDb,
-        projectId,
-        workspaceId,
-        storedWorkspace
-      );
-      const decided = await decideWorkspaceTransition(txOrDb, {
-        projectId,
-        workspaceId,
-        transitionId: reviewed.transitionId,
-        content: commitContent,
-        why,
-        outcome: validationOverride ? 'overridden' : 'accepted',
-        decisionReason: validationOverride?.reason,
-        precondition: reviewed.precondition,
-        actor,
-        policyBinding: authority.policyBinding,
-        yopsLogIds,
-        synchronizeWorkspaces: true,
-        workspaceCommitOverride: validationOverride,
-      });
-      if (decided.commit === undefined || decided.workspace === undefined) {
-        throw new TypeError('Accepted workspace Decision did not create a CommitV2');
-      }
-      const descriptor = describeTransitionObject(decided.commit);
-      return {
-        commit: {
-          hash: descriptor.digest,
-          schema: decided.commit.schema,
-          parents: decided.commit.parents.map((parent) => parent.digest),
-          decision: decided.commit.decision.digest,
-          result: decided.commit.result.digest,
-        },
-        workspace: decided.workspace,
-      };
-    };
-    const runner = db as unknown as Partial<TxRunner>;
-    const result =
-      typeof runner.transaction === 'function'
-        ? await runner.transaction((tx) => commitWorkspace(tx as AnyDB))
-        : await commitWorkspace(db);
-
-    if (!result) {
-      return c.json(notFoundError('Workspace not found'), 404);
-    }
-    if ('reviewRequired' in result) return result.reviewRequired;
-
-    return c.json({
-      success: true as const,
-      data: {
-        ...envelopeFromWorkspace(result.workspace, workspaceId),
-        commit: result.commit,
-      },
-    });
-  } catch (err) {
-    if (err instanceof ConflictError) {
-      return errorResponse(
-        c,
-        'CONFLICT',
-        'Workspace changed since it was loaded. Refresh and retry.'
-      );
-    }
-    return workspaceTransitionErrorResponse(c, err);
-  }
-});
-
 function resolveReviewSaveStatus(status: unknown, storedStatus: unknown): string {
   if (status === 'committed') return 'schema_review';
   if (typeof status === 'string' && REVIEW_SAVE_STATUSES.has(status)) return status;
@@ -1252,78 +1035,6 @@ function resolveStoredBackendCandidateId(
     return storedWorkspace.backendCandidateId;
   }
   return undefined;
-}
-
-function workspaceCommitContent(
-  content: z.infer<typeof CommitWorkspaceRequestSchema>['content']
-): SemanticContent {
-  return {
-    trees: content.trees,
-    relations: content.relations ?? [],
-  };
-}
-
-function workspaceSchemaReviewBlockers(
-  workspace: Record<string, unknown>,
-  content: SemanticContent
-): string[] {
-  const schemaReview = workspace.schemaReview;
-  if (!isRecord(schemaReview)) return [];
-  const gaps = Array.isArray(schemaReview.gaps)
-    ? schemaReview.gaps.filter(
-        (gap): gap is string => typeof gap === 'string' && gap.trim().length > 0
-      )
-    : [];
-  const unresolvedGaps = gaps.filter((gap) => !semanticContentHasPathValue(content, gap));
-  if (unresolvedGaps.length > 0) {
-    return unresolvedGaps.map((gap) => `Schema review gap: ${gap}`);
-  }
-  return schemaReview.verdict === 'ready' ? [] : ['Resolve schema review before committing.'];
-}
-
-function semanticContentHasPathValue(content: SemanticContent, path: string): boolean {
-  if (!Array.isArray(content.trees)) return false;
-  const segments = path
-    .replaceAll('/', '.')
-    .split('.')
-    .map((segment) => segment.trim())
-    .filter(Boolean);
-  if (segments.length === 0) return false;
-
-  return content.trees.some((tree) => treeHasPathValue(tree, segments));
-}
-
-function treeHasPathValue(tree: unknown, pathSegments: string[]): boolean {
-  if (!isRecord(tree) || typeof tree.key !== 'string') return false;
-  const segments = pathSegments[0] === tree.key ? pathSegments.slice(1) : [...pathSegments];
-  if (segments.length === 0) return false;
-  let node = tree;
-
-  for (const [index, segment] of segments.entries()) {
-    const isLast = index === segments.length - 1;
-    const slots = isRecord(node.slots) ? node.slots : {};
-    if (isLast && segment in slots) return hasWorkspaceValue(slots[segment]);
-    const children = Array.isArray(node.children) ? node.children : [];
-    const child = children.find((candidate) => isRecord(candidate) && candidate.key === segment);
-    if (!child || !isRecord(child)) return false;
-    node = child;
-  }
-
-  return false;
-}
-
-function hasWorkspaceValue(value: unknown): boolean {
-  if (value === null || value === undefined) return false;
-  if (typeof value === 'string') return value.trim().length > 0;
-  if (Array.isArray(value)) return value.length > 0;
-  if (isRecord(value)) return Object.keys(value).length > 0;
-  return true;
-}
-
-function sameStringSet(left: string[], right: string[]): boolean {
-  if (left.length !== right.length) return false;
-  const rightSet = new Set(right);
-  return left.every((value) => rightSet.has(value));
 }
 
 interface WorkspaceEnvelope {
@@ -1586,97 +1297,4 @@ function hasWorkspaceUniqueConstraint(error: unknown, constraint: string): boole
     current = record.cause;
   }
   return false;
-}
-
-async function materializeWorkspaceYOpsLog(
-  db: AnyDB,
-  projectId: string,
-  workspaceId: string,
-  workspace: Record<string, unknown>
-): Promise<string[]> {
-  const operations = workspaceDraftOperations(workspace);
-  if (operations.length === 0) return [];
-  const conversationId = workspaceConversationId(workspace);
-  if (!conversationId) return [];
-  const at = new Date().toISOString();
-  const yops = operations.flatMap((operation) =>
-    workspaceDraftOperationToSourcedYOp(operation, at)
-  );
-  if (yops.length === 0) return [];
-
-  const record = await insertYOpsLogEntry(db, {
-    conversationId,
-    metadata: {
-      source: 'workspace_commit',
-      workspace_id: workspaceId,
-      yops_draft_id: workspaceDraftId(workspace),
-    },
-    pipelineState: 'completed',
-    projectId,
-    source: 'workspace_draft',
-    version: 1,
-    yops,
-  });
-  return [record.id];
-}
-
-function workspaceDraftOperations(workspace: Record<string, unknown>): Record<string, unknown>[] {
-  const yopsDraft = workspace.yopsDraft;
-  if (!isRecord(yopsDraft) || !Array.isArray(yopsDraft.operations)) return [];
-  return yopsDraft.operations.filter(isRecord);
-}
-
-function workspaceDraftId(workspace: Record<string, unknown>): string | undefined {
-  const yopsDraft = workspace.yopsDraft;
-  if (!isRecord(yopsDraft)) return undefined;
-  return typeof yopsDraft.id === 'string' ? yopsDraft.id : undefined;
-}
-
-function workspaceConversationId(workspace: Record<string, unknown>): string | null {
-  const sources = workspace.sourceBundle;
-  if (!Array.isArray(sources)) return null;
-  for (const source of sources) {
-    if (!isRecord(source)) continue;
-    if (typeof source.conversationId === 'string' && source.conversationId.trim()) {
-      return source.conversationId;
-    }
-    if (source.type === 'chat' && typeof source.id === 'string') {
-      const match = source.id.match(/(?:^|:)conv_[A-Za-z0-9_-]+$/);
-      if (match) return match[0].replace(/^.*:/, '');
-    }
-  }
-  return null;
-}
-
-function workspaceDraftOperationToSourcedYOp(
-  operation: Record<string, unknown>,
-  at: string
-): SourcedYOp[] {
-  const opName = typeof operation.op === 'string' ? operation.op.trim().toLowerCase() : '';
-  const path = typeof operation.path === 'string' ? operation.path.trim() : '';
-  if (!opName || !path) return [];
-  const source = { type: 'human' as const, author: 'workspace', at, surface: 'script' as const };
-  const value = operation.afterValue ?? '';
-
-  if (opName === 'set') return [{ set: { path, value }, source } as SourcedYOp];
-  if (opName === 'add' || opName === 'append') {
-    return [
-      {
-        append: { path: path.replace(/(?:\/|\.)-$/, ''), value },
-        source,
-      } as SourcedYOp,
-    ];
-  }
-  if (opName === 'populate' && isRecord(operation.afterValue)) {
-    return [{ populate: { path, values: operation.afterValue }, source } as SourcedYOp];
-  }
-  if (opName === 'create' || opName === 'define')
-    return [{ define: { path }, source } as SourcedYOp];
-  if (opName === 'delete' || opName === 'drop') return [{ drop: { path }, source } as SourcedYOp];
-  if (opName === 'unset') return [{ unset: { path }, source } as SourcedYOp];
-  return [];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }

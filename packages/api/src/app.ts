@@ -67,7 +67,6 @@ import {
   authLogoutRoutes,
   authMeRoutes,
   automationsRoutes,
-  autopilotRoutes,
   branchRoutes,
   collaborationCommandRoutes,
   collaborationInvitationRoutes,
@@ -82,7 +81,6 @@ import {
   createExploreEditorPicksRoutes,
   createProjectVisibilityRoutes,
   createTransitionControlPlaneRoutes,
-  createWorkspaceSourceTransitionRoutes,
   curateRoutes,
   deployAgentRoutes,
   deploymentCapabilitiesRoutes,
@@ -108,7 +106,6 @@ import {
   projectReviewsRoutes,
   projectRoutes,
   projectTransferRoutes,
-  promptCompileRoutes,
   providersRoutes,
   pullRequestRoutes,
   recipesRoutes,
@@ -306,7 +303,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', exploreRoutes);
   api.route('/', exploreShowcaseRoutes);
   api.route('/', yschemaCompositionRoutes); // /v1/yschema/artifacts and /v1/yschema/compositions/preview
-  api.route('/', promptCompileRoutes); // /v1/prompts/compile-preview
   api.route('/', skillArtifactRoutes); // /v1/projects/:projectId/commits/:commitHash/artifacts/skill
   api.route('/', docsYopsRoutes); // /v1/docs/yops
   api.route('/', configuredRunsRoutes);
@@ -335,7 +331,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   if (options?.enableLocalConfigRoutes) {
     api.route('/', localConfigRoutes);
   }
-  api.route('/', autopilotRoutes);
   api.route('/', projectChecksRoutes);
   api.route('/', projectLogoRoutes);
   api.route('/', pageDesignRoutes);
@@ -345,7 +340,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', contextRoutes);
   api.route('/', relationsRoutes);
   api.route('/', workspaceValidationRoutes);
-  api.route('/', createWorkspaceSourceTransitionRoutes(options?.workspaceSourceTransition));
   api.route('/', workspaceExtractionProposalRoutes);
   api.route('/', workspaceRoutes);
   api.route('/', workspaceAuthoringRoutes);

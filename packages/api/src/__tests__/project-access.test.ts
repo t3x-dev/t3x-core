@@ -479,47 +479,4 @@ describe('canonical project access', () => {
     });
     expect(await findProjects(mockDB, { owner_id: 'user_capacity_denied' })).toHaveLength(0);
   });
-
-  it('migrates operator-claimed legacy projects into canonical authority', async () => {
-    process.env.T3X_OPERATOR_USER_IDS = 'user_claim_operator';
-    const namespace = await ensurePersonalNamespace('user_claim_operator');
-    const legacy = await insertProject(mockDB, { name: 'Legacy claim' });
-    const admissions: ProjectLifecyclePolicyInput[] = [];
-    const app = createApp({
-      userId: 'user_claim_operator',
-      projectLifecyclePolicy: {
-        execute: async (input, mutate) => {
-          admissions.push(input);
-          return mutate();
-        },
-      },
-    });
-
-    const response = await app.request('/v1/projects/claim-unowned', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project_ids: [legacy.projectId] }),
-    });
-    expect(response.status).toBe(200);
-    expect(await findProjectById(mockDB, legacy.projectId)).toMatchObject({
-      ownerId: 'user_claim_operator',
-      namespaceId: namespace.namespaceId,
-      visibility: 'private',
-    });
-    expect((await app.request(`/v1/projects/${legacy.projectId}`)).status).toBe(200);
-    expect(admissions).toMatchObject([
-      {
-        operation: 'transfer',
-        namespaceId: namespace.namespaceId,
-        projects: [
-          {
-            projectId: legacy.projectId,
-            fromNamespaceId: null,
-            fromVisibility: 'private',
-            toVisibility: 'private',
-          },
-        ],
-      },
-    ]);
-  });
 });

@@ -1153,253 +1153,7 @@ describe('Workspace routes', () => {
     expect((await save({ title: 'Strict', device })).status).toBe(200);
   });
 
-  it('creates a commit and marks the workspace staged state committed', async () => {
-    await app.request('/v1/projects/proj_sources/workspaces/workspace_prd_handoff', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        workspace: {
-          id: 'workspace_prd_handoff',
-          projectId: 'proj_sources',
-          title: 'PRD audience handoff',
-          status: 'schema_review',
-          baseCommitHash: 'sha256:review-base',
-          targetBranch: 'feature/reviewed-prd',
-          schemaBindings: [{ schemaName: 'PRD Schema v2' }],
-          sourceBundle: [
-            {
-              conversationId: 'conv_prd',
-              id: 'source_chat:conv_prd',
-              type: 'chat',
-              title: 'Reviewed source',
-            },
-          ],
-          yopsDraft: {
-            id: 'draft:reviewed',
-            operations: [
-              {
-                afterValue: 'PRD audience handoff',
-                id: 'op_backend_1',
-                op: 'set',
-                path: 'prd/title',
-                summary: 'Set title',
-              },
-            ],
-          },
-        },
-      }),
-    });
-
-    const commitPath = '/v1/projects/proj_sources/workspaces/workspace_prd_handoff/commit';
-    const content = {
-      trees: [{ key: 'prd', slots: { title: 'PRD audience handoff' }, children: [] }],
-      relations: [],
-    };
-    const stale = await app.request(commitPath, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content, if_revision: 999 }),
-    });
-    expect(stale.status).toBe(409);
-    await expect(stale.json()).resolves.toEqual(
-      expect.objectContaining({ error: expect.objectContaining({ code: 'CONFLICT' }) })
-    );
-    expect(storageMock.insertYOpsLogEntry).not.toHaveBeenCalled();
-    expect(transitionMock.reviewWorkspaceTransition).not.toHaveBeenCalled();
-    expect(transitionMock.decideWorkspaceTransition).not.toHaveBeenCalled();
-
-    const res = await app.request(commitPath, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content, if_revision: 1 }),
-    });
-
-    expect(res.status).toBe(200);
-    const body: ApiResponse = await res.json();
-    expect(body.data.commit).toEqual({
-      hash: mockCommitDigest,
-      schema: 't3x/commit/v2',
-      parents: [],
-      decision: mockCommitV2.decision.digest,
-      result: mockCommitV2.result.digest,
-    });
-    expect(body.data.workspace).toEqual(
-      expect.objectContaining({
-        id: 'workspace_prd_handoff',
-        projectId: 'proj_sources',
-        status: 'committed',
-        lastCommitHash: mockCommitDigest,
-      })
-    );
-    expect(storageMock.insertYOpsLogEntry).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        conversationId: 'conv_prd',
-        projectId: 'proj_sources',
-        source: 'workspace_draft',
-        yops: [
-          expect.objectContaining({
-            set: { path: 'prd/title', value: 'PRD audience handoff' },
-          }),
-        ],
-      })
-    );
-    expect(transitionMock.reviewWorkspaceTransition).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        actor: { id: 'human:local-user', kind: 'human' },
-        content: {
-          trees: [{ key: 'prd', slots: { title: 'PRD audience handoff' }, children: [] }],
-          relations: [],
-        },
-        expectedRevision: 1,
-        projectId: 'proj_sources',
-        why: 'Workspace commit: PRD audience handoff',
-        workspaceId: 'workspace_prd_handoff',
-      })
-    );
-    expect(transitionMock.decideWorkspaceTransition).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        outcome: 'accepted',
-        precondition: mockPrecondition,
-        synchronizeWorkspaces: true,
-        yopsLogIds: ['yl_workspace'],
-      })
-    );
-  });
-
-  it('requires explicit confirmation for schema review gaps and audits the override', async () => {
-    const blocker = 'Schema review gap: requirements.trip.acceptance';
-    await app.request('/v1/projects/proj_sources/workspaces/workspace_prd_handoff', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        workspace: {
-          id: 'workspace_prd_handoff',
-          projectId: 'proj_sources',
-          title: 'Trip PRD with a review gap',
-          status: 'schema_review',
-          targetBranch: 'feature/trip-prd',
-          sourceBundle: [{ id: 'source_chat:conv_prd', type: 'chat', title: 'Trip source' }],
-          schemaReview: {
-            verdict: 'needs_review',
-            summary: 'Acceptance criteria are incomplete.',
-            gaps: ['requirements.trip.acceptance'],
-          },
-          yopsDraft: { id: 'draft:trip', operations: [] },
-        },
-      }),
-    });
-    const content = {
-      trees: [
-        {
-          key: 'prd',
-          slots: { title: 'Trip PRD' },
-          children: [
-            {
-              key: 'requirements',
-              slots: {},
-              children: [{ key: 'trip', slots: {}, children: [] }],
-            },
-          ],
-        },
-      ],
-      relations: [],
-    };
-    const commitPath = '/v1/projects/proj_sources/workspaces/workspace_prd_handoff/commit';
-
-    const blocked = await app.request(commitPath, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content, if_revision: 1 }),
-    });
-
-    expect(blocked.status).toBe(409);
-    await expect(blocked.json()).resolves.toEqual(
-      expect.objectContaining({
-        error: expect.objectContaining({
-          code: 'REVIEW_REQUIRED',
-          details: { blockers: [blocker] },
-        }),
-      })
-    );
-    expect(transitionMock.reviewWorkspaceTransition).not.toHaveBeenCalled();
-
-    const validationOverride = {
-      kind: 'schema_review',
-      reason: 'User explicitly confirmed unresolved schema review gaps.',
-      blockers: [blocker],
-    };
-    const committed = await app.request(commitPath, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content, validationOverride, if_revision: 1 }),
-    });
-
-    expect(committed.status).toBe(200);
-    const body: ApiResponse = await committed.json();
-    expect(body.data.workspace.commitOverride).toEqual(expect.objectContaining(validationOverride));
-    expect(transitionMock.decideWorkspaceTransition).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        outcome: 'overridden',
-        decisionReason: validationOverride.reason,
-        workspaceCommitOverride: validationOverride,
-      })
-    );
-  });
-
-  it('rejects the task commit when Transition review observes a stale ref', async () => {
-    await app.request('/v1/projects/proj_sources/workspaces/workspace_prd_handoff', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        workspace: {
-          id: 'workspace_prd_handoff',
-          projectId: 'proj_sources',
-          title: 'PRD audience handoff',
-          status: 'schema_review',
-          baseCommitHash: 'sha256:feature-base',
-          targetBranch: 'main',
-          schemaBindings: [{ schemaName: 'PRD Schema v2' }],
-          sourceBundle: [{ id: 'src_1', type: 'document', title: 'Reviewed source' }],
-          yopsDraft: { id: 'draft:reviewed', operations: [] },
-        },
-      }),
-    });
-    transitionMock.reviewWorkspaceTransition.mockRejectedValueOnce(
-      new TransitionHeadConflictError(`sha256:${'1'.repeat(64)}`, `sha256:${'2'.repeat(64)}`)
-    );
-
-    const res = await app.request(
-      '/v1/projects/proj_sources/workspaces/workspace_prd_handoff/commit',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          content: {
-            trees: [{ key: 'prd', slots: { title: 'PRD audience handoff' }, children: [] }],
-            relations: [],
-          },
-          if_revision: 1,
-        }),
-      }
-    );
-
-    expect(res.status).toBe(409);
-    const body: ApiResponse = await res.json();
-    expect(body).toEqual({
-      success: false,
-      error: {
-        code: 'STALE_REVIEW',
-        message: 'Workspace or ref facts changed; review again.',
-      },
-    });
-    expect(transitionMock.decideWorkspaceTransition).not.toHaveBeenCalled();
-  });
-
-  it('rejects a ref change between task review and Decision instead of rebasing silently', async () => {
+  it('rejects a ref change between review and Decision instead of rebasing silently', async () => {
     await app.request('/v1/projects/proj_sources/workspaces/workspace_prd_handoff', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -1422,16 +1176,25 @@ describe('Workspace routes', () => {
     );
 
     const res = await app.request(
-      '/v1/projects/proj_sources/workspaces/workspace_prd_handoff/commit',
+      '/v1/projects/proj_sources/workspaces/workspace_prd_handoff/transition/decide',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          transition_id: mockTransitionId,
+          outcome: 'accepted',
+          precondition: {
+            workspace_revision: mockPrecondition.workspaceRevision,
+            ref_head: mockPrecondition.refHead,
+            effect_digest: mockPrecondition.effectDigest,
+            proposal_digest: mockPrecondition.proposalDigest,
+            statement_digests: mockPrecondition.statementDigests,
+            policy_digest: mockPrecondition.policyDigest,
+          },
           content: {
             trees: [{ key: 'prd', slots: { title: 'PRD audience handoff' }, children: [] }],
             relations: [],
           },
-          if_revision: 1,
         }),
       }
     );
@@ -1444,51 +1207,6 @@ describe('Workspace routes', () => {
         message: 'Workspace or ref facts changed; review again.',
       },
     });
-    expect(transitionMock.reviewWorkspaceTransition).toHaveBeenCalledTimes(1);
-    expect(transitionMock.decideWorkspaceTransition).toHaveBeenCalledTimes(1);
-  });
-
-  it('records a full Transition even when the proposed content matches prior content', async () => {
-    const committedContent = {
-      trees: [{ key: 'prd', slots: { title: 'PRD audience handoff' }, children: [] }],
-      relations: [],
-    };
-    await app.request('/v1/projects/proj_sources/workspaces/workspace_prd_handoff', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        workspace: {
-          id: 'workspace_prd_handoff',
-          projectId: 'proj_sources',
-          title: 'PRD audience handoff',
-          status: 'schema_review',
-          baseCommitHash: 'sha256:stale-base',
-          targetBranch: 'feature/reviewed-prd',
-          schemaBindings: [{ schemaName: 'PRD Schema v2' }],
-          sourceBundle: [{ id: 'src_1', type: 'document', title: 'Reviewed source' }],
-          yopsDraft: { id: 'draft:reviewed', operations: [] },
-        },
-      }),
-    });
-    const res = await app.request(
-      '/v1/projects/proj_sources/workspaces/workspace_prd_handoff/commit',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: committedContent, if_revision: 1 }),
-      }
-    );
-
-    expect(res.status).toBe(200);
-    const body: ApiResponse = await res.json();
-    expect(body.data.commit.hash).toBe(mockCommitDigest);
-    expect(body.data.workspace).toEqual(
-      expect.objectContaining({
-        status: 'committed',
-        lastCommitHash: mockCommitDigest,
-      })
-    );
-    expect(transitionMock.reviewWorkspaceTransition).toHaveBeenCalledTimes(1);
     expect(transitionMock.decideWorkspaceTransition).toHaveBeenCalledTimes(1);
   });
 });

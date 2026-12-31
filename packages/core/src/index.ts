@@ -1,28 +1,3 @@
-/**
- * @t3x-dev/core
- *
- * T3X Core - Deterministic semantic extraction, diff, and merge engine.
- *
- * This package provides:
- * - Tree-primary semantic extraction (TreeNode + Relation)
- * - Semantic diff (two-way)
- * - Two-way merge for combining commits
- * - Provider interfaces (NLP, Embedding, LLM)
- *
- * All operations are deterministic and do not depend on LLMs.
- */
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Autopilot (auto-commit evaluator)
-// ═══════════════════════════════════════════════════════════════════════════
-export {
-  type AdaptiveConfig,
-  type AdaptiveFeedbackStats,
-  type AdaptiveFeedbackTypeStats,
-  type AutopilotConfig,
-  computeAdaptiveConfig,
-  DEFAULT_AUTOPILOT_CONFIG,
-} from './autopilot';
 // ═══════════════════════════════════════════════════════════════════════════
 // Commit
 // ═══════════════════════════════════════════════════════════════════════════
@@ -119,7 +94,6 @@ export {
 export {
   // Default templates
   DEFAULT_TEMPLATES,
-  generateAssertionId,
   getAllDefaultTemplates,
   getDefaultTemplate,
   type LeafTemplate,
@@ -440,7 +414,7 @@ export {
   type DraftStatus,
   type ExcludeConstraint,
   // ID Prefixes
-  ID_PREFIXES,
+
   isApiKeyPrincipalKind,
   isCredentialKind,
   isTransitionScope,

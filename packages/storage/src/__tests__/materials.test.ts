@@ -10,7 +10,6 @@ import type { AnyDB } from '../adapters';
 import {
   archiveMaterial,
   createMaterial,
-  deleteMaterial,
   findMaterialById,
   findMaterialByProjectHash,
   findMaterialsByIds,
@@ -135,21 +134,5 @@ describe('Materials Storage', () => {
     await expect(findMaterialsByProject(db, testProjectId, { limit: 100 })).resolves.toEqual(
       expect.arrayContaining([expect.objectContaining({ id: material.id })])
     );
-  });
-
-  it('deletes a material', async () => {
-    const material = await createMaterial(db, {
-      project_id: testProjectId,
-      source_type: 'document',
-      title: 'Temporary Brief',
-      content_text: 'Temporary source material.',
-      content_hash: 'sha256:temporary-material',
-      metadata: { content_hash: 'sha256:temporary-material' },
-      token_estimate: 6,
-    });
-
-    await expect(deleteMaterial(db, material.id)).resolves.toBe(true);
-    await expect(findMaterialById(db, material.id)).resolves.toBeNull();
-    await expect(deleteMaterial(db, material.id)).resolves.toBe(false);
   });
 });

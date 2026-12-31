@@ -197,38 +197,6 @@ export async function findDraftById(db: AnyDB, draftId: string): Promise<Draft |
 }
 
 /**
- * List Drafts by project
- *
- * Fix 10: No default status filter. When status is provided it is applied;
- * when omitted all statuses are returned so callers can request committed,
- * abandoned, auto, etc. without having to know the 'editing' default.
- */
-export async function listDraftsByProject(
-  db: AnyDB,
-  projectId: string,
-  options: ListDraftOptions = {}
-): Promise<Draft[]> {
-  const limit = options.limit ?? 50;
-  const offset = options.offset ?? 0;
-  const status = options.status; // no default
-
-  const conditions = [eq(drafts.projectId, projectId)];
-  if (status) {
-    conditions.push(eq(drafts.status, status));
-  }
-
-  const rows = await db
-    .select()
-    .from(drafts)
-    .where(and(...conditions))
-    .orderBy(desc(drafts.updatedAt))
-    .limit(limit)
-    .offset(offset);
-
-  return rows.map(rowToDraft);
-}
-
-/**
  * Update a Draft with optimistic locking
  *
  * Fix 9: After 0-row update, SELECT to distinguish "deleted" from "concurrent
@@ -643,24 +611,6 @@ export async function saveWorkspaceSchemaPreparation(
     .returning();
   if (!saved) throw new ConflictError(current.id, input.expectedRevision);
   return rowToDraft(saved);
-}
-
-/**
- * Delete a Draft
- */
-export async function deleteDraft(db: AnyDB, draftId: string): Promise<void> {
-  // Authoring history is retained when a workspace is removed from active lists.
-  // A single conditional DELETE also prevents racing initial ledger publication.
-  const rows = await db
-    .delete(drafts)
-    .where(
-      and(eq(drafts.id, draftId), sql`${drafts.workspaceStateJson}->'authoringLedger' IS NULL`)
-    )
-    .returning();
-  if (rows.length === 0 && (await findDraftById(db, draftId))?.workspace_state?.authoringLedger)
-    throw new DraftAuthoringConflictError(
-      'Authoring history must be retained; abandon the Draft instead'
-    );
 }
 
 export class DraftAuthoringConflictError extends Error {
