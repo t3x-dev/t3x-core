@@ -51,6 +51,15 @@ export async function listMaterialsByProject(projectId: string): Promise<Materia
   return handleResponse<Material[]>(res);
 }
 
+/** Takes a file out of the list. Changes that came from it can still show it. */
+export async function archiveMaterial(projectId: string, materialId: string): Promise<void> {
+  const res = await fetchWithTimeout(
+    `${API_V1}/projects/${encodeURIComponent(projectId)}/materials/${encodeURIComponent(materialId)}`,
+    { method: 'DELETE' }
+  );
+  await handleResponse(res);
+}
+
 export async function getMaterialDetail(
   projectId: string,
   materialId: string

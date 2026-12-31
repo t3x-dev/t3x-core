@@ -50,7 +50,7 @@ test('Settings keeps saves, branch rules and downloads with the selected section
     await expect(description).toHaveValue('A new description');
     await expect(general.getByText('Repository details saved.')).toHaveCount(0);
 
-    await select('Branch rules');
+    await select('Branches');
     const rule = page.getByRole('combobox', { name: 'Commit rule' });
     await expect(rule).toHaveAccessibleDescription(/saves it immediately for main/);
     await expect(rule).toHaveValue('direct');

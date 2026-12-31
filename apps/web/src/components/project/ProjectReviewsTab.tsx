@@ -53,6 +53,7 @@ import { invalidateQueries, useQuery } from '@/hooks/shared/useQuery';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { cn } from '@/utils/cn';
+import { DeleteBranch } from './DeleteBranch';
 import { FirstPullRequest } from './FirstPullRequest';
 import createStyles from './ProjectReviewsCreate.module.css';
 import detailStyles from './ProjectReviewsDetail.module.css';
@@ -1661,7 +1662,10 @@ function getCreateComparisonState({
   if (selectedCandidate.aheadBy === null || selectedCandidate.aheadBy <= 0) {
     return {
       label: 'No new commits to propose',
-      detail: `${selectedCandidate.statusLabel}. The source branch has no commits ahead of this base.`,
+      detail:
+        (selectedCandidate.behindBy ?? 0) > 0
+          ? `Everything on ${selectedCandidate.branch} is already in ${selectedCandidate.baseBranch}. If ${selectedCandidate.baseBranch} went back since then, “Go back to this commit” in History brings it in again.`
+          : `${selectedCandidate.statusLabel}. The source branch has no commits ahead of this base.`,
       tone: 'muted',
     };
   }
@@ -2281,6 +2285,24 @@ function PullRequestDetailView({
   const reading = usePullRequestReading(projectId, pullRequest.number, reviewState.review);
   const saveState = savedDecision?.key === reviewKey ? savedDecision.state : 'idle';
   const terminal = ['merged', 'closed'].includes(pullRequest.status);
+  const [sourceDeleted, setSourceDeleted] = useState<{
+    pullRequestId: string;
+    deleted: boolean;
+  }>();
+  const sourceHead = pullRequest.currentHeads?.source_commit_id;
+  /** The branch of a finished pull request, which nothing needs any more. */
+  const tidy =
+    terminal && canEdit && pullRequest.currentHeads && pullRequest.sourceBranch !== 'main'
+      ? {
+          deleted:
+            sourceDeleted?.pullRequestId === pullRequest.id ? sourceDeleted.deleted : !sourceHead,
+          branch: {
+            name: pullRequest.sourceBranch,
+            head: sourceHead ?? pullRequest.sourceCommitId,
+            parent: pullRequest.targetBranch,
+          },
+        }
+      : null;
   const canRecheck = ['draft', 'open', 'ready', 'blocked'].includes(pullRequest.status);
   const draft = pullRequest.status === 'draft';
   const awaitingResults = pullRequest.status === 'checking';
@@ -2721,7 +2743,20 @@ function PullRequestDetailView({
                       onClose={onClose}
                     />
                   )}
-                  {pullRequest.status === 'closed' && canEdit && (
+                  {tidy && (pullRequest.status === 'merged' || tidy.deleted) && (
+                    <DeleteBranch
+                      key={pullRequest.id}
+                      projectId={projectId}
+                      branch={tidy.branch}
+                      deleted={tidy.deleted}
+                      onChange={(deleted) =>
+                        setSourceDeleted({ pullRequestId: pullRequest.id, deleted })
+                      }
+                    >
+                      This pull request is merged, so {pullRequest.sourceBranch} can go.
+                    </DeleteBranch>
+                  )}
+                  {pullRequest.status === 'closed' && canEdit && !tidy?.deleted && (
                     <PullRequestReopen
                       source={pullRequest.sourceBranch}
                       reopening={reopening}

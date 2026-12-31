@@ -52,7 +52,11 @@ export {
   findBranchLike,
   findCurrentBranch,
   insertBranch,
+  isCommitOnAnotherBranch,
   type ListBranchesOptions,
+  listDraftsOfDeletedBranch,
+  lockBranch,
+  reopenDrafts,
   switchBranch,
 } from './branches';
 // Business Rules

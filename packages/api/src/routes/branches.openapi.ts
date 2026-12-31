@@ -7,6 +7,7 @@ import type { AppEnv } from '../types';
  * GET  /v1/branches/current - Get current branch
  * POST /v1/branches/switch  - Switch current branch
  * PUT  /v1/branches/rules   - Update a branch's rules
+ * DELETE /v1/branches       - Delete a branch
  */
 
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
@@ -27,6 +28,7 @@ import {
 } from '@t3x-dev/storage';
 import { BranchNameError, createBranchWorkspace } from '../lib/branch-workspace';
 import { getDB } from '../lib/db';
+import { BranchStaysError, deleteBranchSafely } from '../lib/delete-branch';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectAccess } from '../lib/project-access';
 import { getRequestPrincipal } from '../lib/request-principal';
@@ -500,6 +502,97 @@ branchRoutes.openapi(switchBranchRoute, async (c) => {
     if (err instanceof NotFoundError) return errorResponse(c, 'NOT_FOUND', message);
     if (err instanceof DraftAuthoringConflictError) return errorResponse(c, 'CONFLICT', message);
     return errorResponse(c, 'UPDATE_FAILED', message);
+  }
+});
+
+// DELETE /v1/branches - Delete a branch
+const deleteBranchRoute = createRoute({
+  method: 'delete',
+  path: '/v1/branches',
+  tags: ['Branches'],
+  summary: 'Delete branch',
+  description:
+    'Deletes a branch and keeps its commits. Stops for main, an open pull request, uncommitted changes in a draft, and commits that are on no other branch unless `unmerged` is true. Creating a branch with the same name and commit brings it back.',
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: z.strictObject({
+            project_id: z.string().min(1),
+            name: z.string().min(1),
+            /** The newest commit that the person saw, or null for an empty branch. */
+            expected_head: z.string().min(1).nullable(),
+            unmerged: z.boolean().optional(),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'What was deleted, which is enough to bring it back',
+      content: {
+        'application/json': {
+          schema: SuccessResponseSchema(
+            z.object({
+              name: z.string(),
+              head_commit_hash: z.string().nullable(),
+              parent_branch: z.string().nullable(),
+            })
+          ),
+        },
+      },
+    },
+    400: {
+      description: 'Invalid request',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: 'Branch not found',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    409: {
+      description: 'The branch is still needed',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    500: {
+      description: 'Server error',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+branchRoutes.openapi(deleteBranchRoute, async (c) => {
+  const body = c.req.valid('json');
+  try {
+    const db = await getDB();
+    const accessResult = await assertProjectAccess(c, db, body.project_id);
+    if (accessResult instanceof Response) return accessResult;
+    const branch = await deleteBranchSafely(db, {
+      projectId: body.project_id,
+      name: body.name,
+      expectedHead: body.expected_head,
+      unmerged: body.unmerged === true,
+      owner: workspaceOwnerFromContext(c),
+    });
+    return c.json(
+      {
+        success: true as const,
+        data: {
+          name: branch.name,
+          head_commit_hash: branch.headCommitHash,
+          parent_branch: branch.parentBranch,
+        },
+      },
+      200
+    );
+  } catch (err) {
+    if (err instanceof BranchStaysError)
+      return err.code === 'NOT_FOUND'
+        ? errorResponse(c, 'NOT_FOUND', err.message)
+        : c.json({ success: false as const, error: { code: err.code, message: err.message } }, 409);
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    return errorResponse(c, 'DELETE_FAILED', message);
   }
 });
 

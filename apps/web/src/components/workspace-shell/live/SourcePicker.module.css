@@ -97,6 +97,22 @@ div.evidence > section:first-child {
   background: var(--action-soft);
   color: var(--action);
 }
+.source {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.source > [role="menuitemcheckbox"] {
+  flex: 1;
+  min-width: 0;
+}
+.source > [role="menuitem"] {
+  flex: none;
+}
+.menu [role="menuitem"].destructive,
+.menu [role="menuitem"].destructive > svg {
+  color: var(--status-danger);
+}
 .name {
   white-space: nowrap;
   overflow: hidden;

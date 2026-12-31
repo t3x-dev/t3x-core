@@ -235,9 +235,10 @@ function ProjectSettingsPageContent() {
                 returnTo={settingsHref + '#access'}
               />
             </DeferredSettingsSection>
-            <DeferredSettingsSection id="branch-rules" icon={GitBranch} title="Branch rules">
+            <DeferredSettingsSection id="branch-rules" icon={GitBranch} title="Branches">
               <ProjectBranchRulesSettings
                 projectId={projectId}
+                canDelete={project.can_edit === true}
                 // Run without sign-in, there is nobody else who could be asked.
                 canChange={
                   project.can_manage_agent_access !== false ||

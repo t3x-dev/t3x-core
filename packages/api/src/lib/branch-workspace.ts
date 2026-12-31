@@ -16,7 +16,9 @@ import {
   getTransitionViewForCommit,
   getVerifiedTransitionCommitGraph,
   insertBranch,
+  listDraftsOfDeletedBranch,
   NotFoundError,
+  reopenDrafts,
   resolveTransitionProposalGraph,
   upsertWorkspaceDraft,
   type WorkspaceOwner,
@@ -38,6 +40,9 @@ interface CreateBranchWorkspaceInput extends CreateBranchInput {
   actor?: { kind: ApiKeyPrincipalKind; id: string };
   owner?: WorkspaceOwner;
 }
+
+export const branchWorkspaceId = (branch: string) =>
+  `workspace_branch:${encodeURIComponent(branch)}`;
 
 /** The name cannot be used. The message is for the person who typed it. */
 export class BranchNameError extends DraftAuthoringConflictError {}
@@ -84,6 +89,15 @@ export async function createBranchWorkspace(db: AnyDB, input: CreateBranchWorksp
       projectId: input.projectId,
       refName: branch.name,
     });
+    // A branch that comes back has its drafts already. They follow it to where it starts now.
+    const drafts = await listDraftsOfDeletedBranch(tx, input.projectId, branch.name);
+    if (drafts.some((draft) => draft.workspaceId === branchWorkspaceId(branch.name))) {
+      await reopenDrafts(
+        tx,
+        drafts.map((draft) => draft.id)
+      );
+      return branch;
+    }
     let schema = unboundWorkspaceSchema();
     let sourceBundle: unknown[] = [];
     if (head.format !== 'empty') {
@@ -183,7 +197,7 @@ export async function createBranchWorkspace(db: AnyDB, input: CreateBranchWorksp
         );
       }
     }
-    const workspaceId = `workspace_branch:${encodeURIComponent(branch.name)}`;
+    const workspaceId = branchWorkspaceId(branch.name);
     if (await findWorkspaceDraft(tx, input.projectId, workspaceId))
       throw new DraftAuthoringConflictError(
         'A Workspace already exists for the new branch. No existing Draft was changed.'

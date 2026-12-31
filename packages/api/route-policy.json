@@ -177,6 +177,14 @@
     },
     {
       "source": "branches.openapi.ts",
+      "method": "DELETE",
+      "path": "/v1/branches",
+      "policy": "project",
+      "rationale": "Project ownership or project-scoped resource boundary.",
+      "action": "project:edit"
+    },
+    {
+      "source": "branches.openapi.ts",
       "method": "GET",
       "path": "/v1/branches/current",
       "policy": "project",

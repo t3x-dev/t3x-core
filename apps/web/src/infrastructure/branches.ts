@@ -74,11 +74,17 @@ export async function switchBranch(
   return handleResponse<Branch>(res);
 }
 
-export async function deleteBranch(projectId: string, name: string, force = false): Promise<void> {
+/** Deletes the branch as the person saw it. Its commits stay. */
+export async function deleteBranch(
+  projectId: string,
+  name: string,
+  head: string | null,
+  unmerged = false
+): Promise<void> {
   const res = await fetchWithTimeout(`${API_V1}/branches`, {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ project_id: projectId, name, force }),
+    body: JSON.stringify({ project_id: projectId, name, expected_head: head, unmerged }),
   });
   await handleResponse(res);
 }

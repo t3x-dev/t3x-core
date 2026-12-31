@@ -9,17 +9,22 @@ import type { Branch } from '@/infrastructure/types';
 const mocks = vi.hoisted(() => ({
   listBranches: vi.fn(),
   updateBranchRules: vi.fn(),
+  deleteBranch: vi.fn(),
+  createBranch: vi.fn(),
 }));
 
 vi.mock('@/infrastructure/branches', () => ({
   listBranches: mocks.listBranches,
   updateBranchRules: mocks.updateBranchRules,
+  deleteBranch: mocks.deleteBranch,
+  createBranch: mocks.createBranch,
 }));
 
 function branch(name: string, rules?: Branch['rules']): Branch {
   return {
     branch_id: `b-${name}`,
     name,
+    head_commit_hash: `sha256:${name}`,
     is_current: name === 'main',
     ...(rules ? { rules } : {}),
     created_at: '',
@@ -114,6 +119,32 @@ describe('ProjectBranchRulesSettings', () => {
     const rule = await screen.findByRole('combobox', { name: 'Commit rule' });
     expect(rule).toBeDisabled();
     expect(rule).toHaveAccessibleDescription('An owner or admin can change this rule.');
+  });
+
+  it('deletes the chosen branch after a question, never main, and can restore it', async () => {
+    mocks.deleteBranch.mockResolvedValue(undefined);
+    mocks.createBranch.mockResolvedValue({});
+    render(<ProjectBranchRulesSettings projectId="project-1" />);
+    const picker = await screen.findByRole('combobox', { name: 'Branch' });
+    expect(screen.queryByRole('button', { name: 'Delete branch' })).toBeNull();
+    fireEvent.change(picker, { target: { value: 'release' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete branch' }));
+    expect(mocks.deleteBranch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete branch' }));
+    expect(await screen.findByText('release is deleted.')).toBeVisible();
+    expect(mocks.deleteBranch).toHaveBeenCalledWith(
+      'project-1',
+      'release',
+      'sha256:release',
+      false
+    );
+    expect(screen.getByRole('combobox', { name: 'Branch' })).toHaveValue('main');
+    expect(screen.queryByRole('option', { name: 'release' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore branch' }));
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Branch' })).toHaveValue('release')
+    );
+    expect(mocks.createBranch.mock.calls[0]![4]).toBe('sha256:release');
   });
 
   it('keeps the saved rule and shows the error when saving fails', async () => {

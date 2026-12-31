@@ -1,5 +1,5 @@
-import { FileUp, LoaderCircle, Paperclip } from 'lucide-react';
-import { useRef } from 'react';
+import { FileUp, LoaderCircle, Paperclip, Trash2 } from 'lucide-react';
+import { Fragment, useRef, useState } from 'react';
 import {
   CHAT_ATTACHMENT_ACCEPT,
   chatAttachmentKind,
@@ -50,6 +50,7 @@ export function ComposerFiles({
 }) {
   const attachmentPicker = useRef<HTMLInputElement>(null);
   const sourcePicker = useRef<HTMLInputElement>(null);
+  const [removing, setRemoving] = useState<string>();
   const count = sources.ids.length;
   const locked = sourcesDisabled || sources.busy || !sources.ready;
   const label = count
@@ -141,24 +142,65 @@ export function ComposerFiles({
               </DropdownMenuLabel>
             </>
           )}
-          {sources.choices.map((item) => (
-            <DropdownMenuCheckboxItem
-              key={item.id}
-              checked={item.included}
-              disabled={locked || !sources.canUpload}
-              onSelect={(event) => event.preventDefault()}
-              onCheckedChange={(included) => sources.toggle(item.id, included)}
-            >
-              <span className={styles.name} title={item.title}>
-                {item.title}
-              </span>
-              {item.attached ? (
-                <small>In draft</small>
-              ) : (
-                !!item.tokens && <small>{item.tokens} tokens</small>
-              )}
-            </DropdownMenuCheckboxItem>
-          ))}
+          {sources.choices.map((item) =>
+            removing === item.id ? (
+              <Fragment key={item.id}>
+                <DropdownMenuLabel className={styles.caption}>
+                  Remove {item.title}? It leaves the list for everyone in this project. Changes that
+                  came from it still show it.
+                </DropdownMenuLabel>
+                <DropdownMenuItem
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    setRemoving(undefined);
+                  }}
+                >
+                  Keep
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className={styles.destructive}
+                  disabled={locked}
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    setRemoving(undefined);
+                    sources.removeSource(item.id);
+                  }}
+                >
+                  <Trash2 size={16} /> Remove source
+                </DropdownMenuItem>
+              </Fragment>
+            ) : (
+              <div key={item.id} className={styles.source}>
+                <DropdownMenuCheckboxItem
+                  checked={item.included}
+                  disabled={locked || !sources.canUpload}
+                  onSelect={(event) => event.preventDefault()}
+                  onCheckedChange={(included) => sources.toggle(item.id, included)}
+                >
+                  <span className={styles.name} title={item.title}>
+                    {item.title}
+                  </span>
+                  {item.attached ? (
+                    <small>In draft</small>
+                  ) : (
+                    !!item.tokens && <small>{item.tokens} tokens</small>
+                  )}
+                </DropdownMenuCheckboxItem>
+                {item.unused && (
+                  <DropdownMenuItem
+                    aria-label={`Remove ${item.title}`}
+                    disabled={locked}
+                    onSelect={(event) => {
+                      event.preventDefault();
+                      setRemoving(item.id);
+                    }}
+                  >
+                    <Trash2 size={16} />
+                  </DropdownMenuItem>
+                )}
+              </div>
+            )
+          )}
           {sources.loading && <DropdownMenuLabel>Loading sources…</DropdownMenuLabel>}
           {(sources.loadError || sources.inventoryError) && (
             <DropdownMenuItem onSelect={() => sources.retry()}>
