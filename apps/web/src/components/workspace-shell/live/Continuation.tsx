@@ -229,9 +229,10 @@ export function BranchComparison({ preview }: { preview: Preview }) {
 
 function BranchChanges() {
   const repositoryPath = getCanonicalRepositoryPath(usePathname());
-  const { candidate, view, canEdit, working, activity, reconciliation } = useContext(LiveDraft)!;
+  const { candidate, view, canEdit, working, activity, reconciliation, follow } =
+    useContext(LiveDraft)!;
   const { dirty, saving, open } = useContext(LiveEditing)!;
-  const [selected, setSelected] = useState<Preview>();
+  const [inspected, setSelected] = useState<Preview>();
   const [done, setDone] = useState(false);
   const {
     reconciliationPreview: preview,
@@ -239,6 +240,8 @@ function BranchChanges() {
     reconciling,
     newActivity,
   } = activity;
+  // The draft was already compared by itself and waits for a choice.
+  const selected = inspected ?? (follow.asks ? (preview ?? undefined) : undefined);
   const sync = (newActivity ?? view).synchronization;
   const moved = sync?.required;
   const blocked =
@@ -341,7 +344,7 @@ function BranchChanges() {
               disabled={blocked}
               onClick={() => void apply()}
             >
-              {reconciliationDeciding ? 'Syncing…' : 'Keep my edits and sync'}
+              {reconciliationDeciding ? 'Updating…' : 'Update draft'}
             </button>
           ) : null}
         </>
@@ -365,11 +368,21 @@ function BranchChanges() {
             ? 'The draft is based on the current branch head.'
             : 'Refresh the draft to check the latest commit.'}
         </p>
-      ) : (
+      ) : selected?.conflicts.length ? (
         <p>
-          Previewing keeps your draft and its original base. Syncing updates the base and keeps your
-          edits unless you choose a different value.
+          {candidate.targetBranch} and your draft changed the same{' '}
+          {selected.conflicts.length === 1 ? 'value' : 'values'}. The rest of your draft stays.
         </p>
+      ) : (
+        <p>Your draft gets the newest commits on {candidate.targetBranch}. Your edits stay.</p>
+      )}
+      {selected && !stale && !!selected.conflicts.length && (
+        <WorkspaceReconciliationResolver
+          key={selected.preparationDigest}
+          preparation={selected}
+          disabled={!canEdit || blocked}
+          onResolve={(values) => void apply(values)}
+        />
       )}
       {moved && !stale && !newActivity && view.basis.refHead && sync?.currentRefHead && (
         <Link
@@ -391,19 +404,7 @@ function BranchChanges() {
         </Link>
       )}
       {sync?.currentRefHead && <StateLink candidate={candidate} hash={sync.currentRefHead} />}
-      {selected && !stale && (
-        <>
-          <BranchComparison preview={selected} />
-          {!stale && !!selected.conflicts.length && (
-            <WorkspaceReconciliationResolver
-              key={selected.preparationDigest}
-              preparation={selected}
-              disabled={!canEdit || blocked}
-              onResolve={(values) => void apply(values)}
-            />
-          )}
-        </>
-      )}
+      {selected && !stale && <BranchComparison preview={selected} />}
     </ToolCard>
   );
 }

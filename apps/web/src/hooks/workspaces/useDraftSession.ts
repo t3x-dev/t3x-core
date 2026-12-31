@@ -3,6 +3,7 @@ import type { DraftYOp } from '@/domain/workspaces/draftStructure';
 import { readProjectFiles } from '@/domain/workspaces/projectFiles';
 import { getWorkspaceYOpsRootKey } from '@/domain/workspaces/yopsPaths';
 import { useBranchDraft } from './useBranchDraft';
+import { useFollowBranch } from './useFollowBranch';
 
 /** This person's draft on a branch, brought up to date before anything is written to it. */
 export function useDraftSession(input: Parameters<typeof useBranchDraft>[0]) {
@@ -10,13 +11,13 @@ export function useDraftSession(input: Parameters<typeof useBranchDraft>[0]) {
   const { view, reconcile, publish } = activity;
   const behind = view?.synchronization?.required === true;
   // Without edits there is nothing to choose, so the draft can follow the branch.
-  const follow = behind && view.hasChanges === false;
+  const empty = behind && view.hasChanges === false;
   const followed = useRef(false);
   useEffect(() => {
-    if (!follow || followed.current) return;
+    if (!empty || followed.current) return;
     followed.current = true;
     void reconcile();
-  }, [follow, reconcile]);
+  }, [empty, reconcile]);
   const document = view?.current;
   const files = useMemo(
     () => readProjectFiles(document, getWorkspaceYOpsRootKey(workspace.schemaBindings)),
@@ -53,6 +54,14 @@ export function useDraftSession(input: Parameters<typeof useBranchDraft>[0]) {
       setDiscarding(done ? undefined : 'failed')
     );
   }, [discarding, reconciliationPreview, decideReconciliation]);
+  const adopt = useCallback(() => decideReconciliation('adopt'), [decideReconciliation]);
+  const branch = useFollowBranch({
+    activity,
+    ready: behind && !empty && !writing && !discarding && !activity.awaitingPublishRefresh,
+    adopt,
+  });
+  /** The draft catches up by itself. Otherwise somebody has to choose a value first. */
+  const follow = behind && (empty || branch.following);
   const error =
     draft.error ??
     (document === undefined ? activity.error : null) ??
@@ -60,8 +69,19 @@ export function useDraftSession(input: Parameters<typeof useBranchDraft>[0]) {
   /** The draft shown here holds everything that was written to it. */
   const settled = !writing && !activity.awaitingPublishRefresh;
   return useMemo(
-    () => ({ workspace, view, files, change, discard, error, behind, follow, settled }),
-    [workspace, view, files, change, discard, error, behind, follow, settled]
+    () => ({
+      workspace,
+      view,
+      files,
+      change,
+      discard,
+      error,
+      behind,
+      follow,
+      asks: branch.asks,
+      settled,
+    }),
+    [workspace, view, files, change, discard, error, behind, follow, branch.asks, settled]
   );
 }
 

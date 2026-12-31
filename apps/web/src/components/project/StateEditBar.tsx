@@ -96,7 +96,12 @@ export function StateEditBar({
       >
         {session.behind && !session.follow ? (
           <span>
-            {draft.branch} has newer commits. <Link href={draft.draftHref}>Update your draft</Link>
+            {session.asks
+              ? `${draft.branch} and your draft changed the same value.`
+              : `${draft.branch} has newer commits.`}{' '}
+            <Link href={draft.draftHref}>
+              {session.asks ? 'Choose which one to keep' : 'Update your draft'}
+            </Link>
           </span>
         ) : unsaved === 'open' && count ? (
           <span>Finish what you are changing first.</span>

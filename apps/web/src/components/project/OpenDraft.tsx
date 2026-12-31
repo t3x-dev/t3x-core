@@ -61,8 +61,12 @@ function Opened({
   if (session.behind)
     return (
       <p className={styles.message}>
-        {branch} has newer commits than your draft. <Link href={draftHref}>Update your draft</Link>{' '}
-        first.
+        {session.asks
+          ? `${branch} and your draft changed the same value.`
+          : `${branch} has newer commits than your draft.`}{' '}
+        <Link href={draftHref}>
+          {session.asks ? 'Choose which one to keep' : 'Update your draft'}
+        </Link>
       </p>
     );
   return children({

@@ -2394,10 +2394,20 @@ describe('live Workspace Shell replies', () => {
     theirs: { label: 'Second' },
     conflicts: [],
   };
+  const timeoutConflict = {
+    id: 'conflict-1',
+    path: '/timeout',
+    scope: 'content',
+    kind: 'value',
+    base: { source: 'base', present: true, value: 30 },
+    ours: { source: 'workspace_draft', present: true, value: 60 },
+    theirs: { source: 'branch', present: true, value: 45 },
+  };
   it('keeps the committed link pinned and resumes an existing managed draft without rewriting it', async () => {
     api.completed = true;
     api.heads.main = 'branch-now';
     api.read.mockResolvedValue(behind);
+    api.prepareReconciliation.mockRejectedValue(new Error('Not now'));
     render(
       <RepositoryWorkspaceShell
         projectId="project"
@@ -2415,45 +2425,33 @@ describe('live Workspace Shell replies', () => {
     expect(result.searchParams.get('commit')).toBe('branch-before');
     expect(result.searchParams.get('returnTo')).toContain('workspace-shell');
     click('Continue on main');
-    expect(await screen.findByText(/Your draft is still on its original base/)).toBeVisible();
+    expect(await screen.findByText(/main has newer commits/)).toBeVisible();
     expect(api.draft).not.toHaveBeenCalled();
     expect(api.initialize).not.toHaveBeenCalled();
     expect(api.decideReconciliation).not.toHaveBeenCalled();
   });
-  it('shows branch changes from the draft base and syncs only a confirmed comparison', async () => {
+  it('brings a draft with edits to the newest commit by itself, and says so', async () => {
     api.heads.main = 'branch-now';
     api.read.mockResolvedValue(behind);
     api.prepareReconciliation.mockResolvedValue(branchDiff);
-    await open();
-    click('View branch changes');
-    const comparison = new URL(
-      screen.getByRole('link', { name: 'Compare committed versions' }).getAttribute('href')!,
-      location.href
-    );
-    expect(comparison.searchParams.get('base')).toBe('branch-before');
-    expect(comparison.searchParams.get('target')).toBe('branch-now');
-    expect(comparison.searchParams.get('returnTo')).toContain('workspace-shell');
-    expect(api.prepareReconciliation).not.toHaveBeenCalled();
-    click('Preview branch changes');
-    expect(await screen.findByText('Second')).toBeVisible();
-    expect(screen.getByText('First')).toBeVisible();
-    expect(api.decideReconciliation).not.toHaveBeenCalled();
     api.decideReconciliation.mockImplementationOnce(async () => {
-      api.read.mockRejectedValueOnce(new Error('Read failed'));
+      api.read.mockResolvedValue({
+        ...view,
+        basis: { ...basis, refHead: 'branch-now' },
+        synchronization: { required: false, currentRefHead: 'branch-now' },
+        workspaceRevision: 8,
+      });
       return {
         kind: 'reconciled',
         workspaceRevision: 8,
         preparationDigest: branchDiff.preparationDigest,
       };
     });
-    click('Keep my edits and sync');
-    expect(await screen.findByText(/Draft synced. Refresh/)).toBeVisible();
+    await open();
     expect(
-      within(screen.getByRole('region', { name: 'Chat' })).queryByText('Refresh draft')
-    ).toBeNull();
-    click('Close panel');
-    expect(get('Refresh draft')).toBeEnabled();
-    expect(api.decideReconciliation).toHaveBeenCalledWith(
+      await screen.findByText('Your draft now has the newest commits on main. Your edits stayed.')
+    ).toBeVisible();
+    expect(api.decideReconciliation).toHaveBeenCalledExactlyOnceWith(
       'project',
       api.workspaceId,
       expect.objectContaining({
@@ -2463,26 +2461,43 @@ describe('live Workspace Shell replies', () => {
         expected_ref_head: 'branch-now',
       })
     );
-    api.read.mockResolvedValue({
-      ...view,
-      basis: { ...basis, refHead: 'branch-now' },
-      synchronization: { required: false, currentRefHead: 'branch-now' },
-      workspaceRevision: 8,
-    });
-    click('Refresh draft');
-    await waitFor(() => expect(screen.queryByText('Refresh draft')).toBeNull());
     openDraft();
     expect(shown()).toHaveTextContent('main, up to date');
-    expect(api.decideReconciliation).toHaveBeenCalledTimes(1);
+  });
+  it('asks once when both sides changed the same value, and writes nothing before', async () => {
+    api.read.mockResolvedValue(behind);
+    api.prepareReconciliation.mockResolvedValue({ ...branchDiff, conflicts: [timeoutConflict] });
+    await open();
+    expect(await screen.findByText('main and your draft changed the same value.')).toBeVisible();
+    click('Choose which one to keep');
+    // The comparison is already there.
+    expect(await screen.findByRole('button', { name: 'Write my own' })).toBeVisible();
+    const comparison = new URL(
+      screen.getByRole('link', { name: 'Compare committed versions' }).getAttribute('href')!,
+      location.href
+    );
+    expect(comparison.searchParams.get('base')).toBe('branch-before');
+    expect(comparison.searchParams.get('target')).toBe('branch-now');
+    expect(comparison.searchParams.get('returnTo')).toContain('workspace-shell');
+    expect(api.prepareReconciliation).toHaveBeenCalledOnce();
+    expect(api.decideReconciliation).not.toHaveBeenCalled();
+  });
+  it('never updates the draft of a person who can only read', async () => {
+    api.read.mockResolvedValue(behind);
+    api.prepareReconciliation.mockResolvedValue(branchDiff);
+    await open(false);
+    expect(await screen.findByText(/main has newer commits/)).toBeVisible();
+    expect(api.prepareReconciliation).not.toHaveBeenCalled();
   });
   it('blocks a comparison that came from a different base and preserves the draft', async () => {
     api.read.mockResolvedValue(behind);
     api.prepareReconciliation.mockResolvedValue({ ...branchDiff, baseHead: 'another' });
     await open();
+    await waitFor(() => expect(api.prepareReconciliation).toHaveBeenCalledOnce());
     click('View branch changes');
     click('Preview branch changes');
     expect(await screen.findByText(/draft or branch changed. Load it again/)).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Keep my edits and sync' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Update draft' })).toBeNull();
     expect(api.decideReconciliation).not.toHaveBeenCalled();
   });
   it('retains only the original sync request across remount and does not replay it automatically', async () => {
@@ -2490,10 +2505,7 @@ describe('live Workspace Shell replies', () => {
     api.prepareReconciliation.mockResolvedValue(branchDiff);
     api.decideReconciliation.mockRejectedValueOnce(new Error('Lost response'));
     await open();
-    click('View branch changes');
-    click('Preview branch changes');
-    click((await screen.findByRole('button', { name: 'Keep my edits and sync' })).textContent!);
-    expect(await screen.findByText(/Sync unconfirmed/)).toBeVisible();
+    expect(await screen.findByText(/previous branch sync is unconfirmed/)).toBeVisible();
     const submitted = api.decideReconciliation.mock.calls[0][2];
     expect(JSON.stringify(sessionStorage)).not.toContain('Second');
     cleanup();
@@ -2514,20 +2526,28 @@ describe('live Workspace Shell replies', () => {
       expect(screen.queryByRole('button', { name: 'Retry original sync' })).toBeNull()
     );
   });
-  it('rejects a stale read after a successful sync and reloads without sending a new decision', async () => {
+  it('shows the branch changes by hand after an update failed, and syncs only once', async () => {
     api.read.mockResolvedValue(behind);
-    api.prepareReconciliation.mockResolvedValue(branchDiff);
-    api.decideReconciliation.mockResolvedValue({
-      kind: 'reconciled',
-      workspaceRevision: 8,
-      preparationDigest: branchDiff.preparationDigest,
+    api.prepareReconciliation
+      .mockRejectedValueOnce(new Error('Not now'))
+      .mockResolvedValue(branchDiff);
+    api.decideReconciliation.mockImplementationOnce(async () => {
+      api.read.mockRejectedValueOnce(new Error('Read failed'));
+      return {
+        kind: 'reconciled',
+        workspaceRevision: 8,
+        preparationDigest: branchDiff.preparationDigest,
+      };
     });
     await open();
+    await waitFor(() => expect(api.prepareReconciliation).toHaveBeenCalledOnce());
     click('View branch changes');
-    click('Preview branch changes');
-    fireEvent.click(await screen.findByRole('button', { name: 'Keep my edits and sync' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview branch changes' }));
+    expect(await screen.findByText('Second')).toBeVisible();
+    expect(api.decideReconciliation).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Update draft' }));
     expect(await screen.findByText(/Draft synced. Refresh/)).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Keep my edits and sync' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Update draft' })).toBeNull();
     api.read.mockResolvedValue({
       ...view,
       workspaceRevision: 8,
@@ -3101,27 +3121,16 @@ describe('live Workspace Shell replies', () => {
     api.read.mockResolvedValue(behind);
     api.prepareReconciliation.mockResolvedValue({
       ...branchDiff,
-      conflicts: [
-        {
-          id: 'conflict-1',
-          path: '/timeout',
-          scope: 'content',
-          kind: 'value',
-          base: { source: 'base', present: true, value: 30 },
-          ours: { source: 'workspace_draft', present: true, value: 60 },
-          theirs: { source: 'branch', present: true, value: 45 },
-        },
-      ],
+      conflicts: [timeoutConflict],
     });
     api.decideReconciliation.mockRejectedValueOnce(new Error('Lost response'));
     await open();
-    click('View branch changes');
-    click('Preview branch changes');
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose which one to keep' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Write my own' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Custom value for /timeout' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'My own value for Timeout' }), {
       target: { value: '90' },
     });
-    click('Validate and apply resolutions');
+    click('Update draft');
     await screen.findByText(/Sync unconfirmed/);
     const original = api.decideReconciliation.mock.calls[0][2];
     expect(original.resolutions).toEqual([

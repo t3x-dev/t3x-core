@@ -463,7 +463,7 @@ function DraftCard() {
   const changed = revision !== view.workspaceRevision || newerDraft;
   const failed = activity.error || savedSchema.error || activity.awaitingPublishRefresh;
   const blocked = branchChanged
-    ? 'The branch has moved. Synchronize the draft before review.'
+    ? 'The branch has newer commits. Your draft needs them before review.'
     : unresolved
       ? 'Check the previous save before review.'
       : dirty
