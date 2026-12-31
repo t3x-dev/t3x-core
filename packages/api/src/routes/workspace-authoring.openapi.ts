@@ -14,7 +14,7 @@ import {
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
-import { draftFieldOrder, orderDocument } from '../lib/field-order';
+import { draftFieldOrder, orderDocument, readFieldOrder } from '../lib/field-order';
 import { moveDraftToBranch } from '../lib/move-draft-to-branch';
 import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib/project-access';
 import { ReportedSourceError, resolveReportedSource } from '../lib/reported-source';
@@ -492,7 +492,11 @@ workspaceAuthoringRoutes.openapi(restoreContent, async (c) => {
     throw new DraftAuthoringConflictError('Workspace basis changed.');
   // Always derive from the pinned base. Initial publication requires revision zero;
   // a replay reconstructs the same request even after later edits.
-  const document = graph.state.value as DraftDocument;
+  // Stored State has no useful order, so what comes back takes the order that people wrote.
+  const document = orderDocument(
+    graph.state.value,
+    await readFieldOrder(db, projectId)
+  ) as DraftDocument;
   const operations = restoreDocumentOperations(ledger.base, document);
   const workspace = draft.workspace_state;
   let schemaHash: string | null = null;

@@ -3,11 +3,13 @@ import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommitHistoryPage } from '@/components/history/CommitHistoryPage';
+import { plannedEdit } from '@/domain/project/plannedEdit';
 import { clearQueryCache } from '@/hooks/shared/useQuery';
 import { invalidateSessionReads } from '@/infrastructure/session';
 import type { ApiCommit } from '@/types/api';
 
 const mocks = vi.hoisted(() => ({
+  canEdit: true,
   checks: vi.fn(),
   archive: vi.fn(),
   pullRequests: vi.fn(),
@@ -60,6 +62,9 @@ vi.mock('@/hooks/commits/useCommitsList', () => ({
 vi.mock('@/infrastructure/branches', () => ({
   listBranches: mocks.loadBranches,
   createBranch: vi.fn(),
+}));
+vi.mock('@/hooks/projects/useProjectDetail', () => ({
+  useRepositoryProjectDetail: () => ({ project: { canEdit: mocks.canEdit } }),
 }));
 vi.mock('@/hooks/shared/useKeyboardNavigation', () => ({
   useKeyboardNavigation: () => ({ activeId: null }),
@@ -124,6 +129,29 @@ describe('History node navigation', () => {
       throw new Error('Commit unavailable');
     });
     mocks.loadBranches.mockResolvedValue({ branches: [{ branch_id: 'main', name: 'main' }] });
+  });
+  it('goes back to an older commit in the draft of its branch, for people who can edit', async () => {
+    mocks.loadBranches.mockResolvedValue({
+      branches: [{ branch_id: 'main', name: 'main', head_commit_hash: selected.hash }],
+    });
+    mocks.routerPush.mockImplementation(() => {});
+    const { unmount } = render(<CommitHistoryPage projectId="proj_test" />);
+    const newest = await screen.findByRole('button', { name: /Update title/ });
+    expect(newest).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByRole('button', { name: 'Go back to this commit' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Initial state/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Go back to this commit' }));
+    expect(mocks.routerPush).toHaveBeenCalledWith('/project/proj_test?view=structure&branch=main');
+    expect(plannedEdit('proj_test', 'main')?.restore?.commit).toBe(root.hash);
+    // Any other page of State forgets it.
+    expect(plannedEdit('proj_test', 'other')).toBeUndefined();
+    expect(plannedEdit('proj_test', 'main')).toBeUndefined();
+    unmount();
+    mocks.canEdit = false;
+    render(<CommitHistoryPage projectId="proj_test" />);
+    await screen.findByRole('button', { name: /Initial state/ });
+    expect(screen.queryByRole('button', { name: 'Go back to this commit' })).toBeNull();
+    mocks.canEdit = true;
   });
   it('compares as soon as both versions are chosen and rejects equal ones', async () => {
     mocks.pathname = '/org/demo/branches/main/history';

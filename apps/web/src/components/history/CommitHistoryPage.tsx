@@ -10,13 +10,15 @@ import {
 } from '@/components/onboarding/FeatureTourOverlay';
 import { ItemList, PageTitle } from '@/components/page/PageLayout';
 import { BranchLoadError } from '@/components/project/BranchLoadError';
+
 import { Button } from '@/components/ui/button';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { commitByline, shortHash } from '@/domain/format/formatters';
-import { commitActorIds, historyParticipants } from '@/domain/history/historySearch';
+import { commitActorIds, historyParticipants, revisionLabel } from '@/domain/history/historySearch';
 import { historyTimeline } from '@/domain/history/historyTimeline';
 import { comparisonHref, historyLocation } from '@/domain/project/historyLocation';
 import { historyCommitHref, stateVersionHref } from '@/domain/project/objectLocation';
+import { planEdit } from '@/domain/project/plannedEdit';
 import {
   getCanonicalRepositoryPath,
   getProjectIdRepoPath,
@@ -28,6 +30,7 @@ import { useCommitHistoryPages } from '@/hooks/commits/useCommitHistoryPages';
 import { useHistoryPosition } from '@/hooks/commits/useHistoryPosition';
 import { useIntroDemoCompletion } from '@/hooks/onboarding/useIntroDemoCompletion';
 import { useIntroDemoQueryFlag } from '@/hooks/onboarding/useIntroDemoQueryFlag';
+import { useRepositoryProjectDetail } from '@/hooks/projects/useProjectDetail';
 import { useRepositoryObjectAddress } from '@/hooks/projects/useRepositoryObjectAddress';
 import { type UseBranchesResult, useBranches } from '@/hooks/shared/useBranches';
 import { useKeyboardNavigation } from '@/hooks/shared/useKeyboardNavigation';
@@ -133,6 +136,7 @@ function CommitHistoryContent({
   } = historyLocation(basePath, pathname, routeQuery, !!commitHash || !!previewNumber);
   const requestedHash = commitHash ?? (searchParams.get('commit')?.trim() || null);
   const hasSelection = !!previewNumber || !!requestedHash;
+  const { project } = useRepositoryProjectDetail(projectId);
   const format = useViewPreference({
     key: 't3x.history.format',
     options: ['structure', 'tree', 'yaml'],
@@ -553,6 +557,34 @@ function CommitHistoryContent({
             inline={inList}
             loaded={commits}
             mainHead={inventory.error || inventory.loading ? undefined : inventory.branchHeads.main}
+            branch={selectedBranch === 'all' ? undefined : selectedBranch}
+            branchHeads={
+              // The page of one commit does not read the branches. Going back says if nothing differs.
+              !showList
+                ? {}
+                : inventory.error || inventory.loading
+                  ? undefined
+                  : inventory.branchHeads
+            }
+            onGoBack={
+              project?.canEdit
+                ? (branch) => {
+                    const restore = {
+                      commit: selectedCommit.hash,
+                      label: revisionLabel(selectedCommit),
+                    };
+                    planEdit({ projectId, branch, restore });
+                    router.push(
+                      repositoryBranchHref(
+                        basePath,
+                        '',
+                        branch,
+                        new URLSearchParams({ view: 'structure' })
+                      )
+                    );
+                  }
+                : undefined
+            }
             onTrace={(path) => updateQuery({ trace: path })}
             commit={selectedCommit}
             historyHref={historyHref}

@@ -16,7 +16,7 @@ import {
   revisionLabel,
 } from '@/domain/history/historySearch';
 import { checksHref } from '@/domain/project/checks';
-import { useActorName, useRecordedUser } from '@/hooks/accounts/useActorLabel';
+import { useActorName, useAppNames, useRecordedUser } from '@/hooks/accounts/useActorLabel';
 import { useWorkspaceCommitChanges } from '@/hooks/workspaces/useWorkspaceCommitChanges';
 import type { ApiCommit } from '@/types/api';
 import { CommitEvidence } from './CommitEvidence';
@@ -43,6 +43,9 @@ export function CommitHistoryDiffCard({
   inline,
   loaded,
   mainHead,
+  branch,
+  branchHeads,
+  onGoBack,
   structureHref,
   repositoryPath,
   historyHref,
@@ -61,6 +64,11 @@ export function CommitHistoryDiffCard({
   inline?: boolean;
   loaded: HistoryRow[];
   mainHead?: string | null;
+  /** The branch that History shows, when it shows only one. */
+  branch?: string;
+  branchHeads?: Readonly<Record<string, string | null>>;
+  /** Set for people who can edit. */
+  onGoBack?: (branch: string) => void;
   structureHref: string;
   repositoryPath?: string;
   historyHref: string;
@@ -76,6 +84,10 @@ export function CommitHistoryDiffCard({
   const account = useRecordedUser(actor?.kind === 'human' ? actor.id : undefined);
   const actorName = useActorName(commitActorIds(commit), commit.project_id);
   const archive = useWorkspaceCommitChanges(commit.project_id, commit.hash);
+  const apps = useAppNames(
+    archive.data?.actions?.map(({ action }) => action),
+    commit.project_id
+  );
   const schema = archive.data?.schemaReview;
   const [parent, ...others] = commit.parents;
   const baseline = parent ? parentCommit?.content : EMPTY_CONTENT;
@@ -108,6 +120,15 @@ export function CommitHistoryDiffCard({
     return { includedIn, inMain };
   }, [loaded, commit.hash, context, mainHead]);
   const title = historyTitle(commit, diff?.changes, schema);
+  // Going back adds a commit to the branch on the page. Without one, main comes before a side branch.
+  const goesTo = branch ?? (inMain ? 'main' : context);
+  const goesBack =
+    onGoBack &&
+    goesTo &&
+    branchHeads &&
+    !commit.contentUnavailable &&
+    branchHeads[goesTo] !== commit.hash &&
+    (!preview || !!branchHeads[goesTo]);
   const facts = (
     <header className={styles.detailHeader}>
       <div className={styles.context}>
@@ -123,6 +144,16 @@ export function CommitHistoryDiffCard({
             <Link className={styles.textAction} href={record} prefetch={false}>
               Open commit <ArrowRight size={14} aria-hidden="true" />
             </Link>
+          )}
+          {goesBack && goesTo && (
+            <button
+              type="button"
+              className={styles.textAction}
+              title={`Makes a new commit on ${goesTo}. Nothing is removed from History.`}
+              onClick={() => onGoBack?.(goesTo)}
+            >
+              Go back to this commit
+            </button>
           )}
           {preview && (
             <Link
@@ -158,6 +189,7 @@ export function CommitHistoryDiffCard({
               ? 'Decided by '
               : ''}
           {account || participantName(commit, actorName)}
+          {!merge && apps.length > 0 && ` with ${apps.join(' and ')}`}
         </span>
         <When at={commit.committed_at} />
       </div>

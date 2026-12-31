@@ -70,7 +70,7 @@ import {
   permanentFileHref,
   stateVersionHref,
 } from '@/domain/project/objectLocation';
-import { planEdit, plannedEdit } from '@/domain/project/plannedEdit';
+import { type PlannedEdit, planEdit, plannedEdit } from '@/domain/project/plannedEdit';
 import {
   getCanonicalRepositoryPath,
   getProjectIdHistoryPath,
@@ -803,6 +803,8 @@ export function ProjectStateTab({
     draft: NonNullable<typeof addFiles>;
     /** Only files brought it here, so it ends when they are not added. */
     forFiles?: boolean;
+    /** An older commit whose content the draft starts with. */
+    restore?: PlannedEdit['restore'];
   } | null>(null);
   const editMode = mode?.branch === inspectedBranch && !focusedCommitHash ? mode : null;
   const [session, setSession] = useState<DraftSession | null>(null);
@@ -845,13 +847,15 @@ export function ProjectStateTab({
   };
   const startEditMode =
     addFiles && (() => setMode(editMode ?? { branch: inspectedBranch, draft: addFiles }));
-  // A branch made from Edit mode opens in Edit mode as soon as the page has its draft. The person
-  // goes on with the value they had open.
+  // A branch made from Edit mode, and going back to a commit, open in Edit mode as soon as the page
+  // has its draft.
   useEffect(() => {
     const next = plannedEdit(projectId, inspectedBranch);
     if (!next || !addFiles?.head) return;
     planEdit(undefined);
-    setMode({ branch: inspectedBranch, draft: addFiles });
+    // On a new branch the person goes on with the value they had open.
+    if (next.restore) setPlace(null);
+    setMode({ branch: inspectedBranch, draft: addFiles, restore: next.restore });
   }, [projectId, inspectedBranch, addFiles]);
   const edit =
     editMode || startEditMode
@@ -1428,6 +1432,7 @@ export function ProjectStateTab({
           draft={editMode.draft}
           branches={branches}
           needsPullRequest={branchInfo?.[inspectedBranch]?.needsPullRequest}
+          restore={editMode.restore}
           onNewBranch={async (name) => {
             planEdit({ projectId, branch: name, from: inspectedBranch });
             try {

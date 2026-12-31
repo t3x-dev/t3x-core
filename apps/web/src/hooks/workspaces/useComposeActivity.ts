@@ -1012,6 +1012,40 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     ]
   );
 
+  /** Fills an empty draft with the content of an older commit. */
+  const restore = useCallback(
+    async (commit: string) => {
+      const isCurrent = captureScope();
+      if (!view || !ownsState || !isCurrent()) throw new Error('Draft activity is not ready');
+      try {
+        const outcome = await getSharedApiClient().workspaces.authoring.restoreContent(
+          candidate.projectId,
+          candidate.id,
+          {
+            request_id: crypto.randomUUID(),
+            source_commit_digest: commit,
+            expected_workspace_revision: view.workspaceRevision,
+            expected_ref_head: view.basis.refHead,
+          }
+        );
+        if (isCurrent()) confirmPublish(outcome, view.basis);
+        return outcome;
+      } catch (cause) {
+        if (isCurrent()) clearDeniedAccess(cause);
+        throw cause;
+      }
+    },
+    [
+      candidate.id,
+      candidate.projectId,
+      captureScope,
+      clearDeniedAccess,
+      confirmPublish,
+      ownsState,
+      view,
+    ]
+  );
+
   const previewCandidate = useCallback(
     (transitionId: string, signal: AbortSignal) =>
       getSharedApiClient().workspaces.authoring.previewCandidate(
@@ -1155,6 +1189,7 @@ export function useComposeActivity(candidate: WorkspaceCandidate, enabledOverrid
     selectActionNode,
     loadOlderNode,
     publish,
+    restore,
     lookupManualSave,
     previewCandidate,
     publishCandidate,

@@ -1,9 +1,11 @@
-/** Edit mode that begins on the next page of State, on a new branch. */
+/** Edit mode that begins on the next page of State: on a new branch, or with an older commit. */
 export interface PlannedEdit {
   projectId: string;
   branch: string;
   /** The branch the new one is made from. Its page stays open until the new one exists. */
   from?: string;
+  /** The commit whose content the draft starts with. */
+  restore?: { commit: string; label: string };
 }
 
 let planned: PlannedEdit | undefined;

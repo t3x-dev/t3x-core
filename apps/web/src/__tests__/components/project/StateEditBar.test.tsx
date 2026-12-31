@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   decide: vi.fn(),
   retry: vi.fn(),
   reset: vi.fn(),
+  restore: vi.fn(),
   review: {} as Record<string, unknown>,
   blockers: [] as { title: string; code?: string }[],
 }));
@@ -28,6 +29,7 @@ vi.mock('@/hooks/workspaces/useBranchDraft', () => {
         view: mocks.view,
         error: null,
         publish,
+        restore: mocks.restore,
         reconcile,
         prepareReconciliation,
         decideReconciliation,
@@ -67,9 +69,10 @@ const saved = vi.fn();
 const left = vi.fn();
 const session = vi.fn();
 const draft = { projectId: 'p', branch: 'main', head: 'h', workspaces: [], draftHref: '/draft' };
-const bar = (unsaved: Unsaved = null) => (
+const bar = (unsaved: Unsaved = null, restore?: { commit: string; label: string }) => (
   <StateEditBar
     draft={draft}
+    restore={restore}
     unsaved={unsaved}
     reviewHref="/review"
     onSession={session}
@@ -198,4 +201,66 @@ it('discards the draft after one more question, then leaves', async () => {
   await waitFor(() => expect(mocks.reset).toHaveBeenCalledExactlyOnceWith('reset_content'));
   rerender(bar());
   await waitFor(() => expect(left).toHaveBeenCalledOnce());
+});
+
+const back = { commit: 'sha256:old', label: '#3' };
+const change = { nodeId: 'rye', path: 'rye', before: 5, after: 6 };
+
+it('fills an empty draft with an older commit once, and saves nothing by itself', async () => {
+  mocks.view = {
+    ...mocks.view,
+    compositionRevision: 0,
+    hasChanges: false,
+    schemaHasChanges: false,
+  };
+  mocks.restore.mockImplementation(async () => {
+    mocks.view = { ...mocks.view, compositionRevision: 1, hasChanges: true, netDiff: [change] };
+    return { kind: 'published' };
+  });
+  const { rerender } = render(bar(null, back));
+  await waitFor(() =>
+    expect(screen.getByLabelText('Title of this save')).toHaveValue('Go back to commit #3')
+  );
+  rerender(bar(null, back));
+  expect(mocks.restore).toHaveBeenCalledExactlyOnceWith('sha256:old');
+  expect(mocks.prepare).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+});
+
+it('says at once when an older commit does not fit the Schema of today', async () => {
+  mocks.view = { ...mocks.view, compositionRevision: 0, hasChanges: false };
+  mocks.restore.mockImplementation(async () => {
+    mocks.view = { ...mocks.view, compositionRevision: 1, hasChanges: true, netDiff: [change] };
+    const issue = { code: 'TYPE', path: 'rye', message: 'Rye must be text' };
+    return { kind: 'published', issues: [issue, issue] };
+  });
+  const { rerender } = render(bar(null, back));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Commit #3 does not fit the Schema of today. Rye must be text. 1 more. Change it here before you save.'
+  );
+  mocks.view = { ...mocks.view, compositionRevision: 2 };
+  rerender(bar(null, back));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('leaves a draft with changes alone when somebody goes back to a commit', async () => {
+  mocks.view = { ...mocks.view, netDiff: [change] };
+  render(bar(null, back));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Your draft already has changes.');
+  expect(mocks.restore).not.toHaveBeenCalled();
+  expect(mocks.reset).not.toHaveBeenCalled();
+});
+
+it('empties the steps of a draft without changes before it goes back', async () => {
+  mocks.view = { ...mocks.view, hasChanges: false, schemaHasChanges: false };
+  mocks.reset.mockImplementation(() => {
+    mocks.view = { ...mocks.view, compositionRevision: 0 };
+    return true;
+  });
+  mocks.restore.mockResolvedValue({ kind: 'no_change' });
+  const { rerender } = render(bar(null, back));
+  await waitFor(() => expect(mocks.reset).toHaveBeenCalledExactlyOnceWith('reset_content'));
+  rerender(bar(null, back));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Commit #3 has the same content.');
+  expect(mocks.restore).toHaveBeenCalledOnce();
 });
