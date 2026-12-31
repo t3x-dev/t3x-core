@@ -1,3 +1,5 @@
+import { getProjectIdRepoPath, pullRequestsHref } from '@/domain/project/repoPath';
+
 /** Only a web address may become a link: this value was sent by an AI tool. */
 export function reportedSourceHref(url: string | undefined): string | undefined {
   if (!url) return;
@@ -7,6 +9,34 @@ export function reportedSourceHref(url: string | undefined): string | undefined 
   } catch {
     return undefined;
   }
+}
+
+/** The permanent address of a comment on a pull request in this project. */
+export function readCommentAddress(projectId: string, uri: string | undefined) {
+  const prefix = `t3x://projects/${encodeURIComponent(projectId)}/pull-requests/`;
+  if (!uri?.startsWith(prefix)) return;
+  const [, number, id] = uri.slice(prefix.length).match(/^([1-9]\d*)\/comments\/([\w-]+)$/) ?? [];
+  return id ? { pullRequest: Number(number), id } : undefined;
+}
+
+/**
+ * T3X finds the words of a comment itself, so nobody has to check them. Every other source is
+ * outside T3X. Only the server writes a `t3x:` address, a tool cannot send one.
+ */
+export function needsVerification(source: { url?: string } | undefined): boolean {
+  return !!source && !source.url?.startsWith('t3x:');
+}
+
+/** A comment opens on the page of its pull request. */
+export function describeComment(projectId: string, pullRequest: number) {
+  return {
+    kind: 'comment',
+    name: `Comment on pull request ${pullRequest}`,
+    open: {
+      href: pullRequestsHref(projectId, getProjectIdRepoPath(projectId), pullRequest),
+      label: 'Open pull request',
+    },
+  } satisfies SourceDescription;
 }
 
 /** An edit made through a connected tool should say what led to it. Other edits happen in T3X. */
@@ -74,7 +104,7 @@ export function reviewedFile(
 }
 
 export interface SourceDescription {
-  kind: 'file' | 'web' | 'chat';
+  kind: 'file' | 'web' | 'chat' | 'comment';
   name: string;
   open?: { href: string; label: string };
   /** A plain fact that helps a person check the source. */
@@ -100,6 +130,8 @@ export function describeReportedSource(
       open: openFile(projectId, file),
       fact: file.addedByAgent ? 'The AI added this file.' : undefined,
     };
+  const comment = readCommentAddress(projectId, url);
+  if (comment) return describeComment(projectId, comment.pullRequest);
   const href = reportedSourceHref(url);
   const host = href ? new URL(href).host : '';
   const chat = CHAT_APPS[host];

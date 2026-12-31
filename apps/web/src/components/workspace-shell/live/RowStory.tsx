@@ -9,7 +9,7 @@ import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath
 import { editsInPlace } from '@/domain/workspaces/changeEdits';
 import { writtenReason } from '@/domain/workspaces/manualStaging';
 import type { ProposalChange } from '@/domain/workspaces/proposalChanges';
-import { lacksSource } from '@/domain/workspaces/reportedSource';
+import { lacksSource, needsVerification } from '@/domain/workspaces/reportedSource';
 import { useActorLabel } from '@/hooks/accounts/useActorLabel';
 import { ActionSources } from './ActionSources';
 import { LiveActivity, LiveDraft } from './LiveDraft';
@@ -49,7 +49,7 @@ export function useRowSource(row: ProposalChange, saved: boolean) {
   const activity = useContext(LiveActivity);
   const action = answers && saved ? rowEdit(row, activity) : undefined;
   return {
-    waiting: !!action?.reportedSource && !answers?.verifier(action),
+    waiting: !!action && needsVerification(action.reportedSource) && !answers?.verifier(action),
     first: saved && !!answers && answers.first === row.key,
   };
 }

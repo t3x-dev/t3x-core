@@ -58,10 +58,13 @@ export interface ReportedChangeSourceInput {
   url?: string;
   /** A saved project file that holds these words. T3X refuses words that are not there. */
   file?: { material_id: string; page?: number; from_image?: boolean };
+  /** A comment on a pull request that holds these words. Sent without `url` and `file`. */
+  comment?: { pull_request_number: number; id: string };
 }
 /** What the author says led to an edit. Not evidence until a person confirms it. */
 export interface ReportedChangeSource {
   quote: string;
+  /** A web address, or the `t3x:` address of a comment that T3X found the words in. */
   url?: string;
   file?: {
     materialId: string;

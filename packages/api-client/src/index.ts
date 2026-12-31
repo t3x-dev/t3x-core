@@ -31,6 +31,7 @@ export * from './merge-workspace';
 export * from './page-design';
 export { PAGE_DESIGN_PROMPT, PAGE_DESIGN_RULES } from './page-design-rules';
 export * from './project-issue';
+export * from './pull-request-comment';
 export * from './recipe-triggers.js';
 export * from './repository-profile.js';
 export type {

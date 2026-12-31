@@ -1,4 +1,5 @@
 import { type ProposedPageDesign, ProposedPageDesignSchema } from './page-design';
+import type { BranchComments } from './pull-request-comment.js';
 import {
   type SchemaCatalogPage,
   SchemaCatalogPageSchema,
@@ -1379,6 +1380,16 @@ export class T3xClient {
 
   async createBranch(input: CreateBranchInput): Promise<Branch> {
     return this.request<Branch>('POST', '/v1/branches', input);
+  }
+
+  /** The comments that still wait on the open pull requests of a branch, oldest first. */
+  async listBranchComments(projectId: string, branch: string): Promise<BranchComments> {
+    return this.request<BranchComments>(
+      'GET',
+      `/v1/projects/${encodeURIComponent(projectId)}/pull-request-comments`,
+      undefined,
+      { branch }
+    );
   }
 
   async switchBranch(projectId: string, branchName: string): Promise<Branch> {

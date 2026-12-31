@@ -1,5 +1,6 @@
 import type { WorkspaceAuthoringAction } from '@t3x-dev/api-client';
 import { authoringSemanticPath } from './authoringSemanticPath';
+import { readCommentAddress } from './reportedSource';
 
 function record(value: unknown) {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -20,6 +21,8 @@ function source(projectId: string, value: unknown) {
   if (typeof resource?.uri !== 'string') return [];
   const prefix = 't3x://projects/' + encodeURIComponent(projectId) + '/';
   if (!resource.uri.startsWith(prefix)) return [];
+  const comment = readCommentAddress(projectId, resource.uri);
+  if (comment) return [{ name: comment.id, pullRequest: comment.pullRequest }];
   try {
     const [area, id, kind, key, ...rest] = resource.uri.slice(prefix.length).split('/');
     if (!id || rest.length) return [];
@@ -35,7 +38,10 @@ function source(projectId: string, value: unknown) {
 }
 export interface SourceExcerpt {
   name: string;
+  /** A message of a conversation. */
   hash?: string;
+  /** A comment on this pull request. */
+  pullRequest?: number;
   quote?: string;
   occurrence?: number;
 }

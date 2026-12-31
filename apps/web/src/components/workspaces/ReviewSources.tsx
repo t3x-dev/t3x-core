@@ -15,6 +15,7 @@ import { writtenReason } from '@/domain/workspaces/manualStaging';
 import {
   describeReportedSource,
   lacksSource,
+  needsVerification,
   reviewedFile,
 } from '@/domain/workspaces/reportedSource';
 import { useActorLabel } from '@/hooks/accounts/useActorLabel';
@@ -57,6 +58,9 @@ export function useReviewSources({
     projectId
   );
   const edits = editsByChange(fields, actions);
+  const waits = (edit: ReviewedDraftAction) =>
+    needsVerification(edit.reported_source) && !verifier(edit);
+
   /** The newest edit comes first. A moved row belongs only to the edit that moved it. */
   const held = new Map(
     fields.map((field) => {
@@ -67,7 +71,7 @@ export function useReviewSources({
     })
   );
   const shown = new Set([...held.values()].flat());
-  // T3X checked the words of its own conversations; every other source needs a person.
+  // T3X checked the words of its own conversations and comments; every other source needs a person.
   const sourced = [...shown].filter((edit) => edit.reported_source || edit.source?.quotes?.length);
   const others = actions
     .filter((edit) => !shown.has(edit) && (writtenReason(edit) || edit.channel !== 'manual'))
@@ -118,7 +122,7 @@ export function useReviewSources({
     if (!edit) return null;
     const sourced = inside.filter((item) => item.reported_source || item.source);
     if (sourced.length > 1) {
-      const left = sourced.filter((item) => item.reported_source && !verifier(item)).length;
+      const left = sourced.filter((item) => waits(item)).length;
       return (
         <span className={boxStyles.line}>
           <span>{sourced.length} sources</span>
@@ -138,7 +142,9 @@ export function useReviewSources({
     return (
       <span className={boxStyles.line}>
         <span>Source: {open ? <SourceLink href={open.href}>{name}</SourceLink> : name}</span>
-        <span>{person ? `Verified by ${label(person)}` : 'Not verified yet'}</span>
+        {needsVerification(source) && (
+          <span>{person ? `Verified by ${label(person)}` : 'Not verified yet'}</span>
+        )}
       </span>
     );
   };
@@ -202,7 +208,7 @@ export function useReviewSources({
     const quoted = inside.filter(hasWords);
     const name = (edit: ReviewedDraftAction) => inside.length > 1 && changedFields(edit.paths);
     // Stay on this change until its last source is checked.
-    const left = inside.filter((edit) => edit.reported_source && !verifier(edit)).length;
+    const left = inside.filter((edit) => waits(edit)).length;
     return {
       source:
         quoted.length > 0 &&
@@ -224,10 +230,9 @@ export function useReviewSources({
   };
 
   return {
-    checked: sourced.filter((edit) => !edit.reported_source || verifier(edit)).length,
+    checked: sourced.filter((edit) => !waits(edit)).length,
     total: sourced.length,
-    needsPerson: (path) =>
-      !!held.get(path)?.some((edit) => edit.reported_source && !verifier(edit)),
+    needsPerson: (path) => !!held.get(path)?.some((edit) => waits(edit)),
     line,
     story: (path, onVerified) => story(held.get(path) ?? [], onVerified),
     others: others.length > 0 && (

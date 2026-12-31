@@ -2,11 +2,13 @@ import {
   type AnyDB,
   findBranchesByProject,
   findPullRequestByNumber,
+  listPullRequestActivity,
   listPullRequestChecks,
   listPullRequestsByProject,
   type PullRequest,
 } from '@t3x-dev/storage';
 import { z } from 'zod';
+import { pullRequestComments } from '../pull-request-comments';
 import { buildCompareCandidates } from '../pull-request-comparison';
 import type { AssistantCapabilities } from './contracts';
 import { bounded } from './read-tools';
@@ -66,7 +68,7 @@ export function createPullRequestTools(
     ),
     readPullRequests: capability(
       'readPullRequests',
-      'Read T3X pull requests in this repository, and which branches have committed changes ready for one. Give a number to read one pull request with its checks. These are T3X pull requests, not GitHub ones.',
+      'Read T3X pull requests in this repository, and which branches have committed changes ready for one. Give a number to read one pull request with its checks and comments. These are T3X pull requests, not GitHub ones.',
       z
         .object({
           number: z.number().int().positive().optional(),
@@ -78,12 +80,23 @@ export function createPullRequestTools(
         if (number !== undefined) {
           const found = await findPullRequestByNumber(db, projectId, number);
           if (!found) return { ...version, status: 'not_found', number };
-          const checks = await listPullRequestChecks(db, found.pullRequestId);
+          const [checks, activity] = await Promise.all([
+            listPullRequestChecks(db, found.pullRequestId),
+            listPullRequestActivity(db, found.pullRequestId),
+          ]);
           return bounded({
             ...version,
             ...summary(found),
             description: found.description.slice(0, 4000),
             changes: found.diffSummary,
+            comments: pullRequestComments(found, activity)
+              .slice(-50)
+              .map(({ body, about, resolved, created_at }) => ({
+                words: body.slice(0, 2000),
+                ...(about && { on: about.node + about.path, value: about.value }),
+                open: !resolved,
+                writtenAt: created_at,
+              })),
             checks: checks.map(({ title, status, message }) => ({ title, status, message })),
           });
         }

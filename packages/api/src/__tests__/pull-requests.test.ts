@@ -1884,6 +1884,71 @@ describe('Pull request routes', () => {
     });
   });
 
+  it('keeps comments on the whole or on one change, and gives the open ones to whoever works on the branch', async () => {
+    const fixture = await createBranchFixture();
+    const { projectId } = fixture;
+    requestApiKey = humanKey(projectId, 'test-a');
+    const opened = await openPullRequest(projectId);
+    const path = `/v1/projects/${projectId}/pull-requests/${opened.data.data.number}`;
+    const post = async (at: string, body: unknown) => {
+      const response = await app.request(path + at, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      return { status: response.status, body: (await response.json()) as ApiResponse };
+    };
+    const open = async (branch: string) => {
+      const response = await app.request(
+        `/v1/projects/${projectId}/pull-request-comments?branch=${encodeURIComponent(branch)}`
+      );
+      return ((await response.json()) as ApiResponse).data.comments;
+    };
+    const { changes } = ((await (await app.request(`${path}/merge-review`)).json()) as ApiResponse)
+      .data;
+    requestApiKey = humanKey(projectId, 'test-b');
+    expect((await post('/comments', { body: '  ' })).status).toBe(400);
+    expect((await post('/comments', { body: 'Where?', change_id: 'nowhere' })).status).toBe(404);
+    expect((await post('/comments', { body: 'Why now?' })).status).toBe(201);
+    const second = await post('/comments', { body: ' Too early ', change_id: changes[0].id });
+    expect(second.body.data).toMatchObject({
+      // Comments never stop a merge.
+      status: opened.data.data.status,
+      comments: [
+        { body: 'Why now?', about: null, author_id: 'user:test-b', resolved: null },
+        {
+          body: 'Too early',
+          about: { change_id: changes[0].id, node: changes[0].node, path: changes[0].path },
+        },
+      ],
+    });
+    expect(await open('feature/pr-flow')).toHaveLength(2);
+    expect(await open('main')).toEqual([]);
+
+    const [first] = second.body.data.comments;
+    const resolve = (resolved: boolean, id = first.id) =>
+      post(`/comments/${id}/resolution`, { resolved });
+    expect((await resolve(true, 'unknown')).status).toBe(404);
+    await resolve(true);
+    const again = await resolve(true);
+    expect(again.body.data.comments[0].resolved.by).toBe('user:test-b');
+    expect(
+      again.body.data.activity.filter(({ type }: { type: string }) => type === 'comment_resolved')
+    ).toHaveLength(1);
+    expect(await open('feature/pr-flow')).toMatchObject([{ body: 'Too early' }]);
+    await resolve(false);
+    expect(await open('feature/pr-flow')).toHaveLength(2);
+
+    // An app reads comments, and never writes one.
+    requestApiKey = machineKey(projectId);
+    expect((await post('/comments', { body: 'From an app' })).status).toBe(403);
+    expect((await resolve(true)).status).toBe(403);
+    requestApiKey = humanKey(projectId, 'test-a');
+    await post('/close', {});
+    expect(await open('feature/pr-flow')).toEqual([]);
+    expect((await post('/comments', { body: 'Too bad' })).status).toBe(201);
+  });
+
   it('changes the words of a pull request, also after it is finished, and records who did it', async () => {
     const fixture = await createBranchFixture();
     requestApiKey = humanKey(fixture.projectId, 'test-a');

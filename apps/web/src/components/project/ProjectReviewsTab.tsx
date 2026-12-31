@@ -62,6 +62,7 @@ import { PullRequestActivityPanel } from './PullRequestActivityPanel';
 import { PullRequestChangePreview, previewChanges } from './PullRequestChangePreview';
 import { type PullRequestCheck, PullRequestChecksPanel } from './PullRequestChecksPanel';
 import { PullRequestClose, PullRequestReopen } from './PullRequestClose';
+import type { CommentActions } from './PullRequestComments';
 import { PullRequestFinishActions } from './PullRequestFinishActions';
 import {
   type MergeDecisionSaveState,
@@ -97,6 +98,7 @@ interface ProjectPullRequest {
   readinessCurrent?: boolean;
   needsAnotherReviewer?: boolean;
   currentHeads?: ApiProjectPullRequestDetail['current_heads'];
+  comments?: ApiProjectPullRequestDetail['comments'];
   checkStates?: ApiProjectPullRequest['check_states'];
   requiredAction?: { kind: 'schema_migration'; branch: string } | null;
   author: string;
@@ -200,6 +202,9 @@ const ACTIVITY_LABELS: Record<ApiProjectPullRequestActivity['type'], string> = {
   status_changed: 'Status changed',
   checks_reran: 'Readiness rerun',
   commented: 'Commented',
+  comment_answered: 'Comment answered',
+  comment_resolved: 'Comment resolved',
+  comment_reopened: 'Comment unresolved',
   base_updated: 'Reviewed versions updated',
   merged: 'Merged',
   closed: 'Closed',
@@ -221,6 +226,7 @@ function toProjectPullRequestDetail(api: ApiProjectPullRequestDetail): ProjectPu
       : undefined;
   return {
     ...toProjectPullRequest(api),
+    comments: api.comments,
     checkedDecisionRevision,
     requiredAction: api.required_action,
     currentHeads: api.current_heads,
@@ -347,6 +353,8 @@ export function ProjectReviewsTab({
 }) {
   const {
     closePullRequest: closeProjectPullRequest,
+    commentOn,
+    resolveComment,
     createPullRequest: createProjectPullRequest,
     editPullRequest: editProjectPullRequest,
     fetchCompareCandidates,
@@ -1002,6 +1010,14 @@ export function ProjectReviewsTab({
     setPullRequests((items) => items.map((item) => (item.id === mapped.id ? mapped : item)));
   };
 
+  /** A comment changes nothing else, so the review beside it stays as it is, with its open rows. */
+  const showComments = (updated: ApiProjectPullRequestDetail, id: string) => {
+    const { comments, activity } = toProjectPullRequestDetail(updated);
+    setPullRequests((items) =>
+      items.map((item) => (item.id === id ? { ...item, comments, activity } : item))
+    );
+  };
+
   const editPullRequest = async (
     { number }: ProjectPullRequest,
     words: { title: string; description: string }
@@ -1199,6 +1215,18 @@ export function ProjectReviewsTab({
         onClose={() => closePullRequest(selectedPullRequest)}
         onEdit={(words) => editPullRequest(selectedPullRequest, words)}
         onReopen={() => reopenPullRequest(selectedPullRequest)}
+        comments={{
+          send: async (body, changeId) =>
+            showComments(
+              await commentOn(projectId, selectedPullRequest.number, body, changeId),
+              selectedPullRequest.id
+            ),
+          resolve: async (commentId, resolved) =>
+            showComments(
+              await resolveComment(projectId, selectedPullRequest.number, commentId, resolved),
+              selectedPullRequest.id
+            ),
+        }}
         onChangeTab={(tab) => {
           rememberDetailTab(tab);
           setDetailTab(tab);
@@ -2190,6 +2218,7 @@ function PullRequestDetailView({
   onClose,
   onEdit,
   onReopen,
+  comments,
   onChangeTab,
   onMerge,
   onRerun,
@@ -2223,6 +2252,7 @@ function PullRequestDetailView({
   onClose: () => void;
   onEdit: (words: { title: string; description: string }) => Promise<void>;
   onReopen: () => Promise<void>;
+  comments: CommentActions;
   onChangeTab: (tab: PullRequestDetailTab) => void;
   onMerge: (revision?: number) => void;
   onRerun: () => void;
@@ -2732,6 +2762,7 @@ function PullRequestDetailView({
                   onOpenTab={onChangeTab}
                   pullRequest={pullRequest}
                   reviewState={reviewState}
+                  comments={canEdit ? comments : undefined}
                 >
                   {!terminal && canEdit && (
                     <PullRequestClose

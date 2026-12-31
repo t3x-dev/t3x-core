@@ -1,8 +1,10 @@
 import {
   type CreateProjectPullRequestInput,
   closeProjectPullRequest,
+  commentOnPullRequest,
   createProjectPullRequest,
   editProjectPullRequest,
+  getBranchComments as fetchBranchComments,
   getProjectPullRequest,
   getProjectPullRequestMergeReview,
   listProjectPullRequestComparisons,
@@ -12,9 +14,16 @@ import {
   type ProjectPullRequestListOptions,
   reopenProjectPullRequest,
   rerunProjectPullRequestReadiness,
+  resolvePullRequestComment,
 } from '@/infrastructure/pullRequests';
 
-export { editProjectPullRequest, reopenProjectPullRequest };
+export {
+  commentOnPullRequest,
+  editProjectPullRequest,
+  fetchBranchComments,
+  reopenProjectPullRequest,
+  resolvePullRequestComment,
+};
 export type {
   ApiProjectPullRequest,
   ApiProjectPullRequestActivity,

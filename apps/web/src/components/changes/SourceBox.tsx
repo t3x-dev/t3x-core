@@ -3,6 +3,7 @@ import {
   FileText,
   Globe,
   type LucideIcon,
+  MessageCircle,
   MessageSquare,
   Sparkles,
 } from 'lucide-react';
@@ -14,6 +15,7 @@ const icons: Record<SourceDescription['kind'], LucideIcon> = {
   file: FileText,
   web: Globe,
   chat: MessageSquare,
+  comment: MessageCircle,
 };
 
 /** Opens the original beside T3X, so the change stays on screen. */
