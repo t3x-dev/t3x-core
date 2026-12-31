@@ -3,7 +3,7 @@
 import { Tilde as PhTilde } from '@phosphor-icons/react';
 import type { MergeSchemaResolution } from '@t3x-dev/api-client';
 import { ChevronLeft, ChevronRight, Copy, RotateCw } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChangeValue } from '@/components/changes/ChangeValue';
 import { StatusLabel } from '@/components/page/PageLayout';
 import { displayName } from '@/domain/changes/changePresentation';
@@ -14,7 +14,6 @@ import {
   nodeCrumbs,
   type PullRequestChange,
   pullRequestChanges,
-  refusal,
 } from '@/domain/project/pullRequestChanges';
 import {
   type ApiPullRequestMergeReview,
@@ -63,7 +62,7 @@ export interface MergeReviewLoadState {
   error: string | null;
   requiredAction?: { kind: 'schema_migration'; branch: string } | null;
   /** Left out while nobody can decide: read-only, finishing or being checked. */
-  decide?: (changeId: string, choice: MergeChoice) => void;
+  decide?: (changeId: string, choice?: MergeChoice) => void;
   /** Saves the decisions, then checks the content they produce. */
   checkResult?: () => void;
   /** Why the last decision was not saved. */
@@ -298,7 +297,8 @@ export function PullRequestMergeReviewPanel({
     []
   );
   const checkResult = useCallback(() => commands.current?.checkResult(), []);
-  useEffect(() => {
+  // Before the page is drawn, or a tick on the Overview would go out and come back.
+  useLayoutEffect(() => {
     onReviewChange?.({
       ...(review && !locked ? { decide, checkResult } : {}),
       review,
@@ -344,6 +344,15 @@ export function PullRequestMergeReviewPanel({
   ].filter((path) => !Object.hasOwn(schemaResolution.choices, path));
   const schemaAttention = Boolean(
     schema?.definition_error || schema?.issues?.length || pendingSchema.length
+  );
+  // A pull request that leaves the schema alone does not talk about it.
+  const showSchema = Boolean(
+    schemaAttention ||
+      !schemaInputValid ||
+      schema?.changes.length ||
+      schema?.conflicts?.length ||
+      Object.keys(schemaResolution.choices).length ||
+      schemaResolution.commands?.length
   );
   const checkedRevision = pullRequest.checkedDecisionRevision;
   const savedAfterCheck =
@@ -519,7 +528,10 @@ export function PullRequestMergeReviewPanel({
   }
   useEffect(() => {
     commands.current = {
-      decide: (changeId, choice) => updateChoices({ ...choices, [changeId]: choice }),
+      decide: (changeId, choice) => {
+        const { [changeId]: _, ...others } = choices;
+        updateChoices(choice === undefined ? others : { ...others, [changeId]: choice });
+      },
       checkResult: () => void saveAndRecheck(),
     };
   });
@@ -637,7 +649,7 @@ export function PullRequestMergeReviewPanel({
               onClick={() => updateChoices(chooseSideForRemaining(review, choices, 'source'))}
               type="button"
             >
-              Approve
+              Use changes
             </button>
             <button
               disabled={locked || Object.keys(choices).length === 0}
@@ -686,7 +698,7 @@ export function PullRequestMergeReviewPanel({
           {review.relations?.length && !conflictsOnly ? (
             <MergeRelations relations={review.relations} branches={pullRequest} />
           ) : null}
-          {review.schema_merge ? (
+          {review.schema_merge && showSchema ? (
             <section className={styles.schemaChanges} aria-label="Schema changes">
               <header>
                 <strong>Schema changes · {review.schema_merge.changes.length}</strong>
@@ -1107,9 +1119,7 @@ function MergeNodeRows({
               <StatusLabel status="Needs decision" />
             )
           ) : whole?.decision === 'kept' ? (
-            <span className={styles.statusTag}>
-              {refusal(whole, targetBranch) === 'Leave out' ? 'Left out' : `Kept ${targetBranch}`}
-            </span>
+            <span className={styles.statusTag}>Not used</span>
           ) : conflict || node.status !== 'auto' ? (
             <span className={styles.statusTag} data-status={conflict ? 'conflict' : node.status}>
               {conflict

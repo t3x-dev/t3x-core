@@ -17,6 +17,7 @@ import {
   listCommitHistory,
   listProjectIssueEvents,
   replacePullRequestChecks,
+  updateMergeDraft,
   updatePullRequest,
   upsertWorkspaceDraft,
 } from '@t3x-dev/storage';
@@ -1288,8 +1289,9 @@ describe('Pull request routes', () => {
       });
       expect(response.status).toBe(409);
       expect(((await response.json()) as ApiResponse).error).toMatchObject({
-        code: dangling ? 'INVALID_MERGE_RELATION' : 'INVALID_MERGE_PATH',
-        message: expect.stringContaining(duplicate ? 'product' : 'release/notes'),
+        // Without its parent or its relation, a section is left out, which no answer can do.
+        code: duplicate ? 'INVALID_MERGE_PATH' : 'INVALID_MERGE_CHOICE',
+        message: expect.stringContaining(duplicate ? 'product' : 'release'),
       });
       expect(await getMergeDraft(mockDB, draftId)).toEqual(draft);
       expect((await findBranchByName(mockDB, projectId, 'main'))?.headCommitHash).toBe(target.hash);
@@ -1645,6 +1647,144 @@ describe('Pull request routes', () => {
     expect(await listCommitHistory(mockDB, fixture.projectId)).toHaveLength(4);
   });
 
+  describe('a pull request goes in as a whole', () => {
+    /** Opened by test-a from their own branch. The feature brings two values. */
+    async function openedPullRequest(conflict = false) {
+      const fixture = await createBranchFixture({ conflict });
+      const { projectId } = fixture;
+      const source = await createRepositoryCommit({
+        projectId,
+        branch: 'feature/pr-flow',
+        content: {
+          trees: [
+            { key: 'product', slots: { version: conflict ? 2 : 1 }, children: [] },
+            { key: 'release', slots: { ready: true }, children: [] },
+            { key: 'operations', slots: { owner: 'sam' }, children: [] },
+          ],
+          relations: [],
+        },
+        message: 'second feature commit',
+        actor: { kind: 'human', id: 'user:test-a' },
+      });
+      // Both are members, so there is always somebody else.
+      requestApiKey = humanKey(projectId, 'test-b');
+      await app.request(`/v1/projects/${projectId}/pull-requests`);
+      requestApiKey = humanKey(projectId, 'test-a');
+      const opened = await openPullRequest(projectId);
+      expect(opened.response.status).toBe(201);
+      const path = `/v1/projects/${projectId}/pull-requests/${opened.data.data.number}`;
+      const read = async () => ((await (await app.request(path)).json()) as ApiResponse).data;
+      const as = (person: string) => {
+        requestApiKey = humanKey(projectId, person);
+      };
+      const review = async (choices: Record<string, unknown>) => {
+        const { data } = (await (await app.request(`${path}/merge-review`)).json()) as ApiResponse;
+        const saved = await app.request(`${path}/merge-review`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            draft_id: data.draft_id,
+            expected_decision_revision: data.decision_revision,
+            decisions: {
+              choices,
+              keepRelationsFromSource: true,
+              keepRelationsFromTarget: true,
+            },
+          }),
+        });
+        expect(saved.status).toBe(200);
+      };
+      const merge = async () => {
+        const now = await read();
+        const response = await app.request(`${path}/merge`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            expected_source_commit_id: now.source_commit_id,
+            expected_target_commit_id: now.target_base_commit_id,
+          }),
+        });
+        return { status: response.status, body: (await response.json()) as ApiResponse };
+      };
+      const check = () => app.request(`${path}/checks/rerun`, { method: 'POST' });
+      const heads = async () => ({
+        source: (await findBranchByName(mockDB, projectId, 'feature/pr-flow'))!.headCommitHash!,
+        main: (await findBranchByName(mockDB, projectId, 'main'))!.headCommitHash!,
+      });
+      const content = async (hash: string) =>
+        Object.fromEntries(
+          (await getRepositorySemanticCommit(mockDB, hash, projectId))!.semanticContent.trees.map(
+            ({ key, slots }) => [key, slots]
+          )
+        );
+      return {
+        projectId,
+        source,
+        target: fixture.target,
+        read,
+        as,
+        review,
+        check,
+        merge,
+        heads,
+        content,
+      };
+    }
+    const release = JSON.stringify(['release', '']);
+    const version = JSON.stringify(['product', '/version']);
+
+    it('makes no commit when somebody only looked at the changes', async () => {
+      const pr = await openedPullRequest();
+      pr.as('test-b');
+      await pr.review({ [release]: 'source' });
+      expect((await pr.merge()).status).toBe(200);
+      expect((await pr.heads()).source).toBe(pr.source.hash);
+    });
+
+    it('keeps the answer to a conflict in the merge, and the branch as it is', async () => {
+      const pr = await openedPullRequest(true);
+      pr.as('test-b');
+      await pr.review({ [version]: 'target', [release]: 'source' });
+      await pr.check();
+      expect((await pr.merge()).status).toBe(200);
+      const heads = await pr.heads();
+      expect(heads.source).toBe(pr.source.hash);
+      expect(await pr.content(heads.main)).toEqual({
+        product: { version: 3 },
+        release: { ready: true },
+        operations: { owner: 'sam' },
+      });
+    });
+
+    it('never merges an older review that left something out', async () => {
+      const pr = await openedPullRequest();
+      const { merge_draft_id: draftId } = await pr.read();
+      const decision = {
+        choices: { [release]: 'target', [JSON.stringify(['operations', ''])]: 'source' },
+        conflictResolutions: {},
+        keepFromSource: ['operations'],
+        keepFromTarget: [],
+        keepRelationsFromSource: true,
+        keepRelationsFromTarget: true,
+      };
+      await updateMergeDraft(mockDB, draftId, { decision });
+      const refused = await pr.merge();
+      expect([refused.status, refused.body.error.code]).toEqual([
+        409,
+        'PULL_REQUEST_MERGE_NOT_PREPARED',
+      ]);
+      expect((await pr.heads()).main).toBe(pr.target.hash);
+      // The next check drops that answer and keeps what somebody looked at.
+      await pr.check();
+      expect((await pr.merge()).status).toBe(200);
+      expect(await pr.content((await pr.heads()).main)).toEqual({
+        product: { version: 1 },
+        release: { ready: true },
+        operations: { owner: 'sam' },
+      });
+    });
+  });
+
   it('serializes concurrent merge requests so exactly one merge commit is created', async () => {
     const fixture = await createBranchFixture();
     const opened = await openPullRequest(fixture.projectId);
@@ -1742,7 +1882,8 @@ describe('Pull request routes', () => {
     const detail = await app.request(`/v1/projects/${fixture.projectId}/pull-requests/${number}`);
     expect(((await detail.json()) as ApiResponse).data).toMatchObject({
       status: 'blocked',
-      merge_draft_id: null,
+      // Kept, so the next check can carry the saved answers over.
+      merge_draft_id: expect.any(String),
       merge_commit_id: null,
     });
 

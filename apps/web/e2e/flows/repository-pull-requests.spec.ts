@@ -98,7 +98,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await expect(page).toHaveURL(/prTab=overview/);
     await page.reload();
     const changes = page.getByRole('region', { name: 'Changes in this pull request' });
-    await expect(changes).toContainText('1 included, not reviewed yet');
+    await expect(changes).toContainText('1 not reviewed yet');
     await expect(changes.getByRole('button', { name: 'Review r.value' })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('proverview-resume.png'),
@@ -201,7 +201,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await expect(page.getByRole('heading', { name: 'Previous checks' })).toBeVisible();
     await expect(page.getByTitle(advanced, { exact: true })).toBeVisible();
     await expect(page.getByText(/A branch moved, so the checks run again/)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Merge PR' })).toHaveCount(0);
     await page.screenshot({
       path: testInfo.outputPath('prchecks-old.png'),
       animations: 'disabled',
@@ -395,15 +395,17 @@ test('create from the inspected revisions only and reopen the existing PR', asyn
     expect((await (await request.get(api + '?limit=20')).json()).data.pull_requests).toHaveLength(
       1
     );
-    const close = page.getByRole('button', { name: 'Close PR' });
+    const close = page.getByRole('button', { name: 'Close pull request' });
     await expect(close).toBeEnabled();
-    const start = await close.boundingBox();
-    expect(start).not.toBeNull();
+    const spot = await close.boundingBox();
     await close.click();
     const cancel = page.getByRole('button', { name: 'Cancel', exact: true });
     await expect(cancel).toBeVisible();
-    expect(await cancel.boundingBox()).toEqual(start);
-    await expect(page.getByRole('button', { name: 'Merge PR' })).toHaveCount(0);
+    // A double press meets the safe answer, not the close.
+    const safe = await cancel.boundingBox();
+    expect(safe!.x).toBeLessThanOrEqual(spot!.x + 1);
+    expect(safe!.x + safe!.width).toBeGreaterThanOrEqual(spot!.x + spot!.width - 1);
+    await expect(cancel).toBeFocused();
     await page.screenshot({
       path: testInfo.outputPath('prfinish-close-confirm.png'),
       animations: 'disabled',
@@ -417,7 +419,7 @@ test('create from the inspected revisions only and reopen the existing PR', asyn
         (r) =>
           r.url().endsWith('/pull-requests/' + number + '/close') && r.request().method() === 'POST'
       ),
-      page.getByRole('button', { name: 'Confirm close' }).click(),
+      close.click(),
     ]);
     expect(closed.status()).toBe(200);
     const after = (await (await request.get(api + '/' + number)).json()).data;

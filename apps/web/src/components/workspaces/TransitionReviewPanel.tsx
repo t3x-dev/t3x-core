@@ -86,7 +86,7 @@ function VerifiedTransitionReview({
       <header className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-            {pending ? 'Review change' : rejected ? 'Rejected change' : 'Saved change'}
+            {pending ? 'Review change' : rejected ? 'Not used' : 'Saved change'}
           </h3>
           <p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">
             {view.change.operations.length}{' '}
@@ -94,7 +94,7 @@ function VerifiedTransitionReview({
             {pending
               ? 'are ready for your decision.'
               : rejected
-                ? 'were rejected and recorded without changing the branch.'
+                ? 'did not change the branch. Changes were requested.'
                 : 'were saved with verified history.'}
           </p>
         </div>
@@ -393,8 +393,8 @@ function AuditRow({ label, value }: { label: string; value: string }) {
 function decisionLabel(view: TransitionGraphViewV1): string {
   if (view.decision.observation !== 'supplied') return 'Awaiting decision';
   if (view.decision.outcome === 'overridden') return 'Saved with override';
-  if (view.decision.outcome === 'rejected') return 'Rejected';
-  return 'Approved and saved';
+  if (view.decision.outcome === 'rejected') return 'Not used';
+  return 'Committed';
 }
 
 function decisionBadgeVariant(
@@ -407,9 +407,9 @@ function decisionBadgeVariant(
 
 function projectionStatusLabel(status: ChangeProjectionV1['status']): string {
   if (status === 'reviewing') return 'Reviewing';
-  if (status === 'accepted') return 'Accepted';
+  if (status === 'accepted') return 'Reviewed';
   if (status === 'overridden') return 'Overridden';
-  if (status === 'rejected') return 'Rejected';
+  if (status === 'rejected') return 'Not used';
   return 'Committed';
 }
 

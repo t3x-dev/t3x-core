@@ -336,8 +336,8 @@ function explainReason(
     case 'UNAUTHORIZED_OVERRIDE':
       return {
         code: reason.code,
-        title: 'You cannot approve on this branch',
-        detail: 'The branch rule limits who can approve changes.',
+        title: 'You cannot commit to this branch',
+        detail: 'The branch rule limits who can commit.',
       };
     case 'HUMAN_CONFIRMATION_REQUIRED':
       return {
@@ -356,10 +356,10 @@ function explainReason(
       return {
         code: reason.code,
         title: 'No branch rule applies',
-        detail: 'Automated actors need an explicit branch rule before they can approve.',
+        detail: 'Automated actors need an explicit branch rule before they can commit.',
       };
     default:
-      return { code: reason.code, title: 'Approval is blocked', detail: reason.message };
+      return { code: reason.code, title: 'This cannot be committed yet', detail: reason.message };
   }
 }
 

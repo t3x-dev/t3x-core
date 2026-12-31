@@ -214,7 +214,7 @@ describe('TransitionReviewPanel', () => {
     expect(screen.getByText('Reduce device log volume')).toBeInTheDocument();
     expect(screen.getByText('Keep production logs concise.')).toBeInTheDocument();
     expect(screen.getByText('SET logger/level')).toBeInTheDocument();
-    expect(screen.getByText('Approved and saved')).toBeInTheDocument();
+    expect(screen.getAllByText('Committed')[0]).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Saved change checks' })).toHaveTextContent(
       'Change integrity'
     );
@@ -301,7 +301,7 @@ describe('TransitionReviewPanel', () => {
     expect(screen.getByRole('region', { name: 'Review snapshot' })).toHaveTextContent(
       'Changes projection: Reduce device log volume'
     );
-    expect(screen.getByText('Committed')).toBeInTheDocument();
+    expect(screen.getAllByText('Committed')[0]).toBeInTheDocument();
     expect(screen.getByText('feature/prd-audience')).toBeInTheDocument();
     expect(screen.getByText('7')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Review' })).toHaveAttribute(
@@ -368,14 +368,8 @@ describe('Workspace Review decision layout', () => {
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Commit' })).toBeNull();
     rendered.rerender(<ChangeDecisionPanel {...props} />);
-    expect(screen.queryByText('Reject change')).toBeNull();
-    fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' });
-    expect(
-      await screen.findByText(/keeps an audit record and leaves the branch unchanged/)
-    ).toBeVisible();
-    expect(props.onDecide).not.toHaveBeenCalled();
-    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Reject change' }), { key: 'Enter' });
-    expect(props.onDecide).toHaveBeenCalledExactlyOnceWith('rejected');
+    expect(screen.getByRole('button', { name: 'Commit' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
   });
   it('still requires an explicit reason for an allowed override', () => {
     const view = transitionView();

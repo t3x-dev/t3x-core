@@ -28,7 +28,7 @@ import {
 
 function branchOutcome({ scenario, mode }: Preview) {
   if (mode === 'read' || scenario === 'readonly') return 'Read content and history only.';
-  if (scenario === 'protected') return 'An independent reviewer must approve each change.';
+  if (scenario === 'protected') return 'Changes go in through a pull request.';
   if (scenario === 'empty') return 'Choose a data structure before the first content commit.';
   if (scenario === 'policy') return 'A branch policy is needed to create a fixed Review.';
   if (mode === 'prepare') return 'Codex prepares changes for your review.';

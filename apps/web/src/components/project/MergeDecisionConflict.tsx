@@ -15,7 +15,7 @@ type LocalChoices = { content: MergeChoices; schema: MergeSchemaResolution };
 
 const shownValue = (value: unknown) => (value === undefined ? 'Absent' : formatChangeValue(value));
 
-/** The conflicts, and every other change that one of these reviews did not simply approve. */
+/** The conflicts, and every other change that one of these reviews did not simply take. */
 function decisionRows(
   review: ApiPullRequestMergeReview,
   { content, schema }: LocalChoices,
@@ -26,7 +26,7 @@ function decisionRows(
       pullRequestChanges(review, choices)
         .filter(
           ({ conflict, decision }) =>
-            conflict || (decision !== 'approved' && decision !== 'included')
+            conflict || (decision !== 'reviewed' && decision !== 'included')
         )
         .map(({ id }) => id)
     )

@@ -28,6 +28,7 @@ import { getProjectWorkspaceStarterCandidate } from '@/data/workspaceCandidates'
 import type { NamedChange } from '@/domain/changes/changePresentation';
 import {
   getCanonicalRepositoryPath,
+  getProjectIdHistoryPath,
   getProjectIdRepoPath,
   repositoryBranch,
   workspaceShellLocation,
@@ -1018,15 +1019,35 @@ export function SchemaStudioExperience({
   const { refresh: refreshBranches } = projectBranches;
   const { refresh: refreshWorkspaces } = workspaces;
   const savedBranch = persistedTarget?.targetBranch;
-  const showSaved = useCallback(() => {
-    toast.success('Saved as one commit');
-    void Promise.allSettled([refreshBranches(), refreshWorkspaces()]).then(() => {
-      if (!mounted.current || !savedBranch) return;
-      const reading = new URLSearchParams({ schemaMode: 'read' });
-      setSchemaSection(reading, 'Structure');
-      replaceRoute(schemaLink(workspaceBase, savedBranch, reading));
-    });
-  }, [refreshBranches, refreshWorkspaces, replaceRoute, savedBranch, workspaceBase]);
+  const showSaved = useCallback(
+    (commit: string) => {
+      toast.success(`Saved as one commit on ${savedBranch ?? 'main'}`, {
+        action: {
+          label: 'See the change',
+          onClick: () =>
+            router.push(
+              getProjectIdHistoryPath(projectId, { repositoryPath, branch: savedBranch, commit })
+            ),
+        },
+      });
+      void Promise.allSettled([refreshBranches(), refreshWorkspaces()]).then(() => {
+        if (!mounted.current || !savedBranch) return;
+        const reading = new URLSearchParams({ schemaMode: 'read' });
+        setSchemaSection(reading, 'Structure');
+        replaceRoute(schemaLink(workspaceBase, savedBranch, reading));
+      });
+    },
+    [
+      projectId,
+      refreshBranches,
+      refreshWorkspaces,
+      replaceRoute,
+      repositoryPath,
+      router,
+      savedBranch,
+      workspaceBase,
+    ]
+  );
   const draftSave = useSaveDraft({
     projectId,
     workspaceId: persistedTarget?.id ?? '',
@@ -1527,7 +1548,7 @@ export function SchemaStudioExperience({
   ) : unreadable || (data && !data.report.valid) ? (
     <span>Fix the schema first.</span>
   ) : workflow.rejected ? (
-    <span>These changes were rejected in a review. Change them to save.</span>
+    <span>A review asked for changes. Change something to save again.</span>
   ) : dataDirty && preview.error ? (
     <span>The schema cannot be checked now. Your edits are still here.</span>
   ) : dataDirty || saveState.status === 'saving' ? (

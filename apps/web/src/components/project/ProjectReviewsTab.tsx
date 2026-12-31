@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  ArrowLeftRight,
   ArrowRight,
   CheckCircle2,
   CircleAlert,
@@ -58,6 +59,7 @@ import listStyles from './ProjectReviewsList.module.css';
 import { PullRequestActivityPanel } from './PullRequestActivityPanel';
 import { PullRequestChangePreview, previewChanges } from './PullRequestChangePreview';
 import { type PullRequestCheck, PullRequestChecksPanel } from './PullRequestChecksPanel';
+import { PullRequestClose } from './PullRequestClose';
 import { PullRequestFinishActions } from './PullRequestFinishActions';
 import {
   type MergeDecisionSaveState,
@@ -1793,9 +1795,9 @@ function PullRequestCreateView({
       <section aria-label="Branch comparison" className={createStyles.comparison}>
         <div className={createStyles.branchBar}>
           <div className={createStyles.branchField}>
-            <span id={`${createId}-source-label`}>Source branch</span>
+            <span id={`${createId}-source-label`}>From</span>
             <CreateBranchSelect
-              ariaLabel="Source branch"
+              ariaLabel="From branch"
               disabled={compareLoading || creating || sourceOptions.length === 0}
               onChange={(sourceBranch) => {
                 const next = candidates.find((candidate) => candidate.branch === sourceBranch);
@@ -1821,9 +1823,9 @@ function PullRequestCreateView({
           </div>
           <ArrowRight aria-hidden="true" className={createStyles.branchArrow} />
           <div className={createStyles.branchField}>
-            <span id={`${createId}-base-label`}>Base branch</span>
+            <span id={`${createId}-base-label`}>Into</span>
             <CreateBranchSelect
-              ariaLabel="Base branch"
+              ariaLabel="Into branch"
               disabled={compareLoading || creating || baseBranches.length === 0}
               onChange={(targetBranch) => update({ sourceBranch: '', targetBranch })}
               options={baseBranches.map((branch) => ({ value: branch }))}
@@ -1845,6 +1847,18 @@ function PullRequestCreateView({
               </code>
             </small>
           </div>
+          <Button
+            className={createStyles.swapButton}
+            disabled={compareLoading || creating || !form.sourceBranch}
+            onClick={() =>
+              update({ sourceBranch: form.targetBranch, targetBranch: form.sourceBranch })
+            }
+            type="button"
+            variant="canvas-outline"
+          >
+            <ArrowLeftRight aria-hidden="true" />
+            Swap
+          </Button>
           {!compareError && !comparisonStale && (
             <Button
               aria-label="Refresh branch comparisons"
@@ -1862,6 +1876,12 @@ function PullRequestCreateView({
             </Button>
           )}
         </div>
+        {form.sourceBranch && !compareLoading ? (
+          <p className={createStyles.effect}>
+            Only <strong>{form.targetBranch}</strong> changes. <strong>{form.sourceBranch}</strong>{' '}
+            stays as it is.
+          </p>
+        ) : null}
         {comparable && baseline ? (
           <div className={createStyles.baseline}>
             <span>
@@ -2235,7 +2255,7 @@ function PullRequestDetailView({
     ? 'Run checks & leave draft'
     : firstCheck
       ? 'Run checks'
-      : 'Rerun checks';
+      : 'Run checks again';
   const checksOutdated =
     !terminal &&
     (pullRequest.status === 'ready' || pullRequest.status === 'blocked') &&
@@ -2326,9 +2346,21 @@ function PullRequestDetailView({
       open.focus({ preventScroll: true });
     } else if (pendingConflict) openChange(pendingConflict.path, pendingConflict.field);
   };
-  // Decisions changed the result that was checked. The Changes tab has its own button for this.
+  // The Overview has every change with its answers, so that is where a conflict is decided.
+  const toConflict = () => {
+    if (detailTab === 'checks' || detailTab === 'activity') {
+      onChangeTab('overview');
+      goToConflict.current = true;
+    } else openConflict();
+  };
+  const goToConflict = useRef(false);
+  useEffect(() => {
+    if (!goToConflict.current || detailTab !== 'overview') return;
+    goToConflict.current = false;
+    openConflict();
+  });
+  // Decisions changed the result that was checked.
   const checkResult =
-    detailTab !== 'structured-diff' &&
     conflictProgress?.requiresRecheck &&
     !conflictProgress.schemaAttention &&
     !conflictProgress.schemaInvalid &&
@@ -2347,12 +2379,32 @@ function PullRequestDetailView({
     checkResult?.();
   });
   // The one main button is the next step. Until the PR can merge, that is not the merge.
+  const failedCheck = checks.some(({ status }) => status === 'failed' || status === 'blocked');
+  // Nothing else explains why it cannot merge.
+  const showFailed =
+    !ready &&
+    !busy &&
+    failedCheck &&
+    !migrationAction &&
+    !reviewState.loading &&
+    !conflictProgress?.unresolved &&
+    !mustFinishChanges &&
+    detailTab !== 'checks';
   const next =
-    checksOutdated || draft || firstCheck || checkResult
+    checksOutdated || draft || (firstCheck && !ready) || checkResult
       ? 'check'
-      : pendingConflict && detailTab !== 'structured-diff'
+      : pendingConflict
         ? 'conflict'
-        : 'merge';
+        : showFailed
+          ? 'failed'
+          : 'merge';
+  const checkButton = {
+    label: rerunning ? 'Checking…' : checkResult ? 'Check result' : checkAction,
+    name: checkResult ? 'Check result' : draft || firstCheck ? checkAction : 'Rerun readiness',
+    icon: <RotateCw aria-hidden="true" className={rerunning ? 'animate-spin' : undefined} />,
+    disabled: mustFinishChanges && !checkResult,
+    onPress: checkResult ?? onRerun,
+  };
   const passedChecks = checks.filter((check) => check.status === 'passed').length;
   const progress = reviewState.review ? conflictProgress : null;
   const unreviewed = useMemo(
@@ -2446,87 +2498,87 @@ function PullRequestDetailView({
             Read-only access. Project edit permission is required to save choices, run checks, merge
             or close.
           </div>
-        ) : (
-          <PullRequestFinishActions
-            key={JSON.stringify([reviewKey, detailTab])}
-            number={pullRequest.number}
-            source={pullRequest.sourceBranch}
-            sourceId={pullRequest.sourceCommitId}
-            target={pullRequest.targetBranch}
-            targetId={pullRequest.targetBaseCommitId}
-            busy={busy}
-            closing={closing}
-            merging={merging}
-            error={closeError?.message ?? mergeError?.message ?? null}
-            onVerifyError={onVerifyError}
-            onRefresh={onRefresh}
-            mergeAllowed={
-              Boolean(ready) && !detailError && !mustFinishChanges && revision !== undefined
-            }
-            checkSummary={checkSummary}
-            unreviewed={unreviewed}
-            localOnly={Boolean(progress?.schemaInvalid || saveState === 'error')}
-            verify={verifyVersions}
-            onMerge={() => onMerge(revision)}
-            onClose={onClose}
-            onConflict={next === 'conflict' ? openConflict : undefined}
-            quiet={next !== 'merge'}
-            recheck={
-              canRecheck ? (
-                <button
-                  aria-label={
-                    checkResult
-                      ? 'Check result'
-                      : draft || firstCheck
-                        ? checkAction
-                        : 'Rerun readiness'
-                  }
-                  className={
-                    next === 'check' ? detailStyles.mergeButton : detailStyles.secondaryAction
-                  }
-                  disabled={busy || (mustFinishChanges && !checkResult)}
-                  onClick={checkResult ?? onRerun}
-                  type="button"
-                >
-                  <RotateCw aria-hidden="true" className={rerunning ? 'animate-spin' : undefined} />
-                  {rerunning ? 'Checking…' : checkResult ? 'Check result' : checkAction}
-                </button>
-              ) : null
-            }
-          >
-            <span>
-              {detailLoading
-                ? 'Loading pull request details…'
-                : status === 'Ready' || migrationAction
-                  ? null
-                  : readinessMessage}
-            </span>
-            {!terminal && saveState !== 'idle' ? (
-              <small data-state={saveState}>
-                {saveState === 'saving'
-                  ? 'Saving decisions…'
-                  : saveState === 'saved'
-                    ? progress?.requiresRecheck
-                      ? 'Draft saved · recheck pending'
-                      : 'Decisions saved'
-                    : 'Save failed'}
-                {saveState === 'error' && detailTab !== 'structured-diff' ? (
-                  <button onClick={() => onChangeTab('structured-diff')} type="button">
-                    Review save error
-                  </button>
-                ) : null}
-              </small>
-            ) : null}
-            {!terminal &&
-            (conflictProgress?.schemaAttention || conflictProgress?.schemaInvalid) &&
-            detailTab !== 'structured-diff' ? (
-              <button type="button" onClick={() => onChangeTab('structured-diff')}>
-                Review Schema and content
-              </button>
-            ) : null}
-          </PullRequestFinishActions>
-        )}
+        ) : null}
       </header>
+      {!terminal && canEdit && (
+        <PullRequestFinishActions
+          key={JSON.stringify([reviewKey, detailTab])}
+          number={pullRequest.number}
+          source={pullRequest.sourceBranch}
+          sourceId={pullRequest.sourceCommitId}
+          target={pullRequest.targetBranch}
+          targetId={pullRequest.targetBaseCommitId}
+          busy={busy}
+          merging={merging}
+          error={closeError?.message ?? mergeError?.message ?? null}
+          onVerifyError={onVerifyError}
+          onRefresh={onRefresh}
+          mergeAllowed={
+            Boolean(ready) && !detailError && !mustFinishChanges && revision !== undefined
+          }
+          checkSummary={checkSummary}
+          unreviewed={unreviewed}
+          localOnly={Boolean(progress?.schemaInvalid || saveState === 'error')}
+          verify={verifyVersions}
+          onMerge={() => onMerge(revision)}
+          tone={
+            rerunning || (!status && !terminal)
+              ? 'busy'
+              : status === 'Ready'
+                ? 'ready'
+                : pendingConflict || next === 'check'
+                  ? 'wait'
+                  : 'stop'
+          }
+          before={
+            next === 'check'
+              ? checkButton
+              : next === 'conflict'
+                ? { label: 'Resolve conflicts', onPress: toConflict }
+                : next === 'failed'
+                  ? { label: 'See what failed', onPress: () => onChangeTab('checks') }
+                  : undefined
+          }
+        >
+          <strong>
+            {detailLoading
+              ? 'Loading pull request details…'
+              : status === 'Ready'
+                ? 'Ready to merge.'
+                : migrationAction
+                  ? `Schema migration needed on ${migrationAction.branch}.`
+                  : readinessMessage}
+          </strong>
+          {status === 'Ready' && unreviewed > 0 && (
+            <span>
+              {unreviewed} {unreviewed === 1 ? 'change was' : 'changes were'} not reviewed yet.
+            </span>
+          )}
+          {!terminal && saveState !== 'idle' ? (
+            <small data-state={saveState}>
+              {saveState === 'saving'
+                ? 'Saving decisions…'
+                : saveState === 'saved'
+                  ? progress?.requiresRecheck
+                    ? 'Draft saved · recheck pending'
+                    : 'Decisions saved'
+                  : 'Save failed'}
+              {saveState === 'error' && detailTab !== 'structured-diff' ? (
+                <button onClick={() => onChangeTab('structured-diff')} type="button">
+                  Review save error
+                </button>
+              ) : null}
+            </small>
+          ) : null}
+          {!terminal &&
+          (conflictProgress?.schemaAttention || conflictProgress?.schemaInvalid) &&
+          detailTab !== 'structured-diff' ? (
+            <button type="button" onClick={() => onChangeTab('structured-diff')}>
+              Review Schema and content
+            </button>
+          ) : null}
+        </PullRequestFinishActions>
+      )}
 
       {error ? (
         <div className={detailStyles.notice} role="alert">
@@ -2608,7 +2660,18 @@ function PullRequestDetailView({
                   onOpenTab={onChangeTab}
                   pullRequest={pullRequest}
                   reviewState={reviewState}
-                />
+                >
+                  {!terminal && canEdit && (
+                    <PullRequestClose
+                      source={pullRequest.sourceBranch}
+                      target={pullRequest.targetBranch}
+                      busy={busy}
+                      closing={closing}
+                      unsaved={Boolean(progress?.schemaInvalid || saveState === 'error')}
+                      onClose={onClose}
+                    />
+                  )}
+                </PullRequestOverview>
               ) : null
             ) : tab.id === 'checks' ? (
               detailTab === tab.id ? (
@@ -2620,6 +2683,11 @@ function PullRequestDetailView({
                   reportHref={reportHref}
                   outdated={checksOutdated}
                   canRecheck={canRecheck}
+                  recheck={
+                    canRecheck && canEdit && next !== 'check' && checks.length > 0
+                      ? { ...checkButton, disabled: busy || checkButton.disabled }
+                      : undefined
+                  }
                   rerunning={rerunning}
                   requiresRecheck={Boolean(conflictProgress?.requiresRecheck)}
                   onConflict={

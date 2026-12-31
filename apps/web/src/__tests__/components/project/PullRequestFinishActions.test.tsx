@@ -25,20 +25,20 @@ function confirmMerge(unreviewed: number) {
       unreviewed={unreviewed}
       mergeAllowed
       busy={false}
-      closing={false}
       merging={false}
       localOnly={false}
       error={null}
       onRefresh={none}
       onVerifyError={none}
-      onClose={none}
       onMerge={none}
-      quiet={false}
+      tone="ready"
     >
       {null}
     </PullRequestFinishActions>
   );
+  expect(screen.getByText('slower-days').closest('p')).toHaveTextContent('slower-daysintomain');
   fireEvent.click(screen.getByRole('button', { name: 'Merge PR' }));
+  expect(screen.getByText('Only main changes. slower-days stays as it is.')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Confirm merge' })).toBeEnabled();
 }
 

@@ -214,7 +214,7 @@ it('says why a review is blocked, and opens only the first ones', () => {
   expect(within(blocked).getByRole('link', { name: 'Open review' })).toBeVisible();
   expect(within(fourth).queryByRole('link')).toBeNull();
   expect(screen.getByText('A check does not allow this change yet.')).toBeVisible();
-  expect(rejected).toHaveTextContent('Rejected');
+  expect(rejected).toHaveTextContent('Not used');
   expect(unknown).toHaveTextContent('Set Priority in List +2 more');
 });
 

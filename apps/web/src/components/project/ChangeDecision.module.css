@@ -33,17 +33,49 @@
   color: var(--on-accent);
 }
 
-/* An answer has the color of its piece of ribbon. */
-.decision [data-side="source"][aria-pressed="true"] {
-  border-color: var(--diff-added-accent);
+/* The tick is green like the piece of ribbon it adds. */
+.reviewed {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 12px 4px 8px;
+  border: 1px solid var(--stroke-strong);
+  border-radius: var(--corner-control);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.reviewed:hover {
+  background: var(--hover-bg);
+}
+
+.reviewed[data-checked] {
+  border-color: var(--diff-added-border);
   background: var(--diff-added-bg);
   color: var(--diff-added-text);
 }
 
-.decision [data-side="target"][aria-pressed="true"] {
-  border-color: var(--diff-removed-accent);
-  background: var(--diff-removed-bg);
-  color: var(--diff-removed-text);
+.reviewed input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--action);
+}
+
+.decision:disabled .reviewed {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.decision [data-side="source"][aria-pressed="true"] {
+  border-color: var(--diff-added-text);
+  background: var(--diff-added-text);
+  color: var(--surface-card);
 }
 
 .decision .own:not([aria-pressed="true"]) {
@@ -74,7 +106,8 @@
 }
 
 @media (pointer: coarse) {
-  .decision button {
+  .decision button,
+  .reviewed {
     min-height: 44px;
   }
 }

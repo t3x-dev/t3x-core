@@ -9,14 +9,15 @@ const unanswered = ({ decision }: PullRequestChange) =>
 const rowsIn = (list: HTMLElement) => [...list.querySelectorAll<HTMLElement>('[data-change-id]')];
 
 /**
- * A approves the change that has the focus, K keeps the target branch, and the arrows move.
- * With no change in focus, A and K only go to the first one that waits, so nobody decides
+ * R marks the change that has the focus as reviewed, or uses it in a conflict. X keeps the branch
+ * in a conflict, and does nothing elsewhere. The arrows move.
+ * With no change in focus, R and X only go to the first one that waits, so nobody decides
  * a change that is not marked on the screen.
  */
 export function useDecisionKeys(
   list: RefObject<HTMLElement | null>,
   changes: readonly PullRequestChange[],
-  decide?: (id: string, choice: MergeChoice) => void
+  decide?: (id: string, choice?: MergeChoice) => void
 ) {
   const latest = useRef({ changes, decide });
   latest.current = { changes, decide };
@@ -27,7 +28,7 @@ export function useDecisionKeys(
       if (!list.current || !isPlainKey(event)) return;
       const key = event.key.toLowerCase();
       const step = key === 'arrowdown' ? 1 : key === 'arrowup' ? -1 : 0;
-      const choice = key === 'a' ? 'source' : key === 'k' ? 'target' : undefined;
+      const choice = key === 'r' ? 'source' : key === 'x' ? 'target' : undefined;
       if (!step && !choice) return;
       const { changes: all, decide: answer } = latest.current;
       const rows = rowsIn(list.current);
@@ -52,8 +53,8 @@ export function useDecisionKeys(
       // Holding the key must not answer the changes that follow.
       if (event.repeat || !choice) return;
       const change = all[at];
-      if (!change || !answer) return;
-      const active = choice === 'source' ? 'approved' : 'kept';
+      if (!change || !answer || (choice === 'target' && !change.conflict)) return;
+      const active = choice === 'source' ? 'reviewed' : 'kept';
       if (change.decision !== active) answer(change.id, choice);
       const after = all.findIndex((other, index) => index > at && unanswered(other));
       const next = after < 0 ? all.findIndex((other, i) => i !== at && unanswered(other)) : after;

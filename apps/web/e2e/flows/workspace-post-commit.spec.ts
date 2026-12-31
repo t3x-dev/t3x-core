@@ -200,13 +200,12 @@ test('post-commit: historical State creates an isolated branch Workspace pinned 
   }
 });
 
-for (const outcome of ['accepted', 'rejected'] as const) {
-  test(`inline Review: ${outcome} records one decision for the inspected snapshot`, async ({
+  test('inline Review records one decision for the inspected snapshot', async ({
     page,
     request,
   }, testInfo) => {
     test.setTimeout(60_000);
-    const fixture = await createRenewedWorkspaceFixture(request, 'inline ' + outcome);
+    const fixture = await createRenewedWorkspaceFixture(request, 'inline review');
     const title = 'Continue with the inspected title';
     try {
       const { endpoint } = await saveWorkspaceChange(request, {
@@ -242,7 +241,6 @@ for (const outcome of ['accepted', 'rejected'] as const) {
       await expect(page.getByRole('textbox', { name: 'Message' })).toBeVisible();
       const approve = page.getByRole('button', { name: 'Commit', exact: true });
       await expect(approve).toBeEnabled();
-      if (outcome === 'accepted') {
         await page.setViewportSize({ width: 390, height: 844 });
         await expect(change).toBeInViewport({ ratio: 1 });
         await expect(approve).toBeInViewport({ ratio: 1 });
@@ -257,21 +255,6 @@ for (const outcome of ['accepted', 'rejected'] as const) {
         });
         await expect(page.getByRole('link', { name: 'View in History' })).toBeVisible();
         await expect(page.getByRole('link', { name: /View State/i })).toHaveCount(0);
-      } else {
-        // Lose only the receipt after the real write, then recover from the original Transition.
-        await page.route('**/transition/decide', async (route) => {
-          const response = await route.fetch();
-          expect(response.ok(), await response.text()).toBe(true);
-          await route.abort('failed');
-        });
-        await page.getByRole('button', { name: 'More actions' }).press('Enter');
-        await expect(
-          page.getByText(/keeps an audit record and leaves the branch unchanged/)
-        ).toBeVisible();
-        await page.getByRole('menuitem', { name: 'Reject change' }).press('Enter');
-        await expect(page.getByText(/^Rejected\. The branch/)).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Retry original decision' })).toHaveCount(0);
-      }
       const get = async (suffix: string) => {
         const read = await request.get(endpoint + '/transition/review-snapshots/' + suffix);
         expect(read.ok(), await read.text()).toBe(true);
@@ -284,10 +267,9 @@ for (const outcome of ['accepted', 'rejected'] as const) {
       expect(result.transition_id).toBe(fixed.transition_id);
       expect(result.review_digest).toBe(fixed.review_digest);
       expect(result.snapshot.objects.result.digest).toBe(fixed.snapshot.objects.result.digest);
-      expect(result.snapshot.transition.decision.outcome).toBe(outcome);
+      expect(result.snapshot.transition.decision.outcome).toBe('accepted');
       const commit = result.snapshot.objects.commit?.digest ?? null;
       const workspace = await readWorkspace(request, fixture);
-      if (outcome === 'accepted') {
         expect(commit).toMatch(/^sha256:[a-f0-9]{64}$/);
         expect(workspace.baseCommitHash).toBe(commit);
         await expect(page.getByTitle(commit, { exact: true }).first()).toBeVisible();
@@ -325,17 +307,13 @@ for (const outcome of ['accepted', 'rejected'] as const) {
           'href',
           new RegExp('/reviews/' + original.address_number + '[?]')
         );
-      } else {
-        expect(commit).toBeNull();
-        expect(workspace.baseCommitHash).toBe(fixture.commitHash);
-      }
       expect(writes.filter((path) => path.endsWith('/authoring/reviews'))).toHaveLength(1);
       expect(writes.filter((path) => path.endsWith('/transition/decide'))).toHaveLength(1);
       await testInfo.attach('review-readback', {
         contentType: 'application/json',
         body: JSON.stringify(
           {
-            outcome,
+            outcome: 'accepted',
             original: original.snapshot_id,
             digest: original.snapshot_digest,
             reviewDigest: result.review_digest,
@@ -354,7 +332,6 @@ for (const outcome of ['accepted', 'rejected'] as const) {
       await cleanupProject(request, fixture.projectId);
     }
   });
-}
 
 test('inline Review: preserve the chat on the way back, resolve only the pinned snapshot on direct visits', async ({
   page,

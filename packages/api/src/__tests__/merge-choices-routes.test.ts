@@ -74,6 +74,7 @@ async function openPullRequest(
   const review = async () => (await call('GET', `/${number}/merge-review`)).data;
   return {
     call,
+    commit,
     rerun,
     review,
     async save(choices: Record<string, unknown>, extra = {}) {
@@ -128,31 +129,36 @@ it('merges one choice per change, saved first', async () => {
   expect([open.status, open.error.code]).toEqual([409, 'PULL_REQUEST_NOT_READY']);
 
   const suitcase = idOf(review, (item) => item.source === 'second suitcase');
-  expect((await pr.save({ [suitcase]: 'target' })).status).toBe(200);
+  // Only a conflict takes an answer. The author changes anything else with a new commit.
+  for (const choice of ['target', { value: 'one suitcase' }])
+    expect(await pr.save({ [suitcase]: choice })).toMatchObject({
+      status: 409,
+      error: { code: 'INVALID_MERGE_CHOICE', details: { places: ['trip/packing'] } },
+    });
+  expect((await pr.save({ [suitcase]: 'source' })).status).toBe(200);
   expect((await pr.rerun()).data.status).toBe('blocked');
   const choices = {
-    [suitcase]: 'target',
+    [suitcase]: 'source',
     [idOf(review, (item) => item.path === '/hotel')]: { value: 'Gojo Guesthouse' },
-    [idOf(review, (item) => item.path === '/pricing/b')]: 'target',
   };
   expect((await pr.save(choices)).status).toBe(200);
   expect(await pr.review()).toMatchObject({ choices });
   expect((await pr.rerun()).data.status).toBe('ready');
   const merged = await pr.merge();
   expect(merged.status).toBe(200);
-  // Activity can tell which single changes were left out.
+  // Activity can tell what somebody looked at and how a conflict was answered.
   expect(merged.data.activity.find((event: any) => event.type === 'merged').details).toMatchObject({
     choices,
   });
   expect((await pr.main()).trees[0].slots).toEqual({
     hotel: 'Gojo Guesthouse',
     price: 95,
-    packing: ['map', 'rain jacket', 'camera'],
-    pricing: { a: 2, b: 1 },
+    packing: ['map', 'rain jacket', 'second suitcase', 'camera'],
+    pricing: { a: 2, b: 2 },
   });
 });
 
-it('is ready without a choice when nothing clashes, and can still leave a section out', async () => {
+it('is ready without a choice when nothing clashes, and never leaves a section out', async () => {
   const base = plan({ price: 1 }, [node('food', { place: 'ramen' })]);
   const sam = plan({ price: 2 }, [node('train', { seat: 'window' }, [node('car', { n: 2 })])]);
   const pr = await openPullRequest(
@@ -168,13 +174,25 @@ it('is ready without a choice when nothing clashes, and can still leave a sectio
     ['trip/train', 'added', 'source'],
     ['trip/food', 'removed', 'source'],
   ]);
-  const merged = await pr.merge({
-    choices: { [changes[2].id]: 'target', [changes[3].id]: 'target' },
-  });
-  expect(merged.status).toBe(200);
-  expect((await pr.main()).trees).toEqual(
-    plan({ price: 2, days: 3 }, [node('food', { place: 'ramen' })]).trees
-  );
+  const perSection = {
+    conflictResolutions: {},
+    keepFromSource: ['trip/train'],
+    keepFromTarget: [],
+    keepRelationsFromSource: true,
+    keepRelationsFromTarget: true,
+  };
+  for (const decisions of [
+    { choices: { [changes[2].id]: 'target', [changes[3].id]: 'target' } },
+    { choices: {}, keepRelationsFromSource: false },
+    { ...perSection, keepFromSource: [] },
+    { ...perSection, keepRelationsFromTarget: false },
+  ])
+    expect(await pr.merge(decisions)).toMatchObject({
+      status: 409,
+      error: { code: 'INVALID_MERGE_CHOICE' },
+    });
+  expect((await pr.merge()).status).toBe(200);
+  expect((await pr.main()).trees).toEqual(plan({ price: 2, days: 3 }, sam.trees[0].children).trees);
 });
 
 it('settles a removed section that the other branch changed', async () => {
@@ -194,7 +212,7 @@ it('settles a removed section that the other branch changed', async () => {
   expect((await pr.main()).trees).toEqual(plan({ days: 2 }, main.trees[0].children).trees);
 });
 
-it('refuses unknown choices, mixed decisions, and a relation to a left-out section', async () => {
+it('refuses unknown choices, mixed decisions, and a section without its relation', async () => {
   const pr = await openPullRequest(
     'Relations',
     plan({ a: 1 }),
@@ -217,9 +235,10 @@ it('refuses unknown choices, mixed decisions, and a relation to a left-out secti
     status: 409,
     error: { code: 'INVALID_MERGE_RELATION', details: { path: 'trip/train' } },
   });
-  expect((await pr.save({ [train]: 'target' }, { keepRelationsFromSource: false })).status).toBe(
-    200
-  );
+  expect(await pr.save({}, { keepRelationsFromSource: false })).toMatchObject({
+    status: 409,
+    error: { code: 'INVALID_MERGE_CHOICE' },
+  });
 });
 
 it('asks per section only about real clashes, and never replaces saved choices', async () => {
@@ -244,7 +263,7 @@ it('asks per section only about real clashes, and never replaces saved choices',
   };
   const choices = {
     [idOf(review, (item) => item.path === '/hotel')]: 'source',
-    [idOf(review, (item) => item.path === '/price')]: 'target',
+    [idOf(review, (item) => item.path === '/price')]: 'source',
   };
   expect((await pr.save(choices)).status).toBe(200);
   expect(await pr.merge(perSection)).toMatchObject({
@@ -255,7 +274,7 @@ it('asks per section only about real clashes, and never replaces saved choices',
   expect((await pr.merge()).status).toBe(200);
   expect((await pr.main()).trees[0].slots).toEqual({
     hotel: 'Gojo',
-    price: 120,
+    price: 95,
     packing: ['map', 'jacket', 'camera'],
   });
 });
@@ -277,4 +296,27 @@ it('lets two people add to one list without a decision per section', async () =>
   });
   expect(merged.status).toBe(200);
   expect((await pr.main()).trees[0].slots).toEqual({ packing: ['map', 'jacket', 'camera'] });
+});
+
+it('keeps the answers to changes that are still the same after a branch moved', async () => {
+  const base = { hotel: 'Hana', price: 120, days: 2, note: 'a' };
+  const sam = { hotel: 'Gojo', price: 95, days: 3, note: 'b' };
+  const main = { ...base, hotel: 'Ryokan' };
+  const pr = await openPullRequest('Moved branch', plan(base), plan(sam), plan(main));
+  const review = await pr.review();
+  const id = (path: string) => idOf(review, (item) => item.path === path);
+  const saved = await pr.save({ [id('/hotel')]: 'target', [id('/price')]: 'source' });
+  expect(saved.status).toBe(200);
+
+  // The price changed on main, so somebody has to look again. The hotel keeps its answer.
+  await pr.commit('main', plan({ ...main, price: 130 }));
+  // A merge of the old versions is refused, and it does not lose the answers.
+  expect((await pr.merge()).status).toBe(409);
+  expect((await pr.rerun()).data.status).toBe('blocked');
+  expect((await pr.review()).choices).toEqual({ [id('/hotel')]: 'target' });
+
+  // The same rule holds when the other branch moves.
+  await pr.commit('sam', plan({ ...sam, note: 'c' }));
+  await pr.rerun();
+  expect((await pr.review()).choices).toEqual({ [id('/hotel')]: 'target' });
 });

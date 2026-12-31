@@ -377,7 +377,7 @@ describe('changeDecisionBlockers', () => {
     expect(blockers.map((blocker) => blocker.title)).toEqual([
       'AI output is not backed by sources',
       'Needs another reviewer',
-      'Approval is blocked',
+      'This cannot be committed yet',
     ]);
     expect(blockers[2]?.detail).toBe('Raw policy message.');
   });

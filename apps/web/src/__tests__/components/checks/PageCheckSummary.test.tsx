@@ -9,7 +9,7 @@ const wrong = { place: ['price'], shown: '20', approved: '19' };
 it.each([
   [
     'Matches',
-    '2 of 2 values match the approved version.',
+    '2 of 2 values match the committed version.',
     { total: 2, matched: 2, different: [] },
     'page',
   ],

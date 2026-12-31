@@ -96,7 +96,7 @@ for (const side of ['source', 'target'] as const) {
           await page.goto(root + '/merge/old-draft');
           await expect(page).toHaveURL(/\/pull-requests(?:\?|$)/);
           await page.goto('/project/' + projectId + '/merge/' + draftId + '?pullRequest=' + number);
-          await expect(page.getByRole('button', { name: 'Approve r.a' })).toBeVisible();
+          await expect(page.getByRole('button', { name: 'Use change: r.a' })).toBeVisible();
           await page.goto(root + '/merge/other-draft?pullRequest=' + number);
           await expect(page.getByText(/merge link is no longer available/)).toBeVisible();
           expect(await mainHead()).toBe(target);
@@ -109,7 +109,7 @@ for (const side of ['source', 'target'] as const) {
         await expect(page).toHaveURL(/\/pull-requests\?pr=\d+/);
         await page.getByRole('tab', { name: 'Changes', exact: true }).click();
         const choice = page.getByRole('button', {
-          name: side === 'source' ? 'Approve r.a' : 'Keep main: r.a',
+          name: side === 'source' ? 'Use change: r.a' : 'Keep main: r.a',
         });
         await expect(choice).toBeVisible();
         if (side === 'source') {
@@ -163,6 +163,7 @@ for (const side of ['source', 'target'] as const) {
         ]);
         expect(saved.status()).toBe(200);
         if (side === 'source') {
+          await page.getByRole('tab', { name: 'Checks' }).click();
           const [checked] = await Promise.all([
             page.waitForResponse(
               (r) => r.url().endsWith('/checks/rerun') && r.request().method() === 'POST'
@@ -171,6 +172,7 @@ for (const side of ['source', 'target'] as const) {
           ]);
           expect(checked.status()).toBe(200);
           expect((await checked.json()).data.status).toBe('ready');
+          await page.getByRole('tab', { name: 'Changes' }).click();
           await expect(choice).toHaveAttribute('aria-pressed', 'true');
           await expect(page.getByRole('button', { name: 'Merge PR' })).toBeEnabled();
           await page.screenshot({
@@ -226,7 +228,7 @@ for (const side of ['source', 'target'] as const) {
           await capture('changed');
           expect(await mainHead()).toBe(target);
           await page.getByRole('button', { name: 'Refresh PR' }).click();
-          await expect(page.getByRole('button', { name: 'Approve r.a' })).toHaveAttribute('aria-pressed', 'true');
+          await expect(page.getByRole('button', { name: 'Use change: r.a' })).toHaveAttribute('aria-pressed', 'true');
           await choice.click();
           await expect(page.getByText('Decisions saved', { exact: true })).toBeVisible();
           await merge.click();
@@ -329,7 +331,7 @@ for (const side of ['source', 'target'] as const) {
           );
           await capture('sequence');
           await row.getByText(/recorded choice/).click();
-          await expect(row.getByText('Not approved', { exact: true })).toBeVisible();
+          await expect(row.getByText('Not used', { exact: true })).toBeVisible();
           await capture('decisions');
           await row.getByTitle('View exact audit facts').click();
           await expect(row.locator('pre')).toContainText(hash);

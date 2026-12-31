@@ -259,8 +259,8 @@ test.describe('two-account browser collaboration', () => {
         .getByRole('button', { name: /New pull request|Create PR/ })
         .first()
         .click();
-      await expect(pageB.getByLabel('Base branch')).toContainText('main');
-      await pageB.getByLabel('Source branch').click();
+      await expect(pageB.getByLabel('Into branch')).toContainText('main');
+      await pageB.getByLabel('From branch').click();
       await pageB.getByRole('option', { name: new RegExp(`^${escapeRegExp(branchName)}`) }).click();
       await pageB.getByLabel('Title', { exact: true }).fill(pullRequestTitle);
       await expect(pageB.getByRole('button', { name: 'Create pull request' })).toBeEnabled();
@@ -309,13 +309,18 @@ test.describe('two-account browser collaboration', () => {
         })
         .click();
       const mergeButton = pageA.getByRole('button', { name: 'Merge PR' });
-      if (!(await mergeButton.isEnabled())) {
+      const step = pageA.getByRole('region', { name: 'Next step' });
+      await expect(step.getByRole('button')).toHaveCount(1);
+      if (!(await mergeButton.isVisible()) || !(await mergeButton.isEnabled())) {
         const saveAndRecheck = pageA.getByRole('button', {
           name: 'Save & recheck Schema and content',
           exact: true,
         });
         if (await saveAndRecheck.isVisible()) await saveAndRecheck.click();
-        else await pageA.getByRole('button', { name: 'Rerun readiness' }).click();
+        else {
+          await pageA.getByRole('tab', { name: 'Checks' }).click();
+          await pageA.getByRole('button', { name: 'Rerun readiness' }).click();
+        }
       }
       await expect(mergeButton).toBeEnabled({ timeout: 30_000 });
       const mergePullRequest = pageA.waitForResponse(

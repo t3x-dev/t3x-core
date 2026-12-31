@@ -20,7 +20,7 @@ function outcome({ page, check }: PageDesignView): [status: string, label: strin
       'This version no longer fits the design. The default page is shared instead.',
     ];
   if (!check) return ['not_verified', 'Not checked', 'The values could not be compared this time.'];
-  return ['passed', 'Matches', `${pageCheckResult(check)} the approved version.`];
+  return ['passed', 'Matches', `${pageCheckResult(check)} the committed version.`];
 }
 
 /** Whether the page people share says what the newest version says. */

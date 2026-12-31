@@ -100,7 +100,7 @@ it('loads a picked repository and displays its independent reviewer before autho
       selected: {
         ...selected,
         outcome: 'protected',
-        detail: 'An independent reviewer must approve each change.',
+        detail: 'Changes go in through a pull request.',
       },
       scope: 'prepare',
       mode: 'prepare',
@@ -119,9 +119,7 @@ it('loads a picked repository and displays its independent reviewer before autho
   expect(screen.getByRole('option', { name: 'Calendar' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Connect' })).toBeDisabled();
   fireEvent.change(picker, { target: { value: repo.id } });
-  expect(
-    await screen.findByText('An independent reviewer must approve each change.')
-  ).toBeVisible();
+  expect(await screen.findByText('Changes go in through a pull request.')).toBeVisible();
   // The app asked for no more than proposals, so a person cannot give it more here.
   expect(within(access('Review')).queryByRole('option', { name: 'Write' })).toBeNull();
   expect(access('State')).toHaveValue('write');

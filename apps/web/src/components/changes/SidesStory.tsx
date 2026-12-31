@@ -24,7 +24,7 @@ export interface StorySide {
   missing: string;
 }
 
-/** One side of a change: who wrote its value, in which commit, and who approved it. */
+/** One side of a change: who wrote its value, in which commit, and who merged it. */
 export function SideRow({ name, origin, missing, story }: StorySide & { story?: ValueStoryFacts }) {
   return (
     <StoryRow name={name} label={`On ${name}`}>
@@ -33,7 +33,7 @@ export function SideRow({ name, origin, missing, story }: StorySide & { story?: 
           <StoryAuthor story={story} />
           {story.approval && (
             <Link {...story.link} href={story.approval.href}>
-              Approved {story.approval.by && `by ${story.approval.by} `}in pull request{' '}
+              Merged {story.approval.by && `by ${story.approval.by} `}in pull request{' '}
               {story.approval.number}
             </Link>
           )}

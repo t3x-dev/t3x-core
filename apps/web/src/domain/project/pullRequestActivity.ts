@@ -52,8 +52,8 @@ function recordedChoices(value: unknown, single: unknown) {
   const choices = record(single);
   for (const [id, choice] of Object.entries(choices ?? {})) {
     const path = changePlace(id);
-    if (choice === 'source') rows.push({ path, label: 'Approved' });
-    else if (choice === 'target') rows.push({ path, label: 'Not approved' });
+    if (choice === 'source') rows.push({ path, label: 'Reviewed' });
+    else if (choice === 'target') rows.push({ path, label: 'Not used' });
     else if (Object.hasOwn(record(choice) ?? {}, 'value'))
       rows.push({ path, label: 'Own value', values: [shortValue(record(choice)!.value)] });
   }

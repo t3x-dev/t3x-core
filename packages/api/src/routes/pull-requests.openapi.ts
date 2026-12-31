@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import type { MergeWorkspaceDecision } from '@t3x-dev/api-client';
 import { MergePathError, uniqueMergePaths, validateMergePaths } from '@t3x-dev/application';
@@ -51,6 +52,7 @@ import {
   type RepositoryCommitView,
   summarizeBranchChanges,
 } from '../lib/pull-request-comparison';
+import { answersBesideConflicts, takesAsItIs } from '../lib/pull-request-review';
 import { timeRepositoryRead } from '../lib/repository-read-timing';
 import {
   RepositorySchemaEvidenceError,
@@ -904,6 +906,52 @@ pullRequestRoutes.openapi(listChecksRoute, async (c) => {
   return c.json({ success: true as const, data: checks.map(toApiCheck) }, 200);
 });
 
+/**
+ * A branch moved, so the merge is prepared again. An answer stays when its change is still the
+ * same on both sides, and when it is the answer to a conflict or says that a person looked.
+ */
+async function keptDecision(
+  db: AnyDB,
+  earlier: Awaited<ReturnType<typeof getMergeDraft>>,
+  merge: { projectId: string; sourceDigest: string; targetDigest: string }
+): Promise<StoredMergeDecision | undefined> {
+  if (!earlier) return undefined;
+  const saved = readMergeDraftDecision(earlier);
+  if (!saved?.choices || !Object.keys(saved.choices).length) return undefined;
+  const [before, now] = await Promise.all([
+    reviewRepositoryYOpsMerge({
+      db,
+      projectId: merge.projectId,
+      sourceDigest: earlier.sourceHash,
+      targetDigest: earlier.targetHash,
+    }),
+    reviewRepositoryYOpsMerge({ db, ...merge }),
+  ]);
+  const answered = new Map(before.changes.map((change) => [change.id, change]));
+  const choices = Object.fromEntries(
+    now.changes.flatMap((change) => {
+      const choice = saved.choices?.[change.id];
+      if (choice === undefined || !(change.conflict || takesAsItIs(change, choice))) return [];
+      return isDeepStrictEqual(change, answered.get(change.id)) ? [[change.id, choice]] : [];
+    })
+  );
+  if (!Object.keys(choices).length) return undefined;
+  try {
+    return await writtenDecision(db, {
+      ...merge,
+      decisions: {
+        choices,
+        keepRelationsFromSource: true,
+        keepRelationsFromTarget: true,
+      },
+    });
+  } catch (error) {
+    // The answers no longer fit together, so a person looks at them again.
+    if (error instanceof MergePathError || error instanceof MergeError) return undefined;
+    throw error;
+  }
+}
+
 /** Prepare the deterministic merge for an active PR and record its readiness checks. */
 async function runPullRequestReadiness(
   db: AnyDB,
@@ -945,6 +993,9 @@ async function runPullRequestReadiness(
     }
 
     const previousStatus = pullRequest.status;
+    const earlier = pullRequest.mergeDraftId
+      ? await getMergeDraft(tx, pullRequest.mergeDraftId)
+      : null;
     const sourceFresh = sourceBranch.headCommitHash === pullRequest.sourceCommitHash;
     const targetFresh = targetBranch.headCommitHash === pullRequest.targetBaseCommitHash;
     if (!sourceFresh || !targetFresh) {
@@ -998,8 +1049,20 @@ async function runPullRequestReadiness(
       if (draft && (draft.status !== 'pending' || !matchesReview(pullRequest, draft))) draft = null;
 
       if (draft) {
+        const merge = {
+          projectId,
+          sourceDigest: pullRequest.sourceCommitHash,
+          targetDigest: pullRequest.targetBaseCommitHash,
+        };
+        const saved = readMergeDraftDecision(draft);
+        const outdated = !!saved && (await answersBesideConflicts(tx, merge, saved)).length > 0;
         draft = await updateMergeDraft(tx, draft.draftId, {
           prepared: freshlyPrepared,
+          ...(outdated && {
+            decision:
+              (await keptDecision(tx, draft, merge)) ??
+              (await decideRepositoryYOpsMerge({ ...merge, db: tx, choices: {} })),
+          }),
         });
       } else {
         draft = await createMergeDraft(tx, {
@@ -1009,6 +1072,11 @@ async function runPullRequestReadiness(
           sourceBranch: pullRequest.sourceBranch,
           targetBranch: pullRequest.targetBranch,
           prepared: freshlyPrepared,
+          decision: await keptDecision(tx, earlier, {
+            projectId,
+            sourceDigest: pullRequest.sourceCommitHash,
+            targetDigest: pullRequest.targetBaseCommitHash,
+          }),
           message: `Merge PR #${pullRequest.number}: ${pullRequest.title}`,
         });
       }
@@ -1390,6 +1458,22 @@ async function writtenDecision(
     targetDigest: string;
     decisions: MergeDecisionRequest;
   }
+): Promise<StoredMergeDecision> {
+  const written = await writeDecision(db, input);
+  const { decisions: _, ...merge } = input;
+  const places = await answersBesideConflicts(db, merge, written);
+  if (places.length)
+    throw new MergeError(
+      'INVALID_MERGE_CHOICE',
+      `Only a conflict takes an answer. These changes go in as they are, or their author changes them with a new commit: ${places.join(', ')}.`,
+      { places }
+    );
+  return written;
+}
+
+async function writeDecision(
+  db: AnyDB,
+  input: Parameters<typeof writtenDecision>[1]
 ): Promise<StoredMergeDecision> {
   const { decisions, ...merge } = input;
   if (!('choices' in decisions)) {
@@ -1936,9 +2020,9 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
       const sourceFresh = sourceBranch.headCommitHash === pullRequest.sourceCommitHash;
       const targetFresh = targetBranch.headCommitHash === pullRequest.targetBaseCommitHash;
       if (!sourceFresh || !targetFresh) {
+        // The earlier draft stays, so the next check can keep the answers that still apply.
         const blocked = await updatePullRequest(tx, pullRequest.pullRequestId, {
           status: 'blocked',
-          mergeDraftId: null,
         });
         if (!blocked) throw new MergeError('PULL_REQUEST_NOT_FOUND', 'Pull request not found.');
         const now = blocked.updatedAt;
@@ -2023,19 +2107,33 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
           'This review has a saved choice for each change. Merge without decisions to use them, or send choices.'
         );
       }
+      const merge = {
+        projectId,
+        sourceDigest: pullRequest.sourceCommitHash,
+        targetDigest: pullRequest.targetBaseCommitHash,
+      };
       // The draft keeps the choices. The merge commit stores only the decision.
       const { choices, ...decisions } =
         (body.decisions === undefined ? saved : null) ??
         (await writtenDecision(tx as AnyDB, {
-          projectId,
-          sourceDigest: pullRequest.sourceCommitHash,
-          targetDigest: pullRequest.targetBaseCommitHash,
+          ...merge,
           decisions: body.decisions ?? {
             choices: {},
             keepRelationsFromSource: true,
             keepRelationsFromTarget: true,
           },
         }));
+      const decision = { ...decisions, ...(choices && { choices }) };
+      // Saved before a pull request was taken as a whole. The next check drops these answers.
+      if (
+        saved &&
+        body.decisions === undefined &&
+        (await answersBesideConflicts(tx, merge, saved)).length
+      )
+        throw new MergeError(
+          'PULL_REQUEST_MERGE_NOT_PREPARED',
+          'An earlier review left out single changes, which is no longer possible. Rerun readiness.'
+        );
       const unresolved = prepared.conflicts.filter(
         (conflict) => !decisions.conflictResolutions[conflict.path]
       );
@@ -2049,7 +2147,7 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
       }
       const context = { ...pipelineContext, db: tx as AnyDB };
       const persistedDecision = await updateMergeDraft(tx, draft.draftId, {
-        decision: { ...decisions, ...(choices && { choices }) },
+        decision,
       });
       if (!persistedDecision) {
         throw new MergeError(

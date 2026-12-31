@@ -313,7 +313,7 @@ export function runTask(
   ) {
     const reason =
       repo.scenario === 'protected' || grant.scenario === 'protected'
-        ? 'An independent reviewer must approve it.'
+        ? 'It goes in through a pull request.'
         : 'Ready for your decision.';
     return {
       ...scoped,

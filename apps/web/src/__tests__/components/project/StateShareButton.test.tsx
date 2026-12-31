@@ -272,7 +272,7 @@ it('says how many values match, and lists the ones that differ instead of the pa
   const bad = design('bad', { page: null, checked_page: null, ...checked([wrong]) });
   mocks.designs.mockResolvedValue({ approved: null, proposed: bad });
   open(true);
-  expect(await screen.findByText(/differ from the approved version/)).toBeVisible();
+  expect(await screen.findByText(/differ from the committed version/)).toBeVisible();
   const list = screen.getByRole('list', { name: 'Values that differ' });
   expect(list).toHaveTextContent('budget › total');
   expect(list).toHaveTextContent('19');

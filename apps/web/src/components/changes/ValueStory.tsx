@@ -242,11 +242,11 @@ export function StoryRow({
   );
 }
 
-/** The person who agreed, and the pull request where they did. */
+/** The person who merged the value, and the pull request where they did. */
 export function StoryApproval({ approval }: Pick<ValueStoryFacts, 'approval'>) {
   if (!approval) return null;
   return (
-    <StoryRow name="Approved by">
+    <StoryRow name="Merged by">
       {approval.by}
       <Link prefetch={false} href={approval.href}>
         Pull request {approval.number}
@@ -325,7 +325,7 @@ export function StoryCard({
               {traced && (
                 <span className={styles.traced}>
                   <T3XMark size={16} bright />
-                  Traced from the words to the approval
+                  Traced from the words to the merge
                 </span>
               )}
             </div>

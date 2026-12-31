@@ -57,7 +57,7 @@ describe('agent chat delegation preview', () => {
     const protectedTask = runTask(writeTask(releases.name), releases, active, true);
     expect(protectedTask.status).toBe('review');
     expect(protectedTask.result).toContain('“Release checklist”');
-    expect(protectedTask.result).toContain('independent reviewer');
+    expect(protectedTask.result).toContain('through a pull request');
     expect(protectedTask.result).not.toMatch(/commit/i);
     const prepare = startTask('帮我整理选题并保存为草稿', calendar.name);
     expect(prepare.required).toBe('prepare');

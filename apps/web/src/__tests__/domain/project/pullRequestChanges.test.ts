@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changesAt, pullRequestChanges, refusal } from '@/domain/project/pullRequestChanges';
+import { changesAt, pullRequestChanges } from '@/domain/project/pullRequestChanges';
 import type { ApiPullRequestMergeReview } from '@/domain/project/pullRequestMergeReview';
 import { changeId, withChanges } from '../../fixtures/mergeReview';
 
@@ -99,7 +99,7 @@ describe('pullRequestChanges', () => {
     expect(beds?.crumbs).toEqual(['Plan', 'Hotel', 'Rooms', 'Twin room', 'Beds']);
   });
 
-  it('keeps the order and still shows what was refused', () => {
+  it('keeps the order and still shows what was reverted', () => {
     const choices = {
       [changeId('plan/budget', '/body')]: { value: '1150' },
       [changeId('plan/old')]: 'source' as const,
@@ -109,10 +109,8 @@ describe('pullRequestChanges', () => {
     expect(decided.map(({ id }) => id)).toEqual(pullRequestChanges(review).map(({ id }) => id));
     const find = (name: string) => decided.find((change) => change.name === name);
     expect(find('plan.budget.body')).toMatchObject({ decision: 'own', after: '1150' });
-    expect(find('plan.old')).toMatchObject({ decision: 'approved' });
+    expect(find('plan.old')).toMatchObject({ decision: 'reviewed' });
     expect(find('plan.food')).toMatchObject({ decision: 'kept', after: { budget: 40 } });
-    expect(refusal(find('plan.food')!, 'main')).toBe('Leave out');
-    expect(refusal(find('plan.old')!, 'main')).toBe('Keep main');
   });
 
   it('finds the changes of a place, also when a section around it is the change', () => {

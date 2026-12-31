@@ -202,7 +202,7 @@ function ShareFile({
           ) : design && !design.page && design.check?.different.length ? (
             <div className="size-full overflow-auto p-4">
               <p role="alert" className="mb-3 text-sm">
-                These values differ from the approved version, so this page is not shared. The
+                These values differ from the committed version, so this page is not shared. The
                 approved value comes first.
               </p>
               <ChangeRows label="Values that differ">
