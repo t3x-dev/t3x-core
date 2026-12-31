@@ -43,7 +43,10 @@ import {
   getRepositorySemanticCommit,
 } from '../lib/repository-state-transition';
 import { inspectTransition } from '../lib/transition-control-plane';
-import { INDEPENDENT_REVIEW_REF_POLICY } from '../lib/transition-control-plane/applicable-policy';
+import {
+  INDEPENDENT_REVIEW_REF_POLICY,
+  PULL_REQUEST_REF_POLICY,
+} from '../lib/transition-control-plane/applicable-policy';
 import { blockFromResult } from '../lib/workspace-assistant/presentation';
 import { createPullRequestTools } from '../lib/workspace-assistant/pull-request-tools';
 import {
@@ -1587,6 +1590,7 @@ describe('Pull request routes', () => {
       author_kind: 'human',
       source_commit_id: secondSource.hash,
       status: 'ready',
+      needs_another_reviewer: true,
     });
 
     const merge = () =>
@@ -1611,6 +1615,10 @@ describe('Pull request routes', () => {
     );
 
     requestApiKey = humanKey(fixture.projectId, 'test-b');
+    const read = await app.request(
+      `/v1/projects/${fixture.projectId}/pull-requests/${opened.data.data.number}`
+    );
+    expect(((await read.json()) as ApiResponse).data.needs_another_reviewer).toBe(false);
     const approved = await merge();
     const merged = (await approved.json()) as ApiResponse;
     expect(approved.status).toBe(200);
@@ -1645,6 +1653,97 @@ describe('Pull request routes', () => {
     );
     expect(mergeCommit?.parents).toEqual([fixture.target.hash, secondSource.hash]);
     expect(await listCommitHistory(mockDB, fixture.projectId)).toHaveLength(4);
+  });
+
+  it('takes changes to a shared main only through a pull request, which its author may merge', async () => {
+    const fixture = await createBranchFixture();
+    await bindTransitionPolicy(mockDB, {
+      projectId: fixture.projectId,
+      refName: 'main',
+      uri: PULL_REQUEST_REF_POLICY.resource.uri,
+      policy: PULL_REQUEST_REF_POLICY.policy,
+      actor: { kind: 'human', id: 'human:admin' },
+    });
+    const refused = { failures: [expect.objectContaining({ code: 'PULL_REQUEST_REQUIRED' })] };
+    await expect(
+      createRepositoryCommit({
+        projectId: fixture.projectId,
+        branch: 'main',
+        content: { trees: [], relations: [] },
+        message: 'Straight to main',
+      })
+    ).rejects.toMatchObject(refused);
+    // A merge without a pull request is no way around it.
+    await expect(
+      mergeRepositoryBranches({
+        projectId: fixture.projectId,
+        sourceHash: fixture.source.hash,
+        targetHash: fixture.target.hash,
+      })
+    ).rejects.toMatchObject(refused);
+
+    requestApiKey = humanKey(fixture.projectId, 'test-a');
+    const opened = await openPullRequest(fixture.projectId);
+    expect(opened.data.data.needs_another_reviewer).toBe(false);
+    const merged = await app.request(
+      `/v1/projects/${fixture.projectId}/pull-requests/${opened.data.data.number}/merge`,
+      {
+        body: JSON.stringify({
+          expected_source_commit_id: fixture.source.hash,
+          expected_target_commit_id: fixture.target.hash,
+          strategy: 'deterministic_merge',
+        }),
+        headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+      }
+    );
+    expect(merged.status, await merged.clone().text()).toBe(200);
+  });
+
+  it('does not take the person who connected an AI as another reviewer of its pull request', async () => {
+    const fixture = await createBranchFixture();
+    await bindTransitionPolicy(mockDB, {
+      projectId: fixture.projectId,
+      refName: 'main',
+      uri: INDEPENDENT_REVIEW_REF_POLICY.resource.uri,
+      policy: INDEPENDENT_REVIEW_REF_POLICY.policy,
+      actor: { kind: 'human', id: 'human:admin' },
+    });
+    requestApiKey = {
+      ...machineKey(fixture.projectId, ['transition:propose', 'transition:verify']),
+      delegator_user_id: 'test-a',
+    };
+    const opened = await openPullRequest(fixture.projectId);
+    expect(opened.data.data).toMatchObject({
+      author_kind: 'agent',
+      author_delegator_id: 'user:test-a',
+    });
+    const path = `/v1/projects/${fixture.projectId}/pull-requests/${opened.data.data.number}`;
+    const waits = async () =>
+      ((await (await app.request(path)).json()) as ApiResponse).data.needs_another_reviewer;
+    const merge = () =>
+      app.request(`${path}/merge`, {
+        body: JSON.stringify({
+          expected_source_commit_id: fixture.source.hash,
+          expected_target_commit_id: fixture.target.hash,
+          strategy: 'deterministic_merge',
+        }),
+        headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+      });
+    // Alone, the person is the only one who can check their own AI.
+    requestApiKey = humanKey(fixture.projectId, 'test-a');
+    expect(await waits()).toBe(false);
+    requestApiKey = humanKey(fixture.projectId, 'test-b');
+    expect(await waits()).toBe(false);
+    // Now there is somebody else.
+    requestApiKey = humanKey(fixture.projectId, 'test-a');
+    expect(await waits()).toBe(true);
+    const own = await merge();
+    expect(own.status).toBe(409);
+    expect(((await own.json()) as ApiResponse).error.code).toBe('DECISION_NOT_PERMITTED');
+    requestApiKey = humanKey(fixture.projectId, 'test-b');
+    expect((await merge()).status).toBe(200);
   });
 
   describe('a pull request goes in as a whole', () => {

@@ -51,6 +51,7 @@ import {
   PROJECT_LIFECYCLE_POLICY_VERSION,
   ProjectLifecyclePolicyDeniedError,
 } from '../lib/project-lifecycle-policy';
+import { letIn } from '../lib/shared-main';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 
 export const collaborationInvitationRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
@@ -157,7 +158,13 @@ function acceptStoredInvitation(
     return acceptProjectOffer(c, db, invitation, invitation.target, actor);
   }
   return getGuestPolicy(c).execute(db, { namespaceId: invitation.target.namespace_id }, (guarded) =>
-    acceptGuardedInvitation(guarded, invitation, actor)
+    letIn(
+      guarded,
+      invitation.target.kind === 'project'
+        ? { projectId: invitation.target.project_id }
+        : { namespaceId: invitation.target.namespace_id },
+      (tx) => acceptGuardedInvitation(tx, invitation, actor)
+    )
   );
 }
 

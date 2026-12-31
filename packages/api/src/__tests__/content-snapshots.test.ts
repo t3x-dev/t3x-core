@@ -6,6 +6,7 @@ import {
   namespaceMemberships,
   projectGrants,
   projects,
+  unbindTransitionPolicy,
 } from '@t3x-dev/storage';
 import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
@@ -260,6 +261,8 @@ it('confirms concurrent retries once, preserves A after B, and never exposes a p
     showSource: false,
   });
   expect(['user:author', 'user:manager']).toContain(record.publishedBy);
+  // Several people can edit, so main would take this commit only through a pull request.
+  await unbindTransitionPolicy(db, sourceId, 'main');
   const next = await commitSemanticFixture(db, {
     projectId: sourceId,
     content: { trees: [], relations: [] },

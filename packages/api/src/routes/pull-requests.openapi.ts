@@ -25,6 +25,7 @@ import {
   findPullRequestByNumber,
   fixedIssueNumbers,
   getMergeDraft,
+  getTransitionPolicyBinding,
   listPullRequestActivity,
   listPullRequestChecks,
   listPullRequestPage,
@@ -39,11 +40,13 @@ import {
   updatePullRequest,
 } from '@t3x-dev/storage';
 import type { ActorRef } from '@t3x-dev/transition';
+import type { Context } from 'hono';
 import { getAuthorFromContext } from '../lib/auth';
 import { commitDistances } from '../lib/commit-distances';
 import { getDB } from '../lib/db';
 import { zodErrorHook } from '../lib/errors';
 import { readMergeDraftDecision, type StoredMergeDecision } from '../lib/merge-draft-decisions';
+import { isOwnProposal } from '../lib/own-proposal';
 import { assertProjectAccess, getUserId } from '../lib/project-access';
 import {
   buildCompareCandidates,
@@ -71,7 +74,9 @@ import {
   reviewRepositoryYOpsMerge,
   TransitionReviewStaleError,
 } from '../lib/repository-state-transition';
+import { getRequestPrincipal } from '../lib/request-principal';
 import {
+  deriveTrustedTransitionPrincipal,
   resolveCompatibilityTransitionAuthority,
   TransitionPolicyBindingRequiredError,
   TransitionProjectScopeDeniedError,
@@ -197,6 +202,8 @@ const PullRequestDetailSchema = PullRequestSchema.extend({
   checks: z.array(PullRequestCheckSchema),
   activity: z.array(PullRequestActivitySchema),
   required_action: z.object({ kind: z.literal('schema_migration'), branch: z.string() }).nullable(),
+  /** The target branch asks for another reviewer, and the person who reads this is the author. */
+  needs_another_reviewer: z.boolean(),
 });
 
 const PullRequestListResponseSchema = z.object({
@@ -287,13 +294,17 @@ function toApiActivity(activity: StoredPullRequestActivity): ApiPullRequestActiv
   };
 }
 
-async function toApiDetail(db: AnyDB, pullRequest: StoredPullRequest) {
-  const [checks, activity, source, target] = await Promise.all([
+const readerOf = (c: Context) => deriveTrustedTransitionPrincipal(getRequestPrincipal(c)).actor;
+
+async function toApiDetail(db: AnyDB, pullRequest: StoredPullRequest, reader: ActorRef) {
+  const [checks, activity, source, target, rule] = await Promise.all([
     listPullRequestChecks(db, pullRequest.pullRequestId),
     listPullRequestActivity(db, pullRequest.pullRequestId),
     findBranchByName(db, pullRequest.projectId, pullRequest.sourceBranch),
     findBranchByName(db, pullRequest.projectId, pullRequest.targetBranch),
+    getTransitionPolicyBinding(db, pullRequest.projectId, pullRequest.targetBranch),
   ]);
+  const author = pullRequestAuthorActor(pullRequest);
   const latestRerun = [...activity].reverse().find((item) => item.type === 'checks_reran');
   const action = latestRerun?.details?.required_action;
   const readinessCurrent =
@@ -322,6 +333,15 @@ async function toApiDetail(db: AnyDB, pullRequest: StoredPullRequest) {
       typeof action.branch === 'string'
         ? { kind: 'schema_migration' as const, branch: action.branch }
         : null,
+    needs_another_reviewer:
+      rule !== null &&
+      (await isOwnProposal(db, {
+        projectId: pullRequest.projectId,
+        refName: pullRequest.targetBranch,
+        proposer: author,
+        decider: reader,
+        policy: rule.policy,
+      })),
   };
 }
 
@@ -348,10 +368,15 @@ function actorAudit(
   };
 }
 
-function pullRequestAuthorActor(pullRequest: StoredPullRequest): ActorRef {
+function pullRequestAuthorActor(
+  pullRequest: StoredPullRequest
+): ActorRef & { delegator?: { kind: 'human'; id: string } } {
   return {
     kind: pullRequest.authorKind as ActorRef['kind'],
     id: pullRequest.authorId,
+    ...(pullRequest.authorDelegatorId
+      ? { delegator: { kind: 'human' as const, id: pullRequest.authorDelegatorId } }
+      : {}),
   };
 }
 
@@ -818,7 +843,10 @@ pullRequestRoutes.openapi(createPullRequestRoute, async (c) => {
     body.draft ||
     (actor.kind !== 'human' && !createAuthority.principal.scopes.includes('transition:verify'))
   ) {
-    return c.json({ success: true as const, data: await toApiDetail(db, pullRequest) }, 201);
+    return c.json(
+      { success: true as const, data: await toApiDetail(db, pullRequest, readerOf(c)) },
+      201
+    );
   }
   let readied = pullRequest;
   try {
@@ -831,7 +859,7 @@ pullRequestRoutes.openapi(createPullRequestRoute, async (c) => {
   } catch {
     // The PR exists either way; a failed first run stays queued for an explicit rerun.
   }
-  return c.json({ success: true as const, data: await toApiDetail(db, readied) }, 201);
+  return c.json({ success: true as const, data: await toApiDetail(db, readied, readerOf(c)) }, 201);
 });
 
 const getPullRequestRoute = createRoute({
@@ -864,7 +892,7 @@ pullRequestRoutes.openapi(getPullRequestRoute, async (c) => {
     async (tx) => {
       const reader = tx as AnyDB;
       const pullRequest = await findPullRequestByNumber(reader, projectId, number);
-      return pullRequest ? toApiDetail(reader, pullRequest) : null;
+      return pullRequest ? toApiDetail(reader, pullRequest, readerOf(c)) : null;
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' }
   );
@@ -1801,7 +1829,10 @@ pullRequestRoutes.openapi(rerunChecksRoute, async (c) => {
       pipelineContext,
     });
 
-    return c.json({ success: true as const, data: await toApiDetail(db, updated) }, 200);
+    return c.json(
+      { success: true as const, data: await toApiDetail(db, updated, readerOf(c)) },
+      200
+    );
   } catch (error) {
     if (
       error instanceof TransitionScopeDeniedError ||
@@ -2252,7 +2283,7 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
       projectId
     );
     return c.json(
-      { success: true as const, data: await toApiDetail(db, outcome.pullRequest) },
+      { success: true as const, data: await toApiDetail(db, outcome.pullRequest, readerOf(c)) },
       200
     );
   } catch (error) {

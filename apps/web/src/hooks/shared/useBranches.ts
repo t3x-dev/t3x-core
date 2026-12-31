@@ -23,8 +23,14 @@ function dedupSortedBranches(names: Iterable<string>): string[] {
   });
 }
 
-function branchInfo({ updated_at, parent_branch, description }: Branch) {
-  return { updatedAt: updated_at, parent: parent_branch, description };
+function branchInfo({ updated_at, parent_branch, description, rules }: Branch) {
+  return {
+    updatedAt: updated_at,
+    parent: parent_branch,
+    description,
+    /** A commit straight to this branch is refused. Changes come in through a pull request. */
+    needsPullRequest: rules?.commit.require_pull_request === true,
+  };
 }
 
 export interface UseBranchesResult {

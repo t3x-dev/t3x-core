@@ -4,7 +4,7 @@ import { listBranches, updateBranchRules } from '@/infrastructure/branches';
 import type { Branch, BranchRules, BranchRulesUpdate } from '@/infrastructure/types';
 
 export const DEFAULT_BRANCH_RULES: BranchRules = {
-  commit: { require_independent_review: false, source: 'default' },
+  commit: { require_pull_request: false, require_independent_review: false, source: 'default' },
 };
 
 export function branchRules(branch: Branch): BranchRules {

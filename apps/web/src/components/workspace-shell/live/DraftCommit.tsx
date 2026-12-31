@@ -26,6 +26,7 @@ export function DraftCommit({
   view,
   suggestedTitle,
   pullRequestOnly = false,
+  needsPullRequest = false,
   blocked,
   onReview,
   onMoved,
@@ -37,6 +38,8 @@ export function DraftCommit({
   suggestedTitle: string;
   /** The person asked for a pull request, so that is the only button. */
   pullRequestOnly?: boolean;
+  /** This branch takes changes only through a pull request. */
+  needsPullRequest?: boolean;
   /** The draft cannot be committed right now. */
   blocked: boolean;
   onReview?: () => void;
@@ -58,6 +61,7 @@ export function DraftCommit({
     onMoved,
     onOpened: (number) => router.push(pullRequestsHref(projectId, pathname, number)),
   });
+  const onlyRequest = needsPullRequest || pullRequestOnly || !!problem?.pullRequest;
   const heading = title.trim() || suggestedTitle;
   const busy = saving || request.busy;
   const asking = name !== undefined;
@@ -72,6 +76,7 @@ export function DraftCommit({
     for (let next = 2; taken.includes(free); next += 1) free = `${wanted}-${next}`;
     setName(free);
   }
+  const openRequest = () => (branch === base ? void ask() : pullRequest());
   return (
     <form
       aria-label="Commit this draft"
@@ -81,7 +86,8 @@ export function DraftCommit({
         if (busy || (blocked && !place)) return;
         if (asking || place) {
           if (newBranch || place) pullRequest();
-        } else void save(view, heading);
+        } else if (onlyRequest) openRequest();
+        else void save(view, heading);
       }}
     >
       {place ? (
@@ -123,7 +129,10 @@ export function DraftCommit({
           />
         </label>
       )}
-      {problem && !saving && (
+      {onlyRequest && !pullRequestOnly && !asking && !place && (
+        <p>{branch} takes changes through a pull request.</p>
+      )}
+      {problem && !problem.pullRequest && !saving && (
         <p role="alert">
           {problem.message.replace(/\.?$/, '.')}{' '}
           {problem.retry ? (
@@ -174,14 +183,14 @@ export function DraftCommit({
             <Button
               key="ask"
               type="button"
-              variant={pullRequestOnly ? undefined : 'outline'}
+              variant={onlyRequest ? undefined : 'outline'}
               disabled={busy || blocked}
-              onClick={() => (branch === base ? void ask() : pullRequest())}
+              onClick={openRequest}
             >
               <GitPullRequest size={16} aria-hidden="true" />
               {request.busy ? 'Opening…' : 'Pull request'}
             </Button>
-            {!pullRequestOnly && (
+            {!onlyRequest && (
               <Button type="submit" disabled={busy || blocked}>
                 {saving ? 'Committing…' : `Commit to ${branch}`}
               </Button>

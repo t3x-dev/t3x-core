@@ -55,7 +55,9 @@ import { isSchemaOnlyWorkspaceReview } from './workspace-schema-content';
 
 export { workspaceProvenance } from './workspace-provenance';
 
+import { isOwnProposal } from './own-proposal';
 import { createProposalGenerationPostureProvider } from './proposal-generation-posture-provider';
+import { needsPullRequest } from './shared-main';
 import {
   PROPOSAL_GENERATION_POSTURE_PROVIDER_SOURCE,
   resolveApplicableTransitionPolicy,
@@ -77,6 +79,7 @@ import {
   buildAuthoringPreparation,
   workspaceAuthoringState,
 } from './workspace-authoring';
+import { WORKSPACE_AUTHORING_REVIEW_ACTOR } from './workspace-authoring-actor';
 import {
   buildWorkspaceReviewArtifacts,
   persistWorkspaceReviewArtifacts,
@@ -504,9 +507,7 @@ async function prepareWorkspaceTransition(
     throw new WorkspaceTransitionReviewStaleError();
   const generated =
     authoring?.ledger.actions.some((action) => action.generation !== undefined) ?? false;
-  const proposalActor = generated
-    ? { kind: 'service' as const, id: 'service:t3x-authoring-review' }
-    : input.actor;
+  const proposalActor = generated ? WORKSPACE_AUTHORING_REVIEW_ACTOR : input.actor;
   const compiled = compileProposalDraft({
     draft: createHumanProposalDraft({ why: input.why?.trim() || undefined }),
     effect,
@@ -635,7 +636,21 @@ async function prepareWorkspaceTransition(
     observationScope: OBSERVATION_SCOPE,
     objectIntegrity: 'verified',
     capabilityContext: {
-      actorContext: { actor: input.actor },
+      actorContext: {
+        actor: input.actor,
+        ownProposal: await isOwnProposal(db, {
+          projectId: input.projectId,
+          refName: context.targetBranch,
+          workspaceId: input.workspaceId,
+          proposer: proposalActor,
+          decider: input.actor,
+          policy: policyBinding.policy,
+        }),
+        pullRequestRequired: await needsPullRequest(db, {
+          projectId: input.projectId,
+          refName: context.targetBranch,
+        }),
+      },
       policy: policyBinding.policy,
       policyResource: policyBinding.resource,
     },

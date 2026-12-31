@@ -272,6 +272,12 @@ function explainReason(
         title: 'Needs another reviewer',
         detail: 'This branch requires review by someone other than the proposer.',
       };
+    case 'PULL_REQUEST_REQUIRED':
+      return {
+        code: reason.code,
+        title: 'Needs a pull request',
+        detail: 'This branch takes changes only through a pull request.',
+      };
     case 'RUNNER_FAILED':
       if (
         view.checks.runner.runs.some((run) =>

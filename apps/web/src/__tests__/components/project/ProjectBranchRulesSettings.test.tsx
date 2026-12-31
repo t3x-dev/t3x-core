@@ -33,7 +33,11 @@ describe('ProjectBranchRulesSettings', () => {
     mocks.listBranches.mockResolvedValue({
       branches: [
         branch('release', {
-          commit: { require_independent_review: true, source: 'custom' },
+          commit: {
+            require_pull_request: true,
+            require_independent_review: true,
+            source: 'custom',
+          },
         }),
         branch('main'),
       ],
@@ -66,7 +70,9 @@ describe('ProjectBranchRulesSettings', () => {
 
   it('saves the commit rule onto the selected branch', async () => {
     mocks.updateBranchRules.mockResolvedValue(
-      branch('main', { commit: { require_independent_review: true, source: 'preset' } })
+      branch('main', {
+        commit: { require_pull_request: true, require_independent_review: true, source: 'preset' },
+      })
     );
     render(<ProjectBranchRulesSettings projectId="project-1" />);
 
@@ -86,6 +92,28 @@ describe('ProjectBranchRulesSettings', () => {
       /saves it immediately for release/
     );
     expect(mocks.updateBranchRules).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for a pull request without asking for another person', async () => {
+    mocks.updateBranchRules.mockResolvedValue(
+      branch('main', {
+        commit: { require_pull_request: true, require_independent_review: false, source: 'preset' },
+      })
+    );
+    render(<ProjectBranchRulesSettings projectId="project-1" />);
+    const rule = await screen.findByRole('combobox', { name: 'Commit rule' });
+    fireEvent.change(rule, { target: { value: 'request' } });
+    await waitFor(() => expect(rule).toHaveValue('request'));
+    expect(mocks.updateBranchRules).toHaveBeenCalledWith('project-1', 'main', {
+      commit: { require_pull_request: true, require_independent_review: false },
+    });
+  });
+
+  it('lets everybody else read the rule only', async () => {
+    render(<ProjectBranchRulesSettings projectId="project-1" canChange={false} />);
+    const rule = await screen.findByRole('combobox', { name: 'Commit rule' });
+    expect(rule).toBeDisabled();
+    expect(rule).toHaveAccessibleDescription('An owner or admin can change this rule.');
   });
 
   it('keeps the saved rule and shows the error when saving fails', async () => {

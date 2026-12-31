@@ -70,6 +70,11 @@ export function SchemaSaveBar({
           <span>
             {branch} has newer commits. <Link href={draftHref}>Update your draft</Link>
           </span>
+        ) : problem?.pullRequest && !saving ? (
+          <p role="alert">
+            {branch} takes changes through a pull request.{' '}
+            <Link href={draftHref}>Open a pull request</Link>
+          </p>
         ) : problem && !saving ? (
           <p role="alert">
             {problem.message.replace(/\.?$/, '.')}{' '}

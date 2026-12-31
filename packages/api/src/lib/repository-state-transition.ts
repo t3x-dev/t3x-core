@@ -18,6 +18,7 @@ import {
   writtenDocument,
 } from '@t3x-dev/application';
 import {
+  type AcceptancePolicy,
   type CommitV2,
   chooseMerge,
   createRepositorySemanticState,
@@ -51,6 +52,7 @@ import {
 } from '@t3x-dev/storage';
 import type { CanonicalTimestamp, EvidenceRef, ProtocolValue } from '@t3x-dev/transition';
 import { commitDistances } from './commit-distances';
+import { isOwnProposal } from './own-proposal';
 import {
   followMoves,
   movedApart,
@@ -903,7 +905,19 @@ async function commitRepositoryYOpsMergeInTransaction(
       `Merged content does not pass the merged Schema: ${details}`
     );
   }
+  const mergePolicy = policyBinding ?? REPOSITORY_MERGE_POLICY;
   const prepared = prepareRepositoryYOpsMergeWrite({
+    ...(input.proposalActor
+      ? {
+          ownProposal: await isOwnProposal(input.db, {
+            projectId: input.projectId,
+            refName: input.refName,
+            proposer: input.proposalActor,
+            decider: input.actor,
+            policy: mergePolicy.policy as AcceptancePolicy,
+          }),
+        }
+      : {}),
     projectId: input.projectId,
     refName: input.refName,
     sourceDigest: input.sourceDigest,
@@ -914,7 +928,9 @@ async function commitRepositoryYOpsMergeInTransaction(
     sourceCommit: context.source.commit,
     targetCommit: context.target.commit,
     decisions: input.decisions,
-    ...(input.proposalActor === undefined ? {} : { proposalActor: input.proposalActor }),
+    ...(input.proposalActor === undefined
+      ? {}
+      : { proposalActor: { kind: input.proposalActor.kind, id: input.proposalActor.id } }),
     ...(context.schema
       ? {
           contentMigration: {
@@ -925,7 +941,7 @@ async function commitRepositoryYOpsMergeInTransaction(
       : {}),
     actor,
     message: input.message,
-    policyBinding: policyBinding ?? REPOSITORY_MERGE_POLICY,
+    policyBinding: mergePolicy,
     ...(serverPolicyBindingExpectation === undefined ? {} : { serverPolicyBindingExpectation }),
     recordedAt,
     ...(validation
@@ -955,6 +971,7 @@ async function commitRepositoryYOpsMergeInTransaction(
       authority: prepared.authority,
       parents: prepared.parents,
       objects: prepared.objects,
+      pullRequest: input.proposalActor !== undefined,
       ...(prepared.serverPolicyBindingExpectation === undefined
         ? {}
         : { serverPolicyBindingExpectation: prepared.serverPolicyBindingExpectation }),

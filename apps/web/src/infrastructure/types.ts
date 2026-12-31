@@ -127,13 +127,15 @@ export interface Branch {
 /** Per-branch rules. Each key is one rule kind; more kinds are added alongside `commit`. */
 export interface BranchRules {
   commit: {
+    /** Changes come in through a pull request. Another reviewer always needs one. */
+    require_pull_request: boolean;
     require_independent_review: boolean;
     source: 'default' | 'preset' | 'custom';
   };
 }
 
 export interface BranchRulesUpdate {
-  commit?: { require_independent_review: boolean };
+  commit?: { require_pull_request?: boolean; require_independent_review?: boolean };
 }
 
 // ============================================================================

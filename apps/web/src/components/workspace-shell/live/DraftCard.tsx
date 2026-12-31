@@ -374,6 +374,7 @@ function DraftCard() {
     history,
     request,
     schema: proposed,
+    needsPullRequest,
   } = useContext(LiveDraft)!;
   const { dirty, inputs, items, saving, open } = useContext(LiveEditing)!;
   const panel = useContext(PanelChrome);
@@ -701,6 +702,7 @@ function DraftCard() {
                     projectId={candidate.projectId}
                     workspaceId={candidate.id}
                     view={view}
+                    needsPullRequest={needsPullRequest}
                     suggestedTitle={changeMessage(saved, view.schemaHasChanges)}
                     blocked={!!reason || !!schemaPreparation}
                     onReview={() => (openReview ? openReview() : undefined)}

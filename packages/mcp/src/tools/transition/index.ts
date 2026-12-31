@@ -269,6 +269,12 @@ export const inspectTransitionHandler: ToolHandler = async (args) =>
         next_action: `${guidance} Inspect this same Transition again before deciding. Use the updated exact precondition.`,
       };
     }
+    if (accept.reasons.some(({ code }) => code === 'PULL_REQUEST_REQUIRED')) {
+      return {
+        ...result,
+        next_action: `Branch "${precondition.ref_name}" takes changes only through a pull request. Prepare this change on another branch, then open a pull request for it.`,
+      };
+    }
     if (accept.reasons.some(({ code }) => code === 'SELF_APPROVAL_FORBIDDEN')) {
       return {
         ...result,

@@ -17,6 +17,7 @@ import {
   TransitionReviewStaleError,
 } from '@t3x-dev/application';
 import {
+  type AcceptancePolicy,
   authorizeDecisionForRepository,
   type CommitV2,
   createCommitV2,
@@ -24,6 +25,7 @@ import {
   describeTransitionObject,
   InMemoryTransitionObjectResolver,
   type ProposalStatement,
+  PULL_REQUEST_REQUIRED,
   type RepositoryDecisionAuthority,
   type RequestedDecisionOutcome,
   type StatementObservation,
@@ -64,7 +66,9 @@ import {
 } from '@t3x-dev/transition';
 import { enforceDelegatedDraftAuthorship } from '../delegated-draft-authorship';
 import { commitFieldOrder } from '../field-order';
+import { isOwnProposal } from '../own-proposal';
 import { delegatedActorKey, delegatedRefPolicy } from '../repository-agent-delegation';
+import { needsPullRequest, protectAfterFirstCommit } from '../shared-main';
 import {
   assertWorkspaceAuthoringReview,
   renewWorkspaceAuthoringState,
@@ -131,6 +135,8 @@ export interface CommitPreparedRepositoryTransitionInput {
   parents: readonly CommitV2[];
   objects: readonly ProtocolObject[];
   yopsLogIds?: readonly string[];
+  /** This commit merges a pull request, which is the only way into some branches. */
+  pullRequest?: boolean;
   /**
    * Exact server binding observed by a compatibility adapter before
    * preparation. Presence is tri-state: omitting this field selects an
@@ -366,6 +372,28 @@ export async function decideTransition(input: {
           policyDigest: selected.policyDigest,
         },
       });
+      const { membership, proposal } = facts.graph;
+      const authority: RepositoryDecisionAuthority = {
+        async resolve(request) {
+          const trusted = await selected.authority.resolve(request);
+          const ownProposal = await isOwnProposal(tx, {
+            projectId: input.projectId,
+            refName: membership.refName,
+            workspaceId: membership.workspaceId,
+            proposer: proposal.actor,
+            decider: input.actor,
+            policy: trusted.policy as AcceptancePolicy,
+          });
+          const pullRequestRequired = await needsPullRequest(tx, {
+            projectId: input.projectId,
+            refName: membership.refName,
+          });
+          return {
+            ...trusted,
+            actorContext: { ...trusted.actorContext, ownProposal, pullRequestRequired },
+          };
+        },
+      };
       const issued = await authorizeDecisionForRepository({
         projectId: input.projectId,
         refName: facts.graph.membership.refName,
@@ -374,7 +402,7 @@ export async function decideTransition(input: {
         outcome: input.outcome,
         rationale: decisionRationale(input),
         decidedAt: new Date().toISOString() as CanonicalTimestamp,
-        authority: selected.authority,
+        authority,
       });
       if (!issued.ok) throw new TransitionDecisionDeniedError(issued.failures);
       if (
@@ -494,9 +522,14 @@ async function persistTransitionCommitGraph(
     commit: CommitV2;
     objects: readonly ProtocolObject[];
     yopsLogIds?: readonly string[];
+    /** This commit merges a pull request. */
+    pullRequest?: boolean;
   }
 ) {
-  return createTransitionCommit(db, {
+  // Every commit passes here, so a rule that came after the decision counts as well.
+  if (!input.pullRequest && (await needsPullRequest(db, input)))
+    throw new TransitionDecisionDeniedError([PULL_REQUEST_REQUIRED]);
+  const created = await createTransitionCommit(db, {
     projectId: input.projectId,
     refName: input.refName,
     expectedHead: input.expectedHead,
@@ -504,6 +537,9 @@ async function persistTransitionCommitGraph(
     objects: [...input.objects],
     ...(input.yopsLogIds === undefined ? {} : { yopsLogIds: input.yopsLogIds }),
   });
+  if (input.expectedHead === null)
+    await protectAfterFirstCommit(db, input.projectId, input.refName);
+  return created;
 }
 
 async function resolvePreparedServerPolicyBinding(input: {
@@ -619,6 +655,7 @@ export async function commitPreparedRepositoryTransition(
       expectedHead,
       commit,
       objects,
+      pullRequest: input.pullRequest,
       ...(input.yopsLogIds === undefined ? {} : { yopsLogIds: input.yopsLogIds }),
     });
     return { commit, created };

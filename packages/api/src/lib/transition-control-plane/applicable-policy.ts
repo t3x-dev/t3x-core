@@ -11,7 +11,11 @@ import {
   PROPOSAL_GENERATION_PREPARATION_SCHEMA,
   parseProposalGenerationPreparation,
 } from '@t3x-dev/core';
-import type { TransitionPolicyBinding, TransitionRequestKind } from '@t3x-dev/storage';
+import {
+  SHARED_MAIN_POLICY_URI,
+  type TransitionPolicyBinding,
+  type TransitionRequestKind,
+} from '@t3x-dev/storage';
 import {
   canonicalizeProtocolValue,
   type ProtocolValue,
@@ -167,26 +171,58 @@ export const INDEPENDENT_REVIEW_REF_POLICY = Object.freeze(
   })
 ) as Pick<TransitionPolicyBinding, 'policy' | 'resource'>;
 
+/**
+ * Branch rule preset: changes come in through a pull request, and whoever can edit may merge it,
+ * also the author. The policy itself allows a decision. The address says that it needs the pull
+ * request, which the repository checks when the branch moves.
+ */
+export const PULL_REQUEST_REF_POLICY = Object.freeze(
+  createAcceptancePolicyResource({
+    uri: 't3x://policies/pull-request-ref/v1',
+    policy: {
+      ...structuredClone(INDEPENDENT_REVIEW_REF_POLICY.policy),
+      authorization: structuredClone(UNPROTECTED_REF_POLICY.policy.authorization),
+    },
+  })
+) as Pick<TransitionPolicyBinding, 'policy' | 'resource'>;
+
+/**
+ * T3X itself puts this preset on main when a project gets its second editor, under its own
+ * address, because it rests while only one person can edit.
+ */
+export { SHARED_MAIN_POLICY_URI };
+
+type Bound = { resource: { uri: string } } | null;
+
+export const isPullRequestRule = (binding: Bound) =>
+  binding?.resource.uri === SHARED_MAIN_POLICY_URI ||
+  binding?.resource.uri === PULL_REQUEST_REF_POLICY.resource.uri;
+
 /** Per-branch rules derived from the ref policy binding; new rule kinds add keys here. */
 export interface BranchRules {
   commit: {
+    /** Changes come in through a pull request. Another reviewer always needs one. */
+    requirePullRequest: boolean;
     requireIndependentReview: boolean;
     source: 'default' | 'preset' | 'custom';
   };
 }
 
+const isPreset = (binding: { resource: { digest: string } }) =>
+  [INDEPENDENT_REVIEW_REF_POLICY, PULL_REQUEST_REF_POLICY].some(
+    ({ resource }) => resource.digest === binding.resource.digest
+  );
+
 export function branchRulesFromBinding(
   binding: Pick<TransitionPolicyBinding, 'policy' | 'resource'> | null
 ): BranchRules {
+  const requireIndependentReview =
+    binding !== null && !binding.policy.authorization.allowSelfApproval;
   return {
     commit: {
-      requireIndependentReview: binding !== null && !binding.policy.authorization.allowSelfApproval,
-      source:
-        binding === null
-          ? 'default'
-          : binding.resource.digest === INDEPENDENT_REVIEW_REF_POLICY.resource.digest
-            ? 'preset'
-            : 'custom',
+      requirePullRequest: requireIndependentReview || isPullRequestRule(binding),
+      requireIndependentReview,
+      source: binding === null ? 'default' : isPreset(binding) ? 'preset' : 'custom',
     },
   };
 }
@@ -194,48 +230,65 @@ export function branchRulesFromBinding(
 export type BranchRuleChange =
   | { action: 'keep' }
   | { action: 'unbind' }
+  /** The two rules exclude each other, or a custom rule cannot hold the pull request rule. */
+  | { action: 'refuse' }
   | { action: 'bind'; uri: string; policy: AcceptancePolicy };
 
 /**
- * Plan the binding change for a branch rule. Custom bindings keep every other
- * rule and only flip self-approval; the preset is unbound when review is lifted.
+ * Plan the binding change for a branch rule. Custom bindings keep every other rule and only flip
+ * self-approval, and a preset gives way to another one. As on GitHub, another reviewer needs a pull
+ * request, so without the pull request that rule goes too.
  */
 export function planBranchRuleChange(input: {
   refName: string;
   binding: Pick<TransitionPolicyBinding, 'policy' | 'resource'> | null;
-  requireIndependentReview: boolean;
+  requirePullRequest?: boolean;
+  requireIndependentReview?: boolean;
 }): BranchRuleChange {
-  const { binding, requireIndependentReview } = input;
-  if (binding === null) {
-    return requireIndependentReview
-      ? {
-          action: 'bind',
-          uri: INDEPENDENT_REVIEW_REF_POLICY.resource.uri,
-          policy: INDEPENDENT_REVIEW_REF_POLICY.policy,
-        }
-      : { action: 'keep' };
-  }
-  if (binding.policy.authorization.allowSelfApproval === !requireIndependentReview) {
-    return { action: 'keep' };
-  }
-  if (
-    !requireIndependentReview &&
-    binding.resource.digest === INDEPENDENT_REVIEW_REF_POLICY.resource.digest
-  ) {
-    return { action: 'unbind' };
-  }
-  return {
-    action: 'bind',
-    uri: `t3x://policies/branch-rule/v1/${encodeURIComponent(input.refName)}`,
-    policy: {
-      ...structuredClone(binding.policy),
-      authorization: {
-        ...structuredClone(binding.policy.authorization),
-        allowSelfApproval: !requireIndependentReview,
+  const { binding } = input;
+  const { requirePullRequest, requireIndependentReview } = branchRulesFromBinding(binding).commit;
+  const reviewer =
+    input.requireIndependentReview ??
+    (input.requirePullRequest === false ? false : requireIndependentReview);
+  if (binding !== null && !isPreset(binding)) {
+    if (input.requirePullRequest !== undefined && input.requirePullRequest !== reviewer)
+      return { action: 'refuse' };
+    if (reviewer === requireIndependentReview) return { action: 'keep' };
+    return {
+      action: 'bind',
+      uri: `t3x://policies/branch-rule/v1/${encodeURIComponent(input.refName)}`,
+      policy: {
+        ...structuredClone(binding.policy),
+        authorization: {
+          ...structuredClone(binding.policy.authorization),
+          allowSelfApproval: !reviewer,
+        },
       },
-    },
-  };
+    };
+  }
+  if (reviewer)
+    return input.requirePullRequest === false
+      ? { action: 'refuse' }
+      : requireIndependentReview
+        ? { action: 'keep' }
+        : bindPreset(INDEPENDENT_REVIEW_REF_POLICY);
+  if (input.requirePullRequest === true)
+    return binding?.resource.uri === PULL_REQUEST_REF_POLICY.resource.uri
+      ? { action: 'keep' }
+      : bindPreset(PULL_REQUEST_REF_POLICY);
+  if (input.requirePullRequest === false)
+    return binding === null ? { action: 'keep' } : { action: 'unbind' };
+  // Only the reviewer goes. A shared main still takes its changes through a pull request.
+  if (!requireIndependentReview) return { action: 'keep' };
+  return requirePullRequest && input.refName === 'main'
+    ? bindPreset(PULL_REQUEST_REF_POLICY, SHARED_MAIN_POLICY_URI)
+    : { action: 'unbind' };
 }
+
+const bindPreset = (
+  { policy, resource }: Pick<TransitionPolicyBinding, 'policy' | 'resource'>,
+  uri: string = resource.uri
+): BranchRuleChange => ({ action: 'bind', uri, policy });
 
 /**
  * Select the ref policy an actor is governed by. Humans fall back to the

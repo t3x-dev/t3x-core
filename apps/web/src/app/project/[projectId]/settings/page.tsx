@@ -236,7 +236,10 @@ function ProjectSettingsPageContent() {
               />
             </DeferredSettingsSection>
             <DeferredSettingsSection id="branch-rules" icon={GitBranch} title="Branch rules">
-              <ProjectBranchRulesSettings projectId={projectId} />
+              <ProjectBranchRulesSettings
+                projectId={projectId}
+                canChange={project?.can_manage_agent_access !== false}
+              />
             </DeferredSettingsSection>
             <DeferredSettingsSection id="ai" icon={Sparkles} title="AI defaults">
               <ProjectAiSettings

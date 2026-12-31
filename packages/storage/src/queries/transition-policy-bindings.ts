@@ -5,9 +5,11 @@ import {
   canonicalizeAcceptancePolicy,
   createAcceptancePolicyResource,
 } from '@t3x-dev/core';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, exists, ne, or, type SQL } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
+import { projects } from '../schema';
 import { transitionPolicyBindings, transitionPolicyResources } from '../schema-transition-commits';
+import { SHARED_MAIN_POLICY_URI, severalEditors } from './project-editors';
 
 export interface BindTransitionPolicyInput {
   projectId: string;
@@ -103,7 +105,8 @@ export async function bindTransitionPolicy(
       },
     });
 
-  const result = await getTransitionPolicyBinding(db, input.projectId, input.refName);
+  // The rule was stored, also when it rests because nobody else can edit.
+  const result = await storedBinding(db, input.projectId, input.refName);
   if (result === null) {
     throw new TransitionPolicyBindingIntegrityError(input.projectId, input.refName);
   }
@@ -121,10 +124,35 @@ const bindingColumns = {
   canonicalJson: transitionPolicyResources.canonicalJson,
 };
 
+/**
+ * T3X's own rule for a shared main asks for a pull request, so it rests while there is nobody
+ * else: a person left, or their access ran out. A rule that somebody chose always counts.
+ */
+const inForce = (db: AnyDB) =>
+  or(
+    ne(transitionPolicyBindings.policyUri, SHARED_MAIN_POLICY_URI),
+    exists(
+      db
+        .select({ projectId: projects.projectId })
+        .from(projects)
+        .where(and(eq(projects.projectId, transitionPolicyBindings.projectId), severalEditors))
+    )
+  );
+
+/** The rule that counts on this branch now. */
 export async function getTransitionPolicyBinding(
   db: AnyDB,
   projectId: string,
   refName: string
+): Promise<TransitionPolicyBinding | null> {
+  return storedBinding(db, projectId, refName, inForce(db));
+}
+
+async function storedBinding(
+  db: AnyDB,
+  projectId: string,
+  refName: string,
+  counts?: SQL
 ): Promise<TransitionPolicyBinding | null> {
   const [row] = await db
     .select(bindingColumns)
@@ -136,7 +164,8 @@ export async function getTransitionPolicyBinding(
     .where(
       and(
         eq(transitionPolicyBindings.projectId, projectId),
-        eq(transitionPolicyBindings.refName, refName)
+        eq(transitionPolicyBindings.refName, refName),
+        counts
       )
     )
     .limit(1);
@@ -155,7 +184,7 @@ export async function listTransitionPolicyBindings(
       transitionPolicyResources,
       eq(transitionPolicyBindings.policyDigest, transitionPolicyResources.digest)
     )
-    .where(eq(transitionPolicyBindings.projectId, projectId));
+    .where(and(eq(transitionPolicyBindings.projectId, projectId), inForce(db)));
   return rows.map(verifiedBinding);
 }
 

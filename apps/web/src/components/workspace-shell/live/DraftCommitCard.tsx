@@ -13,7 +13,7 @@ type Block = Extract<WorkspaceChatBlock, { kind: 'draft_commit' }>;
 
 /** "Commit it" in the chat gets the same buttons as the draft. The person presses them. */
 export function DraftCommitCard({ block, active }: { block: Block; active: boolean }) {
-  const { candidate, canEdit, view, activity, working } = useContext(LiveDraft)!;
+  const { candidate, canEdit, view, activity, working, needsPullRequest } = useContext(LiveDraft)!;
   const { dirty, saving, open } = useContext(LiveEditing)!;
   const [done, setDone] = useState<string>();
   const [moved, setMoved] = useState(false);
@@ -48,6 +48,7 @@ export function DraftCommitCard({ block, active }: { block: Block; active: boole
             view={view}
             suggestedTitle={block.title}
             pullRequestOnly={block.pullRequest}
+            needsPullRequest={needsPullRequest}
             blocked={
               working ||
               !!dirty ||

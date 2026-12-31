@@ -659,6 +659,9 @@ function LiveShell({
             revision,
             reconciliation,
             follow,
+            needsPullRequest:
+              controls.inventory.branchInfo[context.candidate.targetBranch]?.needsPullRequest ===
+              true,
             commit: catalog.commit,
             history: catalog.history,
             changes: catalog.changes,

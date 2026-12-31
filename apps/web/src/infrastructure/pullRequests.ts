@@ -33,6 +33,8 @@ export interface ApiProjectPullRequest {
   merge_commit_id: string | null;
   status: ProjectPullRequestStatus;
   readiness_current?: boolean;
+  /** This person wrote it, and the target branch asks for somebody else. */
+  needs_another_reviewer?: boolean;
   check_states?: Array<{ kind: string; status: ApiProjectPullRequestCheck['status'] }>;
   author_id: string;
   author_kind?: 'human' | 'agent' | 'service';
