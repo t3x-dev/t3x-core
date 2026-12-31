@@ -81,4 +81,21 @@ describe('adding a folder to a Draft', () => {
       { set: { path: 'app', value: { 'web.yaml': { port: 80 } } } },
     ]);
   });
+
+  it('says that a broken file needs a fix, not that the project already has it', async () => {
+    render(
+      <DraftFolderImport
+        document={{ 'plan.yaml': { name: 'a' } }}
+        pending={false}
+        onAdd={vi.fn()}
+        onSelectionChange={vi.fn()}
+      />
+    );
+    fireEvent.change(screen.getByLabelText('Folder'), {
+      target: { files: [chosen('shop/new.yaml', 'name: [a')] },
+    });
+    expect(await screen.findByText(/Fix the file above and try again/)).toBeInTheDocument();
+    expect(screen.queryByText(/already has these values/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add to Draft' })).toBeDisabled();
+  });
 });

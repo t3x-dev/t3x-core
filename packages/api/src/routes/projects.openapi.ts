@@ -65,6 +65,10 @@ import {
   resolveProjectLifecycleActor,
 } from '../lib/project-lifecycle-policy';
 import { createPrdStarterContent } from '../lib/project-starter';
+import {
+  applyProjectVisibility,
+  ProjectVisibilityPolicyDeniedError,
+} from '../lib/project-visibility-policy';
 import { countMainFields } from '../lib/public-repository';
 import { projectMetadataFields } from '../lib/repository-profile';
 import { timeRepositoryRead } from '../lib/repository-read-timing';
@@ -706,7 +710,7 @@ const createProjectRoute = createRoute({
       },
     },
     403: {
-      description: 'Machine credentials cannot create projects',
+      description: 'Project creation or publication is not authorized',
       content: {
         'application/json': {
           schema: ErrorResponseSchema,
@@ -747,6 +751,19 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
   body.name = naming.name;
   if ([body.starter, body.template, body.copy].filter(Boolean).length > 1)
     return errorResponse(c, 'INVALID_REQUEST', 'Choose one thing to start from.');
+  const visibility = body.visibility ?? 'private';
+  if (visibility === 'public') {
+    if (!body.confirm_publication)
+      return errorResponse(
+        c,
+        'INVALID_REQUEST',
+        'Public visibility requires explicit publication confirmation'
+      );
+    if (body.starter || body.template || body.copy || body.initialize_readme)
+      return errorResponse(c, 'INVALID_REQUEST', 'Only an empty project can be created public.');
+  } else if (body.confirm_publication || body.public_reading !== undefined) {
+    return errorResponse(c, 'INVALID_REQUEST', 'Publication options require public visibility.');
+  }
   const source: ProjectCopySource | undefined = body.template
     ? { kind: 'template', ...body.template }
     : body.copy && { kind: 'project', projectId: body.copy.project_id };
@@ -784,6 +801,10 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
     }
     const namespaceDenied = await assertNamespaceAccess(c, db, namespace, 'project:create');
     if (namespaceDenied) return namespaceDenied;
+    if (visibility === 'public') {
+      const denied = await assertNamespaceAccess(c, db, namespace, 'project:visibility:manage');
+      if (denied) return denied;
+    }
     const actor = resolveProjectLifecycleActor(c);
     if (!actor) return errorResponse(c, 'FORBIDDEN', 'A canonical actor is required');
     const projectId = generateProjectId();
@@ -797,7 +818,7 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
             projectId,
             fromNamespaceId: null,
             fromVisibility: null,
-            toVisibility: 'private',
+            toVisibility: visibility,
           },
         ],
         actor,
@@ -819,6 +840,20 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
           // Bootstrap the default 'main' branch in the same transaction so a
           // host never commits capacity for a partially-created repository.
           await ensureMainBranch(transaction, created.projectId);
+          if (visibility === 'public') {
+            const published = await applyProjectVisibility(c, transaction, {
+              projectId,
+              namespaceId: namespace.namespaceId,
+              expectedVisibility: 'private',
+              visibility,
+              publicReading: body.public_reading,
+              actor,
+              publicationConfirmed: body.confirm_publication === true,
+            });
+            if (!published?.event || published.project.visibility !== 'public')
+              throw new Error('Initial publication did not complete');
+            return published.project;
+          }
           if (body.starter === 'prd-v1') {
             const authority = await resolveCompatibilityTransitionWriteAuthority({
               db: transaction,
@@ -868,7 +903,11 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
   } catch (err) {
     const pathError = repositoryPathError(err);
     if (pathError) return errorResponse(c, pathError.code, pathError.message);
-    if (err instanceof ProjectLifecyclePolicyDeniedError) {
+    if (err instanceof GuestPolicyDeniedError) return guestPolicyDenied(c, err);
+    if (
+      err instanceof ProjectLifecyclePolicyDeniedError ||
+      err instanceof ProjectVisibilityPolicyDeniedError
+    ) {
       return c.json(
         { success: false as const, error: { code: err.code, message: err.message } },
         err.status
@@ -989,6 +1028,7 @@ projectRoutes.openapi(getProjectRoute, async (c) => {
       extraction_style: project.extractionStyle ?? null,
       namespace_id: project.namespaceId ?? null,
       can_edit: accessResult.canEdit === true,
+      can_delete: accessResult.canDelete === true,
       can_manage_agent_access: accessResult.canManageAgentAccess === true,
     };
 

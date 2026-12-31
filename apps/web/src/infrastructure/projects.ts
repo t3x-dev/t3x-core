@@ -238,12 +238,23 @@ export async function getProject(projectId: string, includeStats = true): Promis
   return handleResponse<ProjectDetail>(res);
 }
 
+export type CreateProjectProfile = Pick<
+  CreateProjectInput,
+  | 'initialize_readme'
+  | 'tags'
+  | 'template'
+  | 'copy'
+  | 'visibility'
+  | 'confirm_publication'
+  | 'public_reading'
+>;
+
 export async function createProject(
   name: string,
   metadata?: Record<string, unknown>,
   namespace?: string,
   starter?: CreateProjectInput['starter'],
-  profile?: Pick<CreateProjectInput, 'initialize_readme' | 'tags' | 'template'>
+  profile?: CreateProjectProfile
 ): Promise<Project> {
   const res = await fetchWithTimeout(`${API_V1}/projects`, {
     method: 'POST',

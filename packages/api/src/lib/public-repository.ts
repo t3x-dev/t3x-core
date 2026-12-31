@@ -10,7 +10,7 @@ import {
   TransitionRefNotFoundError,
 } from '@t3x-dev/storage';
 import { listCommitHistoryForRef, semanticContentFromTransitionState } from './commit-reading';
-import { orderContent, readFieldOrder } from './field-order';
+import { orderContent, orderSchema, readFieldOrder } from './field-order';
 import { publicCard } from './public-project-card';
 import { visitorDefinition } from './public-schema-projection';
 import { projectMetadataFields } from './repository-profile';
@@ -91,7 +91,13 @@ export async function readSharedMain(db: AnyDB, projectId: string) {
     head,
     // Relations can name other projects, so they stay with the people who have access.
     content: { trees, ...(rootValues ? { rootValues } : {}) },
-    definition: definition?.success ? definition.data : null,
+    definition: definition?.success
+      ? orderSchema(
+          definition.data,
+          order,
+          binding?.bindings.map((bound) => bound.rootKey)
+        )
+      : null,
     identity: binding?.bindings[0],
   };
 }

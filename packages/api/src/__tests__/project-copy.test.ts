@@ -13,11 +13,12 @@ import {
   saveWrittenFieldOrder,
   users,
 } from '@t3x-dev/storage';
-import { normalizeYSchemaObject } from '@t3x-dev/yschema';
+import { normalizeYSchemaObject, sha256CompositionValue } from '@t3x-dev/yschema';
 import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createBranchWorkspace } from '../lib/branch-workspace';
+import { readCommitChanges } from '../lib/commit-changes';
 import { schemaEcosystemStarters } from '../lib/schema-ecosystem-starters';
 import { featuredSchemaStarters } from '../lib/schema-featured-starters';
 import {
@@ -209,6 +210,27 @@ describe('starting a project from something public', () => {
       expect(start).toBeGreaterThan(0);
       expect(start).toBeLessThan(end);
     }
+  });
+
+  it('shows the Schema of a version in that order, and its identity stays the same', async () => {
+    const trip = featuredSchemaStarters.find((one) => one.canonicalName === 't3x/trip-plan')!;
+    const { data } = await create('Order-of-rules', {
+      name: trip.canonicalName,
+      version: trip.version,
+      with_content: true,
+    });
+    const { head, schema } = await committed(data.project_id);
+    const { schemaReview } = (await readCommitChanges(db, data.project_id, head!))!;
+    const { nodes } = schemaReview!.draft.definition as {
+      nodes: Record<string, { slots: Record<string, unknown> }>;
+    };
+    expect(Object.keys(nodes)).toEqual(Object.keys(trip.starter));
+    expect(Object.keys(nodes['trip.yaml']!.slots)).toEqual(
+      Object.keys((trip.starter as Record<string, object>)['trip.yaml']!)
+    );
+    // A field that only some items have follows the fields that all of them have.
+    expect(Object.keys(nodes.days!.slots)).toEqual(['date', 'title', 'plan', 'rain_plan']);
+    expect(await sha256CompositionValue(schemaReview!.draft.definition)).toBe(schema!.schemaHash);
   });
 
   it('starts with the finished example, its rules and a checkpoint', async () => {

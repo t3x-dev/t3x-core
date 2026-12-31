@@ -4,6 +4,7 @@ import type { ConsumeRateLimitResult, Project, WebSession } from '@t3x-dev/stora
 import type { GuestPolicy } from './lib/guest-policy';
 import type { InferenceIngressChannel } from './lib/inference';
 import type { ProjectLifecyclePolicy } from './lib/project-lifecycle-policy';
+import type { ProjectVisibilityPolicy } from './lib/project-visibility-policy';
 import type { RateLimitStore } from './middleware/rate-limit';
 
 /**
@@ -37,10 +38,12 @@ export type AppEnv = {
     principalRateLimit?: { keyId: string; result: ConsumeRateLimitResult };
     /** Host-owned policy around project admissions into a namespace. */
     projectLifecyclePolicy?: ProjectLifecyclePolicy;
+    projectVisibilityPolicy?: ProjectVisibilityPolicy;
     guestPolicy?: GuestPolicy;
     repositoryReadAccess?: {
       projectId: string;
       canEdit?: boolean;
+      canDelete?: boolean;
       canManageAgentAccess?: boolean;
       project?: Project;
     };

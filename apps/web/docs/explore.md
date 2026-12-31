@@ -238,5 +238,15 @@ responses. Direct protected routes and writes remain server authorized.
   repository's introduction, directory, keyword search, and tag filters read
   the current saved profile; an edit appears on the next public read. Returning
   the repository to private removes it from public reading and discovery.
+- Creation defaults to private. For a new empty project, choosing Everyone
+  and submitting the form confirms publication of the introduction and
+  the values described in [E-01](#e-01-one-project-page-for-everyone).
+  The server checks permission to create and publish. It records the visibility
+  change and creates the project in one transaction. Publication failure rolls
+  back creation. Imports, copies, and templates keep their separate sharing step.
 - What a visitor can read beyond the introduction follows
   [E-01](#e-01-one-project-page-for-everyone).
+
+**Verify:** At the private project limit, create an empty project with Everyone
+selected. Check the public result, a single publication event, and unchanged
+private usage. Verify that an unconfirmed or unauthorized request creates nothing.

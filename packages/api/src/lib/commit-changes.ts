@@ -1,6 +1,7 @@
 import {
   AssistantSchemaSettingsViewSchema,
   type WorkspaceCommitChanges,
+  type WorkspaceSchemaDefinitionSnapshot,
 } from '@t3x-dev/api-client';
 import {
   type DraftDocument,
@@ -24,6 +25,7 @@ import {
   withLocalIds,
 } from '@t3x-dev/storage';
 import { diffYSchemas, normalizeYSchemaObject } from '@t3x-dev/yschema';
+import { type FieldOrder, orderSchema, readFieldOrder } from './field-order';
 import { savedActionMoves, shownDraftMoves } from './recorded-moves';
 import { buildAuthoringEffect, withReportedSource } from './workspace-authoring';
 import {
@@ -117,6 +119,7 @@ export async function readCommitChanges(
         draftContent: committed.state.value,
       };
   }
+  const order = schemaReview ? await readFieldOrder(db, projectId) : [];
   const generations = await withLocalIds(
     db,
     projectId,
@@ -158,6 +161,25 @@ export async function readCommitChanges(
     schemaCards: (preparation?.schemaCards ?? []).map((card: unknown) =>
       AssistantSchemaSettingsViewSchema.parse(card)
     ),
-    schemaReview,
+    schemaReview: schemaReview && {
+      ...schemaReview,
+      base: inWrittenOrder(schemaReview.base, order),
+      draft: inWrittenOrder(schemaReview.draft, order),
+    },
   };
 }
+
+const inWrittenOrder = (
+  schema: WorkspaceSchemaDefinitionSnapshot,
+  order: FieldOrder
+): WorkspaceSchemaDefinitionSnapshot =>
+  schema.definition
+    ? {
+        ...schema,
+        definition: orderSchema(
+          schema.definition,
+          order,
+          schema.bindings.map((binding) => binding.rootKey)
+        ),
+      }
+    : schema;

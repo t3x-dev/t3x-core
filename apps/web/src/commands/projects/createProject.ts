@@ -7,7 +7,10 @@
  */
 
 import type { CreateProjectInput } from '@t3x-dev/api-client';
-import { createProject as createProjectInfra } from '@/infrastructure/projects';
+import {
+  type CreateProjectProfile,
+  createProject as createProjectInfra,
+} from '@/infrastructure/projects';
 import type { Project } from '@/types/api';
 import { ProjectPersistenceError } from './errors';
 
@@ -16,7 +19,7 @@ export async function createProject(
   metadata?: Record<string, unknown>,
   namespace?: string,
   starter?: CreateProjectInput['starter'],
-  profile?: Pick<CreateProjectInput, 'initialize_readme' | 'tags' | 'template' | 'copy'>
+  profile?: CreateProjectProfile
 ): Promise<Project> {
   try {
     return await createProjectInfra(name, metadata, namespace, starter, profile);

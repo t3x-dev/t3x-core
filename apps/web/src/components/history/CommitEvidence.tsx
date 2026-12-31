@@ -8,6 +8,7 @@ import { ReportedSource } from '@/components/changes/ReportedSource';
 import { changeCrumbs } from '@/domain/changes/changePresentation';
 import { formatChangeValue } from '@/domain/diff/structuredStateDiff';
 import { commitByline, historyTime } from '@/domain/format/formatters';
+import { commitActorIds } from '@/domain/history/historySearch';
 import { checksHref } from '@/domain/project/checks';
 import { repositoryConversationSourceHref } from '@/domain/sourceEvidenceNavigation';
 import { generatedActionReasons } from '@/domain/workspaces/authoringReview';
@@ -177,6 +178,7 @@ export function CommitEvidence({
 }) {
   const schema = archive.data?.schemaReview;
   const sources = schema?.preparationDiagnostics?.flatMap((item) => item.diagnostics.sources) ?? [];
+  const actorLabel = useActorLabel(commitActorIds(commit), commit.project_id);
   return (
     <section className={styles.evidence} aria-label="Commit evidence">
       <header>
@@ -202,13 +204,19 @@ export function CommitEvidence({
         <div>
           <dt>{commit.committed_by ? 'Committed by' : 'Recorded author'}</dt>
           <dd>
-            {commit.committed_by?.id ?? (commit.decided_by ? 'Not recorded' : commitByline(commit))}
+            {commit.committed_by ? (
+              <span title={commit.committed_by.id}>{actorLabel(commit.committed_by.id)}</span>
+            ) : commit.decided_by ? (
+              'Not recorded'
+            ) : (
+              commitByline(commit)
+            )}
           </dd>
         </div>
         {commit.decided_by && (
           <div>
             <dt>Decided by</dt>
-            <dd>{commit.decided_by.id}</dd>
+            <dd title={commit.decided_by.id}>{actorLabel(commit.decided_by.id)}</dd>
           </div>
         )}
         <div>

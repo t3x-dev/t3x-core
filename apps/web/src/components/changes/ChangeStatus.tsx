@@ -27,7 +27,7 @@ const stages: Record<ChangeStage, { icon: LucideIcon; label: string }> = {
   local: { icon: Circle, label: 'Not saved' },
   proposed: { icon: PenLine, label: 'Proposed' },
   earlier: { icon: Clock3, label: 'Earlier proposal' },
-  draft: { icon: CircleDot, label: 'Saved' },
+  draft: { icon: CircleDot, label: 'In draft' },
   reviewing: { icon: ClipboardCheck, label: 'In review' },
   review: { icon: Check, label: 'Ready to approve' },
   committed: { icon: GitCommitHorizontal, label: 'Committed' },

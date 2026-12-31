@@ -21,6 +21,10 @@
 .panel button:hover:not(:disabled) {
   background: var(--surface-app);
 }
+.panel button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
 .panel .primary,
 .panel .primary:hover:not(:disabled) {
   border-color: var(--action);

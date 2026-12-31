@@ -32,6 +32,8 @@ export interface AssistantTurn {
   role: 'user' | 'assistant';
   content: string;
   imageMaterialIds?: string[];
+  /** The assistant stopped here with a question, so the next user turn answers it. */
+  asked?: true;
 }
 export interface AssistantFieldChange {
   path: string;

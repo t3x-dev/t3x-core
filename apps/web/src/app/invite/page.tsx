@@ -1,6 +1,6 @@
 'use client';
 
-import type { AcceptCollaborationInvitationResponse } from '@t3x-dev/api-client';
+import { type AcceptCollaborationInvitationResponse, T3xApiError } from '@t3x-dev/api-client';
 import { Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -15,7 +15,6 @@ import {
 } from '@/domain/collaboration/invitationLink';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { useInvitationAcceptance } from '@/hooks/accounts/useInvitationAcceptance';
-import { ApiError } from '@/infrastructure/core';
 import palette from '@/styles/management-palette.module.css';
 
 type AcceptanceState =
@@ -33,13 +32,17 @@ export function InvitationAcceptancePage() {
     if (attempted.current) return;
     attempted.current = true;
 
-    const hashToken = invitationTokenFromHash(window.location.hash);
-    if (hashToken) {
-      sessionStorage.setItem(PENDING_INVITATION_TOKEN_KEY, hashToken);
+    // Only the fragment-free return from sign-in can resume a pending invitation.
+    const { hash } = window.location;
+    const token = hash
+      ? invitationTokenFromHash(hash)
+      : sessionStorage.getItem(PENDING_INVITATION_TOKEN_KEY);
+    if (hash) {
       window.history.replaceState(window.history.state, '', '/invite');
+      if (token) sessionStorage.setItem(PENDING_INVITATION_TOKEN_KEY, token);
+      else sessionStorage.removeItem(PENDING_INVITATION_TOKEN_KEY);
     }
 
-    const token = hashToken ?? sessionStorage.getItem(PENDING_INVITATION_TOKEN_KEY);
     if (!token) {
       setState({ kind: 'error', message: 'This invitation link is missing or invalid.' });
       return;
@@ -51,7 +54,7 @@ export function InvitationAcceptancePage() {
         setState({ kind: 'accepted', response });
       })
       .catch((error: unknown) => {
-        if (error instanceof ApiError && error.code === 'UNAUTHORIZED') {
+        if (error instanceof T3xApiError && error.status === 401 && error.code === 'UNAUTHORIZED') {
           router.replace('/login?callbackUrl=%2Finvite');
           return;
         }

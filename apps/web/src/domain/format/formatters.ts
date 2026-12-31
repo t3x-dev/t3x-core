@@ -1,4 +1,5 @@
 import type { CommitDisplayFields } from '@t3x-dev/api-client';
+import { composeActorLabel } from '@/domain/composePresentation';
 
 /**
  * Shared text formatters used across pages.
@@ -24,6 +25,8 @@ export function commitActor(
 ) {
   const actor = commit.committed_by ?? commit.decided_by;
   if (!actor) return commit.author?.name ?? commit.author?.id;
+  // An account code is not a name, also while the name is still on its way.
+  if (actor.id.startsWith('user:')) return actorName(actor.id) ?? composeActorLabel(actor.id);
   return actorName(actor.id) ?? actor.id.replace(/^\w+:/, '');
 }
 

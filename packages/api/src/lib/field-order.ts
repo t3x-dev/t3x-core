@@ -111,6 +111,72 @@ export function orderDocument(document: unknown, order: FieldOrder): unknown {
     : document;
 }
 
+/** Every item of a repeated part has the same fields, so their orders count together. */
+const ofAnyItem = (order: FieldOrder): FieldOrder =>
+  order.reduce<FieldOrder>((all, [, own = []]) => mergeFieldOrder(all, own), []);
+
+/** Names this order lists first, then the rest as they were. */
+function byName<T>(
+  items: Record<string, T>,
+  order: FieldOrder,
+  value: (item: T, name: string) => T
+) {
+  const names = order.map(([name]) => name).filter((name) => Object.hasOwn(items, name));
+  return Object.fromEntries(
+    [...new Set([...names, ...Object.keys(items)])].map((name) => [name, value(items[name]!, name)])
+  );
+}
+
+function orderSlot(slot: SlotSchema, order: FieldOrder): SlotSchema {
+  if (!order.length) return slot;
+  return {
+    ...slot,
+    ...(slot.properties
+      ? {
+          properties: byName(slot.properties, order, (one, name) =>
+            orderSlot(one, inside(order, name))
+          ),
+        }
+      : {}),
+    ...(slot.items ? { items: orderSlot(slot.items, order) } : {}),
+  };
+}
+
+function orderNodes(
+  nodes: Record<string, NodeSchema>,
+  order: FieldOrder
+): Record<string, NodeSchema> {
+  return byName(nodes, order, (node, name) => {
+    const own = inside(order, name);
+    const at = node.repeated ? ofAnyItem(own) : own;
+    if (!at.length) return node;
+    return {
+      ...node,
+      ...(node.value ? { value: orderSlot(node.value, at) } : {}),
+      ...(node.slots
+        ? { slots: byName(node.slots, at, (slot, field) => orderSlot(slot, inside(at, field))) }
+        : {}),
+      ...(node.children && node.children !== 'any'
+        ? { children: orderNodes(node.children, at) }
+        : {}),
+    };
+  });
+}
+
+/** A Schema in the order of the content it describes. Its content sits under one of these roots. */
+export function orderSchema<T extends object>(
+  definition: T,
+  order: FieldOrder,
+  roots: readonly unknown[] = []
+): T {
+  const { nodes } = definition as { nodes?: Record<string, NodeSchema> };
+  if (!order.length || !isMapping(nodes)) return definition;
+  const under = roots.flatMap((root) =>
+    typeof root === 'string' ? (order.find(([name]) => name === root)?.[1] ?? []) : []
+  );
+  return { ...definition, nodes: orderNodes(nodes, mergeFieldOrder(under, order)) };
+}
+
 /** What people wrote in this project, then what its template or Schema says. */
 export async function readFieldOrder(db: AnyDB, projectId: string): Promise<FieldOrder> {
   const [written, provided] = await Promise.all([

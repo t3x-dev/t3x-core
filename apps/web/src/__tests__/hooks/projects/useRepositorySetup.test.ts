@@ -66,6 +66,33 @@ it('creates an empty Workspace and conversation without AI defaults, material or
     workspace_id: 'workspace_branch:main:human:user_test_a',
   });
 });
+it('creates an empty public project in one request and resumes setup without republishing', async () => {
+  mocks.create.mockResolvedValueOnce({
+    project_id: 'p',
+    name: 'Test',
+    visibility: 'public',
+    public_reading: 'values',
+  });
+  mocks.conversation.mockRejectedValueOnce(new Error('Try again'));
+  const { result } = renderHook(() => useRepositorySetup());
+  await act(async () => {
+    await result.current.create({ ...input, visibility: 'public' });
+  });
+  expect(result.current.started).toBe(true);
+  await act(async () => {
+    await result.current.create({ ...input, visibility: 'public' });
+  });
+  expect(mocks.create).toHaveBeenCalledExactlyOnceWith('Test', undefined, 'team', undefined, {
+    visibility: 'public',
+    confirm_publication: true,
+    public_reading: 'values',
+  });
+  expect(mocks.visibility).not.toHaveBeenCalled();
+  expect(mocks.save).toHaveBeenCalledOnce();
+  expect(mocks.conversation).toHaveBeenCalledTimes(2);
+  expect(result.current.error).toBeNull();
+});
+
 it('lets the server fill a project that starts from something, and keeps it when sharing fails', async () => {
   mocks.visibility.mockRejectedValueOnce(new Error('Permission denied'));
   const { result } = renderHook(() => useRepositorySetup());

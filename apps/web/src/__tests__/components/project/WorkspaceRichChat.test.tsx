@@ -3331,7 +3331,7 @@ describe('live Workspace Shell replies', () => {
         action: saved,
       })
     );
-    expect(await previewPanel.findByText('Saved')).toBeVisible();
+    expect(await previewPanel.findByText('In draft')).toBeVisible();
     expect(screen.getByRole('region', { name: 'Saved change' })).toHaveTextContent('90');
     expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Review changes' })).toBeNull();
@@ -3431,7 +3431,7 @@ describe('live Workspace Shell replies', () => {
     });
     fireEvent.click(apply);
     await screen.findByRole('region', { name: 'Saved change' });
-    expect(panel.getByText('Saved')).toBeVisible();
+    expect(panel.getByText('In draft')).toBeVisible();
     expect(panel.getByText('90')).toBeVisible();
     expect(api.publishCandidate).toHaveBeenCalledOnce();
   });
@@ -3784,7 +3784,7 @@ describe('live Workspace Shell replies', () => {
       })
     );
     fireEvent.click(panel.getByRole('button', { name: 'Check again' }));
-    expect(await panel.findByText('Saved')).toBeVisible();
+    expect(await panel.findByText('In draft')).toBeVisible();
     expect(panel.getByText('Content version 2 → 3')).toBeInTheDocument();
     expect(panel.getByText('90')).toBeVisible();
     expect(api.publishCandidate).not.toHaveBeenCalled();
@@ -3824,7 +3824,7 @@ describe('live Workspace Shell replies', () => {
     );
     expect(screen.getByText(/The draft couldn’t refresh/)).toBeVisible();
     const panel = within(shown());
-    expect(panel.getByText('Saved')).toBeVisible();
+    expect(panel.getByText('In draft')).toBeVisible();
     expect(panel.getByRole('button', { name: 'Refresh draft' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
     expect(api.publishCandidate).toHaveBeenCalledOnce();
@@ -3923,7 +3923,7 @@ describe('live Workspace Shell replies', () => {
     );
     expect(screen.getByText('FORBIDDEN')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
-    expect(screen.queryByText('Saved')).toBeNull();
+    expect(screen.queryByText('In draft')).toBeNull();
     expect(api.publishCandidate).toHaveBeenCalledOnce();
   });
 
@@ -3954,7 +3954,7 @@ describe('live Workspace Shell replies', () => {
     fireEvent.click(panel.getByRole('button', { name: 'Apply to draft' }));
     expect(await panel.findByText('Already up to date. No action was added.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
-    expect(screen.queryByText('Saved')).toBeNull();
+    expect(screen.queryByText('In draft')).toBeNull();
     expect(api.publishCandidate).toHaveBeenCalledOnce();
   });
 

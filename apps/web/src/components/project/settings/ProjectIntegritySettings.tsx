@@ -91,7 +91,7 @@ export function ProjectIntegritySettings({ onVerify }: { onVerify: () => Promise
               ? 'The check is read-only and safe to run at any time.'
               : result.valid && result.total === 0
                 ? 'This repository has no commits. Run the check again after the first commit.'
-                : `Checked ${result.verified_depth} of ${result.total} commits from ${result.entry_points} entry point${result.entry_points === 1 ? '' : 's'}${result.truncated ? ' (truncated)' : ''} at ${new Date(result.verified_at).toLocaleTimeString()}.`}
+                : `Checked ${result.truncated ? 'the newest' : 'all'} ${result.total} commit${result.total === 1 ? '' : 's'} at ${new Date(result.verified_at).toLocaleTimeString()}.`}
           </p>
         </output>
       </div>

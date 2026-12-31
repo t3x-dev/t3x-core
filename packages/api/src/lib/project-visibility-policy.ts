@@ -1,8 +1,13 @@
-import type {
-  ChangeProjectVisibilityResult,
-  ProjectVisibility,
-  ProjectVisibilityActorKind,
+import {
+  type AnyDB,
+  type ChangeProjectVisibilityInput,
+  type ChangeProjectVisibilityResult,
+  changeProjectVisibility,
+  type ProjectVisibility,
+  type ProjectVisibilityActorKind,
 } from '@t3x-dev/storage';
+import type { Context } from 'hono';
+import { getGuestPolicy } from './guest-policy';
 
 /** Versioned seam implemented by hosted compositions that enforce plan capacity. */
 export const PROJECT_VISIBILITY_POLICY_VERSION = 1 as const;
@@ -48,3 +53,30 @@ export class ProjectVisibilityPolicyDeniedError extends Error {
 export const allowAllProjectVisibilityPolicy: ProjectVisibilityPolicy = Object.freeze({
   execute: (_input: ProjectVisibilityPolicyInput, mutate: ProjectVisibilityMutation) => mutate(),
 });
+
+/** Both initial publication and Settings use the same guarded, audited change. */
+export function applyProjectVisibility(
+  c: Context,
+  db: AnyDB,
+  input: ChangeProjectVisibilityInput & { expectedVisibility: ProjectVisibility },
+  policy: ProjectVisibilityPolicy = c.get('projectVisibilityPolicy') ??
+    allowAllProjectVisibilityPolicy
+) {
+  const mutate = () =>
+    getGuestPolicy(c).execute(db, { namespaceId: input.namespaceId }, (guarded) =>
+      changeProjectVisibility(guarded, input)
+    );
+  if (input.expectedVisibility === input.visibility) return mutate();
+  return policy.execute(
+    {
+      contractVersion: PROJECT_VISIBILITY_POLICY_VERSION,
+      projectId: input.projectId,
+      namespaceId: input.namespaceId,
+      fromVisibility: input.expectedVisibility,
+      toVisibility: input.visibility,
+      actor: input.actor,
+      publicationConfirmed: input.publicationConfirmed,
+    },
+    mutate
+  );
+}
