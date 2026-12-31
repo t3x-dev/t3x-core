@@ -85,7 +85,6 @@ import {
   githubRoutes,
   healthRoutes,
   importRoutes,
-  ingestRoutes,
   llmRoutes,
   materialsRoutes,
   namespaceRoutes,
@@ -293,7 +292,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', projectTransferRoutes);
   api.route('/', importRoutes);
   api.route('/', materialsRoutes);
-  api.route('/', ingestRoutes);
   api.route('/', providersRoutes);
   api.route('/', llmRoutes);
   api.route('/', projectChecksRoutes);
