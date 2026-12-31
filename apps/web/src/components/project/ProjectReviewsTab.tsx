@@ -22,6 +22,7 @@ import { ReviewSections } from '@/components/reviews/ReviewSections';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { changeHeadline } from '@/domain/changes/changePresentation';
+import { formatUserFacingError } from '@/domain/format/errors';
 import { shortHash } from '@/domain/format/formatters';
 import type { ItemStatus } from '@/domain/format/itemStatus';
 import { describePullRequestCheck, isEmptyPullRequestCheck } from '@/domain/project/checks';
@@ -59,7 +60,7 @@ import listStyles from './ProjectReviewsList.module.css';
 import { PullRequestActivityPanel } from './PullRequestActivityPanel';
 import { PullRequestChangePreview, previewChanges } from './PullRequestChangePreview';
 import { type PullRequestCheck, PullRequestChecksPanel } from './PullRequestChecksPanel';
-import { PullRequestClose } from './PullRequestClose';
+import { PullRequestClose, PullRequestReopen } from './PullRequestClose';
 import { PullRequestFinishActions } from './PullRequestFinishActions';
 import {
   type MergeDecisionSaveState,
@@ -69,6 +70,7 @@ import {
   type PullRequestMergeReviewPanelProps,
 } from './PullRequestMergeReviewPanel';
 import { PullRequestOverview } from './PullRequestOverview';
+import { PullRequestTitle } from './PullRequestTitle';
 
 type PullRequestStatus = 'draft' | 'open' | 'checking' | 'ready' | 'blocked' | 'merged' | 'closed';
 type PullRequestListMode = 'open' | 'merged' | 'closed';
@@ -192,6 +194,7 @@ function toProjectPullRequest(api: ApiProjectPullRequest): ProjectPullRequest {
 
 const ACTIVITY_LABELS: Record<ApiProjectPullRequestActivity['type'], string> = {
   created: 'Created',
+  title_updated: 'Title updated',
   description_updated: 'Description updated',
   status_changed: 'Status changed',
   checks_reran: 'Readiness rerun',
@@ -199,6 +202,7 @@ const ACTIVITY_LABELS: Record<ApiProjectPullRequestActivity['type'], string> = {
   base_updated: 'Reviewed versions updated',
   merged: 'Merged',
   closed: 'Closed',
+  reopened: 'Reopened',
 };
 
 function toProjectPullRequestDetail(api: ApiProjectPullRequestDetail): ProjectPullRequest {
@@ -343,11 +347,13 @@ export function ProjectReviewsTab({
   const {
     closePullRequest: closeProjectPullRequest,
     createPullRequest: createProjectPullRequest,
+    editPullRequest: editProjectPullRequest,
     fetchCompareCandidates,
     fetchMergeReview,
     fetchPullRequest: fetchProjectPullRequest,
     fetchPullRequests,
     mergePullRequest: mergeProjectPullRequest,
+    reopenPullRequest: reopenProjectPullRequest,
     rerunReadiness: rerunProjectPullRequestReadiness,
     saveMergeDecision,
   } = useProjectPullRequestsApi();
@@ -989,6 +995,24 @@ export function ProjectReviewsTab({
       });
   };
 
+  const showUpdated = (updated: ApiProjectPullRequestDetail) => {
+    const mapped = toProjectPullRequestDetail(updated);
+    invalidateList();
+    setPullRequests((items) => items.map((item) => (item.id === mapped.id ? mapped : item)));
+  };
+
+  const editPullRequest = async (
+    { number }: ProjectPullRequest,
+    words: { title: string; description: string }
+  ) => showUpdated(await editProjectPullRequest(projectId, { number, ...words }));
+
+  const reopenPullRequest = async ({ number }: ProjectPullRequest) => {
+    showUpdated(await reopenProjectPullRequest(projectId, { number }));
+    setConflictDecision(null);
+    setConflictProgress(null);
+    showMode('open');
+  };
+
   const rerunReadiness = (pullRequest: ProjectPullRequest) => {
     if (
       !canEdit ||
@@ -1172,6 +1196,8 @@ export function ProjectReviewsTab({
           setView('list');
         }}
         onClose={() => closePullRequest(selectedPullRequest)}
+        onEdit={(words) => editPullRequest(selectedPullRequest, words)}
+        onReopen={() => reopenPullRequest(selectedPullRequest)}
         onChangeTab={(tab) => {
           rememberDetailTab(tab);
           setDetailTab(tab);
@@ -2158,6 +2184,8 @@ function PullRequestDetailView({
   merging,
   onBack,
   onClose,
+  onEdit,
+  onReopen,
   onChangeTab,
   onMerge,
   onRerun,
@@ -2189,6 +2217,8 @@ function PullRequestDetailView({
   merging: boolean;
   onBack: () => void;
   onClose: () => void;
+  onEdit: (words: { title: string; description: string }) => Promise<void>;
+  onReopen: () => Promise<void>;
   onChangeTab: (tab: PullRequestDetailTab) => void;
   onMerge: (revision?: number) => void;
   onRerun: () => void;
@@ -2202,6 +2232,8 @@ function PullRequestDetailView({
   saveMergeDecision: PullRequestMergeReviewPanelProps['saveMergeDecision'];
 }) {
   const tabsId = useId();
+  const [reopening, setReopening] = useState(false);
+  const [reopenError, setReopenError] = useState<string>();
   // Keep one review session across tabs so pending decision saves are not discarded.
   const recordedUser = useRecordedUser(
     pullRequest.authorKind === 'human' ? pullRequest.author : undefined
@@ -2492,8 +2524,13 @@ function PullRequestDetailView({
           </button>
         </div>
         <div className={detailStyles.titleRow}>
-          <h1>{pullRequest.title}</h1>
-          {status && <StatusLabel status={waitsForReviewer ? 'Needs decision' : status} />}
+          <PullRequestTitle
+            title={pullRequest.title}
+            description={pullRequest.description}
+            onSave={canEdit && !detailLoading ? onEdit : undefined}
+          >
+            {status && <StatusLabel status={waitsForReviewer ? 'Needs decision' : status} />}
+          </PullRequestTitle>
         </div>
         {terminal ? (
           <p className={detailStyles.footerSummary}>{readinessMessage}</p>
@@ -2682,6 +2719,24 @@ function PullRequestDetailView({
                       closing={closing}
                       unsaved={Boolean(progress?.schemaInvalid || saveState === 'error')}
                       onClose={onClose}
+                    />
+                  )}
+                  {pullRequest.status === 'closed' && canEdit && (
+                    <PullRequestReopen
+                      source={pullRequest.sourceBranch}
+                      reopening={reopening}
+                      error={reopenError}
+                      onReopen={() => {
+                        setReopening(true);
+                        setReopenError(undefined);
+                        onReopen()
+                          .catch((cause) =>
+                            setReopenError(
+                              formatUserFacingError(cause, 'This pull request was not reopened.')
+                            )
+                          )
+                          .finally(() => setReopening(false));
+                      }}
                     />
                   )}
                 </PullRequestOverview>

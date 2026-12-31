@@ -19,11 +19,13 @@ vi.mock('@/hooks/shared/useBranches', () => ({ useBranches: branchInventory }));
 const pullRequestApi = vi.hoisted(() => ({
   closePullRequest: vi.fn(),
   createPullRequest: vi.fn(),
+  editPullRequest: vi.fn(),
   fetchCompareCandidates: vi.fn(),
   fetchMergeReview: vi.fn(),
   fetchPullRequest: vi.fn(),
   fetchPullRequests: vi.fn(),
   mergePullRequest: vi.fn(),
+  reopenPullRequest: vi.fn(),
   rerunReadiness: vi.fn(),
   saveMergeDecision: vi.fn(),
 }));
@@ -670,6 +672,59 @@ describe('ProjectReviewsTab', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Close pull request' }));
       await waitFor(() => expect(pullRequestApi.closePullRequest).toHaveBeenCalledTimes(1));
       expect(pullRequestApi.mergePullRequest).not.toHaveBeenCalled();
+    });
+
+    it('changes the title and the description in place, and keeps them when saving fails', async () => {
+      const ready = { ...blockedPullRequestDetail, ...open[0], readiness_current: true };
+      pullRequestApi.fetchPullRequest.mockResolvedValue(ready);
+      pullRequestApi.fetchMergeReview.mockResolvedValue({ ...conflictReview, changes: [] });
+      render(<ProjectReviewsTab projectId="list" />);
+      await screen.findByText('Release note cleanup');
+      openPullRequest();
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit title and description' }));
+      const title = screen.getByRole('textbox', { name: 'Title' });
+      expect(title).toHaveFocus();
+      fireEvent.change(title, { target: { value: '  ' } });
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+      fireEvent.change(title, { target: { value: 'Clearer notes' } });
+      fireEvent.change(screen.getByRole('textbox', { name: 'Description' }), {
+        target: { value: 'Why it helps.' },
+      });
+      pullRequestApi.editPullRequest.mockRejectedValueOnce(new Error('offline'));
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByRole('alert')).toBeVisible();
+      expect(title).toHaveValue('Clearer notes');
+      pullRequestApi.editPullRequest.mockResolvedValue({
+        ...ready,
+        title: 'Clearer notes',
+        description: 'Why it helps.',
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByRole('heading', { name: 'Clearer notes' })).toBeVisible();
+      expect(screen.getByText('Why it helps.')).toBeVisible();
+      expect(pullRequestApi.editPullRequest).toHaveBeenLastCalledWith('list', {
+        number: ready.number,
+        title: 'Clearer notes',
+        description: 'Why it helps.',
+      });
+    });
+
+    it('reopens a closed pull request on its own page', async () => {
+      const ready = { ...blockedPullRequestDetail, ...open[0], readiness_current: true };
+      pullRequestApi.fetchPullRequest.mockResolvedValue({ ...ready, status: 'closed' });
+      pullRequestApi.fetchMergeReview.mockResolvedValue({ ...conflictReview, changes: [] });
+      render(<ProjectReviewsTab projectId="list" />);
+      await screen.findByText('Release note cleanup');
+      openPullRequest();
+      const reopen = await screen.findByRole('button', { name: 'Reopen pull request' });
+      expect(screen.queryByRole('button', { name: 'Close pull request' })).toBeNull();
+      pullRequestApi.reopenPullRequest.mockRejectedValueOnce(new Error('offline'));
+      fireEvent.click(reopen);
+      expect(await screen.findByRole('alert')).toBeVisible();
+      pullRequestApi.reopenPullRequest.mockResolvedValue(ready);
+      fireEvent.click(screen.getByRole('button', { name: 'Reopen pull request' }));
+      expect(await screen.findByRole('button', { name: 'Close pull request' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Reopen pull request' })).toBeNull();
     });
   });
 

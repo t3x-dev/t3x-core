@@ -76,13 +76,15 @@ export interface ApiProjectPullRequestActivity {
   actor_id: string;
   type:
     | 'created'
+    | 'title_updated'
     | 'description_updated'
     | 'status_changed'
     | 'checks_reran'
     | 'commented'
     | 'base_updated'
     | 'merged'
-    | 'closed';
+    | 'closed'
+    | 'reopened';
   message: string;
   details?: Record<string, unknown> | null;
   created_at: string;
@@ -261,6 +263,33 @@ export async function closeProjectPullRequest(
     }
   );
   return handleResponse<ApiProjectPullRequest>(res);
+}
+
+export async function editProjectPullRequest(
+  projectId: string,
+  number: number,
+  words: { title: string; description: string }
+): Promise<ApiProjectPullRequestDetail> {
+  const res = await fetchWithTimeout(
+    `${API_V1}/projects/${encodeURIComponent(projectId)}/pull-requests/${number}`,
+    {
+      body: JSON.stringify(words),
+      headers: { 'Content-Type': 'application/json' },
+      method: 'PATCH',
+    }
+  );
+  return handleResponse<ApiProjectPullRequestDetail>(res);
+}
+
+export async function reopenProjectPullRequest(
+  projectId: string,
+  number: number
+): Promise<ApiProjectPullRequestDetail> {
+  const res = await fetchWithTimeout(
+    `${API_V1}/projects/${encodeURIComponent(projectId)}/pull-requests/${number}/reopen`,
+    { method: 'POST' }
+  );
+  return handleResponse<ApiProjectPullRequestDetail>(res);
 }
 
 export async function rerunProjectPullRequestReadiness(

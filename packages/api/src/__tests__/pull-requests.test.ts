@@ -1884,6 +1884,94 @@ describe('Pull request routes', () => {
     });
   });
 
+  it('changes the words of a pull request, also after it is finished, and records who did it', async () => {
+    const fixture = await createBranchFixture();
+    requestApiKey = humanKey(fixture.projectId, 'test-a');
+    const opened = await openPullRequest(fixture.projectId);
+    const { number, title, description } = opened.data.data;
+    const path = `/v1/projects/${fixture.projectId}/pull-requests/${number}`;
+    const edit = async (body: unknown) => {
+      const response = await app.request(path, {
+        body: JSON.stringify(body),
+        headers: { 'Content-Type': 'application/json' },
+        method: 'PATCH',
+      });
+      return { status: response.status, data: ((await response.json()) as ApiResponse).data };
+    };
+    for (const wrong of [{}, { title: '  ' }, { status: 'merged' }])
+      expect((await edit(wrong)).status).toBe(400);
+    const before = opened.data.data.activity.length;
+    const same = await edit({ title, description });
+    expect(same.data.activity).toHaveLength(before);
+    requestApiKey = humanKey(fixture.projectId, 'test-b');
+    const edited = await edit({ title: ' Better words ' });
+    expect(edited.data).toMatchObject({
+      title: 'Better words',
+      description,
+      author_id: 'user:test-a',
+    });
+    expect(edited.data.checks).toEqual(same.data.checks);
+    expect(edited.data.activity.at(-1)).toMatchObject({
+      type: 'title_updated',
+      actor_id: 'user:test-b',
+      details: { previous_title: title, title: 'Better words' },
+    });
+    expect((await app.request(`${path}/close`, { method: 'POST' })).status).toBe(200);
+    const described = await edit({ description: 'Why this changed.' });
+    expect(described.data).toMatchObject({ status: 'closed', description: 'Why this changed.' });
+    requestApiKey = machineKey(fixture.projectId);
+    expect((await edit({ title: 'From an app' })).status).toBe(403);
+  });
+
+  it('reopens a closed pull request with new checks, and never a merged one', async () => {
+    const fixture = await createBranchFixture();
+    requestApiKey = humanKey(fixture.projectId, 'test-a');
+    const opened = await openPullRequest(fixture.projectId);
+    const path = `/v1/projects/${fixture.projectId}/pull-requests/${opened.data.data.number}`;
+    const post = async (action: string, body?: unknown, at = path) => {
+      const response = await app.request(`${at}/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      return { status: response.status, body: (await response.json()) as ApiResponse };
+    };
+    const early = await post('reopen');
+    expect([early.status, early.body.error.code]).toEqual([409, 'PULL_REQUEST_NOT_CLOSED']);
+    await post('close');
+
+    // A second one for the same branches keeps the first one closed.
+    const second = await openPullRequest(fixture.projectId);
+    expect(second.response.status).toBe(201);
+    const taken = await post('reopen');
+    expect([taken.status, taken.body.error.code]).toEqual([409, 'PULL_REQUEST_ALREADY_EXISTS']);
+    await post(
+      'close',
+      undefined,
+      `/v1/projects/${fixture.projectId}/pull-requests/${second.data.data.number}`
+    );
+
+    const reopened = await post('reopen');
+    expect(reopened.status).toBe(200);
+    expect(reopened.body.data).toMatchObject({
+      number: opened.data.data.number,
+      status: 'ready',
+      closed_at: null,
+    });
+    expect(reopened.body.data.activity.map((event: { type: string }) => event.type)).toContain(
+      'reopened'
+    );
+    const merged = await post('merge', {
+      expected_source_commit_id: fixture.source.hash,
+      expected_target_commit_id: fixture.target.hash,
+      strategy: 'deterministic_merge',
+    });
+    expect(merged.status).toBe(200);
+    const after = await post('reopen');
+    expect([after.status, after.body.error.code]).toEqual([409, 'PULL_REQUEST_NOT_CLOSED']);
+    expect((await post('reopen', undefined, `${path}999`)).status).toBe(404);
+  });
+
   it('serializes concurrent merge requests so exactly one merge commit is created', async () => {
     const fixture = await createBranchFixture();
     const opened = await openPullRequest(fixture.projectId);

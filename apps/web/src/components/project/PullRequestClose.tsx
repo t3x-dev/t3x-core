@@ -1,4 +1,4 @@
-import { GitPullRequestClosed } from 'lucide-react';
+import { GitPullRequestArrow, GitPullRequestClosed } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import styles from './PullRequestClose.module.css';
@@ -51,8 +51,7 @@ export function PullRequestClose({
       <p>
         <strong>Close without merging?</strong>
         <span>
-          {target} stays as it is, and the changes stay on {source}. A closed pull request cannot be
-          opened again.
+          {target} stays as it is, and the changes stay on {source}. You can reopen it later.
         </span>
         {unsaved && <span>Unsaved choices on this page will be lost.</span>}
       </p>
@@ -78,5 +77,34 @@ export function PullRequestClose({
         Cancel
       </Button>
     </fieldset>
+  );
+}
+
+/** The way back, in the same place. */
+export function PullRequestReopen({
+  source,
+  reopening,
+  error,
+  onReopen,
+}: {
+  source: string;
+  reopening: boolean;
+  error?: string;
+  onReopen: () => void;
+}) {
+  return (
+    <section aria-label="Reopen" className={styles.close}>
+      {error ? <p role="alert">{error}</p> : <p>The changes are still on {source}.</p>}
+      <Button
+        type="button"
+        variant="outline"
+        className={styles.spot}
+        disabled={reopening}
+        onClick={onReopen}
+      >
+        <GitPullRequestArrow aria-hidden="true" size={16} />
+        {reopening ? 'Reopening…' : 'Reopen pull request'}
+      </Button>
+    </section>
   );
 }
