@@ -16,7 +16,7 @@ vi.mock('@t3x-dev/api-client', async (importOriginal) => ({
   createClient: vi.fn(() => mockApiClient),
 }));
 
-import { queryDef, queryHandler } from '../tools/core/query.js';
+import { queryHandler } from '../tools/core/query.js';
 
 describe('t3x_query handler', () => {
   afterEach(() => {

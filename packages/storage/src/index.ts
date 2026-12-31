@@ -72,7 +72,6 @@ export {
 export { type CleanupOptions, cleanupOldEvents } from './jobs/cleanup-events';
 // Query functions
 export * from './queries';
-export * from './queries/github-connections';
 export * from './queries/mcp-authorization-attempts';
 export {
   pendingMcpApproval,

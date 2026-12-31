@@ -23,52 +23,6 @@ export const WorkspaceDisplayTargetSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('review') }),
 ]);
 
-const githubName = z.string().regex(/^[A-Za-z0-9._-]{1,100}$/);
-const githubBranch = z.string().trim().min(1).max(200);
-const githubTarget = { owner: githubName, repo: githubName };
-
-export const GitHubFileEditSchema = z.discriminatedUnion('type', [
-  z.strictObject({
-    type: z.literal('replace'),
-    path: z.string().min(1).max(500),
-    // Must match exactly once, so a partial read can never overwrite a whole file.
-    find: z.string().min(1).max(8000),
-    replace: z.string().max(8000),
-  }),
-  z.strictObject({
-    type: z.literal('create'),
-    path: z.string().min(1).max(500),
-    content: z.string().min(1).max(20_000),
-  }),
-]);
-
-export const GitHubChangeSchema = z.discriminatedUnion('type', [
-  z.strictObject({
-    type: z.literal('issue'),
-    ...githubTarget,
-    title: z.string().trim().min(1).max(250),
-    body: z.string().max(20_000),
-  }),
-  z.strictObject({
-    type: z.literal('comment'),
-    ...githubTarget,
-    number: z.number().int().positive(),
-    body: z.string().trim().min(1).max(20_000),
-  }),
-  z.strictObject({
-    type: z.literal('pull_request'),
-    ...githubTarget,
-    title: z.string().trim().min(1).max(250),
-    body: z.string().max(20_000),
-    base: githubBranch,
-    head: githubBranch,
-    // With files, head is a new branch made from base. Without, it already exists.
-    files: z.array(GitHubFileEditSchema).max(10),
-  }),
-]);
-export type GitHubFileEdit = z.infer<typeof GitHubFileEditSchema>;
-export type GitHubChange = z.infer<typeof GitHubChangeSchema>;
-
 export const WorkspaceChatBlockSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('display'),
@@ -90,8 +44,6 @@ export const WorkspaceChatBlockSchema = z.discriminatedUnion('kind', [
     /** The revision that storing the proposal gave the draft. */
     workspaceRevision: z.number().int().positive(),
   }),
-  // A prepared change on GitHub. The server runs exactly this saved block, once, on the person's click.
-  z.strictObject({ kind: z.literal('github'), change: GitHubChangeSchema }),
   // The person's own draft, ready to commit. Only their press on the card commits it.
   z.strictObject({
     kind: z.literal('draft_commit'),

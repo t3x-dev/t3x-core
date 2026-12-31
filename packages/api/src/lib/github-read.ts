@@ -1,13 +1,20 @@
-import { createHash } from 'node:crypto';
-import { GitHubError, KEY_REFUSED } from './github-error';
+/** A GitHub problem to tell the person about. Messages never include a raw error. */
+export class GitHubError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number
+  ) {
+    super(message);
+    this.name = 'GitHubError';
+  }
+}
 
 /**
- * Reads GitHub. Public repositories need no key. With a person's own key it also sees
- * the private repositories that key covers.
+ * Reads public GitHub, without an account.
  *
- * Only GitHub's two public hosts, or the one the operator set, are ever contacted, and every path is built here
- * from encoded parts. Without a key GitHub allows 60 API requests an hour for each server
- * address, so answers are kept briefly, and files come from the host that does not count them.
+ * Only GitHub's two public hosts, or the one the operator set, are ever contacted, and every path is
+ * built here from encoded parts. GitHub allows 60 API requests an hour for each server address, so
+ * answers are kept briefly, and files come from the host that does not count them.
  */
 const API = 'https://api.github.com';
 const RAW = 'https://raw.githubusercontent.com';
@@ -16,25 +23,8 @@ const MAX_BYTES = 1_500_000;
 const CACHE_MS = 5 * 60_000;
 const CACHE_ENTRIES = 100;
 
-/**
- * The operator can point at GitHub Enterprise. A key for one GitHub must never reach
- * another, so it is only used when reading and changing are set to the same place.
- */
-function reading({ key }: GitHubReader) {
-  const custom = process.env.T3X_GITHUB_API_URL?.trim();
-  const sameGitHub = Boolean(custom) === Boolean(process.env.T3X_GITHUB_MCP_URL?.trim());
-  return {
-    api: (custom || API).replace(/\/+$/, ''),
-    key: sameGitHub ? key : undefined,
-    raw: !custom && !(sameGitHub && key),
-  };
-}
-
-export interface GitHubReader {
-  /** One person's own key. */
-  key?: string;
-  signal?: AbortSignal;
-}
+/** The operator can point at GitHub Enterprise. */
+const customApi = () => process.env.T3X_GITHUB_API_URL?.trim().replace(/\/+$/, '');
 
 const cache = new Map<string, { expires: number; text: string }>();
 export const clearGitHubCache = () => cache.clear();
@@ -61,40 +51,30 @@ function discard(response: Response) {
   response.body?.cancel().catch(() => undefined);
 }
 
-function refusal(response: Response, key?: string): GitHubError {
-  const { status, headers } = response;
-  if (status === 401 && key) return new GitHubError(KEY_REFUSED, { status });
+function refusal({ status, headers }: Response): GitHubError {
   if (status === 404 || status === 451)
     return new GitHubError(
-      key
-        ? 'GitHub has nothing at this address that your key can read. Check the name, and that the key covers this repository.'
-        : 'GitHub has nothing public at this address. It may not exist, or it may be private. To read private repositories, add a key in Settings, under GitHub.',
-      { status }
+      'GitHub has nothing public at this address. It may not exist, or it may be private.',
+      status
     );
   if (status === 429 || (status === 403 && headers.get('x-ratelimit-remaining') === '0')) {
     const minutes = Math.ceil(
       (Number(headers.get('x-ratelimit-reset')) * 1000 - Date.now()) / 60_000
     );
     return new GitHubError(
-      `${
-        key
-          ? 'GitHub limits how much one key can read, and yours reached the limit.'
-          : 'GitHub limits how much can be read without a key, and this server reached the limit.'
-      } ${
+      `GitHub limits how much can be read without an account, and this server reached the limit. ${
         minutes > 0 && minutes <= 60
           ? `Try again in about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
           : 'Try again later.'
       }`,
-      { status }
+      status
     );
   }
-  return new GitHubError('GitHub could not answer this request.', { status });
+  return new GitHubError('GitHub could not answer this request.', status);
 }
 
-async function read(url: string, { key, signal }: GitHubReader): Promise<string> {
-  // What one key can see must never answer somebody else.
-  const entry = `${key ? createHash('sha256').update(key).digest('hex') : 'public'} ${url}`;
-  const known = cache.get(entry);
+async function read(url: string, signal?: AbortSignal): Promise<string> {
+  const known = cache.get(url);
   if (known && known.expires > Date.now()) return known.text;
   const deadline = AbortSignal.timeout(TIMEOUT_MS);
   try {
@@ -104,7 +84,6 @@ async function read(url: string, { key, signal }: GitHubReader): Promise<string>
         headers: {
           Accept: 'application/vnd.github+json',
           'User-Agent': 't3x',
-          ...(key ? { Authorization: `Bearer ${key}` } : {}),
         },
         // A renamed repository redirects. Follow it only within the same public host.
         redirect: 'manual',
@@ -114,17 +93,17 @@ async function read(url: string, { key, signal }: GitHubReader): Promise<string>
       if (response.status >= 300 && response.status < 400 && location && hop < 2) {
         discard(response);
         const next = new URL(location, target);
-        if (next.origin !== new URL(url).origin) throw refusal(response, key);
+        if (next.origin !== new URL(url).origin) throw refusal(response);
         target = next.href;
         continue;
       }
       if (!response.ok) {
         discard(response);
-        throw refusal(response, key);
+        throw refusal(response);
       }
       const text = await limitedText(response);
-      cache.delete(entry);
-      cache.set(entry, { expires: Date.now() + CACHE_MS, text });
+      cache.delete(url);
+      cache.set(url, { expires: Date.now() + CACHE_MS, text });
       for (const oldest of cache.keys()) {
         if (cache.size <= CACHE_ENTRIES) break;
         cache.delete(oldest);
@@ -155,33 +134,32 @@ export async function readGitHubApi(
   { owner, repo }: Repository,
   path: string,
   query: Record<string, string | number | undefined> = {},
-  reader: GitHubReader = {}
+  signal?: AbortSignal
 ): Promise<unknown> {
   return readJson(
     `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}${path}`,
     query,
-    reader
+    signal
   );
 }
 
 export async function searchGitHub(
   kind: 'repositories' | 'issues',
   q: string,
-  reader: GitHubReader = {}
+  signal?: AbortSignal
 ): Promise<unknown> {
-  return readJson(`/search/${kind}`, { q, per_page: 15 }, reader);
+  return readJson(`/search/${kind}`, { q, per_page: 15 }, signal);
 }
 
 async function readJson(
   path: string,
   query: Record<string, string | number | undefined>,
-  reader: GitHubReader = {}
+  signal?: AbortSignal
 ): Promise<unknown> {
-  const { api, key } = reading(reader);
-  const url = new URL(`${api}${path}`);
+  const url = new URL(`${customApi() || API}${path}`);
   for (const [name, value] of Object.entries(query))
     if (value !== undefined) url.searchParams.set(name, String(value));
-  return JSON.parse(await read(url.href, { ...reader, key }));
+  return JSON.parse(await read(url.href, signal));
 }
 
 function asText(text: string): string {
@@ -194,24 +172,21 @@ export async function readGitHubFile(
   repository: Repository,
   path: string,
   ref: string | undefined,
-  reader: GitHubReader = {}
+  signal?: AbortSignal
 ): Promise<{ text: string } | { folder: string[] }> {
   const { owner, repo } = repository;
   const file = encodedPath(path);
-  // With a key, one API request covers private files and folders alike.
-  if (file && reading(reader).raw) {
+  if (file && !customApi()) {
     const base = `${RAW}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
     try {
-      const text = await read(`${base}/${encodedPath(ref ?? 'HEAD')}/${file}`, {
-        signal: reader.signal,
-      });
+      const text = await read(`${base}/${encodedPath(ref ?? 'HEAD')}/${file}`, signal);
       return { text: asText(text) };
     } catch (error) {
       // A folder has no raw file. Ask the API before saying that nothing is there.
       if (!(error instanceof GitHubError) || error.status !== 404) throw error;
     }
   }
-  const listed = await readGitHubApi(repository, `/contents/${file}`, { ref }, reader);
+  const listed = await readGitHubApi(repository, `/contents/${file}`, { ref }, signal);
   if (!Array.isArray(listed)) {
     const found = listed as { encoding?: unknown; content?: unknown } | null;
     if (found?.encoding !== 'base64' || typeof found.content !== 'string')

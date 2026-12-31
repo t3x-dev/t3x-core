@@ -124,7 +124,7 @@ per-path fallback bucket. Cloud assemblers can instead pass a compatible
 `RateLimitStore` to `createApp`; the store must provide an atomic consume
 operation shared by every instance.
 
-Before saving provider keys, GitHub keys or deploy-agent tokens, configure
+Before saving provider keys or deploy-agent tokens, configure
 `T3X_CREDENTIAL_ENCRYPTION_KEY` as a base64-encoded 32-byte key:
 
 ```bash
@@ -138,10 +138,8 @@ rewrapped with the current key when they are next read. Remove previous keys
 only after all stored credentials have been accessed or replaced. Losing every
 key that matches an existing envelope makes that credential unrecoverable.
 
-Workspace chat reads public GitHub without a key. For GitHub Enterprise, set both
-`T3X_GITHUB_API_URL` (such as `https://github.example.com/api/v3`) and
-`T3X_GITHUB_MCP_URL` on the API. Those servers receive each person's key, so only use
-ones you trust. With only one of the two set, keys are not used for reading.
+Workspace chat reads public GitHub. For GitHub Enterprise, set `T3X_GITHUB_API_URL` on the
+API, such as `https://github.example.com/api/v3`.
 
 Do not commit provider keys, database passwords, or generated local config.
 

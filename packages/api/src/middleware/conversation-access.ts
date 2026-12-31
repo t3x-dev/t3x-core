@@ -17,10 +17,7 @@ const CONVERSATION_PATHS = [
   /^\/(?:api\/)?v1\/conversations\/([^/]+)/,
   /^\/(?:api\/)?v1\/projects\/[^/]+\/sources\/conversations\/([^/]+)/,
 ];
-const TURN_PATHS = [
-  /^\/(?:api\/)?v1\/turns\/([^/]+)/,
-  /^\/(?:api\/)?v1\/projects\/[^/]+\/github-changes\/([^/]+)/,
-];
+const TURN_PATHS = [/^\/(?:api\/)?v1\/turns\/([^/]+)/];
 const CONVERSATION_FIELDS = [
   'conversation_id',
   'conversationId',

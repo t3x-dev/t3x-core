@@ -23,8 +23,6 @@ export interface AssistantCapabilityInput {
   exactEdit?: { operations: DraftYOp[]; reason?: string; channel: 'manual' | 'mcp' };
   schemaSettings?: ReturnType<typeof createAssistantSchemaSettingsService>;
   confirmedSettingsId?: string;
-  /** Whose GitHub connection this turn may use. Absent for agents. */
-  githubOwnerId?: string;
   proposal?: {
     posture: 'source_only' | 'guided' | 'recommend';
     requestedProvider?: string;

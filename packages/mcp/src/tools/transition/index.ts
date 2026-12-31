@@ -14,7 +14,6 @@ import {
   type ToolDef,
   type ToolHandler,
   type ToolResult,
-  toolError,
 } from '../types.js';
 
 export function policyRecovery(ref: string) {

@@ -20,7 +20,6 @@ export { diffRoutes } from './diff.openapi';
 export { exploreRoutes } from './explore.openapi';
 export { createExploreEditorPicksRoutes } from './explore-editor-picks.openapi';
 export { exploreShowcaseRoutes } from './explore-showcase.openapi';
-export { githubRoutes } from './github.openapi';
 export { healthRoutes } from './health.openapi';
 export { importRoutes } from './import.openapi';
 export { llmRoutes } from './llm.openapi';

@@ -13,7 +13,6 @@ import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
-import { githubOwnerId } from '../lib/github-owner';
 import {
   createInferenceRuntime,
   getInferenceRuntime,
@@ -246,7 +245,6 @@ workspaceAssistantRoutes.post(
             reasoningEffort: body.fast ? 'low' : body.reasoning_effort,
             inference,
             requestId: body.request_id,
-            githubOwnerId: githubOwnerId(c),
             authorize,
             schemaSettings: createAssistantSchemaSettingsService(
               c,

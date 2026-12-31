@@ -82,7 +82,6 @@ import {
   exploreRoutes,
   exploreShowcaseRoutes,
   generationRoutes,
-  githubRoutes,
   healthRoutes,
   importRoutes,
   llmRoutes,
@@ -310,7 +309,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   // Auth /me route (always available — works with any auth provider)
   api.route('/', authMeRoutes);
   api.route('/', authLogoutRoutes);
-  api.route('/', githubRoutes);
 
   // Token usage metering
   api.route('/', usageRoutes);

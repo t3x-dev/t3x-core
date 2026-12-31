@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({
   reload: vi.fn(),
   create: vi.fn(),
   revoke: vi.fn(),
-  connectGitHub: vi.fn(),
   keys: [] as unknown[],
 }));
 
@@ -57,16 +56,6 @@ vi.mock('@/hooks/access/useApiKeys', () => ({
 vi.mock('@/hooks/projects/useProjectDetail', () => ({
   useProjectDetail: () => ({ project: { name: 'garden' } }),
 }));
-vi.mock('@/hooks/settings/useGitHubConnection', () => ({
-  useGitHubConnection: () => ({
-    connection: { connected: false },
-    busy: false,
-    error: undefined,
-    load: vi.fn(),
-    connect: mocks.connectGitHub,
-    disconnect: vi.fn(),
-  }),
-}));
 
 const key: T3xApiKey = {
   id: 'key-1',
@@ -95,11 +84,10 @@ beforeEach(() => {
   mocks.keys = [key, { ...key, id: 'key-2', name: 'Laptop', project_id: null, expires_at: null }];
 });
 
-it('lists apps, GitHub and keys, each with where it can go and its status', () => {
+it('lists apps and keys, each with where it can go and its status', () => {
   render(<ConnectionsSettings />);
   expect(row('Claude')).toHaveTextContent('All repositories');
   expect(row('Codex')).toHaveTextContent(/garden.*2 days left/);
-  expect(row('GitHub')).toHaveTextContent('Off');
   expect(row('Build server')).toHaveTextContent(/garden.*3 days left/);
   expect(row('Laptop')).toHaveTextContent(/All repositories.*Not used yet/);
 });
@@ -114,22 +102,6 @@ it('asks before it disconnects an app', async () => {
   );
   await waitFor(() => expect(mocks.disconnectApp).toHaveBeenCalledWith('app-1'));
   await waitFor(() => expect(mocks.reload).toHaveBeenCalled());
-});
-
-it('closes the GitHub form only after GitHub accepts the key', async () => {
-  mocks.connectGitHub.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-  render(<ConnectionsSettings />);
-  fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub' }));
-  const dialog = within(await screen.findByRole('dialog'));
-  expect(dialog.getByRole('button', { name: 'Connect' })).toBeDisabled();
-  fireEvent.change(dialog.getByLabelText('GitHub key (personal access token)'), {
-    target: { value: ' example ' },
-  });
-  fireEvent.click(dialog.getByRole('button', { name: 'Connect' }));
-  await waitFor(() => expect(mocks.connectGitHub).toHaveBeenCalledWith('example'));
-  expect(screen.getByRole('dialog')).toBeVisible();
-  fireEvent.click(dialog.getByRole('button', { name: 'Connect' }));
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
 it('makes an agent key with the chosen rights and shows it once', async () => {

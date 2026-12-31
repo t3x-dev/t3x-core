@@ -25,8 +25,6 @@ configure({ asyncUtilTimeout: 5000 });
 // and tab reducer. Only external reads, writes and provider responses are fixtures.
 const api = vi.hoisted(() => ({
   pullRequests: vi.fn(),
-  githubChange: vi.fn(),
-  sendGitHub: vi.fn(),
   createPullRequest: vi.fn(),
   workspaceId: '',
   search: '',
@@ -195,10 +193,6 @@ vi.mock('@/infrastructure/sourceThreads', () => ({
 }));
 vi.mock('@/infrastructure/generation', () => ({
   generationApi: { complete: async () => ({ content: 'Live notes' }) },
-}));
-vi.mock('@/infrastructure/github', () => ({
-  getGitHubChange: api.githubChange,
-  sendGitHubChange: api.sendGitHub,
 }));
 vi.mock('@/queries/projectPullRequests', () => ({
   fetchProjectPullRequests: api.pullRequests,
@@ -3510,81 +3504,6 @@ describe('live Workspace Shell replies', () => {
     send();
     await screen.findByRole('button', { name: 'Apply to draft' });
     expect(title()).toHaveTextContent('Draft');
-  });
-
-  describe('a GitHub change prepared in chat', () => {
-    const state = (value: string, extra = {}) => ({
-      state: value,
-      url: null,
-      message: null,
-      ...extra,
-    });
-    const block = {
-      kind: 'github',
-      change: {
-        type: 'pull_request',
-        owner: 'octo',
-        repo: 'app',
-        title: 'Raise the timeout',
-        body: 'Allows slow networks.',
-        base: 'main',
-        head: 'timeout',
-        files: [{ type: 'replace', path: 'config.ts', find: '30', replace: '60' }],
-      },
-    };
-    async function prepare() {
-      api.fetch.mockImplementation(async () => turn('It is ready.', block, [], {}, 'turn-1'));
-      await open();
-      send('Open a GitHub pull request');
-      return screen.findByRole('region', { name: 'GitHub pull request' });
-    }
-
-    it('sends the saved reply only on a click, and links to GitHub', async () => {
-      const url = 'https://github.com/octo/app/pull/3';
-      api.githubChange.mockResolvedValue(state('ready'));
-      api.sendGitHub.mockResolvedValue(state('done', { url }));
-      const card = await prepare();
-      expect(card).toHaveTextContent('octo/app, from timeout into main');
-      expect(card).toHaveTextContent('config.ts');
-      const button = within(card).getByRole('button', { name: 'Create pull request' });
-      await waitFor(() => expect(button).toBeEnabled());
-      expect(api.sendGitHub).not.toHaveBeenCalled();
-      fireEvent.click(button);
-      expect(await within(card).findByRole('link', { name: 'Open pull request' })).toHaveAttribute(
-        'href',
-        url
-      );
-      expect(api.sendGitHub).toHaveBeenCalledExactlyOnceWith('project', 'turn-1');
-      expect(within(card).queryByRole('button')).toBeNull();
-    });
-
-    it('explains a refusal and offers to try again', async () => {
-      api.githubChange.mockResolvedValue(state('ready'));
-      api.sendGitHub.mockResolvedValue(state('failed', { message: 'GitHub refused this' }));
-      const card = await prepare();
-      const button = within(card).getByRole('button', { name: 'Create pull request' });
-      await waitFor(() => expect(button).toBeEnabled());
-      fireEvent.click(button);
-      expect(await within(card).findByRole('alert')).toHaveTextContent('GitHub refused this');
-      expect(within(card).getByRole('button', { name: 'Try again' })).toBeEnabled();
-    });
-
-    it('can check again when its state could not be read', async () => {
-      api.githubChange.mockRejectedValueOnce(new Error('offline'));
-      api.githubChange.mockResolvedValue(state('ready'));
-      const card = await prepare();
-      fireEvent.click(await within(card).findByRole('button', { name: 'Check again' }));
-      const button = await within(card).findByRole('button', { name: 'Create pull request' });
-      await waitFor(() => expect(button).toBeEnabled());
-      expect(api.sendGitHub).not.toHaveBeenCalled();
-    });
-
-    it('does not offer to repeat a change that GitHub did not confirm', async () => {
-      api.githubChange.mockResolvedValue(state('unknown', { message: 'Check GitHub first.' }));
-      const card = await prepare();
-      expect(await within(card).findByRole('alert')).toHaveTextContent('Check GitHub first.');
-      expect(within(card).queryByRole('button')).toBeNull();
-    });
   });
 
   describe('schema changes proposed in chat', () => {
