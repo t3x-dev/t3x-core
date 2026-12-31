@@ -128,7 +128,9 @@ export function ChatComposer({
           {canEdit && <IncludedSources sources={session.sources} />}
           <AttachmentTray uploads={uploads} />
           {(!canEdit || syncRequired) && (
-            <div className={composer.status}>{canEdit ? 'Sync required' : 'Read only'}</div>
+            <div className={composer.status}>
+              {canEdit ? 'The draft needs the newest commits first' : 'Read only'}
+            </div>
           )}
         </div>
         <div className={composer.dock} ref={layout.dock}>

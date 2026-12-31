@@ -1,6 +1,7 @@
 import { createContext } from 'react';
 import type { StateEntry } from '@/domain/project/workspaceEntry';
 import type { SchemaProposalsController } from '@/hooks/schemas/useSchemaProposals';
+import type { useFollowBranch } from '@/hooks/workspaces/useFollowBranch';
 import type { LiveContext } from '@/hooks/workspaces/useLiveWorkspaceChat';
 import type { useShellReconciliation } from '@/hooks/workspaces/useShellReconciliation';
 import type { Tool } from '../shell';
@@ -11,6 +12,7 @@ export const LiveDraft = createContext<
       stateEntry?: StateEntry;
       revision: number;
       reconciliation: ReturnType<typeof useShellReconciliation>;
+      follow: ReturnType<typeof useFollowBranch>;
       working: boolean;
       commit: (hash: string) => Tool;
       changes: Tool;

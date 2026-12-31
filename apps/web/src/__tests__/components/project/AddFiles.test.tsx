@@ -9,6 +9,8 @@ import { AddFiles, type IncomingFiles, NewFilesMenu } from '@/components/project
 const mocks = vi.hoisted(() => ({
   publish: vi.fn(),
   reconcile: vi.fn(),
+  prepare: vi.fn(),
+  preview: null as { conflicts: unknown[] } | null,
   view: { current: {} } as Record<string, unknown>,
   workspace: { schemaBindings: [] } as { schemaBindings: unknown[] },
 }));
@@ -21,6 +23,8 @@ vi.mock('@/hooks/workspaces/useBranchDraft', () => ({
       error: null,
       publish: mocks.publish,
       reconcile: mocks.reconcile,
+      prepareReconciliation: mocks.prepare,
+      reconciliationPreview: mocks.preview,
     },
   }),
 }));
@@ -131,18 +135,28 @@ it('passes picked files on, without hidden ones', async () => {
   expect(picked.map(({ path }: { path: string }) => path)).toEqual(['shop/a.yaml']);
 });
 
-it('brings a draft without edits up to date, and asks about one with edits', () => {
+it('brings a draft up to date, and asks only when both sides changed the same value', async () => {
   mocks.workspace = { schemaBindings: [] };
   const synchronization = { required: true, currentRefHead: 'new' };
   const incoming = { found: found(shop) };
-  mocks.view = { current: {}, hasChanges: false, synchronization };
+  const basis = { refName: 'main', refHead: 'old' };
+  mocks.view = { current: {}, hasChanges: false, basis, synchronization };
   open(incoming);
   expect(mocks.reconcile).toHaveBeenCalledOnce();
+  expect(mocks.prepare).not.toHaveBeenCalled();
   cleanup();
-  mocks.view = { current: {}, hasChanges: true, synchronization };
+  mocks.view = { current: {}, hasChanges: true, basis, synchronization };
+  mocks.preview = { conflicts: ['price'] };
+  mocks.prepare.mockResolvedValue(mocks.preview);
   open(incoming);
+  expect(screen.getByText('Opening your draft…')).toBeVisible();
+  expect(await screen.findByText(/main and your draft changed the same value/)).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Choose which one to keep' })).toHaveAttribute(
+    'href',
+    '/draft'
+  );
   expect(mocks.reconcile).toHaveBeenCalledOnce();
-  expect(screen.getByRole('link', { name: 'Update your draft' })).toHaveAttribute('href', '/draft');
+  expect(mocks.publish).not.toHaveBeenCalled();
 });
 
 it('says that a file does not fit the schema, before it is added', async () => {

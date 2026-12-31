@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { WorkspaceReconciliationResolver } from '@/components/workspaces/WorkspaceReconciliationResolver';
 
 describe('WorkspaceReconciliationResolver', () => {
-  it('keeps Base/Ours/Theirs visible and requires a choice for every conflict', () => {
+  it('shows both values as one change and requires a choice for every one', () => {
     const onResolve = vi.fn();
     render(
       <WorkspaceReconciliationResolver
@@ -37,19 +37,20 @@ describe('WorkspaceReconciliationResolver', () => {
         onResolve={onResolve}
       />
     );
-    expect(screen.getByText('Base')).toBeTruthy();
-    expect(screen.getByText('Your Draft')).toBeTruthy();
-    expect(screen.getByText('Latest branch')).toBeTruthy();
-    const apply = screen.getByRole('button', { name: 'Validate and apply resolutions' });
+    expect(screen.getByText('Title')).toBeVisible();
+    expect(screen.getByText('branch')).toBeVisible();
+    expect(screen.getByText('mine')).toBeVisible();
+    expect(screen.queryByText('base')).toBeNull();
+    const apply = screen.getByRole('button', { name: 'Update draft' });
     expect(apply).toBeDisabled();
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
-    fireEvent.click(screen.getByRole('button', { name: 'Use branch value' }));
-    expect(screen.getByRole('button', { name: 'Use branch value' })).toHaveAttribute(
+    expect(screen.getByText(/^0 of \d chosen$/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep main' }));
+    expect(screen.getByRole('button', { name: 'Keep main' })).toHaveAttribute(
       'aria-pressed',
       'true'
     );
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
-    expect(screen.getByText('All conflicts are resolved.')).toBeInTheDocument();
+    expect(screen.getByText(/^1 of \d chosen$/)).toBeVisible();
+    expect(screen.queryByText('Needs decision')).toBeNull();
     expect(apply).toBeEnabled();
     fireEvent.click(apply);
     expect(onResolve).toHaveBeenCalledWith([
@@ -64,6 +65,7 @@ describe('WorkspaceReconciliationResolver', () => {
       ['/name', 'base', 'mine', 'branch'],
     ] as const;
     const preparation = {
+      refName: 'main',
       conflicts: conflicts.map(([path, base, ours, theirs]) => ({
         id: path,
         path,
@@ -82,20 +84,20 @@ describe('WorkspaceReconciliationResolver', () => {
       />
     );
     const { rerender } = render(renderEditor(false));
-    const apply = screen.getByRole('button', { name: 'Validate and apply resolutions' });
+    const apply = screen.getByRole('button', { name: 'Update draft' });
     const [timeout, name] = screen.getAllByRole('button', { name: 'Write my own' });
     fireEvent.click(timeout!);
-    const input = screen.getByRole('textbox', { name: 'Custom value for /timeout' });
+    const input = screen.getByRole('textbox', { name: 'My own value for Timeout' });
     expect(input).toHaveValue('60');
     fireEvent.click(name!);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Custom value for /name' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'My own value for Name' }), {
       target: { value: '007' },
     });
     for (const value of ['', '50s', '1e309']) {
       fireEvent.change(input, { target: { value } });
       expect(input).toHaveAttribute('aria-invalid', 'true');
       expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid number.');
-      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
+      expect(screen.getByText(/^1 of \d chosen$/)).toBeVisible();
       expect(apply).toBeDisabled();
       fireEvent.click(apply);
       expect(onResolve).not.toHaveBeenCalled();
@@ -113,14 +115,14 @@ describe('WorkspaceReconciliationResolver', () => {
     expect(apply).toBeDisabled();
     rerender(renderEditor(false));
     expect(input).toHaveValue('50');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Use branch value' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Keep main' })[0]!);
     fireEvent.click(apply);
     expect(onResolve).toHaveBeenLastCalledWith([
       { conflict_id: '/timeout', choice: 'theirs' },
       { conflict_id: '/name', choice: 'custom', value: '007' },
     ]);
     fireEvent.click(timeout!);
-    expect(screen.getByRole('textbox', { name: 'Custom value for /timeout' })).toHaveValue('50');
+    expect(screen.getByRole('textbox', { name: 'My own value for Timeout' })).toHaveValue('50');
   });
 
   it('shows only the changed keyed collection item', () => {
@@ -178,16 +180,15 @@ describe('WorkspaceReconciliationResolver', () => {
 
     expect(screen.queryByText(/common-value/)).not.toBeInTheDocument();
     expect(screen.queryByText(/unchanged-item/)).not.toBeInTheDocument();
-    expect(screen.getByText(/base-title/)).toBeInTheDocument();
-    expect(screen.getByText(/draft-title/)).toBeInTheDocument();
-    expect(screen.getByText(/branch-title/)).toBeInTheDocument();
-    expect(screen.getByText('ai_qa / title')).toBeInTheDocument();
+    expect(screen.getByRole('listitem')).toHaveTextContent('draft-title');
+    expect(screen.getByRole('listitem')).toHaveTextContent('branch-title');
+    expect(screen.getByText('Ai qa › Title')).toBeInTheDocument();
     expect(document.querySelector('pre')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Write my own' }));
-    const title = screen.getByRole('textbox', { name: 'Custom value for ai_qa / title' });
+    const title = screen.getByRole('textbox', { name: 'My own value for Ai qa › Title' });
     expect(title).toHaveValue('draft-title');
     fireEvent.change(title, { target: { value: 'combined' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Validate and apply resolutions' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Update draft' }));
     expect(onResolve).toHaveBeenCalledWith([
       {
         conflict_id: `sha256:${'d'.repeat(64)}`,
@@ -246,10 +247,10 @@ describe('WorkspaceReconciliationResolver', () => {
     );
 
     expect(screen.queryByRole('button', { name: 'Write my own' })).toBeNull();
-    expect(screen.getByText('Schema contract')).toBeInTheDocument();
-    expect(screen.getByText('Base contract · r1')).toBeInTheDocument();
-    expect(screen.getByText('My contract · r2')).toBeInTheDocument();
-    expect(screen.getByText('Branch contract · r3')).toBeInTheDocument();
+    expect(screen.getByText('Schema')).toBeInTheDocument();
+    const row = screen.getByRole('listitem');
+    expect(row).toHaveTextContent('My contract · r2');
+    expect(row).toHaveTextContent('Branch contract · r3');
     expect(screen.queryByText(/hidden/)).not.toBeInTheDocument();
     expect(document.querySelector('pre')).not.toBeInTheDocument();
   });

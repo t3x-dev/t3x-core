@@ -1,169 +1,91 @@
 'use client';
 
 import type {
+  WorkspaceReconciliationConflict,
   WorkspaceReconciliationPreparation,
   WorkspaceReconciliationResolution,
   WorkspaceReconciliationValue,
 } from '@t3x-dev/api-client';
-import { Check, GitBranch, History, Pencil, UserRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
+import { StatusLabel } from '@/components/page/PageLayout';
+import decisionStyles from '@/components/project/ChangeDecision.module.css';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
+import { changeCrumbs } from '@/domain/changes/changePresentation';
 import { conflictValueEditor } from '@/domain/workspaces/conflictValueEditor';
-import { cn } from '@/utils/cn';
+import styles from './WorkspaceReconciliationResolver.module.css';
 
-const absent = Symbol('absent');
-type ComparableValue = unknown | typeof absent;
+type Side = { present: boolean; value?: unknown };
 
-function sameValue(left: ComparableValue, right: ComparableValue): boolean {
-  if (left === absent || right === absent) return left === right;
-  return JSON.stringify(left) === JSON.stringify(right);
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
 
-function isRecord(value: ComparableValue): value is Record<string, unknown> {
-  return value !== absent && value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function compactConflictValues(
-  values: [ComparableValue, ComparableValue, ComparableValue]
-): [unknown, unknown, unknown] | null {
-  if (sameValue(values[0], values[1]) && sameValue(values[1], values[2])) return null;
-
-  if (values.every(Array.isArray)) {
-    const arrays = values as [unknown[], unknown[], unknown[]];
-    const keyed =
-      arrays.some((value) => value.length > 0) &&
-      arrays.every((value) =>
-        value.every((item) => isRecord(item) && typeof item.key === 'string')
-      );
-    const output: [unknown[], unknown[], unknown[]] = [[], [], []];
-
-    if (keyed) {
-      const keys = [
-        ...new Set(
-          arrays.flatMap((value) => value.map((item) => (item as Record<string, unknown>).key))
-        ),
-      ];
-      for (const key of keys) {
-        const items = arrays.map(
-          (value) => value.find((item) => isRecord(item) && item.key === key) ?? absent
-        ) as [ComparableValue, ComparableValue, ComparableValue];
-        const compacted = compactConflictValues(items);
-        if (!compacted) continue;
-        for (const index of [0, 1, 2] as const) {
-          output[index].push(
-            items[index] === absent ? { key, value: '(not present)' } : compacted[index]
-          );
-        }
-      }
-      return output;
-    }
-
-    const length = Math.max(...arrays.map((value) => value.length));
-    for (let itemIndex = 0; itemIndex < length; itemIndex += 1) {
-      const items = arrays.map((value) => value[itemIndex] ?? absent) as [
-        ComparableValue,
-        ComparableValue,
-        ComparableValue,
-      ];
-      const compacted = compactConflictValues(items);
-      if (!compacted) continue;
-      for (const index of [0, 1, 2] as const) {
-        output[index].push({ index: itemIndex, value: compacted[index] });
-      }
-    }
-    return output;
-  }
-
-  if (values.every(isRecord)) {
-    const records = values as [
-      Record<string, unknown>,
-      Record<string, unknown>,
-      Record<string, unknown>,
-    ];
-    const keys = [...new Set(records.flatMap((value) => Object.keys(value)))].filter(
-      (key) => key !== 'key'
+/** The parts of a value by name. Items of a keyed list have the name of their key. */
+function parts(value: unknown): Map<string, unknown> | undefined {
+  if (isRecord(value))
+    return new Map(
+      Object.entries(value).filter(([key]) => key !== 'key' || Object.keys(value).length === 1)
     );
-    const output: [Record<string, unknown>, Record<string, unknown>, Record<string, unknown>] = [
-      {},
-      {},
-      {},
-    ];
-    for (const key of keys) {
-      const items = records.map((value) => (Object.hasOwn(value, key) ? value[key] : absent)) as [
-        ComparableValue,
-        ComparableValue,
-        ComparableValue,
-      ];
-      const compacted = compactConflictValues(items);
-      if (!compacted) continue;
-      for (const index of [0, 1, 2] as const) output[index][key] = compacted[index];
-    }
-    for (const index of [0, 1, 2] as const) {
-      if (typeof records[index].key === 'string') {
-        output[index] = { key: records[index].key, ...output[index] };
-      }
-    }
-    return output;
-  }
-
-  return values.map((value) => (value === absent ? '(not present)' : value)) as [
-    unknown,
-    unknown,
-    unknown,
-  ];
+  if (
+    Array.isArray(value) &&
+    value.length &&
+    value.every((item) => isRecord(item) && typeof item.key === 'string')
+  )
+    return new Map(value.map((item) => [item.key as string, item]));
 }
 
-function summarizeFocusedValue(
-  value: WorkspaceReconciliationValue,
-  focusedValue: unknown
-): { path: string; value: string } {
-  if (!value.present) return { path: '', value: 'Deleted' };
-  const path: string[] = [];
-  let current = focusedValue;
-  while (true) {
-    if (Array.isArray(current)) {
-      if (current.length !== 1) {
-        return { path: path.join(' / '), value: `${current.length} changed items` };
-      }
-      current = current[0];
-      continue;
-    }
-    if (isRecord(current)) {
-      if (typeof current.key === 'string') path.push(current.key);
-      if (typeof current.index === 'number' && Object.hasOwn(current, 'value')) {
-        path.push(`Item ${current.index + 1}`);
-        current = current.value;
-        continue;
-      }
-      const entries = Object.entries(current).filter(([key]) => key !== 'key');
-      if (entries.length !== 1) {
-        return { path: path.join(' / '), value: `${entries.length} changed fields` };
-      }
-      const [key, next] = entries[0]!;
-      if (key !== 'children' && key !== 'slots') path.push(key);
-      current = next;
-      continue;
-    }
-    return {
-      path: path.join(' / '),
-      value: current === null ? 'Empty' : String(current),
-    };
-  }
+/** Follows the difference down to the one part that is not the same on every side. */
+function focus(sides: Side[], crumbs: string[]): { sides: Side[]; crumbs: string[] } {
+  const maps = sides.map((side) => (side.present ? parts(side.value) : undefined));
+  if (!maps.every((map) => map !== undefined)) return { sides, crumbs };
+  const read = (map: Map<string, unknown>, key: string): Side =>
+    map.has(key) ? { present: true, value: map.get(key) } : { present: false };
+  const changed = [...new Set(maps.flatMap((map) => [...map.keys()]))].filter((key) => {
+    const found = maps.map((map) => JSON.stringify(read(map, key)));
+    return found.some((value) => value !== found[0]);
+  });
+  if (changed.length !== 1) return { sides, crumbs };
+  const key = changed[0]!;
+  return focus(
+    maps.map((map) => read(map, key)),
+    key === 'slots' || key === 'children' ? crumbs : [...crumbs, key]
+  );
 }
 
-function summarizeSchemaValue(value: WorkspaceReconciliationValue) {
-  if (!value.present || !isRecord(value.value)) return { path: 'Schema', value: 'No bound Schema' };
-  const binding = Array.isArray(value.value.bindings) ? value.value.bindings[0] : null;
-  const definition = isRecord(value.value.definition) ? value.value.definition : null;
+function schemaName({ present, value }: WorkspaceReconciliationValue): Side {
+  if (!present || !isRecord(value)) return { present: false };
+  const binding = Array.isArray(value.bindings) ? value.bindings[0] : null;
+  const named = isRecord(value.definition) ? value.definition.name : undefined;
   const name =
-    (definition && typeof definition.name === 'string' ? definition.name : null) ??
-    (isRecord(binding) && typeof binding.schemaName === 'string' ? binding.schemaName : null) ??
-    'Bound Schema';
+    typeof named === 'string'
+      ? named
+      : isRecord(binding) && typeof binding.schemaName === 'string'
+        ? binding.schemaName
+        : 'Schema';
   const version = isRecord(binding) && typeof binding.version === 'string' ? binding.version : null;
-  return { path: 'Schema contract', value: version ? `${name} · ${version}` : name };
+  return { present: true, value: version ? `${name} · ${version}` : name };
 }
 
+function conflictRow({ scope, path, base, ours, theirs }: WorkspaceReconciliationConflict) {
+  if (scope === 'schema')
+    return { crumbs: ['Schema'], ours: schemaName(ours), theirs: schemaName(theirs) };
+  const found = focus([base, ours, theirs], []);
+  // Where one side has nothing at all, the row shows the whole part.
+  const [, mine, other] = found.sides;
+  // The two levels that hold the content are storage, not something a person named.
+  const place = path
+    .replace(/^\/content\/trees(?=\/|$)/, '')
+    .split('/')
+    .filter(Boolean)
+    .map((part) => part.replace(/~1/g, '/').replace(/~0/g, '~'));
+  return {
+    crumbs: changeCrumbs([...place, ...found.crumbs].join('/')),
+    ours: mine!,
+    theirs: other!,
+  };
+}
+
+/** The values that the branch and a draft both changed. The person picks one for each. */
 export function WorkspaceReconciliationResolver({
   disabled,
   preparation,
@@ -199,234 +121,98 @@ export function WorkspaceReconciliationResolver({
       errors.set(conflict.id, error instanceof Error ? error.message : 'Enter a valid value.');
     }
   }
-  const resolvedCount = resolutions.length;
-  const complete = resolvedCount === preparation.conflicts.length;
+  const total = preparation.conflicts.length;
+  const complete = resolutions.length === total;
+  const target = preparation.refName;
 
   return (
-    <fieldset className="space-y-4">
-      <legend className="sr-only">Structured Workspace conflicts</legend>
-      {preparation.conflicts.map((conflict, index) => {
-        const focusedValues = compactConflictValues([
-          conflict.base.present ? conflict.base.value : absent,
-          conflict.ours.present ? conflict.ours.value : absent,
-          conflict.theirs.present ? conflict.theirs.value : absent,
-        ]) ?? [conflict.base.value, conflict.ours.value, conflict.theirs.value];
-        const summaries =
-          conflict.scope === 'schema'
-            ? [
-                summarizeSchemaValue(conflict.base),
-                summarizeSchemaValue(conflict.ours),
-                summarizeSchemaValue(conflict.theirs),
-              ]
-            : [
-                summarizeFocusedValue(conflict.base, focusedValues[0]),
-                summarizeFocusedValue(conflict.ours, focusedValues[1]),
-                summarizeFocusedValue(conflict.theirs, focusedValues[2]),
-              ];
-        const editor = editors[index];
-        const custom = choices[conflict.id] === 'custom';
-        const error = errors.get(conflict.id);
-        const inputId = `conflict-value-${conflict.id}`;
-        const focusedPath = summaries.find((summary) => summary.path)?.path ?? conflict.path;
-        return (
-          <section
-            aria-label={`Conflict ${index + 1}: ${conflict.path}`}
-            className="overflow-hidden rounded-xl border border-[var(--stroke-divider)] bg-[var(--surface-card)] shadow-sm"
-            key={conflict.id}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--stroke-divider)] bg-[var(--surface-panel)] px-4 py-3">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[var(--status-warning-muted)] text-xs font-semibold text-[var(--status-warning)]">
-                  {index + 1}
-                </span>
-                <code className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                  {focusedPath}
-                </code>
-              </div>
-              <span className="rounded-full border border-[var(--stroke-default)] bg-[var(--surface-card)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
-                {conflict.kind} conflict
-              </span>
-            </div>
-            <div className="grid gap-3 p-3 lg:grid-cols-3">
-              {(
-                [
-                  {
-                    action: 'Restore base value',
-                    choice: 'base',
-                    icon: History,
-                    label: 'Base',
-                    summary: summaries[0],
-                  },
-                  {
-                    action: 'Keep my value',
-                    choice: 'ours',
-                    icon: UserRound,
-                    label: 'Your Draft',
-                    summary: summaries[1],
-                  },
-                  {
-                    action: 'Use branch value',
-                    choice: 'theirs',
-                    icon: GitBranch,
-                    label: 'Latest branch',
-                    summary: summaries[2],
-                  },
-                ] as const
-              ).map(({ action, choice, icon: Icon, label, summary }) => {
-                const selected = choices[conflict.id] === choice;
-                return (
-                  <div
-                    className={cn(
-                      'flex min-w-0 flex-col overflow-hidden rounded-lg border bg-[var(--surface-panel)] transition-all',
-                      selected
-                        ? 'border-[var(--action)] bg-[var(--action-soft)] shadow-sm'
-                        : 'border-[var(--stroke-divider)] hover:border-[var(--stroke-strong)]'
-                    )}
-                    data-selected={selected ? 'true' : 'false'}
-                    key={choice}
-                  >
-                    <div className="flex items-center justify-between gap-2 border-b border-[var(--stroke-divider)] px-3 py-2">
-                      <span className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-                        <span
-                          className={cn(
-                            'flex size-6 items-center justify-center rounded-md bg-[var(--surface-card)] text-[var(--text-tertiary)]',
-                            selected && 'bg-[var(--color-brand)] text-[var(--on-accent)]'
-                          )}
-                        >
-                          <Icon aria-hidden="true" className="size-3.5" />
-                        </span>
-                        {label}
-                      </span>
-                      {selected ? (
-                        <span className="flex items-center gap-1 text-[10px] font-semibold text-[var(--color-brand)]">
-                          <Check aria-hidden="true" className="size-3.5" /> Selected
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="flex min-h-14 flex-1 items-center bg-[var(--surface-card)] px-3 py-2">
-                      <p
-                        className="line-clamp-2 text-sm font-medium leading-5 text-[var(--text-primary)]"
-                        title={summary.value}
-                      >
-                        {summary.value}
-                      </p>
-                    </div>
-                    <div className="border-t border-[var(--stroke-divider)] p-2">
-                      <Button
-                        aria-pressed={selected}
-                        className="w-full"
-                        disabled={disabled}
-                        onClick={() =>
-                          setChoices((current) => ({ ...current, [conflict.id]: choice }))
-                        }
-                        size="sm"
-                        type="button"
-                        variant={selected ? 'default' : 'outline'}
-                      >
-                        {selected ? <Check aria-hidden="true" className="size-3.5" /> : null}
-                        {action}
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            {editor && (
-              <div className="border-t border-[var(--stroke-divider)] p-3">
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button
-                    aria-pressed={custom}
-                    disabled={disabled}
-                    onClick={() =>
-                      setChoices((current) => ({ ...current, [conflict.id]: 'custom' }))
-                    }
-                    size="sm"
+    <fieldset className={styles.resolver} aria-label="Values that both sides changed">
+      <ChangeRows label="Values that both sides changed" columns={false}>
+        {preparation.conflicts.map((conflict, index) => {
+          const editor = editors[index];
+          const choice = choices[conflict.id];
+          const error = errors.get(conflict.id);
+          const inputId = `conflict-value-${conflict.id}`;
+          const row = conflictRow(conflict);
+          const name = row.crumbs.join(' › ');
+          const choose = (next: WorkspaceReconciliationResolution['choice']) =>
+            setChoices((current) => ({ ...current, [conflict.id]: next }));
+          return (
+            <ChangeRow
+              key={conflict.id}
+              crumbs={row.crumbs}
+              kind={!row.theirs.present ? 'added' : !row.ours.present ? 'removed' : 'edited'}
+              before={row.theirs.value}
+              after={row.ours.value}
+              decision={
+                choice === 'theirs' ? 'kept' : choice === 'ours' ? 'reviewed' : choice && 'own'
+              }
+              status={!choice || error ? <StatusLabel status="Needs decision" /> : undefined}
+              aside={
+                <fieldset
+                  className={decisionStyles.decision}
+                  aria-label={`Choose ${name}`}
+                  disabled={disabled}
+                >
+                  <button
                     type="button"
-                    variant={custom ? 'default' : 'outline'}
+                    data-side="source"
+                    aria-pressed={choice === 'ours'}
+                    onClick={() => choose('ours')}
                   >
-                    <Pencil aria-hidden="true" className="size-3.5" />
-                    Write my own
-                  </Button>
-                  {custom && (
-                    <label
-                      className="break-all text-xs text-[var(--text-secondary)]"
-                      htmlFor={inputId}
+                    Use mine
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={choice === 'theirs'}
+                    onClick={() => choose('theirs')}
+                  >
+                    Keep {target}
+                  </button>
+                  {editor && (
+                    <button
+                      type="button"
+                      className={decisionStyles.own}
+                      aria-pressed={choice === 'custom'}
+                      onClick={() => choose('custom')}
                     >
-                      {focusedPath} · {editor.format}
-                    </label>
+                      Write my own
+                    </button>
                   )}
-                </div>
-                {custom && (
-                  <div className="mt-3">
-                    <Textarea
+                  {editor && choice === 'custom' && (
+                    <textarea
                       id={inputId}
-                      aria-label={`Custom value for ${focusedPath}`}
+                      aria-label={`My own value for ${name}`}
                       aria-invalid={Boolean(error)}
                       aria-describedby={error ? `${inputId}-error` : undefined}
-                      className="max-h-72 bg-[var(--surface-panel)]"
-                      disabled={disabled}
+                      rows={2}
                       value={inputs[conflict.id] ?? editor.initial}
-                      onChange={(event) => {
-                        const text = event.currentTarget.value;
-                        setInputs((current) => ({ ...current, [conflict.id]: text }));
-                      }}
+                      onChange={({ target: { value } }) =>
+                        setInputs((current) => ({ ...current, [conflict.id]: value }))
+                      }
                     />
-                    {error && (
-                      <p
-                        role="alert"
-                        id={`${inputId}-error`}
-                        className="mt-2 text-sm text-[var(--status-error)]"
-                      >
-                        {error}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
-        );
-      })}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--stroke-divider)] bg-[var(--surface-panel)] p-3">
-        <div className="min-w-48 flex-1">
-          <div className="flex items-center justify-between gap-3 text-xs">
-            <span className="font-semibold text-[var(--text-primary)]">Resolution progress</span>
-            <span className="text-[var(--text-tertiary)]">
-              {resolvedCount} of {preparation.conflicts.length}
-            </span>
-          </div>
-          <div
-            aria-label={`${resolvedCount} of ${preparation.conflicts.length} conflicts resolved`}
-            aria-valuemax={preparation.conflicts.length}
-            aria-valuemin={0}
-            aria-valuenow={resolvedCount}
-            className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--stroke-divider)]"
-            role="progressbar"
-          >
-            <div
-              className="h-full rounded-full bg-[var(--color-brand)] transition-[width]"
-              style={{
-                width: `${preparation.conflicts.length ? (resolvedCount / preparation.conflicts.length) * 100 : 100}%`,
-              }}
+                  )}
+                  {error && (
+                    <p role="alert" id={`${inputId}-error`} className={styles.error}>
+                      {error}
+                    </p>
+                  )}
+                </fieldset>
+              }
             />
-          </div>
-          {!complete ? (
-            <p className="mt-2 text-xs text-[var(--text-secondary)]">
-              Choose one result for every conflict before applying.
-            </p>
-          ) : (
-            <p className="mt-2 flex items-center gap-1 text-xs text-[var(--status-success)]">
-              <Check aria-hidden="true" className="size-3.5" /> All conflicts are resolved.
-            </p>
-          )}
-        </div>
+          );
+        })}
+      </ChangeRows>
+      <div className={styles.end}>
+        <span>
+          {resolutions.length} of {total} chosen
+        </span>
         <Button
           disabled={disabled || !complete}
           onClick={() => onResolve(resolutions)}
           type="button"
         >
-          <Check aria-hidden="true" className="size-4" />
-          Validate and apply resolutions
+          Update draft
         </Button>
       </div>
     </fieldset>

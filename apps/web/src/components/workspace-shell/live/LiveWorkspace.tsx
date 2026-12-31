@@ -21,6 +21,7 @@ import { useSchemaProposals } from '@/hooks/schemas/useSchemaProposals';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useComposeActivity } from '@/hooks/workspaces/useComposeActivity';
+import { useFollowBranch } from '@/hooks/workspaces/useFollowBranch';
 import {
   type ChatSession,
   type LiveContext,
@@ -492,6 +493,24 @@ function LiveShell({
       }),
     [loadLatest]
   );
+  const adopt = useCallback(() => reconciliation.run('adopt'), [reconciliation]);
+  const follow = useFollowBranch({
+    activity,
+    ready:
+      context.canEdit &&
+      !context.unavailable &&
+      !activity.error &&
+      !activity.loading &&
+      !activity.awaitingPublishRefresh &&
+      !reconciliation.blocked &&
+      !edits.dirty &&
+      !saving.busy &&
+      !saving.frozen &&
+      !session.proposal.busy &&
+      !session.sources.busy &&
+      !session.chat.isStreaming,
+    adopt,
+  });
   const schema = useSchemaProposals(
     session.scope.projectId,
     session.scope.workspaceId,
@@ -639,6 +658,7 @@ function LiveShell({
             stateEntry: controls.entry === 'invalid' ? undefined : controls.entry,
             revision,
             reconciliation,
+            follow,
             commit: catalog.commit,
             history: catalog.history,
             changes: catalog.changes,

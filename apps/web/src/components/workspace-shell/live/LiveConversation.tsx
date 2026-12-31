@@ -43,7 +43,7 @@ export function LiveConversation({
 }) {
   const { chat, proposal, replies, setInput, active } = session;
   const { activity, view } = context;
-  const { reconciliation } = useContext(LiveDraft)!;
+  const { reconciliation, follow } = useContext(LiveDraft)!;
   const pendingReset = reconciliation.pending?.action === 'reset_content';
   const { saving, dirty } = useContext(LiveEditing)!;
   // A failed refresh belongs to the visible action. Keep a way back from chat
@@ -193,13 +193,21 @@ export function LiveConversation({
         )}
       </ChatHistory>
       {notice && <output className={styles.feedback}>{notice}</output>}
-      {(activity.newActivity ?? view).synchronization?.required && (
+      {follow.followed ? (
         <output className={styles.feedback}>
-          The branch has moved. Your draft is still on its original base.
-          <button type="button" onClick={(event) => open(syncTool(), event.currentTarget)}>
-            View branch changes
-          </button>
+          Your draft now has the newest commits on {view.basis.refName}. Your edits stayed.
         </output>
+      ) : (
+        (activity.newActivity ?? view).synchronization?.required && (
+          <output className={styles.feedback}>
+            {follow.asks
+              ? `${view.basis.refName} and your draft changed the same value.`
+              : `${view.basis.refName} has newer commits.${follow.following && context.canEdit ? ' Your draft will be updated.' : ''}`}
+            <button type="button" onClick={(event) => open(syncTool(), event.currentTarget)}>
+              {follow.asks ? 'Choose which one to keep' : 'View branch changes'}
+            </button>
+          </output>
+        )
       )}
       {context.unavailable && (
         <div className={styles.feedback} role="alert">

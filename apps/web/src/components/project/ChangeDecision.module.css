@@ -23,7 +23,7 @@
   line-height: 20px;
 }
 
-.decision button:hover:enabled {
+.decision button:not([aria-pressed="true"]):hover:enabled {
   background: var(--hover-bg);
 }
 

@@ -1,0 +1,25 @@
+.resolver {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.error {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--status-error);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
