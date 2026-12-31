@@ -26,7 +26,7 @@ export function ProjectBranchRulesSettings({ projectId }: { projectId: string })
 
   return (
     <SettingsSection
-      description="Choose whether the proposer can approve and commit their own changes, or someone else must approve them first."
+      description="Choose whether people can commit their own changes, or someone else must review them first."
       icon={GitBranch}
       id="branch-rules"
       title="Branch rules"

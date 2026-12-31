@@ -482,7 +482,7 @@ test('resume an OAuth task in its originating chat and verify the exact agent co
         await reviewPage.getByRole('button', { name: 'Refresh', exact: true }).click();
         await expect(reviewPage.getByText('Done', { exact: true })).toBeVisible();
         await expect(reviewPage.getByRole('button', { name: 'Commit', exact: true })).toHaveCount(0);
-        await expect(reviewPage.getByRole('button', { name: 'Reject change' })).toHaveCount(0);
+        await expect(reviewPage.getByRole('button', { name: 'Request changes' })).toHaveCount(0);
         await expect(
           reviewPage.getByRole('link', { name: 'View in History' })
         ).toHaveAttribute('href', new RegExp(encodeURIComponent(agentCommit)));
@@ -1198,7 +1198,7 @@ test('reopen a fixed Review after its owner approves and commits on the Web', as
     new RegExp(encodeURIComponent(commit))
   );
   await expect(page.getByRole('button', { name: 'Commit', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Reject change' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Request changes' })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('fixed-review-after-web-commit.png') });
 });
 

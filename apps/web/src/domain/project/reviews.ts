@@ -102,9 +102,9 @@ interface ReviewState {
 
 export const REVIEW_STATES: Record<ProjectReviewStatus, ReviewState> = {
   waiting: { status: 'Needs decision' },
-  approved: { status: 'Ready', note: 'Approved, not committed yet.' },
+  approved: { status: 'Ready', note: 'Reviewed, not committed yet.' },
   committed: { status: 'Done' },
-  rejected: { outcome: 'Rejected' },
+  rejected: { outcome: 'Not used' },
   replaced: { outcome: 'Replaced by a newer review' },
   outdated: { outcome: 'Out of date', note: 'The branch moved after this review was prepared.' },
   draft_changed: {

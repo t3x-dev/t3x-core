@@ -55,7 +55,7 @@ async function commitChange(
   return head;
 }
 
-test('approve, keep and leave out changes one by one, then check the result against the Schema', async ({
+test('decide a conflict and tick a change, then check the whole result against the Schema', async ({
   page,
   request,
 }, testInfo) => {
@@ -65,7 +65,7 @@ test('approve, keep and leave out changes one by one, then check the result agai
     const source = await commitChange(request, fixture, 'ideas', {
       'prd/title': 'Title from ideas',
       'prd/requirements/keep_me': requirement('Keep me'),
-      'prd/requirements/drop_me': requirement('Drop me'),
+      'prd/requirements/me_too': requirement('Me too'),
     });
     const target = await commitChange(request, fixture, 'main', { 'prd/title': 'Title from main' });
     const pr = await post(request, `/projects/${fixture.projectId}/pull-requests`, {
@@ -78,15 +78,14 @@ test('approve, keep and leave out changes one by one, then check the result agai
 
     await page.goto(`${fixture.repoPath}/pull-requests?pr=${pr.number}`);
     await page.getByRole('button', { name: 'Resolve conflicts' }).click();
-    await expect(page.getByRole('button', { name: 'Approve prd.title' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Use change: prd.title' })).toBeFocused();
     await page.getByRole('button', { name: 'Keep main: prd.title' }).click();
-    await page.getByRole('button', { name: 'Leave out: prd.requirements.drop_me' }).click();
+    const ticked = page.getByRole('checkbox', { name: 'Reviewed: prd.requirements.me_too' });
+    await ticked.check();
     // The last decision checks the result by itself.
     const merge = page.getByRole('button', { name: 'Merge PR' });
     await expect(merge).toBeEnabled();
-    await expect(
-      page.getByRole('button', { name: 'Leave out: prd.requirements.drop_me' })
-    ).toHaveAttribute('aria-pressed', 'true');
+    await expect(ticked).toBeChecked();
     await page.screenshot({ path: testInfo.outputPath('decided.png'), animations: 'disabled' });
     await merge.click();
     await page.getByRole('button', { name: 'Confirm merge' }).click();
@@ -100,13 +99,13 @@ test('approve, keep and leave out changes one by one, then check the result agai
     const content = JSON.stringify((await commit.json()).data.commit.content);
     expect(content).toContain('Title from main');
     expect(content).toContain('keep_me');
-    expect(content).not.toContain('drop_me');
+    expect(content).toContain('me_too');
   } finally {
     await cleanupProject(request, fixture.projectId);
   }
 });
 
-test('take one list item, leave out another, refuse a clean change and write an own value', async ({
+test('merge every change of a branch, and write an own value for a conflict', async ({
   page,
   request,
 }) => {
@@ -144,11 +143,12 @@ test('take one list item, leave out another, refuse a clean change and write an 
     const own = page.getByRole('textbox', { name: 'My own value for trip.hotel' });
     await expect(own).toBeFocused();
     await own.fill('Gojo, two nights');
-    await page.getByRole('button', { name: 'Leave out: trip.packing: suitcase' }).click();
-    await page.getByRole('button', { name: 'Keep main: trip.price' }).click();
+    // A change without a conflict has nothing to choose.
+    await expect(page.getByRole('group', { name: 'Review trip.price' }).getByRole('button')).toHaveCount(0);
+    await page.getByRole('checkbox', { name: 'Reviewed: trip.price' }).check();
     await expect(page.getByText('Decisions saved', { exact: true })).toBeVisible();
     const overview = page.getByRole('tabpanel', { name: 'Overview' });
-    for (const count of ['1 included, not reviewed yet', '1 rewritten', '2 not approved'])
+    for (const count of ['2 not reviewed yet', '1 rewritten', '1 reviewed'])
       await expect(overview).toContainText(count);
 
     // Each side names the commit that gave its value.
@@ -175,8 +175,8 @@ test('take one list item, leave out another, refuse a clean change and write an 
     );
     expect((await result.json()).data.commit.content.trees[0].slots).toEqual({
       hotel: 'Gojo, two nights',
-      packing: ['map', 'jacket', 'camera'],
-      price: 120,
+      packing: ['map', 'jacket', 'suitcase', 'camera'],
+      price: 95,
     });
   } finally {
     await cleanupProject(request, projectId);

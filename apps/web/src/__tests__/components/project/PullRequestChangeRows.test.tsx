@@ -48,7 +48,7 @@ function Rows({ deciding = true }: { deciding?: boolean }) {
           setChanges((all) =>
             all.map((item) =>
               item.id === id
-                ? { ...item, decision: choice === 'source' ? 'approved' : 'kept' }
+                ? { ...item, decision: choice === 'source' ? 'reviewed' : 'kept' }
                 : item
             )
           );
@@ -64,21 +64,24 @@ const row = (name: string) => screen.getByRole('button', { name: `Where ${name} 
 it('goes to the first change before it decides one, then to the next that waits', () => {
   chosen.mockClear();
   render(<Rows />);
-  press('a');
+  press('r');
   expect(chosen).not.toHaveBeenCalled();
   expect(row('end')).toHaveFocus();
-  press('a');
+  press('r');
   expect(chosen).toHaveBeenLastCalledWith('end', 'source');
   expect(row('hotel')).toHaveFocus();
-  press('k');
-  expect(chosen).toHaveBeenLastCalledWith('hotel', 'target');
+  // X only answers a conflict.
+  press('x');
+  expect(chosen).toHaveBeenCalledTimes(1);
+  press('r');
+  expect(chosen).toHaveBeenLastCalledWith('hotel', 'source');
   expect(row('cost')).toHaveFocus();
   press('ArrowUp');
   press('ArrowUp');
   press('ArrowUp');
   expect(row('end')).toHaveFocus();
   // An answer that is already given is not sent again.
-  press('a');
+  press('r');
   expect(chosen).toHaveBeenCalledTimes(2);
   expect(row('cost')).toHaveFocus();
 });
@@ -87,13 +90,13 @@ it('leaves typing, held keys, shortcuts of the browser and other buttons alone',
   chosen.mockClear();
   render(<Rows />);
   screen.getByLabelText('Note').focus();
-  press('a');
+  press('r');
   screen.getByRole('button', { name: 'Merge' }).focus();
-  press('a');
+  press('r');
   expect(screen.getByRole('button', { name: 'Merge' })).toHaveFocus();
   row('end').focus();
-  press('a', { metaKey: true });
-  press('a', { repeat: true });
+  press('r', { metaKey: true });
+  press('r', { repeat: true });
   expect(chosen).not.toHaveBeenCalled();
 });
 
@@ -101,7 +104,7 @@ it('has no keys where a person cannot decide', () => {
   chosen.mockClear();
   render(<Rows deciding={false} />);
   row('end').focus();
-  press('a');
+  press('r');
   expect(chosen).not.toHaveBeenCalled();
   expect(screen.queryByText('Move')).not.toBeInTheDocument();
 });

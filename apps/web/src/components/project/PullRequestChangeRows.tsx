@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { StatusLabel } from '@/components/page/PageLayout';
 import { Key } from '@/components/shared/Key';
-import { type PullRequestChange, refusal } from '@/domain/project/pullRequestChanges';
+import type { PullRequestChange } from '@/domain/project/pullRequestChanges';
 import type {
   ApiPullRequestMergeReview,
   MergeChoice,
@@ -34,9 +34,9 @@ export function PullRequestChangeRows({
   changes: readonly PullRequestChange[];
   label?: string;
   columns?: boolean;
-  /** A person can approve each change here. */
+  /** A person can review each change here. */
   deciding?: boolean;
-  decide?: (id: string, choice: MergeChoice) => void;
+  decide?: (id: string, choice?: MergeChoice) => void;
   /** Leave this out where the list itself links to the pull request. */
   onOpenChange?: (path: string, field?: string) => void;
 }) {
@@ -69,13 +69,7 @@ export function PullRequestChangeRows({
           }
           status={
             terminal
-              ? row.decision === 'kept' && (
-                  <span className={styles.note}>
-                    {refusal(row, pullRequest.targetBranch) === 'Leave out'
-                      ? 'Left out'
-                      : `Kept ${pullRequest.targetBranch}`}
-                  </span>
-                )
+              ? row.decision === 'kept' && <span className={styles.note}>Not used</span>
               : row.decision === 'open' && <StatusLabel status="Needs decision" />
           }
           aside={
@@ -130,11 +124,13 @@ export function PullRequestChangeRows({
       {rows}
       <p className={styles.keys}>
         <span>
-          <Key>A</Key> Approve
+          <Key>R</Key> {changes.every(({ conflict }) => conflict) ? 'Use change' : 'Reviewed'}
         </span>
-        <span>
-          <Key>K</Key> Keep {pullRequest.targetBranch}
-        </span>
+        {changes.some(({ conflict }) => conflict) && (
+          <span>
+            <Key>X</Key> Keep {pullRequest.targetBranch}
+          </span>
+        )}
         <span>
           <Key>↑</Key> <Key>↓</Key> Move
         </span>

@@ -1,6 +1,6 @@
 import { ArrowRight, GitBranch, ListChecks, UserRound } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { ChangesCard } from '@/components/changes/ChangesCard';
 import { NumberedWords } from '@/components/issues/NumberedWords';
 import { CheckBlocks, Fact, Facts } from '@/components/page/Facts';
@@ -42,6 +42,7 @@ export function PullRequestOverview({
   resultHref,
   onOpenChange,
   onOpenTab,
+  children,
 }: {
   projectId: string;
   repositoryPath?: string;
@@ -62,6 +63,8 @@ export function PullRequestOverview({
   resultHref?: string;
   onOpenChange: (path: string, field?: string) => void;
   onOpenTab: (tab: 'structured-diff' | 'checks' | 'activity') => void;
+  /** The end of the page. */
+  children?: ReactNode;
 }) {
   const { review, choices, loading, decide } = reviewState;
   const items = useMemo(
@@ -159,6 +162,7 @@ export function PullRequestOverview({
           <ArrowRight aria-hidden="true" size={14} />
         </Link>
       )}
+      {children}
     </div>
   );
 }

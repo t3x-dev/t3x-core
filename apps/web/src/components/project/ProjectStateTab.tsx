@@ -1027,9 +1027,22 @@ export function ProjectStateTab({
       setDismissedHeadHash(null);
       setSnapshotRefreshVersion((version) => version + 1);
       leaveEditMode();
-      toast.success('Saved as one commit', { icon: <T3XHome size={18} /> });
+      toast.success(`Saved as one commit on ${inspectedBranch}`, {
+        icon: <T3XHome size={18} />,
+        action: {
+          label: 'See the change',
+          onClick: () =>
+            pushRoute(
+              getProjectIdHistoryPath(projectId, {
+                repositoryPath,
+                branch: inspectedBranch,
+                commit,
+              })
+            ),
+        },
+      });
     },
-    [inspectedHead, leaveEditMode, reading]
+    [inspectedBranch, inspectedHead, leaveEditMode, projectId, pushRoute, reading, repositoryPath]
   );
   const branchLine =
     canEditRepository && !focusedCommitHash && !editMode && headCommit ? (

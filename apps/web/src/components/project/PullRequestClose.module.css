@@ -1,0 +1,49 @@
+.close {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 32px 0 0;
+  padding: 16px 0 0;
+  border: 0;
+  border-top: 1px solid var(--stroke-default);
+}
+
+.close p {
+  display: grid;
+  flex: 1 1 280px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.close strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.spot {
+  min-width: 192px;
+}
+
+@media (max-width: 640px) {
+  .close {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .close p {
+    flex: none;
+  }
+
+  /* The safe answer keeps the place under the finger. */
+  .close[data-asking] .spot {
+    order: 1;
+  }
+
+  .close[data-asking] button:not(.spot) {
+    order: 2;
+  }
+}

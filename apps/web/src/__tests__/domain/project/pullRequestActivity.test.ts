@@ -115,10 +115,10 @@ describe('activity evidence', () => {
       },
     };
     expect(activityFacts({ ...base, audit }).choices).toEqual([
-      { path: 'trip/price', label: 'Approved' },
-      { path: 'trip/packing: "suitcase"', label: 'Not approved' },
+      { path: 'trip/price', label: 'Reviewed' },
+      { path: 'trip/packing: "suitcase"', label: 'Not used' },
       { path: 'trip/hotel', label: 'Own value', values: ['"Gojo"'] },
-      { path: 'unreadable', label: 'Not approved' },
+      { path: 'unreadable', label: 'Not used' },
     ]);
   });
   it('preserves the message for older records, malformed facts and absent data', () => {

@@ -53,7 +53,7 @@ export function ProjectFileSettings({
       <div className="divide-y divide-[var(--stroke-divider)]">
         <Row
           title="Download as a file"
-          description="All versions with who approved them, branches, schemas, sources and files, and your own conversations. In the other T3X, choose New project, then A T3X file."
+          description="All versions with who committed them, branches, schemas, sources and files, and your own conversations. In the other T3X, choose New project, then A T3X file."
           note={note('download')}
         >
           <Button

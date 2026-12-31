@@ -139,6 +139,19 @@
   background: var(--accent-commit-soft);
   color: var(--accent-commit);
 }
+.swapButton {
+  flex: none;
+  font-size: 13px;
+}
+.effect {
+  margin-top: 16px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+.effect strong {
+  color: var(--text-primary);
+}
 .refreshButton {
   flex: none;
   margin-left: auto;

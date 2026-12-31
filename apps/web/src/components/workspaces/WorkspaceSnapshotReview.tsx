@@ -233,7 +233,7 @@ export function WorkspaceSnapshotReview({
   const errorHeading = state.recovery
     ? 'Decision result unconfirmed'
     : state.refused
-      ? 'Decision refused'
+      ? 'Decision not saved'
       : !view
         ? 'Fixed Review unavailable'
         : state.latestUnavailable
@@ -379,12 +379,12 @@ export function WorkspaceSnapshotReview({
       </Link>
     </>
   ) : rejected ? (
-    'Rejected. The branch was not changed.'
+    'Not used. The branch was not changed.'
   ) : decision ? (
     decision === 'overridden' ? (
       'Override recorded. No commit has been recorded for this Review.'
     ) : (
-      'Accepted. No commit has been recorded for this Review.'
+      'Reviewed. No commit has been recorded for this Review.'
     )
   ) : laterHref ? (
     <>
@@ -403,7 +403,7 @@ export function WorkspaceSnapshotReview({
   const schemaChanges = subjectChanges.schema && (
     <ReviewSchemaChanges {...schemaParts} base={reviewBase} />
   );
-  function renderReview({ facts, primary, more, checks: checkList }: DecisionParts) {
+  function renderReview({ facts, primary, checks: checkList }: DecisionParts) {
     const workbench = (
       <WorkspaceReviewWorkbench
         embedded
@@ -622,7 +622,6 @@ export function WorkspaceSnapshotReview({
               action={
                 <>
                   {!state.recovery && refresh}
-                  {!readOnly && more}
                   {!readOnly && view && !outOfDate && (
                     <Button asChild size="sm" variant="canvas-outline">
                       <Link prefetch={false} href={composeHref}>
@@ -669,7 +668,6 @@ export function WorkspaceSnapshotReview({
                 {tool.canEdit === false ? 'Browse draft' : 'Edit draft'}
               </Button>
             )}
-            {!readOnly && more}
           </>
         }
         primary={commit ? tool.target && tool.next : action}
@@ -703,7 +701,7 @@ export function WorkspaceSnapshotReview({
       view={decisionView}
       outOfDate={
         outOfDate && !tool
-          ? `${stale} It can no longer be approved. Prepare a new review from the current draft.`
+          ? `${stale} It can no longer be committed. Prepare a new review from the current draft.`
           : undefined
       }
       commitBlocker={commitBlocker}

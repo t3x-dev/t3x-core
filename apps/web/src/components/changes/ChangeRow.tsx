@@ -31,7 +31,7 @@ export function ChangeRows({
           <div className={styles.columns} aria-hidden="true">
             <span>Name</span>
             <span>Change</span>
-            {decide && <span>Decision</span>}
+            {decide && <span>Review</span>}
           </div>
         )}
         <ul className={styles.rows} aria-label={label}>

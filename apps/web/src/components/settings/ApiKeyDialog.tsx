@@ -15,7 +15,7 @@ const ALWAYS = [
 ] satisfies TransitionScope[];
 const CHOICES = [
   { scope: 'transition:decide:accept', label: 'Accept changes' },
-  { scope: 'transition:decide:reject', label: 'Reject changes' },
+  { scope: 'transition:decide:reject', label: 'Mark a proposal as not used' },
   { scope: 'transition:commit:create', label: 'Create commits' },
   { scope: 'transition:ref:advance', label: 'Advance branch refs' },
 ] as const satisfies ReadonlyArray<{ scope: TransitionScope; label: string }>;

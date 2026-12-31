@@ -299,7 +299,7 @@ export async function mintBrowser(page: Page, projectId: string, screenshot: str
   await expect(dialog.getByLabel('Expires in (days)')).toHaveValue('7');
   for (const name of [
     'Accept changes',
-    'Reject changes',
+    'Mark a proposal as not used',
     'Create commits',
     'Advance branch refs',
   ]) {

@@ -75,12 +75,26 @@ for all of them.
 
 - **The change is the subject.** Show its place, the value before, the value after
   and the exact words that led to it. Do not describe what the page can show.
-- **A person agrees.** Name who gave a value and who approved it. AI proposes, and
+- **A person agrees.** Name who gave a value and who committed or merged it. AI proposes, and
   its note never looks like the source.
 - **Black, white and gray first.** A color answers one question: added, removed or
   waiting for a person. A page that needs a legend for its colors has too many.
   The posters on Discover are artwork and keep their own colors. No working page
   copies them.
+- **Words are about the change, never about the person.** Nobody approves, rejects or
+  disapproves the work of someone else. A pull request goes in as a whole. A tick says
+  `Reviewed`, and only a conflict needs a choice: `Use change` or keep the branch. A
+  reviewer merges, writes a comment or closes the pull request. The author answers
+  with a new commit. Where a step is the same as on GitHub, use the word of GitHub.
+- **An answer has a color.** A reviewed change is green, and one that is not used is
+  red in the count only. The button that moves the work on stays black.
+- **One next step.** A page that waits for a person says where the work stands in one
+  line, with one black button beside it. Amber waits, green is ready, red needs a
+  repair. The way out, such as closing a pull request, stands at the end of the page
+  and asks once more.
+- **A merge shows both branches.** The branch that gives stands before the arrow and the
+  branch that takes stands after it, wherever a merge can start. The button only says
+  “Merge”, and the question says which branch changes and which one stays as it is.
 - **White cards on light gray.** Thin lines, a quiet name at the left and the value
   at the right. Do not decorate with a frame, a shadow or a tint.
 - **Blocks are the ornament.** They come from the logo. A block that counts stands
@@ -240,10 +254,10 @@ moves home.
 
 On a working page the small logo with its bright amber block marks the one thing
 other tools cannot show: a value that T3X can follow from the exact words to the
-person who approved it.
+person who merged it.
 
 - Show it in the footer of a [value story](../src/components/changes/ValueStory.tsx),
-  only when the words, the author and the approval are all on record. A missing part
+  only when the words, the author and the merge are all on record. A missing part
   means no logo. Do not use it as a seal of truth: the source keeps its own **Not
   verified yet**.
 - Draw it with `<T3XMark size={16} bright />`, always the whole logo with graphite
@@ -270,7 +284,7 @@ the same order:
   Leave the column empty when nothing needs attention. Do not add other tags.
   Each word has one look: gray, amber, red, solid graphite and green, in that
   order. Ready looks like the main button because a person can go on.
-- **Say an outcome in the value column.** Rejected, replaced and closed items did not
+- **Say an outcome in the value column.** Changes requested, replaced and closed items did not
   finish as planned, so they do not use Done.
 - **Open details in place.** Pressing a row opens its details under it. Put
   explanations there. Write a sentence only when something is blocked or broken.
@@ -489,8 +503,8 @@ field in it. Between stages, only the stage and its next action change.
   counts what was added, updated and removed, above the values. Its ribbon has one
   short piece for each change and appears when a change mixes kinds. Use it on a
   card or brief, not on every row.
-- **Show an answer in color.** In a pull request, an approved change is green, a
-  refused one red, a rewritten one graphite, and one that waits amber. The ribbon
+- **Show an answer in color.** In a pull request, a reviewed change is green, one
+  that is not used red, a rewritten one graphite, and one that waits amber. The ribbon
   of [`DecisionTally`](../src/components/project/DecisionTally.tsx) and the pressed
   button use the same colors, always with a word and a sign.
 - **Read a change on one line.** The name of the field with the part that holds it,
@@ -751,8 +765,8 @@ exception.
   `2px solid var(--ring)`. Each page has one `h1`, and the project name in the
   header is not one. On a phone the header is one row with the project and the
   menu, then the tabs.
-- **Keys:** `/` opens the one search of a project. On a pull request `A`
-  approves, `K` keeps the target branch and the arrows move. A key acts only on
+- **Keys:** `/` opens the one search of a project. On a pull request `R`
+  marks a change as reviewed, `X` keeps the branch in a conflict and the arrows move. A key acts only on
   the change that has the focus, never while a person types or a dialog is open.
   Listen with `isPlainKey`, draw a key with `Key`, and name it beside the list.
 

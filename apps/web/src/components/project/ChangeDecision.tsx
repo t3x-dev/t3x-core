@@ -1,6 +1,5 @@
-import { Check, X } from 'lucide-react';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { type PullRequestChange, refusal } from '@/domain/project/pullRequestChanges';
+import type { PullRequestChange } from '@/domain/project/pullRequestChanges';
 import {
   formatSlotValue,
   type MergeChoice,
@@ -8,7 +7,10 @@ import {
 } from '@/domain/project/pullRequestMergeReview';
 import styles from './ChangeDecision.module.css';
 
-/** Approve one change, keep what the target branch has, or write another value. */
+/**
+ * A pull request goes in as a whole, so a change without a conflict only has a tick for having been
+ * looked at. A conflict needs one of the two values, or another one.
+ */
 export function ChangeDecision({
   change,
   targetBranch,
@@ -18,41 +20,52 @@ export function ChangeDecision({
   change: PullRequestChange;
   targetBranch: string;
   disabled?: boolean;
-  onChoose: (choice: MergeChoice) => void;
+  /** Without a choice, the change is open again. */
+  onChoose: (choice?: MergeChoice) => void;
 }) {
-  const { name, decision } = change;
+  const { name, decision, conflict } = change;
   // The text field appears with the new choice, so it takes the focus once it is there.
   const focusOwn = useRef(false);
-  const refuse = refusal(change, targetBranch);
-  const answers = [
-    { word: 'Approve', label: `Approve ${name}`, side: 'source', active: decision === 'approved' },
-    { word: refuse, label: `${refuse}: ${name}`, side: 'target', active: decision === 'kept' },
-  ] as const;
+  const reviewed = decision === 'reviewed';
+  const kept = decision === 'kept';
   const writeOwn = () => {
     if (decision === 'own') return;
     focusOwn.current = true;
     onChoose({ value: change.after ?? change.before ?? '' } as Exclude<MergeChoice, string>);
   };
+  if (!conflict)
+    return (
+      <fieldset className={styles.decision} aria-label={`Review ${name}`} disabled={disabled}>
+        <label className={styles.reviewed} data-checked={reviewed || undefined}>
+          <input
+            type="checkbox"
+            aria-label={`Reviewed: ${name}`}
+            checked={reviewed}
+            onChange={({ target }) => onChoose(target.checked ? 'source' : undefined)}
+          />
+          Reviewed
+        </label>
+      </fieldset>
+    );
   return (
-    <fieldset className={styles.decision} aria-label={`Decide ${name}`} disabled={disabled}>
-      {answers.map(({ word, label, side, active }) => (
-        <button
-          key={side}
-          type="button"
-          data-side={side}
-          aria-label={label}
-          aria-pressed={active}
-          onClick={() => active || onChoose(side)}
-        >
-          {active &&
-            (side === 'source' ? (
-              <Check aria-hidden="true" size={14} />
-            ) : (
-              <X aria-hidden="true" size={14} />
-            ))}
-          {word}
-        </button>
-      ))}
+    <fieldset className={styles.decision} aria-label={`Resolve ${name}`} disabled={disabled}>
+      <button
+        type="button"
+        data-side="source"
+        aria-label={`Use change: ${name}`}
+        aria-pressed={reviewed}
+        onClick={() => reviewed || onChoose('source')}
+      >
+        Use change
+      </button>
+      <button
+        type="button"
+        aria-label={`Keep ${targetBranch}: ${name}`}
+        aria-pressed={kept}
+        onClick={() => kept || onChoose('target')}
+      >
+        Keep {targetBranch}
+      </button>
       {change.field !== undefined && (
         <button
           type="button"
@@ -76,7 +89,7 @@ function OwnValue({
 }: {
   change: PullRequestChange;
   focus: RefObject<boolean>;
-  onChoose: (choice: MergeChoice) => void;
+  onChoose: (choice?: MergeChoice) => void;
 }) {
   const [text, setText] = useState(() => formatSlotValue(change.after));
   const field = useRef<HTMLTextAreaElement>(null);

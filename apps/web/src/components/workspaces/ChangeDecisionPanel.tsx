@@ -8,7 +8,6 @@ import {
   GitBranch,
   History,
   Loader2,
-  MoreHorizontal,
   Pencil,
   ShieldAlert,
   Sparkles,
@@ -17,13 +16,6 @@ import Link from 'next/link';
 import { type ReactNode, useId, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
 import { composeActorLabel } from '@/domain/composePresentation';
 import {
@@ -41,7 +33,6 @@ type DecisionOutcome = 'accepted' | 'overridden' | 'rejected';
 export interface DecisionParts {
   facts?: ReactNode;
   primary?: ReactNode;
-  more?: ReactNode;
   checks?: ReactNode;
 }
 
@@ -93,7 +84,6 @@ export function ChangeDecisionPanel({
   const acceptAllowed = !commitBlocker && view.capabilities.accept.disposition === 'allowed';
   const overrideAllowed =
     !commitBlocker && !acceptAllowed && view.capabilities.override.disposition === 'allowed';
-  const rejectAllowed = view.capabilities.reject.disposition === 'allowed';
   const unresolved = checks.some(
     (check) => check.status === 'missing' || check.status === 'inconclusive'
   );
@@ -169,31 +159,6 @@ export function ChangeDecisionPanel({
       </Button>
     )
   ) : null;
-  const more =
-    canDecide && rejectAllowed ? (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            aria-label="More actions"
-            size="sm"
-            variant="canvas-outline"
-            disabled={busy}
-          >
-            <MoreHorizontal aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="max-w-[min(18rem,85vw)]">
-          <DropdownMenuLabel className="whitespace-normal text-xs font-normal">
-            Rejecting keeps an audit record and leaves the branch unchanged.
-          </DropdownMenuLabel>
-          <DropdownMenuItem disabled={busy} onSelect={() => onDecide('rejected')}>
-            <CircleAlert aria-hidden="true" className="mr-2 size-4" />
-            Reject change
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    ) : null;
   const reviewChecks = (
     <WorkspaceReviewValidation
       checks={checks}
@@ -353,8 +318,6 @@ export function ChangeDecisionPanel({
                   Continue editing
                 </Button>
               ) : null}
-
-              {more}
               {primary}
             </div>
           )}
@@ -362,7 +325,7 @@ export function ChangeDecisionPanel({
       )}
     </section>
   );
-  return renderLayout ? renderLayout({ facts, primary, more, checks: reviewChecks }) : facts;
+  return renderLayout ? renderLayout({ facts, primary, checks: reviewChecks }) : facts;
 }
 
 function CheckRow({ check, summaryOnly }: { check: ChangeCheckRow; summaryOnly?: boolean }) {
@@ -474,8 +437,8 @@ function panelStatus(
       return {
         tone: 'rejected' as const,
         icon: CircleAlert,
-        title: 'Rejected',
-        detail: 'The decision is recorded. The branch was not changed.',
+        title: 'Not used',
+        detail: 'The branch was not changed. Change the draft and review it again.',
       };
     return {
       tone: 'done' as const,

@@ -16,11 +16,12 @@ import {
 
 /**
  * `open` waits for a person. `included` goes in without a conflict, and nobody has answered it yet.
- * `own` is a value that a reviewer wrote.
+ * `reviewed` goes in, and a person said so. `kept` answers a conflict with the value of the
+ * target branch, and `own` with a value that a person wrote.
  */
-export type ChangeDecision = 'open' | 'included' | 'approved' | 'kept' | 'own';
+export type ChangeDecision = 'open' | 'included' | 'reviewed' | 'kept' | 'own';
 
-/** One change of a pull request, to approve or not. */
+/** One change of a pull request. A review is about the change, never about the person. */
 export interface PullRequestChange extends NamedChange {
   id: string;
   /** Names the change in words for a screen reader. No other change has the same name. */
@@ -31,7 +32,7 @@ export interface PullRequestChange extends NamedChange {
   field?: string;
   /** What the target branch has now. */
   before?: unknown;
-  /** What approving gives, or the value that a reviewer wrote. */
+  /** What the merge gives, or the value that a reviewer wrote. */
   after?: unknown;
   /** What the pull request proposes. */
   proposed?: unknown;
@@ -78,12 +79,12 @@ function innerCrumbs(field: unknown, steps: string[]) {
 
 const decided = (choice: MergeChoice | undefined, conflict: boolean): ChangeDecision => {
   if (choice === undefined) return conflict ? 'open' : 'included';
-  return choice === 'source' ? 'approved' : choice === 'target' ? 'kept' : 'own';
+  return choice === 'source' ? 'reviewed' : choice === 'target' ? 'kept' : 'own';
 };
 
 /**
- * Every change that the pull request makes to the target branch, conflicts first. A refused change
- * stays in the list and in its place, so a press never moves the next button.
+ * Every change that the pull request makes to the target branch, conflicts first. A change that
+ * is not used stays in the list and in its place, so a press never moves the next button.
  */
 export function pullRequestChanges(
   review: Pick<ApiPullRequestMergeReview, 'nodes' | 'changes'>,
@@ -135,7 +136,3 @@ export const changesAt = (changes: PullRequestChange[], path: string, field?: st
       ? `${path}/`.startsWith(`${change.path}/`)
       : change.path === path && (field === undefined || change.field === field)
   );
-
-/** What not approving means. */
-export const refusal = ({ before }: Pick<PullRequestChange, 'before'>, target: string) =>
-  before === undefined ? 'Leave out' : `Keep ${target}`;

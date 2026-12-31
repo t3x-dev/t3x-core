@@ -442,17 +442,75 @@
   font-size: 14px;
   line-height: 20px;
 }
-.header > .footerActions {
-  grid-row: 2;
-  grid-column: 2;
-  align-self: center;
+/* Stays in sight while the changes scroll, so the way on is never lost. */
+.nextStep {
+  --tone: var(--diff-modified-accent);
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 16px;
+  margin: 0 var(--page-gutter) 8px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--stroke-default);
+  border-left: 4px solid var(--tone);
+  border-radius: var(--corner-control);
+  background: var(--surface-card);
+}
+.nextStep[data-tone="ready"] {
+  --tone: var(--diff-added-accent);
+}
+.nextStep[data-tone="stop"] {
+  --tone: var(--diff-removed-accent);
+}
+.nextStep[data-tone="busy"] {
+  --tone: var(--stroke-strong);
+}
+.direction {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 6px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.direction strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.direction svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--text-secondary);
+}
+.nextStep .footerSummary {
+  flex: 1 1 280px;
+  min-width: 0;
+  padding-block: 6px;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+.nextStep .footerSummary > * + span {
+  margin-inline-start: 8px;
 }
 .footerSummary small {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 0 12px;
   margin-top: 4px;
   font-size: 13px;
+}
+.footerSummary small span {
+  flex: none;
 }
 .footerSummary small[data-state="error"] {
   color: var(--status-error);
@@ -461,54 +519,17 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.versionPair {
-  display: inline-block;
-  margin-inline-start: 12px;
-}
 .footerSummary strong,
-.versionPair code {
+.footerSummary code {
   color: var(--text-primary);
 }
 .commandError {
   margin-inline-end: 12px;
   color: var(--status-error);
 }
-.actionSlot {
-  position: relative;
-}
-.footerActions[data-confirming="true"] > .recheckSlot,
-.footerActions[data-confirming="true"] > .actionSlot > button {
-  visibility: hidden;
-}
 .confirmation {
-  position: absolute;
-  inset: 0;
-}
-.confirmation > button:first-child {
-  width: 100%;
-  height: 100%;
-}
-.confirmation > button:last-child {
-  position: absolute;
-  bottom: 0;
-  white-space: nowrap;
-}
-.confirmation[data-action="merge"] > button:last-child {
-  right: calc(100% + 8px);
-}
-.confirmation[data-action="close"] > button:last-child {
-  left: calc(100% + 8px);
-}
-.closeButton {
-  color: var(--status-error);
-  border: 1px solid currentColor;
-  background: var(--surface-card);
-}
-.footerActions .mergeButton span {
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: flex;
+  gap: 8px;
 }
 .footerActions {
   display: flex;
@@ -516,7 +537,6 @@
   gap: 8px;
 }
 .secondaryAction,
-.closeButton,
 .mergeButton {
   display: inline-flex;
   align-items: center;
@@ -545,17 +565,6 @@
   width: 16px;
   height: 16px;
 }
-.quietAction {
-  min-height: 32px;
-  padding: 4px 12px;
-  color: var(--text-secondary);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-}
-.quietAction:hover:not(:disabled) {
-  color: var(--status-error);
-}
 @media (max-width: 1050px) {
   .changesLayout,
   .overviewGrid {
@@ -582,22 +591,17 @@
   .content {
     padding: 20px var(--page-gutter) 24px;
   }
-  .header > .footerActions {
-    grid-row: 4;
-    grid-column: 1 / -1;
-    margin-top: 12px;
+  /* The next step takes the full width. */
+  .nextStep {
+    padding: 12px;
   }
-  /* The next step takes the full width. The smaller choices share the row under it. */
-  .header > .footerActions > :last-child {
+  .nextStep .footerActions,
+  .nextStep .footerActions > button {
     flex: 1 0 100%;
-    order: -1;
   }
-  .header > .footerActions > :last-child > button:only-child,
-  .header > .footerActions > button:last-child {
-    width: 100%;
-  }
-  .footerActions .mergeButton span {
-    max-width: none;
+  .nextStep .confirmation {
+    flex: 1 0 100%;
+    flex-direction: column-reverse;
   }
   .footerActions button {
     min-height: 44px;

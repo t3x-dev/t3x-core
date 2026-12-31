@@ -9,7 +9,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { CheckBlocks } from '@/components/page/Facts';
 import { When } from '@/components/shared/When';
 import { shortHash } from '@/domain/format/formatters';
@@ -123,6 +123,7 @@ export function PullRequestChecksPanel({
   reportHref,
   outdated,
   canRecheck,
+  recheck,
   rerunning,
   requiresRecheck,
   onConflict,
@@ -134,6 +135,14 @@ export function PullRequestChecksPanel({
   reportHref?: string;
   outdated: boolean;
   canRecheck: boolean;
+  /** Runs the same checks again. A moved branch does this by itself. */
+  recheck?: {
+    label: string;
+    name: string;
+    icon: ReactNode;
+    disabled: boolean;
+    onPress: () => void;
+  };
   rerunning: boolean;
   requiresRecheck: boolean;
   onConflict?: () => void;
@@ -177,7 +186,7 @@ export function PullRequestChecksPanel({
     : requiresRecheck
       ? 'Save and recheck the edited values in Changes before merging.'
       : outdated
-        ? 'The branch heads no longer match this comparison. Rerun checks before merging.'
+        ? 'The branch heads no longer match this comparison. Run the checks again before merging.'
         : terminal
           ? checks.length
             ? pr.status === 'merged'
@@ -203,6 +212,18 @@ export function PullRequestChecksPanel({
           {checks.length > 0 && <span>{passedCheckCount(checks)}</span>}
           {outdated && <strong>Outdated</strong>}
           {checks.length > 0 && <CheckBlocks checks={checks} />}
+          {recheck && (
+            <button
+              type="button"
+              aria-label={recheck.name}
+              className={detailStyles.textButton}
+              disabled={recheck.disabled}
+              onClick={recheck.onPress}
+            >
+              {recheck.icon}
+              {recheck.label}
+            </button>
+          )}
         </header>
         {initialCheckId && !current && (
           <output className={styles.empty}>
