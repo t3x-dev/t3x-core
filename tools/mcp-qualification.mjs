@@ -205,7 +205,7 @@ async function qualify(selected) {
       '--filter=t3x-api-server',
       ...(selected.some((phase) => phase.name !== 'oauth-delegation')
         ? ['--filter=t3x-webui']
-        : []),
+        : ['--filter=t3x-webui^...']),
     ],
     env
   ).catch(() => ({ code: 1 }));
