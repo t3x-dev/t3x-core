@@ -3,13 +3,8 @@ import { type CheckItem, type CheckRecord, object, textValue } from './checks';
 
 export function checkExplanation(record: CheckRecord, item: CheckItem) {
   const summary = item.summary.trim();
-  if (record.kind === 'review' && item.status === 'passed') {
-    if (item.id === 'replay')
-      return 'Replaying the recorded operations reproduced the proposed State.';
-    if (item.id === 'validation') return 'The reviewed content met the Schema requirements.';
-    if (item.id === 'integrity') return 'The recorded objects matched their digests.';
-  }
-  if (record.kind === 'review' && item.status === 'not_observed') return '';
+  // The name says what was checked, and the tag says how it went.
+  if (item.status === 'passed' || item.status === 'not_observed') return '';
   if (summary.toLowerCase() === item.status || item.findings.some((f) => f.message === summary))
     return '';
   return summary;

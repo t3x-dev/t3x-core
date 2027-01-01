@@ -72,7 +72,8 @@
   max-width: 420px;
 }
 .branchField > span,
-.formFields label > span {
+.formFields label > span,
+.formFields > div > span {
   font-size: 13px;
   font-weight: 600;
 }
@@ -201,13 +202,14 @@
   margin-top: 16px;
   gap: 16px;
 }
-.formFields label {
+.formFields label,
+.formFields > div {
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
 }
-.formFields label small {
+.formFields small {
   margin-left: 8px;
   color: var(--text-secondary);
   font-size: 13px;

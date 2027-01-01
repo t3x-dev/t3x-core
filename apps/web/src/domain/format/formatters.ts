@@ -1,4 +1,5 @@
 import type { CommitDisplayFields } from '@t3x-dev/api-client';
+import { changeHeadline, operationCrumbs } from '@/domain/changes/changePresentation';
 import { composeActorLabel } from '@/domain/composePresentation';
 
 /**
@@ -68,10 +69,22 @@ export const workspaceMessage =
 export const countedMessage =
   /^(?:Add|Edit|Update|Remove|Change) \d+ fields in \d+ places(?: and update Schema)?$/;
 
-/** A conversation title is source context, never a substitute for a committed description. */
-export function commitTitle(message: string | null | undefined, operationCount?: number): string {
+/**
+ * A conversation title is source context, never a substitute for a committed description. Without
+ * a message, the fields that changed name the commit.
+ */
+export function commitTitle(
+  message: string | null | undefined,
+  operationCount?: number,
+  paths?: readonly string[]
+): string {
   const recorded = message?.trim();
   if (recorded) return workspaceMessage.test(recorded) ? 'Workspace submission' : recorded;
+  if (paths?.length)
+    return changeHeadline(
+      paths.map((path) => ({ kind: 'edited', crumbs: operationCrumbs(path) })),
+      true
+    );
   return operationCount === undefined
     ? 'No commit message'
     : `No message · ${operationCount} edit${operationCount === 1 ? '' : 's'}`;

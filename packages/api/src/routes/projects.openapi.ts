@@ -34,6 +34,7 @@ import {
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Context } from 'hono';
 import { isAuthenticationDisabled } from '../lib/auth-config';
+import { changedPaths } from '../lib/commit-reading';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { GuestPolicyDeniedError, getGuestPolicy, guestPolicyDenied } from '../lib/guest-policy';
@@ -211,6 +212,7 @@ projectRoutes.openapi(listProjectsRoute, async (c) => {
     return page.map((p) => {
       const actions = actionsById.get(p.projectId) ?? [];
       const { counts, lastChange, address } = detailsById.get(p.projectId) ?? {};
+      const paths = lastChange?.operations && changedPaths(lastChange.operations);
       return {
         ...(address ?? {
           namespace: null,
@@ -236,7 +238,13 @@ projectRoutes.openapi(listProjectsRoute, async (c) => {
           commits_count: counts?.commitsCount ?? 0,
           branches_count: counts?.branchesCount ?? 0,
           outputs_count: counts?.outputsCount ?? 0,
-          last_change: lastChange ?? null,
+          last_change: lastChange
+            ? {
+                message: lastChange.message,
+                at: lastChange.at,
+                ...(paths ? { changed_paths: paths } : {}),
+              }
+            : null,
           ...(fieldsById && { fields_count: fieldsById.get(p.projectId)?.fields ?? null }),
         }),
       };

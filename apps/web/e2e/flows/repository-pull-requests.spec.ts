@@ -2,27 +2,42 @@ import { deferred } from '../../src/__tests__/hooks/deferred';
 import {
   API_BASE,
   cleanupProject,
+  createTestBranch,
   createTestCommitFromTrees,
   createTestProject,
 } from '../fixtures/api-helpers';
+import { commitPrd, createRenewedWorkspaceFixture, WORKSPACE_PRD } from '../fixtures/renewed-workspace';
 import { expect, test } from '../fixtures/test';
 
 test('filter PRs and inspect the checks recorded for that proposal', async ({
   page,
   request,
 }, testInfo) => {
-  const { projectId, name } = await createTestProject(request, 'pr-list-' + Date.now());
-  const url = `/${process.env.T3X_E2E_NAMESPACE || 't3x-dev'}/${name}/pull-requests`;
+  // A schema is what gives a pull request its checks.
+  const {
+    projectId,
+    repoPath,
+    material,
+    commitHash: main,
+  } = await createRenewedWorkspaceFixture(
+    request,
+    'pr list',
+    process.env.T3X_E2E_NAMESPACE || 't3x-dev'
+  );
+  const url = `${repoPath}/pull-requests`;
   const api = API_BASE + '/projects/' + projectId + '/pull-requests';
-  const commit = (branch: string, value: number, parent?: string) =>
-    createTestCommitFromTrees(request, projectId, [{ key: 'r', slots: { value }, children: [] }], {
+  const commit = (branch: string, title: string, base: string) =>
+    commitPrd(request, {
+      projectId,
       branch,
-      message: 'Update the checklist count',
-      ...(parent ? { expectedHead: parent } : {}),
+      base,
+      material,
+      prd: { ...WORKSPACE_PRD, title },
+      reason: 'Update the checklist title',
     });
   try {
-    const main = await commit('main', 1);
-    const source = await commit('review-checklist', 2, main);
+    await createTestBranch(request, projectId, 'review-checklist', { parentBranch: 'main' });
+    const source = await commit('review-checklist', 'Two steps', main);
     const response = await request.post(api, {
       data: {
         source_branch: 'review-checklist',
@@ -32,7 +47,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
         expected_target_commit_id: main,
       },
     });
-    expect(response.ok()).toBeTruthy();
+    expect(response.ok(), await response.text()).toBeTruthy();
     const { number, author_id: author, checks } = (await response.json()).data;
     expect(checks.length).toBeGreaterThan(0);
 
@@ -47,7 +62,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await expect(row).toContainText('review-checklist');
     await expect(row).toContainText('main');
     await row.click();
-    await expect(shortcut).toContainText(String(checks.length));
+    await expect(shortcut).toContainText('2 of 2 checks passed');
     await expect(
       page.getByRole('button', {
         name: 'View PR #' + number + ': Finish the delivery checklist',
@@ -76,21 +91,21 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
       'aria-selected',
       'true'
     );
-    await expect(page.getByText(checks[0].title, { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Inspect Schema validation in Run' })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('prlist-checks.png'),
       animations: 'disabled',
     });
     const overview = page.getByRole('tab', { name: 'Overview' });
-    const field = page.getByRole('button', { name: 'Inspect r.value', exact: true });
+    const field = page.getByRole('button', { name: 'Inspect prd.title', exact: true });
     await overview.click();
     await expect(page).toHaveURL(/prTab=overview/);
     // The way to the full change sits in the story of the value. The first story is open.
-    await page.getByRole('button', { name: 'Review r.value', exact: true }).click();
+    await page.getByRole('button', { name: 'Review prd.title', exact: true }).click();
     await expect(field).toHaveAttribute('aria-pressed', 'true');
     await expect(field).toBeFocused();
     await expect(page).toHaveURL(/prTab=structured-diff/);
-    const mark = page.getByRole('checkbox', { name: 'Mark r.value as read' });
+    const mark = page.getByRole('checkbox', { name: 'Mark prd.title as read' });
     await mark.check();
     await expect(page.getByRole('button', { name: 'Next unread' })).toBeDisabled();
     await expect(page.getByText('1 of 1 field read', { exact: true })).toBeVisible();
@@ -98,13 +113,13 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await expect(page).toHaveURL(/prTab=overview/);
     await page.reload();
     const changes = page.getByRole('region', { name: 'Changes in this pull request' });
-    await expect(changes).toContainText('1 not reviewed yet');
-    await expect(changes.getByRole('button', { name: 'Review r.value' })).toBeVisible();
+    await expect(changes).toContainText('1 unreviewed');
+    await expect(changes.getByRole('button', { name: 'Review prd.title' })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('proverview-resume.png'),
       animations: 'disabled',
     });
-    await changes.getByRole('button', { name: 'Review r.value' }).click();
+    await changes.getByRole('button', { name: 'Review prd.title' }).click();
     await expect(field).toBeFocused();
     await page.screenshot({
       path: testInfo.outputPath('prchanges-field.png'),
@@ -120,17 +135,12 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
 
     await page.getByRole('tab', { name: 'Checks', exact: true }).click();
     const inspected = checks.find(
-      (item: { title: string }) => item.title === 'Target branch freshness'
+      (item: { kind: string }) => item.kind === 'review_requirement'
     );
     expect(inspected).toBeDefined();
-    const openCheck = page.getByRole('link', {
-      name: 'Inspect ' + inspected.title + ' in Run',
-      exact: true,
-    });
+    const title = 'Schema validation';
+    const openCheck = page.getByRole('link', { name: `Inspect ${title} in Run`, exact: true });
     await expect(openCheck).toBeVisible();
-    const titles = (
-      await page.getByRole('link', { name: /^Inspect .* in Run$/ }).allTextContents()
-    ).map((title) => title.trim());
     await openCheck.focus();
     await openCheck.evaluate((link) => link.scrollIntoView({ block: 'center' }));
     await page.screenshot({
@@ -138,16 +148,11 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
       animations: 'disabled',
     });
     await openCheck.click();
-    await expect(page.getByRole('heading', { name: inspected.title, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
     const activeCheck = page
       .getByRole('navigation', { name: 'Checks in this record' })
       .locator('button[aria-current="true"]');
-    await expect(
-      page
-        .getByRole('navigation', { name: 'Checks in this record' })
-        .locator('button > span:first-child')
-    ).toHaveText(titles);
-    await expect(activeCheck).toContainText(inspected.title);
+    await expect(activeCheck).toContainText(title);
     await expect(activeCheck).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole('link', { name: 'Open PR checks' })).toHaveCount(0);
     const original = page.url();
@@ -187,7 +192,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await expect(openCheck).toBeVisible();
 
     // A moved branch runs the checks again by itself. Until then the old ones say so.
-    const advanced = await commit('review-checklist', 3, source);
+    const advanced = await commit('review-checklist', 'Three steps', source);
     const rerun = deferred<void>();
     await page.route(
       '**/checks/rerun',
@@ -200,7 +205,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Previous checks' })).toBeVisible();
     await expect(page.getByTitle(advanced, { exact: true })).toBeVisible();
-    await expect(page.getByText(/A branch moved, so the checks run again/)).toBeVisible();
+    await expect(page.getByText('Checks running')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Merge PR' })).toHaveCount(0);
     await page.screenshot({
       path: testInfo.outputPath('prchecks-old.png'),
@@ -212,7 +217,7 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
     );
     rerun.resolve();
     expect((await updated).ok()).toBeTruthy();
-    await expect(page.getByRole('heading', { name: 'Readiness checks' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Checks', exact: true })).toBeVisible();
     await expect(
       page
         .getByRole('complementary', { name: 'Check context' })
@@ -224,7 +229,12 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
       animations: 'disabled',
     });
     await page.goto(original);
-    await expect(page.getByText(/no longer in the saved PR summary/)).toBeVisible();
+    // An old link opens the run it came from. The newer run is one click away.
+    await expect(page.getByText('Earlier run')).toBeVisible();
+    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+    const runs = page.getByRole('list', { name: 'Runs' });
+    await expect(runs.getByRole('link', { name: /^Run 1 / })).toHaveAttribute('aria-current', 'true');
+    await expect(runs.getByRole('link', { name: /^Run 2 / })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('prchecks-replaced.png'),
       animations: 'disabled',
@@ -250,13 +260,14 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
       loading.resolve();
     }
     await expect(page.getByRole('button', { name: 'Merge PR' })).toBeEnabled();
-    await expect(page.getByText(/linked result is no longer in this PR summary/)).toBeVisible();
+    await expect(page.getByText('Result not found')).toBeVisible();
     await expect(page.locator('article[aria-current="location"]')).toHaveCount(0);
     await page.screenshot({
       path: testInfo.outputPath('prjourney-replaced.png'),
       animations: 'disabled',
     });
-    const draftHead = await commit('draft-checklist', 4, main);
+    await createTestBranch(request, projectId, 'draft-checklist', { parentBranch: 'main' });
+    const draftHead = await commit('draft-checklist', 'Four steps', main);
     const draftResponse = await request.post(api, {
       data: {
         source_branch: 'draft-checklist',
@@ -279,16 +290,14 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
         expect.objectContaining({ kind: 'merge_simulation', status: 'pending' }),
       ])
     );
-    await expect(page.getByRole('link', { name: 'View details in Run' })).toBeVisible();
-    await expect(page.getByText('Pending', { exact: true })).toBeVisible();
+    await expect(page.getByText('Not run', { exact: true })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('prchecks-draft.png'),
       animations: 'disabled',
     });
     await startChecks.click();
     await expect(page.getByRole('button', { name: 'Rerun readiness' })).toBeEnabled();
-    await expect(page.getByText('Pending', { exact: true })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'View details in Run' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open in Run' })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('prchecks-started.png'),
       animations: 'disabled',
@@ -432,7 +441,7 @@ test('create from the inspected revisions only and reopen the existing PR', asyn
     expect(after.activity.filter((item: { type: string }) => item.type === 'closed')).toHaveLength(
       1
     );
-    await expect(page.getByText(/closed without merging.*was not changed/)).toBeVisible();
+    await expect(page.getByText(/Closed without merging/).first()).toBeVisible();
     await expect(page.getByRole('link', { name: /Result commit/ })).toHaveCount(0);
     await page.screenshot({
       path: testInfo.outputPath('prfinish-close-receipt.png'),
@@ -440,7 +449,7 @@ test('create from the inspected revisions only and reopen the existing PR', asyn
     });
     await existing.click();
     await page.getByRole('tab', { name: 'Overview' }).click();
-    await expect(page.getByText('Closed without merging.', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/Closed without merging/).first()).toBeVisible();
     await expect(page.getByRole('link', { name: /Result commit/ })).toHaveCount(0);
     await expect(close).toHaveCount(0);
     await expect(page.getByText('Loading changes…')).toHaveCount(0);
@@ -449,13 +458,12 @@ test('create from the inspected revisions only and reopen the existing PR', asyn
       path: testInfo.outputPath('prfinish-closed.png'),
       animations: 'disabled',
     });
-    await page.getByRole('tab', { name: 'Activity' }).click();
-    const trail = page.getByRole('region', { name: 'Pull request audit trail' });
+    const trail = page.getByRole('region', { name: 'Conversation' });
+    await trail.getByRole('button', { name: /^All events/ }).click();
     await expect(trail.getByRole('listitem')).toHaveCount(after.activity.length);
     const row = trail
       .getByRole('listitem')
       .filter({ has: page.getByRole('heading', { name: 'Closed', exact: true }) });
-    await expect(row).toContainText('closed without merging');
     const closer = after.activity.find((item: { type: string }) => item.type === 'closed').actor_id;
     await expect(row).toContainText(closer === 'current-user'
         ? 'Actor not recorded'

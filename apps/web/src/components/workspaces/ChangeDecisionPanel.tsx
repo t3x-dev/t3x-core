@@ -97,31 +97,27 @@ export function ChangeDecisionPanel({
       ? {
           tone: 'override' as const,
           icon: AlertTriangle,
-          title: 'Review out of date',
-          detail: outOfDate,
+          title: outOfDate,
         }
       : readOnly && !decided && !historical
         ? {
             tone: 'historical' as const,
             icon: History,
             title: 'Read-only review',
-            detail: 'Your session can read this snapshot. Decisions are unavailable.',
           }
         : historical
           ? {
               tone: 'historical' as const,
               icon: History,
               title: 'Recorded review',
-              detail: 'Checks recorded for this snapshot.',
             }
           : busy && !decided
             ? {
                 tone: 'historical' as const,
                 icon: History,
                 title: working ? 'Recording decision…' : 'Decision unavailable',
-                detail: 'These checks apply only to this saved version.',
               }
-            : panelStatus(view, acceptAllowed, overrideAllowed, contentValidation, unresolved);
+            : panelStatus(view, acceptAllowed, overrideAllowed, unresolved);
 
   const canDecide = !decided && !historical && !readOnly;
   const primary = canDecide ? (
@@ -200,7 +196,6 @@ export function ChangeDecisionPanel({
           <status.icon aria-hidden="true" className={`size-4 ${STATUS_TONE[status.tone].icon}`} />
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">{status.title}</h2>
         </div>
-        <p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">{status.detail}</p>
       </header>
 
       {!renderLayout && (
@@ -306,13 +301,12 @@ export function ChangeDecisionPanel({
                   if (event.target.value.trim()) setReasonError(false);
                   onOverrideReasonChange(event.target.value);
                 }}
-                placeholder="Recorded in the audit history."
                 ref={reasonRef}
                 value={overrideReason}
               />
               {reasonError && !overrideReason.trim() ? (
                 <span className="font-medium text-[var(--status-error)]" role="alert">
-                  Write a reason first.
+                  Reason required
                 </span>
               ) : null}
             </label>
@@ -437,7 +431,6 @@ function panelStatus(
   view: TransitionViewV1,
   acceptAllowed: boolean,
   overrideAllowed: boolean,
-  contentValidation?: ContentValidation,
   unresolved = false
 ) {
   if (view.decision.observation === 'supplied') {
@@ -446,53 +439,33 @@ function panelStatus(
         tone: 'rejected' as const,
         icon: CircleAlert,
         title: 'Not used',
-        detail: 'The branch was not changed. Change the draft and review it again.',
       };
     return {
       tone: 'done' as const,
       icon: CheckCircle2,
       title:
         view.history.observation !== 'committed'
-          ? 'Decision recorded'
+          ? 'Not committed'
           : view.decision.outcome === 'overridden'
             ? 'Committed with override'
             : 'Committed',
-      detail:
-        view.history.observation === 'committed'
-          ? 'This change is part of the branch history.'
-          : 'No commit has been recorded.',
     };
   }
   if (acceptAllowed)
     return {
       tone: unresolved ? ('historical' as const) : ('ready' as const),
       icon: unresolved ? CircleDashed : CheckCircle2,
-      title: unresolved ? 'Decision permitted' : 'Ready to commit',
-      detail: unresolved
-        ? 'Some checks have no recorded conclusion. Review the available evidence.'
-        : contentValidation === 'not_applicable'
-          ? 'Schema is ready to commit. No business content is being submitted; content validation is not applicable yet.'
-          : 'Checks passed for this snapshot. The Draft and branch are checked again when you commit.',
+      title: unresolved ? 'Checks inconclusive' : 'Ready to commit',
     };
   if (overrideAllowed)
     return {
       tone: 'override' as const,
       icon: AlertTriangle,
-      ...(missingEvidence(view)
-        ? {
-            title: 'A value has no checked source',
-            detail:
-              'You can still commit it. Say why it is right, and the history keeps your reason.',
-          }
-        : {
-            title: 'Commit needs an override',
-            detail: 'A check failed. You can still commit with a recorded reason.',
-          }),
+      title: missingEvidence(view) ? 'Source missing' : 'Override required',
     };
   return {
     tone: 'blocked' as const,
     icon: ShieldAlert,
     title: 'Commit blocked',
-    detail: 'Resolve the items below before this change can be committed.',
   };
 }

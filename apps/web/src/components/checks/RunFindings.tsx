@@ -40,7 +40,7 @@ export function FindingDetails({
     ].includes(finding.message);
   const missingField =
     required && !source && severity === 'gap' && finding.code === 'REQUIRED_SLOT_MISSING';
-  const message = missingField ? '' : required ? 'Required before commit.' : finding.message;
+  const message = missingField ? '' : required ? 'Required field' : finding.message;
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     if (source && selected) ref.current?.scrollIntoView?.({ block: 'nearest' });
@@ -164,8 +164,7 @@ export function RunFindings({
   if (!rows.length)
     return (
       <section className={s.empty}>
-        <h2>No findings recorded</h2>
-        <p>See Overview for the result and scope of each check.</p>
+        <h2>No findings</h2>
       </section>
     );
   return (

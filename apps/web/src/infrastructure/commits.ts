@@ -147,6 +147,7 @@ function normalizeApiCommit(
       committed_by: raw.committed_by,
       decided_by: raw.decided_by,
       operation_count: raw.operation_count,
+      changed_paths: raw.changed_paths,
       ...(raw.moves ? { moves: raw.moves } : {}),
       committed_at: raw.recordedAt,
       content: raw.content ?? emptySemanticContent(),
@@ -206,6 +207,25 @@ export async function listCommits(
   );
   const data = await handleResponse<{ commits: Array<ApiCommit | CommitHistoryProjection> }>(res);
   return data.commits.map((commit) => normalizeApiCommit(commit, { branch, projectId }));
+}
+
+/** The commits that a pull request adds, oldest first. */
+export async function listPullRequestCommits(
+  projectId: string,
+  number: number,
+  signal?: AbortSignal
+) {
+  const res = await fetchWithTimeout(
+    `${API_V1}/projects/${encodeURIComponent(projectId)}/pull-requests/${number}/commits`,
+    undefined,
+    undefined,
+    signal
+  );
+  const { commits, total } = await handleResponse<{
+    commits: CommitHistoryProjection[];
+    total: number;
+  }>(res);
+  return { commits: commits.map((commit) => normalizeApiCommit(commit, { projectId })), total };
 }
 
 export function fetchCommits(

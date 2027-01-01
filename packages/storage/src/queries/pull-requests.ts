@@ -14,7 +14,9 @@ import {
   type PullRequest,
   type PullRequestActivity,
   type PullRequestCheck,
+  type PullRequestCheckRun,
   pullRequestActivity,
+  pullRequestCheckRuns,
   pullRequestChecks,
   pullRequests,
 } from '../schema';
@@ -56,6 +58,7 @@ export type PullRequestActivityType =
   | 'checks_reran'
   | 'commented'
   | 'comment_answered'
+  | 'copy_sent'
   | 'comment_resolved'
   | 'comment_reopened'
   | 'base_updated'
@@ -362,6 +365,49 @@ export async function replacePullRequestChecks(
   return db.insert(pullRequestChecks).values(rows).returning();
 }
 
+/** Saves the results of a finished run. The caller holds the pull request in a transaction. */
+export async function recordPullRequestCheckRun(
+  db: AnyDB,
+  pullRequest: Pick<
+    PullRequest,
+    'pullRequestId' | 'sourceCommitHash' | 'targetBaseCommitHash' | 'updatedAt'
+  >,
+  actorId: string,
+  checks: PullRequestCheck[]
+): Promise<void> {
+  const { pullRequestId } = pullRequest;
+  const [latest] = await db
+    .select({ number: pullRequestCheckRuns.number })
+    .from(pullRequestCheckRuns)
+    .where(eq(pullRequestCheckRuns.pullRequestId, pullRequestId))
+    .orderBy(desc(pullRequestCheckRuns.number))
+    .limit(1);
+  await db.insert(pullRequestCheckRuns).values({
+    runId: `prrun_${randomUUID().replaceAll('-', '')}`,
+    pullRequestId,
+    number: (latest?.number ?? 0) + 1,
+    sourceCommitHash: pullRequest.sourceCommitHash,
+    targetCommitHash: pullRequest.targetBaseCommitHash,
+    actorId,
+    checks: JSON.parse(JSON.stringify(checks)),
+    createdAt: pullRequest.updatedAt,
+  });
+}
+
+/** Newest first. */
+export async function listPullRequestCheckRuns(
+  db: AnyDB,
+  pullRequestId: string,
+  limit = 50
+): Promise<PullRequestCheckRun[]> {
+  return db
+    .select()
+    .from(pullRequestCheckRuns)
+    .where(eq(pullRequestCheckRuns.pullRequestId, pullRequestId))
+    .orderBy(desc(pullRequestCheckRuns.number))
+    .limit(limit);
+}
+
 export async function listPullRequestChecks(
   db: AnyDB,
   pullRequestId: string
@@ -391,6 +437,37 @@ export async function addPullRequestActivity(
     })
     .returning();
   return activity;
+}
+
+/** What a branch of a copy of this project last sent here, and the pull request it went to. */
+export async function findLastChangesFromCopy(
+  db: AnyDB,
+  projectId: string,
+  copyId: string,
+  copyBranch: string
+) {
+  const [row] = await db
+    .select({ pullRequest: pullRequests, details: pullRequestActivity.details })
+    .from(pullRequestActivity)
+    .innerJoin(pullRequests, eq(pullRequests.pullRequestId, pullRequestActivity.pullRequestId))
+    .where(
+      and(
+        eq(pullRequests.projectId, projectId),
+        eq(pullRequestActivity.type, 'copy_sent'),
+        sql`${pullRequestActivity.details} ->> 'copy' = ${copyId}`,
+        sql`${pullRequestActivity.details} ->> 'copy_branch' = ${copyBranch}`
+      )
+    )
+    .orderBy(desc(pullRequestActivity.createdAt))
+    .limit(1);
+  if (!row) return null;
+  const { copy_base, copy_commit, branch_commit } = row.details as Record<string, string>;
+  return {
+    pullRequest: row.pullRequest,
+    copyBase: copy_base!,
+    copyCommit: copy_commit!,
+    branchCommit: branch_commit!,
+  };
 }
 
 export async function listPullRequestActivity(

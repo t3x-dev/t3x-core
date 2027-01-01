@@ -43,6 +43,8 @@ vi.mock('@/infrastructure/workspaces', () => ({ listProjectWorkspaces: mocks.wor
 
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_AUTH_DISABLED', 'false');
+  // A server that happens to run on this computer must not answer.
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
   accountQuery.mockReturnValue({
     data: {
       namespaces: [
@@ -70,7 +72,10 @@ beforeEach(() => {
   mocks.namespaceCollaboration.mockReset().mockReturnValue({ membersQuery: mocks.members });
 });
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 describe('ProjectCommunityTab', () => {
   it('focuses Community on collaborators without loading unrelated records', () => {

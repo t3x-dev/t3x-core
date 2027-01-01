@@ -46,6 +46,7 @@ const PublicCommitSchema = z.strictObject({
   hash: z.string(),
   message: z.string().nullable(),
   operations: z.number().int().nonnegative(),
+  changed_paths: z.array(z.string()).optional(),
   who: z.string().nullable(),
   at: z.string(),
 });
