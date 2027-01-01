@@ -20,12 +20,7 @@ export function TraceRows<T extends { step_id?: unknown }>({
 }) {
   const { entries, order } = trace;
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
-  if (!entries.length)
-    return (
-      <p className={styles.empty}>
-        No execution steps recorded here. Check results alone do not show the order of execution.
-      </p>
-    );
+  if (!entries.length) return <p className={styles.empty}>No steps</p>;
   const allOpen = entries.every((row) => expanded.has(row.position));
   const longest = entries.reduce((max, { step }) => {
     const p = object(step);

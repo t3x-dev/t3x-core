@@ -131,6 +131,14 @@ function recordedChoices(value: unknown, single: unknown) {
   return rows;
 }
 
+/** They only repeat what the name and the status of the event say. */
+const OWN_MESSAGES = [
+  'Pull request created. Merge readiness checks are queued.',
+  'Pull request closed without merging.',
+  'Pull request reopened.',
+  'Pull request moved to blocked because a reviewed branch head changed.',
+];
+
 /** Never fill a historical event with the current branch heads or a later check. */
 export function activityFacts(item: PullRequestActivity) {
   const data = item.audit;
@@ -159,7 +167,7 @@ export function activityFacts(item: PullRequestActivity) {
   // Machine-generated messages include full hashes or draft IDs. Preserve the
   // original text in the disclosure, without showing those twice in the row.
   const summarized = Boolean(
-    item.detail === 'Pull request created. Merge readiness checks are queued.' ||
+    OWN_MESSAGES.includes(item.detail) ||
       (item.kind === 'checks_reran' &&
         status &&
         item.detail.startsWith('Deterministic merge readiness prepared in draft ')) ||

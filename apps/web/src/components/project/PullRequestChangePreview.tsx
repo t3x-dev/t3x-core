@@ -65,8 +65,7 @@ export function PullRequestChangePreview({
   const [all, setAll] = useState(false);
   const [opened, setOpened] = useState<string>();
   const rows = previewChanges(changes, moves);
-  if (!rows.length)
-    return <p className={styles.previewEmpty}>No field changes between these revisions.</p>;
+  if (!rows.length) return <p className={styles.previewEmpty}>No field changes</p>;
   const shown = all ? rows : rows.slice(0, page);
   return (
     <div className={styles.changes}>

@@ -39,14 +39,14 @@ function confirmMerge(unreviewed: number) {
   );
   expect(screen.getByText('slower-days').closest('p')).toHaveTextContent('slower-daysintomain');
   fireEvent.click(screen.getByRole('button', { name: 'Merge PR' }));
-  expect(screen.getByText('Only main changes. slower-days stays as it is.')).toBeVisible();
+  expect(screen.getByText('Merge #2 into main?')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Confirm merge' })).toBeEnabled();
 }
 
 describe('Finish a pull request', () => {
   it.each([
-    [1, 'Includes 1 change not reviewed yet.'],
-    [72, 'Includes 72 changes not reviewed yet.'],
+    [1, 'Unreviewed: 1'],
+    [72, 'Unreviewed: 72'],
   ])('says before the merge that %i changes were not reviewed', (count, words) => {
     confirmMerge(count);
     expect(screen.getByText(words)).toBeVisible();
@@ -54,7 +54,7 @@ describe('Finish a pull request', () => {
 
   it('says nothing about reviews once every change has an answer', () => {
     confirmMerge(0);
-    expect(screen.queryByText(/not reviewed/)).toBeNull();
+    expect(screen.queryByText(/Unreviewed/)).toBeNull();
   });
 
   it('names a known person in Activity and keeps an unknown identity exact', () => {

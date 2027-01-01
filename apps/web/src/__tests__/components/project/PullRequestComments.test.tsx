@@ -85,13 +85,11 @@ it('keeps the comments of one change with that change', async () => {
     />
   );
   expect(screen.getAllByRole('listitem')).toHaveLength(1);
-  fireEvent.click(screen.getByRole('button', { name: 'Comment on this change: trip.hotel.price' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Comment: trip.hotel.price' }));
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Too early' } });
   fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
   await waitFor(() => expect(send).toHaveBeenCalledWith('Too early', 'one'));
-  expect(
-    await screen.findByRole('button', { name: 'Comment on this change: trip.hotel.price' })
-  ).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Comment: trip.hotel.price' })).toBeVisible();
 });
 
 it('shows the commit that answered a comment, also to a person who only reads', () => {

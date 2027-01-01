@@ -1,9 +1,10 @@
 'use client';
 
-import { ArrowLeft, Clock, Loader2, RotateCw } from 'lucide-react';
+import { ArrowLeft, Loader2, RotateCw } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useMemo } from 'react';
+import { RunStatus } from '@/components/checks/RunStatus';
 import { PageTitle, StatusLabel } from '@/components/page/PageLayout';
 import { Person } from '@/components/shared/Person';
 import { When } from '@/components/shared/When';
@@ -244,14 +245,14 @@ export function WorkspaceSnapshotReview({
       state.data?.can_request_override
     );
   const errorHeading = state.recovery
-    ? 'Decision result unconfirmed'
+    ? 'Decision unconfirmed'
     : state.refused
       ? 'Decision not saved'
       : !view
-        ? 'Fixed Review unavailable'
+        ? 'Review not loaded'
         : state.latestUnavailable
-          ? 'Could not refresh decision status'
-          : 'Review action unavailable';
+          ? 'Decision status not loaded'
+          : 'Action not available';
   const recoveryNotice = state.error ? (
     <section
       aria-label={errorHeading}
@@ -262,10 +263,6 @@ export function WorkspaceSnapshotReview({
       <p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">{state.error}</p>
       {state.recovery ? (
         <div className="mt-2 space-y-2 text-sm">
-          <p>
-            The original decision may already have been processed. Check its result before taking
-            another action.
-          </p>
           {retryDecision && (!tool || tool.target) && (
             <Button
               size="sm"
@@ -277,23 +274,11 @@ export function WorkspaceSnapshotReview({
             </Button>
           )}
         </div>
-      ) : state.refused ? (
-        <p className="mt-2 text-xs">
-          Refresh this Review or inspect the current Draft before continuing.
-        </p>
-      ) : state.latestUnavailable ? (
-        <p className="mt-2 text-xs leading-5 text-[var(--text-secondary)]">
-          {view
-            ? 'You can still read this snapshot and its recorded checks. Use Refresh to check for a decision update.'
-            : 'Use Refresh to try loading this fixed snapshot again.'}
-        </p>
-      ) : !readOnly ? (
+      ) : !state.refused && !state.latestUnavailable && !readOnly ? (
         <p className="mt-2 text-xs text-[var(--text-secondary)]">
-          If the Draft or branch has changed,{' '}
           <Link prefetch={false} className="underline" href={workspaceHref}>
-            open the current draft and prepare a new review
+            Open current draft
           </Link>
-          . This snapshot stays available in Run.
         </p>
       ) : null}
     </section>
@@ -304,14 +289,14 @@ export function WorkspaceSnapshotReview({
     (snapshot.review.precondition.workspaceRevision !== tool.target.workspaceRevision ||
       snapshot.review.precondition.refName !== tool.target.refName ||
       snapshot.review.precondition.refHead !== tool.target.refHead)
-      ? 'This snapshot does not match the inspected draft.'
+      ? 'Draft version changed'
       : (tool?.staleReason ??
         (state.data?.outdated === 'draft'
           ? state.data.same_changes
             ? SAME_CHANGES
-            : 'The draft has changed since this review was prepared.'
+            : 'Draft changed'
           : state.data?.outdated === 'branch'
-            ? 'The branch has moved since this review was prepared.'
+            ? 'Branch changed'
             : undefined));
   const outOfDate = Boolean(stale && !commit && !decision && !laterHref);
   const iconRefresh = Boolean(!state.recovery && view);
@@ -374,9 +359,14 @@ export function WorkspaceSnapshotReview({
       : undefined;
   const outcome = missedCommit ? (
     <span role="alert">
-      {tool?.target && tool.syncRequired
-        ? 'The branch has changed. No commit was made. Your Draft is preserved. Preview branch changes, sync, then review again.'
-        : 'This Review is out of date. No commit was made. Inspect your Draft and review again.'}
+      <RunStatus
+        status="warning"
+        label={
+          tool?.target && tool.syncRequired
+            ? 'Not committed · branch changed'
+            : 'Not committed · review outdated'
+        }
+      />
     </span>
   ) : commit ? (
     <>
@@ -389,22 +379,22 @@ export function WorkspaceSnapshotReview({
       </Link>
     </>
   ) : rejected ? (
-    'Not used. The branch was not changed.'
+    'Not used'
   ) : decision ? (
     decision === 'overridden' ? (
-      'Override recorded. No commit has been recorded for this Review.'
+      'Overridden · not committed'
     ) : (
-      'Reviewed. No commit has been recorded for this Review.'
+      'Reviewed · not committed'
     )
   ) : laterHref ? (
     <>
-      A newer review replaces this one.{' '}
+      Replaced ·{' '}
       <Link className="underline" href={laterHref}>
-        Open the newer review
+        Newer review
       </Link>
     </>
   ) : view && state.loading ? (
-    <output>Checking for a decision update…</output>
+    <output>Loading decision…</output>
   ) : null;
   const reviewBase =
     branch && refHead
@@ -467,7 +457,7 @@ export function WorkspaceSnapshotReview({
             state.loading ? (
               <output>Loading change review…</output>
             ) : (
-              (recoveryNotice ?? <p>The fixed Review is unavailable.</p>)
+              (recoveryNotice ?? <p>Review not loaded</p>)
             )
           ) : undefined
         }
@@ -478,15 +468,13 @@ export function WorkspaceSnapshotReview({
               {!changes?.total && reviewSources.others}
               {state.projectEvidenceOnly && (
                 <p className="text-xs">
-                  This shared Run includes the recorded operations and checks. The full Draft and
-                  Schema are unavailable.
+                  <RunStatus status="not_applicable" label="Draft and Schema not shared" />
                 </p>
               )}
               {!changes?.total && schemaChanges}
               {tool && stale && !commit && !decision && (
                 <p role="alert">
-                  <Clock size={15} aria-hidden="true" className="inline" /> {stale} Review the saved
-                  Draft again.
+                  <RunStatus status="stale" label={stale} />
                 </p>
               )}
             </>
@@ -497,7 +485,7 @@ export function WorkspaceSnapshotReview({
             {facts}
             {!view && state.loading ? (
               <output className="block pb-3 text-xs text-[var(--text-secondary)]">
-                Loading checks and decision status…
+                Loading checks…
               </output>
             ) : null}
           </>
@@ -727,11 +715,7 @@ export function WorkspaceSnapshotReview({
       onOverrideReasonChange={setOverrideReason}
       overrideReason={overrideReason}
       view={decisionView}
-      outOfDate={
-        outOfDate && !tool
-          ? `${stale} It can no longer be committed. Prepare a new review from the current draft.`
-          : undefined
-      }
+      outOfDate={outOfDate && !tool ? stale : undefined}
       commitBlocker={commitBlocker}
       checksHref={checksHref(projectId, {
         repositoryPath,

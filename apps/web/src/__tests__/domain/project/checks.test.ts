@@ -38,7 +38,7 @@ describe('Checks identity and navigation', () => {
         checks: [{ checkId: 'source', title: 'Source commit', status: 'passed', message }],
       },
     });
-    expect(record.summary).toBe('aaaaaaa was the head of topic/test when checked.');
+    expect(record.summary).toBe('topic/test at aaaaaaa');
     expect(record.evidence).toMatchObject({ message });
   });
   it('preserves encoded snapshot identity and return context through canonical routing', () => {
@@ -125,7 +125,7 @@ describe('Checks identity and navigation', () => {
     expect(view.status).toBe(overall);
     if (expected === 'not_applicable') {
       expect(item.title).toBe('Content validation');
-      expect(item.summary).toContain('no business content');
+      expect(item.summary).toBe('No content');
     }
   });
 
@@ -153,7 +153,7 @@ describe('Checks identity and navigation', () => {
     expect(view.status).toBe('no_conclusion');
     expect(view.items.find((item) => item.id === 'validation')).toMatchObject({
       status: 'no_conclusion',
-      summary: outcome || 'No conclusion recorded.',
+      summary: outcome || 'Inconclusive',
     });
   });
 

@@ -189,11 +189,11 @@ it('says when nothing waits, and never shows an error as an empty list', () => {
     data: { reviews: [], counts: { ...counts, open: 0, done: 0 }, finished: [], next_cursor: null },
   };
   const { rerender } = render(<ProjectReviewsPage projectId="p" />);
-  expect(screen.getByRole('heading', { name: 'Nothing waits for a decision' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'No open reviews' })).toBeVisible();
   state.result = { error: new Error('Network unavailable') };
   rerender(<ProjectReviewsPage projectId="p" />);
   expect(screen.getByRole('alert')).toHaveTextContent('Network unavailable');
-  expect(screen.queryByText('Nothing waits for a decision')).toBeNull();
+  expect(screen.queryByText('No open reviews')).toBeNull();
 });
 
 it('says why a review is blocked, and opens only the first ones', () => {
@@ -215,7 +215,7 @@ it('says why a review is blocked, and opens only the first ones', () => {
   expect(blocked).toHaveTextContent('Blocked');
   expect(within(blocked).getByRole('link', { name: 'Open review' })).toBeVisible();
   expect(within(fourth).queryByRole('link')).toBeNull();
-  expect(screen.getByText('A check does not allow this change yet.')).toBeVisible();
+  expect(screen.getByText('Check not passed')).toBeVisible();
   expect(rejected).toHaveTextContent('Not used');
   expect(unknown).toHaveTextContent('Set Priority in List +2 more');
 });
@@ -287,5 +287,5 @@ it('shows the changes of a pull request and says so when they were never compare
     expect.objectContaining({ source_commit_id: 'sha256:s' }),
     expect.objectContaining({ crumbs: ['Budget', 'Line 0'] })
   );
-  expect(await within(rows[1]).findByText('The changes could not be compared.')).toBeVisible();
+  expect(await within(rows[1]).findByText('Comparison not loaded')).toBeVisible();
 });

@@ -175,7 +175,7 @@ export function runSubject(record: CheckRecord, view: ReturnType<typeof checkRec
         : '',
     ]
       .filter(Boolean)
-      .join(' · ') || 'Workspace version not recorded'
+      .join(' · ') || 'Workspace version: none'
   );
 }
 
@@ -199,7 +199,7 @@ export function runResult(record: CheckRecord, view = checkRecordView(record)) {
         ? `${problems} ${problems === 1 ? 'problem' : 'problems'}`
         : record.kind === 'pull-request' && !checks.length
           ? checksRan(object(record.payload).checks as { status: string }[])
-            ? 'No checks in this project'
+            ? 'Schema not set'
             : 'Not run yet'
           : resultLabel(view.status);
   const value = [

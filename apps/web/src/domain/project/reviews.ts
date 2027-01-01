@@ -102,34 +102,33 @@ interface ReviewState {
 
 export const REVIEW_STATES: Record<ProjectReviewStatus, ReviewState> = {
   waiting: { status: 'Needs decision' },
-  approved: { status: 'Ready', note: 'Reviewed, not committed yet.' },
+  approved: { status: 'Ready', note: 'Not committed' },
   committed: { status: 'Done' },
   rejected: { outcome: 'Not used' },
-  replaced: { outcome: 'Replaced by a newer review' },
-  outdated: { outcome: 'Out of date', note: 'The branch moved after this review was prepared.' },
+  replaced: { outcome: 'Replaced' },
+  outdated: { outcome: 'Out of date', note: 'Branch changed' },
   draft_changed: {
     status: 'Blocked',
-    note: 'The draft changed after this review. Review it again.',
+    note: 'Draft changed',
   },
   pr_draft: { status: 'Draft' },
-  pr_open: { note: 'The checks have not run yet.' },
-  pr_checking: { note: 'The checks are running.' },
+  pr_open: { note: 'Checks not run' },
+  pr_checking: { note: 'Checks running' },
   pr_ready: { status: 'Ready' },
-  pr_blocked: { status: 'Blocked', note: 'A conflict or a failed check must be resolved first.' },
-  pr_outdated: { status: 'Blocked', note: 'A branch moved after the checks ran. Run them again.' },
+  pr_blocked: { status: 'Blocked', note: 'Conflict or failed check' },
+  pr_outdated: { status: 'Blocked', note: 'Checks outdated' },
   pr_merged: { status: 'Done' },
   pr_closed: { outcome: 'Closed without merging' },
 };
 
 /** The draft moved on, but not the changes that were reviewed. */
-export const SAME_CHANGES =
-  'These changes are still the same, but the draft around them changed, such as a new chat or file.';
+export const SAME_CHANGES = 'Draft changed · same changes';
 
 export function reviewState(review: ProjectReview): ReviewState {
   if (review.status === 'draft_changed' && review.same_changes)
-    return { status: 'Blocked', note: `${SAME_CHANGES} Review it again.` };
+    return { status: 'Blocked', note: SAME_CHANGES };
   if (review.status === 'waiting' && review.blocked)
-    return { status: 'Blocked', note: 'A check does not allow this change yet.' };
+    return { status: 'Blocked', note: 'Check not passed' };
   return REVIEW_STATES[review.status];
 }
 
@@ -165,9 +164,7 @@ export function reviewSummary(review: ProjectReview, changes: readonly ReviewCha
       : review.change
         ? 'Schema'
         : (operationHeading(review.operation) ?? 'Draft change'),
-    value:
-      outcome ??
-      (changeValues(changes) || (review.change ? 'Schema updated' : 'Open to see the change')),
+    value: outcome ?? (changeValues(changes) || (review.change ? 'Schema updated' : 'Changed')),
     quiet: !!outcome || !changes.length,
   };
 }

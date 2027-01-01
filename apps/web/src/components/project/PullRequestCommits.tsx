@@ -37,8 +37,7 @@ export function PullRequestCommits({
       <LoadingSpinner message="Loading commits…" />
     );
   const { commits, total } = data;
-  if (!commits.length)
-    return <p className={styles.empty}>This branch has no commits that the other one lacks.</p>;
+  if (!commits.length) return <p className={styles.empty}>No commits</p>;
   const history = getProjectIdHistoryPath(projectId, {
     repositoryPath,
     branch: 'all',
@@ -56,7 +55,7 @@ export function PullRequestCommits({
       before={
         total > commits.length && (
           <p className={styles.empty}>
-            The newest {commits.length} of {total} commits.
+            {commits.length} of {total} commits
           </p>
         )
       }

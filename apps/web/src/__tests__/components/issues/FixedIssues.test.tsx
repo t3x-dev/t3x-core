@@ -57,11 +57,11 @@ describe('the issue that a pull request fixes', () => {
     );
     const { rerender } = render(form(''));
     const picker = await screen.findByRole('combobox', { name: 'Fixes an issue' });
-    expect(picker).toHaveTextContent('#1 is about a value here');
+    expect(picker).toHaveTextContent('#1 · Trip › Hotel');
     fireEvent.keyDown(picker, { key: 'ArrowDown' });
     fireEvent.click(await screen.findByRole('option', { name: /#1 The hotel is too loud/ }));
     expect(pick).toHaveBeenCalledExactlyOnceWith(1);
     rerender(form('Fixes #1'));
-    expect(screen.getByRole('combobox')).toHaveTextContent('Pick an issue');
+    expect(screen.getByRole('combobox')).toHaveTextContent('Select issue');
   });
 });
