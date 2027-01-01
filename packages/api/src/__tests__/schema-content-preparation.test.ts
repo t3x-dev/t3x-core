@@ -1556,6 +1556,87 @@ it('keeps an unfinished draft, then finishes it from the list of what is missing
   });
   expect(review.view.transition.checks.validation.outcomes).toEqual(['passed']);
 });
+const commit = async (workspaceId: string, requestId: string, extra: object = {}) => {
+  const draft = (await findWorkspaceDraft(db, projectId, workspaceId))!;
+  const { ledger, basis } = workspaceAuthoringState(draft.workspace_state);
+  const body = {
+    request_id: requestId,
+    expected_workspace_revision: draft.revision,
+    expected_revision: ledger.compositionRevision,
+    expected_ref_head: basis.refHead,
+    reason: 'Save it',
+    ...extra,
+  };
+  const path = `/v1/projects/${projectId}/workspaces/${workspaceId}/authoring/commits`;
+  return { body, path, response: await post(path, body) };
+};
+const headOf = async (refName: string) =>
+  (await getTransitionRefHead(db, { projectId, refName })).head;
+
+it('commits a whole draft with one request, and only once', async () => {
+  await seed('one-save');
+  const { body, path, response } = await commit('one-save', 'one-save-1');
+  const { data } = await response.json();
+  expect(response.status).toBe(200);
+  expect(data).toEqual({ commit: expect.stringMatching(/^sha256:/) });
+  expect(await headOf('one-save')).toBe(data.commit);
+
+  // The answer got lost: the same request finds the same commit.
+  expect((await (await post(path, body)).json()).data).toEqual(data);
+  // The same draft again, as a new request, is out of date.
+  const again = await post(path, { ...body, request_id: 'one-save-2' });
+  expect([again.status, (await again.json()).error.code]).toEqual([409, 'STALE_REVIEW']);
+  const other = await post(path, { ...body, reason: 'Something else' });
+  expect(other.status).toBe(409);
+  expect(await headOf('one-save')).toBe(data.commit);
+});
+
+it('commits nothing that the review refuses, and sends that review', async () => {
+  const schema = normalizeYSchemaObject({
+    yschema: '0.1',
+    name: 'asks',
+    nodes: {
+      goal: { required: true, requiredSlots: ['title'], slots: { title: { type: 'string' } } },
+    },
+  });
+  await seed('one-save-missing', false, { document: { candidate: { goal: {} } }, schema });
+  const before = await headOf('one-save-missing');
+  const { response } = await commit('one-save-missing', 'one-save-missing');
+  const { data } = await response.json();
+  expect(response.status).toBe(200);
+  expect(data).toMatchObject({
+    commit: null,
+    review: {
+      can_request_accept: true,
+      snapshot: { transition: { capabilities: { accept: { disposition: 'denied' } } } },
+    },
+  });
+  expect(await headOf('one-save-missing')).toBe(before);
+});
+
+it('saves a schema that fits the values with the same request, or asks about them first', async () => {
+  await seed('one-save-schema');
+  const before = (await findWorkspaceDraft(db, projectId, 'one-save-schema'))!;
+  const asks = await commit('one-save-schema', 'asks', { schema: await input('one-save-schema') });
+  const asked = (await asks.response.json()).data;
+  expect(asked).toMatchObject({ commit: null, preparation: { canPrepare: false } });
+  expect((await findWorkspaceDraft(db, projectId, 'one-save-schema'))!.revision).toBe(
+    before.revision
+  );
+
+  const fits = await addSchema(
+    'one-save-fits',
+    normalizeYSchemaObject({ ...baseSchema, name: 'one-save-fits' })
+  );
+  const schema = await input('one-save-schema', fits);
+  const { body, path, response } = await commit('one-save-schema', 'fits', { schema });
+  const { data } = await response.json();
+  expect(response.status, JSON.stringify(data)).toBe(200);
+  expect(data.commit).toMatch(/^sha256:/);
+  expect(await headOf('one-save-schema')).toBe(data.commit);
+  expect((await (await post(path, body)).json()).data).toEqual({ commit: data.commit });
+});
+
 it('renames semantic nodes without discarding their stored fields', async () => {
   await seed('semantic', true);
   const body = await mapping('semantic', true);

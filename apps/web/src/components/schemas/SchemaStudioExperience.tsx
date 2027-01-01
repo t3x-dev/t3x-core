@@ -1,6 +1,6 @@
 'use client';
 
-import type { SchemaPreparationTarget } from '@t3x-dev/api-client';
+import type { SchemaPreparationTarget, WorkspaceAuthoringView } from '@t3x-dev/api-client';
 import { FilePlus2, LockKeyhole } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -62,7 +62,6 @@ import {
 } from '@/domain/schemas/schemaSourceMappings';
 import {
   assertSchemaPreparationDraft,
-  schemaPreparationKeepsContent,
   schemaWorkflowStatus,
 } from '@/domain/schemas/schemaWorkflowStatus';
 import { matchesReviewDraft } from '@/domain/workspaces/authoringReview';
@@ -75,10 +74,7 @@ import {
 } from '@/domain/workspaces/studioTargets';
 import { getWorkspaceYOpsRootKey } from '@/domain/workspaces/yopsPaths';
 import { useCommittedSchema } from '@/hooks/commits/useCommittedSchema';
-import {
-  type SchemaPreparationAttempt,
-  useSchemaContentPreparation,
-} from '@/hooks/schemas/useSchemaContentPreparation';
+import type { SchemaPreparationAttempt } from '@/hooks/schemas/useSchemaContentPreparation';
 import { useSchemaDraftStatus } from '@/hooks/schemas/useSchemaDraftStatus';
 import { useSchemaReviewFlow } from '@/hooks/schemas/useSchemaReviewFlow';
 import { useSchemaReviewStatus } from '@/hooks/schemas/useSchemaReviewStatus';
@@ -491,7 +487,6 @@ export function SchemaStudioExperience({
     initialMatches ? initialSchema?.candidate : undefined,
     workspaces.refresh
   );
-  const contentPreparation = useSchemaContentPreparation(projectId, workspaceId);
   const currentBinding = persistedTarget?.schemaBindings?.[0];
   const creatingBlank = blankWorkspace === workspaceId;
   const draftState = useSchemaDraftStatus(
@@ -1077,7 +1072,11 @@ export function SchemaStudioExperience({
     onSaved: showSaved,
   });
 
-  /** The last step of every save: the draft that was just checked becomes one commit. */
+  /** The title a person typed, or one that names the schema and every value in the draft. */
+  const saveTitle = (view: WorkspaceAuthoringView) =>
+    saving.current.title || schemaSave(saving.current.changes, view).suggestedTitle;
+
+  /** The values had to change with the schema. The draft that holds both becomes one commit. */
   async function commitDraft(
     id: string,
     checked: { workspaceRevision: number; compositionRevision?: number; refHead?: string | null }
@@ -1094,8 +1093,7 @@ export function SchemaStudioExperience({
     if (view.hasChanges === false)
       throw new Error('The schema and the values are the same as in the last commit.');
     // Named last, so the title also holds the values that had to change with the schema.
-    const { title, changes } = saving.current;
-    await draftSave.save(view, title || schemaSave(changes, view).suggestedTitle);
+    await draftSave.save(view, saveTitle(view));
   }
 
   async function saveAll(title: string) {
@@ -1168,10 +1166,17 @@ export function SchemaStudioExperience({
         throw new Error('The draft changed. Look at it and save again.');
       }
       const revision = fresh.workspace.revision;
-      const inspected = draftView?.workspaceRevision === revision ? draftView : undefined;
-      const inspectedDraft = inspected
-        ? { compositionRevision: inspected.compositionRevision, refHead: inspected.basis.refHead }
-        : undefined;
+      const inspected =
+        draftView?.workspaceRevision === revision
+          ? draftView
+          : await reviewFlow.readDraft(targetId);
+      if (!isCurrent()) return;
+      const inspectedDraft = {
+        compositionRevision: inspected.compositionRevision,
+        refHead: inspected.basis.refHead,
+      };
+      if (inspected.workspaceRevision !== revision)
+        throw new Error('The draft changed. Look at it and save again.');
       const freshWorkflow = schemaWorkflowStatus({
         draft: inspected,
         preview: fresh,
@@ -1185,8 +1190,9 @@ export function SchemaStudioExperience({
           ...(edit ? { schemaEditCandidate: edit } : {}),
         };
         const input = { target, ifRevision: revision, commands: [], confirmedChanges: [] };
-        const plan = await contentPreparation.preview(input);
-        if (!isCurrent()) return;
+        // Nothing to decide about the values means that this is the whole save.
+        const plan = await draftSave.save(inspected, saveTitle(inspected), input);
+        if (!plan || !isCurrent()) return;
         assertSchemaPreparationDraft(plan, revision, inspectedDraft);
         if (plan.schemaHash !== fresh.schemaHash)
           throw new Error('The schema changed. Look at it and save again.');
@@ -1195,12 +1201,6 @@ export function SchemaStudioExperience({
           input,
           requestId: `schema-preparation:${crypto.randomUUID()}`,
         };
-        // Nothing to decide about the values, so the save goes straight on.
-        if (schemaPreparationKeepsContent(plan)) {
-          const prepared = await contentPreparation.prepare(attempt);
-          if (isCurrent()) await commitDraft(targetId, prepared);
-          return;
-        }
         const priorHash =
           inspected?.currentSchema?.status === 'unbound' || fresh.workspace.binding === null
             ? null
@@ -1226,8 +1226,9 @@ export function SchemaStudioExperience({
         });
         return;
       }
-      if (!isCurrent()) return;
-      await commitDraft(targetId, { workspaceRevision: revision, ...inspectedDraft });
+      if (inspected.hasChanges === false)
+        throw new Error('The schema and the values are the same as in the last commit.');
+      await draftSave.save(inspected, saveTitle(inspected));
     } catch (cause) {
       if (isCurrent())
         setError(cause instanceof Error ? cause.message : 'Your changes are not saved. Try again.');

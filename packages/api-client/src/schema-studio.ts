@@ -645,3 +645,43 @@ export type StudioSchemaEditCandidate = z.infer<typeof StudioSchemaEditCandidate
 export type StudioSchemaEditCandidateSaveResult = z.infer<
   typeof StudioSchemaEditCandidateSaveResultSchema
 >;
+
+/** Only an exact, fully checked preview without a Content decision can skip migration. */
+export function schemaPreparationKeepsContent(preview: SchemaPreparationPreview) {
+  const schemaOnly = preview.contentValidation === 'not_applicable';
+  const impact = preview.impact;
+  return (
+    preview.valid &&
+    preview.ready &&
+    preview.canPrepare &&
+    !preview.issues.length &&
+    impact.canAdopt &&
+    impact.content.source !== 'unavailable' &&
+    (schemaOnly || (impact.content.valid === true && impact.content.ready === true)) &&
+    (impact.status === 'safe' || (schemaOnly && impact.status === 'needs_input')) &&
+    impact.items.every(
+      (item) =>
+        !item.affectedPaths.length &&
+        (item.kind === 'safe_change' ||
+          item.kind === 'safe_addition' ||
+          (schemaOnly && item.kind === 'needs_input'))
+    ) &&
+    sameJson(preview.before, preview.after)
+  );
+}
+
+/** The order of the keys does not matter, as in every stored object. */
+function sameJson(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
+  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(right, key) &&
+        sameJson(left[key as keyof typeof left], right[key as keyof typeof right])
+    )
+  );
+}

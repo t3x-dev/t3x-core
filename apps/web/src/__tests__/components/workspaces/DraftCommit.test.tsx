@@ -19,7 +19,6 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mocks.push }),
 }));
 vi.mock('@/hooks/workspaces/useSaveDraft', () => ({
-  useCommitOnce: vi.fn(),
   useSaveDraft: ({ onSaved }: { onSaved: (hash: string) => void }) => {
     return {
       save: async (...args: unknown[]) => {
@@ -28,7 +27,6 @@ vi.mock('@/hooks/workspaces/useSaveDraft', () => ({
       },
       saving: false,
       problem: undefined,
-      commit: undefined,
     };
   },
 }));

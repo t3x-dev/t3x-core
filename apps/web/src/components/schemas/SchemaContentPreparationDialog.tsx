@@ -4,6 +4,7 @@ import {
   SchemaPreparationInputSchema,
   type SchemaPreparationPreview,
   type SchemaPreparationTarget,
+  schemaPreparationKeepsContent,
 } from '@t3x-dev/api-client';
 import type { YValue } from '@t3x-dev/yops';
 import { canonicalJson } from '@t3x-dev/yops/canonical';
@@ -24,10 +25,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  assertSchemaPreparationDraft,
-  schemaPreparationKeepsContent,
-} from '@/domain/schemas/schemaWorkflowStatus';
+import { assertSchemaPreparationDraft } from '@/domain/schemas/schemaWorkflowStatus';
 import { draftPathSegment, walkDraftStructure } from '@/domain/workspaces/draftStructure';
 import {
   type PreparedSchemaDraft,

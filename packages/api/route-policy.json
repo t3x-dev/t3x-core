@@ -1673,6 +1673,14 @@
     {
       "source": "workspaces.openapi.ts",
       "method": "POST",
+      "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/authoring/commits",
+      "policy": "project",
+      "rationale": "Requires project edit and the same Transition propose, verify and decide authority as a Review that is opened and accepted.",
+      "action": "project:edit"
+    },
+    {
+      "source": "workspaces.openapi.ts",
+      "method": "POST",
       "path": "/v1/projects/{projectId}/workspaces/{workspaceId}/transition/decide",
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",

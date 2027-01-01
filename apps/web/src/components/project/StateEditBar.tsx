@@ -10,7 +10,7 @@ import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges
 import { proposalChanges } from '@/domain/workspaces/proposalChanges';
 import { changeMessage } from '@/domain/workspaces/reviewTitle';
 import { type DraftSession, useDraftSession } from '@/hooks/workspaces/useDraftSession';
-import { useCommitOnce, useSaveDraft } from '@/hooks/workspaces/useSaveDraft';
+import { useSaveDraft } from '@/hooks/workspaces/useSaveDraft';
 import type { OpenDraftProps } from './OpenDraft';
 
 const CURRENT_SCHEMA = { kind: 'current' } as const;
@@ -63,7 +63,7 @@ export function StateEditBar({
         : undefined,
     [view]
   );
-  const { save, reset, saving, problem, commit } = useSaveDraft({
+  const { save, reset, saving, problem } = useSaveDraft({
     projectId: workspace.projectId,
     workspaceId: workspace.id,
     onSaved,
@@ -156,7 +156,6 @@ export function StateEditBar({
           <span role="alert">{restoring.message}</span>
         ) : undefined}
       </SaveBar>
-      {commit ? <Commit key={commit.snapshotId} {...commit} /> : null}
       {filling && view && session.settled && !session.behind ? (
         <SchemaContentPreparationDialog
           projectId={workspace.projectId}
@@ -221,9 +220,4 @@ function useRestoredContent(
   // Going back is the first step of the draft. After the next one, Save checks the content again.
   const untouched = view?.compositionRevision === 1;
   return { busy: state !== 'done' && !error, message: message ?? (untouched ? misfit : undefined) };
-}
-
-function Commit(props: Parameters<typeof useCommitOnce>[0]) {
-  useCommitOnce(props);
-  return null;
 }

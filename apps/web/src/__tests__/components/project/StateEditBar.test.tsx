@@ -1,18 +1,16 @@
 // @vitest-environment jsdom
 
 import '@testing-library/jest-dom';
+import { T3xApiError } from '@t3x-dev/api-client';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { StateEditBar, type Unsaved } from '@/components/project/StateEditBar';
 
 const mocks = vi.hoisted(() => ({
   view: {} as Record<string, unknown>,
-  prepare: vi.fn(),
-  decide: vi.fn(),
-  retry: vi.fn(),
+  commit: vi.fn(),
   reset: vi.fn(),
   restore: vi.fn(),
-  review: {} as Record<string, unknown>,
   blockers: [] as { title: string; code?: string }[],
 }));
 vi.mock('@/hooks/workspaces/useBranchDraft', () => {
@@ -41,8 +39,7 @@ vi.mock('@/hooks/workspaces/useBranchDraft', () => {
 vi.mock('@/infrastructure/sharedApiClient', () => ({
   getSharedApiClient: () => ({
     workspaces: {
-      authoring: { prepareReview: mocks.prepare },
-      getLatestReviewSnapshot: async () => ({ snapshot_id: 's' }),
+      authoring: { commit: mocks.commit },
     },
   }),
 }));
@@ -50,13 +47,6 @@ vi.mock('@/hooks/workspaces/useWorkspaceSchemaEditingRequests', () => {
   const requests = { read: vi.fn() };
   return { useWorkspaceSchemaEditingRequests: () => requests };
 });
-vi.mock('@/hooks/workspaces/useWorkspaceReviewSnapshot', () => ({
-  useWorkspaceReviewSnapshot: () => ({
-    state: mocks.review,
-    decide: mocks.decide,
-    retryDecision: mocks.retry,
-  }),
-}));
 vi.mock('@/domain/workspaces/changeDecision', () => ({
   workspaceDecisionView: () => ({
     capabilities: { accept: { disposition: mocks.blockers.length ? 'denied' : 'allowed' } },
@@ -85,9 +75,7 @@ const press = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.blockers = [];
-  mocks.decide.mockReturnValue(new Promise(() => {}));
-  mocks.prepare.mockResolvedValue({ view: { transition_id: 't' } });
-  mocks.review = { data: { snapshot: { objects: {} } }, loading: false, error: null };
+  mocks.commit.mockResolvedValue({ commit: 'c' });
   mocks.view = {
     workspaceRevision: 4,
     compositionRevision: 3,
@@ -106,46 +94,42 @@ it('saves the whole draft once, with the title a person wrote', async () => {
     target: { value: ' New prices ' },
   });
   press('Save');
-  await waitFor(() => expect(mocks.decide).toHaveBeenCalledWith('accepted'));
-  expect(mocks.prepare).toHaveBeenCalledOnce();
-  expect(mocks.prepare.mock.calls[0]![2]).toMatchObject({
+  await waitFor(() => expect(saved).toHaveBeenCalledWith('c'));
+  rerender(bar());
+  expect(mocks.commit).toHaveBeenCalledOnce();
+  expect(mocks.commit.mock.calls[0]![2]).toEqual({
+    request_id: expect.any(String),
     reason: 'New prices',
     expected_revision: 3,
     expected_workspace_revision: 4,
+    expected_ref_head: 'h',
   });
-  // The answer is a newer record of the same review.
-  mocks.review = {
-    ...mocks.review,
-    laterResult: { snapshot: { objects: { commit: { digest: 'c' } } } },
-  };
-  rerender(bar());
-  await waitFor(() => expect(saved).toHaveBeenCalledWith('c'));
-  rerender(bar());
-  expect(mocks.decide).toHaveBeenCalledOnce();
   expect(saved).toHaveBeenCalledOnce();
 });
 
 it('waits for the last change, and never saves around one that is still open', async () => {
   const { rerender } = render(bar('saving'));
   press('Save');
-  expect(mocks.prepare).not.toHaveBeenCalled();
+  expect(mocks.commit).not.toHaveBeenCalled();
   rerender(bar());
-  await waitFor(() => expect(mocks.prepare).toHaveBeenCalledOnce());
+  await waitFor(() => expect(mocks.commit).toHaveBeenCalledOnce());
   rerender(bar('open'));
   expect(screen.getByText('Finish what you are changing first.')).toBeVisible();
 });
 
 it('says what stops the commit and makes none', async () => {
+  mocks.commit.mockResolvedValue({ commit: null, review: {} });
   mocks.blockers = [{ title: 'A value does not fit the schema' }];
   render(bar());
   press('Save');
   expect(await screen.findByRole('alert')).toHaveTextContent('A value does not fit the schema');
   expect(screen.getByRole('link', { name: 'See why' })).toHaveAttribute('href', '/review');
-  expect(mocks.decide).not.toHaveBeenCalled();
+  expect(saved).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
 });
 
 it('leads to a pull request where the branch asks for one', async () => {
+  mocks.commit.mockResolvedValue({ commit: null, review: {} });
   mocks.blockers = [{ title: 'Needs a pull request', code: 'PULL_REQUEST_REQUIRED' }];
   render(bar());
   press('Save');
@@ -156,23 +140,28 @@ it('leads to a pull request where the branch asks for one', async () => {
     'href',
     '/review'
   );
-  expect(mocks.decide).not.toHaveBeenCalled();
+  expect(saved).not.toHaveBeenCalled();
 });
 
-it('checks the first answer again when it got lost', async () => {
-  mocks.review = { ...mocks.review, error: 'Lost', recovery: { outcome: 'accepted' } };
+it('asks again with the same request when the answer got lost', async () => {
+  mocks.commit.mockRejectedValueOnce(new TypeError('Failed to fetch'));
   render(bar());
   press('Save');
-  fireEvent.click(await screen.findByRole('button', { name: 'Check again' }));
-  expect(mocks.retry).toHaveBeenCalledOnce();
-  expect(mocks.decide).not.toHaveBeenCalled();
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'It is not certain that your changes were saved.'
+  );
+  press('Check again');
+  await waitFor(() => expect(saved).toHaveBeenCalledWith('c'));
+  const [first, second] = mocks.commit.mock.calls.map((call) => call[2]);
+  expect(second).toEqual(first);
 });
 
-it('does not wait forever when a decision made no commit', async () => {
-  mocks.decide.mockResolvedValue(null);
+it('says why the server refused, and starts anew after that', async () => {
+  mocks.commit.mockRejectedValueOnce(new T3xApiError('STALE_REVIEW', 'The draft changed', 409));
   render(bar());
   press('Save');
-  expect(await screen.findByRole('alert')).toHaveTextContent('not saved yet');
+  expect(await screen.findByRole('alert')).toHaveTextContent('The draft changed.');
+  expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
   expect(saved).not.toHaveBeenCalled();
 });
 
@@ -180,7 +169,7 @@ it('leaves without a commit', async () => {
   render(bar());
   press('Save later');
   await waitFor(() => expect(left).toHaveBeenCalledOnce());
-  expect(mocks.prepare).not.toHaveBeenCalled();
+  expect(mocks.commit).not.toHaveBeenCalled();
 });
 
 it('discards the draft after one more question, then leaves', async () => {
@@ -223,7 +212,7 @@ it('fills an empty draft with an older commit once, and saves nothing by itself'
   );
   rerender(bar(null, back));
   expect(mocks.restore).toHaveBeenCalledExactlyOnceWith('sha256:old');
-  expect(mocks.prepare).not.toHaveBeenCalled();
+  expect(mocks.commit).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
 });
 

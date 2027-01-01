@@ -66,7 +66,11 @@ function editableCommand(command: SchemaContentMigrationCommand): PreparationCha
     kind: command.kind,
     path: 'path' in command ? command.path : command.from,
     destination:
-      command.kind === 'move' || command.kind === 'link' ? command.to : command.kind === 'rename_node' ? command.toKey : '',
+      command.kind === 'move' || command.kind === 'link'
+        ? command.to
+        : command.kind === 'rename_node'
+          ? command.toKey
+          : '',
     value: editableValue('value' in command ? command.value : ''),
   };
 }

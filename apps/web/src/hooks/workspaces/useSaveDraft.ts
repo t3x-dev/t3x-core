@@ -1,4 +1,10 @@
-import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
+import {
+  type SchemaPreparationInput,
+  type SchemaPreparationPreview,
+  T3xApiError,
+  type WorkspaceAuthoringView,
+  type WorkspaceTransitionReviewSnapshotEnvelope,
+} from '@t3x-dev/api-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   changeDecisionBlockers,
@@ -7,11 +13,8 @@ import {
   workspaceDecisionView,
 } from '@/domain/workspaces/changeDecision';
 import { reviewTitle } from '@/domain/workspaces/reviewTitle';
+import { dispatchCommitCreated } from '@/hooks/commits/commitEvents';
 import { getSharedApiClient } from '@/infrastructure/sharedApiClient';
-import {
-  useWorkspaceReviewSnapshot,
-  type WorkspaceReviewSnapshotState,
-} from './useWorkspaceReviewSnapshot';
 
 export interface SaveProblem {
   message: string;
@@ -25,26 +28,17 @@ export interface SaveProblem {
   retry?: () => void;
 }
 
-/** The answer to a decision can come with a newer record of the same review. */
-const committed = ({ data, laterResult }: WorkspaceReviewSnapshotState) =>
-  [data, laterResult]
-    .map(
-      (result) => result?.recorded_outcome?.commit_digest ?? result?.snapshot.objects.commit?.digest
-    )
-    .find(Boolean);
+const NOT_SAVED = 'These changes cannot be saved here.';
 
-function blocker({ data }: WorkspaceReviewSnapshotState): SaveProblem | undefined {
-  const view = workspaceDecisionView(data);
-  if (!data || !view) return { message: 'These changes cannot be saved here.', review: true };
+function blocker(data: WorkspaceTransitionReviewSnapshotEnvelope | undefined): SaveProblem {
+  const view = workspaceDecisionView(data ?? null);
+  if (!data || !view) return { message: NOT_SAVED, review: true };
   const waiting = workspaceCommitBlocker(data.schema_review, view);
   if (waiting) return { message: waiting, review: true };
-  if (view.capabilities.accept.disposition === 'allowed') return;
   const [first] = changeDecisionBlockers(view);
   const missing = first?.code === 'VALIDATION_FAILED' && onlyMissingContent(view);
   return {
-    message: missing
-      ? 'The schema asks for more than there is'
-      : (first?.title ?? 'These changes cannot be saved here.'),
+    message: missing ? 'The schema asks for more than there is' : (first?.title ?? NOT_SAVED),
     missing,
     review: true,
     pullRequest:
@@ -52,9 +46,13 @@ function blocker({ data }: WorkspaceReviewSnapshotState): SaveProblem | undefine
   };
 }
 
+/** The server said no. Any other failure leaves open whether the commit was made. */
+const refused = (cause: unknown) =>
+  cause instanceof T3xApiError && cause.status >= 400 && cause.status < 500 && cause.status !== 408;
+
 /**
- * Checks one draft and commits all of it, in the same way as the review does. A Schema edit that
- * is not in the draft yet keeps waiting.
+ * Checks one draft and commits all of it, with one request. The server takes the same steps as the
+ * review does. A Schema edit that is not in the draft yet keeps waiting, unless it comes along.
  */
 export function useSaveDraft({
   projectId,
@@ -65,110 +63,77 @@ export function useSaveDraft({
   workspaceId: string;
   onSaved: (commit: string) => void;
 }) {
-  const [checking, setChecking] = useState(false);
-  const [snapshotId, setSnapshotId] = useState<string>();
+  const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<SaveProblem>();
   const request = useRef<{ subject: string; id: string }>(undefined);
+  const scope = `${projectId} ${workspaceId}`;
+  /** The draft on the page. An answer for another one is not shown. */
+  const shown = useRef<string>(undefined);
+  useEffect(() => {
+    shown.current = scope;
+    return () => {
+      shown.current = undefined;
+    };
+  }, [scope]);
+  const latest = useRef(onSaved);
+  latest.current = onSaved;
+
   const save = useCallback(
-    async (view: WorkspaceAuthoringView, title: string) => {
+    async (
+      view: WorkspaceAuthoringView,
+      title: string,
+      /** The schema on the page, which goes into the draft first. */
+      schema?: SchemaPreparationInput
+    ): Promise<SchemaPreparationPreview | undefined> => {
+      const current = () => shown.current === scope;
       setProblem(undefined);
-      setSnapshotId(undefined);
-      setChecking(true);
+      setSaving(true);
       try {
         const reason = title.trim() || reviewTitle(view);
-        const api = getSharedApiClient().workspaces;
         const { workspaceRevision, compositionRevision, basis } = view;
-        const subject = JSON.stringify([
-          workspaceId,
-          workspaceRevision,
-          compositionRevision,
-          basis.refHead,
-          reason,
-        ]);
-        // Asking again for the same draft and title finds the same review.
-        if (request.current?.subject !== subject)
-          request.current = { subject, id: crypto.randomUUID() };
-        const prepared = await api.authoring.prepareReview(projectId, workspaceId, {
-          request_id: request.current.id,
+        const input = {
           expected_workspace_revision: workspaceRevision,
           expected_revision: compositionRevision,
           expected_ref_head: basis.refHead,
           reason,
-        });
-        const latest = await api.getLatestReviewSnapshot(projectId, workspaceId, {
-          transition_id: prepared.view.transition_id,
-        });
-        setSnapshotId(latest.snapshot_id);
+          ...(schema ? { schema } : {}),
+        };
+        const subject = JSON.stringify([workspaceId, input]);
+        // Asking again for the same draft and title finds the same commit.
+        if (request.current?.subject !== subject)
+          request.current = { subject, id: crypto.randomUUID() };
+        const answer = await getSharedApiClient().workspaces.authoring.commit(
+          projectId,
+          workspaceId,
+          { request_id: request.current.id, ...input }
+        );
+        // The commit is there, even when the page has moved on.
+        if (answer.commit)
+          dispatchCommitCreated({ projectId, hash: answer.commit, branch: basis.refName });
+        if (!current()) return;
+        if (answer.commit) latest.current(answer.commit);
+        else if (answer.preparation) return answer.preparation;
+        else setProblem(blocker(answer.review));
       } catch (cause) {
-        setProblem({
-          message:
-            cause instanceof Error ? cause.message : 'Your changes are not saved. Try again.',
-        });
+        if (!current()) return;
+        setProblem(
+          refused(cause)
+            ? { message: (cause as Error).message }
+            : {
+                message: 'It is not certain that your changes were saved.',
+                retry: () => void save(view, title, schema),
+              }
+        );
       } finally {
-        setChecking(false);
+        if (current()) setSaving(false);
       }
     },
-    [projectId, workspaceId]
+    [projectId, workspaceId, scope]
   );
-  const fail = useCallback((found: SaveProblem) => {
-    setProblem(found);
-    if (!found.retry) setSnapshotId(undefined);
-  }, []);
   /** A changed draft is a new question. An answer that got lost is still open. */
   const reset = useCallback(
     () => setProblem((current) => (current?.retry ? current : undefined)),
     []
   );
-  return {
-    save,
-    reset,
-    saving: checking || (snapshotId !== undefined && !problem),
-    problem,
-    /** What the commit needs while it is made. */
-    commit:
-      snapshotId === undefined
-        ? undefined
-        : { projectId, workspaceId, snapshotId, onSaved, onProblem: fail },
-  };
-}
-
-/** Commits one checked draft, exactly once. */
-export function useCommitOnce({
-  projectId,
-  workspaceId,
-  snapshotId,
-  onSaved,
-  onProblem,
-}: NonNullable<ReturnType<typeof useSaveDraft>['commit']>) {
-  const { state, decide, retryDecision } = useWorkspaceReviewSnapshot(
-    projectId,
-    workspaceId,
-    snapshotId
-  );
-  const sent = useRef(false);
-  const [answered, setAnswered] = useState(false);
-  const saved = useRef(false);
-  const commit = committed(state);
-  useEffect(() => {
-    if (saved.current || state.loading || state.deciding) return;
-    if (commit) {
-      saved.current = true;
-      return onSaved(commit);
-    }
-    if (state.error)
-      return onProblem(
-        state.recovery && retryDecision
-          ? {
-              message: 'It is not certain that your changes were saved.',
-              retry: () => void retryDecision(),
-            }
-          : { message: state.error, review: true }
-      );
-    if (answered) return onProblem({ message: 'Your changes are not saved yet.', review: true });
-    if (sent.current || !state.data) return;
-    const problem = blocker(state);
-    if (problem) return onProblem(problem);
-    sent.current = true;
-    void decide('accepted').then(() => setAnswered(true));
-  }, [state, commit, answered, decide, retryDecision, onSaved, onProblem]);
+  return { save, reset, saving, problem };
 }

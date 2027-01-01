@@ -75,30 +75,6 @@ export function schemaWorkflowStatus({
   };
 }
 
-/** Only an exact, fully checked preview without a Content decision can skip migration. */
-export function schemaPreparationKeepsContent(preview: SchemaPreparationPreview) {
-  const schemaOnly = preview.contentValidation === 'not_applicable';
-  const impact = preview.impact;
-  return (
-    preview.valid &&
-    preview.ready &&
-    preview.canPrepare &&
-    !preview.issues.length &&
-    impact.canAdopt &&
-    impact.content.source !== 'unavailable' &&
-    (schemaOnly || (impact.content.valid === true && impact.content.ready === true)) &&
-    (impact.status === 'safe' || (schemaOnly && impact.status === 'needs_input')) &&
-    impact.items.every(
-      (item) =>
-        !item.affectedPaths.length &&
-        (item.kind === 'safe_change' ||
-          item.kind === 'safe_addition' ||
-          (schemaOnly && item.kind === 'needs_input'))
-    ) &&
-    canonicalJson(preview.before) === canonicalJson(preview.after)
-  );
-}
-
 export function assertSchemaPreparationDraft(
   preview: SchemaPreparationPreview,
   revision: number,
