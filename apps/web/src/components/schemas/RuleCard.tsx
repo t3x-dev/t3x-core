@@ -3,6 +3,7 @@
 import type { SchemaMode } from '@t3x-dev/yschema';
 import { Check, X } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
+import { fieldFormat } from '@/domain/schemas/fieldTypes';
 import { type PlaceRule, placeRules } from '@/domain/schemas/placeRules';
 import { fitsWords, tryValue, typedValue } from '@/domain/schemas/ruleLines';
 import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
@@ -131,7 +132,9 @@ export function FieldRules({
         <input
           value={text}
           maxLength={LONGEST}
-          placeholder={String([row.definition.examples].flat()[0] ?? '')}
+          placeholder={String(
+            [row.definition.examples].flat()[0] ?? fieldFormat(row.definition)?.example ?? ''
+          )}
           onChange={(event) => setText(event.target.value)}
         />
       </label>

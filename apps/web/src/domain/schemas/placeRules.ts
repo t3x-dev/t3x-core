@@ -1,4 +1,5 @@
 import type { SchemaMode } from '@t3x-dev/yschema';
+import { fieldFormat } from './fieldTypes';
 import { ruleWords, typeWords } from './fieldWords';
 import { patternWords } from './patternWords';
 import { ruleLines } from './ruleLines';
@@ -21,14 +22,16 @@ const said = (value: unknown): string =>
   typeof value === 'string' ? value : JSON.stringify(value);
 
 /** What the author of the schema wrote for people and for AI. Nothing checks it. */
-function guidance({ description, contentGuidance, pattern, format, examples }: SchemaDefinition) {
+function guidance(definition: SchemaDefinition) {
+  const { description, contentGuidance, pattern, format, examples } = definition;
+  const named = fieldFormat(definition);
   const such = [examples].flat().filter((item) => item !== undefined);
   return [
     description,
     contentGuidance,
-    format === undefined ? '' : `Format: ${said(format)}`,
-    // A shape that has words needs no example.
-    such.length && !patternWords(pattern) ? `Example: ${such.map(said).join(', ')}` : '',
+    // A named format is the type, and a shape that has words needs no example.
+    format === undefined || named ? '' : `Format: ${said(format)}`,
+    such.length && !named && !patternWords(pattern) ? `Example: ${such.map(said).join(', ')}` : '',
   ]
     .filter((words): words is string => typeof words === 'string' && words.trim() !== '')
     .map((words): PlaceRule => ({ level: 'guided', words }));

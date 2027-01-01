@@ -279,7 +279,7 @@ describe('starting a project from something public', () => {
     const trip = schemaEcosystemStarters.find(
       ({ canonicalName }) => canonicalName === 't3x/trip-plan'
     )!;
-    const template = { name: trip.canonicalName, version: '1.0.0', with_content: true };
+    const template = { name: trip.canonicalName, version: '1.1.0', with_content: true };
     const { data } = await create('Our-trip', template);
     const { graph } = await committed(data.project_id);
     const root = (graph.state.value as { content: { trees: { children: { key: string }[] }[] } })

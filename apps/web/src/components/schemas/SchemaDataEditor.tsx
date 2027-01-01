@@ -18,6 +18,7 @@ import {
 import Link from 'next/link';
 import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { StartChoice, StartRow } from '@/components/project/RepositoryStart';
+import { FieldTypeSelect } from '@/components/schemas/FieldTypeSelect';
 import { StructureTreeRow, visibleTreeRows } from '@/components/structure/StructureTree';
 import tree from '@/components/structure/StructureTree.module.css';
 import { Alert } from '@/components/ui/alert';
@@ -37,8 +38,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { fieldTypeLabel } from '@/domain/schemas/fieldTypes';
 import { fieldConstraintCount } from '@/domain/schemas/fieldValidation';
-import { type SchemaRowChanges, schemaFieldTypeLabels } from '@/domain/schemas/fieldWords';
+import type { SchemaRowChanges } from '@/domain/schemas/fieldWords';
 import { wholeRules } from '@/domain/schemas/placeRules';
 import {
   addSchemaField,
@@ -792,23 +794,11 @@ export function SchemaDataEditor({
     />
   );
   const typeSelect = (row: SchemaFieldRow) => (
-    <select
-      aria-label={`Type ${row.semanticPath}`}
-      value={String(row.definition.type ?? '')}
-      onChange={(event) => {
-        const next = { ...row.definition };
-        if (event.target.value) next.type = event.target.value;
-        else delete next.type;
-        update(row, row.name, next);
-      }}
-    >
-      <option value="">Any type</option>
-      {['string', 'number', 'integer', 'boolean', 'array', 'object', 'null'].map((type) => (
-        <option key={type} value={type}>
-          {schemaFieldTypeLabels[type] ?? type}
-        </option>
-      ))}
-    </select>
+    <FieldTypeSelect
+      path={row.semanticPath}
+      definition={row.definition}
+      onChange={(next) => update(row, row.name, next)}
+    />
   );
   const requiredBox = (row: SchemaFieldRow) => (
     <input
@@ -1424,8 +1414,7 @@ export function SchemaDataEditor({
                         <span className={styles.fieldSummary}>
                           <span>
                             {row.kind === 'slot'
-                              ? (schemaFieldTypeLabels[String(row.definition.type)] ??
-                                String(row.definition.type || 'Any type'))
+                              ? fieldTypeLabel(row.definition)
                               : row.definition.repeated
                                 ? 'Repeatable node'
                                 : 'Node'}

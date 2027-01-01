@@ -1,4 +1,5 @@
 import type { YValue } from '@t3x-dev/yops';
+import { schemaFormat } from './formats';
 import {
   CONTENT_PATH_RE,
   ITEM_KEY_PATTERN,
@@ -595,6 +596,18 @@ function validateSlotValue(
         pattern: slot.pattern,
         actual: value,
       });
+      valid = false;
+    }
+    const format = schemaFormat(slot.format);
+    if (format && !format.test(value)) {
+      // Saved checks know a closed list of codes, and a format is a named pattern.
+      pushError(
+        state,
+        'INVALID_PATTERN',
+        slotPath,
+        `${slotKey} must be a valid ${slot.format}, such as ${format.example}.`,
+        { format: slot.format, actual: value }
+      );
       valid = false;
     }
   }

@@ -1,6 +1,7 @@
 import { SchemaJsonValueSchema } from '@t3x-dev/api-client';
 import type { YValue } from '@t3x-dev/yops';
 import { canonicalJson } from '@t3x-dev/yops/canonical';
+import { fieldFormat } from './fieldTypes';
 import { testSchemaFieldValue } from './fieldValidation';
 import { fieldSummary, ruleWords, typeWords } from './fieldWords';
 import { patternWords, shapeWords } from './patternWords';
@@ -24,7 +25,15 @@ export function ruleLines(row: SchemaFieldRow): RuleLine[] {
   const { definition } = row;
   const { type } = definition;
   const lines: RuleLine[] = [
-    { words: typeWords(row), rule: type === undefined ? undefined : { type } },
+    {
+      words: typeWords(row),
+      rule:
+        type === undefined
+          ? undefined
+          : fieldFormat(definition)
+            ? { type, format: definition.format }
+            : { type },
+    },
     { words: row.required ? 'Required' : 'Optional, may be left out', given: true },
   ];
   for (const keys of limits.map((key) => [key].flat())) {

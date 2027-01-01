@@ -3,27 +3,16 @@ import { canonicalJson } from '@t3x-dev/yops/canonical';
 import type { SchemaMode } from '@t3x-dev/yschema';
 import type { ChangeKind, NamedChange } from '@/domain/changes/changePresentation';
 import { reviewChangedFields } from '@/domain/workspaces/reviewComparison';
+import { fieldFormat, fieldTypeLabel } from './fieldTypes';
 import { fieldConstraintLabels } from './fieldValidation';
 import { patternWords } from './patternWords';
 import { type SchemaDefinition, type SchemaFieldRow, schemaFieldRows } from './schemaFieldEditing';
 import { schemaModeLabels } from './schemaRestrictions';
 
-export const schemaFieldTypeLabels: Record<string, string> = {
-  string: 'Text',
-  number: 'Number',
-  integer: 'Whole number',
-  boolean: 'Yes or no',
-  array: 'List',
-  object: 'Group',
-  null: 'Empty',
-};
-
 /** What a field holds, in the words a person would use. */
 export function typeWords({ kind, definition }: Pick<SchemaFieldRow, 'kind' | 'definition'>) {
   if (kind === 'node') return definition.repeated === true ? 'Many items' : 'One item';
-  const type = definition.type;
-  if (type === undefined) return 'Any value';
-  return typeof type === 'string' ? (schemaFieldTypeLabels[type] ?? type) : 'Any value';
+  return fieldTypeLabel(definition);
 }
 
 const said = (value: unknown): string =>
@@ -116,6 +105,7 @@ export function fieldSummary(
   const others = Object.entries(rest).filter(
     ([key, value]) =>
       !['type', 'repeated', 'provenanceRequired'].includes(key) &&
+      !(key === 'format' && fieldFormat(row.definition)) &&
       !(key in fieldConstraintLabels) &&
       (key !== 'children' || value === 'any')
   );
