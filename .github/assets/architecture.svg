@@ -33,8 +33,6 @@
   <text x="195" y="64" fill="#ffffff" font-size="14" font-weight="600">CLI</text>
   <text x="255" y="64" fill="#93c5fd" font-size="14">·</text>
   <text x="275" y="64" fill="#ffffff" font-size="14" font-weight="600">MCP Server</text>
-  <text x="415" y="64" fill="#93c5fd" font-size="14">·</text>
-  <text x="435" y="64" fill="#ffffff" font-size="14" font-weight="600">Runner</text>
 
   <!-- Layer 3: API -->
   <rect x="40" y="102" width="640" height="58" rx="10" fill="url(#layer2)" opacity="0.9"/>
