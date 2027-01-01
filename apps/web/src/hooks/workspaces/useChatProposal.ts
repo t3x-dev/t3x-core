@@ -31,6 +31,8 @@ export function useChatProposal(
   revision: number | undefined,
   proposal: ProposalBlock | undefined,
   blocked: boolean,
+  /** The AI is writing. The proposal stays readable, but cannot be applied yet. */
+  waiting: boolean,
   readOnly: boolean,
   operationWarnings: string[] = []
 ) {
@@ -129,6 +131,7 @@ export function useChatProposal(
     !!transitionId &&
     current?.preview?.canApply === true &&
     !blocked &&
+    !waiting &&
     !readOnly &&
     !busy &&
     (!result || result.phase === 'unconfirmed');

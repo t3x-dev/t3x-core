@@ -145,7 +145,7 @@ function EarlierProposal({
       <div className={styles.notice}>
         <span>{unconfirmed ? 'Save unconfirmed.' : 'Earlier proposal'}</span>{' '}
         <ToolLink tool={tool} open={open} current={current}>
-          Check receipt
+          {unconfirmed ? 'Check whether it was saved' : 'See what it proposed'}
         </ToolLink>
       </div>
     );

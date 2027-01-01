@@ -92,32 +92,30 @@ export function createProposalTools(
               ? 'This surface always previews the candidate before applying.'
               : 'Default false for an edit request. True only when the user wants to see the changes before applying them. Re-evaluate on every turn.'
           ),
-        ...(rich && prepared.openProposal
+        // These two stay when there is nothing to name. Providers read a repeated beginning at a
+        // small part of the price, and the tools come first in every request.
+        ...(rich
           ? {
               dropOpenProposal: z
                 .boolean()
                 .default(false)
                 .describe(
-                  'True only when the user turned down the whole openProposal or asked to start over. Otherwise its edits are kept in the new proposal.'
+                  'True only when the context has an openProposal and the user turned down all of it or asked to start over. Otherwise its edits are kept in the new proposal.'
                 ),
             }
           : {}),
-        ...(prepared.sources?.some(({ materialId }) => materialId)
-          ? {
-              sourcePages: z
-                .array(
-                  z.strictObject({
-                    materialId: z.string().min(1).max(200),
-                    page: z.number().int().positive(),
-                  })
-                )
-                .max(10)
-                .default([])
-                .describe(
-                  'The pages of selected files that this edit follows from, as returned by searchSources or readSource. T3X then quotes from exactly these pages. Leave empty for a file without pages or an edit that does not come from a file.'
-                ),
-            }
-          : {}),
+        sourcePages: z
+          .array(
+            z.strictObject({
+              materialId: z.string().min(1).max(200),
+              page: z.number().int().positive(),
+            })
+          )
+          .max(10)
+          .default([])
+          .describe(
+            'The pages of selected files that this edit follows from, as returned by searchSources or readSource. T3X then quotes from exactly these pages. Leave empty for a file without pages or an edit that does not come from a file.'
+          ),
         ...(rich
           ? {
               sourceLinks: z

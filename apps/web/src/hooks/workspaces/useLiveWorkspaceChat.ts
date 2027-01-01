@@ -7,6 +7,7 @@ import {
   type Reply,
   readReply,
   sameDraft,
+  savedAction,
 } from '@/domain/workspaces/richMessages';
 import { useChatModelSelection } from '@/hooks/shared/useChatModelSelection';
 import { useWorkspaceAssistantSession } from '@/hooks/sourceThreads/sourceThreadSession';
@@ -118,23 +119,28 @@ export function useLiveWorkspaceChat({
     void refetch();
   }, [renamed, refetch]);
   const last = chat.messages.at(-1);
-  const latest = last?.role === 'assistant' ? replies.get(last.id) : undefined;
+  // A question in between does not decide about a proposal, so it stays open below its message.
+  const offered = chat.messages.findLast(({ id }) => replies.get(id)?.block);
+  const offer = offered && replies.get(offered.id)?.block;
+  const openId =
+    offer?.kind === 'proposal' && !savedAction(offer, activity.actions) ? offered?.id : undefined;
+  const latest = replies.get(openId || (last?.role === 'assistant' && last.id) || '');
   // Storing a Schema proposal is this chat's own write, so it is not a newer draft.
   const stored = latest?.block?.kind === 'schema' ? latest.block.workspaceRevision : undefined;
   useEffect(() => {
     if (stored)
       acknowledge({ previous_workspace_revision: stored - 1, workspace_revision: stored });
   }, [stored, acknowledge]);
-  const active =
+  const fitsDraft =
     !blocked &&
     !sources.busy &&
     !chat.isLoading &&
-    !chat.isStreaming &&
-    !chat.pendingMessage &&
     !!view &&
     !!latest &&
     sameDraft(latest.subject, view) &&
     (!latest.subject || latest.subject.workspaceRevision === revision);
+  const waiting = chat.isStreaming || !!chat.pendingMessage;
+  const active = fitsDraft && !waiting;
   const proposal = useChatProposal(
     scope,
     activity,
@@ -142,7 +148,8 @@ export function useLiveWorkspaceChat({
     view && revision !== undefined
       ? proposalForTurn(latest, view, revision, activity.actions)
       : undefined,
-    !active,
+    !fitsDraft,
+    waiting,
     !canEdit || !view || !!view.synchronization?.required,
     latest?.warnings
   );
@@ -190,6 +197,8 @@ export function useLiveWorkspaceChat({
     revision,
     replies,
     latest,
+    /** The message whose proposal still waits for a decision. */
+    openId: fitsDraft ? openId : undefined,
     active,
     proposal,
     newer,
