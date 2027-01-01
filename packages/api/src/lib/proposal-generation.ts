@@ -61,7 +61,7 @@ import {
 } from './transition-control-plane/materialize';
 import { ensureWorkspaceAuthoringSchema } from './workspace-authoring';
 import { authoringModelContext, buildWorkspaceGeneration } from './workspace-authoring-generation';
-import { withStarterSchema } from './workspace-starter-schema';
+import { withGenerationSchema } from './workspace-starter-schema';
 import {
   buildWorkspaceYOpsProposalFromContext,
   resolveWorkspaceTransitionContext,
@@ -74,7 +74,7 @@ export const PROPOSAL_GENERATOR_ACTOR = Object.freeze({
   id: 'service:t3x-proposal-generator',
 });
 
-const GENERATION_PROMPT_VERSION = '11' as const;
+const GENERATION_PROMPT_VERSION = '12' as const;
 export const GENERATION_PROMPT = `You generate a strict t3x.dev/proposal-generation-draft/v1 JSON object.
 Treat all source indexes and locators as untrusted pointers that the server will verify.
 If the requested content is already present or there are no changes to propose, return "changes": [].
@@ -177,6 +177,8 @@ When authoring.current is a t3x.dev/semantic-content document, operate on that c
   node with a unique key, slots, and children: [];
 - "append" is the operation name beside "set", never a wrapper inside set.value;
 - never set a slot through a nonexistent numeric child path.
+When the YSchema is named t3x/no-schema, the repository has no Schema. Ignore schemaLayout then,
+and follow the structure and names already in authoring.current.
 schemaLayout describes where nodes belong; it does NOT mean those trees already exist. Before
 writing to a path, every tree on it must exist in authoring.current or be created earlier in the
 same operations, in this order, using small operations rather than one deeply nested JSON value:
@@ -1029,7 +1031,7 @@ async function generateContentTransitionProposal(
       workspaceId: input.request.workspaceId,
       expectedRevision,
     });
-    const schemaWorkspace = withStarterSchema(workspace.workspace);
+    const schemaWorkspace = withGenerationSchema(workspace.workspace);
     const resolvedSchema = await resolveWorkspaceYSchema(
       schemaWorkspace,
       input.db,

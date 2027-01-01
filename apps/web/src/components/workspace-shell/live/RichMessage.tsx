@@ -173,10 +173,12 @@ function ProposalCard({
   open,
   active,
   current,
+  showing,
 }: {
   scope?: ChatScope;
   tool: ReadTool;
   current: boolean;
+  showing?: string | null;
   proposal: Proposal;
   block: ProposalBlock;
   action?: WorkspaceAuthoringAction;
@@ -193,7 +195,7 @@ function ProposalCard({
         open={current}
         title={tool.headline ?? 'Saved changes'}
         onOpen={(source) => open(tool, source)}
-        action={<ReviewNext action={action} open={open} />}
+        action={<ReviewNext action={action} open={open} showing={showing} />}
       >
         {tool.summary}
       </ChangeCard>
@@ -248,6 +250,7 @@ function ProposalCard({
 interface AnswerProps {
   messageId?: string;
   visibleTool?: string | null;
+  showing?: string | null;
   text: string;
   reply: Reply;
   tools: LiveTools;
@@ -268,6 +271,7 @@ const placeholder = 'Proposed draft changes.';
 export function RichMessage({
   messageId,
   visibleTool,
+  showing,
   text,
   reply,
   tools,
@@ -349,6 +353,7 @@ export function RichMessage({
         <ProposalCard
           scope={reply.subject}
           current={visibleTool === turn.id}
+          showing={showing}
           active={active}
           tool={turn}
           proposal={proposal}
