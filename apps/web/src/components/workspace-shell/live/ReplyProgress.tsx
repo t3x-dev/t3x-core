@@ -37,6 +37,7 @@ const steps = new Map<string, [LucideIcon, string]>([
   ['readAction', [History, 'Activity']],
   ['readNodeHistory', [History, 'Field history']],
   ['searchSources', [Search, 'Sources']],
+  ['readSource', [BookOpen, 'Source']],
   ['searchWeb', [Globe, 'Web search']],
   ['calculateTable', [Calculator, 'Calculation']],
   ['requestProposal', [Sparkles, 'Proposed changes']],

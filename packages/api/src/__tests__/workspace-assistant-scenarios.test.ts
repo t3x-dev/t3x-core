@@ -8,6 +8,7 @@ import {
 } from '@t3x-dev/core';
 import {
   addPullRequestActivity,
+  createMaterial,
   createPullRequest,
   findTurnsByConversation,
   findWorkspaceDraft,
@@ -15,6 +16,7 @@ import {
   insertConversation,
   insertProject,
   insertTurn,
+  saveMaterialFile,
   transactWorkspaceAuthoring,
   updatePullRequest,
   upsertWorkspaceDraft,
@@ -24,6 +26,7 @@ import { normalizeYSchemaObject, sha256CompositionValue } from '@t3x-dev/yschema
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { extraSchemaEcosystemStarters } from '../lib/schema-ecosystem-extra-starters';
+import { parseSourceAttachment } from '../lib/source-attachments';
 import {
   initializeWorkspaceAuthoring,
   publishWorkspaceAuthoringAction,
@@ -35,6 +38,7 @@ import {
   publishWorkspaceGeneration,
 } from '../lib/workspace-generation-publication';
 import { workspaceAssistantRoutes } from '../routes/workspace-assistant.openapi';
+import { pdfWithPages } from './fixtures/pdf';
 import { setupTestDB } from './setup';
 
 // Only provider responses are scripted. Conversation storage, context, tools,
@@ -126,6 +130,7 @@ sourced.nodes.thesis!.slots!.abstract!.provenanceRequired = true;
 describe('Workspace conversation', () => {
   // Origins claimed by the scripted proposal, one group per operation when several are given.
   let origins: string[] = ['inferred'];
+  let cited: unknown[] = [];
   let setup: Awaited<ReturnType<typeof setupTestDB>>;
   let projectId: string;
   beforeAll(async () => {
@@ -263,7 +268,7 @@ describe('Workspace conversation', () => {
             id: 'edit' + (index || ''),
             operations: origins.length > 1 ? [operations[index]] : operations,
             claimedOrigin,
-            evidencePointers: [],
+            evidencePointers: cited,
             basisPointers: [],
             assumptions: [],
             reason: 'Update requested fields',
@@ -923,6 +928,71 @@ describe('Workspace conversation', () => {
     expect(JSON.stringify(runtime.generateStructured.mock.calls[0])).not.toContain(
       'Set the timeout to 45.'
     );
+  });
+  it('finds the page of a long file that matters, and quotes that page as the source', async () => {
+    const ask = await fixture();
+    const filler = Array.from({ length: 20 }, () => 'This handbook describes how the team works.');
+    const bytes = pdfWithPages(
+      Array.from({ length: 40 }, (_, n) =>
+        n === 36
+          ? [
+              'Operations limits for the service.',
+              'The service timeout is 75',
+              'seconds in every region.',
+            ]
+          : [`Chapter ${n + 1}`, ...filler]
+      )
+    );
+    const { material, file } = await parseSourceAttachment(
+      bytes,
+      'handbook.pdf',
+      'application/pdf'
+    );
+    expect(material.content_text).not.toContain('service timeout');
+    const { id } = await createMaterial(setup.db, {
+      ...material,
+      project_id: projectId,
+      created_by: 'human:local-user',
+    });
+    await saveMaterialFile(setup.db, id, file!);
+    const quote = 'The service timeout is 75';
+    cited = [{ sourceIndex: 0, locator: { scheme: 't3x.text-quote/v1', value: { quote } } }];
+    const attempt = await ask(
+      'Use the timeout from the handbook.',
+      [
+        { name: 'searchSources', input: { query: 'timeout is 75 seconds' } },
+        { name: 'readSource', input: { materialId: id, page: 37 } },
+        {
+          name: 'requestProposal',
+          input: {
+            instruction: 'Set the timeout to 75',
+            onlyPaths: [timeout],
+            sourcePages: [{ materialId: id, page: 37 }],
+          },
+        },
+      ],
+      [set(timeout, 75)],
+      { source_material_ids: [id] }
+    ).finally(() => {
+      cited = [];
+    });
+    expect(attempt.ops[0].result).toMatchObject({
+      total: 1,
+      matches: [{ materialId: id, name: 'handbook.pdf', page: 37, exact: true }],
+    });
+    expect(attempt.ops[1].result.value).toContain(quote);
+    const { bindings, context } = attempt.after.selected!.action.generation!.preparation;
+    const uri = `t3x://projects/${projectId}/materials/${id}/pages/37`;
+    expect(bindings[0]!.evidence[0]).toMatchObject({
+      resource: { uri },
+      locator: { value: { quote } },
+    });
+    // The other 39 pages stay out of the request that writes the edit.
+    expect(context.sources.map((source) => source.uri)).toEqual([
+      uri,
+      expect.stringContaining('/turns/'),
+    ]);
+    expect(resolveNativeYOpsPath(attempt.after.current, timeout)).toBe(75);
   });
   it('does not publish a generated risk slot outside the bound Schema', async () => {
     const ask = await fixture();

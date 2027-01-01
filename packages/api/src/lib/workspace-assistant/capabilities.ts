@@ -8,6 +8,7 @@ import { presentation, presentationIntent } from './presentation';
 import { createProposalTools } from './proposal-tools';
 import { createPullRequestTools } from './pull-request-tools';
 import { createReadTools } from './read-tools';
+import { createSourceTools } from './source-tools';
 import { createTableTools } from './table-tools';
 import { type AssistantCapabilityInput, createToolContext } from './tool-context';
 
@@ -26,6 +27,7 @@ export function createAssistantCapabilities(
       async (question) => ({ status: 'awaiting_answer', question })
     ),
     ...createReadTools(input.db, context),
+    ...createSourceTools(input.db, context),
     ...createTableTools(context),
     ...createPullRequestTools(input.db, context),
     ...createGitHubTools(context, input.signal),

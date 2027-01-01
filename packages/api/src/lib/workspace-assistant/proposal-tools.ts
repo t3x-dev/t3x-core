@@ -1,5 +1,6 @@
 import { AssistantSchemaSettingsProposalInputSchema } from '@t3x-dev/api-client';
 import { z } from 'zod';
+import type { MaterialPage } from '../material-pages';
 import {
   generateTransitionProposal,
   ProposalGenerationDraftError,
@@ -86,6 +87,22 @@ export function createProposalTools(
                 ),
             }
           : {}),
+        ...(prepared.sources?.some(({ materialId }) => materialId)
+          ? {
+              sourcePages: z
+                .array(
+                  z.strictObject({
+                    materialId: z.string().min(1).max(200),
+                    page: z.number().int().positive(),
+                  })
+                )
+                .max(10)
+                .default([])
+                .describe(
+                  'The pages of selected files that this edit follows from, as returned by searchSources or readSource. T3X then quotes from exactly these pages. Leave empty for a file without pages or an edit that does not come from a file.'
+                ),
+            }
+          : {}),
         ...(prepared.comments?.length
           ? {
               commentIds: z
@@ -110,6 +127,7 @@ export function createProposalTools(
         previewOnly,
         dropOpenProposal,
         commentIds = [],
+        sourcePages: requestedPages = [],
         ...requested
       },
       operationId
@@ -155,6 +173,17 @@ export function createProposalTools(
         ...(prepared.comments ?? []).filter(({ id }) => (commentIds as string[]).includes(id)),
         ...(open?.comments ?? []),
       ].filter(({ id }, index, all) => all.findIndex((other) => other.id === id) === index);
+      const selected = new Set(prepared.sources.flatMap(({ materialId }) => materialId ?? []));
+      const pages = requestedPages as MaterialPage[];
+      if (pages.some(({ materialId }) => !selected.has(materialId)))
+        return blocked('That file is not attached to this chat. Attach it and ask again.');
+      const sourcePages = [
+        ...pages,
+        ...(open?.pages ?? []).filter(({ materialId }) => selected.has(materialId)),
+      ].filter(
+        ({ materialId, page }, index, all) =>
+          all.findIndex((other) => other.materialId === materialId && other.page === page) === index
+      );
       const request = {
         workspaceId: prepared.input.workspaceId,
         expectedRevision: prepared.workspaceRevision,
@@ -182,6 +211,11 @@ export function createProposalTools(
                   JSON.stringify(open.operations),
               ]
             : []),
+          ...(sourcePages.length
+            ? [
+                'The edit follows from single pages of a file. They are Sources whose uri holds /pages/. Quote the words on the page as evidence for each value that follows from it.',
+              ]
+            : []),
           ...(sourceComments.length
             ? [
                 'The user asked to act on comments that people wrote. They are Sources whose uri holds /comments/. Quote the comment as evidence for each value that follows from it.',
@@ -198,8 +232,12 @@ export function createProposalTools(
         sourceTurnHashes,
         sourceComments: sourceComments.map(({ pullRequest, id }) => ({ pullRequest, id })),
         sourceMaterialIds: prepared.sources.flatMap((source) =>
-          source.materialId ? [source.materialId] : []
+          // The named pages take the place of the opening pages of the same file.
+          source.materialId && !sourcePages.some((page) => page.materialId === source.materialId)
+            ? [source.materialId]
+            : []
         ),
+        sourcePages,
         imageMaterialIds: prepared.images.map((image) => image.materialId),
       };
       const userTurn = prepared.turns.find(

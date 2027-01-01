@@ -181,33 +181,5 @@ export function createReadTools(
         });
       }
     ),
-    searchSources: capability(
-      'searchSources',
-      'Search only authorized selected original documents. Returns exact excerpts and source versions, never model-generated evidence.',
-      z.object({ query: z.string().min(1).max(200) }).strict(),
-      async ({ query }) => {
-        return {
-          ...version,
-          scope: 'selected_documents',
-          matches: prepared.sources
-            .flatMap((source) => {
-              const index = source.content.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
-              if (index < 0) return [];
-              const start = Math.max(0, index - 160),
-                end = Math.min(source.content.length, index + query.length + 500);
-              return [
-                {
-                  materialId: source.materialId,
-                  resource: source.resource,
-                  start,
-                  end,
-                  quote: source.content.slice(start, end),
-                },
-              ];
-            })
-            .slice(0, 8),
-        };
-      }
-    ),
   };
 }

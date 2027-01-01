@@ -18,6 +18,7 @@ import {
   getTransitionProposalPreparation,
 } from '@t3x-dev/storage';
 import { canonicalizeProtocolValue } from '@t3x-dev/transition';
+import { readMaterialPageUri } from '../material-pages';
 import {
   materialIdFromUri,
   proposalTurnUri,
@@ -111,6 +112,9 @@ async function readOpenProposal(
     paths: latest.onlyPaths ?? [...new Set(operations.flatMap(generationOperationPaths))],
     turnHashes: generation.context.sources.flatMap(({ uri }) =>
       uri.startsWith(prefix) ? [decodeURIComponent(uri.slice(prefix.length))] : []
+    ),
+    pages: generation.context.sources.flatMap(
+      ({ uri }) => readMaterialPageUri(projectId, uri) ?? []
     ),
     comments: generation.context.sources.flatMap(({ uri }) => readCommentUri(projectId, uri) ?? []),
   };

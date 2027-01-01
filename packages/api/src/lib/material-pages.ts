@@ -18,3 +18,20 @@ export async function readMaterialPages(db: AnyDB, material: Material): Promise<
   );
   return pages ?? [];
 }
+
+export interface MaterialPage {
+  materialId: string;
+  /** One-based, as a person counts the pages of the file. */
+  page: number;
+}
+
+/** The permanent address of one page, which a change keeps when it names that page as its source. */
+export const materialPageUri = (projectId: string, { materialId, page }: MaterialPage) =>
+  `t3x://projects/${encodeURIComponent(projectId)}/materials/${encodeURIComponent(materialId)}/pages/${page}`;
+
+export function readMaterialPageUri(projectId: string, uri: string): MaterialPage | null {
+  const prefix = `t3x://projects/${encodeURIComponent(projectId)}/materials/`;
+  if (!uri.startsWith(prefix)) return null;
+  const [, id, page] = uri.slice(prefix.length).match(/^([^/]+)\/pages\/([1-9]\d*)$/) ?? [];
+  return id ? { materialId: decodeURIComponent(id), page: Number(page) } : null;
+}

@@ -110,10 +110,16 @@ function Reference({
     );
   const file = materials.find((material) => material.id === source.name);
   return (
-    <SourceBox kind="file" name={file?.filename || file?.title || 'File'} note={note}>
+    <SourceBox
+      kind="file"
+      name={`${file?.filename || file?.title || 'File'}${source.page ? `, page ${source.page}` : ''}`}
+      note={note}
+    >
       <p>No exact words recorded.</p>
       {file?.source_type === 'document' && file.filename && (
-        <SourceLink href={sourceFileHref(projectId, { materialId: file.id })}>Open file</SourceLink>
+        <SourceLink href={sourceFileHref(projectId, { materialId: file.id, page: source.page })}>
+          {source.page ? `Open page ${source.page}` : 'Open file'}
+        </SourceLink>
       )}
     </SourceBox>
   );
@@ -121,6 +127,7 @@ function Reference({
 
 function MaterialQuote({
   materialId,
+  page,
   quote,
   projectId,
   note,
@@ -128,12 +135,21 @@ function MaterialQuote({
 }: {
   panel?: boolean;
   materialId: string;
+  /** The page the AI read, when the same words are on several pages. */
+  page?: number;
   quote: string;
   projectId: string;
   note?: string;
 }) {
   const location = useQuoteLocation(projectId, materialId, quote);
-  const { name = materialId, open, fact } = describeQuoteLocation(projectId, location);
+  const {
+    name = materialId,
+    open,
+    fact,
+  } = describeQuoteLocation(
+    projectId,
+    location && page && location.pages.includes(page) ? { ...location, pages: [page] } : location
+  );
   return (
     <SourceBox
       kind="file"
@@ -184,6 +200,7 @@ function Citation({
     return visible ? (
       <MaterialQuote
         materialId={source.name}
+        page={source.page}
         quote={source.quote}
         projectId={projectId}
         note={note}
