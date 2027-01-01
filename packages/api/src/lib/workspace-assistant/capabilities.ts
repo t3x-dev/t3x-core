@@ -30,7 +30,7 @@ export function createAssistantCapabilities(
     ...createReadTools(input.db, context),
     ...createSourceTools(input.db, context),
     ...createLinkTools(context),
-    ...createTableTools(context),
+    ...createTableTools(input.db, context),
     ...createPullRequestTools(input.db, context),
     ...createGitHubTools(context, input.signal),
   };

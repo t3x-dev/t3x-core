@@ -1,5 +1,6 @@
 import { type CreateMaterialInput, estimateTokens, sha256 } from '@t3x-dev/core';
 import { parseDocument } from './import';
+import { splitIntoParts } from './material-pages';
 
 const MAX_MATERIAL_TEXT_CHARS = 20_000;
 const IMAGE_TOKEN_ESTIMATE = 1600;
@@ -30,10 +31,10 @@ export interface SourceAttachment {
 }
 
 /** As many whole pages as fit in chat context. Any other page is read from the original. */
-function leadingPages(pages: string[]): { text: string; count: number } {
+function leadingPages(pages: string[], between: string): { text: string; count: number } {
   let text = '';
   for (const [index, page] of pages.entries()) {
-    const next = `${text}\n\n${page}`;
+    const next = `${text}${between}${page}`;
     if (next.length > MAX_MATERIAL_TEXT_CHARS)
       return index
         ? { text, count: index }
@@ -75,13 +76,13 @@ export async function parseSourceAttachment(
   if (parsedTextLength === 0 && !pages?.length) {
     throw new Error('No readable text was extracted from this file.');
   }
-  if (parsedTextLength > MAX_MATERIAL_TEXT_CHARS && !pages) {
-    throw new Error(
-      'Parsed text is too long for chat context. This file produced more than 20,000 characters.'
-    );
-  }
-  const partial =
-    pages && parsedTextLength > MAX_MATERIAL_TEXT_CHARS ? leadingPages(pages) : undefined;
+  const long = parsedTextLength > MAX_MATERIAL_TEXT_CHARS;
+  const parts = long && !pages ? splitIntoParts(parsed.raw_text) : undefined;
+  const partial = parts
+    ? leadingPages(parts, '')
+    : long && pages
+      ? leadingPages(pages, '\n\n')
+      : undefined;
   const text = partial?.text ?? parsed.raw_text;
   return {
     material: {
@@ -93,7 +94,11 @@ export async function parseSourceAttachment(
       content_hash: parsed.metadata.content_hash,
       metadata: {
         ...(parsed.metadata as unknown as Record<string, unknown>),
-        ...(partial ? { text_page_count: partial.count } : {}),
+        ...(parts
+          ? { part_count: parts.length }
+          : partial
+            ? { text_page_count: partial.count }
+            : {}),
       },
       token_estimate: estimateTokens(text),
     },
@@ -110,5 +115,7 @@ export function sourceTitle(
   const { text_page_count: read, page_count: total } = metadata ?? {};
   if (typeof read === 'number' && typeof total === 'number')
     return `${title} (only pages 1 to ${read} of ${total} are shown here)`;
+  if (typeof metadata?.part_count === 'number')
+    return `${title} (only the beginning is shown here)`;
   return content_text.trim() ? title : `${title} (no readable text: scanned pages or images)`;
 }

@@ -1,7 +1,7 @@
 import type { Material } from '@t3x-dev/core';
 import { type AnyDB, findMaterialsByIds } from '@t3x-dev/storage';
 import { z } from 'zod';
-import { readMaterialPages } from '../material-pages';
+import { hasParts, readMaterialPages } from '../material-pages';
 import { hasReadableText } from '../source-quote';
 import type { AssistantCapabilities } from './contracts';
 import { RESULT_CHARS, readPart } from './document-parts';
@@ -49,15 +49,16 @@ export function createSourceTools(
     const wanted = materialId ? ids.filter((id) => id === materialId) : ids;
     return wanted.length ? findMaterialsByIds(db, [...new Set(wanted)]) : [];
   };
-  const nameOf = ({ id, filename, title }: Material) => ({
-    materialId: id,
-    name: filename ?? title ?? id,
+  const nameOf = (material: Material) => ({
+    materialId: material.id,
+    name: material.filename ?? material.title ?? material.id,
+    ...(hasParts(material) ? { pagesAre: 'parts of a file that has no page numbers' } : {}),
   });
 
   return {
     searchSources: capability(
       'searchSources',
-      'Find words in the files attached to this chat, on every page of a long file, not only the part shown in sources. Use a few words as the file would write them, in its language. Returns the original text around each match with its page. Matches with exact false hold all the words, but not as one phrase.',
+      'Find words in the files attached to this chat, on every page of a long file, not only the part shown in sources. Use a few words as the file would write them, in its language. Returns the original text around each match with its page. A long file without pages is numbered in parts instead: use that number as the page in tools, but never mention it to the user. Matches with exact false hold all the words, but not as one phrase.',
       z
         .object({
           query: z.string().trim().min(1).max(200),

@@ -5,7 +5,7 @@ import {
   type QuoteContext,
   type ReportedSourceInput,
 } from '@t3x-dev/storage';
-import { readMaterialPages } from './material-pages';
+import { hasParts, readMaterialPages } from './material-pages';
 import { commentUri, findComment } from './pull-request-comments';
 import { hasReadableText, pagesWithQuote, quoteContext } from './source-quote';
 
@@ -57,13 +57,14 @@ export async function resolveReportedSource(
     return unreadable;
   }
 
-  const pages = await readMaterialPages(db, material);
+  const texts = await readMaterialPages(db, material);
+  const pages = hasParts(material) ? [] : texts;
   if (!pages.length) {
     if (page)
       throw new ReportedSourceError(
         'T3X has no page numbers for this file. Send the quote without a page.'
       );
-    const context = quoteContext(material.content_text, source.quote);
+    const context = quoteContext(texts.join('') || material.content_text, source.quote);
     if (context) return { ...reported, file: { materialId, check: 'found', ...context } };
     throw new ReportedSourceError('These words are not in the file. Copy them exactly.');
   }
@@ -113,10 +114,11 @@ export async function locateQuote(
 ): Promise<{ found: boolean; pages: number[] } & QuoteContext> {
   if (material.source_type === 'image') return { found: false, pages: [] };
   const text = await readMaterialPages(db, material);
-  const pages = pagesWithQuote(text, quote);
+  // A part is only how the assistant reads a long file. To a person, the words are in the file.
+  const pages = hasParts(material) ? [] : pagesWithQuote(text, quote);
   const first = pages[0];
   const context = first
     ? contextOnPage(text, first, quote)
-    : quoteContext(material.content_text, quote);
+    : quoteContext((hasParts(material) && text.join('')) || material.content_text, quote);
   return { found: !!context, pages, ...context };
 }

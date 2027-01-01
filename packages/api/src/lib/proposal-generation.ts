@@ -40,7 +40,7 @@ import {
   type InferenceUsage,
   type MeteredInferenceCall,
 } from './inference';
-import { type MaterialPage, materialPageUri, readMaterialPages } from './material-pages';
+import { hasParts, type MaterialPage, materialPageUri, readMaterialPages } from './material-pages';
 import { outOfScopeOperation, trialWorkspaceProposal } from './proposal-generation-trial';
 import { matchOperationsToChanges } from './proposal-operation-intent';
 import { type CommentAddress, commentUri, findComment } from './pull-request-comments';
@@ -864,7 +864,7 @@ async function resolvePageSources(
           digest: sha256(content),
         },
         content,
-        title: `${material.filename ?? material.title ?? 'File'}, page ${page}`,
+        title: `${material.filename ?? material.title ?? 'File'}, ${hasParts(material) ? 'part' : 'page'} ${page}`,
       });
     }
   }

@@ -1004,6 +1004,67 @@ describe('Workspace conversation', () => {
     ]);
     expect(resolveNativeYOpsPath(attempt.after.current, timeout)).toBe(75);
   });
+  it('reads, calculates and quotes beyond the beginning of a long file without pages', async () => {
+    const ask = await fixture();
+    const rows = Array.from({ length: 2_500 }, (_, n) => `service-${n},${n === 2_400 ? 75 : 1}`);
+    const attach = async (text: string, name: string, type: string) => {
+      const { material, file } = await parseSourceAttachment(Buffer.from(text), name, type);
+      expect(material.content_text.length).toBeLessThanOrEqual(20_000);
+      const { id } = await createMaterial(setup.db, {
+        ...material,
+        project_id: projectId,
+        created_by: 'human:local-user',
+      });
+      await saveMaterialFile(setup.db, id, file!);
+      return id;
+    };
+    const table = await attach(`name,timeout\n${rows.join('\n')}`, 'limits.csv', 'text/csv');
+    const quote = 'The service timeout is 75 seconds.';
+    const note = await attach(
+      `${'How the team works.\n\n'.repeat(2_000)}${quote}\n\nEnd.`,
+      'notes.md',
+      'text/markdown'
+    );
+    const first = await ask(
+      'How high are the limits together?',
+      [
+        {
+          name: 'calculateTable',
+          input: { calculate: [{ operation: 'count' }, { operation: 'sum', column: 'timeout' }] },
+        },
+        { name: 'searchSources', input: { query: 'timeout is 75', materialId: note } },
+      ],
+      [],
+      { source_material_ids: [table, note] }
+    );
+    expect(JSON.stringify(first.ops[0].result)).toContain('2500');
+    expect(JSON.stringify(first.ops[0].result)).toContain('2574');
+    const { page } = first.ops[1].result.matches[0];
+    expect(page).toBeGreaterThan(4);
+    cited = [{ sourceIndex: 0, locator: { scheme: 't3x.text-quote/v1', value: { quote } } }];
+    const attempt = await ask(
+      'Use the timeout from my notes.',
+      [
+        {
+          name: 'requestProposal',
+          input: {
+            instruction: 'Set the timeout to 75',
+            onlyPaths: [timeout],
+            sourcePages: [{ materialId: note, page }],
+          },
+        },
+      ],
+      [set(timeout, 75)],
+      { source_material_ids: [note] }
+    ).finally(() => {
+      cited = [];
+    });
+    const { bindings } = attempt.after.selected!.action.generation!.preparation;
+    expect(bindings[0]!.evidence[0]).toMatchObject({
+      resource: { uri: `t3x://projects/${projectId}/materials/${note}/pages/${page}` },
+      locator: { value: { quote } },
+    });
+  });
   it('opens the linked page where it matters, and keeps only those words as the source', async () => {
     const ask = await fixture();
     const url = 'https://docs.example.com/limits?region=eu';

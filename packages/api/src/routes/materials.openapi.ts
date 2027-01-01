@@ -614,6 +614,14 @@ function parseQuality(material: Material) {
       message: `Chat reads pages 1 to ${readPages} of ${material.metadata.page_count}. Quotes can come from any page.`,
     };
 
+  if (numberMetadata(material.metadata.part_count) !== null)
+    return {
+      status: 'partial' as const,
+      score: 0.55,
+      message:
+        'Chat starts with the beginning and searches the rest. Quotes can come from anywhere.',
+    };
+
   const quality = material.metadata.extraction_quality;
   if (quality === 'poor') {
     return {

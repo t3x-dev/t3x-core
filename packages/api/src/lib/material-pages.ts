@@ -2,21 +2,49 @@ import type { Material } from '@t3x-dev/core';
 import { type AnyDB, findMaterialFile } from '@t3x-dev/storage';
 import { parseDocument } from './import';
 
+const PART_CHARS = 6_000;
+
 /**
- * Text of every page, read from the original each time. T3X does not store it: a long file
- * holds far more text than the few words that lead to a change. Empty for a file without pages.
+ * A long file without pages, such as a Word document, is read in parts. Joined, they are exactly
+ * the text again. A part number means nothing to a person, so only the assistant sees it.
+ */
+export function splitIntoParts(text: string): string[] {
+  const parts: string[] = [];
+  for (let start = 0; start < text.length; ) {
+    let end = Math.min(text.length, start + PART_CHARS);
+    if (end < text.length) {
+      const stretch = text.slice(start, end);
+      const cut = Math.max(stretch.lastIndexOf('\n\n') + 2, stretch.lastIndexOf('\n## ') + 1);
+      const line = stretch.lastIndexOf('\n') + 1;
+      if (cut > PART_CHARS / 2) end = start + cut;
+      else if (line > PART_CHARS / 2) end = start + line;
+      // Never cut a character in two.
+      else if (/[\uD800-\uDBFF]$/.test(stretch)) end -= 1;
+    }
+    parts.push(text.slice(start, end));
+    start = end;
+  }
+  return parts;
+}
+
+export const hasParts = (material: Pick<Material, 'metadata'>) =>
+  typeof material.metadata.part_count === 'number';
+
+/**
+ * Text of every page or part, read from the original each time. T3X does not store it: a long file
+ * holds far more text than the few words that lead to a change. Empty for a file with neither.
  */
 export async function readMaterialPages(db: AnyDB, material: Material): Promise<string[]> {
-  // Only a PDF has pages, so any other file is not worth loading.
-  if (typeof material.metadata.page_count !== 'number') return [];
+  // Any other file is stored in full, so its original is not worth loading.
+  if (typeof material.metadata.page_count !== 'number' && !hasParts(material)) return [];
   const file = await findMaterialFile(db, material.id);
   if (!file) return [];
-  const { pages } = await parseDocument(
+  const { pages, raw_text } = await parseDocument(
     file.bytes,
     material.filename ?? 'file.pdf',
     material.mime_type ?? undefined
   );
-  return pages ?? [];
+  return pages ?? splitIntoParts(raw_text);
 }
 
 export interface MaterialPage {

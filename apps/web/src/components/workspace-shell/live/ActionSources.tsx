@@ -120,16 +120,18 @@ function Reference({
         <SourceLink href={page}>Open page</SourceLink>
       </SourceBox>
     );
+  // A long file without pages is read in parts, which mean nothing to a person.
+  const at = typeof file?.metadata?.part_count === 'number' ? undefined : source.page;
   return (
     <SourceBox
       kind="file"
-      name={`${file?.filename || file?.title || 'File'}${source.page ? `, page ${source.page}` : ''}`}
+      name={`${file?.filename || file?.title || 'File'}${at ? `, page ${at}` : ''}`}
       note={note}
     >
       <p>No exact words recorded.</p>
       {file?.source_type === 'document' && file.filename && (
-        <SourceLink href={sourceFileHref(projectId, { materialId: file.id, page: source.page })}>
-          {source.page ? `Open page ${source.page}` : 'Open file'}
+        <SourceLink href={sourceFileHref(projectId, { materialId: file.id, page: at })}>
+          {at ? `Open page ${at}` : 'Open file'}
         </SourceLink>
       )}
     </SourceBox>

@@ -221,25 +221,33 @@ describe('Materials Routes', () => {
     );
   });
 
-  it('rejects document materials when parsed text exceeds 20,000 characters', async () => {
+  it('keeps a long file without pages and finds words anywhere in it', async () => {
     const form = new FormData();
-    form.append('file', new File(['A'.repeat(20_001)], 'long.txt', { type: 'text/plain' }));
+    form.append(
+      'file',
+      new File([`${'Filler line.\n'.repeat(3_000)}The limit is 42.`], 'long.txt', {
+        type: 'text/plain',
+      })
+    );
 
     const uploadRes = await app.request(`/v1/projects/${testProjectId}/materials/document`, {
       method: 'POST',
       body: form,
     });
 
-    expect(uploadRes.status).toBe(400);
-    const uploaded: ApiResponse = await uploadRes.json();
-    expect(uploaded.success).toBe(false);
-    expect(uploaded.error).toEqual(
-      expect.objectContaining({
-        code: 'MATERIAL_UPLOAD_FAILED',
-        message:
-          'Parsed text is too long for chat context. This file produced more than 20,000 characters.',
-      })
-    );
+    expect(uploadRes.status).toBe(200);
+    const { data }: ApiResponse = await uploadRes.json();
+    expect(data.metadata.part_count).toBeGreaterThan(5);
+    const base = `/v1/projects/${testProjectId}/materials/${data.id}`;
+    const detail: ApiResponse = await (await app.request(base)).json();
+    expect(detail.data.content_text.length).toBeLessThanOrEqual(20_000);
+    expect(detail.data.page_count).toBeNull();
+    const located = await app.request(`${base}/quote-location`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ quote: 'The limit is 42.' }),
+    });
+    expect((await located.json()).data).toMatchObject({ found: true, pages: [] });
   });
 
   it('does not return materials outside the requested project scope', async () => {

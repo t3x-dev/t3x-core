@@ -1,4 +1,6 @@
+import { type AnyDB, findMaterialsByIds } from '@t3x-dev/storage';
 import { z } from 'zod';
+import { hasParts, readMaterialPages } from '../material-pages';
 import type { AssistantCapabilities } from './contracts';
 import { bounded } from './read-tools';
 import type { ToolContext } from './tool-context';
@@ -284,21 +286,38 @@ function aggregate(
   }
 }
 
-export function createTableTools({ capability, prepared, version }: ToolContext) {
-  const tables: SourceTable[] = prepared.sources.flatMap((source) =>
-    tablesInText(source.content).map((table) => ({
-      ...table,
-      materialId: source.materialId,
-      title: source.title,
-    }))
-  );
+export function createTableTools(db: AnyDB, { capability, prepared, version }: ToolContext) {
+  const tablesOf = (source: { materialId?: string; title?: string; content: string }) =>
+    tablesInText(source.content).map(
+      (table): SourceTable => ({ ...table, materialId: source.materialId, title: source.title })
+    );
+  const shown = prepared.sources.flatMap(tablesOf);
+  // The context holds only the beginning of a long file. A total needs every row of it.
+  let complete: Promise<SourceTable[]> | undefined;
+  const readAll = async () => {
+    const ids = prepared.sources.flatMap(({ materialId }) => materialId ?? []);
+    const long = new Map(
+      (await findMaterialsByIds(db, ids)).flatMap((found) =>
+        hasParts(found) ? [[found.id, found] as const] : []
+      )
+    );
+    const all: SourceTable[] = [];
+    for (const source of prepared.sources) {
+      const material = long.get(source.materialId ?? '');
+      const content = material ? (await readMaterialPages(db, material)).join('') : source.content;
+      all.push(...tablesOf({ ...source, content: content || source.content }));
+    }
+    return all;
+  };
   const tools: AssistantCapabilities = {};
-  if (!tables.length) return tools;
+  if (!shown.length) return tools;
   tools.calculateTable = capability(
     'calculateTable',
     'Read, filter, group and calculate over every row of a table in the selected documents, such as a CSV or Excel file. Use it for any total, average, count, ranking or comparison. It reads the complete file even when the excerpt in context is partial, and it never changes the file or the Draft.',
     tableRequest,
     async (request) => {
+      complete ??= readAll();
+      const tables = await complete;
       const found = tables.filter(
         (table) =>
           (!request.materialId || table.materialId === request.materialId) &&
