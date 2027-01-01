@@ -2,15 +2,13 @@ import { T3xApiError } from '@t3x-dev/api-client';
 import { normalizeYSchemaObject, sha256CompositionValue } from '@t3x-dev/yschema';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const { listSchemaCatalog, readSchemaRegistryRelease, isApiBackend } = vi.hoisted(() => ({
+const { listSchemaCatalog, readSchemaRegistryRelease } = vi.hoisted(() => ({
   listSchemaCatalog: vi.fn(),
   readSchemaRegistryRelease: vi.fn(),
-  isApiBackend: vi.fn(),
 }));
 
 vi.mock('../backend.js', () => ({
   getApiClient: () => ({ listSchemaCatalog, readSchemaRegistryRelease }),
-  isApiBackend,
 }));
 
 import { schemaRegistryHandler } from '../tools/schema-registry.js';
@@ -42,7 +40,6 @@ function payload(result: Awaited<ReturnType<typeof schemaRegistryHandler>>) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  isApiBackend.mockReturnValue(true);
   readSchemaRegistryRelease.mockResolvedValue({ artifactHash, manifest });
 });
 

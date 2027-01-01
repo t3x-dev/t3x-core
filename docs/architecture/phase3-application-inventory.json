@@ -79,18 +79,7 @@
       ]
     }
   ],
-  "surfaceStorageImports": [
-    {
-      "surface": "mcp",
-      "files": [
-        "packages/mcp/src/db.ts",
-        "packages/mcp/src/repository-semantic-commit.ts",
-        "packages/mcp/src/resources/index.ts",
-        "packages/mcp/src/tools/advanced/admin.ts",
-        "packages/mcp/src/tools/core/query.ts"
-      ]
-    }
-  ],
+  "surfaceStorageImports": [],
   "mcpHardcodedActors": [],
   "yops": {
     "operationCount": 18,

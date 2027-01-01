@@ -2,15 +2,8 @@
 
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { mcpOAuthConfig } from '@t3x-dev/api/mcp-oauth';
-import {
-  createMcpServer,
-  type McpServerOptions,
-  type McpToolset,
-  parseMcpCapabilities,
-} from '@t3x-dev/mcp-lib';
+import { createMcpServer, type McpServerOptions, parseMcpCapabilities } from '@t3x-dev/mcp-lib';
 import { managedMcpCapabilities, startMcpHttpServer } from './http.js';
-
-const SUPPORTED_TOOLSETS = new Set<McpToolset>(['core', 'advanced', 'transition']);
 
 function failConfiguration(message: string): never {
   console.error(message);
@@ -20,23 +13,6 @@ function failConfiguration(message: string): never {
 
 function parseUrl(value: string | undefined): URL | undefined {
   if (value && URL.canParse(value)) return new URL(value);
-}
-
-function parseToolsets(value: string): McpToolset[] {
-  const parsed = value
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter(Boolean);
-
-  if (parsed.length === 0) {
-    failConfiguration('T3X_TOOLSETS must include at least one of: core, advanced, transition.');
-  }
-
-  if (parsed.some((entry) => !SUPPORTED_TOOLSETS.has(entry as McpToolset))) {
-    failConfiguration('Unsupported T3X_TOOLSETS value. Use only: core, advanced, transition.');
-  }
-
-  return parsed as McpToolset[];
 }
 
 const capabilityEnv = process.env.T3X_MCP_CAPABILITIES;
@@ -61,37 +37,23 @@ const onDiagnostic: NonNullable<Parameters<typeof createMcpServer>[0]['onDiagnos
 
 const options: McpServerOptions = (() => {
   if (capabilityEnv === undefined) {
-    if (oauth) return { toolsets: [], capabilities: managedMcpCapabilities, onDiagnostic };
-    return {
-      toolsets: parseToolsets(process.env.T3X_TOOLSETS ?? 'core'),
-      onDiagnostic,
-    };
+    // Over HTTP the operator chooses what to offer, unless each person grants access by OAuth.
+    if (transport === 'http' && !oauth) {
+      return failConfiguration('HTTP transport requires T3X_MCP_CAPABILITIES.');
+    }
+    return { capabilities: managedMcpCapabilities, onDiagnostic };
   }
   try {
-    return {
-      toolsets: [],
-      capabilities: parseMcpCapabilities(capabilityEnv),
-      onDiagnostic,
-    };
+    return { capabilities: parseMcpCapabilities(capabilityEnv), onDiagnostic };
   } catch {
-    return failConfiguration('Invalid T3X_MCP_CAPABILITIES or API backend configuration.');
+    return failConfiguration('Invalid T3X_MCP_CAPABILITIES configuration.');
   }
 })();
 
 if (transport === 'stdio') {
-  let server: ReturnType<typeof createMcpServer>['server'];
-  try {
-    ({ server } = createMcpServer(options));
-  } catch (error) {
-    if (capabilityEnv !== undefined)
-      failConfiguration('Invalid T3X_MCP_CAPABILITIES or API backend configuration.');
-    throw error;
-  }
+  const { server } = createMcpServer(options);
   await server.connect(new StdioServerTransport());
 } else if (transport === 'http') {
-  if (process.env.T3X_MCP_BACKEND?.trim().toLowerCase() !== 'api' || !options.capabilities) {
-    failConfiguration('HTTP transport requires T3X_MCP_BACKEND=api and T3X_MCP_CAPABILITIES.');
-  }
   const apiUrl = parseUrl(process.env.T3X_API_URL);
   if (
     !apiUrl ||

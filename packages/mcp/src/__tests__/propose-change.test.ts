@@ -1,8 +1,7 @@
 import { T3xApiError } from '@t3x-dev/api-client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { api, isApiBackend } = vi.hoisted(() => ({
-  isApiBackend: vi.fn(),
+const { api } = vi.hoisted(() => ({
   api: {
     resolveRepository: vi.fn(),
     getCredentialContext: vi.fn(),
@@ -43,7 +42,6 @@ vi.mock('../backend.js', () => ({
       },
     },
   }),
-  isApiBackend,
 }));
 vi.mock('../tools/repository-location.js', () => ({
   findApiBranch: api.listBranches,
@@ -98,7 +96,6 @@ async function run(args: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  isApiBackend.mockReturnValue(true);
   api.resolveRepository.mockResolvedValue({ project_id: 'p-1' });
   api.getCredentialContext.mockResolvedValue({});
   api.listBranches.mockResolvedValue({ name: 'main', head_commit_hash: head });

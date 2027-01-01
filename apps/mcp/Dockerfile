@@ -19,7 +19,6 @@ FROM node:22-slim
 WORKDIR /app
 ENV NODE_ENV=production \
     T3X_TRANSPORT=http \
-    T3X_MCP_BACKEND=api \
     HOST=0.0.0.0 \
     PORT=3001
 

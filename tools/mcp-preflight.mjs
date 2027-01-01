@@ -23,7 +23,6 @@ export async function preflightMcp({ apiUrl, apiKey, profile = 'read-only', expe
     env: {
       T3X_API_URL: url.href.replace(/\/$/, ''),
       T3X_API_KEY: apiKey,
-      T3X_MCP_BACKEND: 'api',
       T3X_MCP_CAPABILITIES: profile,
       T3X_CONFIG_PATH: '/dev/null',
       T3X_TRANSPORT: 'stdio',

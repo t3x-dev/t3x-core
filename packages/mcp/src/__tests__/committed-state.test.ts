@@ -2,15 +2,13 @@ import { createHash } from 'node:crypto';
 import { T3xApiError } from '@t3x-dev/api-client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { getStateOverview, exportCommitState, isApiBackend } = vi.hoisted(() => ({
+const { getStateOverview, exportCommitState } = vi.hoisted(() => ({
   getStateOverview: vi.fn(),
   exportCommitState: vi.fn(),
-  isApiBackend: vi.fn(() => true),
 }));
 
 vi.mock('../backend.js', () => ({
   getApiClient: () => ({ getStateOverview, exportCommitState }),
-  isApiBackend,
 }));
 
 import { committedStateHandler } from '../tools/committed-state.js';
@@ -50,7 +48,6 @@ function payload(result: Awaited<ReturnType<typeof committedStateHandler>>) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  isApiBackend.mockReturnValue(true);
 });
 
 describe('t3x_committed_state', () => {
@@ -139,15 +136,5 @@ describe('t3x_committed_state', () => {
     expect(result.isError).toBe(true);
     expect(getStateOverview).not.toHaveBeenCalled();
     expect(exportCommitState).not.toHaveBeenCalled();
-  });
-
-  it('requires the API backend', async () => {
-    isApiBackend.mockReturnValue(false);
-
-    const result = await committedStateHandler({ ...input, action: 'read' });
-
-    expect(result.isError).toBe(true);
-    expect(payload(result)).toMatchObject({ error: { code: 'API_BACKEND_REQUIRED' } });
-    expect(getStateOverview).not.toHaveBeenCalled();
   });
 });

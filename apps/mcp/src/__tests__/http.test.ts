@@ -102,7 +102,6 @@ async function startFixture(publicUrl?: URL, oauth?: McpOAuthConfig, capabilitie
       HOST: '127.0.0.1',
       PORT: '0',
       T3X_TRANSPORT: 'http',
-      T3X_MCP_BACKEND: 'api',
       ...(!oauth && { T3X_MCP_CAPABILITIES: 'read-only' }),
       ...(capabilities && { T3X_MCP_CAPABILITIES: capabilities }),
       ...(oauth && {

@@ -28,8 +28,9 @@ vi.mock('@modelcontextprotocol/sdk/server/stdio.js', () => ({
   },
 }));
 
+import { managedMcpCapabilities } from '../http.js';
+
 describe('apps/mcp entrypoint', () => {
-  const originalToolsets = process.env.T3X_TOOLSETS;
   const originalTransport = process.env.T3X_TRANSPORT;
   const originalConsoleError = console.error;
   const originalProcessExit = process.exit;
@@ -52,18 +53,11 @@ describe('apps/mcp entrypoint', () => {
     console.error = mockConsoleError;
     process.exit = mockProcessExit as typeof process.exit;
     vi.stubEnv('T3X_MCP_CAPABILITIES', undefined);
-    delete process.env.T3X_TOOLSETS;
     delete process.env.T3X_TRANSPORT;
   });
 
   afterEach(() => {
     vi.unstubAllEnvs();
-    if (originalToolsets !== undefined) {
-      process.env.T3X_TOOLSETS = originalToolsets;
-    } else {
-      delete process.env.T3X_TOOLSETS;
-    }
-
     if (originalTransport !== undefined) {
       process.env.T3X_TRANSPORT = originalTransport;
     } else {
@@ -74,63 +68,15 @@ describe('apps/mcp entrypoint', () => {
     process.exit = originalProcessExit;
   });
 
-  it('defaults to the core toolset over stdio', async () => {
+  it('offers the set of a connected app by default', async () => {
     await import('../index.ts');
 
     expect(mockCreateMcpServer).toHaveBeenCalledWith({
-      toolsets: ['core'],
+      capabilities: managedMcpCapabilities,
       onDiagnostic: expect.any(Function),
     });
     expect(stdioTransportInstances).toHaveLength(1);
     expect(mockConnect).toHaveBeenCalledWith(stdioTransportInstances[0]);
-  });
-
-  it('parses multiple toolsets from T3X_TOOLSETS', async () => {
-    process.env.T3X_TOOLSETS = 'core, advanced';
-
-    await import('../index.ts');
-
-    expect(mockCreateMcpServer).toHaveBeenCalledWith({
-      toolsets: ['core', 'advanced'],
-      onDiagnostic: expect.any(Function),
-    });
-    expect(mockConnect).toHaveBeenCalledTimes(1);
-  });
-
-  it('passes the opt-in transition toolset to the server factory', async () => {
-    process.env.T3X_TOOLSETS = 'transition';
-
-    await import('../index.ts');
-
-    expect(mockCreateMcpServer).toHaveBeenCalledWith({
-      toolsets: ['transition'],
-      onDiagnostic: expect.any(Function),
-    });
-    expect(mockConnect).toHaveBeenCalledTimes(1);
-  });
-
-  it('fails fast for empty toolset configuration', async () => {
-    process.env.T3X_TOOLSETS = ' , ';
-
-    await expect(import('../index.ts')).rejects.toThrow('process.exit:1');
-
-    expect(mockCreateMcpServer).not.toHaveBeenCalled();
-    expect(mockConnect).not.toHaveBeenCalled();
-    expect(mockConsoleError).toHaveBeenCalledWith(
-      'T3X_TOOLSETS must include at least one of: core, advanced, transition.'
-    );
-  });
-
-  it('fails fast for unsupported toolsets before server startup', async () => {
-    process.env.T3X_TOOLSETS = 'core,legacy-transition';
-
-    await expect(import('../index.ts')).rejects.toThrow('process.exit:1');
-
-    expect(mockCreateMcpServer).not.toHaveBeenCalled();
-    expect(mockConnect).not.toHaveBeenCalled();
-    expect(mockConsoleError).toHaveBeenCalledWith(
-      'Unsupported T3X_TOOLSETS value. Use only: core, advanced, transition.'
-    );
   });
 
   it('requires the authenticated capability profile for HTTP transport', async () => {
@@ -140,9 +86,7 @@ describe('apps/mcp entrypoint', () => {
 
     expect(mockCreateMcpServer).not.toHaveBeenCalled();
     expect(mockConnect).not.toHaveBeenCalled();
-    expect(mockConsoleError).toHaveBeenCalledWith(
-      'HTTP transport requires T3X_MCP_BACKEND=api and T3X_MCP_CAPABILITIES.'
-    );
+    expect(mockConsoleError).toHaveBeenCalledWith('HTTP transport requires T3X_MCP_CAPABILITIES.');
   });
 
   it('fails fast for unknown transports', async () => {

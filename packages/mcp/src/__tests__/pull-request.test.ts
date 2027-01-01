@@ -9,7 +9,7 @@ const api = vi.hoisted(() => ({
   rerunPullRequestChecks: vi.fn(),
   mergePullRequest: vi.fn(),
 }));
-vi.mock('../backend.js', () => ({ getApiClient: () => api, isApiBackend: () => true }));
+vi.mock('../backend.js', () => ({ getApiClient: () => api }));
 vi.mock('../tools/repository-location.js', () => ({
   repositoryBranch: async (_client: unknown, _repository: unknown, name: string) => ({
     projectId: 'p-1',

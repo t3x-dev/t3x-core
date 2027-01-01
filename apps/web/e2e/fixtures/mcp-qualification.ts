@@ -69,7 +69,6 @@ export function mcpClient(token: string, profile = capabilities, apiOrigin = API
     cwd: root,
     stderr: 'pipe',
     env: {
-      T3X_MCP_BACKEND: 'api',
       T3X_API_URL: `${apiOrigin}/api`,
       T3X_API_KEY: token,
       T3X_CONFIG_PATH: '/dev/null',

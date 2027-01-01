@@ -30,7 +30,7 @@ publishing.
   deployment are not claimed by this alpha.
 - Local alpha package behavior may depend on runtime assets published with the
   local package release.
-- CLI, MCP, API, runner, and storage package contracts may change before they
+- CLI, MCP, API, and storage package contracts may change before they
   are promoted to the release surface.
 - Transition is a protocol package, not a hosted product runtime or database
   integration.
@@ -89,4 +89,4 @@ silently exposing a previously private workflow.
 
 Transition is a public alpha protocol package for State, Effect, Statement, and
 CommitV2 verification. It intentionally excludes product workflow, API server,
-database, WebUI, LLM, and runner behavior.
+database, WebUI, and LLM behavior.

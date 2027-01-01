@@ -7,7 +7,7 @@ import {
   type TransitionSourceArtifactSelector,
   type TransitionSourceMaterialSelector,
 } from '@t3x-dev/api-client';
-import { getApiClient, isApiBackend } from '../../backend.js';
+import { getApiClient } from '../../backend.js';
 import {
   apiToolError,
   ok,
@@ -17,8 +17,6 @@ import {
   toolError,
 } from '../types.js';
 
-export const API_BACKEND_REQUIRED = 'API_BACKEND_REQUIRED' as const;
-
 export function policyRecovery(ref: string) {
   return `Ask the repository owner or an authorized administrator to check the applicable acceptance policy for branch "${ref}". For an eligible existing delegation, use Settings → Agent access → Complete authorization.`;
 }
@@ -26,13 +24,6 @@ export function policyRecovery(ref: string) {
 export async function withTransitionApi(
   action: (client: T3xClient) => Promise<unknown>
 ): Promise<ToolResult> {
-  if (!isApiBackend()) {
-    return toolError(
-      API_BACKEND_REQUIRED,
-      'Transition tools require T3X_MCP_BACKEND=api so authority stays at the API boundary.'
-    );
-  }
-
   try {
     return ok(await action(getApiClient()));
   } catch (error) {

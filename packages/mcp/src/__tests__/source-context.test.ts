@@ -3,7 +3,6 @@ import { expect, it, vi } from 'vitest';
 const { listGenerationModels } = vi.hoisted(() => ({ listGenerationModels: vi.fn() }));
 
 vi.mock('../backend.js', () => ({
-  isApiBackend: () => true,
   getApiClient: () => ({ listGenerationModels }),
 }));
 

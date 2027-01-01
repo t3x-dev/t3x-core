@@ -2,105 +2,25 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const {
-  mockFindProjectById,
-  mockGetVerifiedTransitionCommitGraph,
-  mockFindConversationById,
-  mockFindLeafById,
-  mockApiClient,
-} = vi.hoisted(() => ({
-  mockFindProjectById: vi.fn(),
-  mockGetVerifiedTransitionCommitGraph: vi.fn(),
-  mockFindConversationById: vi.fn(),
-  mockFindLeafById: vi.fn(),
-  mockApiClient: {
-    getProject: vi.fn(),
-    getCommit: vi.fn(),
-    inspectTransition: vi.fn(),
-    getLeaf: vi.fn(),
-    sourceThreads: { get: vi.fn() },
-    workspaces: { get: vi.fn() },
-  },
+const mockApiClient = vi.hoisted(() => ({
+  getCredentialContext: vi.fn(),
+  getProject: vi.fn(),
+  getCommit: vi.fn(),
+  inspectTransition: vi.fn(),
+  sourceThreads: { get: vi.fn() },
+  workspaces: { get: vi.fn() },
 }));
-
-vi.mock('../db.js', () => ({
-  getDB: vi.fn(() => Promise.resolve({})),
-  closeDB: vi.fn(() => Promise.resolve()),
-}));
-
 vi.mock('@t3x-dev/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@t3x-dev/api-client')>()),
   createClient: vi.fn(() => mockApiClient),
 }));
 
-vi.mock('@t3x-dev/storage', () => ({
-  findProjects: vi.fn(),
-  findProjectById: mockFindProjectById,
-  findAgentDraftById: vi.fn(),
-  findAgentDraftsByProject: vi.fn(),
-  findBranchesByProject: vi.fn(),
-  findConversationById: mockFindConversationById,
-  findConversationsByProject: vi.fn(),
-  findLeafById: mockFindLeafById,
-  findLeavesByProject: vi.fn(),
-  findPinById: vi.fn(),
-  findPinsByProject: vi.fn(),
-  getVerifiedTransitionCommitGraph: mockGetVerifiedTransitionCommitGraph,
-  listCommits: vi.fn(),
-  insertProject: vi.fn(),
-  insertBranch: vi.fn(),
-  insertConversation: vi.fn(),
-  insertTurn: vi.fn(),
-  insertDraft: vi.fn(),
-  updateDraft: vi.fn(),
-  commitDraft: vi.fn(),
-  createCommit: vi.fn(),
-  createLeaf: vi.fn(),
-  createPin: vi.fn(),
-  deletePin: vi.fn(),
-  updateLeaf: vi.fn(),
-  updateLeafOutput: vi.fn(),
-}));
-
-vi.mock('@t3x-dev/core', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@t3x-dev/core')>()),
-  ALL_LEAF_TYPES: [
-    'tweet',
-    'linkedin',
-    'reddit',
-    'threads',
-    'article',
-    'email',
-    'slack',
-    'deploy_agent',
-  ],
-  diffCommits: vi.fn(),
-  Extractor: vi.fn(),
-  runTransforms: vi.fn(),
-  createDefaultProviderRegistry: vi.fn(() => ({
-    tryWithFallback: vi.fn(),
-  })),
-  extractAndApply: vi.fn(),
-  DEFAULT_STYLE: {},
-  normalizeRuntimeProviderId: vi.fn((providerId: string | null | undefined) =>
-    providerId === 'claude' ? 'anthropic' : providerId
-  ),
-  isGenerationRuntimeProviderId: vi.fn((providerId: string) =>
-    ['openai', 'anthropic', 'gemini'].includes(providerId)
-  ),
-  runtimeProviderIdForPublic: vi.fn((providerId: string | null | undefined) =>
-    providerId === 'claude' ? 'anthropic' : providerId
-  ),
-  collectLessonsFromAssertions: vi.fn(() => []),
-  generateLeafOutput: vi.fn(),
-}));
-
 import { createMcpServer } from '../server.js';
 
-const originalBackend = process.env.T3X_MCP_BACKEND;
-
 async function connectClientAndServer() {
-  const { server } = createMcpServer({ toolsets: ['core'] });
+  const { server } = createMcpServer({
+    capabilities: ['read-only', 'workspace', 'sources', 'transitions'],
+  });
   const client = new Client(
     { name: 't3x-mcp-test-client', version: '0.0.0' },
     { capabilities: {} }
@@ -113,12 +33,7 @@ async function connectClientAndServer() {
 }
 
 afterEach(() => {
-  vi.clearAllMocks();
-  if (originalBackend === undefined) {
-    delete process.env.T3X_MCP_BACKEND;
-  } else {
-    process.env.T3X_MCP_BACKEND = originalBackend;
-  }
+  vi.resetAllMocks();
 });
 
 describe('MCP resources', () => {
@@ -168,141 +83,17 @@ describe('MCP resources', () => {
     await client.close();
   });
 
-  it('reads a project resource from a stable URI', async () => {
-    mockFindProjectById.mockResolvedValue({
-      projectId: 'proj_123',
-      name: 'Demo project',
-      ownerId: null,
-      createdAt: new Date('2026-04-21T10:00:00.000Z'),
-      deletedAt: null,
-      metadataJson: '{"source":"test"}',
-      providerConfig: null,
-      defaultProvider: 'anthropic',
-      defaultModel: 'claude-sonnet-4-20250514',
-      autopilotConfig: undefined,
-      businessRules: [],
-      extractionStyle: null,
-    });
-    const { client } = await connectClientAndServer();
-
-    const result = await client.readResource({ uri: 't3x://projects/proj_123' });
-
-    expect(result.contents).toHaveLength(1);
-    expect(result.contents[0]).toMatchObject({
-      uri: 't3x://projects/proj_123',
-      mimeType: 'application/json',
-    });
-    expect(JSON.parse(result.contents[0].text)).toMatchObject({
-      kind: 'project',
-      project_id: 'proj_123',
-      name: 'Demo project',
-      default_provider: 'anthropic',
-      default_model: 'claude-sonnet-4-20250514',
-      metadata: { source: 'test' },
-    });
-
-    await client.close();
-  });
-
-  it('reads a commit resource from a stable URI', async () => {
-    mockGetVerifiedTransitionCommitGraph.mockResolvedValue({
-      recordedAt: '2026-04-21T11:00:00.000Z',
-      commit: {
-        schema: 't3x/commit/v2',
-        parents: [{ kind: 'commit', schema: 't3x/commit/v2', digest: 'sha256:parent' }],
-        decision: { kind: 'decision', schema: 't3x/decision/v1', digest: 'sha256:decision' },
-        result: { kind: 'state', schema: 't3x/state/v1', digest: 'sha256:state' },
-      },
-    });
-    const { client } = await connectClientAndServer();
-
-    const result = await client.readResource({
-      uri: 't3x://projects/proj_123/commits/sha256%3Acommit123',
-    });
-
-    expect(JSON.parse(result.contents[0].text)).toMatchObject({
-      digest: 'sha256:commit123',
-      recorded_at: '2026-04-21T11:00:00.000Z',
-      object: { schema: 't3x/commit/v2' },
-    });
-
-    await client.close();
-  });
-
-  it('reads a conversation resource from a stable URI', async () => {
-    mockFindConversationById.mockResolvedValue({
-      conversationId: 'conv_123',
-      projectId: 'proj_123',
-      title: 'Trip planning',
-      alias: 'trip_planning',
-      parentCommitHash: 'sha256:parent',
-      positionX: 100,
-      positionY: 200,
-      createdAt: new Date('2026-04-21T13:00:00.000Z'),
-      metadataJson: '{"channel":"chat"}',
-      provider: 'anthropic',
-      model: 'claude-sonnet-4-20250514',
-    });
-    const { client } = await connectClientAndServer();
-
-    const result = await client.readResource({ uri: 't3x://conversations/conv_123' });
-
-    expect(JSON.parse(result.contents[0].text)).toMatchObject({
-      kind: 'source_thread',
-      conversation_id: 'conv_123',
-      project_id: 'proj_123',
-      title: 'Trip planning',
-      alias: 'trip_planning',
-      provider: 'anthropic',
-      model: 'claude-sonnet-4-20250514',
-      metadata: { channel: 'chat' },
-    });
-
-    await client.close();
-  });
-
-  it('reads the canonical source-thread URI through storage compatibility', async () => {
-    mockFindConversationById.mockResolvedValue({
-      conversationId: 'conv_123',
-      projectId: 'proj_123',
-      title: 'Trip planning',
-      alias: null,
-      parentCommitHash: null,
-      positionX: null,
-      positionY: null,
-      createdAt: new Date('2026-04-21T13:00:00.000Z'),
-      metadataJson: null,
-      provider: null,
-      model: null,
-    });
-    const { client } = await connectClientAndServer();
-
-    const result = await client.readResource({ uri: 't3x://source-threads/conv_123' });
-
-    expect(JSON.parse(result.contents[0].text)).toMatchObject({
-      kind: 'source_thread',
-      conversation_id: 'conv_123',
-      project_id: 'proj_123',
-    });
-
-    await client.close();
-  });
-
   it('uses the authenticated API boundary for resources in api backend mode', async () => {
-    process.env.T3X_MCP_BACKEND = 'api';
     mockApiClient.sourceThreads.get.mockResolvedValueOnce({
       conversation_id: 'conv_api',
       project_id: 'proj_api',
       title: 'Authenticated source',
     });
-    const { getDB } = await import('../db.js');
-    const callsBeforeRead = (getDB as ReturnType<typeof vi.fn>).mock.calls.length;
     const { client } = await connectClientAndServer();
 
     const result = await client.readResource({ uri: 't3x://source-threads/conv_api' });
 
     expect(mockApiClient.sourceThreads.get).toHaveBeenCalledWith('conv_api');
-    expect((getDB as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(callsBeforeRead);
     expect(JSON.parse(result.contents[0].text)).toEqual({
       kind: 'source_thread',
       conversation_id: 'conv_api',
@@ -314,14 +105,11 @@ describe('MCP resources', () => {
   });
 
   it('reads a project-scoped Workspace resource through the authenticated API boundary', async () => {
-    process.env.T3X_MCP_BACKEND = 'api';
     mockApiClient.workspaces.get.mockResolvedValueOnce({
       candidate_id: 'candidate_1',
       yops_draft_id: 'draft:1',
       workspace: { id: 'workspace_1', projectId: 'proj_1', revision: 5 },
     });
-    const { getDB } = await import('../db.js');
-    const callsBeforeRead = (getDB as ReturnType<typeof vi.fn>).mock.calls.length;
     const { client } = await connectClientAndServer();
 
     const result = await client.readResource({
@@ -329,7 +117,6 @@ describe('MCP resources', () => {
     });
 
     expect(mockApiClient.workspaces.get).toHaveBeenCalledWith('proj_1', 'workspace_1');
-    expect((getDB as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(callsBeforeRead);
     expect(JSON.parse(result.contents[0].text)).toMatchObject({
       kind: 'workspace',
       candidate_id: 'candidate_1',
@@ -340,7 +127,6 @@ describe('MCP resources', () => {
   });
 
   it('reads a project-scoped Transition resource through the authenticated API boundary', async () => {
-    process.env.T3X_MCP_BACKEND = 'api';
     mockApiClient.inspectTransition.mockResolvedValueOnce({
       transition_id: 'trn_00000000000000000000000000000001',
       view: {
@@ -350,8 +136,6 @@ describe('MCP resources', () => {
         precondition: { ref_name: 'main' },
       },
     });
-    const { getDB } = await import('../db.js');
-    const callsBeforeRead = (getDB as ReturnType<typeof vi.fn>).mock.calls.length;
     const { client } = await connectClientAndServer();
 
     const result = await client.readResource({
@@ -362,7 +146,6 @@ describe('MCP resources', () => {
       'proj_1',
       'trn_00000000000000000000000000000001'
     );
-    expect((getDB as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(callsBeforeRead);
     expect(JSON.parse(result.contents[0].text)).toMatchObject({
       kind: 'transition',
       transition_id: 'trn_00000000000000000000000000000001',
@@ -372,24 +155,19 @@ describe('MCP resources', () => {
     await client.close();
   });
 
-  it('fails closed for Workspace resources in direct-storage mode', async () => {
+  it('reads a project and a commit from a stable URI', async () => {
+    mockApiClient.getProject.mockResolvedValue({ project_id: 'proj_1' });
+    mockApiClient.getCommit.mockResolvedValue({ digest: 'sha256:a' });
     const { client } = await connectClientAndServer();
+    const read = async (uri: string) =>
+      JSON.parse(String(Reflect.get((await client.readResource({ uri })).contents[0], 'text')));
 
-    await expect(
-      client.readResource({ uri: 't3x://projects/proj_1/workspaces/workspace_1' })
-    ).rejects.toThrow('T3X_MCP_BACKEND=api');
-
-    await client.close();
-  });
-
-  it('fails closed for Transition resources in direct-storage mode', async () => {
-    const { client } = await connectClientAndServer();
-
-    await expect(
-      client.readResource({
-        uri: 't3x://projects/proj_1/transitions/trn_00000000000000000000000000000001',
-      })
-    ).rejects.toThrow('T3X_MCP_BACKEND=api');
+    expect(await read('t3x://projects/proj_1')).toEqual({ kind: 'project', project_id: 'proj_1' });
+    expect(await read('t3x://projects/proj_1/commits/sha256:a')).toEqual({
+      kind: 'commit',
+      digest: 'sha256:a',
+    });
+    expect(mockApiClient.getCommit).toHaveBeenCalledWith('proj_1', 'sha256:a');
 
     await client.close();
   });

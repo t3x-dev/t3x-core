@@ -1,6 +1,6 @@
 /** t3x_extract — compatibility name for server-owned Workspace extraction. */
 
-import { getApiClient, isApiBackend } from '../../backend.js';
+import { getApiClient } from '../../backend.js';
 import { fail, ok, type ToolDef, type ToolHandler } from '../types.js';
 
 export const extractDef: ToolDef = {
@@ -39,11 +39,6 @@ export const extractHandler: ToolHandler = async (args) => {
     : [];
   if (!projectId || !workspaceId || !sourceThreadId || turnHashes.length === 0) {
     return fail('project_id, workspace_id, source_thread_id, and turn_hashes are required.');
-  }
-  if (!isApiBackend()) {
-    return fail(
-      't3x_extract requires T3X_MCP_BACKEND=api so Source resolution, authorization, and Workspace concurrency stay server-owned.'
-    );
   }
   const ifRevision = args.if_revision;
   if (ifRevision !== undefined && (!Number.isInteger(ifRevision) || Number(ifRevision) < 1)) {

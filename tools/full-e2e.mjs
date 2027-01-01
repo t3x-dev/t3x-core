@@ -215,7 +215,6 @@ try {
       ...runtimeEnv,
       T3X_TRANSPORT: 'http',
       T3X_API_URL: `${apiUrl}/api`,
-      T3X_MCP_BACKEND: 'api',
       PORT: mcpPort,
     });
     children.push(mcp);

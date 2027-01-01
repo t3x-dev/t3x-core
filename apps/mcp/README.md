@@ -13,27 +13,26 @@ public alpha package surface; the public alpha packages are
 
 ## Current Surface
 
-The current MCP server exposes three protocol surfaces:
+The current MCP server exposes two protocol surfaces:
 
 - `Tools`
 - `Resources`
-- `Prompts`
 
 ### Tools
 
-In stdio mode, the default toolset is `core`. Enable `advanced` and `transition`
-through `T3X_TOOLSETS`. Streamable HTTP uses a
-[business capability allowlist](#business-capability-configuration).
+Every tool goes through the T3X API. Without further settings, stdio offers the same
+tools as an app that a person connects in the Web. `T3X_MCP_CAPABILITIES` chooses
+other [capabilities](#business-capability-configuration).
 
-Core:
+Read, edit and commit:
 
 - `t3x_query`
-- `t3x_extract`
+- `t3x_extract`, with `sources:write`
 - `t3x_edit`
 - `t3x_commit`
-- `t3x_resolve_repository` (API backend)
-- `t3x_committed_state` (API backend)
-- `t3x_open_workspace` (authenticated API backend)
+- `t3x_resolve_repository`
+- `t3x_committed_state`
+- `t3x_open_workspace`
 
 Use `t3x_resolve_repository` with an `owner/repo` address and explicit branch
 name. It returns the canonical path, project ID, ref, and a `null` head for an
@@ -41,7 +40,7 @@ empty branch. Pass a non-null head to `t3x_committed_state` to read the full
 value or export exact YAML or JSON. Its `schema_binding` action reports
 `bound`, `unbound`, or `unknown` from historical Commit evidence.
 Use `t3x_query` for history and `t3x_diff` to compare two exact Commits.
-In API mode, two repository SemanticContent documents produce a tree and relation diff.
+Two repository SemanticContent documents produce a tree and relation diff.
 Other YOps document pairs produce `kind: "document"` with added, removed and modified
 values addressed by JSON Pointer. Array positions are compared by index.
 
@@ -90,30 +89,30 @@ unless they already asked for it. An owner or administrator can turn off
 **AI apps may merge** in the repository Settings. A person then merges. A
 comment is never a yes to a merge.
 
-Advanced:
+Compare and manage:
 
 - `t3x_diff`
-- `t3x_admin`
+- `t3x_admin`, with `repositories:create`, `branches:create` or `sources:write`
 
-Transition (opt-in, API backend only):
+Transition:
 
 - `propose_transition`
 - `inspect_transition`
 - `verify_transition`
-- `attach_statement`
+- `attach_statement`, with `transitions:attach`
 - `decide_transition`
 - `commit_transition`
 - `t3x_draft_review`
 - `t3x_commit_result`
 
-The Transition toolset exposes task-oriented transition views. It does not
+These tools expose task-oriented transition views. It does not
 accept caller-written actors, policy facts, workspace projection facts, or other
-trust-chain metadata. Decision and Commit operations are routed through the API
-backend so authority, review preconditions, and ref CAS remain server-owned.
+trust-chain metadata. Decision and Commit operations go through the API,
+so authority, review preconditions, and ref CAS remain server-owned.
 
 #### Transition surface map
 
-The MCP Transition toolset intentionally mirrors the CLI/API lifecycle without
+The Transition tools intentionally mirror the CLI/API lifecycle without
 turning protocol nouns into separate product models:
 
 | Lifecycle step | MCP tool | API client method | Boundary rule |
@@ -146,18 +145,15 @@ Statement set, and ref head are all resolved or checked at the API boundary.
 
 ### Business capability configuration
 
-Set `T3X_MCP_CAPABILITIES` to choose an allowlist on the authenticated API
-backend. An explicit list takes precedence over the managed repository profile
-on an OAuth-enabled HTTP deployment. Bearer-only HTTP requires an explicit
-list. In stdio mode it takes precedence over
-`T3X_TOOLSETS`. The legacy toolsets, resource aliases, and prompts remain
-available in stdio mode when the capability variable is unset.
+Set `T3X_MCP_CAPABILITIES` to choose what the server offers. When it is unset,
+stdio and OAuth-enabled HTTP use the managed repository profile. Bearer-only HTTP
+requires an explicit list.
 
-Set `T3X_MCP_BACKEND=api` and supply an API URL and credential for the target
-deployment. Each business tool or resource read checks the current credential
-through the API. The API authorizes the selected project, Workspace, operation,
-and ref policy separately. A deployment capability never grants API authority.
-An API running with local authentication disabled cannot serve this profile.
+Supply an API URL and a credential for the target deployment. With a credential,
+each tool or resource read first checks it through the API. The API authorizes the
+selected project, Workspace, operation, and ref policy separately. A capability
+never grants API authority. Without a credential, stdio can work with a local T3X
+that has sign-in turned off; the API decides what it answers.
 
 `read-only` is a shorthand for `context,repositories,state`. Use it alone for
 a read-only profile. An explicit comma-separated list can enable additional
@@ -192,9 +188,8 @@ capabilities:
 | `commit` | Commit through `commit_transition` or `t3x_commit` |
 
 Discovery shows the enabled values for multi-action tools. Calls and resource
-URIs are checked against the same allowlist. Branch reads in this profile skip
-legacy initialization of missing branches. Legacy workflow prompts are
-available only through the legacy toolset configuration.
+URIs are checked against the same allowlist. Branch reads
+never create a missing branch.
 
 ### Source Context
 
@@ -411,14 +406,6 @@ The server currently exposes these resource templates:
 `t3x://conversations/{conversation_id}` remains a compatibility alias for the
 source-thread resource.
 
-### Prompts
-
-The server currently exposes these workflow prompts:
-
-- `extract_review_commit`
-
-Prompts are user-facing workflow entries for MCP hosts. Agent guidance still mainly comes from tool descriptions and server instructions.
-
 ## Installation
 
 After this package is promoted and published, it can be added to a stdio MCP
@@ -431,8 +418,7 @@ host with the package binary.
       "command": "npx",
       "args": ["@t3x-dev/mcp"],
       "env": {
-        "T3X_TOOLSETS": "core,advanced,transition",
-        "T3X_MCP_BACKEND": "api"
+        "T3X_API_URL": "http://localhost:8000/api"
       }
     }
   }
@@ -440,43 +426,22 @@ host with the package binary.
 ```
 
 For local stdio development, the root `.mcp.json` launches the built entry point
-through `tools/mcp-codex-wrapper.mjs`. It enables the Transition toolset and
-selects the `api` backend so MCP follows the same persisted Workspace path as
-CLI and WebUI.
+through `tools/mcp-codex-wrapper.mjs`. It follows the same
+persisted Workspace path as CLI and WebUI.
 
 ## Runtime Model
 
-- `stdio` (default) runs as a subprocess of a local MCP client. It supports
-  both the `storage` and `api` backends.
+- `stdio` (default) runs as a subprocess of a local MCP client.
 - `http` runs as a standalone service and accepts Streamable HTTP requests at
-  `/mcp`. It requires the authenticated `api` backend. The operator can select
+  `/mcp`. The operator can select
   an explicit business capability allowlist or enable the managed OAuth profile.
 
-### Backends
+### Connection to T3X
 
-- `storage`
-  - if `DATABASE_URL` is set, it uses Postgres
-  - otherwise it starts embedded Postgres under `.t3x/pg-data`
-- `api`
-  - talks to the T3X API via `T3X_API_URL`
-  - in stdio mode, reuses `T3X_API_KEY` or the shared `~/.t3x/config.json` key
-    when present
-  - in HTTP mode, uses the request's `Authorization: Bearer <token>` header
-
-The opt-in `transition` toolset requires the `api` backend. In `storage` mode,
-all six Transition tools fail closed with `API_BACKEND_REQUIRED`; there is no
-direct-storage fallback for authenticated authority or issuer context.
-
-API-backed resources and Source evidence reads also pass through the API
-boundary. `source_evidence` is unavailable in storage mode because project
-authorization and observation completeness belong to the Source service.
-Direct storage remains useful for local read and generation surfaces, but it is
-not repository mutation authority. The compatibility-named `t3x_extract`,
-`t3x_edit`, and `t3x_commit` tools require the API backend and adapt requests to
-the same Workspace/Transition path as WebUI and CLI.
-
-Local Codex/Cursor development should prefer the `api` backend so MCP and CLI
-see the same data without each process trying to own embedded Postgres.
+- The server talks to the T3X API via `T3X_API_URL`. It never opens a database.
+- In stdio mode it uses `T3X_API_KEY` or the shared `~/.t3x/config.json` key when
+  present.
+- In HTTP mode it uses the request's `Authorization: Bearer <token>` header.
 
 ### Streamable HTTP
 
@@ -486,7 +451,7 @@ an authentication-enabled T3X API.
 ```bash
 pnpm install --frozen-lockfile
 pnpm exec turbo run build --filter=@t3x-dev/mcp
-T3X_TRANSPORT=http T3X_MCP_BACKEND=api \
+T3X_TRANSPORT=http \
   T3X_API_URL=http://127.0.0.1:8000/api \
   T3X_MCP_CAPABILITIES=read-only \
   node apps/mcp/dist/index.js
@@ -619,27 +584,18 @@ For hosted setup, see [MCP service deployment](../../docs/deployment.md#mcp-serv
 
 | Variable | Description | Default |
 | --- | --- | --- |
-| `T3X_TOOLSETS` | Comma-separated toolsets to enable: `core`, `advanced`, `transition` | `core` |
-| `T3X_MCP_CAPABILITIES` | Comma-separated business capabilities. Required in Bearer-only HTTP mode. | Managed repository profile with HTTP OAuth |
+| `T3X_MCP_CAPABILITIES` | Comma-separated business capabilities. Required in Bearer-only HTTP mode. | Managed repository profile |
 | `T3X_TRANSPORT` | `stdio` or `http` (Streamable HTTP) | `stdio` |
-| `T3X_MCP_BACKEND` | Backend mode: `storage` or `api` | `storage` |
-| `T3X_API_URL` | Base API URL for `api` backend. Required explicitly in HTTP mode. | `http://localhost:8000/api` in stdio mode |
-| `T3X_API_KEY` | Optional API key for stdio with the `api` backend | unset |
+| `T3X_API_URL` | Base API URL. Required explicitly in HTTP mode. | `http://localhost:8000/api` in stdio mode |
+| `T3X_API_KEY` | Optional API key for stdio | unset |
 | `HOST` | HTTP listener bind address | `127.0.0.1` |
 | `PORT` | HTTP listener port | `3001` |
 | `T3X_MCP_PUBLIC_URL` | External HTTPS endpoint ending in `/mcp`. Sets the accepted request host and origin. | Unset, allowing loopback clients |
-| `DATABASE_URL` | Postgres connection string; when omitted, embedded Postgres is used | unset |
-| `T3X_POSTGRES_STARTUP_MODE` | External Postgres startup: read-only `runtime` validation or explicit `bootstrap` migration/seed | `runtime` |
-| `T3X_DATA_DIR` | Embedded Postgres data directory | `.t3x/pg-data` |
-| `T3X_PG_PORT` | Embedded Postgres port | `5445` |
-| `ANTHROPIC_API_KEY` | Optional fallback for Anthropic-backed generation/extraction | unset |
-| `OPENAI_API_KEY` | Optional fallback for OpenAI-backed generation/extraction | unset |
-| `GOOGLE_AI_STUDIO_KEY` | Optional fallback for Gemini-backed generation/extraction | unset |
 
 ## Example Workflow
 
 ```text
-Repository workflow (requires `T3X_MCP_BACKEND=api`)
+Repository workflow (add `sources:write` for t3x_extract)
 
 1. t3x_query({ target: "source_evidence", project_id, id: source_thread_id })
                                                            -> exact immutable turn hashes

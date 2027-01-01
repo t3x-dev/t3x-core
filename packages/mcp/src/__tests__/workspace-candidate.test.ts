@@ -1,13 +1,11 @@
 import { T3xApiError } from '@t3x-dev/api-client';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const { isApiBackend, publishCandidate } = vi.hoisted(() => ({
-  isApiBackend: vi.fn(),
+const { publishCandidate } = vi.hoisted(() => ({
   publishCandidate: vi.fn(),
 }));
 
 vi.mock('../backend.js', () => ({
-  isApiBackend,
   getApiClient: () => ({ workspaces: { authoring: { publishCandidate } } }),
 }));
 
@@ -22,7 +20,6 @@ const args = {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  isApiBackend.mockReturnValue(true);
 });
 
 it('keeps the candidate and request identities exact and returns the API receipt', async () => {
@@ -61,10 +58,4 @@ it('preserves the guarded write conflict from the API', async () => {
   expect(JSON.parse(result.content[0]!.text)).toMatchObject({
     error: { code: 'DRAFT_CONFLICT', status: 409 },
   });
-});
-
-it('requires the API backend', async () => {
-  isApiBackend.mockReturnValue(false);
-  expect((await workspaceCandidateHandler(args)).isError).toBe(true);
-  expect(publishCandidate).not.toHaveBeenCalled();
 });

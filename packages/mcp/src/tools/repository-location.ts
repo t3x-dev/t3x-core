@@ -1,5 +1,5 @@
 import { T3xApiError, type T3xClient } from '@t3x-dev/api-client';
-import { getApiClient, isApiBackend } from '../backend.js';
+import { getApiClient } from '../backend.js';
 import { apiToolError, fail, ok, type ToolDef, type ToolHandler } from './types.js';
 
 const BRANCH_PAGE_SIZE = 100;
@@ -20,8 +20,6 @@ export const repositoryLocationDef: ToolDef = {
 };
 
 export const repositoryLocationHandler: ToolHandler = async ({ repository, ref }, options) => {
-  if (!isApiBackend()) return fail('t3x_resolve_repository requires T3X_MCP_BACKEND=api.');
-
   const parts =
     typeof repository === 'string' ? repository.match(/^\/?([^/\s]+)\/([^/\s]+)$/) : null;
   if (!parts || parts.slice(1).some((part) => part === '.' || part === '..')) {

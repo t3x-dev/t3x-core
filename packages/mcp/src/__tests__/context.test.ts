@@ -2,7 +2,7 @@ import { T3xApiError } from '@t3x-dev/api-client';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { contextHandler } from '../tools/context.js';
 
-const { getCredentialContext, isApiBackend, client } = vi.hoisted(() => ({
+const { getCredentialContext, client } = vi.hoisted(() => ({
   getCredentialContext: vi.fn(),
   client: {
     resolveRepository: vi.fn(),
@@ -10,17 +10,17 @@ const { getCredentialContext, isApiBackend, client } = vi.hoisted(() => ({
     listBranchComments: vi.fn(),
     listPullRequests: vi.fn(),
   },
-  isApiBackend: vi.fn(),
 }));
 
+const hasApiCredential = vi.hoisted(() => vi.fn(() => true));
+
 vi.mock('../backend.js', () => ({
+  hasApiCredential,
   getApiClient: () => ({ getCredentialContext, ...client }),
-  isApiBackend,
 }));
 
 beforeEach(() => {
   vi.resetAllMocks();
-  isApiBackend.mockReturnValue(true);
 });
 
 it('reads the current credential context through the shared client', async () => {
@@ -38,7 +38,7 @@ it('reads the current credential context through the shared client', async () =>
   expect(JSON.parse(result.content[0].text)).toEqual(context);
 });
 
-it('preserves authentication denial and refuses storage mode', async () => {
+it('preserves authentication denial', async () => {
   getCredentialContext.mockRejectedValue(new T3xApiError('UNAUTHORIZED', 'Invalid API key', 401));
   const denied = await contextHandler({});
   expect(denied.isError).toBe(true);
@@ -46,9 +46,6 @@ it('preserves authentication denial and refuses storage mode', async () => {
     error: { code: 'UNAUTHORIZED', message: 'Invalid API key', status: 401 },
   });
 
-  isApiBackend.mockReturnValue(false);
-  const storage = await contextHandler({});
-  expect(storage.isError).toBe(true);
   expect(getCredentialContext).toHaveBeenCalledOnce();
 });
 
@@ -109,4 +106,18 @@ it('gives the open pull requests and the comments that still wait on a branch', 
     ],
   });
   expect((await contextHandler({ repository: 'japan' })).isError).toBe(true);
+});
+
+it('reads a repository of a T3X without sign-in', async () => {
+  hasApiCredential.mockReturnValue(false);
+  getCredentialContext.mockRejectedValue(new T3xApiError('UNAUTHORIZED', 'No credential', 401));
+  client.resolveRepository.mockResolvedValue({ project_id: 'p-1' });
+  client.listBranches.mockResolvedValue({ branches: [{ name: 'main' }] });
+  client.listPullRequests.mockResolvedValue({ pull_requests: [] });
+  client.listBranchComments.mockResolvedValue({ comments: [] });
+  const local = await contextHandler({ repository: 'dana/japan' });
+  expect(JSON.parse(local.content[0].text)).toMatchObject({ project_id: 'p-1', branch: 'main' });
+  expect((await contextHandler({})).isError).toBe(true);
+  hasApiCredential.mockReturnValue(true);
+  expect((await contextHandler({ repository: 'dana/japan' })).isError).toBe(true);
 });

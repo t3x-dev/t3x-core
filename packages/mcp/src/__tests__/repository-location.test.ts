@@ -2,12 +2,11 @@ import { T3xApiError } from '@t3x-dev/api-client';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { repositoryLocationHandler } from '../tools/repository-location.js';
 
-const { apiClient, isApiBackend } = vi.hoisted(() => ({
+const { apiClient } = vi.hoisted(() => ({
   apiClient: { resolveRepository: vi.fn(), listBranches: vi.fn() },
-  isApiBackend: vi.fn(),
 }));
 
-vi.mock('../backend.js', () => ({ getApiClient: () => apiClient, isApiBackend }));
+vi.mock('../backend.js', () => ({ getApiClient: () => apiClient }));
 
 const args = { repository: 'old-owner/previous-name', ref: 'feature/docs' };
 const located = {
@@ -18,7 +17,6 @@ const located = {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  isApiBackend.mockReturnValue(true);
   apiClient.resolveRepository.mockResolvedValue({
     project_id: located.project_id,
     canonical_path: located.canonical_path,
@@ -68,10 +66,8 @@ it('retains the API denial for a private repository without listing its branches
   expect(apiClient.listBranches).not.toHaveBeenCalled();
 });
 
-it('requires the API backend, a repository address, and an explicit ref', async () => {
+it('requires a repository address, and an explicit ref', async () => {
   expect((await repositoryLocationHandler({ repository: args.repository })).isError).toBe(true);
   expect((await repositoryLocationHandler({ ...args, repository: '../repo' })).isError).toBe(true);
-  isApiBackend.mockReturnValue(false);
-  expect((await repositoryLocationHandler(args)).isError).toBe(true);
   expect(apiClient.resolveRepository).not.toHaveBeenCalled();
 });
