@@ -30,6 +30,7 @@ import { shortHash } from '@/domain/format/formatters';
 import { framedPage, PAGE_SANDBOX } from '@/domain/project/framedPage';
 import {
   designRequest,
+  linkCheckResult,
   pageCheckResult,
   plainNumber,
   sharedLine,
@@ -296,9 +297,10 @@ function ShareFile({
                 onToggle={() => toggle('check')}
               >
                 <p>
-                  Compared with version {shortHash(commitDigest)}. Other words are the designer’s,
-                  so read them.
+                  Compared with the YAML file of version {shortHash(commitDigest)}, without AI.
+                  Other words are the designer’s, so read them.
                 </p>
+                {design.check.links?.total ? <p>{linkCheckResult(design.check.links)}</p> : null}
                 {design.checked_page ? (
                   <p>
                     Point at a value to see who approved it and why.

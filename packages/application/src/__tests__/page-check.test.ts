@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { writeFact } from '../repository/factNotes';
-import { checkPage } from '../repository/pageCheck';
+import { checkLinks, checkPage, valueAt } from '../repository/pageCheck';
 
 const note = { lines: ['Budget › Total', 'Approved by Dana'], quote: 'Another 15 thousand' };
 const document = {
@@ -52,4 +52,21 @@ it('names every value that says something else, is missing or was added', () => 
     { place: [], shown: '7', approved: null },
   ]);
   expect(checkPage(page('x'), document, [['gone']]).different[0]).toMatchObject({ approved: null });
+});
+
+it('follows every link and names the ones that lead to another value', () => {
+  const line = (...place: string[]) =>
+    `/mia/trip?line=${encodeURIComponent(JSON.stringify(place))}`;
+  const fact = (value: string, href: string) =>
+    writeFact(value, { lines: ['Field'], links: [{ href, text: 'See in YAML' }] }, 1);
+  const behind = (href: string) =>
+    valueAt(document, JSON.parse(new URL(href, 'https://t3x.local').searchParams.get('line')!));
+  const total = ['budget', 'total'];
+  const html = fact('195,000', line(...total)) + fact('195,000', line('budget', 'share'));
+  expect(checkLinks(html, [total, total], behind)).toEqual({
+    total: 2,
+    matched: 1,
+    different: [{ place: total, href: line('budget', 'share') }],
+  });
+  expect(checkLinks(fact('false', line('gone')), [['ready']], behind).matched).toBe(0);
 });

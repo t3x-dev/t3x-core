@@ -106,7 +106,12 @@ it('lets an app propose and only a person approve the exact design', async () =>
   const waiting = await read();
   expect(waiting).toMatchObject({ approved: null, proposed: { digest, created_by: 'agent:app' } });
   expect(plain(waiting.proposed.page)).toContain('<h1>19</h1>');
-  expect(waiting.proposed.check).toEqual({ total: 1, matched: 1, different: [] });
+  expect(waiting.proposed.check).toEqual({
+    total: 1,
+    matched: 1,
+    different: [],
+    links: expect.anything(),
+  });
   expect(waiting.proposed.page).toContain('Approved by a person');
   expect(waiting.proposed.page).not.toContain('See the change');
   await propose('<h2>{{price}}</h2>');
