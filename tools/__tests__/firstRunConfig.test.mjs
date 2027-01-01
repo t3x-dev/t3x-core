@@ -39,9 +39,7 @@ test('docker-compose.yml defaults auth on for docker and self-hosted deployments
   const apiSection = dockerCompose.match(
     / {2}t3x-api:\n([\s\S]*?)\n {2}# ============================================\n {2}# T3X WebUI/m
   )?.[1];
-  const webuiSection = dockerCompose.match(
-    / {2}t3x-webui:\n([\s\S]*?)\n {2}# ============================================\n {2}# T3X Runner/m
-  )?.[1];
+  const webuiSection = dockerCompose.match(/ {2}t3x-webui:\n([\s\S]*?)\n\S/m)?.[1];
 
   assert.ok(apiSection, 'expected to find the t3x-api service section');
   assert.ok(webuiSection, 'expected to find the t3x-webui service section');

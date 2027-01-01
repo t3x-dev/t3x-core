@@ -82,21 +82,6 @@ export function requestPrincipalFromSession(
   });
 }
 
-export function runnerRequestPrincipal(): RequestPrincipal {
-  return freezePrincipal({
-    subject: { kind: 'service', principal_id: 'service:runner' },
-    actor: { kind: 'service', id: 'service:runner' },
-    delegator: null,
-    workspaceOwner: null,
-    userId: null,
-    accountId: null,
-    sessionId: null,
-    credential: { kind: 'runner_service', id: null, projectId: null, namespaceId: null },
-    scopes: [],
-    ingress: 'runner',
-  });
-}
-
 export function localDevelopmentRequestPrincipal(): RequestPrincipal {
   return freezePrincipal({
     subject: { kind: 'human', principal_id: 'local-user' },

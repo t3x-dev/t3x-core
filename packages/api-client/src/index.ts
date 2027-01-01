@@ -32,17 +32,6 @@ export * from './project-issue';
 export * from './pull-request';
 export * from './pull-request-comment';
 export * from './repository-profile.js';
-export type {
-  ListRepositoryRunsInput,
-  RepositoryRunDetails,
-  RepositoryRunSummary,
-  RepositoryRunsPage,
-} from './repository-runs.js';
-export {
-  RepositoryRunReceiptSchema,
-  type RepositoryRunTriggerInput,
-  RepositoryRunTriggerInputSchema,
-} from './repository-runs.js';
 export * from './schema-catalog.js';
 export {
   type SchemaNodeProvenance,

@@ -24,9 +24,7 @@ export function SettingsReturnLink() {
       ? 'Back to project access'
       : pathname.endsWith('/workspaces')
         ? 'Return to Workspace'
-        : pathname.startsWith('/deploy/eval/')
-          ? 'Return to evaluation'
-          : 'Back to previous page';
+        : 'Back to previous page';
   return (
     <div>
       <Link

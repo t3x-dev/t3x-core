@@ -8,7 +8,6 @@ COPY tools/hooks/install-hooks.mjs ./tools/hooks/
 COPY packages/ ./packages/
 COPY examples/official-projects/weekly-goals/project.json ./examples/official-projects/weekly-goals/project.json
 COPY apps/mcp/ ./apps/mcp/
-COPY apps/runner/ ./apps/runner/
 
 RUN pnpm install --frozen-lockfile
 RUN NODE_OPTIONS=--max-old-space-size=6144 pnpm exec turbo run build --filter=@t3x-dev/mcp

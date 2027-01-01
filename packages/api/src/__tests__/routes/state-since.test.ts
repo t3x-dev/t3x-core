@@ -6,7 +6,6 @@ import { commitRepositoryYOpsState } from '../../lib/repository-state-transition
 import {
   localDevelopmentRequestPrincipal,
   type RequestPrincipal,
-  runnerRequestPrincipal,
 } from '../../lib/request-principal';
 import type { AppEnv } from '../../types';
 import { setupTestDB, testData } from '../setup';
@@ -102,7 +101,12 @@ it('keeps people and branches apart', async () => {
 
 it('takes only a commit of this project, and only from a person', async () => {
   expect((await see(`sha256:${'f'.repeat(64)}`)).status).toBe(404);
-  principal = runnerRequestPrincipal();
+  principal = {
+    ...local,
+    subject: { kind: 'service', principal_id: 'service:test' },
+    actor: { kind: 'service', id: 'service:test' },
+    credential: { ...local.credential, kind: 'service' },
+  };
   expect((await see(head!)).status).toBe(403);
   expect((await app.request(`/v1/projects/${projectId}/since`)).status).toBe(403);
 });

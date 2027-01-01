@@ -9,25 +9,6 @@ export const API_V1 = '/api/v1';
 export const DEFAULT_TIMEOUT = 10000;
 
 // ============================================================================
-// JSON Parsing Helpers
-// ============================================================================
-
-/**
- * Safely parse JSON string, returning fallback on error
- */
-export function safeJsonParse<T>(json: string | null, fallback: T): T {
-  if (!json) return fallback;
-  try {
-    return JSON.parse(json) as T;
-  } catch {
-    if (process.env.NODE_ENV !== 'production') {
-      console.warn('Failed to parse JSON:', json.slice(0, 100));
-    }
-    return fallback;
-  }
-}
-
-// ============================================================================
 // Error handling
 // ============================================================================
 

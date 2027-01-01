@@ -82,7 +82,6 @@ This is a pnpm workspace with Turborepo:
 - `apps/api` — runnable API server.
 - `apps/cli` — CLI preview.
 - `apps/mcp` — MCP preview.
-- `apps/runner` and `apps/agent-demo` — evaluation/demo surfaces.
 
 Root docs are intentionally minimal. Public policy and operational docs live in
 `docs/`; release automation data lives in `release/`.

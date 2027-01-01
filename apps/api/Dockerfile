@@ -22,7 +22,6 @@ COPY packages/storage/package.json ./packages/storage/
 COPY packages/api-client/package.json ./packages/api-client/
 COPY packages/api/package.json ./packages/api/
 COPY apps/api/package.json ./apps/api/
-COPY apps/runner/package.json ./apps/runner/
 
 # Install dependencies (shamefully-hoist flattens deps for Docker compatibility)
 RUN pnpm install --frozen-lockfile --shamefully-hoist
@@ -38,7 +37,6 @@ COPY packages/api-client/ ./packages/api-client/
 COPY packages/api/ ./packages/api/
 COPY examples/official-projects/weekly-goals/project.json ./examples/official-projects/weekly-goals/project.json
 COPY apps/api/ ./apps/api/
-COPY apps/runner/ ./apps/runner/
 
 # Build all packages. Generating API declarations needs a larger Node heap.
 RUN pnpm --filter @t3x-dev/yops build && \
@@ -48,7 +46,6 @@ RUN pnpm --filter @t3x-dev/yops build && \
     pnpm --filter @t3x-dev/api-client build && \
     pnpm --filter @t3x-dev/application build && \
     pnpm --filter @t3x-dev/storage build && \
-    pnpm --filter @t3x-dev/runner build && \
     NODE_OPTIONS=--max-old-space-size=6144 pnpm --filter @t3x-dev/api build && \
     pnpm --filter t3x-api-server build
 

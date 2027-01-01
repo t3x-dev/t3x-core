@@ -102,11 +102,7 @@ async function openFolder(files) {
       /(?:^|\/)mcp-[a-z-]+\.spec\.ts$/.test(text(spec.file))
     );
     if (present.length && summary) {
-      const phase = present.every((spec) =>
-        text(spec.file).endsWith('/mcp-repository-runs.spec.ts')
-      )
-        ? { name: 'repository-runs', capabilities: ['runs'] }
-        : { name: 'legacy', capabilities: [] };
+      const phase = { name: 'legacy', capabilities: [] };
       source = {
         legacy: true,
         phases: [
@@ -462,7 +458,6 @@ byId('example').addEventListener('click', () => {
     ['source-artifact', 'passed', ['sources', 'state']],
     ['commit-validation', 'passed', ['runs']],
     ['workspace-validation', 'not-run', ['workspace', 'runs']],
-    ['repository-runs', 'passed', ['runs']],
   ];
   const call = '72500000-0000-4000-8000-000000000024';
   const phases = example.map(([name, state, capabilities]) => ({

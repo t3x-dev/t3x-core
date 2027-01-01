@@ -26,14 +26,6 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Optional services:
-
-```bash
-docker compose --profile runner up -d --build
-docker compose --profile n8n up -d --build
-docker compose --profile agent-demo up -d --build
-```
-
 Auth is on by default for Docker and self-hosted runs. The first WebUI visit
 uses the built-in username/password login at `/login`.
 

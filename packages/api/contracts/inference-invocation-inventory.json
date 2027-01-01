@@ -4,7 +4,6 @@
   "scope": [
     "apps/api/src",
     "apps/mcp/src",
-    "apps/runner/src",
     "packages/api/src",
     "packages/core/src",
     "packages/mcp/src"

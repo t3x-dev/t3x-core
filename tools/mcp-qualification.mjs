@@ -73,7 +73,6 @@ export const phases = [
     'pin an authoring Draft validation and restrict its evidence to the Workspace owner',
     'real OCI runtime and pinned ESPHome image',
   ],
-  ['repository-runs', 'repository-runs', ['runs'], null, 'loopback workflow webhook'],
 ].map(([name, spec, capabilities, scenario, dependency]) => ({
   name,
   file: `e2e/security/mcp-${spec}.spec.ts`,
@@ -219,9 +218,6 @@ async function qualify(selected) {
       'build',
       '--filter=@t3x-dev/mcp',
       '--filter=t3x-api-server',
-      ...(selected.some((phase) => phase.name === 'oauth-delegation')
-        ? ['--filter=@t3x-dev/runner']
-        : []),
       ...(selected.some((phase) => phase.name !== 'oauth-delegation')
         ? ['--filter=t3x-webui']
         : []),

@@ -8,23 +8,9 @@ import { API_BASE } from '../fixtures/api-helpers';
  * - catches routes that silently 404 (e.g. page.tsx deleted during a refactor)
  * - catches hydration errors + unhandled rejections
  * - complements the static Biome boundary check and the runtime import-boundary test
- *
- * Explicitly excludes /agent-demo — that is a standalone service on :9000,
- * never exposed as a WebUI route (see audit A-4).
  */
 
-const STATIC_ROUTES = ['/', '/deploy'];
-
-/**
- * Console-error allowlist. KEEP TIGHT — only patterns verified safe.
- *
- * - ERR_CONNECTION_REFUSED: /deploy polls the runner service on :8080, which is
- *   an opt-in Docker profile (`--profile runner`). Not running the runner is a
- *   supported local-dev configuration; the page gracefully shows empty state.
- *   We still want to catch mount/hydration errors on /deploy, so we only filter
- *   the network error, not all console.error output.
- */
-const BENIGN_CONSOLE_ERRORS = [/ERR_CONNECTION_REFUSED/];
+const STATIC_ROUTES = ['/', '/explore'];
 
 let projectId = '';
 
@@ -44,7 +30,6 @@ for (const route of STATIC_ROUTES) {
     page.on('console', m => {
       if (m.type() !== 'error') return;
       const text = m.text();
-      if (BENIGN_CONSOLE_ERRORS.some(rx => rx.test(text))) return;
       errors.push(`console.error: ${text}`);
     });
 

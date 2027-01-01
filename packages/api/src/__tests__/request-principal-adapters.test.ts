@@ -5,7 +5,6 @@ import {
   localDevelopmentRequestPrincipal,
   requestPrincipalFromApiKey,
   requestPrincipalFromSession,
-  runnerRequestPrincipal,
 } from '../lib/request-principal';
 
 function apiKey(overrides: Partial<ApiKey> = {}): ApiKey {
@@ -142,14 +141,7 @@ describe('RequestPrincipal API adapters', () => {
     expect(Object.isFrozen(principal.scopes)).toBe(true);
   });
 
-  it('provides stable Runner and local-development identities', () => {
-    expect(runnerRequestPrincipal()).toMatchObject({
-      subject: { kind: 'service', principal_id: 'service:runner' },
-      actor: { kind: 'service', id: 'service:runner' },
-      workspaceOwner: null,
-      credential: { kind: 'runner_service', id: null, projectId: null, namespaceId: null },
-      ingress: 'runner',
-    });
+  it('provides a stable local-development identity', () => {
     expect(localDevelopmentRequestPrincipal()).toMatchObject({
       subject: { kind: 'human', principal_id: 'local-user' },
       actor: { kind: 'human', id: 'human:local-user' },

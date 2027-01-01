@@ -15,7 +15,6 @@ export type {
   ApiCommitOperationsResponse,
 } from '@/infrastructure/commits';
 export { ApiError } from '@/infrastructure/core';
-export type { DeployAgent } from '@/infrastructure/deploy';
 // Export-format unions (re-exported so components consume types
 // without touching @/infrastructure — Phase F boundary).
 export type {
@@ -44,7 +43,6 @@ export type {
   YSchemaValidationRunStatus,
 } from '@/infrastructure/projects';
 export type { Relation, RelationType } from '@/infrastructure/relations';
-export type { EngineRun } from '@/infrastructure/runner';
 export type { CommitMeta, DiffResponse } from '@/infrastructure/treeDiff';
 export type {
   Branch,

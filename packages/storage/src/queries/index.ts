@@ -101,15 +101,6 @@ export {
   type StoredProjectGrantView,
   type StoredReceivedInvitationView,
 } from './collaboration-reads';
-// Comparisons (saved A/B comparison snapshots)
-export {
-  type CreateComparisonInput,
-  createComparison,
-  deleteComparison,
-  getComparison,
-  type ListComparisonsOptions,
-  listComparisons,
-} from './comparisons';
 export * from './connected-app-requests';
 // Conversation Contexts (per-conversation context customization)
 export { getConversationContext, setConversationContext } from './conversation-contexts';
@@ -136,17 +127,6 @@ export {
   type UpdateConversationInput,
   updateConversation,
 } from './conversations';
-// Deploy Agents (for Deploy page, different from agent layer)
-export {
-  type CreateDeployAgentInput,
-  deleteDeployAgent,
-  findDeployAgentById,
-  findDeployAgents,
-  insertDeployAgent,
-  type ListDeployAgentsOptions,
-  type UpdateDeployAgentInput,
-  updateDeployAgent,
-} from './deployAgents';
 export { copyDraftRecords, insertDraftMoves, listDraftMoves } from './draft-moves';
 // Drafts (Workbench)
 export {
@@ -342,26 +322,6 @@ export {
 export * from './repository-agent-delegations';
 export * from './repository-object-addresses';
 export * from './repository-paths';
-// Runs (Engine → Runner → n8n flow)
-export {
-  acknowledgeRepositoryRun,
-  type ConfigurationStats,
-  type CreateRunInput,
-  deleteRun,
-  getConfigurationStats,
-  getRun,
-  getRunByRunnerRunId,
-  getRunFilterOptions,
-  getTimedOutRuns,
-  insertRun,
-  type ListRunsOptions,
-  listRuns,
-  markRunAsTimeout,
-  type RunStatus,
-  reserveRepositoryRun,
-  type UpdateRunInput,
-  updateRun,
-} from './runs';
 export * from './schema-studio';
 // Demo workspace seed (fresh-install no-key replay)
 export {

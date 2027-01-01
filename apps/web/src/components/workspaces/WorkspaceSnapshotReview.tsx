@@ -19,7 +19,6 @@ import { SAME_CHANGES } from '@/domain/project/reviews';
 import { draftHref } from '@/domain/project/workspaceEntry';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import {
-  changeCheckRows,
   missingEvidence,
   workspaceCommitBlocker,
   workspaceDecisionView,
@@ -336,9 +335,6 @@ export function WorkspaceSnapshotReview({
               view.capabilities.override.disposition !== 'allowed')
           ? 'Blocked'
           : 'Needs decision';
-  const checks = view
-    ? changeCheckRows(view, contentValidation).filter((check) => check.status !== 'not_applicable')
-    : [];
   const changeCount = changes && changes.total + (subjectChanges.schema ? schemaParts.total : 0);
   const identity = (ref?: string) =>
     [

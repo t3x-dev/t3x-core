@@ -98,21 +98,21 @@ export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, i
     return true;
   if (
     read &&
-    /^(branches(?:\/current)?|conversations|runs|commits(?:\/[^/]+(?:\/(?:export|history|operations))?)?)$/.test(
+    /^(branches(?:\/current)?|conversations|commits(?:\/[^/]+(?:\/(?:export|history|operations))?)?)$/.test(
       path
     )
   )
     return c.req.query('project_id') === grant.projectId;
   if (read && /^(?:conversations\/[^/]+|turns(?:\/[^/]+(?:\/chain)?)?)$/.test(path)) return true;
   // These resource lookups perform their own exact project and Workspace owner checks.
-  if (read && /^(?:runs|workspace-validation-runs|yschema-validation-runs)\/[^/]+$/.test(path))
+  if (read && /^(?:workspace-validation-runs|yschema-validation-runs)\/[^/]+$/.test(path))
     return true;
   if (!project || decodeURIComponent(project[1]!) !== grant.projectId) return false;
   if (read)
     return (
       target === '' ||
       target === 'yschema/catalog' ||
-      /^(?:commits|workspaces|transitions|sources|source-ingestions|materials|runs|schema-studio|yschema-validation|state-overview|branches|pull-request-comments|pull-requests)(?:\/|$)/.test(
+      /^(?:commits|workspaces|transitions|sources|source-ingestions|materials|schema-studio|yschema-validation|state-overview|branches|pull-request-comments|pull-requests)(?:\/|$)/.test(
         target
       )
     );
@@ -139,10 +139,7 @@ export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, i
     return draft !== null && permittedRef(draft.target_branch ?? 'main');
   };
   if (method === 'POST' && target === 'workspaces') return permittedRef((await json()).ref);
-  if (
-    method === 'POST' &&
-    /^(?:source-ingestions\/[^/]+|repository-runs|yschema-validation\/runs)$/.test(target)
-  )
+  if (method === 'POST' && /^(?:source-ingestions\/[^/]+|yschema-validation\/runs)$/.test(target))
     return true;
   if (method === 'POST' && /^(?:transitions|proposal-generations)$/.test(target))
     return workspace((await json()).workspace_id);

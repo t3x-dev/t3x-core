@@ -16,8 +16,6 @@ import {
   findShareTokenById,
   findShareTokenByToken,
   findShareTokensByEntity,
-  getComparison,
-  getRun,
   getVerifiedTransitionCommitGraph,
   listPageDesigns,
   revokeShareToken,
@@ -31,7 +29,6 @@ import {
   assertRepositoryCommitAccess,
   getUserId,
 } from '../lib/project-access';
-import { sharedComparison, sharedRun } from '../lib/shared-entity';
 import { pinoLogger } from '../middleware/logger';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 import {
@@ -53,7 +50,7 @@ const createShareRoute = createRoute({
   path: '/v1/share',
   tags: ['Share'],
   summary: 'Create a share link',
-  description: 'Creates a public share link for a commit, run or comparison.',
+  description: 'Creates a public share link for a commit.',
   request: {
     body: {
       content: {
@@ -85,49 +82,11 @@ shareRoutes.openapi(createShareRoute, async (c) => {
   try {
     const db = await getDB();
 
-    // Verify entity exists and get project_id
-    let projectId: string | undefined;
-
-    if (body.entity_type === 'run') {
-      const run = await getRun(db, body.entity_id);
-      if (!run) {
-        return errorResponse(c, 'SHARE_ENTITY_NOT_FOUND', `Run not found: ${body.entity_id}`);
-      }
-      projectId = run.projectId ?? undefined;
-    } else if (body.entity_type === 'comparison') {
-      const comparison = await getComparison(db, body.entity_id);
-      if (!comparison) {
-        return errorResponse(
-          c,
-          'SHARE_ENTITY_NOT_FOUND',
-          `Comparison not found: ${body.entity_id}`
-        );
-      }
-      projectId = comparison.projectId || undefined;
-    } else if (body.entity_type === 'commit') {
-      const commitProjectId = await assertRepositoryCommitAccess(
-        c,
-        db,
-        body.entity_id,
-        body.project_id
-      );
-      if (commitProjectId instanceof Response) return commitProjectId;
-      projectId = commitProjectId;
-    }
-
-    if (!projectId) {
-      return errorResponse(c, 'SHARE_ENTITY_NOT_FOUND', `Entity not found: ${body.entity_id}`);
-    }
-
-    // Verify project access
-    if (body.entity_type !== 'commit') {
-      const accessResult = await assertProjectAccess(c, db, projectId);
-      if (accessResult instanceof Response) return accessResult;
-    }
+    const projectId = await assertRepositoryCommitAccess(c, db, body.entity_id, body.project_id);
+    if (projectId instanceof Response) return projectId;
 
     const shareToken = await createShareToken(db, {
-      // biome-ignore lint/suspicious/noExplicitAny: generic error handler
-      entity_type: body.entity_type as any,
+      entity_type: body.entity_type,
       entity_id: body.entity_id,
       project_id: projectId,
       created_by: getUserId(c),
@@ -203,13 +162,7 @@ shareRoutes.openapi(resolveShareRoute, async (c) => {
     let page: string | undefined;
 
     const entityType = shareToken.entity_type as string;
-    if (entityType === 'run') {
-      const run = await getRun(db, shareToken.entity_id);
-      entity = run && sharedRun(run);
-    } else if (entityType === 'comparison') {
-      const comparison = await getComparison(db, shareToken.entity_id);
-      entity = comparison && sharedComparison(comparison);
-    } else if (entityType === 'commit') {
+    if (entityType === 'commit') {
       const digest = shareToken.entity_id;
       const graph = await getVerifiedTransitionCommitGraph(db, project.projectId, digest);
       if (graph) {
@@ -335,9 +288,7 @@ const listShareRoute = createRoute({
   description: 'Returns the active share links for an entity, in projects the caller can read.',
   request: {
     params: z.object({
-      entityType: z
-        .enum(['run', 'comparison', 'commit'])
-        .openapi({ description: 'Type of shared entity' }),
+      entityType: z.enum(['commit']).openapi({ description: 'Type of shared entity' }),
       entityId: z.string().min(1),
     }),
   },

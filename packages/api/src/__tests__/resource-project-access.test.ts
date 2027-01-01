@@ -1,5 +1,5 @@
 import type { AnyDB } from '@t3x-dev/storage';
-import { createPin, createWebhook, insertProject, insertRun } from '@t3x-dev/storage';
+import { createPin, createWebhook, insertProject } from '@t3x-dev/storage';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setupTestDB } from './setup';
@@ -13,7 +13,6 @@ vi.mock('../lib/db', () => ({
 
 import { pinsRoutes } from '../routes/pins.openapi';
 import { pullRequestRoutes } from '../routes/pull-requests.openapi';
-import { runsRoutes } from '../routes/runs.openapi';
 import { webhooksRoutes } from '../routes/webhooks.openapi';
 
 function createAuthenticatedApp(userId: string) {
@@ -33,7 +32,6 @@ function createAuthenticatedApp(userId: string) {
   app.route('/', pullRequestRoutes);
   app.route('/', pinsRoutes);
   app.route('/', webhooksRoutes);
-  app.route('/', runsRoutes);
   return app;
 }
 
@@ -133,32 +131,5 @@ describe('project ownership on child-resource routes', () => {
     expect(
       (await app.request(`/v1/webhooks/${webhook.webhook_id}/test`, { method: 'POST' })).status
     ).toBe(403);
-  });
-
-  it('blocks cross-project run reads, mutations, lists, and aggregate metadata', async () => {
-    const run = await insertRun(mockDB, {
-      run_id: 'run_private_access_test',
-      project_id: otherProjectId,
-      status: 'completed',
-      metadata_json: JSON.stringify({ model: 'private-model', prompt_version: 'private-v1' }),
-    });
-    const app = createAuthenticatedApp('user_owner');
-
-    expect((await app.request(`/v1/runs/${run.runId}`)).status).toBe(403);
-    expect(
-      (
-        await app.request(`/v1/runs/${run.runId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title: 'Unauthorized' }),
-        })
-      ).status
-    ).toBe(403);
-    expect((await app.request(`/v1/runs/${run.runId}`, { method: 'DELETE' })).status).toBe(403);
-    expect((await app.request(`/v1/runs?project_id=${otherProjectId}`)).status).toBe(403);
-    expect((await app.request(`/v1/runs/filters?project_id=${otherProjectId}`)).status).toBe(403);
-    expect((await app.request(`/v1/runs/configurations?project_id=${otherProjectId}`)).status).toBe(
-      403
-    );
   });
 });

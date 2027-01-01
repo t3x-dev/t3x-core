@@ -717,8 +717,7 @@ pressed, selected, focus, and disabled states in both modes.
 
 Reuse the closest matching [UI primitives](../src/components/ui/) or
 [shared components](../src/components/shared/). Get runtime values from
-the semantic tokens in [globals.css](../src/app/globals.css) and check
-existing [theme mappings](../src/utils/theme.ts). Prefer shared tokens and
+the semantic tokens in [globals.css](../src/app/globals.css). Prefer shared tokens and
 component variants over component-local color, radius, or shadow literals.
 Follow the [root typography configuration](../src/app/layout.tsx) and use
 monospace for code, YAML, hashes, and logs. Use the existing scale, typically

@@ -8,18 +8,11 @@ export const REQUEST_PRINCIPAL_CREDENTIAL_KINDS = [
   'agent',
   'service',
   'session',
-  'runner_service',
   'deployment',
   'local_dev',
-] as const satisfies readonly (
-  | CredentialKind
-  | 'session'
-  | 'runner_service'
-  | 'deployment'
-  | 'local_dev'
-)[];
+] as const satisfies readonly (CredentialKind | 'session' | 'deployment' | 'local_dev')[];
 
-export const REQUEST_PRINCIPAL_INGRESSES = ['http', 'websocket', 'runner', 'local'] as const;
+export const REQUEST_PRINCIPAL_INGRESSES = ['http', 'websocket', 'local'] as const;
 
 export interface RequestPrincipal {
   readonly subject: CanonicalPrincipalDto;

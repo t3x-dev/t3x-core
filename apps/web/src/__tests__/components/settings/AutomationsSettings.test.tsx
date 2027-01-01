@@ -119,7 +119,5 @@ it('offers only the events that T3X sends', async () => {
   render(<AutomationsSettings />);
   await choose('build.example.com', 'Edit');
   const events = await screen.findByRole('group', { name: 'Events' });
-  expect(events).toHaveTextContent(
-    /^EventsMerge CompletedRun CompletedRun Failedcommit\.created \(not sent\)$/
-  );
+  expect(events).toHaveTextContent(/^EventsMerge Completedcommit\.created \(not sent\)$/);
 });

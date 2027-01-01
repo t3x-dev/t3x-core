@@ -65,12 +65,6 @@ import {
 } from './tools/pull-request.js';
 import { repositoryLocationDef, repositoryLocationHandler } from './tools/repository-location.js';
 import {
-  repositoryRunsDef,
-  repositoryRunsHandler,
-  triggerRepositoryRunDef,
-  triggerRepositoryRunHandler,
-} from './tools/repository-runs.js';
-import {
   schemaCandidateDef,
   schemaCandidateHandler,
   schemaPreparationDef,
@@ -137,8 +131,6 @@ const BUSINESS_TOOLS: ToolEntry[] = [
   { def: mergePullRequestDef, handler: mergePullRequestHandler },
   { def: proposePageDesignDef, handler: proposePageDesignHandler },
   { def: proposalGenerationDef, handler: proposalGenerationHandler },
-  { def: triggerRepositoryRunDef, handler: triggerRepositoryRunHandler },
-  { def: repositoryRunsDef, handler: repositoryRunsHandler },
   { def: schemaCandidateDef, handler: schemaCandidateHandler },
   { def: schemaPreparationDef, handler: schemaPreparationHandler },
   { def: schemaRegistryDef, handler: schemaRegistryHandler },

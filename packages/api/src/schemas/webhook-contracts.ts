@@ -15,8 +15,6 @@ export const WebhookEventEnum = z.enum([
   'merge.completed',
   'leaf.created',
   'leaf.generated',
-  'run.completed',
-  'run.failed',
   'extraction.drift',
   'extraction.review_needed',
   'draft.ready',

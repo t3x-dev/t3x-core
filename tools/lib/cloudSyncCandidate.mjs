@@ -3,7 +3,6 @@ export const CLOUD_PACKAGE_SPECS = Object.freeze([
   { name: '@t3x-dev/api-client', path: 'packages/api-client' },
   { name: '@t3x-dev/application', path: 'packages/application' },
   { name: '@t3x-dev/core', path: 'packages/core' },
-  { name: '@t3x-dev/runner', path: 'apps/runner' },
   { name: '@t3x-dev/storage', path: 'packages/storage' },
   { name: '@t3x-dev/transition', path: 'packages/transition' },
   { name: '@t3x-dev/yops', path: 'packages/yops' },

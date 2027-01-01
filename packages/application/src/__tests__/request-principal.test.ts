@@ -14,11 +14,10 @@ describe('RequestPrincipal contract', () => {
       'agent',
       'service',
       'session',
-      'runner_service',
       'deployment',
       'local_dev',
     ]);
-    expect(REQUEST_PRINCIPAL_INGRESSES).toEqual(['http', 'websocket', 'runner', 'local']);
+    expect(REQUEST_PRINCIPAL_INGRESSES).toEqual(['http', 'websocket', 'local']);
   });
 
   it('keeps authorization, audit, ownership and credential identity separate', () => {

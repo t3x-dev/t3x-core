@@ -1,6 +1,5 @@
 ---
 '@t3x-dev/api': patch
-'@t3x-dev/runner': patch
 ---
 
 A public link to a run or a comparison sends only what its page shows, without the prompt, inputs, trace

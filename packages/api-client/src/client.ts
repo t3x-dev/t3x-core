@@ -101,15 +101,6 @@ import {
   DeploymentCapabilitiesSchema,
 } from './deployment-capabilities.js';
 import {
-  type ListRepositoryRunsInput,
-  type RepositoryRunDetails,
-  RepositoryRunDetailsSchema,
-  RepositoryRunReceiptSchema,
-  type RepositoryRunsPage,
-  RepositoryRunsPageSchema,
-  type RepositoryRunTriggerInput,
-} from './repository-runs.js';
-import {
   type PortableArtifact,
   PortableArtifactSchema,
   type StateExportArtifact,
@@ -1162,39 +1153,6 @@ export class T3xClient {
       undefined,
       undefined,
       CommitYSchemaRunSchema
-    );
-  }
-
-  async triggerRepositoryRun(projectId: string, input: RepositoryRunTriggerInput) {
-    return this.request<ReturnType<typeof RepositoryRunReceiptSchema.parse>>(
-      'POST',
-      `/v1/projects/${encodeURIComponent(projectId)}/repository-runs`,
-      input,
-      undefined,
-      undefined,
-      RepositoryRunReceiptSchema
-    );
-  }
-
-  async listRepositoryRuns(input: ListRepositoryRunsInput): Promise<RepositoryRunsPage> {
-    return this.request(
-      'GET',
-      '/v1/runs',
-      undefined,
-      { ...input },
-      undefined,
-      RepositoryRunsPageSchema
-    );
-  }
-
-  async getRepositoryRun(runId: string): Promise<RepositoryRunDetails> {
-    return this.request(
-      'GET',
-      `/v1/runs/${encodeURIComponent(runId)}`,
-      undefined,
-      undefined,
-      undefined,
-      RepositoryRunDetailsSchema
     );
   }
 

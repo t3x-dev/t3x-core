@@ -161,12 +161,10 @@ export {
   localDevelopmentRequestPrincipal,
   requestPrincipalFromApiKey,
   requestPrincipalFromSession,
-  runnerRequestPrincipal,
   setRequestPrincipal,
   WEB_SESSION_SCOPES,
   WEB_SESSION_TOKEN_PREFIX,
 } from './lib/request-principal';
-export { startTimeoutChecker, stopTimeoutChecker } from './lib/timeout-checker';
 export type {
   TransitionControlPlaneOptions,
   TransitionExternalProviderResult,

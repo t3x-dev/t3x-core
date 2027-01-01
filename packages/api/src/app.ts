@@ -72,14 +72,11 @@ import {
   collaborationInvitationRoutes,
   collaborationReadRoutes,
   commitRoutes,
-  comparisonsRoutes,
-  configuredRunsRoutes,
   contextRoutes,
   conversationRoutes,
   createExploreEditorPicksRoutes,
   createProjectVisibilityRoutes,
   createTransitionControlPlaneRoutes,
-  deployAgentRoutes,
   deploymentCapabilitiesRoutes,
   diffRoutes,
   exploreRoutes,
@@ -102,8 +99,6 @@ import {
   projectTransferRoutes,
   providersRoutes,
   pullRequestRoutes,
-  runnerRoutes,
-  runsRoutes,
   schemaStudioRoutes,
   shareRoutes,
   sourceChatDraftReplyRoutes,
@@ -277,8 +272,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', branchRoutes);
   api.route('/', generationRoutes);
   api.route('/', diffRoutes);
-  api.route('/', runnerRoutes);
-  api.route('/', deployAgentRoutes);
   api.route('/', yopsValidateRoutes); // /v1/yops/validate
   api.route('/', yschemaValidationRoutes); // /v1/projects/:projectId/yschema-validation/*
   api.route('/', schemaStudioRoutes);
@@ -286,8 +279,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', exploreRoutes);
   api.route('/', exploreShowcaseRoutes);
   api.route('/', yschemaCompositionRoutes); // /v1/yschema/artifacts and /v1/yschema/compositions/preview
-  api.route('/', configuredRunsRoutes);
-  api.route('/', runsRoutes);
   api.route('/', pinsRoutes);
   api.route('/', apiKeysRoutes);
   api.route('/', mcpDelegationRoutes);
@@ -297,7 +288,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', sourceChatDraftReplyRoutes);
   api.route('/', sourceEvidenceRoutes);
   api.route('/', sourceIngestionRoutes);
-  api.route('/', comparisonsRoutes);
   api.route('/', webhooksRoutes);
   api.route('/', automationsRoutes);
   api.route('/', projectTransferRoutes);
@@ -389,7 +379,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
       { name: 'Reviews', description: 'Prepared drafts and pull requests by decision status' },
       { name: 'Export', description: 'Export operations' },
       { name: 'Generation', description: 'Model generation and provider discovery' },
-      { name: 'Runner', description: 'Grey-box agent evaluation' },
       {
         name: 'Transition',
         description: 'Transition control plane, authority, and policy administration',
@@ -471,7 +460,6 @@ export { eventBus, type RealtimeEvent, type RealtimeEventType } from './lib/even
 export { roomManager } from './lib/room-manager';
 
 // Background tasks
-export { startTimeoutChecker, stopTimeoutChecker } from './lib/timeout-checker';
 // Logger
 export { pinoLogger } from './middleware/logger';
 

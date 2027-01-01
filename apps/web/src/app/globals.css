@@ -49,9 +49,7 @@ html[data-reduced-motion="true"] *::after {
    (See: frontend-art-template.md §1.0)
 
    Priority 1 (Final truth):  globals.css CSS Variables — runtime values, dark mode overrides
-   Priority 2 (Mapping layer): utils/theme.ts TypeScript — glass helpers
-                                MUST only reference CSS variables or Tailwind tokens
-   Priority 3 (Consumer layer): Component Tailwind classes — use token classes
+   Priority 2 (Consumer layer): Component Tailwind classes — use token classes
 
    Bare color rule:
      ✅ Allowed: bg-primary, text-muted-foreground, border-border  (token class)

@@ -8,7 +8,6 @@ import {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
 });
 
 it.each([
@@ -34,11 +33,6 @@ it.each([
   expect(await isBlockedUrl(url)).toBe(true);
   await expect(fetchOutgoing(url)).rejects.toBeInstanceOf(BlockedAddressError);
   expect(request).not.toHaveBeenCalled();
-});
-
-it('ignores the private addresses that the Runner may call', async () => {
-  vi.stubEnv('RUNNER_ENDPOINT_ALLOWLIST', 'http://127.0.0.1:9000');
-  expect(await isBlockedUrl('http://127.0.0.1:9000/')).toBe(true);
 });
 
 it('returns a redirect without following it and reads only the allowed size', async () => {

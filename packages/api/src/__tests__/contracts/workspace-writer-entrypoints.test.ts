@@ -19,11 +19,7 @@ describe('supported Workspace writer entry points', () => {
   });
 
   it('keeps the evaluation runner non-writing until it adopts the guarded API capability', () => {
-    for (const path of [
-      'apps/runner/src/server.ts',
-      'apps/runner/src/engine-client.ts',
-      'apps/runner/src/index.ts',
-    ]) {
+    for (const path of []) {
       const text = source(path);
       expect(text).not.toContain('upsertWorkspaceDraft');
       expect(text).not.toContain('transactWorkspaceAuthoring');
