@@ -1,4 +1,4 @@
-import { type DraftDocument, nodeHistory, selectedActionView } from '@t3x-dev/application';
+import { nodeHistory, selectedActionView } from '@t3x-dev/application';
 import {
   createYOpsState,
   createYSchemaResourceDescriptor,
@@ -47,6 +47,7 @@ import type {
   AssistantTurn,
   PreparedAssistantContext,
 } from './contracts';
+import { outlineDocument } from './document-parts';
 import { ASSISTANT_SYSTEM, RICH_ASSISTANT_SYSTEM } from './policy';
 
 const DEFAULT_CONTEXT_CHARS = 48_000;
@@ -236,21 +237,12 @@ export function renderAssistantContext(
     omitted.push('current: focused on currentTarget, retrieve readStructure for other values');
     include('currentSlices', { complete: false, entries: [], retrieve: 'readStructure' });
   } else if (!include('current', prepared.current, 0.45)) {
-    const parts: Array<{ key: string; value: DraftDocument }> = [];
-    if (
-      prepared.current &&
-      typeof prepared.current === 'object' &&
-      !Array.isArray(prepared.current)
-    ) {
-      let size = 0;
-      for (const key of Object.keys(prepared.current).sort()) {
-        const part = { key, value: prepared.current[key] };
-        if (size + json(part).length > remaining * 0.3) break;
-        parts.push(part);
-        size += json(part).length;
-      }
-    }
-    include('currentSlices', { complete: false, entries: parts, retrieve: 'readStructure' });
+    const outline = outlineDocument(prepared.current, '', Math.floor(remaining * 0.3));
+    include('currentSlices', {
+      complete: false,
+      entries: outline,
+      retrieve: 'readStructure, searchStructure',
+    });
   }
   // A few picker addresses help the model quote exact paths. They carry no values,
   // grant no access and never determine which fields a proposal may change.

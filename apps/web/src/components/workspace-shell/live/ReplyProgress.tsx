@@ -33,6 +33,7 @@ const steps = new Map<string, [LucideIcon, string]>([
   ['readSchema', [ListTree, 'Schema']],
   ['readBaseStructure', [GitCompare, 'Base version']],
   ['readStructure', [BookOpen, 'Draft']],
+  ['searchStructure', [Search, 'Draft search']],
   ['readAction', [History, 'Activity']],
   ['readNodeHistory', [History, 'Field history']],
   ['searchSources', [Search, 'Sources']],

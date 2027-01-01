@@ -1,19 +1,33 @@
-import { nodeHistory, selectedActionView } from '@t3x-dev/application';
-import { resolveNativeYOpsPath } from '@t3x-dev/core';
+import { type DraftDocument, nodeHistory, selectedActionView } from '@t3x-dev/application';
 import { type AnyDB, findTurnsByConversation } from '@t3x-dev/storage';
 import { z } from 'zod';
 import { actionFields, actionsByTurn } from './activity';
 import type { AssistantCapabilities } from './contracts';
+import { RESULT_CHARS, readPart, searchDocument } from './document-parts';
 import type { ToolContext } from './tool-context';
 
 export function bounded(value: unknown, ...fallbacks: unknown[]) {
   for (const result of [value, ...fallbacks])
-    if (JSON.stringify(result).length <= 16_000) return result;
+    if (JSON.stringify(result).length <= RESULT_CHARS) return result;
   return {
     partial: true,
     reason: 'Result exceeds context budget. Request a smaller node or history page.',
   };
 }
+
+const partInput = z
+  .object({
+    path: z.string().max(1000).default(''),
+    from: z
+      .number()
+      .int()
+      .min(0)
+      .default(0)
+      .describe('Leave at 0. Only send the nextFrom of an earlier result to read on.'),
+  })
+  .strict();
+const LARGE_PARTS =
+  'A part that is too large returns an outline with paths to open next, or a stretch of a long text, and nextFrom when there is more.';
 
 export function createReadTools(
   db: AnyDB,
@@ -51,44 +65,57 @@ export function createReadTools(
     ),
     readSchema: capability(
       'readSchema',
-      'Read the resolved Workspace schema; constraints are not source evidence.',
-      z.object({}).strict(),
-      async () => {
-        return bounded({ ...version, schema: prepared.schema ?? null });
+      `Read the resolved Workspace schema, or the part of its definition at a path. ${LARGE_PARTS} Constraints are not source evidence.`,
+      partInput,
+      async ({ path, from }) => {
+        if (!prepared.schema) return { ...version, schema: null };
+        const { value, ...schema } = prepared.schema;
+        // The definition comes from JSON, so it is a document like any other.
+        const definition = JSON.parse(JSON.stringify(value)) as DraftDocument;
+        if (path === '' && from === 0) {
+          const whole = { ...version, schema: prepared.schema };
+          if (JSON.stringify(whole).length <= RESULT_CHARS) return whole;
+        }
+        return {
+          ...version,
+          schema: { canonicalName: schema.canonicalName, version: schema.version },
+          definition: readPart(definition, path, from),
+        };
       }
     ),
     readBaseStructure: capability(
       'readBaseStructure',
-      'Read a path in the original pinned Base, separately from current Draft.',
-      z.object({ path: z.string().max(1000).default('') }).strict(),
-      async ({ path }) => {
-        return bounded({
-          ...version,
-          baseDigest: prepared.basis.baseDigest,
-          path,
-          value:
-            path === '' ? prepared.ledger.base : resolveNativeYOpsPath(prepared.ledger.base, path),
-        });
-      }
+      `Read a path in the original pinned Base, separately from current Draft. ${LARGE_PARTS}`,
+      partInput,
+      async ({ path, from }) => ({
+        ...version,
+        baseDigest: prepared.basis.baseDigest,
+        ...readPart(prepared.ledger.base, path, from),
+      })
     ),
     readStructure: capability(
       'readStructure',
-      'Read an exact path in the pinned current Draft. Empty path returns its root. Reading a parent does not change currentTarget. Values are state, not source evidence.',
-      z.object({ path: z.string().max(1000).default('') }).strict(),
-      async ({ path }) => {
-        const value =
-          path === '' ? prepared.current : resolveNativeYOpsPath(prepared.current, path);
-        return bounded({
+      `Read an exact path in the pinned current Draft. Empty path returns its root. ${LARGE_PARTS} Reading a parent does not change currentTarget. Values are state, not source evidence.`,
+      partInput,
+      async ({ path, from }) => {
+        const part = {
           ...version,
-          path,
-          value,
+          ...readPart(prepared.current, path, from),
           ...(focus ? { currentTarget: { path: focus.path, state: focus.state } } : {}),
-          rootKeys:
-            prepared.current && typeof prepared.current === 'object'
-              ? Object.keys(prepared.current).slice(0, 100)
-              : [],
-        });
+        };
+        const rootKeys =
+          prepared.current && typeof prepared.current === 'object'
+            ? Object.keys(prepared.current).slice(0, 100)
+            : [];
+        return bounded({ ...part, rootKeys }, part);
       }
+    ),
+    searchStructure: capability(
+      'searchStructure',
+      'Find words in the names and values of the pinned current Draft. Returns the exact path and nearby text of each match. Use it first when a large Draft is not shown in full, then readStructure for the part that matters.',
+      z.object({ query: z.string().trim().min(1).max(200), from: partInput.shape.from }).strict(),
+      async ({ query, from }) =>
+        bounded({ ...version, ...searchDocument(prepared.current, query, from) })
     ),
     readAction: capability(
       'readAction',
