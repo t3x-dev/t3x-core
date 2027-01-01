@@ -73,6 +73,34 @@ export const placeHref = (repositoryPath: string, path: string, branch: string) 
     new URLSearchParams({ view: 'structure', field: stateAddress(path) })
   );
 
+/** The issues that the merge of a pull request closes. The server reads the same words. */
+export function fixedIssueNumbers(text: string): number[] {
+  const found = text.matchAll(
+    /\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?):?\s+#([1-9]\d{0,8})\b/gi
+  );
+  return [...new Set([...found].map((match) => Number(match[1])))];
+}
+
+/** Adds the words that close an issue to a description, as people write them on GitHub. */
+export function withFixedIssue(description: string, number: number) {
+  if (fixedIssueNumbers(description).includes(number)) return description;
+  const text = description.trimEnd();
+  return `${text}${text && '\n\n'}Fixes #${number}`;
+}
+
+/** Issues about a value that changes here come first. */
+export function issuesToFix<T extends Pick<ProjectIssue, 'about'>>(
+  issues: readonly T[],
+  paths: readonly string[]
+) {
+  const changed = new Set(paths.map(placeName));
+  const rows = issues.map((issue) => ({
+    issue,
+    changedHere: !!issue.about && changed.has(placeName(issue.about.path)),
+  }));
+  return [...rows.filter((row) => row.changedHere), ...rows.filter((row) => !row.changedHere)];
+}
+
 /** Splits a text at each "#5", so that the number can be a link. */
 export function numberedWords(text: string): { text: string; number?: string }[] {
   const parts: { text: string; number?: string }[] = [];
