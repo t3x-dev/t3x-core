@@ -17,7 +17,12 @@ const GROUPS = {
   context: { tools: ['t3x_context'] },
   repositories: {
     tools: ['t3x_resolve_repository'],
-    operations: { t3x_query: { parameter: 'target', values: ['project', 'projects', 'branches'] } },
+    operations: {
+      t3x_query: {
+        parameter: 'target',
+        values: ['project', 'projects', 'branches', 'pull_requests', 'issue', 'issues'],
+      },
+    },
     resources: ['project'],
   },
   'repositories:write': {
