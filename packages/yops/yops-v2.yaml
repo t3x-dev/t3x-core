@@ -1,0 +1,296 @@
+name: YOps
+version: 2
+status: draft
+description: >
+  Six words say what a person does to a structured document. A change is a list of steps.
+  All steps are done in order, or none of them.
+
+document:
+  - Fields, lists, text, numbers, true, false and null, as in JSON.
+  - The order of a list counts. The order of fields does not.
+
+place:
+  description: >
+    A JSON Pointer (RFC 6901). Inside a list, a step is the number of an item from 0,
+    or the name of an item in brackets.
+  examples:
+    /trip/budget: The field budget
+    /trip/days/0: The first day
+    /trip/days/[date=2027-04-10]/city: The city of the day with this date
+    /trip/tags/[=spring]: The item that is this text
+    /users/[id="1"]: The user with the text "1", not the number 1
+  rules:
+    - '"~1" is a "/" in a name, and "~0" is a "~".'
+    - A place that is not there is an error. So is a name that two items share.
+    - A value without quotes is a number, true, false or null when it reads like one. Otherwise it is text.
+
+words:
+  set:
+    does: Gives a place a new value.
+    fields: { set: place, to: value, was: value (optional) }
+    rules:
+      - The place must exist. A new field needs "add".
+      - With "was", nothing is done when the value is a different one.
+  add:
+    does: Adds a field to a section, or an item to a list.
+    fields: { add: value, in: place, name: text, before: place (optional), after: place (optional) }
+    rules:
+      - A field needs a free "name". An item has none.
+      - An item goes to the end, or next to the item in "before" or "after".
+  remove:
+    does: Takes a field or an item out.
+    fields: { remove: place, was: value (optional) }
+  rename:
+    does: Gives a field or an item a new name. Everything inside stays.
+    fields: { rename: place, to: name }
+    rules:
+      - An item is renamed by the name in its place, such as [date=2027-04-10].
+      - The new name must be free.
+  move:
+    does: Puts a field or an item in another section or list, or at another position of its list.
+    fields: { move: place, in: place (optional), name: text (optional), before: place (optional), after: place (optional) }
+    rules:
+      - Without "in", the item stays in its list and needs "before" or "after".
+      - Nothing can be moved into itself.
+      - '"before" and "after" are read before the move.'
+  swap:
+    does: Exchanges the content of two places.
+    fields: { swap: place, with: place }
+    rules:
+      - Neither place may be inside the other.
+
+errors:
+  INVALID_STEP: The step is not one word with the fields it needs.
+  INVALID_PLACE: The place is not written correctly.
+  INVALID_VALUE: The value cannot be saved as JSON.
+  NOT_FOUND: The place is not there.
+  NOT_UNIQUE: Two items share the name.
+  ALREADY_EXISTS: The name is taken.
+  WRONG_KIND: The word does not fit this kind of value.
+  WAS_DIFFERENT: The value is not the one in "was".
+  INSIDE_ITSELF: A place is inside the other.
+
+tests:
+  - name: set changes a value
+    document: { trip: { budget: 4000 } }
+    steps: [{ set: /trip/budget, to: 4500, was: 4000 }]
+    result: { trip: { budget: 4500 } }
+  - name: set refuses a spelling mistake
+    document: { trip: { budget: 4000 } }
+    steps: [{ set: /trip/bugdet, to: 4500 }]
+    error: NOT_FOUND
+  - name: set can change the kind of a value
+    document: { tags: spring }
+    steps: [{ set: /tags, to: [spring, family] }]
+    result: { tags: [spring, family] }
+  - name: set can replace the whole document
+    document: { a: 1 }
+    steps: [{ set: '', to: [1] }]
+    result: [1]
+  - name: was stops a change over somebody else's change
+    document: { budget: 3000 }
+    steps: [{ set: /budget, to: 4500, was: 4000 }]
+    error: WAS_DIFFERENT
+  - name: was does not look at the order of fields
+    document: { hotel: { name: Aoi, price: 90 } }
+    steps: [{ remove: /hotel, was: { price: 90, name: Aoi } }]
+    result: {}
+  - name: was can be null
+    document: { budget: 1 }
+    steps: [{ set: /budget, to: 2, was: null }]
+    error: WAS_DIFFERENT
+  - name: nothing is done when a later step fails
+    document: { a: 1 }
+    steps: [{ set: /a, to: 2 }, { remove: /b }]
+    error: NOT_FOUND
+    step: 1
+
+  - name: add a field
+    document: { trip: {} }
+    steps: [{ add: { price: 90 }, in: /trip, name: hotel }]
+    result: { trip: { hotel: { price: 90 } } }
+  - name: add a field to the document itself
+    document: {}
+    steps: [{ add: 1, in: '', name: a }]
+    result: { a: 1 }
+  - name: add refuses a taken name
+    document: { a: 1 }
+    steps: [{ add: 2, in: '', name: a }]
+    error: ALREADY_EXISTS
+  - name: add needs a name for a field
+    document: {}
+    steps: [{ add: 2, in: '' }]
+    error: INVALID_STEP
+  - name: add an item at the end
+    document: { tags: [a] }
+    steps: [{ add: b, in: /tags }]
+    result: { tags: [a, b] }
+  - name: add an item in the middle
+    document: { days: [{ date: 2027-04-10 }, { date: 2027-04-12 }] }
+    steps: [{ add: { date: 2027-04-11 }, in: /days, after: '/days/[date=2027-04-10]' }]
+    result: { days: [{ date: 2027-04-10 }, { date: 2027-04-11 }, { date: 2027-04-12 }] }
+  - name: add an item at the front
+    document: { tags: [b] }
+    steps: [{ add: a, in: /tags, before: /tags/0 }]
+    result: { tags: [a, b] }
+  - name: add refuses a name for an item
+    document: { tags: [] }
+    steps: [{ add: a, in: /tags, name: x }]
+    error: WRONG_KIND
+  - name: add refuses before and after together
+    document: { tags: [a] }
+    steps: [{ add: b, in: /tags, before: /tags/0, after: /tags/0 }]
+    error: INVALID_STEP
+  - name: add refuses a neighbour from another list
+    document: { a: [1], b: [1] }
+    steps: [{ add: 2, in: /a, after: /b/0 }]
+    error: INVALID_STEP
+  - name: add refuses an order for fields
+    document: { a: 1 }
+    steps: [{ add: 2, in: '', name: b, after: /a }]
+    error: WRONG_KIND
+  - name: add refuses a single value as the section
+    document: { a: 1 }
+    steps: [{ add: 2, in: /a, name: b }]
+    error: WRONG_KIND
+
+  - name: remove a field
+    document: { a: 1, b: 2 }
+    steps: [{ remove: /a }]
+    result: { b: 2 }
+  - name: remove an item by name
+    document: { days: [{ date: 2027-04-10 }, { date: 2027-04-11 }] }
+    steps: [{ remove: '/days/[date=2027-04-10]' }]
+    result: { days: [{ date: 2027-04-11 }] }
+  - name: remove refuses the whole document
+    document: { a: 1 }
+    steps: [{ remove: '' }]
+    error: WRONG_KIND
+
+  - name: rename a section
+    document: { trip: { hotel: { price: 90 } } }
+    steps: [{ rename: /trip/hotel, to: stay }]
+    result: { trip: { stay: { price: 90 } } }
+  - name: rename refuses a taken name
+    document: { a: 1, b: 2 }
+    steps: [{ rename: /a, to: b }]
+    error: ALREADY_EXISTS
+  - name: rename a day
+    document: { days: [{ date: 2027-04-10, city: Kyoto }] }
+    steps: [{ rename: '/days/[date=2027-04-10]', to: 2027-04-15 }]
+    result: { days: [{ date: 2027-04-15, city: Kyoto }] }
+  - name: rename refuses the name of another item
+    document: { days: [{ date: 2027-04-10 }, { date: 2027-04-11 }] }
+    steps: [{ rename: '/days/[date=2027-04-10]', to: 2027-04-11 }]
+    error: ALREADY_EXISTS
+  - name: rename an item that is a text
+    document: { tags: [spring, family] }
+    steps: [{ rename: '/tags/[=spring]', to: summer }]
+    result: { tags: [summer, family] }
+  - name: rename needs the name of an item, not its number
+    document: { days: [{ date: 2027-04-10 }] }
+    steps: [{ rename: /days/0, to: 2027-04-11 }]
+    error: INVALID_STEP
+  - name: rename refuses a name that is not text
+    document: { a: 1 }
+    steps: [{ rename: /a, to: 2 }]
+    error: INVALID_VALUE
+
+  - name: move a section into another
+    document: { trip: { hotel: { price: 90 }, kyoto: {} } }
+    steps: [{ move: /trip/hotel, in: /trip/kyoto }]
+    result: { trip: { kyoto: { hotel: { price: 90 } } } }
+  - name: move can give a new name on arrival
+    document: { a: { x: 1 }, b: { x: 2 } }
+    steps: [{ move: /a/x, in: /b, name: y }]
+    result: { a: {}, b: { x: 2, y: 1 } }
+  - name: move refuses a taken name
+    document: { a: { x: 1 }, b: { x: 2 } }
+    steps: [{ move: /a/x, in: /b }]
+    error: ALREADY_EXISTS
+  - name: move refuses a place inside itself
+    document: { a: { b: {} } }
+    steps: [{ move: /a, in: /a/b }]
+    error: INSIDE_ITSELF
+  - name: move an item to the front
+    document: { l: [1, 2, 3] }
+    steps: [{ move: /l/2, before: /l/0 }]
+    result: { l: [3, 1, 2] }
+  - name: move an item down
+    document: { l: [1, 2, 3] }
+    steps: [{ move: /l/0, after: /l/1 }]
+    result: { l: [2, 1, 3] }
+  - name: move an item to the end
+    document: { l: [1, 2, 3] }
+    steps: [{ move: /l/0, in: /l }]
+    result: { l: [2, 3, 1] }
+  - name: move an item to another list
+    document: { a: [1, 2], b: [3] }
+    steps: [{ move: /a/0, in: /b, before: /b/0 }]
+    result: { a: [2], b: [1, 3] }
+  - name: move an item to a section needs a name
+    document: { a: [1], b: {} }
+    steps: [{ move: /a/0, in: /b }]
+    error: INVALID_STEP
+  - name: move needs a destination
+    document: { l: [1, 2] }
+    steps: [{ move: /l/0 }]
+    error: INVALID_STEP
+  - name: move refuses an item next to itself
+    document: { l: [1, 2] }
+    steps: [{ move: /l/0, after: /l/0 }]
+    error: INVALID_STEP
+  - name: move is not another way to rename
+    document: { a: 1 }
+    steps: [{ move: /a, in: '', name: b }]
+    error: INVALID_STEP
+
+  - name: swap two values
+    document: { start: Rome, end: Oslo }
+    steps: [{ swap: /start, with: /end }]
+    result: { start: Oslo, end: Rome }
+  - name: swap two items
+    document: { l: [1, 2, 3] }
+    steps: [{ swap: /l/0, with: /l/2 }]
+    result: { l: [3, 2, 1] }
+  - name: swap the dates of two days
+    document: { days: [{ date: 2027-04-10, city: Kyoto }, { date: 2027-04-11, city: Nara }] }
+    steps: [{ swap: '/days/[date=2027-04-10]/date', with: '/days/[date=2027-04-11]/date' }]
+    result: { days: [{ date: 2027-04-11, city: Kyoto }, { date: 2027-04-10, city: Nara }] }
+  - name: swap refuses a place inside the other
+    document: { a: { b: 1 } }
+    steps: [{ swap: /a, with: /a/b }]
+    error: INSIDE_ITSELF
+
+  - name: two items with one name are an error
+    document: { l: [{ id: 1 }, { id: 1 }] }
+    steps: [{ set: '/l/[id=1]/id', to: 2 }]
+    error: NOT_UNIQUE
+  - name: a number and a text are different names
+    document: { l: [{ id: 1, n: a }, { id: '1', n: b }] }
+    steps: [{ set: '/l/[id="1"]/n', to: z }]
+    result: { l: [{ id: 1, n: a }, { id: '1', n: z }] }
+  - name: names can hold any character
+    document: { a/b: { '~x': 1, '': 2, '[id=1]': 3 } }
+    steps: [{ remove: /a~1b/~0x }, { remove: /a~1b/ }, { remove: '/a~1b/[id=1]' }]
+    result: { a/b: {} }
+  - name: a place starts with a slash
+    document: { a: 1 }
+    steps: [{ set: a, to: 2 }]
+    error: INVALID_PLACE
+  - name: a list has no named fields
+    document: { l: [1] }
+    steps: [{ set: /l/first, to: 2 }]
+    error: INVALID_PLACE
+  - name: a step has one word
+    document: { a: 1 }
+    steps: [{ set: /a, to: 2, remove: /a }]
+    error: INVALID_STEP
+  - name: a step with an unknown field is refused
+    document: { a: 1 }
+    steps: [{ set: /a, to: 2, force: true }]
+    error: INVALID_STEP
+  - name: an old operation is refused
+    document: { a: 1 }
+    steps: [{ drop: { path: a } }]
+    error: INVALID_STEP
