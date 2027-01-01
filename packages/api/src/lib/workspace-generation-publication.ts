@@ -15,6 +15,7 @@ import {
   lockTurnsForAuthoring,
   resolveTransitionProposalGraph,
 } from '@t3x-dev/storage';
+import { readMaterialPages, readMaterialPageUri } from './material-pages';
 import { findComment, readCommentUri } from './pull-request-comments';
 import { isMachineIngestedMaterial } from './source-attachments';
 import {
@@ -196,6 +197,8 @@ export async function publishWorkspaceGeneration(input: {
     const material = path.match(/^materials\/([^/]+)$/);
     if (material)
       return { kind: 'material' as const, id: decodeURIComponent(material[1]), resource };
+    const page = readMaterialPageUri(input.projectId, resource.uri);
+    if (page) return { kind: 'page' as const, id: page.materialId, page: page.page, resource };
     const turn = path.match(/^conversations\/([^/]+)\/turns\/([^/]+)$/);
     if (turn)
       return {
@@ -216,22 +219,30 @@ export async function publishWorkspaceGeneration(input: {
         const sourcesStarted = performance.now();
         const materials = await lockMaterialsForAuthoring(
           tx,
-          refs.filter((ref) => ref.kind === 'material').map((ref) => ref.id)
+          refs.flatMap((ref) => (ref.kind === 'material' || ref.kind === 'page' ? [ref.id] : []))
         );
         const turns = await lockTurnsForAuthoring(
           tx,
           refs.filter((ref) => ref.kind === 'turn').map((ref) => ref.id)
         );
+        // Several sources can be pages of one file, which is read only once.
+        const read = new Map<string, Promise<string[]>>();
+        const pagesOf = (source: (typeof materials)[number]) => {
+          const pages = read.get(source.id) ?? readMaterialPages(tx, source);
+          read.set(source.id, pages);
+          return pages;
+        };
         for (const ref of refs) {
           let text: string | undefined;
-          if (ref.kind === 'material') {
+          if (ref.kind === 'material' || ref.kind === 'page') {
             const source = materials.find((source) => source.id === ref.id);
             if (
               source?.project_id === input.projectId &&
               !source.archived_at &&
               !isMachineIngestedMaterial(source)
             )
-              text = source.content_text;
+              text =
+                ref.kind === 'page' ? (await pagesOf(source))[ref.page - 1] : source.content_text;
           } else if (ref.kind === 'comment')
             // Nothing changes or removes a comment, so there is nothing to lock.
             text = (await findComment(tx, input.projectId, ref.comment))?.comment.body;

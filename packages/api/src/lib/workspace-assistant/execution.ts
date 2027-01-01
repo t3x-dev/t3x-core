@@ -7,13 +7,8 @@ import type {
   AssistantModelInput,
   AssistantToolCall,
 } from './contracts';
-import {
-  afterTool,
-  type Explanation,
-  explanationInstructions,
-  invalidDefinitionFeedback,
-  planToolBatch,
-} from './tool-policy';
+import { MAX_MISTAKES, makeRoom, mistakeFeedback } from './mistakes';
+import { afterTool, type Explanation, explanationInstructions, planToolBatch } from './tool-policy';
 
 type TurnInput = AssistantModelInput & {
   prompt: LLMPrompt;
@@ -26,6 +21,8 @@ type TurnInput = AssistantModelInput & {
   richMessages?: boolean;
   webSearch?: boolean;
 };
+
+const PROMPT_CHARS = 128_000;
 
 type StopReason = Extract<AssistantEvent, { type: 'done' }>['reason'];
 
@@ -63,10 +60,10 @@ export async function runAssistantTurn(input: TurnInput) {
     proposal: !!tools.length && !!capabilities.requestProposal,
   });
   const prompt = structuredClone(input.prompt);
-  const maxSteps = Math.min(8, Math.max(1, input.maxSteps ?? 5));
+  const maxSteps = Math.min(8, Math.max(1, input.maxSteps ?? 8));
   const seen = new Set<string>();
   let dispatched = 0;
-  let corrected = false;
+  let mistakes = 0;
   let explanation: Explanation | undefined;
   const emitText = (content: string) => emit({ type: 'text', content });
   // Until the response is complete it may still turn into a tool request.
@@ -88,6 +85,15 @@ export async function runAssistantTurn(input: TurnInput) {
     searches.set(search.id, operationId);
     await emit({ type: 'operation', name: 'searchWeb', operationId, status: search.status });
   };
+  function explain(what: Explanation) {
+    explanation = what;
+    prompt.system = (prompt.system ?? '') + '\n' + explanationInstructions[what];
+  }
+  // The last step has no tools, so work that runs long still ends with an answer.
+  const endStep = (step: number) => {
+    if (!explanation && (mistakes > MAX_MISTAKES || (maxSteps > 1 && step === maxSteps - 2)))
+      explain('stopped');
+  };
   async function finish(reason: StopReason, text?: string) {
     if (text) await emitText(text);
     await emit({ type: 'done', reason });
@@ -100,7 +106,8 @@ export async function runAssistantTurn(input: TurnInput) {
       ? input.authorizeContinuation()
       : input.assertCurrent());
     if (signal?.aborted) return finish('cancelled');
-    if (promptTextLength(prompt) > 128_000)
+    makeRoom(prompt, PROMPT_CHARS);
+    if (promptTextLength(prompt) > PROMPT_CHARS)
       throw new TypeError('Assistant continuation exceeds context budget');
     const proposalReply = explanation === 'proposal';
     const allowTools = !explanation && !!tools.length;
@@ -132,7 +139,7 @@ export async function runAssistantTurn(input: TurnInput) {
       return finish(awaiting ? 'awaiting_confirmation' : 'completed');
     }
     if (!allowTools) throw new TypeError('Invalid Assistant tool response');
-    const plan = planToolBatch(calls, capabilities, seen, corrected);
+    const plan = planToolBatch(calls, capabilities, seen);
     for (const call of calls) seen.add(call.id);
     prompt.messages.push({
       role: 'assistant',
@@ -146,14 +153,16 @@ export async function runAssistantTurn(input: TurnInput) {
           })),
     });
     if (plan.kind === 'correct') {
-      corrected = true;
+      mistakes += 1;
       prompt.messages.push({
         role: 'user',
         content: calls.map((call) => toolResult(call, plan.feedback)),
       });
+      endStep(step);
       continue;
     }
     const results = [];
+    let next: Explanation | undefined;
     for (const planned of plan.batch) {
       const { call, capability, role } = planned;
       if (signal?.aborted) return finish('cancelled');
@@ -166,8 +175,10 @@ export async function runAssistantTurn(input: TurnInput) {
         result = await capability.execute(call.input, operationId);
       } catch (failure) {
         if (signal?.aborted) return finish('cancelled');
-        const feedback = invalidDefinitionFeedback(call.name, failure, corrected);
-        corrected = true;
+        const feedback = mistakeFeedback(call.name, failure);
+        if (!feedback) throw failure;
+        // A failed edit already paid for its own attempts, so it may be repeated only once.
+        mistakes += role === 'proposal' ? 2 : 1;
         await emit({
           type: 'operation',
           name: call.name,
@@ -178,7 +189,7 @@ export async function runAssistantTurn(input: TurnInput) {
         results.push(toolResult(call, feedback));
         continue;
       }
-      const next = afterTool(planned, result);
+      const outcome = afterTool(planned, result);
       await emit({
         type: 'operation',
         name: call.name,
@@ -190,16 +201,16 @@ export async function runAssistantTurn(input: TurnInput) {
           ? {}
           : { result: operationReceipt(call.name, result) }),
       });
-      if (next.kind === 'finish') return finish(next.reason, next.text);
-      if (next.kind === 'candidate') {
-        await emit({ type: 'proposal_ready', transitionId: next.transitionId });
-        explanation = 'proposal';
-      } else if (next.kind === 'explain') explanation = next.what;
+      if (outcome.kind === 'finish') return finish(outcome.reason, outcome.text);
+      if (outcome.kind === 'candidate') {
+        await emit({ type: 'proposal_ready', transitionId: outcome.transitionId });
+        next = 'proposal';
+      } else if (outcome.kind === 'explain') next = outcome.what;
       results.push(toolResult(call, result));
     }
     prompt.messages.push({ role: 'user', content: results });
-    if (explanation)
-      prompt.system = (prompt.system ?? '') + '\n' + explanationInstructions[explanation];
+    if (next) explain(next);
+    endStep(step);
   }
   return finish('step_limit');
 }

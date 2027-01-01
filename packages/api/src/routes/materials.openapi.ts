@@ -293,6 +293,8 @@ const locateQuoteRoute = createRoute({
               material_id: z.string(),
               name: z.string(),
               has_file: z.boolean(),
+              source_url: z.string().optional(),
+              saved_at: z.string().optional(),
               found: z.boolean(),
               pages: z.array(z.number()),
               before: z.string().optional(),
@@ -321,6 +323,9 @@ materialsRoutes.openapi(locateQuoteRoute, async (c) => {
         material_id: materialId,
         name: material.filename ?? material.title ?? materialId,
         has_file: await hasMaterialFile(db, materialId),
+        ...(material.source_type === 'url' && typeof material.metadata.source_url === 'string'
+          ? { source_url: material.metadata.source_url, saved_at: material.created_at }
+          : {}),
         ...location,
       },
     },
@@ -607,6 +612,14 @@ function parseQuality(material: Material) {
       status: 'partial' as const,
       score: 0.55,
       message: `Chat reads pages 1 to ${readPages} of ${material.metadata.page_count}. Quotes can come from any page.`,
+    };
+
+  if (numberMetadata(material.metadata.part_count) !== null)
+    return {
+      status: 'partial' as const,
+      score: 0.55,
+      message:
+        'Chat starts with the beginning and searches the rest. Quotes can come from anywhere.',
     };
 
   const quality = material.metadata.extraction_quality;

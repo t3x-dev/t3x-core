@@ -16,6 +16,7 @@ import {
   type LucideIcon,
   MessageCircleQuestion,
   PanelsTopLeft,
+  RotateCcw,
   Search,
   Sparkles,
 } from 'lucide-react';
@@ -37,6 +38,8 @@ const steps = new Map<string, [LucideIcon, string]>([
   ['readAction', [History, 'Activity']],
   ['readNodeHistory', [History, 'Field history']],
   ['searchSources', [Search, 'Sources']],
+  ['readSource', [BookOpen, 'Source']],
+  ['readLink', [Globe, 'Web page']],
   ['searchWeb', [Globe, 'Web search']],
   ['calculateTable', [Calculator, 'Calculation']],
   ['requestProposal', [Sparkles, 'Proposed changes']],
@@ -50,6 +53,9 @@ const steps = new Map<string, [LucideIcon, string]>([
   ['confirmSchemaChange', [ListTree, 'Schema decision']],
   ['applyUserEdit', [GitCompare, 'Edit']],
 ]);
+
+// The assistant reads why a step did not work and tries another way in the same reply.
+const mistakes = new Set(['invalid_input', 'invalid_definition', 'not_proposed']);
 
 // History is display-only. Never treat a recorded step as a saved Draft change.
 function completedSteps(rings: unknown): Step[] {
@@ -88,6 +94,8 @@ function runningLabel(activity?: WorkspaceAssistantActivity | null) {
       return 'Generating changes…';
     case 'searchSources':
       return 'Searching sources…';
+    case 'readLink':
+      return 'Reading the page…';
     case 'searchWeb':
       return 'Searching the web…';
     case 'calculateTable':
@@ -168,6 +176,8 @@ export function ReplyProgress({
               {title}
               {blocked ? (
                 <CircleAlert size={13} aria-label="Blocked" />
+              ) : mistakes.has(step.resultStatus ?? '') ? (
+                <RotateCcw size={13} aria-label="Did not work, tried again" />
               ) : complete ? (
                 <Check size={13} aria-label="Completed" />
               ) : (

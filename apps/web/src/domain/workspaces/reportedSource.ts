@@ -148,7 +148,15 @@ export function describeReportedSource(
 export function describeQuoteLocation(
   projectId: string,
   location:
-    | { material_id: string; name: string; has_file: boolean; found: boolean; pages: number[] }
+    | {
+        material_id: string;
+        name: string;
+        has_file: boolean;
+        source_url?: string;
+        saved_at?: string;
+        found: boolean;
+        pages: number[];
+      }
     | null
     | undefined
 ): Partial<SourceDescription> {
@@ -156,6 +164,18 @@ export function describeQuoteLocation(
   if (location === null) return { fact: 'T3X could not open this file.' };
   const { name, pages, found } = location;
   const page = pages[0];
+  const href = reportedSourceHref(location.source_url);
+  if (href)
+    return {
+      kind: 'web',
+      name,
+      open: { href, label: 'Open page' },
+      fact: !found
+        ? 'T3X did not find these words in its copy of the page.'
+        : location.saved_at
+          ? `Copied on ${new Date(location.saved_at).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' })}`
+          : undefined,
+    };
   return {
     name: page ? `${name}, ${pages.length > 1 ? 'pages' : 'page'} ${pages.join(', ')}` : name,
     ...(location.has_file && {
