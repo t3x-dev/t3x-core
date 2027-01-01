@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { publishWorkspaceAuthoringAction } from '../workspace-authoring';
 import type { AssistantCapabilities } from './contracts';
 import { createGitHubTools } from './github-tools';
+import { createLinkTools } from './link-tools';
 import { presentation, presentationIntent } from './presentation';
 import { createProposalTools } from './proposal-tools';
 import { createPullRequestTools } from './pull-request-tools';
@@ -28,6 +29,7 @@ export function createAssistantCapabilities(
     ),
     ...createReadTools(input.db, context),
     ...createSourceTools(input.db, context),
+    ...createLinkTools(context),
     ...createTableTools(context),
     ...createPullRequestTools(input.db, context),
     ...createGitHubTools(context, input.signal),

@@ -46,6 +46,8 @@ export interface AssistantOpenProposal {
   paths: string[];
   turnHashes: string[];
   pages?: MaterialPage[];
+  /** Whole files, and the kept stretches of web pages. */
+  materialIds?: string[];
   comments: CommentAddress[];
 }
 export interface AssistantFieldChange {

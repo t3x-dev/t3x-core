@@ -20,6 +20,7 @@ const toolRoles = {
   readNodeHistory: 'read',
   searchSources: 'read',
   readSource: 'read',
+  readLink: 'read',
   calculateTable: 'read',
   readPullRequests: 'read',
   readGitHub: 'read',

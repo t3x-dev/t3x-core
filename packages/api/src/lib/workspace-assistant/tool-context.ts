@@ -9,6 +9,7 @@ import type {
   AssistantInference,
   PreparedAssistantContext,
 } from './contracts';
+import type { LinkReading } from './link-tools';
 import { AssistantInputError } from './mistakes';
 import type { createAssistantSchemaSettingsService } from './schema-settings';
 import { type AssistantToolName, requiresProposalAccess } from './tool-policy';
@@ -38,6 +39,8 @@ export function createToolContext(input: AssistantCapabilityInput) {
   const { prepared } = input;
   const history = new Map(prepared.recentFields);
   const focus = selectedField(prepared);
+  /** The stretches of web pages read in this turn. An edit can only be based on one of them. */
+  const readings = new Map<string, LinkReading>();
   const guard = () =>
     assertAssistantContextCurrent(input.db, prepared, () => input.authorize('read'));
   const version = {
@@ -68,6 +71,6 @@ export function createToolContext(input: AssistantCapabilityInput) {
       },
     };
   }
-  return { capability, prepared, history, focus, version };
+  return { capability, prepared, history, focus, readings, version };
 }
 export type ToolContext = ReturnType<typeof createToolContext>;

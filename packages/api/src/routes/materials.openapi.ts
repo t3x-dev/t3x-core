@@ -293,6 +293,8 @@ const locateQuoteRoute = createRoute({
               material_id: z.string(),
               name: z.string(),
               has_file: z.boolean(),
+              source_url: z.string().optional(),
+              saved_at: z.string().optional(),
               found: z.boolean(),
               pages: z.array(z.number()),
               before: z.string().optional(),
@@ -321,6 +323,9 @@ materialsRoutes.openapi(locateQuoteRoute, async (c) => {
         material_id: materialId,
         name: material.filename ?? material.title ?? materialId,
         has_file: await hasMaterialFile(db, materialId),
+        ...(material.source_type === 'url' && typeof material.metadata.source_url === 'string'
+          ? { source_url: material.metadata.source_url, saved_at: material.created_at }
+          : {}),
         ...location,
       },
     },

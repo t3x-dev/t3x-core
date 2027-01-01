@@ -694,7 +694,7 @@ export function prepareWorkspaceProposal(
   };
 }
 
-function materialUri(projectId: string, materialId: string): string {
+export function materialUri(projectId: string, materialId: string): string {
   return `t3x://projects/${encodeURIComponent(projectId)}/materials/${encodeURIComponent(materialId)}`;
 }
 

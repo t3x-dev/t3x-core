@@ -116,6 +116,9 @@ async function readOpenProposal(
     pages: generation.context.sources.flatMap(
       ({ uri }) => readMaterialPageUri(projectId, uri) ?? []
     ),
+    materialIds: generation.context.sources.flatMap(
+      ({ uri }) => materialIdFromUri(projectId, uri) ?? []
+    ),
     comments: generation.context.sources.flatMap(({ uri }) => readCommentUri(projectId, uri) ?? []),
   };
 }

@@ -10,6 +10,7 @@ import {
 import {
   describeComment,
   describeQuoteLocation,
+  reportedSourceHref,
   sourceFileHref,
 } from '@/domain/workspaces/reportedSource';
 import { useProjectMaterials } from '@/hooks/materials/useProjectMaterials';
@@ -109,6 +110,16 @@ function Reference({
       </SourceBox>
     );
   const file = materials.find((material) => material.id === source.name);
+  const page = reportedSourceHref(
+    file?.source_type === 'url' ? String(file.metadata?.source_url ?? '') : undefined
+  );
+  if (file && page)
+    return (
+      <SourceBox kind="web" name={file.title} note={note}>
+        <p>No exact words recorded.</p>
+        <SourceLink href={page}>Open page</SourceLink>
+      </SourceBox>
+    );
   return (
     <SourceBox
       kind="file"
@@ -143,6 +154,7 @@ function MaterialQuote({
 }) {
   const location = useQuoteLocation(projectId, materialId, quote);
   const {
+    kind = 'file',
     name = materialId,
     open,
     fact,
@@ -152,7 +164,7 @@ function MaterialQuote({
   );
   return (
     <SourceBox
-      kind="file"
+      kind={kind}
       name={name}
       quote={quote}
       before={location?.before}

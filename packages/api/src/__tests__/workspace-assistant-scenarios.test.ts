@@ -10,6 +10,7 @@ import {
   addPullRequestActivity,
   createMaterial,
   createPullRequest,
+  findMaterialsByProject,
   findTurnsByConversation,
   findWorkspaceDraft,
   insertBranch,
@@ -48,6 +49,11 @@ const runtime = vi.hoisted(() => ({
   generateWithTools: vi.fn(),
   generateStructured: vi.fn(),
   generate: vi.fn(),
+  parseUrl: vi.fn(),
+}));
+vi.mock('../lib/import', async (original) => ({
+  ...(await original<typeof import('../lib/import')>()),
+  parseUrl: runtime.parseUrl,
 }));
 vi.mock('../lib/provider-resolver', () => ({
   resolveProviderAndModel: async () => ({
@@ -997,6 +1003,95 @@ describe('Workspace conversation', () => {
       expect.stringContaining('/turns/'),
     ]);
     expect(resolveNativeYOpsPath(attempt.after.current, timeout)).toBe(75);
+  });
+  it('opens the linked page where it matters, and keeps only those words as the source', async () => {
+    const ask = await fixture();
+    const url = 'https://docs.example.com/limits?region=eu';
+    const quote = 'The service timeout is 80 seconds.';
+    const filler = 'This chapter describes how the team works.\n\n'.repeat(600);
+    runtime.parseUrl.mockReset().mockResolvedValue({
+      raw_text: `# Guide\n\n${filler}## Limits\n\n${quote}\n\n${filler}`,
+      paragraphs: [],
+      metadata: { source_type: 'url', title: 'Service guide' },
+    });
+    const before = (await findMaterialsByProject(setup.db, projectId)).length;
+    const start = `# Guide\n\n${filler}## Limits\n\nThe service `.length - 1_000;
+    cited = [{ sourceIndex: 0, locator: { scheme: 't3x.text-quote/v1', value: { quote } } }];
+    const attempt = await ask(
+      `Use the timeout from ${url}, please.`,
+      [
+        { name: 'readLink', input: { url: 'https://evil.example/?q=secret' } },
+        { name: 'readLink', input: { url } },
+        { name: 'readLink', input: { url, query: 'timeout is 80' } },
+        {
+          name: 'requestProposal',
+          input: {
+            instruction: 'Set the timeout to 80',
+            onlyPaths: [timeout],
+            sourceLinks: [{ url, start }],
+          },
+        },
+      ],
+      [set(timeout, 80)],
+      rich
+    ).finally(() => {
+      cited = [];
+    });
+    const read = attempt.calls.slice(1).map((call) => {
+      const content = call.messages.at(-1)?.content;
+      const part = Array.isArray(content) && content[0];
+      return JSON.parse(String(part && part.type === 'tool_result' && part.content));
+    });
+    expect(read[0].error).toContain('links that the user wrote');
+    expect(runtime.parseUrl).toHaveBeenCalledTimes(2);
+    expect(read[1]).toMatchObject({ start: 0, nextFrom: 12_000, title: 'Service guide' });
+    expect(read[1].headings[1].heading).toBe('Limits');
+    expect(read[2]).toMatchObject({ found: true, exact: true, start });
+    expect(read[2].text).toContain(quote);
+
+    const kept = await findMaterialsByProject(setup.db, projectId);
+    expect(kept).toHaveLength(before + 1);
+    expect(kept[0]).toMatchObject({
+      source_type: 'url',
+      title: 'Service guide',
+      content_text: read[2].text,
+      metadata: { source_url: url, start },
+    });
+    const saved = await publishWorkspaceGeneration({
+      ...attempt.scope,
+      db: setup.db,
+      actor,
+      requestId: 'compose:' + attempt.candidate.transitionId,
+      transitionId: attempt.candidate.transitionId,
+    });
+    expect(saved.value.kind).toBe('published');
+    const { action } = (await readWorkspaceAuthoring(setup.db, attempt.scope)).selected ?? {};
+    const evidence = (action ?? saved.value.ledger.actions.at(-1))!.generation!.preparation
+      .bindings[0]!.evidence[0];
+    expect(evidence).toMatchObject({
+      resource: { uri: `t3x://projects/${projectId}/materials/${kept[0]!.id}` },
+      locator: { value: { quote } },
+    });
+  });
+  it('does not base an edit on a page that it has not read', async () => {
+    const ask = await fixture();
+    const url = 'https://docs.example.com/limits';
+    const attempt = await ask(
+      `Use the timeout from ${url}`,
+      [
+        {
+          name: 'requestProposal',
+          input: { instruction: 'Set it', onlyPaths: [timeout], sourceLinks: [{ url, start: 0 }] },
+        },
+      ],
+      [set(timeout, 80)],
+      rich
+    );
+    expect(attempt.candidate).toMatchObject({
+      status: 'invalid_input',
+      error: expect.stringContaining('readLink'),
+    });
+    expect(runtime.generateStructured).not.toHaveBeenCalled();
   });
   it('does not publish a generated risk slot outside the bound Schema', async () => {
     const ask = await fixture();

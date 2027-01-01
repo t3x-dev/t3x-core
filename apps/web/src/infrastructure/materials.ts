@@ -89,6 +89,9 @@ export interface QuoteLocation {
   material_id: string;
   name: string;
   has_file: boolean;
+  /** The web page that these words were copied from, and when. */
+  source_url?: string;
+  saved_at?: string;
   found: boolean;
   pages: number[];
   before?: string;

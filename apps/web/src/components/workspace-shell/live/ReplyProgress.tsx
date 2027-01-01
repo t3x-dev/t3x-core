@@ -39,6 +39,7 @@ const steps = new Map<string, [LucideIcon, string]>([
   ['readNodeHistory', [History, 'Field history']],
   ['searchSources', [Search, 'Sources']],
   ['readSource', [BookOpen, 'Source']],
+  ['readLink', [Globe, 'Web page']],
   ['searchWeb', [Globe, 'Web search']],
   ['calculateTable', [Calculator, 'Calculation']],
   ['requestProposal', [Sparkles, 'Proposed changes']],
@@ -93,6 +94,8 @@ function runningLabel(activity?: WorkspaceAssistantActivity | null) {
       return 'Generating changes…';
     case 'searchSources':
       return 'Searching sources…';
+    case 'readLink':
+      return 'Reading the page…';
     case 'searchWeb':
       return 'Searching the web…';
     case 'calculateTable':

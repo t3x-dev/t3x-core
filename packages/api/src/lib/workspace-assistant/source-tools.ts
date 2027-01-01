@@ -23,7 +23,7 @@ function phrase(query: string): RegExp {
 }
 
 /** Where the whole phrase starts, or the first of its words when the text holds all of them. */
-function findWords(text: string, query: string): { at: number; exact: boolean } | undefined {
+export function findWords(text: string, query: string): { at: number; exact: boolean } | undefined {
   const whole = phrase(query).exec(text);
   if (whole) return { at: whole.index, exact: true };
   const words = query.trim().split(/\s+/u);
