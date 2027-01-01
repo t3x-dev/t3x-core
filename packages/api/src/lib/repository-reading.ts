@@ -98,11 +98,17 @@ export async function readCommit(
   const graph = digest && (await getVerifiedTransitionCommitGraph(db, projectId, digest));
   if (!graph) return unknown(commit);
   const receipt = await findTransitionCommitReceipt(db, projectId, digest);
-  const { message, committed_by } = await commitReadFields(db, projectId, graph, receipt);
+  const { message, committed_by, decided_by } = await commitReadFields(
+    db,
+    projectId,
+    graph,
+    receipt
+  );
   return {
     commit,
     message,
-    by: by(committed_by),
+    // A merge has no committer of its own: it is recorded under who decided it.
+    by: by(committed_by ?? decided_by),
     at: graph.recordedAt,
     ...documentChanges(graph.base.value as DraftDocument, graph.state.value as DraftDocument, from),
   };
@@ -133,7 +139,7 @@ export async function listCommits(
     commits: shown.map((row) => ({
       commit: numbers.get(row.id) ?? row.id,
       message: row.message?.slice(0, 300) ?? null,
-      by: by(row.committed_by),
+      by: by(row.committed_by ?? row.decided_by),
       at: row.recordedAt,
     })),
     ...(rows.length > PAGE ? { nextFrom: from + PAGE } : {}),

@@ -365,6 +365,56 @@ describe('App connections to several projects', () => {
     expect(await chosen.get(`projects/${one}`)).toBe(200);
   });
 
+  it('gives an app in a shared project what the person may do there, and no more', async () => {
+    const [{ namespace_id: namespace }] = await setup.sql<{ namespace_id: string }[]>`
+      SELECT namespace_id FROM projects WHERE project_id=${foreign}`;
+    await setup.sql`INSERT INTO project_grants
+      (grant_id, project_id, namespace_id, principal_kind, principal_id, role, status)
+      VALUES ('pgr_shared', ${foreign}, ${namespace}, 'human', ${userId}, 'editor', 'active')`;
+    const role = (to: string) =>
+      setup.sql`UPDATE project_grants SET role=${to} WHERE grant_id='pgr_shared'`;
+    try {
+      const { credential } = await connect('all', 'commit');
+      const { app, get, open, list } = await using(credential);
+      expect((await list()).map((item) => item.project_id)).toContain(foreign);
+      expect(await get(`projects/${foreign}/issues`)).toBe(200);
+      expect(await open(foreign)).toBe(200);
+      // The switch for merging binds everyone, so it stays with those who manage the project.
+      const change = await (await person()).request('/api/v1/mcp-delegations/approval', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId: foreign, allowed: false }),
+      });
+      expect(change.status).toBe(403);
+      // An app never writes an issue.
+      const issue = await app.request(`/api/v1/projects/${foreign}/issues`, { method: 'POST' });
+      expect(issue.status).toBe(403);
+
+      await role('viewer');
+      expect(await get(`projects/${foreign}`)).toBe(200);
+      expect(await open(foreign)).toBe(403);
+      // A key for just this project cannot promise more than its person has.
+      const single = (mode: 'read' | 'commit') =>
+        issueRepositoryAgentDelegation(setup.db, {
+          projectId: foreign,
+          userId,
+          clientId: 'single',
+          agentName: 'Claude',
+          options: { branch: 'main', branchOnly: false, schemaWrite: false, mode, days: 1 },
+        });
+      await expect(single('commit')).rejects.toMatchObject({ status: 403 });
+      const { grant } = await single('read');
+      await revokeRepositoryAgentDelegation(setup.db, { id: grant.id, projectId: foreign, userId });
+
+      await setup.sql`UPDATE project_grants SET status='revoked', revoked_at=NOW()
+        WHERE grant_id='pgr_shared'`;
+      expect(await get(`projects/${foreign}`)).toBe(403);
+      expect((await list()).map((item) => item.project_id)).not.toContain(foreign);
+    } finally {
+      await setup.sql`DELETE FROM project_grants WHERE grant_id='pgr_shared'`;
+    }
+  });
+
   it('stops everywhere at once when disconnected or expired', async () => {
     const first = await connect([one, two]);
     const { get } = await using(first.credential);

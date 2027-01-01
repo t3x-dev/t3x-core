@@ -83,7 +83,7 @@ export interface DelegationConsent extends AppAccess {
   severalAllowed: boolean;
   /** Set instead of `selected` for all projects or more than one. */
   several: { all: boolean; projects: { id: string; name: string }[]; detail: string } | null;
-  repositories: { id: string; name: string }[];
+  repositories: { id: string; name: string; readOnly?: true }[];
   selected: {
     id: string;
     name: string;
@@ -102,7 +102,7 @@ export interface DelegationConsent extends AppAccess {
 export interface ConnectionChoices {
   resourceUrl?: string;
   clients: { id: string; name: string; cimd?: boolean; nativeLoopback?: boolean }[];
-  repositories: { id: string; name: string }[];
+  repositories: { id: string; name: string; readOnly?: true }[];
 }
 
 export function supportsCodex(client: ConnectionChoices['clients'][number]) {
