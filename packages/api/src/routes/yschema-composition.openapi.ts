@@ -43,7 +43,7 @@ import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertNamespaceAccess } from '../lib/namespace-access';
 import { assertProjectAccess } from '../lib/project-access';
 import { timeRepositoryRead } from '../lib/repository-read-timing';
-import { libraryOnlyNames } from '../lib/schema-ecosystem-starters';
+import { libraryOnlyNames, retiredStarterNames } from '../lib/schema-ecosystem-starters';
 import { readSchemaEditorPicks } from '../lib/schema-editor-picks';
 import { assessWorkspaceSchemaImpact } from '../lib/schema-evolution-impact';
 import {
@@ -864,10 +864,11 @@ async function readSchemaCatalog(
             registry_only: registryOnly,
             latest_per_artifact: registryOnly && query.group === 'artifact',
             public_source_project_id: query.publicSourceProjectId,
-            exclude_names:
-              registryOnly && !query.canonical_name && query.view !== 'library'
-                ? libraryOnlyNames
-                : undefined,
+            exclude_names: query.canonical_name
+              ? undefined
+              : registryOnly && query.view !== 'library'
+                ? [...libraryOnlyNames, ...retiredStarterNames]
+                : retiredStarterNames,
             project_id: project?.projectId,
             any_tags: catalogCollections.find((item) => item.id === query.collection)?.tags,
           })
