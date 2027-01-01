@@ -353,8 +353,11 @@ export async function getProjectPullRequestMergeReview(
   projectId: string,
   number: number
 ): Promise<ApiPullRequestMergeReview> {
+  // Checking hundreds of changes takes longer than an ordinary read.
   const res = await fetchWithTimeout(
-    `${API_V1}/projects/${encodeURIComponent(projectId)}/pull-requests/${number}/merge-review`
+    `${API_V1}/projects/${encodeURIComponent(projectId)}/pull-requests/${number}/merge-review`,
+    undefined,
+    60_000
   );
   return handleResponse<ApiPullRequestMergeReview>(res);
 }

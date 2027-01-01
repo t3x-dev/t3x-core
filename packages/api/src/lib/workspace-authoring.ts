@@ -623,7 +623,29 @@ export function withReportedSource(
   return reportedSource ? { reportedSource } : {};
 }
 
-export function buildAuthoringEffect(ledger: DraftActionLedger) {
+type AuthoringEffect = ReturnType<typeof compileAuthoringEffect>;
+
+const KEPT_EFFECTS = 4;
+/** Reviewing and committing one Draft needs the same Effect about ten times. */
+const recentEffects = new Map<string, AuthoringEffect>();
+
+/** The Effect follows from the ledger alone, so the last few are kept. */
+export function buildAuthoringEffect(ledger: DraftActionLedger): AuthoringEffect {
+  const key = createHash('sha256').update(JSON.stringify(ledger)).digest('hex');
+  const effect = recentEffects.get(key) ?? compileAuthoringEffect(ledger);
+  recentEffects.delete(key);
+  recentEffects.set(key, effect);
+  if (recentEffects.size > KEPT_EFFECTS) {
+    for (const oldest of recentEffects.keys()) {
+      recentEffects.delete(oldest);
+      break;
+    }
+  }
+  // A caller may change what it gets, never what the next one gets.
+  return structuredClone(effect);
+}
+
+function compileAuthoringEffect(ledger: DraftActionLedger) {
   const base = createYOpsState(ledger.base);
   const compiled = compileDraftComposition(ledger);
   const built = createYOpsEffect({

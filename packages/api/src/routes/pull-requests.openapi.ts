@@ -42,6 +42,7 @@ import {
   type PullRequest as StoredPullRequest,
   type PullRequestActivity as StoredPullRequestActivity,
   type PullRequestCheck as StoredPullRequestCheck,
+  TransitionHeadConflictError,
   updateMergeDraft,
   updatePullRequest,
 } from '@t3x-dev/storage';
@@ -2705,6 +2706,16 @@ pullRequestRoutes.openapi(mergePullRequestRoute, async (c) => {
       error instanceof TransitionReviewStaleError
     ) {
       return c.json(errorBody(error.code, error.message), 409);
+    }
+    // Another merge reached the target branch first. Nothing of this one is saved.
+    if (error instanceof TransitionHeadConflictError) {
+      return c.json(
+        errorBody(
+          'PULL_REQUEST_HEAD_CHANGED',
+          'The target branch moved while this pull request was merging. Nothing was merged. Rerun readiness before merging.'
+        ),
+        409
+      );
     }
     if (error instanceof RepositoryStateDecisionDeniedError) {
       return c.json(

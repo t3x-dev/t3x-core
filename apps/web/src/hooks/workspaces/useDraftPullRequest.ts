@@ -95,9 +95,14 @@ export function useDraftPullRequest({
     setWaiting(false);
     void getSharedApiClient()
       .workspaces.authoring.read(projectId, place.workspaceId)
-      .then((view) => save(view, title))
+      .then((view) => {
+        const { refHead } = view.basis;
+        const changed = view.hasChanges ?? view.netDiff.length > 0;
+        // A lost answer may still have made the commit. Then only the pull request is missing.
+        return changed || !refHead ? save(view, title) : open(refHead);
+      })
       .catch(fail);
-  }, [waiting, place, projectId, save, title, fail]);
+  }, [waiting, place, projectId, save, open, title, fail]);
   useEffect(() => {
     if (problem) fail(new Error(problem.message));
   }, [problem, fail]);

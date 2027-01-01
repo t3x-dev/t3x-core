@@ -461,6 +461,39 @@ describe('Workspace conversation', () => {
     expect(runtime.generateStructured).not.toHaveBeenCalled();
   });
 
+  it('moves an item that the same edit adds', async () => {
+    const ask = await fixture();
+    const add = (key: string) => ({ append: { path: features, value: tree(key, { title: key }) } });
+    const { candidate, scope } = await ask(
+      'Add search, then call it find.',
+      [
+        write([
+          {
+            operations: [
+              add('search'),
+              {
+                move: { from: `${features}/[key=search]`, to: `${features}/[key=find]` },
+              },
+            ],
+            reason: 'You asked for the name.',
+          },
+        ]),
+      ],
+      [],
+      rich
+    );
+    await publishWorkspaceGeneration({
+      ...scope,
+      db: setup.db,
+      actor,
+      requestId: 'compose:' + candidate.transitionId,
+      transitionId: candidate.transitionId,
+    });
+    const { current } = await readWorkspaceAuthoring(setup.db, scope);
+    expect(generationValueAtPath(current, `${features}/[key=find]/slots/title`)).toBe('search');
+    expect(generationValueAtPath(current, `${features}/[key=search]`)).toBeUndefined();
+  });
+
   it('persists the same version-bound display as the completed stream and never saves a display', async () => {
     const ask = await fixture();
     const { reply, scope, before, after, conversationId, context } = await ask(
@@ -924,6 +957,9 @@ describe('Workspace conversation', () => {
       expect(first.context.pullRequestComments.open.map(({ id }: { id: string }) => id)).toEqual([
         wanted,
         other,
+      ]);
+      expect(first.context.openPullRequests.newest).toEqual([
+        { number, title: 'Faster answers', from: 'main', into: 'release' },
       ]);
       const second = await ask(
         'Also name it Sync.',
