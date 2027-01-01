@@ -1,3 +1,10 @@
+import {
+  type DraftDocument,
+  DraftPlacementError,
+  type DraftYOp,
+  placeDraftOperations,
+} from '@t3x-dev/application';
+import { applyNativeYOps, type NativeYValue } from '@t3x-dev/core';
 import type { ProtocolValue } from '@t3x-dev/transition';
 import { z } from 'zod';
 import {
@@ -18,7 +25,7 @@ export const writtenEdits = z
         .min(1)
         .max(50)
         .describe(
-          'YOps in order, each an object with one operation name. {"set":{"path","value"}} writes one field. {"append":{"path","value"}} adds to a list, and a new item goes into the children path of its collection as {"key","slots","children":[]}. {"drop":{"path"}} removes a field or an item. {"rename":{"path","to"}} and {"move":{"from","to"}} keep the value. Change only the part that differs, never set a whole list or mapping again.'
+          'YOps in order, each an object with one operation name. {"set":{"path","value"}} writes one field. {"append":{"path","value"}} adds to a list, and a new item goes into the children path of its collection as {"key","slots","children":[]}. {"drop":{"path"}} removes a field or an item. {"rename":{"path","to"}} and {"move":{"from","to"}} keep the value. To put an item into another list, move it to the children path of that list. Change only the part that differs, never set a whole list or mapping again.'
         ),
       quotes: z
         .array(z.string().trim().min(1).max(4000))
@@ -76,6 +83,23 @@ export function writtenProposal(
   };
 }
 
+/** The edits as the document stores them, so that an item can also move to another list. */
+function placeInOrder(edits: WrittenEdits, document: unknown): DraftYOp[][] {
+  let current = (document ?? {}) as DraftDocument;
+  return edits.map((edit) => {
+    const operations = edit.operations as unknown as DraftYOp[];
+    try {
+      const placed = placeDraftOperations(current, operations);
+      const applied = applyNativeYOps(current as NativeYValue, placed);
+      if (applied.ok) current = applied.doc as DraftDocument;
+      return placed;
+    } catch (error) {
+      if (error instanceof DraftPlacementError) throw new AssistantInputError(error.message);
+      throw error;
+    }
+  });
+}
+
 function writeDraft(
   edits: WrittenEdits,
   userTurnHash: string | undefined,
@@ -84,6 +108,7 @@ function writeDraft(
   const own = sources.findIndex(
     ({ turnHash }) => turnHash !== undefined && turnHash === userTurnHash
   );
+  const placed = placeInOrder(edits, authoring?.current);
   return {
     schema: 't3x.dev/proposal-generation-draft/v1' as const,
     version: 1 as const,
@@ -92,7 +117,7 @@ function writeDraft(
     rationale: { mode: 'unspecified' as const },
     alternatives: [],
     warnings: [],
-    changes: edits.map(({ operations, quotes, reason }, index) => {
+    changes: edits.map(({ quotes, reason }, index) => {
       const evidencePointers = quotes.map((quote) => {
         const found = locateQuote(quote, sources);
         if (!found)
@@ -101,7 +126,7 @@ function writeDraft(
           );
         return found;
       });
-      const values = operations as unknown as ProtocolValue[];
+      const values = placed[index] as unknown as ProtocolValue[];
       const verbatim =
         quotes.length > 0 &&
         hasDeterministicSourceSupport(

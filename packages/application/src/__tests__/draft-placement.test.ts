@@ -4,6 +4,7 @@ import {
   type DraftDocument,
   DraftPlacementError,
   type DraftYOp,
+  placeDraftEdits,
   placeDraftOperations,
   writtenChanges,
   writtenDocument,
@@ -107,6 +108,58 @@ describe('placing edits in a document stored as trees', () => {
     expect(placeDraftOperations(stored, [edit])).toEqual([edit]);
     const plain = { set: { path: 'trip/end', value: 1 } } as DraftYOp;
     expect(placeDraftOperations({ trip: {} }, [plain])).toEqual([plain]);
+  });
+
+  it.each([
+    ['its new path', 'days/children/[key=trip.yaml]'],
+    ['the new list', 'days/children'],
+  ])('moves an entry between lists by stored paths, to %s', (_name, to) => {
+    const from = `${root}/children/[key=trip.yaml]`;
+    const move = { from, to: `${root}/children/[key=${to.replace('/', ']/')}` };
+    const placed = placeDraftEdits(stored, [{ move }] as DraftYOp[]);
+    expect(placed.moves).toEqual([
+      { from: ['trip_plan', 'trip.yaml'], to: ['trip_plan', 'days', 'trip.yaml'] },
+    ]);
+    expect(writtenDocument(run(stored, placed.operations))).toEqual(
+      run(writtenDocument(stored), [
+        { move: { from: 'trip_plan/trip.yaml', to: 'trip_plan/days/trip.yaml' } },
+      ] as DraftYOp[])
+    );
+  });
+
+  it.each([
+    'trip_plan/days',
+    'days',
+    'trip_plan/days/children',
+  ])('adds an item to the entry that people see at %s', (path) => {
+    const value = node('day-2.yaml', { limits: {} });
+    expect(place({ append: { path, value } })).toEqual([
+      { append: { path: `${root}/children/[key=days]/children`, value } },
+    ]);
+    expect(() => place({ append: { path, value: node('day-1.yaml', {}) } })).toThrow(
+      /already has an entry named "day-1\.yaml"/
+    );
+  });
+
+  it('moves an entry to the list of another one by the names people see', () => {
+    const move = { from: 'trip_plan/trip.yaml', to: 'trip_plan/days/children' };
+    expect(placeDraftEdits(stored, [{ move }] as DraftYOp[]).moves).toEqual([
+      { from: ['trip_plan', 'trip.yaml'], to: ['trip_plan', 'days', 'trip.yaml'] },
+    ]);
+  });
+
+  it('moves an entry into one that the same change adds', () => {
+    const list = `${root}/children`;
+    const after = run(
+      stored,
+      place(
+        { append: { path: list, value: node('old', {}) } },
+        { move: { from: `${list}/[key=trip.yaml]`, to: `${list}/[key=old]/children/[0]` } }
+      )
+    );
+    expect(writtenDocument(after)).toMatchObject({
+      trip_plan: { old: { 'trip.yaml': { end: '2027-04-13' } } },
+    });
   });
 
   it('names the entries when it cannot find the place', () => {
