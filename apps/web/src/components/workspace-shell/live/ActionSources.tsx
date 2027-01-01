@@ -1,9 +1,9 @@
-import type { WorkspaceAuthoringAction } from '@t3x-dev/api-client';
 import { useState } from 'react';
 import { SourceBox, SourceLink, SourceStatement } from '@/components/changes/SourceBox';
 import {
   actionSources,
   excerptOffset,
+  type Generated,
   type SourceExcerpt,
   writtenPlaces,
 } from '@/domain/workspaces/actionSources';
@@ -240,18 +240,22 @@ function Citation({
 export function ActionSources({
   projectId,
   action,
+  place,
   expanded = false,
   panel = false,
 }: {
   projectId: string;
-  action: WorkspaceAuthoringAction;
+  /** A saved edit, or a proposal that is not applied yet. */
+  action: Generated;
+  /** Only what led to the value at this path. */
+  place?: string;
   /** Starts open where the sources are what the person came for. */
   expanded?: boolean;
   /** Beside the story of one value, the words lead and need no title. */
   panel?: boolean;
 }) {
   const [open, setOpen] = useState(expanded);
-  const { bindings, related } = actionSources(projectId, action);
+  const { bindings, related } = actionSources(projectId, action, place);
   const unquoted = [...related, ...bindings.flatMap(({ evidence }) => evidence)].some(
     ({ hash, pullRequest, quote }) => !hash && !pullRequest && !quote
   );

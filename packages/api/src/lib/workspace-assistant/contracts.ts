@@ -87,6 +87,8 @@ export interface PreparedAssistantContext {
     candidateWindowTruncated: boolean;
   };
   openProposal?: AssistantOpenProposal;
+  /** The newest open pull requests of the project. */
+  pullRequests?: Array<{ number: number; title: string; from: string; into: string }>;
   /** Open comments on the pull request of this branch, oldest first. */
   comments?: Array<{
     id: string;

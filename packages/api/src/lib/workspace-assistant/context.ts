@@ -16,6 +16,7 @@ import {
   findTurnByHash,
   findTurnsByConversation,
   getTransitionProposalPreparation,
+  listPullRequestsByProject,
 } from '@t3x-dev/storage';
 import { canonicalizeProtocolValue } from '@t3x-dev/transition';
 import { readMaterialPageUri } from '../material-pages';
@@ -55,6 +56,8 @@ const DEFAULT_CONTEXT_CHARS = 48_000;
 const MAX_TURNS = 32;
 const MAX_IMAGES = 4;
 const MAX_COMMENTS = 20;
+const MAX_PULL_REQUESTS = 5;
+const ACTIVE_PULL_REQUESTS = ['draft', 'open', 'checking', 'ready', 'blocked'] as const;
 const json = (value: unknown) => JSON.stringify(value);
 
 /** Read from the saved operations, so a question mark in ordinary prose does not count. */
@@ -203,6 +206,11 @@ export function renderAssistantContext(
     if (!include('openProposal', { edits: operations, applied: false }, 0.3))
       include('openProposal', { paths, applied: false }, 0.3);
   }
+  if (prepared.pullRequests?.length)
+    include('openPullRequests', {
+      about: 'Changes that wait in a pull request. They are not in this Draft.',
+      newest: prepared.pullRequests,
+    });
   const { comments } = prepared;
   if (comments?.length) {
     const spoken = {
@@ -452,6 +460,16 @@ export async function prepareAssistantContext(
   const openProposal = input.richMessages
     ? await readOpenProposal(db, input, turns, candidates)
     : undefined;
+  const pullRequests = (
+    await listPullRequestsByProject(db, input.projectId, [...ACTIVE_PULL_REQUESTS])
+  )
+    .slice(0, MAX_PULL_REQUESTS)
+    .map(({ number, title, sourceBranch, targetBranch }) => ({
+      number,
+      title,
+      from: sourceBranch,
+      into: targetBranch,
+    }));
   const comments = (await openBranchComments(db, input.projectId, basis.refName)).map(
     ({ id, pull_request_number, body, about, created_at }) => ({
       id,
@@ -464,6 +482,7 @@ export async function prepareAssistantContext(
   const prepared = {
     schema,
     comments,
+    pullRequests,
     candidates,
     openProposal,
     input: { ...input },

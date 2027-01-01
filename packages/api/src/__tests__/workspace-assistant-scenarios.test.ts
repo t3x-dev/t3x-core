@@ -317,7 +317,7 @@ describe('Workspace conversation', () => {
         .map((line) => JSON.parse(line.slice(6)));
       for (const event of events) WorkspaceAssistantEventSchema.parse(event);
       const ops = events.filter((e) => e.type === 'operation' && e.status === 'completed');
-      const candidate = ops.find((e) => e.name === 'requestProposal')?.result;
+      const candidate = ops.findLast((e) => e.name === 'requestProposal')?.result;
       const reply = events.at(-1);
       expect(reply?.type, JSON.stringify(reply)).toBe(terminal);
       if (terminal === 'error')
@@ -394,6 +394,104 @@ describe('Workspace conversation', () => {
     const transcript = JSON.parse(saved.at(-1)?.ringsJson ?? '{}').workspace_assistant;
     expect(transcript.operations).toEqual(ops);
     expect(transcript.operations[0]).not.toHaveProperty('result');
+  });
+
+  const write = (edits: unknown[], more = {}): Step => ({
+    name: 'requestProposal',
+    input: { instruction: 'Edit', edits, ...more },
+  });
+
+  it('checks and proposes the edit that the assistant wrote, without a second model', async () => {
+    const ask = await fixture();
+    const edit = {
+      operations: [set(timeout, 45)],
+      quotes: ['to 45  seconds'],
+      reason: 'You asked for 45.',
+    };
+    const { candidate, preview, calls } = await ask(
+      'Set the timeout to 45 seconds.',
+      [
+        // A wrong path, then words that nobody wrote, then the right edit.
+        write([{ ...edit, operations: [set(`${service}/nothing`, 45)] }]),
+        write([{ ...edit, quotes: ['forty-five'] }]),
+        write([edit]),
+      ],
+      [],
+      rich
+    );
+    expect(runtime.generateStructured).not.toHaveBeenCalled();
+    const results = JSON.stringify(calls.slice(1).map((prompt) => prompt.messages.at(-1)));
+    expect(results).toContain('not_proposed');
+    expect(results).toContain('These words are in none of the sources');
+    expect(candidate).toMatchObject({ status: 'candidate' });
+    expect(JSON.stringify(preview?.cards)).toContain('"timeout":45');
+    // The quote is kept as the user wrote it.
+    expect(JSON.stringify(preview?.generation)).toContain('to 45 seconds');
+  });
+
+  it('quotes the source, keeps an open proposal and names what it would lose', async () => {
+    const ask = await fixture();
+    const first = await ask(
+      'Set the timeout to 45 seconds.',
+      [write([{ operations: [set(timeout, 45)], quotes: ['45'], reason: 'You asked for 45.' }])],
+      [],
+      rich
+    );
+    expect(first.candidate).toMatchObject({ status: 'candidate' });
+    expect(JSON.stringify(first.preview?.generation)).toContain('source_backed');
+    expect(first.preview?.cards).toHaveLength(1);
+
+    const item = (key: string) => ({
+      append: { path: features, value: tree(key, { title: key }) },
+    });
+    const added = { operations: [item('search')], reason: 'You asked for a search feature.' };
+    const second = await ask(
+      'Also add a feature for search.',
+      [
+        write([added]),
+        write([{ operations: [set(timeout, 45)], reason: 'Kept from before.' }, added]),
+      ],
+      [],
+      rich
+    );
+    expect(JSON.stringify(second.ops)).toContain('openProposal also changes');
+    expect(second.candidate).toMatchObject({ status: 'candidate' });
+    expect(JSON.stringify(second.preview?.cards)).toContain('"timeout":45');
+    expect(JSON.stringify(second.preview?.cards)).toContain('search');
+    expect(runtime.generateStructured).not.toHaveBeenCalled();
+  });
+
+  it('moves an item that the same edit adds', async () => {
+    const ask = await fixture();
+    const add = (key: string) => ({ append: { path: features, value: tree(key, { title: key }) } });
+    const { candidate, scope } = await ask(
+      'Add search, then call it find.',
+      [
+        write([
+          {
+            operations: [
+              add('search'),
+              {
+                move: { from: `${features}/[key=search]`, to: `${features}/[key=find]` },
+              },
+            ],
+            reason: 'You asked for the name.',
+          },
+        ]),
+      ],
+      [],
+      rich
+    );
+    await publishWorkspaceGeneration({
+      ...scope,
+      db: setup.db,
+      actor,
+      requestId: 'compose:' + candidate.transitionId,
+      transitionId: candidate.transitionId,
+    });
+    const { current } = await readWorkspaceAuthoring(setup.db, scope);
+    expect(generationValueAtPath(current, `${features}/[key=find]/slots/title`)).toBe('search');
+    expect(generationValueAtPath(current, `${features}/[key=search]`)).toBeUndefined();
   });
 
   it('persists the same version-bound display as the completed stream and never saves a display', async () => {
@@ -859,6 +957,9 @@ describe('Workspace conversation', () => {
       expect(first.context.pullRequestComments.open.map(({ id }: { id: string }) => id)).toEqual([
         wanted,
         other,
+      ]);
+      expect(first.context.openPullRequests.newest).toEqual([
+        { number, title: 'Faster answers', from: 'main', into: 'release' },
       ]);
       const second = await ask(
         'Also name it Sync.',

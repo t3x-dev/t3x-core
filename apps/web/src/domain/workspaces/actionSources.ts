@@ -67,9 +67,26 @@ function excerpts(projectId: string, value: unknown): SourceExcerpt[] {
     return source(projectId, evidence?.resource).map((resource) => ({ ...resource, ...exact }));
   });
 }
-export function actionSources(projectId: string, action: WorkspaceAuthoringAction) {
+export type Generated = Pick<WorkspaceAuthoringAction, 'generation'>;
+
+const semantic = (path: string) => authoringSemanticPath(path) ?? path;
+/** The parts of the file that only hold what people write. */
+const HOLDER = /^(domain|version|content(\/(trees|relations))?)$/;
+
+/** Whether a binding wrote this value, something inside it, or what holds it. */
+function writes(paths: readonly string[], place: string) {
+  const at = semantic(place);
+  return paths.some((path) => {
+    if (HOLDER.test(path)) return false;
+    const written = semantic(path);
+    return written === at || written.startsWith(`${at}/`) || at.startsWith(`${written}/`);
+  });
+}
+
+/** With a place, only the sources of that value, when T3X recorded which ones they are. */
+export function actionSources(projectId: string, action: Generated, place?: string) {
   const prep = record(action.generation?.preparation);
-  const bindings = list(prep?.bindings).flatMap((item, index) => {
+  const all = list(prep?.bindings).flatMap((item, index) => {
     const binding = record(item);
     if (!binding) return [];
     const reason = typeof binding.reason === 'string' ? binding.reason : undefined;
@@ -80,12 +97,14 @@ export function actionSources(projectId: string, action: WorkspaceAuthoringActio
       ? [{ index, paths, reason, evidence, assumptions }]
       : [];
   });
+  const own = place === undefined ? [] : all.filter(({ paths }) => writes(paths, place));
+  const bindings = own.length ? own : all;
   const context: SourceExcerpt[] = list(record(prep?.context)?.sources).flatMap((value) =>
     source(projectId, value)
   );
   const related = context.filter(
     (source) =>
-      !bindings.some((binding) =>
+      !all.some((binding) =>
         binding.evidence.some(
           (item) =>
             item.hash === source.hash && item.name === source.name && item.page === source.page
@@ -98,11 +117,7 @@ export function actionSources(projectId: string, action: WorkspaceAuthoringActio
 const LISTED = 3;
 /** The values that a change writes, without the parts of the file that only hold them. */
 export function writtenPlaces(paths: readonly string[]): string {
-  const names = paths.flatMap((path) =>
-    /^(domain|version|content(\/(trees|relations))?)$/.test(path)
-      ? []
-      : [authoringSemanticPath(path) ?? path]
-  );
+  const names = paths.flatMap((path) => (HOLDER.test(path) ? [] : [semantic(path)]));
   const values = [...new Set(names)].filter(
     (name) => !names.some((other) => other.startsWith(`${name}/`))
   );

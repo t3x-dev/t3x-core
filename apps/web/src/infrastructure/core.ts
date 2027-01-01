@@ -7,6 +7,8 @@ import { invalidateSessionReads } from './session';
 import type { ApiResponse } from './types';
 export const API_V1 = '/api/v1';
 export const DEFAULT_TIMEOUT = 10000;
+/** A write is never repeated, and a large draft takes a while to check. Giving up early only hides the result. */
+const WRITE_TIMEOUT = 60000;
 
 // ============================================================================
 // Error handling
@@ -74,11 +76,13 @@ function waitForRetry(ms: number, signal: AbortSignal): Promise<void> {
 export async function fetchWithTimeout(
   url: string,
   options?: RequestInit,
-  timeoutMs = DEFAULT_TIMEOUT,
+  requestedTimeoutMs?: number,
   externalSignal?: AbortSignal
 ): Promise<Response> {
   const method = (options?.method || 'GET').toUpperCase();
-  const maxAttempts = method === 'GET' || method === 'HEAD' ? 3 : 1;
+  const reads = method === 'GET' || method === 'HEAD';
+  const maxAttempts = reads ? 3 : 1;
+  const timeoutMs = requestedTimeoutMs ?? (reads ? DEFAULT_TIMEOUT : WRITE_TIMEOUT);
   const deadline = AbortSignal.timeout(timeoutMs);
   const signals = [options?.signal, externalSignal, deadline].filter(
     (signal): signal is AbortSignal => Boolean(signal)

@@ -89,6 +89,12 @@ export async function previewWorkspaceGeneration(input: {
     compositionRevision: candidate.compositionRevision,
     cards: selectedActionView(preview.ledger, candidate.actionId)!.cards,
     warnings: candidate.generation.warnings,
+    // A person sees the quoted words before they apply, as they do afterwards.
+    generation: {
+      transitionId: input.transitionId,
+      preparationDigest: graph.preparation.digest,
+      preparation: candidate.generation,
+    },
   };
 }
 

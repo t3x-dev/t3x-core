@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   currentComposition,
   type DraftActionLedger,
+  type DraftActionRecord,
   type DraftYOp,
   DraftYOpSchema,
   draftLedgerAtRevision,
@@ -212,6 +213,9 @@ export function authoringPreparationResource(
   };
 }
 
+const appliedByPerson = ({ generation, actor }: DraftActionRecord) =>
+  generation !== undefined && actor.delegator?.kind === 'human';
+
 type VerificationContext = Parameters<
   import('./transition-control-plane').TransitionNativeStatementProvider['verify']
 >[0];
@@ -266,9 +270,14 @@ export async function authoringGenerationChecks(context: VerificationContext) {
   const frozenReceipts = Array.isArray(value.deletionAuthorizations)
     ? value.deletionAuthorizations
     : [];
-  const stored = frozenReceipts.length
-    ? await findWorkspaceDraft(context.db, context.projectId, context.workspaceId)
-    : null;
+  const applied = ledger.actions.some(appliedByPerson);
+  const stored =
+    frozenReceipts.length || applied
+      ? await findWorkspaceDraft(context.db, context.projectId, context.workspaceId)
+      : null;
+  const recorded = stored?.workspace_state?.authoringLedger
+    ? workspaceAuthoringState(stored.workspace_state).ledger.actions
+    : [];
   const persisted = deletionAuthorizations(stored?.workspace_state ?? {});
   const receipts = frozenReceipts.filter((receipt) =>
     persisted.some(
@@ -293,6 +302,15 @@ export async function authoringGenerationChecks(context: VerificationContext) {
     return [
       {
         authorizedDeletionPaths: confirmation ? subject!.paths : [],
+        // The server wrote down who applied this exact change after seeing it.
+        appliedByPerson:
+          appliedByPerson(action) &&
+          recorded.some(
+            (item) =>
+              item.actionId === action.actionId &&
+              canonicalizeProtocolValue(JSON.parse(JSON.stringify(item))) ===
+                canonicalizeProtocolValue(JSON.parse(JSON.stringify(action)))
+          ),
         preparationFacts: JSON.parse(JSON.stringify(preparation)) as ProtocolValue,
         operations: JSON.parse(JSON.stringify(action.operations)) as ProtocolValue[],
         base: createYOpsState(

@@ -45,6 +45,8 @@ function operationReceipt(name: string, result: unknown) {
   return result;
 }
 
+const writes = (input: unknown) => !!input && typeof input === 'object' && 'edits' in input;
+
 function toolResult(call: AssistantToolCall, value: unknown) {
   return { type: 'tool_result', tool_use_id: call.id, content: JSON.stringify(value) };
 }
@@ -177,8 +179,9 @@ export async function runAssistantTurn(input: TurnInput) {
         if (signal?.aborted) return finish('cancelled');
         const feedback = mistakeFeedback(call.name, failure);
         if (!feedback) throw failure;
-        // A failed edit already paid for its own attempts, so it may be repeated only once.
-        mistakes += role === 'proposal' ? 2 : 1;
+        // An edit written by a second model already paid for its own attempts.
+        // It may be repeated only once.
+        mistakes += role === 'proposal' && !writes(call.input) ? 2 : 1;
         await emit({
           type: 'operation',
           name: call.name,

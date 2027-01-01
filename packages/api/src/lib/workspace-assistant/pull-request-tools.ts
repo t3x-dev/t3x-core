@@ -12,6 +12,7 @@ import { pullRequestComments } from '../pull-request-comments';
 import { buildCompareCandidates } from '../pull-request-comparison';
 import type { AssistantCapabilities } from './contracts';
 import { bounded } from './read-tools';
+import { branchChanges } from './repository-tools';
 import type { ToolContext } from './tool-context';
 
 const activeStatuses = ['draft', 'open', 'checking', 'ready', 'blocked'] as const;
@@ -68,7 +69,7 @@ export function createPullRequestTools(
     ),
     readPullRequests: capability(
       'readPullRequests',
-      'Read T3X pull requests in this repository, and which branches have committed changes ready for one. Give a number to read one pull request with its checks and comments. These are T3X pull requests, not GitHub ones.',
+      'Read T3X pull requests in this repository, and which branches have committed changes ready for one. Give a number to read one pull request with the values it changes, its checks and comments. These are T3X pull requests, not GitHub ones.',
       z
         .object({
           number: z.number().int().positive().optional(),
@@ -84,11 +85,25 @@ export function createPullRequestTools(
             listPullRequestChecks(db, found.pullRequestId),
             listPullRequestActivity(db, found.pullRequestId),
           ]);
+          const heads = new Map(
+            (await findBranchesByProject(db, { projectId, limit: 1000, offset: 0 })).map(
+              ({ name, headCommitHash }) => [name, headCommitHash]
+            )
+          );
+          const into = heads.get(found.targetBranch);
+          const from = heads.get(found.sourceBranch);
+          // A finished pull request has nothing left to compare. Its commit is in the history.
+          const active = activeStatuses.some((status) => status === found.status);
+          const changes =
+            active && into && from
+              ? await branchChanges(db, projectId, into, from, 0, 6_000)
+              : undefined;
           return bounded({
             ...version,
             ...summary(found),
             description: found.description.slice(0, 4000),
-            changes: found.diffSummary,
+            summary: found.diffSummary,
+            ...(changes ? { changes } : {}),
             comments: pullRequestComments(found, activity)
               .slice(-50)
               .map(({ body, about, resolved, created_at, from_visitor }) => ({
@@ -127,7 +142,7 @@ export function createPullRequestTools(
     ),
     preparePullRequest: capability(
       'preparePullRequest',
-      'Prepare a T3X pull request as a card. Call alone, after readPullRequests, and only when the user asks for a pull request. It covers committed changes only, never unsaved Draft edits. The user creates it by pressing the button on the card, and merges it on the pull request page.',
+      'Show a T3X pull request as a card. Call alone, after readPullRequests, when the user asks to open a pull request or to merge one. It covers committed changes only, never unsaved Draft edits. Its button opens the pull request, or merges it when it is open and its checks passed. The user presses the button, never you.',
       z
         .object({
           message: z
@@ -135,7 +150,9 @@ export function createPullRequestTools(
             .trim()
             .min(1)
             .max(500)
-            .describe('One or two sentences on what it covers. Never say that it was created.'),
+            .describe(
+              'One or two sentences on what it covers, with a failed check or open comments if there are any. Never say that it was created or merged.'
+            ),
           title: z.string().trim().min(1).max(200),
           description: z.string().trim().max(4000).default(''),
           from: branch.optional().describe('Defaults to the branch of this Workspace.'),
@@ -153,10 +170,23 @@ export function createPullRequestTools(
         const found = candidates.find((item) => item.branch === from);
         if (!found)
           return unavailable(`There is no branch called ${from} with a commit to compare.`);
-        if (found.status === 'already_open')
-          return unavailable(
-            `Pull request ${found.open_pull_request_number} already covers ${from} into ${into}.`
-          );
+        if (found.status === 'already_open' && found.open_pull_request_number) {
+          const open = await findPullRequestByNumber(db, projectId, found.open_pull_request_number);
+          if (!open) return unavailable('This pull request was just closed. Read again.');
+          return {
+            status: 'available',
+            message,
+            pullRequest: {
+              title: open.title,
+              description: open.description.slice(0, 4000),
+              sourceBranch: from,
+              targetBranch: into,
+              sourceCommitId: open.sourceCommitHash,
+              targetCommitId: open.targetBaseCommitHash,
+              changes: found.changed_nodes ?? 0,
+            },
+          };
+        }
         if (found.status !== 'ready' || !found.base_commit_id)
           return unavailable(
             found.status === 'no_changes'

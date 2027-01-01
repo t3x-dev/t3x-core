@@ -204,6 +204,90 @@ function usesStoredPath(document: StoredTrees, name: string, paths: Segment[][])
   });
 }
 
+/** The names on the way to an entry at a stored path. Null when the path is not that of an entry. */
+function entryNames(trees: readonly Node[], segments: readonly Segment[]): string[] | null {
+  const names: string[] = [];
+  let nodes: readonly Node[] | undefined = trees;
+  for (let index = 2; index < segments.length; index += 2) {
+    const [list, item] = [segments[index - 1]!, segments[index]!];
+    if (list.type !== 'key' || list.value !== (index === 2 ? 'trees' : 'children')) return null;
+    let name: string | undefined;
+    if (item.type === 'index') name = nodes?.[item.value]?.key;
+    else if (item.type === 'match' && item.key === 'key') name = item.value;
+    if (name === undefined) return null;
+    names.push(name);
+    nodes = nodes?.find(({ key }) => key === name)?.children;
+  }
+  return names.length && segments.length % 2 === 1 ? names : null;
+}
+
+/**
+ * An entry that moves to another list, written with stored paths. A list takes no new item at a
+ * path, so the move is placed by the names that people see.
+ */
+function entryMove(trees: readonly Node[], paths: readonly Segment[][]): Segment[][] | null {
+  const [from, to] = paths;
+  if (!from || !to || !paths.every(([first]) => first?.type === 'key' && first.value === 'content'))
+    return null;
+  const source = entryNames(trees, from);
+  if (!source) return null;
+  // "children" and "children/[0]" both name the list, and the entry keeps its name there.
+  const list = to.at(-1)!.type === 'index' ? to.slice(0, -1) : to;
+  const last = list.at(-1)!;
+  const intoList = last.type === 'key' && last.value === 'children';
+  const target = entryNames(trees, intoList ? list.slice(0, -1) : list);
+  if (!target) return null;
+  return [source, intoList ? [...target, source.at(-1)!] : target].map((names) =>
+    names.map((value) => ({ type: 'key' as const, value }))
+  );
+}
+
+/** The path without the stored list at its end, when the names before it are those of an entry. */
+function withoutList(trees: readonly Node[], path: Segment[]): Segment[] {
+  const last = path.at(-1);
+  if (last?.type !== 'key' || last.value !== 'children') return path;
+  const owner = path.slice(0, -1);
+  return findEntry(trees, owner) && !findEntry(trees, path) ? owner : path;
+}
+
+function findEntry(trees: readonly Node[], path: readonly Segment[]): Node | undefined {
+  let nodes = trees;
+  let found: Node | undefined;
+  for (const segment of path) {
+    found = segment.type === 'key' ? nodes.find(({ key }) => key === segment.value) : undefined;
+    if (!found) return undefined;
+    nodes = found.children;
+  }
+  return found;
+}
+
+/** A new stored item for an entry that is named the way pages show it. */
+function appendedEntry(trees: readonly Node[], path: Segment[], value: unknown): YOp | null {
+  if (!isNode(value) || trees.length !== 1) return null;
+  const [first] = path;
+  const full =
+    first?.type === 'key' && first.value !== trees[0]!.key
+      ? [{ type: 'key' as const, value: trees[0]!.key }, ...path]
+      : path;
+  const owner = withoutList(trees, full);
+  const entry = findEntry(trees, owner);
+  if (!entry) return null;
+  if (entry.children.some(({ key }) => key === value.key) || Object.hasOwn(entry.slots, value.key))
+    throw new DraftPlacementError(
+      `"${writePath(owner)}" already has an entry named "${value.key}". Nothing was saved.`
+    );
+  let nodes = trees;
+  const stored = owner.map((segment) => {
+    const index = nodes.findIndex(({ key }) => segment.type === 'key' && key === segment.value);
+    const at = nodeSegment(nodes, index);
+    nodes = nodes[index]!.children;
+    return at;
+  });
+  return {
+    append: { path: `content/trees/${stored.join('/children/')}/children`, value },
+  } as unknown as YOp;
+}
+
 /** The keys that an entry had and has, when an edit moves or renames it. */
 export interface PlacedMove {
   from: string[];
@@ -229,19 +313,28 @@ function placeOperation(
   const named = ['path', 'from', ...(name === 'rename' || name === 'nest' ? [] : ['to'])].filter(
     (field) => typeof fields[field] === 'string'
   );
-  const paths = named.map((field) => parsePath(fields[field] as string));
+  const written = named.map((field) => parsePath(fields[field] as string));
+  const paths = (name === 'move' && entryMove(document.content.trees, written)) || written;
   if (!paths.length || usesStoredPath(document, name, paths))
     return { operations: [operation], moves: [] };
 
   const { trees } = document.content;
+  const added = name === 'append' && appendedEntry(trees, paths[0]!, fields.value);
+  if (added) return { operations: [added], moves: [] };
   const full = [fullPath(trees, paths[0]!)];
   const shortened = full[0]!.length !== paths[0]!.length;
   // The target of a move may be a new name beside the ones a document already has.
   for (const path of paths.slice(1))
     full.push(name === 'move' && trees.length > 1 ? path : fullPath(trees, path, shortened));
-  const at = (written: readonly string[]) =>
+  // An entry that moves to "kitchen/children" keeps its name there.
+  const [source, target] = full;
+  if (name === 'move' && target && source!.at(-1)?.type === 'key') {
+    const owner = withoutList(trees, target);
+    if (owner !== target) full[1] = [...owner, source!.at(-1)!];
+  }
+  const at = (places: readonly string[]) =>
     ({
-      [name]: { ...fields, ...Object.fromEntries(named.map((field, i) => [field, written[i]])) },
+      [name]: { ...fields, ...Object.fromEntries(named.map((field, i) => [field, places[i]])) },
     }) as unknown as YOp;
 
   // The edit must work on the document as people see it. Its messages then name their paths.
