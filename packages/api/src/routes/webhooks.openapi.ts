@@ -7,27 +7,33 @@
  * - GET    /v1/webhooks/:id      - Get webhook
  * - PATCH  /v1/webhooks/:id      - Update webhook
  * - DELETE /v1/webhooks/:id      - Delete webhook
+ * - POST   /v1/webhooks/:id/secret - Replace the secret
  * - POST   /v1/webhooks/:id/test - Send test event
  */
 
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import {
+  CredentialEncryptionError,
   createWebhook,
   deleteWebhook,
   findWebhookById,
   listWebhooks,
+  renewWebhookSecret,
   updateWebhook,
 } from '@t3x-dev/storage';
+import type { Context } from 'hono';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
-import { BlockedAddressError, fetchOutgoing, isBlockedUrl } from '../lib/outgoing-request';
+import { BlockedAddressError, isBlockedUrl } from '../lib/outgoing-request';
 import { assertResourceProjectAccess } from '../lib/project-access';
+import { sendWebhook, WebhookNotReadyError } from '../lib/webhook-dispatcher';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 import {
   CreateWebhookRequest,
   ListWebhooksQuery,
   UpdateWebhookRequest,
   WebhookResponse,
+  WebhookWithSecretResponse,
 } from '../schemas/webhook-contracts';
 
 const NOT_PUBLIC = 'Webhook URL is not a public web address';
@@ -36,23 +42,23 @@ export const webhooksRoutes = new OpenAPIHono({
   defaultHook: zodErrorHook,
 });
 
-/**
- * Mask a webhook secret for list/get responses.
- * Shows only the last 4 characters so the user can identify which secret was set
- * without exposing the full value.
- */
-function maskSecret(secret: string | null | undefined): string | null {
-  if (!secret) return null;
-  if (secret.length <= 4) return '****';
-  return `****${secret.slice(-4)}`;
-}
-
-/**
- * Map a webhook record to API response, masking the secret.
- * The full secret is only returned on CREATE so the user can save it once.
- */
-export function toMaskedWebhook<T extends { secret?: string | null }>(webhook: T): T {
-  return { ...webhook, secret: maskSecret(webhook.secret) };
+/** Says what to change when a webhook cannot be saved or sent, without a stored value. */
+function webhookProblem(c: Context, error: unknown): Response | undefined {
+  if (error instanceof BlockedAddressError) return errorResponse(c, 'INVALID_REQUEST', NOT_PUBLIC);
+  if (error instanceof WebhookNotReadyError)
+    return errorResponse(c, 'INVALID_REQUEST', error.message);
+  if (error instanceof CredentialEncryptionError)
+    return c.json(
+      {
+        success: false as const,
+        error: {
+          code: 'CREDENTIAL_ENCRYPTION_UNAVAILABLE',
+          message:
+            'Webhook secrets cannot be stored or read. The deployment administrator must check T3X_CREDENTIAL_ENCRYPTION_KEY.',
+        },
+      },
+      503
+    );
 }
 
 // ============================================================
@@ -72,8 +78,10 @@ const createWebhookRoute = createRoute({
   },
   responses: {
     201: {
-      description: 'Webhook created',
-      content: { 'application/json': { schema: SuccessResponseSchema(WebhookResponse) } },
+      description: 'Webhook created, with its secret',
+      content: {
+        'application/json': { schema: SuccessResponseSchema(WebhookWithSecretResponse) },
+      },
     },
     400: {
       description: 'Invalid request',
@@ -98,13 +106,12 @@ webhooksRoutes.openapi(createWebhookRoute, async (c) => {
     const webhook = await createWebhook(db, {
       url: body.url,
       events: body.events,
-      secret: body.secret,
       projectId: body.project_id,
     });
 
     return c.json({ success: true as const, data: webhook }, 201);
-  } catch (_err) {
-    return errorResponse(c, 'CREATE_FAILED', 'Failed to create webhook');
+  } catch (err) {
+    return webhookProblem(c, err) ?? errorResponse(c, 'CREATE_FAILED', 'Failed to create webhook');
   }
 });
 
@@ -139,7 +146,7 @@ webhooksRoutes.openapi(listWebhooksRoute, async (c) => {
     if (accessResult instanceof Response) return accessResult;
 
     const hooks = await listWebhooks(db, { projectId: project_id });
-    return c.json({ success: true as const, data: hooks.map(toMaskedWebhook) });
+    return c.json({ success: true as const, data: hooks });
   } catch (_err) {
     return errorResponse(c, 'LIST_FAILED', 'Failed to list webhooks');
   }
@@ -184,7 +191,7 @@ webhooksRoutes.openapi(getWebhookRoute, async (c) => {
     const accessResult = await assertResourceProjectAccess(c, db, webhook.project_id);
     if (accessResult instanceof Response) return accessResult;
 
-    return c.json({ success: true as const, data: toMaskedWebhook(webhook) });
+    return c.json({ success: true as const, data: webhook });
   } catch (_err) {
     return errorResponse(c, 'GET_FAILED', 'Failed to get webhook');
   }
@@ -199,7 +206,7 @@ const updateWebhookRoute = createRoute({
   path: '/v1/webhooks/{id}',
   tags: ['Webhooks'],
   summary: 'Update a webhook',
-  description: 'Update webhook URL, events, secret, or active status.',
+  description: 'Update webhook URL, events, or active status.',
   request: {
     params: z.object({ id: z.string().min(1) }),
     body: {
@@ -242,7 +249,7 @@ webhooksRoutes.openapi(updateWebhookRoute, async (c) => {
       return errorResponse(c, 'UPDATE_FAILED', 'Failed to update webhook');
     }
 
-    return c.json({ success: true as const, data: toMaskedWebhook(updated) });
+    return c.json({ success: true as const, data: updated });
   } catch (_err) {
     return errorResponse(c, 'UPDATE_FAILED', 'Failed to update webhook');
   }
@@ -303,6 +310,58 @@ webhooksRoutes.openapi(deleteWebhookRoute, async (c) => {
 });
 
 // ============================================================
+// POST /v1/webhooks/:id/secret — Replace the secret
+// ============================================================
+
+const renewSecretRoute = createRoute({
+  method: 'post',
+  path: '/v1/webhooks/{id}/secret',
+  tags: ['Webhooks'],
+  summary: 'Replace the secret of a webhook',
+  description: 'Makes a new secret and returns it once. The old one stops at once.',
+  request: {
+    params: z.object({ id: z.string().min(1) }),
+  },
+  responses: {
+    200: {
+      description: 'The webhook with its new secret',
+      content: {
+        'application/json': { schema: SuccessResponseSchema(WebhookWithSecretResponse) },
+      },
+    },
+    404: {
+      description: 'Webhook not found',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+webhooksRoutes.openapi(renewSecretRoute, async (c) => {
+  const { id } = c.req.valid('param');
+
+  try {
+    const db = await getDB();
+    const existing = await findWebhookById(db, id);
+    if (!existing) {
+      return errorResponse(c, 'WEBHOOK_NOT_FOUND', `Webhook not found: ${id}`);
+    }
+
+    const accessResult = await assertResourceProjectAccess(c, db, existing.project_id);
+    if (accessResult instanceof Response) return accessResult;
+
+    const renewed = await renewWebhookSecret(db, id);
+    if (!renewed) {
+      return errorResponse(c, 'WEBHOOK_NOT_FOUND', `Webhook not found: ${id}`);
+    }
+    return c.json({ success: true as const, data: renewed });
+  } catch (err) {
+    return (
+      webhookProblem(c, err) ?? errorResponse(c, 'UPDATE_FAILED', 'Failed to renew the secret')
+    );
+  }
+});
+
+// ============================================================
 // POST /v1/webhooks/:id/test — Send test event
 // ============================================================
 
@@ -345,28 +404,8 @@ webhooksRoutes.openapi(testWebhookRoute, async (c) => {
     const accessResult = await assertResourceProjectAccess(c, db, webhook.project_id);
     if (accessResult instanceof Response) return accessResult;
 
-    const body = JSON.stringify({
-      event: 'webhook.test',
-      payload: { webhook_id: webhook.webhook_id, test: true },
-      timestamp: new Date().toISOString(),
-    });
-
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'X-T3X-Event': 'webhook.test',
-    };
-
-    if (webhook.secret) {
-      const { createHmac } = await import('node:crypto');
-      const signature = createHmac('sha256', webhook.secret).update(body).digest('hex');
-      headers['X-T3X-Signature'] = signature;
-    }
-
-    const response = await fetchOutgoing(webhook.url, {
-      method: 'POST',
-      headers,
-      body,
-      signal: AbortSignal.timeout(10000),
+    const response = await sendWebhook(db, webhook, 'webhook.test', {
+      webhook_id: webhook.webhook_id,
     });
 
     return c.json({
@@ -374,10 +413,9 @@ webhooksRoutes.openapi(testWebhookRoute, async (c) => {
       data: { status: response.status, ok: response.ok },
     });
   } catch (err) {
-    if (err instanceof BlockedAddressError) {
-      return errorResponse(c, 'INVALID_REQUEST', NOT_PUBLIC);
-    }
-    const message = err instanceof Error ? err.message : 'Test failed';
-    return errorResponse(c, 'INTERNAL_ERROR', message);
+    return (
+      webhookProblem(c, err) ??
+      errorResponse(c, 'INTERNAL_ERROR', 'The address did not answer the test.')
+    );
   }
 });

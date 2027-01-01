@@ -70,6 +70,7 @@ export {
 } from './events';
 // Background jobs (events retention cleanup, etc.)
 export { type CleanupOptions, cleanupOldEvents } from './jobs/cleanup-events';
+export { CredentialEncryptionError } from './lib/credential-encryption';
 // Query functions
 export * from './queries';
 export * from './queries/mcp-authorization-attempts';

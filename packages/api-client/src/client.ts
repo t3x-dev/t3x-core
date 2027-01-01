@@ -191,6 +191,7 @@ import type {
   VerifyTransitionInput,
   VerifyTransitionResult,
   Webhook,
+  WebhookWithSecret,
   WorkspaceExtractionProposalEnvelope,
   WorkspaceTransitionDecisionEnvelope,
   WorkspaceTransitionReviewEnvelope,
@@ -1450,12 +1451,16 @@ export class T3xClient {
     });
   }
 
-  async createWebhook(input: CreateWebhookInput): Promise<Webhook> {
-    return this.request<Webhook>('POST', '/v1/webhooks', input);
+  async createWebhook(input: CreateWebhookInput): Promise<WebhookWithSecret> {
+    return this.request<WebhookWithSecret>('POST', '/v1/webhooks', input);
   }
 
   async updateWebhook(id: string, input: UpdateWebhookInput): Promise<Webhook> {
     return this.request<Webhook>('PATCH', `/v1/webhooks/${id}`, input);
+  }
+
+  async renewWebhookSecret(id: string): Promise<WebhookWithSecret> {
+    return this.request<WebhookWithSecret>('POST', `/v1/webhooks/${id}/secret`);
   }
 
   async deleteWebhook(id: string): Promise<void> {

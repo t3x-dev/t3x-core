@@ -873,8 +873,8 @@ export type ShareTokenInsert = typeof shareTokens.$inferInsert;
 /**
  * Webhooks for subscribing to T3X events.
  *
- * Receives POST callbacks when events occur (commit.created, merge.completed, etc.).
- * Secret is stored as plaintext (needed for HMAC signing).
+ * Receives POST callbacks when events occur (merge.completed).
+ * The secret is stored encrypted and signs every message.
  */
 export const webhooks = pgTable(
   'webhooks',

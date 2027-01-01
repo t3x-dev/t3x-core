@@ -30,6 +30,7 @@ export type {
   ShareLink,
   UpdateWebhookInput,
   WebhookData,
+  WebhookWithSecret,
 } from '@/infrastructure/misc';
 export type {
   CreateYSchemaValidationRunPayload,

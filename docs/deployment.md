@@ -124,7 +124,7 @@ per-path fallback bucket. Cloud assemblers can instead pass a compatible
 `RateLimitStore` to `createApp`; the store must provide an atomic consume
 operation shared by every instance.
 
-Before saving provider keys or deploy-agent tokens, configure
+Before saving provider keys or webhooks, configure
 `T3X_CREDENTIAL_ENCRYPTION_KEY` as a base64-encoded 32-byte key:
 
 ```bash

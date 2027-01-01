@@ -515,10 +515,13 @@ export {
   deleteWebhook,
   findWebhookById,
   findWebhooksByEvent,
+  getWebhookSigningKey,
   listWebhooks,
+  renewWebhookSecret,
   type UpdateWebhookInput as UpdateWebhookStorageInput,
   updateWebhook,
   type WebhookOutput,
+  type WebhookWithSecret,
 } from './webhooks';
 // YOps Log (Phase 2 — semantic yops tracking)
 export {

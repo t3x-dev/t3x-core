@@ -9,7 +9,6 @@ import {
 } from '../lib/project-access';
 import { ErrorResponseSchema, SuccessResponseSchema } from '../schemas/common';
 import { WebhookResponse } from '../schemas/webhook-contracts';
-import { toMaskedWebhook } from './webhooks.openapi';
 
 export const automationsRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
@@ -60,7 +59,7 @@ automationsRoutes.openapi(listAutomationsRoute, async (c) => {
           ...project,
           can_edit: actions.get(project.project_id)?.includes('project:edit') ?? false,
         })),
-        webhooks: webhooks.map(toMaskedWebhook),
+        webhooks,
       },
     },
     200

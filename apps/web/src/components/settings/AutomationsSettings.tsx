@@ -8,14 +8,20 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { formatUserFacingError } from '@/domain/format/errors';
 import { useProjectDetail } from '@/hooks/projects/useProjectDetail';
 import { useAutomations } from '@/hooks/settings/useAutomations';
-import { useRowAction } from '@/hooks/settings/useRowAction';
+import { copyText, useRowAction } from '@/hooks/settings/useRowAction';
 import { useWebhookCommands } from '@/hooks/webhooks/useWebhookCommands';
 import palette from '@/styles/management-palette.module.css';
-import type { CreateWebhookInput, UpdateWebhookInput, WebhookData } from '@/types/api';
+import type {
+  CreateWebhookInput,
+  UpdateWebhookInput,
+  WebhookData,
+  WebhookWithSecret,
+} from '@/types/api';
 import {
   IconTile,
   RowButton,
   RowMenu,
+  SettingsDialog,
   SettingsGroup,
   SettingsList,
   SettingsNote,
@@ -40,6 +46,8 @@ export function AutomationsSettings() {
     name: string;
     run: () => Promise<void>;
   }>();
+  const [renewing, setRenewing] = useState<{ id: string; name: string }>();
+  const [created, setCreated] = useState<WebhookWithSecret>();
   // T3X keeps no list of deliveries, so a test only says how it went while this page is open.
   const [tests, setTests] = useState<Record<string, { label: string; tone: Tone }>>({});
 
@@ -104,7 +112,9 @@ export function AutomationsSettings() {
           {webhooks.map((webhook) => {
             const id = webhook.webhook_id;
             const name = URL.parse(webhook.url)?.host ?? webhook.url;
-            const result = tests[id];
+            const result =
+              tests[id] ??
+              (webhook.signed ? undefined : { label: 'Needs a new secret', tone: 'bad' as const });
             return (
               <SettingsRow
                 key={id}
@@ -127,9 +137,10 @@ export function AutomationsSettings() {
                         { label: 'Edit', onSelect: () => setEditor({ webhook }) },
                         {
                           label: 'Send test',
-                          disabled: !webhook.active,
+                          disabled: !webhook.active || !webhook.signed,
                           onSelect: () => void test(webhook),
                         },
+                        { label: 'New secret', onSelect: () => setRenewing({ id, name }) },
                         {
                           label: webhook.active ? 'Turn off' : 'Turn on',
                           onSelect: () =>
@@ -160,7 +171,39 @@ export function AutomationsSettings() {
           webhook={editor.webhook}
           scope={scope}
           onSaved={refetch}
+          onCreated={setCreated}
           onClose={() => setEditor(null)}
+        />
+      )}
+      {created && (
+        <SettingsDialog
+          title="Copy the secret"
+          description="The other tool uses it to check that a message is from T3X. T3X shows it only this once."
+          closeLabel="Done"
+          onClose={() => setCreated(undefined)}
+        >
+          <code>{created.secret}</code>
+          <RowButton onClick={() => void copyText(created.secret, 'Secret copied')}>
+            Copy secret
+          </RowButton>
+        </SettingsDialog>
+      )}
+      {renewing && (
+        <AlertDialog
+          open
+          contentClassName={palette.scope}
+          title={`Make a new secret for ${renewing.name}?`}
+          description="The old one stops at once. The other tool refuses messages until it has the new one."
+          confirmLabel="Make new secret"
+          onOpenChange={(open) => !open && setRenewing(undefined)}
+          onConfirm={() => {
+            setRenewing(undefined);
+            void change(
+              renewing.id,
+              () => webhooksApi.renewWebhookSecret(renewing.id).then(setCreated),
+              ''
+            );
+          }}
         />
       )}
       {removing && (
@@ -186,11 +229,13 @@ function WebhookEditor({
   webhook,
   scope,
   onSaved,
+  onCreated,
   onClose,
 }: {
   webhook: WebhookData | null;
   scope: string;
   onSaved: () => void;
+  onCreated: (webhook: WebhookWithSecret) => void;
   onClose: () => void;
 }) {
   const local = process.env.NEXT_PUBLIC_AUTH_DISABLED?.toLowerCase() === 'true';
@@ -230,10 +275,12 @@ function WebhookEditor({
             save(() =>
               webhook
                 ? webhooksApi.updateWebhook(webhook.webhook_id, input as UpdateWebhookInput)
-                : webhooksApi.createWebhook({
-                    ...(input as CreateWebhookInput),
-                    project_id: projectId || undefined,
-                  })
+                : webhooksApi
+                    .createWebhook({
+                      ...(input as CreateWebhookInput),
+                      project_id: projectId || undefined,
+                    })
+                    .then(onCreated)
             )
           }
         />

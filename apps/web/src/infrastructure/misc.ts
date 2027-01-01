@@ -99,23 +99,25 @@ export interface WebhookData {
   project_id: string | null;
   url: string;
   events: string[];
-  secret: string | null;
+  /** False when it needs a new secret before it can send. */
+  signed: boolean;
   active: boolean;
   created_at: string;
   updated_at: string;
 }
 
+/** The secret is readable only in the answer that made it. */
+export type WebhookWithSecret = WebhookData & { secret: string };
+
 export interface CreateWebhookInput {
   url: string;
   events: string[];
-  secret?: string;
   project_id?: string;
 }
 
 export interface UpdateWebhookInput {
   url?: string;
   events?: string[];
-  secret?: string;
   active?: boolean;
 }
 
@@ -125,13 +127,13 @@ export async function listWebhooks(projectId?: string): Promise<WebhookData[]> {
   return handleResponse<WebhookData[]>(res);
 }
 
-export async function createWebhook(input: CreateWebhookInput): Promise<WebhookData> {
+export async function createWebhook(input: CreateWebhookInput): Promise<WebhookWithSecret> {
   const res = await fetchWithTimeout(`${API_V1}/webhooks`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
-  return handleResponse<WebhookData>(res);
+  return handleResponse<WebhookWithSecret>(res);
 }
 
 export async function updateWebhook(id: string, input: UpdateWebhookInput): Promise<WebhookData> {
@@ -141,6 +143,11 @@ export async function updateWebhook(id: string, input: UpdateWebhookInput): Prom
     body: JSON.stringify(input),
   });
   return handleResponse<WebhookData>(res);
+}
+
+export async function renewWebhookSecret(id: string): Promise<WebhookWithSecret> {
+  const res = await fetchWithTimeout(`${API_V1}/webhooks/${id}/secret`, { method: 'POST' });
+  return handleResponse<WebhookWithSecret>(res);
 }
 
 export async function deleteWebhook(id: string): Promise<void> {

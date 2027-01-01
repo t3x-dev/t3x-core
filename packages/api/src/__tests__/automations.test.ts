@@ -29,7 +29,6 @@ async function account(name: string) {
     projectId,
     url: `https://${name}.example.test`,
     events: ['merge.completed'],
-    secret: 'secret-1234',
   });
   return projectId;
 }
@@ -60,8 +59,9 @@ it('lists only the webhooks of projects the caller may list', async () => {
   const { data } = await list('first');
   expect(data).toMatchObject({
     projects: [{ project_id: first, name: 'first', can_edit: true }],
-    webhooks: [{ project_id: first, url: 'https://first.example.test', secret: '****1234' }],
+    webhooks: [{ project_id: first, url: 'https://first.example.test', signed: true }],
   });
+  expect(JSON.stringify(data)).not.toContain('secret');
   expect([data.projects, data.webhooks].map((rows) => rows.length)).toEqual([1, 1]);
 
   vi.stubEnv('AUTH_DISABLED', 'true');

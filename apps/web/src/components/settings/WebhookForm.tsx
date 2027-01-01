@@ -1,7 +1,6 @@
 'use client';
 
 import { WEBHOOK_EVENTS } from '@t3x-dev/api-client';
-import { Eye, EyeOff } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { RepositoryProjectPicker } from '@/components/project/RepositoryProjectPicker';
 import { Button } from '@/components/ui/button';
@@ -42,10 +41,8 @@ export function WebhookForm({
   const { t } = useTerminology();
   const [url, setUrl] = useState(webhook?.url ?? '');
   const [events, setEvents] = useState<string[]>(webhook?.events ?? FIRST_EVENTS);
-  const [secret, setSecret] = useState('');
-  const [showSecret, setShowSecret] = useState(false);
   const address = url.trim();
-  const badUrl = address !== '' && !URL.canParse(address);
+  const badUrl = address !== '' && URL.parse(address)?.protocol !== 'https:';
   const valid =
     address !== '' &&
     !badUrl &&
@@ -58,7 +55,7 @@ export function WebhookForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (valid && !loading) void onSubmit({ url: address, events, secret: secret || undefined });
+    if (valid && !loading) void onSubmit({ url: address, events });
   }
 
   return (
@@ -91,7 +88,7 @@ export function WebhookForm({
           />
           {badUrl && (
             <p id="webhook-url-error" className={styles.problem}>
-              Enter a full address, such as https://example.com/webhook.
+              Enter a full address that starts with https://, such as https://example.com/webhook.
             </p>
           )}
         </div>
@@ -116,27 +113,6 @@ export function WebhookForm({
           ))}
           {events.length === 0 && <p className={styles.problem}>Choose at least one event.</p>}
         </fieldset>
-        <div className={styles.field}>
-          <Label htmlFor="webhook-secret">Secret (optional)</Label>
-          <div className={styles.inputWrap}>
-            <Input
-              id="webhook-secret"
-              type={showSecret ? 'text' : 'password'}
-              placeholder={webhook ? 'Not changed' : ''}
-              value={secret}
-              onChange={(event) => setSecret(event.target.value)}
-              disabled={loading}
-            />
-            <button
-              type="button"
-              aria-label={showSecret ? 'Hide secret' : 'Show secret'}
-              className={styles.clearButton}
-              onClick={() => setShowSecret(!showSecret)}
-            >
-              {showSecret ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-            </button>
-          </div>
-        </div>
         {error && (
           <p role="alert" className={styles.problem}>
             {error}

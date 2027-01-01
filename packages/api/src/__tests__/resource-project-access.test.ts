@@ -131,5 +131,8 @@ describe('project ownership on child-resource routes', () => {
     expect(
       (await app.request(`/v1/webhooks/${webhook.webhook_id}/test`, { method: 'POST' })).status
     ).toBe(403);
+    expect(
+      (await app.request(`/v1/webhooks/${webhook.webhook_id}/secret`, { method: 'POST' })).status
+    ).toBe(403);
   });
 });
