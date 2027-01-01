@@ -226,7 +226,8 @@ export function checkItems(record: CheckRecord): CheckItem[] {
     }));
   }
   if (record.kind === 'pull-request') {
-    return entries(p.checks).flatMap((check) => {
+    return contentChecks(entries(p.checks) as { kind?: string }[]).flatMap((entry) => {
+      const check: Record<string, unknown> = entry;
       const message = textValue(check.message);
       if (check.status === 'passed' && isEmptyPullRequestCheck(message)) return [];
       return {
@@ -261,7 +262,7 @@ export function checkItems(record: CheckRecord): CheckItem[] {
     },
   ];
 }
-/** Each PR check keeps only its latest result, so the worst of them is the result of the PR. */
+/** The worst of the checks is the result of the run. */
 function prOutcome(items: readonly CheckItem[]) {
   const has = (...statuses: string[]) => items.some((item) => statuses.includes(item.status));
   if (!items.length) return 'not_observed';
@@ -270,6 +271,51 @@ function prOutcome(items: readonly CheckItem[]) {
   if (has('pending', 'running')) return 'pending';
   if (items.every((item) => item.status === 'passed')) return 'passed';
   return has('warning') ? 'warning' : 'no_conclusion';
+}
+
+export interface PullRequestRun {
+  number: number;
+  source: string;
+  target: string;
+  actor: string;
+  time: string;
+  checks: Record<string, unknown>[];
+}
+
+/** Every saved run of a pull request, newest first. */
+export function pullRequestRuns(record: CheckRecord): PullRequestRun[] {
+  return entries(record.payload.runs).map((run) => ({
+    number: Number(run.number),
+    source: textValue(run.source_commit_hash),
+    target: textValue(run.target_commit_hash),
+    actor: textValue(run.actor_id),
+    time: textValue(run.created_at),
+    checks: entries(run.checks),
+  }));
+}
+
+/** The record as one of its earlier runs left it. Without a choice it is the current result. */
+export function atPullRequestRun(record: CheckRecord, run?: string | null, check?: string | null) {
+  const runs = pullRequestRuns(record);
+  const current = entries(record.payload.checks).some(({ checkId }) => checkId === check);
+  const chosen = run
+    ? runs.find(({ number }) => String(number) === run)
+    : check && !current
+      ? runs.find(({ checks }) => checks.some(({ checkId }) => checkId === check))
+      : undefined;
+  if (!chosen || chosen.number === runs[0]?.number) return record;
+  return {
+    ...record,
+    created_at: chosen.time,
+    payload: {
+      ...record.payload,
+      checks: chosen.checks,
+      source_commit_hash: chosen.source,
+      target_base_commit_hash: chosen.target,
+      newer_run: true,
+      run_number: chosen.number,
+    },
+  };
 }
 
 export function checkRecordView(record: CheckRecord) {
@@ -329,7 +375,9 @@ export function checkRecordView(record: CheckRecord) {
       record.kind === 'review'
         ? 'Saved review evidence. This snapshot does not confirm the current Workspace revision.'
         : record.kind === 'pull-request'
-          ? 'Rerunning replaces these results. Earlier runs are not retained.'
+          ? p.newer_run
+            ? 'An earlier run. The newer ones are below.'
+            : ''
           : 'Saved validation result for the recorded input. Current commit or merge eligibility is evaluated separately.',
   };
 }

@@ -738,7 +738,7 @@ describe('Repository Checks', () => {
     expect(moved).toHaveTextContent('Blocked');
   });
 
-  it('labels PR data as replaceable current readiness', async () => {
+  it('says that a PR without results has not run, and leads back to it', async () => {
     mocks.detail.mockResolvedValue({
       id: 'pull-request:pr1',
       kind: 'pull-request',
@@ -753,7 +753,7 @@ describe('Repository Checks', () => {
     });
     mocks.pathname = '/project/p/checks/pull-request%3Apr1';
     render(<ProjectChecksPage projectId="p" recordId="pull-request:pr1" />);
-    expect(await screen.findByText(/Rerunning replaces these results/)).toBeInTheDocument();
+    expect(await screen.findByText(/No checks have run for this pull request/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open PR checks' })).toHaveAttribute(
       'href',
       '/project/p?tab=pull-requests&pr=1&prTab=checks&returnTo=' +
@@ -768,5 +768,44 @@ describe('Repository Checks', () => {
     expect(repositoryLocation('/owner/repo', '', href.searchParams.toString())).toBe(
       '/owner/repo/pull-requests?pr=1&prTab=checks&returnTo=' + encodeURIComponent(mocks.pathname)
     );
+  });
+
+  it('lists the earlier runs of a PR and opens the one that a link names', async () => {
+    const check = (checkId: string, status: string) => ({
+      checkId,
+      status,
+      kind: 'review_requirement',
+      title: 'Merged content against merged Schema',
+    });
+    const run = (number: number, status: string) => ({
+      number,
+      source_commit_hash: `source-${number}`,
+      target_commit_hash: 'target',
+      actor_id: 'user:kim',
+      created_at: record.created_at,
+      checks: [check(`c${number}`, status)],
+    });
+    mocks.detail.mockResolvedValue({
+      id: 'pull-request:pr1',
+      address: 'pr-1',
+      kind: 'pull-request',
+      created_at: record.created_at,
+      payload: {
+        number: 1,
+        title: 'Change',
+        source_branch: 'feature',
+        target_branch: 'main',
+        checks: [check('c2', 'passed')],
+        runs: [run(2, 'passed'), run(1, 'blocked')],
+      },
+    });
+    mocks.pathname = '/owner/repo/checks/pr-1';
+    mocks.query = 'check=c1';
+    render(<ProjectChecksPage projectId="p" recordId="pr-1" />);
+    expect(await screen.findByText(/An earlier run/)).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Values follow the Schema' })).toBeVisible();
+    expect(screen.getByRole('link', { name: /^Run 1/ })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('link', { name: /^Run 1/ })).toHaveTextContent('0 of 1 passed');
+    expect(screen.getByRole('link', { name: /^Run 2/ })).toHaveAttribute('href', mocks.pathname);
   });
 });

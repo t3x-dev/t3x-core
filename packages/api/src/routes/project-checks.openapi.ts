@@ -3,6 +3,7 @@ import {
   type AnyDB,
   findValidationRunDetailsById,
   listProjectCheckRecords,
+  listPullRequestCheckRuns,
   listPullRequestChecks,
 } from '@t3x-dev/storage';
 import { getDB } from '../lib/db';
@@ -164,6 +165,17 @@ projectChecksRoutes.openapi(getProjectCheckRoute, async (c) => {
           readDB,
           String(found.payload.pull_request_id)
         );
+        // Every finished run, newest first. The newest can be older than the current state.
+        found.payload.runs = (
+          await listPullRequestCheckRuns(readDB, String(found.payload.pull_request_id))
+        ).map((run) => ({
+          number: run.number,
+          source_commit_hash: run.sourceCommitHash,
+          target_commit_hash: run.targetCommitHash,
+          actor_id: run.actorId,
+          checks: run.checks,
+          created_at: run.createdAt.toISOString(),
+        }));
       }
       return found;
     },

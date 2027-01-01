@@ -229,7 +229,12 @@ test('filter PRs and inspect the checks recorded for that proposal', async ({
       animations: 'disabled',
     });
     await page.goto(original);
-    await expect(page.getByText(/no longer in the saved PR summary/)).toBeVisible();
+    // An old link opens the run it came from. The newer run is one click away.
+    await expect(page.getByText(/An earlier run/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+    const runs = page.getByRole('list', { name: 'Runs' });
+    await expect(runs.getByRole('link', { name: /^Run 1 / })).toHaveAttribute('aria-current', 'true');
+    await expect(runs.getByRole('link', { name: /^Run 2 / })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath('prchecks-replaced.png'),
       animations: 'disabled',
