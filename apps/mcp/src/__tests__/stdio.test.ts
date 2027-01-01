@@ -80,22 +80,23 @@ describe('apps/mcp stdio subprocess smoke', () => {
       expect(names).toEqual(
         expect.arrayContaining([
           't3x_query',
-          't3x_commit',
+          't3x_read',
+          't3x_public',
           't3x_edit',
-          't3x_diff',
           't3x_context',
           't3x_propose_change',
+          't3x_create_pull_request',
+          't3x_read_pull_request',
           't3x_merge_pull_request',
           't3x_update_pull_request',
           't3x_issue',
           't3x_create_repository',
           't3x_resolve_repository',
-          't3x_committed_state',
           't3x_open_workspace',
-          't3x_draft_review',
-          't3x_commit_result',
         ])
       );
+      // One way to make a change. The single steps behind it answer without being listed.
+      expect(names).not.toContain('commit_transition');
       expect(names).not.toContain('t3x_admin');
       expect(names).not.toContain('t3x_extract');
       expect(names).not.toContain('attach_statement');
@@ -163,6 +164,7 @@ describe('apps/mcp stdio subprocess smoke', () => {
           't3x_committed_state',
           't3x_context',
           't3x_diff',
+          't3x_public',
           't3x_query',
           't3x_read',
           't3x_read_state_presentation',

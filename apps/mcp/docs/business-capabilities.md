@@ -145,7 +145,7 @@ When `main` requires independent review, replace the outcome before confirmation
 
 | User task | Default | Advanced setting |
 | --- | --- | --- |
-| Set a time limit | Seven days, with a reminder before expiry | Change the expiry, renew or end access early |
+| Set a time limit | Seven days. The app renews its access until then. Up to six months | Change the expiry, renew or end access early |
 | Limit where the Agent works | This repository, subject to the rules on each branch | Restrict writable branches for one repository. Choose more repositories on the main page |
 | Limit what the Agent does | Commit on a branch, never straight to main, and ask before a pull request and a merge | Set State, Schema or Pull requests to Read on the main page. Enable changes to a shared preview separately |
 | Merge every change personally | The Agent asks before each merge | Turn off **AI apps may merge** in repository Settings. Changing an existing branch protection is a separate action for a person authorized to manage it |

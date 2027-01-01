@@ -168,7 +168,7 @@ export function createMcpServer(options: McpServerOptions) {
   });
 
   // 2. Build tool definitions array and handlers map
-  const tools: ToolDef[] = activeEntries.map((e) => e.def);
+  const tools: ToolDef[] = activeEntries.flatMap(({ def }) => exposure.listed(def) ?? []);
   const entries = new Map(activeEntries.map((entry) => [entry.def.name, entry]));
 
   // 3. Create the MCP server

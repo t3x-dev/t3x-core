@@ -5,7 +5,8 @@
 "@t3x-dev/storage": minor
 ---
 
-A connected AI app can create a private project and commit its first version, write in issues, and
-comment on, edit, close and reopen a pull request or delete its branch. It has the rights of the
-person who connected it and signs as, for example, "Codex for @dana". Three new tools do this:
-`t3x_create_repository`, `t3x_issue` and `t3x_update_pull_request`.
+A connected AI app can do what its person can do. It creates a private project and commits its first
+version, writes issues, and comments on, edits, closes and reopens a pull request or deletes its
+branch. In a public project of somebody else it reads, writes issues and comments, and sends a pull
+request from a copy. It signs as, for example, "Codex for @dana". Access renews by itself up to the
+chosen time, which can now be six months. An app that has the whole path sees 22 tools instead of 40.

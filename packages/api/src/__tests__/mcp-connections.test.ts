@@ -14,10 +14,7 @@ import {
 } from '@t3x-dev/storage';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
-import {
-  commitRepositoryYOpsState,
-  createRepositoryYOpsStateFromSemanticContent,
-} from '../lib/repository-state-transition';
+import { commitRepositoryYOpsState } from '../lib/repository-state-transition';
 import {
   requestPrincipalFromApiKey,
   requestPrincipalFromSession,
@@ -75,11 +72,9 @@ describe('App connections to several projects', () => {
       await disconnectApp(setup.db, userId, app.id);
   });
 
+  /** As an app writes it: a plain document, with a value beside the sections. */
   const trip = (hotel: string) =>
-    createRepositoryYOpsStateFromSemanticContent({
-      trees: [{ key: 'trip', slots: { hotel }, children: [] }],
-      relations: [],
-    });
+    createYOpsState({ trip: { hotel }, days: { quiet: true }, year: 2027 } as never);
   const connect = (
     projects: 'all' | string[],
     mode: 'read' | 'prepare' | 'commit' = 'prepare',
@@ -641,6 +636,10 @@ describe('App connections to several projects', () => {
       SELECT author_id, merged_at IS NOT NULL AS merged FROM pull_requests
       WHERE project_id=${shared} AND number=${sent.data.number}`;
     expect(pull).toMatchObject({ author_id: expect.stringMatching(/^agent:/), merged: false });
+    const branchNow = await all('GET', `${at}/pull-requests/${sent.data.number}`);
+    // Only what the copy changed. Its own form fits the original.
+    expect(JSON.stringify(branchNow.data.review.changes)).toContain('At the station');
+    expect(JSON.stringify(branchNow.data.review.changes)).not.toContain('quiet');
     const words = { body: 'I checked the address.' };
     const said = await all('POST', `${at}/pull-requests/${sent.data.number}/comments`, words);
     expect(said.status).toBe(201);

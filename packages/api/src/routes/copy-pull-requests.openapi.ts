@@ -1,7 +1,7 @@
 /** Sends the changes of a person's own copy to the public project that it came from. */
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { branchNameProblem, ProjectOriginalSchema, SentChangesSchema } from '@t3x-dev/api-client';
-import { validateTree } from '@t3x-dev/core';
+import { createYOpsState, validateTree } from '@t3x-dev/core';
 import {
   type AnyDB,
   addPullRequestActivity,
@@ -9,6 +9,7 @@ import {
   findBranchLike,
   findLastChangesFromCopy,
   findProjectOrigin,
+  getVerifiedTransitionCommitGraph,
   insertBranch,
   type Project,
   resolveRepositoryProjectWithAddress,
@@ -21,7 +22,11 @@ import { errorResponse, zodErrorHook } from '../lib/errors';
 import { assertProjectEditAndRead } from '../lib/project-access';
 import { requireVisitor } from '../lib/public-access';
 import { sharesAll } from '../lib/public-repository';
-import { loadRepositoryCommit, summarizeBranchChanges } from '../lib/pull-request-comparison';
+import {
+  loadRepositoryCommit,
+  type RepositoryCommitView,
+  summarizeBranchChanges,
+} from '../lib/pull-request-comparison';
 import {
   commitRepositoryYOpsState,
   createRepositoryYOpsStateFromSemanticContent,
@@ -120,6 +125,23 @@ async function planSending(
     branch: untouched ? { name: branch.name, head: last!.branchCommit } : null,
     pullRequest: active && (untouched || waiting) ? last!.pullRequest : null,
   };
+}
+
+/** What the original holds after the change, in its own form. Null when the two do not fit. */
+async function contentForOriginal(
+  db: AnyDB,
+  copyId: string,
+  head: RepositoryCommitView,
+  start: RepositoryCommitView
+) {
+  if (head.format !== start.format) return null;
+  if (head.format === 'document') {
+    const graph = await getVerifiedTransitionCommitGraph(db, copyId, head.hash);
+    return graph && createYOpsState(graph.state.value as Parameters<typeof createYOpsState>[0]);
+  }
+  // The copy never got the relations, so leaving them out is not a change that it made.
+  const content = { trees: head.content.trees, relations: start.content.relations };
+  return validateTree(content).valid ? createRepositoryYOpsStateFromSemanticContent(content) : null;
 }
 
 async function freeBranchName(db: AnyDB, projectId: string, base: string) {
@@ -231,9 +253,8 @@ copyPullRequestRoutes.openapi(sendRoute, async (c) => {
     kind: author.actorId === author.personId ? 'human' : 'agent',
     id: author.actorId,
   };
-  // The copy never got the relations, so leaving them out is not a change that it made.
-  const content = { trees: plan.head.content.trees, relations: start.content.relations };
-  if (plan.head.format !== start.format || !validateTree(content).valid)
+  const changed = await contentForOriginal(db, copyId, plan.head, start);
+  if (!changed)
     return errorResponse(c, 'INVALID_REQUEST', 'These changes do not fit the original any more.');
   if (!plan.branch && new_branch !== undefined) {
     const taken = await findBranchLike(db, projectId, new_branch);
@@ -262,7 +283,7 @@ copyPullRequestRoutes.openapi(sendRoute, async (c) => {
         projectId,
         refName: into.name,
         expectedHead: into.head,
-        target: createRepositoryYOpsStateFromSemanticContent(content),
+        target: changed,
         actor,
         intent: title,
       });

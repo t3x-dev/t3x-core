@@ -127,12 +127,10 @@ it('accepts only known nested scopes and never adds an unrequested higher mode',
     );
   expect(request('repository:read repository:prepare').mode).toBe('prepare');
   expect(request('repository:read repository:read').mode).toBe('read');
-  for (const invalid of [
-    '',
-    'admin',
-    'repository:read offline_access',
-    'repository:read\trepository:commit',
-  ]) {
+  // Renewing access says nothing about what the app may do.
+  expect(request('repository:read offline_access').mode).toBe('read');
+  expect(request('offline_access').mode).toBe('commit');
+  for (const invalid of ['', 'admin', 'repository:read\trepository:commit']) {
     expect(() => request(invalid)).toThrow(/scope/);
   }
 });

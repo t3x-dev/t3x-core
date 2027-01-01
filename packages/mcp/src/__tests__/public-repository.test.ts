@@ -68,6 +68,8 @@ it('copies a public repository into the account of the person', async () => {
   api.createProject.mockResolvedValue({ project_id: 'p-10', canonical_path: '/ben/kyoto' });
   const made = read(await createRepositoryHandler({ name: 'kyoto', copy_of: repository }));
   expect(made.repository).toBe('ben/kyoto');
+  // Only the whole answer says whether it can be copied.
+  expect(api.readPublicRepository).toHaveBeenCalledWith('mira', 'kyoto');
   expect(api.createProject).toHaveBeenCalledWith({
     name: 'kyoto',
     copy: { project_id: 'p-9', with_content: true },

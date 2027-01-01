@@ -37,8 +37,7 @@ export const createRepositoryHandler: ToolHandler = async ({ name, description, 
     const from =
       copy_of === undefined
         ? null
-        : (await client.readPublicRepository(...repositoryAddress(copy_of), { values: 'false' }))
-            .use;
+        : (await client.readPublicRepository(...repositoryAddress(copy_of))).use;
     if (copy_of !== undefined && !from?.content)
       throw new T3xApiError('NOT_FOUND', `${copy_of} does not share its content for a copy.`, 404);
     const project = await client.createProject({

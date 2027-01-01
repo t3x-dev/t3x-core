@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 119;
+export const POSTGRES_SCHEMA_VERSION = 120;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -2851,6 +2851,12 @@ async function recordSchemaVersion(
     ALTER TABLE project_visibility_events ADD COLUMN IF NOT EXISTS public_issues TEXT;
   `);
   // v119. Every run of the checks of a pull request is kept, in pull_request_check_runs above.
+  // v120. An app renews its access itself, with a token that works once.
+  await sql.unsafe(`
+    ALTER TABLE repository_agent_delegations
+      ADD COLUMN IF NOT EXISTS renewal INTEGER NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS renewed_at TIMESTAMPTZ;
+  `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)
     VALUES (TRUE, ${POSTGRES_SCHEMA_VERSION}, NOW())
