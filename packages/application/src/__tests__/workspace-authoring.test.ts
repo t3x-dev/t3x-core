@@ -313,10 +313,10 @@ describe('publishDraftAction guards', () => {
     const base = { plan: { title: 'New', price: 1, 'a/b': { x: 1, y: 2 }, extra: true }, note: 1 };
     const historical = { note: 1, plan: { 'a/b': { x: 1 }, gone: {}, price: 1, title: 'Old' } };
     expect(restoreDocumentOperations(base, historical)).toEqual([
-      { unset: { path: '"plan"/"a/b"/"y"' } },
-      { set: { path: '"plan"/"gone"', value: {} } },
-      { set: { path: '"plan"/"title"', value: 'Old' } },
-      { unset: { path: '"plan"/"extra"' } },
+      { set: '/plan/title', to: 'Old', was: 'New' },
+      { remove: '/plan/a~1b/y' },
+      { remove: '/plan/extra' },
+      { add: {}, in: '/plan', name: 'gone' },
     ]);
   });
 });

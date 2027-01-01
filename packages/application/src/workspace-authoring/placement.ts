@@ -1,8 +1,18 @@
-import type { NativeYOp as YOp } from '@t3x-dev/core';
 import {
+  isYOpsStep,
+  type NativeYValue,
   parseNativeYOpsPath as parsePath,
   REPOSITORY_SEMANTIC_CONTENT_DOMAIN,
+  readYOpsPlace,
   type TreeNode,
+  type NativeYOp as YOp,
+  type YOpsStep,
+  yopsFieldStep,
+  yopsPathOfPlace,
+  yopsPlaceOfPath,
+  yopsStepPaths,
+  yopsStepRelocation,
+  yopsStepsFromOperations,
 } from '@t3x-dev/core';
 import { applyDraftYOps, isMapping } from './document';
 import { yValuesEqual } from './replay';
@@ -304,10 +314,129 @@ function placedMove(name: string, fields: Fields, full: readonly Segment[][]): P
   return [{ from, to: to ?? [...from.slice(0, -1), fields.to as string] }];
 }
 
-function placeOperation(
-  document: StoredTrees,
-  operation: YOp
-): { operations: YOp[]; moves: PlacedMove[] } {
+interface Placing {
+  operations: YOp[];
+  moves: PlacedMove[];
+  /** The document after it, when placing it already did it. */
+  document?: DraftDocument;
+}
+
+/** The fields of a step that hold a place. */
+const PLACES = ['set', 'remove', 'rename', 'move', 'in', 'before', 'after'] as const;
+
+const placeNames = (place: string) => {
+  const read = readYOpsPlace(place);
+  return 'steps' in read ? read.steps : [];
+};
+
+/** Where a step acts: an addition acts at its new name, the other words at the thing itself. */
+const actsAt = (step: YOpsStep) => yopsStepPaths(step).map(parsePath);
+
+/** The steps that say the same in the stored layout. */
+function storedSteps(document: StoredTrees, operations: readonly YOp[]): YOpsStep[] {
+  const written = yopsStepsFromOperations(document as NativeYValue, operations);
+  if (!written.ok) throw new DraftPlacementError(written.message);
+  return written.steps;
+}
+
+/** The names of an entry that moves or gets another name, when the step uses the stored layout. */
+function storedMove(trees: readonly Node[], step: YOpsStep): PlacedMove[] {
+  if (!('move' in step) || step.in === undefined) return [];
+  const from = entryNames(trees, parsePath(yopsPathOfPlace(step.move)));
+  const list = parsePath(yopsPathOfPlace(step.in));
+  const owner = entryNames(trees, list.slice(0, -1));
+  const last = list.at(-1);
+  if (!from || !owner || last?.type !== 'key' || last.value !== 'children') return [];
+  const to = [...owner, from.at(-1)!];
+  return to.join('\0') === from.join('\0') ? [] : [{ from, to }];
+}
+
+function placeStep(document: StoredTrees, step: YOpsStep): Placing {
+  const { trees } = document.content;
+  const targets = actsAt(step);
+  if (usesStoredPath(document, 'remove' in step ? 'drop' : 'set', targets))
+    return { operations: [step], moves: storedMove(trees, step) };
+
+  // People often leave out the name that holds the whole document.
+  const first = fullPath(trees, targets[0]!);
+  const root = first.length === targets[0]!.length ? '' : yopsPlaceOfPath(writeSegment(first[0]!));
+  const full = { ...step } as YOpsStep & Partial<Record<(typeof PLACES)[number], string>>;
+  for (const word of PLACES) {
+    const place = full[word];
+    if (place !== undefined) Object.assign(full, { [word]: root + place });
+  }
+  if (full.in !== undefined) {
+    // "kitchen/children" and "kitchen" are the same section.
+    const owner = withoutList(trees, parsePath(yopsPathOfPlace(full.in)));
+    if (findEntry(trees, owner)) {
+      full.in = yopsPlaceOfPath(writePath(owner));
+      // A stored item, added the way pages name its section.
+      if ('add' in full && full.name === undefined && isNode(full.add))
+        Object.assign(full, { add: nodeFields(full.add), name: full.add.key });
+    }
+  }
+
+  const relocation = yopsStepRelocation(full);
+  const moves = relocation
+    ? [{ from: placeNames(relocation.from), to: placeNames(relocation.to) }].filter(
+        // Only named entries keep an identity, not the items of a list.
+        ({ from, to }) => [...from, ...to].every((name) => !/^(?:\d+|\[.*=.*\])$/.test(name))
+      )
+    : [];
+  const inField = stepInField(document, full);
+  if (inField) {
+    const done = applyDraftYOps(document, inField);
+    if (done.ok) return { operations: inField, moves, document: done.doc };
+  }
+  // The step must work on the document as people see it. Its messages then name their places.
+  const applied = applyDraftYOps(writtenDocument(document), [full]);
+  if (!applied.ok) throw new DraftPlacementError(applied.message);
+  return { operations: storedSteps(document, documentEdits(document, applied.doc)), moves };
+}
+
+/** The stored place of something in a field of an entry, or null when it is not in one. */
+function slotPlace(document: StoredTrees, place: string) {
+  const names = placeNames(place);
+  let nodes = document.content.trees;
+  let stored = '/content/trees';
+  for (const [depth, name] of names.entries()) {
+    const index = nodes.findIndex(({ key }) => key === name);
+    const field = names[depth + 1];
+    if (index < 0 || field === undefined) return null;
+    stored += yopsPlaceOfPath(nodeSegment(nodes, index));
+    const { slots, children } = nodes[index]!;
+    if (Object.hasOwn(slots, field))
+      return {
+        place: [`${stored}/slots`, ...names.slice(depth + 1).map(yopsFieldStep)].join('/'),
+        whole: depth + 2 === names.length,
+        value: slots[field]!,
+      };
+    nodes = children;
+    stored += '/children';
+  }
+  return null;
+}
+
+/** The same step at its stored places, when all of it stays inside fields of entries. */
+function stepInField(document: StoredTrees, step: YOpsStep): YOp[] | null {
+  const stored: Record<string, string> = {};
+  for (const word of PLACES) {
+    const place = (step as Record<string, unknown>)[word];
+    if (typeof place !== 'string') continue;
+    const slot = slotPlace(document, place);
+    // A field that becomes a section, or gets another name, is stored by its entry.
+    const stays =
+      word === 'in' ||
+      word === 'remove' ||
+      ('set' in step && (!isMapping(step.to) || isMapping(slot?.value)));
+    if (!slot || (slot.whole && !stays)) return null;
+    stored[word] = slot.place;
+  }
+  return [{ ...step, ...stored } as YOpsStep];
+}
+
+function placeOperation(document: StoredTrees, operation: YOp): Placing {
+  if (isYOpsStep(operation)) return placeStep(document, operation);
   const [name, fields] = Object.entries(operation)[0] as [string, Fields];
   // The target of a rename is a name, not a path.
   const named = ['path', 'from', ...(name === 'rename' || name === 'nest' ? [] : ['to'])].filter(
@@ -369,12 +498,16 @@ export function placeDraftEdits(
   const moves: PlacedMove[] = [];
   let current: DraftDocument = document;
   for (const operation of operations) {
-    const placing = isStoredAsTrees(current)
+    const placing: Placing = isStoredAsTrees(current)
       ? placeOperation(current, operation)
       : { operations: [operation], moves: [] };
     const edits = placing.operations;
     moves.push(...placing.moves);
     placed.push(...edits);
+    if (placing.document !== undefined) {
+      current = placing.document;
+      continue;
+    }
     const applied = applyDraftYOps(current, edits);
     if (!applied.ok) throw new DraftPlacementError(applied.message);
     current = applied.doc;
