@@ -77,7 +77,6 @@ import { wireTransitionView as wireView } from '../lib/transition-control-plane/
 import {
   resolveCanonicalWorkspaceSourceCommitProjection,
   WorkspaceSourceArtifactError,
-  WorkspaceSourceInputsError,
   WorkspaceSourceRevertUnavailableError,
 } from '../lib/workspace-source-transition';
 import {
@@ -518,7 +517,6 @@ function controlPlaneError(c: Context, error: unknown) {
     error instanceof WorkspaceTransitionLegacyHeadError ||
     error instanceof WorkspaceTransitionSchemaUnavailableError ||
     error instanceof WorkspaceSourceArtifactError ||
-    error instanceof WorkspaceSourceInputsError ||
     error instanceof WorkspaceSourceRevertUnavailableError ||
     error instanceof ProposalGenerationContextError ||
     error instanceof TypeError

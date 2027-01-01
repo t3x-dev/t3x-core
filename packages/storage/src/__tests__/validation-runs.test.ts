@@ -6,7 +6,6 @@ import {
   createValidationFinding,
   createValidationRun,
   createValidationStepRun,
-  findLatestValidationRunByWorkspace,
   findValidationRunDetailsById,
 } from '../queries/validation-runs';
 import { validationFindings, validationRuns, validationStepRuns } from '../schema';
@@ -99,31 +98,6 @@ describe('Workspace validation runs storage', () => {
     expect(findingRows).toHaveLength(0);
   });
 
-  it('finds the latest workspace run for the ESPHome workflow', async () => {
-    const workspaceId = 'workspace-latest';
-    await createValidationRun(db, baseRunInput(workspaceId, 'subject_b1'));
-    await waitForTimestampTick();
-    const latestRun = await createValidationRun(db, {
-      ...baseRunInput(workspaceId, 'subject_b2'),
-      status: 'passed',
-      gate_status: 'ready',
-    });
-    await waitForTimestampTick();
-    await createValidationRun(db, {
-      ...baseRunInput(workspaceId, 'subject_other_workflow'),
-      workflow_name: 'workspace-validation/other@v0',
-    });
-
-    const latest = await findLatestValidationRunByWorkspace(db, {
-      project_id: projectId,
-      workspace_id: workspaceId,
-      workflow_name: WORKFLOW_NAME,
-    });
-
-    expect(latest?.id).toBe(latestRun.id);
-    expect(latest?.gate_status).toBe('ready');
-  });
-
   function baseRunInput(workspaceId: string, subjectHash: string) {
     return {
       project_id: projectId,
@@ -141,7 +115,3 @@ describe('Workspace validation runs storage', () => {
     };
   }
 });
-
-async function waitForTimestampTick(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 5));
-}

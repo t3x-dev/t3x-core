@@ -173,15 +173,6 @@ export type {
   TransitionNativeStatementProvider,
 } from './lib/transition-control-plane';
 export { issueWebSession, WEB_SESSION_TTL_SECONDS } from './lib/web-session';
-export type {
-  WorkspaceSourceRunnerCapability,
-  WorkspaceSourceSecretResolver,
-  WorkspaceSourceTransitionCapabilities,
-} from './lib/workspace-source-transition';
-export {
-  createWorkspaceSourceRunnerProvider,
-  WORKSPACE_SOURCE_RUNNER_PROVIDER_SOURCE,
-} from './lib/workspace-source-transition';
 export type { BearerTokenVerifier } from './middleware/auth';
 // Logger
 export { pinoLogger } from './middleware/logger';

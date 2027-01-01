@@ -9,7 +9,6 @@ import {
   findConversationById,
   findCurrentBranch,
   findTurnByHash,
-  findValidationRunProjectId,
   findYSchemaValidationRunById,
   lockAgentDelegation,
   readAgentDelegation,
@@ -206,8 +205,6 @@ async function requestedProject(c: Context, db: AnyDB): Promise<string | null | 
     collection === 'conversations' ? first : first ? undefined : c.req.query('conversation_id');
   if (conversationId) return (await findConversationById(db, conversationId))?.projectId ?? null;
   if (collection === 'turns' && first) return (await findTurnByHash(db, first))?.projectId ?? null;
-  if (collection === 'workspace-validation-runs' && first)
-    return findValidationRunProjectId(db, first);
   if (collection === 'yschema-validation-runs' && first)
     return (await findYSchemaValidationRunById(db, first))?.project_id ?? null;
   return c.req.query('project_id');

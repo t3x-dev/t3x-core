@@ -69,10 +69,6 @@ import {
   toolError,
 } from './tools/types.js';
 import { workspaceCandidateDef, workspaceCandidateHandler } from './tools/workspace-candidate.js';
-import {
-  workspaceValidationDef,
-  workspaceValidationHandler,
-} from './tools/workspace-validation.js';
 
 const require = createRequire(import.meta.url);
 const packageJson = require('../package.json') as { version?: string };
@@ -124,7 +120,6 @@ const TOOLS: ToolEntry[] = [
   { def: readPresentationDef, handler: readPresentationHandler },
   { def: revisePresentationDef, handler: revisePresentationHandler },
   { def: restoreContentDef, handler: restoreContentHandler },
-  { def: workspaceValidationDef, handler: workspaceValidationHandler },
 ];
 
 // ── Server instructions ──

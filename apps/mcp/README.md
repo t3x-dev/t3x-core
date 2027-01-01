@@ -183,7 +183,6 @@ capabilities:
 | `sources:ingest` | Create a Source Thread, append machine-origin text, upload an attachment, and recover the request receipt |
 | `sources:generate` | Generate a governed candidate from exact authorized Sources at a saved Workspace revision |
 | `runs`, `runs:trigger` | Independently enable reading saved Commit YSchema Runs or starting a Run |
-| `runs:workspace`, `runs:workspace:trigger` | Independently enable reading owned exact Draft validation Runs or starting a Run |
 | `state:presentation:revise` | Commit a complete author presentation on a ref at an expected head |
 | `pages:propose` | Offer a design for the shared page that a person approves in Share |
 | `state:restore` | Restore historical structured Content to a fresh owned Draft |
@@ -258,20 +257,6 @@ Use `action=read` with the same project ID and returned `run_id` to retrieve
 the saved result after newer Commits or Runs exist. Each successful trigger
 creates a new Run. The API requires project edit access to trigger and
 project read access to retrieve a saved result.
-
-### Workspace validation
-
-Use `t3x_workspace_validation` with `action=run` and the exact saved
-`expected_workspace_revision`. For an authoring-managed Draft, also send
-`expected_composition_revision` from `workspace_activity`. This workflow
-validates the saved ESPHome `device` input. The API returns a conflict if
-the input revisions differ at capture. A later edit leaves the result bound to
-the captured revisions, subject digest, and input digest.
-
-Use `action=read` with the project, Workspace and Run ID to recover the
-recorded status, failure reason and findings. Exact Draft Runs require
-project access and the Workspace owner recorded at creation. This applies to
-Run reads and project Checks. Legacy Runs retain their project visibility.
 
 ### Restore historical Content
 
@@ -385,9 +370,9 @@ Select other phases by their names in the plan:
 ```bash
 node tools/mcp-qualification.mjs --run repositories workspace-candidate schema-authoring
 node tools/mcp-qualification.mjs --run source-context source-ingestion proposal-generation source-artifact
-node tools/mcp-qualification.mjs --run commit-validation workspace-validation repository-runs
+node tools/mcp-qualification.mjs --run commit-validation
 node tools/mcp-qualification.mjs --run write-recovery workspace-reconciliation transition-authority transition-statement
-node tools/mcp-qualification.mjs --run journey workspace-validation-oci
+node tools/mcp-qualification.mjs --run journey
 ```
 
 Proposal Generation and the Web-authorized journey use a deterministic
@@ -395,9 +380,7 @@ OpenAI-compatible server on loopback. The journey follows a Source-backed change
 through a fixed Web Review, exact Commit read-back, and a portable artifact.
 The exact-source phase verifies byte preservation and parsed attachment
 reads. Commit validation checks persisted findings and separate read and
-trigger permissions. `workspace-validation` simulates a missing OCI runtime.
-`workspace-validation-oci` requires Docker or Podman and the pinned ESPHome
-image. The Statement phase uses an isolated API instance with one explicitly allowed fixture predicate.
+trigger permissions. The Statement phase uses an isolated API instance with one explicitly allowed fixture predicate.
 The report identifies these dependencies for each phase.
 
 ### Resources
