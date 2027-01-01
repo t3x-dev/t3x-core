@@ -7,7 +7,6 @@
  * - Supabase (cloud)
  */
 
-import type { ContentSchemaRelease } from '@t3x-dev/application';
 import type { ContentBlock } from '@t3x-dev/core';
 import { sql } from 'drizzle-orm';
 import {
@@ -37,21 +36,6 @@ export const bytea = customType<{ data: Buffer; driverData: Buffer }>({
 // ============================================================
 // Core Tables
 // ============================================================
-
-export const repositoryRunRequests = pgTable(
-  'repository_run_requests',
-  {
-    projectId: text('project_id')
-      .notNull()
-      .references(() => projects.projectId, { onDelete: 'cascade' }),
-    actorId: text('actor_id').notNull(),
-    requestId: text('request_id').notNull(),
-    commitDigest: text('commit_digest').notNull(),
-    configurationDigest: text('configuration_digest').notNull(),
-    runId: text('run_id').notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.projectId, table.actorId, table.requestId] })]
-);
 
 export const sourceIngestionReceipts = pgTable(
   'source_ingestion_receipts',
@@ -211,59 +195,6 @@ export const namespaces = pgTable(
     check(
       'namespaces_slug_format',
       sql`${table.slug} ~ '^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$' AND ${table.slug} !~ '--'`
-    ),
-  ]
-);
-
-// Keep source evidence after repository deletion. Only the publishing space owns this row.
-export const contentSnapshots = pgTable(
-  'content_snapshots',
-  {
-    snapshotId: text('snapshot_id').primaryKey(),
-    namespaceId: text('namespace_id')
-      .notNull()
-      .references(() => namespaces.namespaceId, { onDelete: 'restrict' }),
-    sourceProjectId: text('source_project_id').notNull(),
-    commitDigest: text('commit_digest').notNull(),
-    stateDigest: text('state_digest').notNull(),
-    previewDigest: text('preview_digest').notNull(),
-    showSource: boolean('show_source').notNull(),
-    title: text('title').notNull(),
-    summary: text('summary').notNull(),
-    tags: jsonb('tags').$type<string[]>().notNull(),
-    bodyFormat: text('body_format').notNull(),
-    body: jsonb('body').notNull(),
-    bodyHash: text('body_hash').notNull(),
-    schemaStatus: text('schema_status', { enum: ['bound', 'unbound', 'unknown'] }).notNull(),
-    schemaHash: text('schema_hash'),
-    schemaRelease: jsonb('schema_release').$type<ContentSchemaRelease>(),
-    publishedAt: timestamp('published_at', { withTimezone: true, precision: 3 })
-      .notNull()
-      .defaultNow(),
-    publishedBy: text('published_by').notNull(),
-    withdrawnAt: timestamp('withdrawn_at', { withTimezone: true, precision: 3 }),
-    withdrawnBy: text('withdrawn_by'),
-  },
-  (table) => [
-    unique('content_snapshot_confirmation').on(
-      table.namespaceId,
-      table.sourceProjectId,
-      table.previewDigest
-    ),
-    index('idx_content_snapshots_page')
-      .on(table.publishedAt, table.snapshotId)
-      .where(sql`${table.withdrawnAt} IS NULL`),
-    index('idx_content_snapshots_space').on(table.namespaceId, table.publishedAt, table.snapshotId),
-    index('idx_content_snapshots_source')
-      .on(table.sourceProjectId, table.publishedAt, table.snapshotId)
-      .where(sql`${table.showSource} AND ${table.withdrawnAt} IS NULL`),
-    check(
-      'content_snapshots_schema_status_check',
-      sql`${table.schemaStatus} IN ('bound', 'unbound', 'unknown')`
-    ),
-    check(
-      'content_snapshot_withdrawal_audit',
-      sql`(${table.withdrawnAt} IS NULL) = (${table.withdrawnBy} IS NULL)`
     ),
   ]
 );
@@ -548,61 +479,6 @@ export const turns = pgTable(
 );
 
 /**
- * Source Text Revisions - Human edits to immutable turn source text
- *
- * Turns remain append-only. A source text revision records a user's
- * controlled edit over a turn and lets clients derive the effective source
- * text used for later incremental YOps generation.
- */
-export const sourceTextRevisions = pgTable(
-  'source_text_revisions',
-  {
-    revisionId: text('revision_id').primaryKey(),
-    projectId: text('project_id')
-      .notNull()
-      .references(() => projects.projectId, { onDelete: 'cascade' }),
-    conversationId: text('conversation_id')
-      .notNull()
-      .references(() => conversations.conversationId, { onDelete: 'cascade' }),
-    turnHash: text('turn_hash')
-      .notNull()
-      .references(() => turns.turnHash, { onDelete: 'cascade' }),
-    turnRole: text('turn_role').notNull(),
-    action: text('action').notNull(),
-    startChar: integer('start_char').notNull(),
-    endChar: integer('end_char').notNull(),
-    selectedText: text('selected_text').notNull(),
-    replacementText: text('replacement_text').notNull(),
-    baseContent: text('base_content').notNull(),
-    content: text('content').notNull(),
-    spans: jsonb('spans')
-      .$type<
-        Array<{
-          id: string;
-          action: 'add' | 'edit' | 'delete';
-          start: number;
-          end: number;
-          text: string;
-          originalText: string;
-        }>
-      >()
-      .notNull()
-      .default([]),
-    baseContentHash: text('base_content_hash').notNull(),
-    status: text('status').notNull().default('saved'),
-    patchOps: jsonb('patch_ops').$type<unknown[]>(),
-    patchError: text('patch_error'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
-  },
-  (table) => [
-    index('idx_source_text_revisions_conversation').on(table.conversationId, table.updatedAt),
-    index('idx_source_text_revisions_turn').on(table.turnHash, table.updatedAt),
-    index('idx_source_text_revisions_project').on(table.projectId),
-  ]
-);
-
-/**
  * Branches - Git-like branches for versioning
  */
 export const branches = pgTable(
@@ -822,65 +698,6 @@ export const projectIssueEvents = pgTable(
 );
 
 /**
- * Deploy Agents - Registered agents for deployment and evaluation
- * Note: This is different from the "agent" layer (LLM draft generation)
- */
-export const deployAgents = pgTable(
-  'deploy_agents',
-  {
-    deployAgentId: text('deploy_agent_id').primaryKey(),
-    projectId: text('project_id').references(() => projects.projectId, { onDelete: 'cascade' }),
-    name: text('name').notNull(),
-    endpoint: text('endpoint').notNull(),
-    type: text('type').notNull().default('http'), // 'http' | 'websocket' | 'grpc'
-    authJson: text('auth_json'), // { type: 'bearer' | 'api_key', token, header? }
-    status: text('status').notNull().default('idle'), // 'idle' | 'running' | 'error'
-    lastRunId: text('last_run_id'),
-    lastRunAt: timestamp('last_run_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
-  },
-  (table) => [index('idx_deploy_agents_project').on(table.projectId)]
-);
-
-/**
- * Runs - Engine run records for tracking workflow executions
- *
- * v2.0: Added trace storage fields for agent evaluation
- */
-export const runs = pgTable(
-  'runs',
-  {
-    runId: text('run_id').primaryKey(),
-    projectId: text('project_id').references(() => projects.projectId, { onDelete: 'cascade' }),
-    runnerRunId: text('runner_run_id'),
-    commitRef: text('commit_ref'),
-    leafId: text('leaf_id'), // Reference to leaves.id (source prompt for this run)
-    leafJson: text('leaf_json'), // { id, type, content? }
-    inputsJson: text('inputs_json'),
-    workflowJson: text('workflow_json'), // { type, webhook_id? }
-    status: text('status').notNull().default('queued'), // 'queued' | 'running' | 'completed' | 'failed'
-    resultJson: text('result_json'), // { run_report, assertions, evidence_pack }
-    // v2.0: Trace storage fields
-    traceSummaryJson: text('trace_summary_json'), // Lightweight stats (always stored)
-    tracePolicy: text('trace_policy').default('on_failure'), // 'always' | 'on_failure' | 'on_violation'
-    fullTraceJson: text('full_trace_json'), // Complete RunRecord (conditional)
-    // v2.1: Metadata for A/B test filtering
-    metadataJson: text('metadata_json'), // { model, prompt_version, workflow_id, test_case }
-    // v2.3: Report asset fields
-    title: text('title'),
-    description: text('description'),
-    tags: jsonb('tags').$type<string[]>().default([]),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
-  },
-  (table) => [
-    index('idx_runs_project').on(table.projectId),
-    index('idx_runs_status').on(table.status),
-  ]
-);
-
-/**
  * Segment Embeddings - Pre-computed vectors for Ring 3 segments
  */
 export const segmentEmbeddings = pgTable(
@@ -900,37 +717,6 @@ export const segmentEmbeddings = pgTable(
   (table) => [
     index('idx_segment_embeddings_turn').on(table.turnHash),
     index('idx_segment_embeddings_model').on(table.embeddingModel),
-  ]
-);
-
-/**
- * Saved Comparisons - Persisted A/B comparison snapshots
- *
- * Stores a frozen copy of comparison results so users can revisit
- * historical A/B tests without recomputing.
- */
-export const savedComparisons = pgTable(
-  'saved_comparisons',
-  {
-    comparisonId: text('comparison_id').primaryKey(), // comp_xxxxxxxxxxxx
-    projectId: text('project_id').references(() => projects.projectId, {
-      onDelete: 'cascade',
-    }),
-    title: text('title').notNull(),
-    controlConfig: jsonb('control_config')
-      .notNull()
-      .$type<{ model: string; prompt_version: string }>(),
-    treatmentConfig: jsonb('treatment_config')
-      .notNull()
-      .$type<{ model: string; prompt_version: string }>(),
-    controlRunIds: jsonb('control_run_ids').notNull().$type<string[]>(),
-    treatmentRunIds: jsonb('treatment_run_ids').notNull().$type<string[]>(),
-    resultSnapshot: jsonb('result_snapshot').notNull().$type<Record<string, unknown>>(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-  },
-  (table) => [
-    index('idx_saved_comparisons_project').on(table.projectId),
-    index('idx_saved_comparisons_created_at').on(table.createdAt),
   ]
 );
 
@@ -1291,20 +1077,11 @@ export type NewConversation = typeof conversations.$inferInsert;
 export type Turn = typeof turns.$inferSelect;
 export type NewTurn = typeof turns.$inferInsert;
 
-export type SourceTextRevision = typeof sourceTextRevisions.$inferSelect;
-export type NewSourceTextRevision = typeof sourceTextRevisions.$inferInsert;
-
 export type Branch = typeof branches.$inferSelect;
 export type NewBranch = typeof branches.$inferInsert;
 
 export type SegmentEmbedding = typeof segmentEmbeddings.$inferSelect;
 export type NewSegmentEmbedding = typeof segmentEmbeddings.$inferInsert;
-
-export type DeployAgent = typeof deployAgents.$inferSelect;
-export type NewDeployAgent = typeof deployAgents.$inferInsert;
-
-export type Run = typeof runs.$inferSelect;
-export type NewRun = typeof runs.$inferInsert;
 
 export type MergeDraft = typeof mergeDrafts.$inferSelect;
 export type NewMergeDraft = typeof mergeDrafts.$inferInsert;
@@ -1315,9 +1092,6 @@ export type PullRequestCheck = typeof pullRequestChecks.$inferSelect;
 export type NewPullRequestCheck = typeof pullRequestChecks.$inferInsert;
 export type PullRequestActivity = typeof pullRequestActivity.$inferSelect;
 export type NewPullRequestActivity = typeof pullRequestActivity.$inferInsert;
-
-export type SavedComparison = typeof savedComparisons.$inferSelect;
-export type NewSavedComparison = typeof savedComparisons.$inferInsert;
 
 export type YSchemaValidationRunRecord = typeof yschemaValidationRuns.$inferSelect;
 export type NewYSchemaValidationRunRecord = typeof yschemaValidationRuns.$inferInsert;
@@ -1340,7 +1114,6 @@ export type TemplateAuditRecord = typeof templateAuditLog.$inferSelect;
 export type GlobalSetting = typeof globalSettings.$inferSelect;
 export type NewGlobalSetting = typeof globalSettings.$inferInsert;
 
-export * from './schema-deliveries';
 // Events outbox for realtime sync (see schema-events.ts)
 export { type EventRow, events, type NewEventRow } from './schema-events';
 export * from './schema-presentations';

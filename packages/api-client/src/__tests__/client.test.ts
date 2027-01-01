@@ -643,7 +643,6 @@ describe('T3xClient', () => {
         availability: { mode: 'available', reasons: [] },
         source: { type: 'conversation', id: 'conv/1', project_id: 'proj/1' },
         turns: { items: [], total: 0, limit: 20, offset: 5, completeness: 'complete' },
-        revisions: [],
         evidence_selection: { mode: 'not_recorded', turn_hashes: [] },
         referring_commits: [],
       };

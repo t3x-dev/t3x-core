@@ -472,42 +472,6 @@ export function ConversationSourceEvidencePage({
                 )}
               </div>
             </section>
-
-            <section className="rounded-xl border border-[var(--stroke-divider)] bg-[var(--surface-panel)] p-4">
-              <h2 className="text-xs font-semibold text-[var(--text-primary)]">Source revisions</h2>
-              <div className="mt-3 space-y-2">
-                {data.revisions.length === 0 ? (
-                  <p className="text-xs text-[var(--text-tertiary)]">
-                    No controlled revisions recorded.
-                  </p>
-                ) : (
-                  data.revisions.map((revision) => (
-                    <details
-                      key={revision.revision_id}
-                      className="rounded-lg border border-[var(--stroke-divider)] bg-[var(--surface-card)] px-3 py-2"
-                    >
-                      <summary className="cursor-pointer text-xs text-[var(--text-secondary)]">
-                        <span className="font-medium capitalize">{revision.action}</span>{' '}
-                        <span className="text-[var(--text-tertiary)]">· {revision.status}</span>
-                      </summary>
-                      <div className="mt-2 space-y-2 text-xs leading-5 text-[var(--text-tertiary)]">
-                        {revision.selected_text && (
-                          <p className="rounded bg-[var(--status-error-muted)] px-2 py-1 line-through">
-                            {revision.selected_text}
-                          </p>
-                        )}
-                        {revision.replacement_text && (
-                          <p className="rounded bg-[var(--status-success-muted)] px-2 py-1">
-                            {revision.replacement_text}
-                          </p>
-                        )}
-                        <p className="font-mono">turn {shortDigest(revision.turn_hash)}</p>
-                      </div>
-                    </details>
-                  ))
-                )}
-              </div>
-            </section>
           </aside>
         </div>
       </main>

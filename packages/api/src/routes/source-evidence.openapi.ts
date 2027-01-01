@@ -49,30 +49,6 @@ const SourceTurnSchema = z.object({
   created_at: z.string(),
 });
 
-const SourceRevisionSchema = z.object({
-  revision_id: z.string(),
-  turn_hash: z.string(),
-  turn_role: z.enum(['user', 'assistant', 'system', 'tool']),
-  action: z.enum(['add', 'edit', 'delete']),
-  selected_text: z.string(),
-  replacement_text: z.string(),
-  content: z.string(),
-  spans: z.array(
-    z.object({
-      id: z.string(),
-      action: z.enum(['add', 'edit', 'delete']),
-      start: z.number().int(),
-      end: z.number().int(),
-      text: z.string(),
-      original_text: z.string(),
-    })
-  ),
-  base_content_hash: z.string(),
-  status: z.enum(['saved', 'patched', 'no_patch', 'patch_failed', 'synced', 'discarded']),
-  created_at: z.string(),
-  updated_at: z.string(),
-});
-
 const SourceCommitReferenceSchema = z.object({
   commit_digest: z.string(),
   recorded_at: z.string(),
@@ -105,7 +81,6 @@ const SourceEvidenceResponseSchema = z.object({
     offset: z.number().int().min(0),
     completeness: z.enum(['complete', 'partial']),
   }),
-  revisions: z.array(SourceRevisionSchema),
   evidence_selection: z.object({
     mode: z.literal('immutable_refs'),
     turn_hashes: z.array(z.string()),
@@ -147,7 +122,7 @@ const getConversationSourceEvidenceRoute = createRoute({
   tags: ['Sources'],
   summary: 'Read one repository conversation source and its evidence',
   description:
-    'Returns a project-scoped, read-only projection over conversation, immutable turns, controlled source revisions, and CommitV2 Proposal/Statement evidence references.',
+    'Returns a project-scoped, read-only projection over conversation, immutable turns, and CommitV2 Proposal/Statement evidence references.',
   request: {
     params: z.object({
       projectId: z.string().min(1),
@@ -320,33 +295,6 @@ sourceEvidenceRoutes.openapi(getConversationSourceEvidenceRoute, async (c) => {
             offset: record.offset,
             completeness: turnPageIncomplete ? ('partial' as const) : ('complete' as const),
           },
-          revisions: record.revisions.map((revision) => ({
-            revision_id: revision.revisionId,
-            turn_hash: revision.turnHash,
-            turn_role: revision.turnRole as 'user' | 'assistant' | 'system' | 'tool',
-            action: revision.action as 'add' | 'edit' | 'delete',
-            selected_text: revision.selectedText,
-            replacement_text: revision.replacementText,
-            content: revision.content,
-            spans: revision.spans.map((span) => ({
-              id: span.id,
-              action: span.action,
-              start: span.start,
-              end: span.end,
-              text: span.text,
-              original_text: span.originalText,
-            })),
-            base_content_hash: revision.baseContentHash,
-            status: revision.status as
-              | 'saved'
-              | 'patched'
-              | 'no_patch'
-              | 'patch_failed'
-              | 'synced'
-              | 'discarded',
-            created_at: revision.createdAt.toISOString(),
-            updated_at: revision.updatedAt.toISOString(),
-          })),
           evidence_selection: {
             mode: 'immutable_refs' as const,
             turn_hashes: turnHashes,

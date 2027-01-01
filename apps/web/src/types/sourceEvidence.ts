@@ -37,27 +37,6 @@ export interface ConversationSourceEvidence {
     offset: number;
     completeness: 'complete' | 'partial';
   };
-  revisions: Array<{
-    revision_id: string;
-    turn_hash: string;
-    turn_role: 'user' | 'assistant' | 'system' | 'tool';
-    action: 'add' | 'edit' | 'delete';
-    selected_text: string;
-    replacement_text: string;
-    content: string;
-    spans: Array<{
-      id: string;
-      action: 'add' | 'edit' | 'delete';
-      start: number;
-      end: number;
-      text: string;
-      original_text: string;
-    }>;
-    base_content_hash: string;
-    status: 'saved' | 'patched' | 'no_patch' | 'patch_failed' | 'synced' | 'discarded';
-    created_at: string;
-    updated_at: string;
-  }>;
   evidence_selection: {
     mode: 'immutable_refs';
     turn_hashes: string[];

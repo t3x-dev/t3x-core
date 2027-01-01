@@ -35,13 +35,11 @@ export async function getStoredBytes(
     sql`SELECT p.project_id, 'files', f.byte_length FROM picked p JOIN materials m ON m.project_id = p.project_id JOIN material_files f ON f.material_id = m.id`,
     part('files', 'project_logos', sql.raw('t.byte_length')),
     part('chats', 'turns', size('t.content', 't.content_blocks', 't.rings_json')),
-    part('chats', 'source_text_revisions', size('t.base_content', 't.content', 't.spans')),
     part('history', 'drafts', size('t.nodes_json', 't.workspace_state_json')),
     part('history', 'yops_log', size('t.yops', 't.metadata')),
     part('history', 'transition_proposal_memberships', size('t.request_canonical_json')),
     part('history', 'transition_review_snapshots', size('t.snapshot', 't.change_projection')),
     part('history', 'state_presentations', size('t.document')),
-    part('history', 'runs', size('t.inputs_json', 't.result_json', 't.full_trace_json')),
     sql`SELECT r.project_id, 'history', ${size('o.canonical_json')} FROM reachable r JOIN transition_objects o ON o.digest = r.digest`,
   ];
 
