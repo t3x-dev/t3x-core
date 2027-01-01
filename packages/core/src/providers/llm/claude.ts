@@ -23,7 +23,7 @@ import {
 import { getProxyUrl } from '../proxy';
 import { extractJsonBlock } from './jsonExtract';
 import { tryParseWithRepair } from './jsonRepair';
-import { readProviderSse } from './sse';
+import { readProviderSse, streamFailure } from './sse';
 import { normalizeClaudeStructuredData, toClaudeStructuredSchema } from './structuredSchema';
 import { withWebSources } from './web-sources';
 
@@ -747,7 +747,7 @@ export class ClaudeProvider implements LLMProvider {
         case 'message_stop':
           return message;
         case 'error':
-          throw new LLMProviderError(this.id, undefined, 'Provider stream failed');
+          throw streamFailure(this.id, frame.data);
       }
     }
     throw new LLMProviderError(this.id, undefined, 'Stream ended before completion');

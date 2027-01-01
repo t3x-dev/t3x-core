@@ -20,6 +20,8 @@ describe('describeProviderFailure', () => {
     [529, '{"type":"overloaded_error"}', 'temporarily unavailable'],
     [undefined, 'Request timeout after 120000ms', 'took too long'],
     [undefined, 'Request failed: fetch failed', 'could not be reached'],
+    [undefined, 'Provider stream failed', 'stopped in the middle of its answer'],
+    [402, 'Provider stream failed (insufficient_quota)', 'no credit left'],
   ])('explains %s %s', (status, body, expected) => {
     const failure = describeProviderFailure(failed(status, body));
     expect(failure?.message).toContain(expected);
