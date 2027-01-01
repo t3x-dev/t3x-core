@@ -1127,6 +1127,45 @@ describe('Workspace Shell attachments', () => {
 });
 
 describe('Workspace Shell view preferences', () => {
+  it('shows the quoted source of a proposal before it is applied', async () => {
+    const turnHash = `sha256:${'a'.repeat(64)}`;
+    api.previewCandidate.mockResolvedValue({
+      ...preview,
+      generation: {
+        transitionId: 'candidate',
+        preparationDigest: 'digest',
+        preparation: {
+          context: { sources: [] },
+          bindings: [
+            {
+              paths: [preview.cards[0].path],
+              reason: 'The guide says so.',
+              evidence: [
+                {
+                  resource: {
+                    uri: `t3x://projects/project/conversations/chat/turns/${turnHash}`,
+                  },
+                  locator: {
+                    scheme: 't3x.text-quote/v1',
+                    value: { quote: 'wait 90 seconds', occurrence: 0 },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    await screen.findByRole('button', { name: 'Apply to draft' });
+    openProposal();
+    expect(await within(shown()).findByText('wait 90 seconds')).toBeVisible();
+    expect(within(shown()).getByText('The guide says so.')).toBeVisible();
+    expect(api.publishCandidate).not.toHaveBeenCalled();
+  });
+
   it('reopens a receipt after a reload and rechecks the original without another write', async () => {
     const published = () =>
       Response.json({

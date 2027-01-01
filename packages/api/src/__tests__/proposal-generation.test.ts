@@ -827,6 +827,8 @@ it('publishes the applicable groups once and retains the skipped failure for rev
   expect((await readWorkspaceAuthoring(db, scope)).compositionRevision).toBe(0);
   const saved = await publishWorkspaceGeneration(publication);
   expect(saved.value.kind).toBe('published');
+  // The sources a person sees before applying are the ones that are saved.
+  expect(saved.value.action.generation).toMatchObject(preview.generation);
   expect((await publishWorkspaceGeneration(publication)).value.kind).toBe('reused');
   const view = await readWorkspaceAuthoring(db, scope);
   expect(view.compositionRevision).toBe(1);
