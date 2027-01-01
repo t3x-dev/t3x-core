@@ -38,6 +38,7 @@ import {
   listPullRequestsByProject,
   listRepositoryObjectAddresses,
   type PullRequestStatus,
+  recordPullRequestCheckRun,
   replacePullRequestChecks,
   type PullRequest as StoredPullRequest,
   type PullRequestActivity as StoredPullRequestActivity,
@@ -1241,7 +1242,7 @@ async function runPullRequestReadiness(
       if (!preparedPullRequest)
         throw new MergeError('PULL_REQUEST_NOT_FOUND', 'Pull request not found.');
       const now = preparedPullRequest.updatedAt;
-      await replacePullRequestChecks(tx, preparedPullRequest.pullRequestId, [
+      const checks = await replacePullRequestChecks(tx, preparedPullRequest.pullRequestId, [
         {
           kind: 'source_commit',
           status: 'passed',
@@ -1319,6 +1320,7 @@ async function runPullRequestReadiness(
             ]
           : []),
       ]);
+      await recordPullRequestCheckRun(tx, preparedPullRequest, actor.id, checks);
       await addPullRequestActivity(tx, preparedPullRequest.pullRequestId, {
         actorId: actor.id,
         type: 'checks_reran',
@@ -1370,7 +1372,7 @@ async function runPullRequestReadiness(
                   : pullRequest.targetBranch,
             }
           : null;
-      await replacePullRequestChecks(tx, failed.pullRequestId, [
+      const checks = await replacePullRequestChecks(tx, failed.pullRequestId, [
         {
           kind: 'source_commit',
           status: 'passed',
@@ -1408,6 +1410,7 @@ async function runPullRequestReadiness(
             ]
           : []),
       ]);
+      await recordPullRequestCheckRun(tx, failed, actor.id, checks);
       await addPullRequestActivity(tx, failed.pullRequestId, {
         actorId: actor.id,
         type: 'checks_reran',

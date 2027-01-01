@@ -8,7 +8,12 @@ import { PageTitle } from '@/components/page/PageLayout';
 import { StartRow } from '@/components/project/RepositoryStart';
 import { Button } from '@/components/ui/button';
 import { shortHash } from '@/domain/format/formatters';
-import { CHECK_KIND_LABELS, checksHref, decodeCheckRecordId } from '@/domain/project/checks';
+import {
+  atPullRequestRun,
+  CHECK_KIND_LABELS,
+  checksHref,
+  decodeCheckRecordId,
+} from '@/domain/project/checks';
 import {
   getCanonicalRepositoryPath,
   getProjectIdRepoPath,
@@ -292,8 +297,8 @@ export function ProjectChecksPage({ projectId, recordId: routeRecordId }: Projec
         </div>
       ) : recordId && current.records[0] ? (
         <RunDetails
-          key={current.records[0].id}
-          record={current.records[0]}
+          key={`${current.records[0].id}:${params.get('run') ?? ''}`}
+          record={atPullRequestRun(current.records[0], params.get('run'), params.get('check'))}
           projectId={projectId}
           repositoryPath={repositoryPath}
           returnTo={reportHref}

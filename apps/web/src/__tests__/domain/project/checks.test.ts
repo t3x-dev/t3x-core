@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  atPullRequestRun,
   checkItems,
   checkRecordView,
   checksHref,
@@ -246,5 +247,44 @@ describe('the checks of a pull request', () => {
     expect(checksRan([])).toBe(false);
     expect(checksRan(branches)).toBe(false);
     expect(checksRan([{ kind: 'merge_simulation', status: 'passed' }])).toBe(true);
+  });
+});
+
+describe('the runs of a pull request', () => {
+  const check = (checkId: string, status: string) => ({
+    checkId,
+    status,
+    kind: 'review_requirement',
+    title: 'Merged content against merged Schema',
+  });
+  const run = (number: number, status: string) => ({
+    number,
+    source_commit_hash: `source-${number}`,
+    target_commit_hash: 'target',
+    actor_id: 'user:kim',
+    created_at: `2027-01-0${number}T00:00:00.000Z`,
+    checks: [check(`c${number}`, status)],
+  });
+  const record = {
+    id: 'pull-request:1',
+    kind: 'pull-request' as const,
+    created_at: '2027-01-02T00:00:00.000Z',
+    payload: {
+      number: 4,
+      source_commit_hash: 'source-2',
+      checks: [check('c2', 'passed')],
+      runs: [run(2, 'passed'), run(1, 'blocked')],
+    },
+  };
+  it('shows the newest run without a choice', () => {
+    expect(atPullRequestRun(record)).toBe(record);
+    expect(atPullRequestRun(record, '2', 'c2')).toBe(record);
+    expect(atPullRequestRun(record, '9')).toBe(record);
+  });
+  it('opens an earlier run by its number, or by a link to one of its results', () => {
+    for (const earlier of [atPullRequestRun(record, '1'), atPullRequestRun(record, null, 'c1')]) {
+      expect(earlier.payload.source_commit_hash).toBe('source-1');
+      expect(checkRecordView(earlier).status).toBe('blocked');
+    }
   });
 });

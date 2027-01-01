@@ -13,10 +13,12 @@ import { checkExplanation, reviewEvidence } from '@/domain/project/runEvidence';
 import { orderedFindings } from '@/domain/project/runFindings';
 import { type LogSource, logTarget, runLogs } from '@/domain/project/runLogs';
 import { initialCheck, runOverview } from '@/domain/project/runOverview';
+import { runResult } from '@/domain/project/runRecords';
 import { validationTrace } from '@/domain/project/runTrace';
 import { useRunFields } from '@/hooks/projects/useRunFields';
 import { useRunLogSearch } from '@/hooks/projects/useRunPagination';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
+import { PullRequestRuns } from './PullRequestRuns';
 import styles from './RunDetails.module.css';
 import { FindingDetails, RunFindings } from './RunFindings';
 import { RunLogs } from './RunLogs';
@@ -251,8 +253,9 @@ export function RunDetails({
             </>
           ) : (
             <p>
-              No check results have been recorded for this PR.
-              {facts.archived ? null : ' Open the PR to run its checks.'}
+              {view.items.length || runResult(record, view).value === 'Not run yet'
+                ? `No checks have run for this pull request.${facts.archived ? '' : ' Open it to run them.'}`
+                : 'This project has no checks. Add a Schema, and every pull request is checked against its rules.'}
             </p>
           )}
         </section>
@@ -327,6 +330,9 @@ export function RunDetails({
             />
           </TabsContent>
         </Tabs>
+      )}
+      {record.kind === 'pull-request' && (
+        <PullRequestRuns record={record} projectId={projectId} params={params} />
       )}
     </>
   );

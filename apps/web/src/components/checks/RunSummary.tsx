@@ -174,7 +174,7 @@ export function RunSummary({
           </Link>
         ) : null}
       </div>
-      {facts.stale || pr ? (
+      {facts.stale || (pr && facts.note) ? (
         <p className={facts.stale ? styles.stale : undefined}>{facts.note}</p>
       ) : null}
       {facts.rationale ? (

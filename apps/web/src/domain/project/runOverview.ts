@@ -39,9 +39,11 @@ export function runOverview(record: CheckRecord, view = checkRecordView(record))
   const execution = review
     ? 'Snapshot saved'
     : pr
-      ? archived
-        ? 'Saved summary'
-        : 'Current summary'
+      ? p.newer_run
+        ? `Run ${p.run_number}`
+        : archived
+          ? 'Last run'
+          : 'Newest run'
       : status === 'timed_out'
         ? 'Timed out'
         : status === 'environment_required'
@@ -76,9 +78,7 @@ export function runOverview(record: CheckRecord, view = checkRecordView(record))
   const note = stale
     ? 'This evidence is stale. Check the current version before continuing.'
     : pr
-      ? archived
-        ? 'Only the last recorded checks are available. Earlier executions are not retained.'
-        : view.notice
+      ? view.notice
       : '';
   const decision = recordedDecision(record);
   const disposition = decision

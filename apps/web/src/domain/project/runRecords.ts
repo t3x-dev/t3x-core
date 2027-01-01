@@ -6,6 +6,7 @@ import {
   CHECK_KIND_LABELS,
   type CheckRecord,
   checkRecordView,
+  checksRan,
   object,
   passedCheckCount,
   textValue,
@@ -197,7 +198,9 @@ export function runResult(record: CheckRecord, view = checkRecordView(record)) {
       : record.kind === 'schema' && view.status === 'failed' && problems
         ? `${problems} ${problems === 1 ? 'problem' : 'problems'}`
         : record.kind === 'pull-request' && !checks.length
-          ? 'Not run yet'
+          ? checksRan(object(record.payload).checks as { status: string }[])
+            ? 'No checks in this project'
+            : 'Not run yet'
           : resultLabel(view.status);
   const value = [
     outcome,

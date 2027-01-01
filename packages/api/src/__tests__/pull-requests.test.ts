@@ -16,6 +16,7 @@ import {
   insertProject,
   listCommitHistory,
   listProjectIssueEvents,
+  listPullRequestCheckRuns,
   replacePullRequestChecks,
   updateMergeDraft,
   updatePullRequest,
@@ -1241,6 +1242,15 @@ describe('Pull request routes', () => {
     const checked = (
       (await (await app.request(url + '/checks/rerun', { method: 'POST' })).json()) as ApiResponse
     ).data;
+    await app.request(url + '/checks/rerun', { method: 'POST' });
+    const runs = await listPullRequestCheckRuns(mockDB, checked.id);
+    expect(runs.map(({ number }) => number)).toEqual([3, 2, 1]);
+    // Opening the pull request ran them first, before the later commit.
+    expect(runs.map(({ sourceCommitHash }) => sourceCommitHash)).toEqual([
+      second.hash,
+      second.hash,
+      fixture.source.hash,
+    ]);
     await updatePullRequest(mockDB, checked.id, { status: 'closed', closedAt: new Date() });
     expect((await read()).commits).toHaveLength(2);
     expect((await app.request(url.replace(/\d+$/, '999') + '/commits')).status).toBe(404);
