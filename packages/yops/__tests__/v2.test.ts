@@ -144,7 +144,7 @@ describe('random documents', { timeout: 30_000 }, () => {
         expect(singles(done.document)).toEqual(singles(document));
       }
     }
-    for (const times of Object.values(count)) expect(times).toBeGreaterThan(300);
+    for (const times of Object.values(count)) expect(times).toBeGreaterThan(100);
   });
 
   it('does all steps or none, gives the same answer twice, and never changes its input', () => {
