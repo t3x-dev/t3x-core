@@ -251,7 +251,9 @@ describe('Workspace conversation', () => {
         content,
       });
       const calls: LLMPrompt[] = [];
-      runtime.generateWithTools.mockReset();
+      runtime.generateWithTools
+        .mockReset()
+        .mockResolvedValue({ tool_calls: [], text: 'Nothing was changed.', usage });
       for (const [i, step] of steps.entries())
         runtime.generateWithTools.mockImplementationOnce(async (prompt: LLMPrompt) => {
           calls.push(structuredClone(prompt));
@@ -447,11 +449,13 @@ describe('Workspace conversation', () => {
       expect(result.reply.content).toMatch(/unavailable/);
     }
     for (const input of [{ target: 'commit' }, { receipt: 'saved' }, { onClick: 'run()' }]) {
-      const result = await ask('Inspect', [show(input)], [], rich, 'error');
+      const result = await ask('Inspect', [show(input)], [], rich);
       expect(result.after.current).toEqual(result.before.current);
-      expect(result.ops).toEqual([]);
+      expect(result.ops).toMatchObject([{ result: { status: 'invalid_input' } }]);
+      expect(result.reply.richMessage.block).toBeUndefined();
+      expect(result.reply.content).toBe('Nothing was changed.');
     }
-    await ask('Open', [show({})], [], undefined, 'error');
+    expect((await ask('Open', [show({})])).ops).toEqual([]);
     expect(runtime.generateStructured).not.toHaveBeenCalled();
   });
 
@@ -1006,11 +1010,14 @@ describe('Workspace conversation', () => {
             value: tree('offline', { title: '离线查看', risk: '缓存可能过期' }),
           },
         },
-      ],
-      undefined,
-      'error'
+      ]
     );
-    expect(attempt.reply.message).toMatch(/risk|schema layout/i);
+    // The assistant reads why the edit was refused and can still answer.
+    expect(attempt.candidate).toMatchObject({
+      status: 'not_proposed',
+      error: expect.stringMatching(/risk|schema layout/i),
+    });
+    expect(attempt.reply.content).toBe('Nothing was changed.');
     expect(attempt.after.current).toEqual(attempt.before.current);
     expect(attempt.after.pendingCandidates).toEqual([]);
     expect(runtime.generate).not.toHaveBeenCalled();

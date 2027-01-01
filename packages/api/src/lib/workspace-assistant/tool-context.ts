@@ -9,6 +9,7 @@ import type {
   AssistantInference,
   PreparedAssistantContext,
 } from './contracts';
+import { AssistantInputError } from './mistakes';
 import type { createAssistantSchemaSettingsService } from './schema-settings';
 import { type AssistantToolName, requiresProposalAccess } from './tool-policy';
 
@@ -55,7 +56,9 @@ export function createToolContext(input: AssistantCapabilityInput) {
       definition: { name, description, input_schema: z.toJSONSchema(schema) },
       execute: async (raw, operationId) => {
         input.signal?.throwIfAborted();
-        const args = schema.parse(raw);
+        const parsed = schema.safeParse(raw);
+        if (!parsed.success) throw new AssistantInputError(z.prettifyError(parsed.error));
+        const args = parsed.data;
         if (requiresProposalAccess(name)) await input.authorize('propose');
         await guard();
         // Authorization can take time. A cancelled turn must not start a new

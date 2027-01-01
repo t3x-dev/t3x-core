@@ -16,6 +16,7 @@ import {
   type LucideIcon,
   MessageCircleQuestion,
   PanelsTopLeft,
+  RotateCcw,
   Search,
   Sparkles,
 } from 'lucide-react';
@@ -51,6 +52,9 @@ const steps = new Map<string, [LucideIcon, string]>([
   ['confirmSchemaChange', [ListTree, 'Schema decision']],
   ['applyUserEdit', [GitCompare, 'Edit']],
 ]);
+
+// The assistant reads why a step did not work and tries another way in the same reply.
+const mistakes = new Set(['invalid_input', 'invalid_definition', 'not_proposed']);
 
 // History is display-only. Never treat a recorded step as a saved Draft change.
 function completedSteps(rings: unknown): Step[] {
@@ -169,6 +173,8 @@ export function ReplyProgress({
               {title}
               {blocked ? (
                 <CircleAlert size={13} aria-label="Blocked" />
+              ) : mistakes.has(step.resultStatus ?? '') ? (
+                <RotateCcw size={13} aria-label="Did not work, tried again" />
               ) : complete ? (
                 <Check size={13} aria-label="Completed" />
               ) : (
