@@ -298,7 +298,7 @@ export function StoryRule({
       <div className={styles.guard} data-fits={fits} data-level={rule.level}>
         {rule.level && <LevelMark level={rule.level} size={20} />}
         <div>
-          <Slot level={rule.level} required={rule.field.required} fits={fits}>
+          <Slot level={rule.level === 'free' ? 'free' : 'strict'} fits={fits}>
             {rule.href ? (
               <Link {...link} href={rule.href}>
                 {rule.words}

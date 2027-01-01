@@ -28,15 +28,14 @@ export function LevelMark({ level, size = 16 }: { level: SchemaMode; size?: numb
   );
 }
 
-/** The place a schema keeps for a value. An outline is a rule, a filled chip is a value. */
+/** One rule, or the place it keeps for a value. Strict is a closed line, guided has corners and
+ * free has dots. An outline is a rule, a filled chip is a value. */
 export function Slot({
   level,
-  required,
   fits,
   children,
 }: {
   level?: SchemaMode;
-  required?: boolean;
   /** Whether the value inside passes. Leave it out when nothing was checked. */
   fits?: boolean;
   children: ReactNode;
@@ -45,7 +44,7 @@ export function Slot({
     <span
       className={s.slot}
       data-level={level}
-      data-line={level === 'free' ? 'dots' : required ? 'closed' : 'gaps'}
+      data-line={level === 'free' ? 'dots' : level === 'guided' ? 'corners' : 'closed'}
       data-fits={fits}
     >
       {children}
@@ -55,36 +54,28 @@ export function Slot({
 
 const order: SchemaMode[] = ['strict', 'guided', 'free'];
 
-/** The three levels, with the one that holds now. They are buttons only while editing. */
+/** The choice between the three levels, only while a person edits. */
 export function LevelScale({
   level,
   onChange,
 }: {
   level: SchemaMode;
-  onChange?: (level: SchemaMode) => void;
+  onChange: (level: SchemaMode) => void;
 }) {
   return (
-    <ul className={s.scale} aria-label="Level">
-      {order.map((item) => {
-        const content = (
-          <>
-            <LevelMark level={item} size={20} />
-            <strong>{schemaModeLabels[item].name}</strong>
-            <span>{schemaModeEffects[item]}</span>
-          </>
-        );
-        return (
-          <li key={item} data-level={item} aria-current={item === level || undefined}>
-            {onChange ? (
-              <button type="button" aria-pressed={item === level} onClick={() => onChange(item)}>
-                {content}
-              </button>
-            ) : (
-              <div>{content}</div>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <fieldset className={s.scale} aria-label="Level">
+      {order.map((item) => (
+        <button
+          key={item}
+          type="button"
+          title={schemaModeEffects[item]}
+          aria-pressed={item === level}
+          onClick={() => onChange(item)}
+        >
+          <LevelMark level={item} />
+          {schemaModeLabels[item].name}
+        </button>
+      ))}
+    </fieldset>
   );
 }

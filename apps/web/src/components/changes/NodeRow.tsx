@@ -44,7 +44,6 @@ export function NodeRow({
   open,
   expanded,
   beside,
-  level,
   onOpen,
   onToggle,
   children,
@@ -63,8 +62,6 @@ export function NodeRow({
   expanded?: boolean;
   /** The details open in a card at the side, not under the row. */
   beside?: boolean;
-  /** How hard the schema holds this place. Draws the rail at the left. */
-  level?: 'strict' | 'guided' | 'free';
   onOpen: () => void;
   onToggle?: () => void;
   children?: ReactNode;
@@ -88,7 +85,6 @@ export function NodeRow({
         className={styles.line}
         data-section={section || undefined}
         data-beside={beside || undefined}
-        data-level={level}
         tabIndex={0}
         onClick={onOpen}
         onKeyDown={(event) => {

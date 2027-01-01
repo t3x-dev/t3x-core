@@ -13,10 +13,11 @@ import {
 import type { ComponentProps } from 'react';
 import { ChangeValue } from '@/components/changes/ChangeValue';
 import { NodeRow } from '@/components/changes/NodeRow';
-import { fieldSummary, readerWords, type SchemaRowChange } from '@/domain/schemas/fieldWords';
+import { fieldSummary, type SchemaRowChange } from '@/domain/schemas/fieldWords';
+import { rowTags } from '@/domain/schemas/placeRules';
 import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import { nodeMode, schemaModeLabels } from '@/domain/schemas/schemaRestrictions';
-import { LevelMark, Slot } from './SchemaLevel';
+import { Slot } from './SchemaLevel';
 import s from './SchemaRow.module.css';
 
 const icons: Record<string, LucideIcon> = {
@@ -57,7 +58,8 @@ function changedWords(row: SchemaFieldRow, before?: SchemaFieldRow) {
   return { before: fieldSummary(before), after };
 }
 
-/** One section or field and its rule in plain words, the same while reading and while editing. */
+/** One section or field and its main rules as tags, the same while reading and while editing.
+ * The rules that do not fit are counted, and the opened card has all of them. */
 export function SchemaRow({
   row,
   change,
@@ -73,7 +75,8 @@ export function SchemaRow({
   /** What the row was in the committed schema. */
   change?: SchemaRowChange;
 }) {
-  const about = row.definition.description;
+  const { tags, hidden, about } = rowTags(row);
+  const held = level === 'free' ? 'free' : 'strict';
   return (
     <NodeRow
       {...rest}
@@ -81,26 +84,29 @@ export function SchemaRow({
       path={row.semanticPath}
       depth={row.depth}
       section={row.kind === 'node'}
-      level={level}
-      icon={row.kind === 'node' ? <LevelMark level={level} /> : <SchemaRowIcon row={row} />}
+      icon={<SchemaRowIcon row={row} />}
       value={
         change ? (
           <ChangeValue rule kind={change.kind} {...changedWords(row, change.before)} />
         ) : (
-          <span className={s.rule}>
-            {row.kind === 'node' ? (
-              readerWords(row).join(' · ')
-            ) : (
-              <>
-                <Slot level={level} required={row.required}>
-                  {readerWords(row)
-                    .filter((word) => word !== 'Required' && word !== 'Optional')
-                    .join(' · ')}
-                </Slot>{' '}
-                {row.required ? 'Required' : 'Optional'}
-              </>
+          <span className={s.rules}>
+            {tags.map((words, i) => (
+              <Slot key={`${i} ${words}`} level={held}>
+                {words}
+              </Slot>
+            ))}
+            {hidden.length > 0 && (
+              <span className={s.more} title={hidden.join(' · ')}>
+                +{hidden.length}
+              </span>
             )}
-            {typeof about === 'string' && <span className={s.about}>{about}</span>}
+            {about && (
+              <span className={s.about} title={about}>
+                <Slot level="guided">
+                  <span>{about}</span>
+                </Slot>
+              </span>
+            )}
           </span>
         )
       }

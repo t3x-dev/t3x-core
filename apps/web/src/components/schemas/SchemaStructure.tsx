@@ -2,7 +2,7 @@
 
 import type { WorkspaceSchemaDefinitionSnapshot } from '@t3x-dev/api-client';
 import { dump } from 'js-yaml';
-import { ArrowUpRight, Copy, Search, X } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, Copy, Search, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -14,14 +14,10 @@ import { changeCrumbs } from '@/domain/changes/changePresentation';
 import { stateVersionHref } from '@/domain/project/objectLocation';
 import { workspaceShellLocation } from '@/domain/project/repoPath';
 import type { StateTreeContent } from '@/domain/project/stateViewModel';
+import { placeRules, relatedRules, wholeRules } from '@/domain/schemas/placeRules';
 import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import type { bindingFields } from '@/domain/schemas/schemaReading';
-import {
-  levelAround,
-  nodeMode,
-  schemaLevels,
-  schemaMode,
-} from '@/domain/schemas/schemaRestrictions';
+import { schemaLevels, schemaMode } from '@/domain/schemas/schemaRestrictions';
 import { readingIdentity } from '@/domain/schemas/schemaSections';
 import { schemaUsage, usageLabels, visibleSchemaRows } from '@/domain/schemas/schemaUsage';
 import { useRuleOrigin } from '@/hooks/schemas/useRuleOrigin';
@@ -29,7 +25,7 @@ import { useCompactViewport } from '@/hooks/shared/useChatCompactViewport';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import type { ApiCommit } from '@/types/api';
 import { buildReturnTo, withReturnTo } from '@/utils/navigationReturn';
-import { FieldRules, LevelRules, levelLine, OtherFacts, RuleFrame } from './RuleCard';
+import { FieldRules, OtherFacts, RuleFrame, RuleGroups } from './RuleCard';
 import rules from './RuleCard.module.css';
 import { Fact } from './SchemaFieldFacts';
 import { SchemaRow } from './SchemaRow';
@@ -288,7 +284,8 @@ export function SchemaStructure({
       </StoryRow>
     </>
   );
-  const actions = active && onShowRules && (
+  const related = active ? relatedRules(definition, rows, active.semanticPath) : [];
+  const actions = active && onShowRules && related.length > 0 && (
     <button type="button" onClick={() => onShowRules(active.semanticPath)}>
       View related rules
     </button>
@@ -319,25 +316,22 @@ export function SchemaStructure({
     );
   const details = active && (
     <RuleFrame
-      level={level}
-      over={levelLine(
-        level,
-        active.parentPath ? active.semanticPath.slice(0, -active.name.length - 1) : 'Section'
-      )}
+      over={active.parentPath ? active.semanticPath.slice(0, -active.name.length - 1) : 'Section'}
       title={active.name}
-      about={active.definition.description}
       onClose={wide ? () => choose(active) : undefined}
     >
       {active.kind === 'node' ? (
-        <LevelRules
-          level={level}
-          around={levelAround(rows, active)}
-          own={!!nodeMode(active.definition)}
-        />
+        <RuleGroups rules={[...placeRules(active, level), ...related]} />
       ) : (
-        <FieldRules row={active} level={level} />
+        <FieldRules row={active} level={level} more={related} />
       )}
-      <div className={rules.story}>{story}</div>
+      <details key={active.path} className={rules.story} open={!!field}>
+        <summary>
+          <ChevronRight size={16} aria-hidden="true" />
+          Who set this, and its values
+        </summary>
+        {story}
+      </details>
     </RuleFrame>
   );
   return (
@@ -415,8 +409,8 @@ export function SchemaStructure({
         </div>
         {!yaml &&
           ((wide && details) || (
-            <RuleFrame level={schemaMode(definition)} over="Whole schema" title="How strict it is">
-              <LevelRules level={schemaMode(definition)} />
+            <RuleFrame over="Whole schema" title="Rules">
+              <RuleGroups rules={wholeRules(definition, rows)} />
             </RuleFrame>
           ))}
       </div>

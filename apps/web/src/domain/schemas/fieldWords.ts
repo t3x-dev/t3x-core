@@ -4,6 +4,7 @@ import type { SchemaMode } from '@t3x-dev/yschema';
 import type { ChangeKind, NamedChange } from '@/domain/changes/changePresentation';
 import { reviewChangedFields } from '@/domain/workspaces/reviewComparison';
 import { fieldConstraintLabels } from './fieldValidation';
+import { patternWords } from './patternWords';
 import { type SchemaDefinition, type SchemaFieldRow, schemaFieldRows } from './schemaFieldEditing';
 import { schemaModeLabels } from './schemaRestrictions';
 
@@ -105,7 +106,7 @@ export function schemaRowChanges(
 }
 
 const examples = (value: unknown) =>
-  `Such as ${(Array.isArray(value) ? value : [value]).map(said).join(', ')}`;
+  `Example: ${(Array.isArray(value) ? value : [value]).map(said).join(', ')}`;
 
 /** Everything a row says about itself, on one line. */
 export function fieldSummary(
@@ -145,12 +146,12 @@ export function readerWords({
   definition,
   required,
 }: Pick<SchemaFieldRow, 'kind' | 'definition' | 'required'>): string[] {
-  const { pattern, minLength, examples: such, ...rules } = definition;
+  const { pattern, minLength, ...rules } = definition;
   return [
     typeWords({ kind, definition }),
     required ? 'Required' : 'Optional',
     ...ruleWords({ definition: minLength === 1 ? rules : { ...rules, minLength } }),
-    such === undefined ? (pattern === undefined ? '' : 'In a set format') : examples(such),
+    pattern === undefined ? '' : (patternWords(pattern) ?? 'In a set format'),
   ].filter(Boolean);
 }
 

@@ -39,6 +39,7 @@ import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { fieldConstraintCount } from '@/domain/schemas/fieldValidation';
 import { type SchemaRowChanges, schemaFieldTypeLabels } from '@/domain/schemas/fieldWords';
+import { wholeRules } from '@/domain/schemas/placeRules';
 import {
   addSchemaField,
   changeSchemaField,
@@ -54,7 +55,6 @@ import {
   levelAround,
   nodeMode,
   schemaLevels,
-  schemaMode,
 } from '@/domain/schemas/schemaRestrictions';
 import type { SchemaSection } from '@/domain/schemas/schemaSections';
 import {
@@ -67,7 +67,7 @@ import type { SchemaSourceIdentity } from '@/hooks/schemas/useSchemaSourceIdenti
 import { useCompactViewport } from '@/hooks/shared/useChatCompactViewport';
 import type { SchemaSaveState } from '@/types/schemas';
 import { markNavigationTiming } from '@/utils/navigationTiming';
-import { FieldRules, LevelRules, levelLine, RuleFrame } from './RuleCard';
+import { FieldRules, LevelChoice, RuleFrame, RuleGroups } from './RuleCard';
 import rules from './RuleCard.module.css';
 import styles from './SchemaDataEditor.module.css';
 import {
@@ -878,16 +878,12 @@ export function SchemaDataEditor({
     const level = levels.get(row.path) ?? 'guided';
     return (
       <RuleFrame
-        level={level}
-        over={levelLine(
-          level,
-          row.parentPath ? row.semanticPath.slice(0, -row.name.length - 1) : 'Section'
-        )}
+        over={row.parentPath ? row.semanticPath.slice(0, -row.name.length - 1) : 'Section'}
         title={row.name}
         onClose={validationError || !wide ? undefined : () => setSelected(undefined)}
       >
         {row.kind === 'node' && (
-          <LevelRules
+          <LevelChoice
             level={level}
             around={levelAround(rows, row)}
             own={!!nodeMode(row.definition)}
@@ -941,12 +937,11 @@ export function SchemaDataEditor({
       </RuleFrame>
     );
   };
-  /** The level of the whole schema stands here until a person opens a place. On a phone it
+  /** The rules of the whole schema stand here until a person opens a place. On a phone it
    * stays under the list. */
-  const wholeRules = definition && (
-    <RuleFrame level={schemaMode(definition)} over="Whole schema" title="How strict it is">
-      <LevelRules level={schemaMode(definition)} />
-      <p className={rules.note}>A section can have its own level. Open the section to set it.</p>
+  const wholeCard = definition && (
+    <RuleFrame over="Whole schema" title="Rules">
+      <RuleGroups rules={wholeRules(definition, rows)} />
     </RuleFrame>
   );
   const studioRow = (
@@ -1364,7 +1359,7 @@ export function SchemaDataEditor({
               onSelect={select}
               renderBeside={
                 workbenchFooter && !schemaUnavailable
-                  ? (moveTo) => (wide && active ? rowRules(active, moveTo) : wholeRules)
+                  ? (moveTo) => (wide && active ? rowRules(active, moveTo) : wholeCard)
                   : undefined
               }
               renderRow={(row, handle, selectRow, moveTo) =>
