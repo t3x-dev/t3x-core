@@ -228,28 +228,6 @@ export interface SourceEvidenceTurn {
   created_at: string;
 }
 
-export interface SourceEvidenceRevision {
-  revision_id: string;
-  turn_hash: string;
-  turn_role: TurnRole;
-  action: 'add' | 'edit' | 'delete';
-  selected_text: string;
-  replacement_text: string;
-  content: string;
-  spans: Array<{
-    id: string;
-    action: 'add' | 'edit' | 'delete';
-    start: number;
-    end: number;
-    text: string;
-    original_text: string;
-  }>;
-  base_content_hash: string;
-  status: 'saved' | 'patched' | 'no_patch' | 'patch_failed' | 'synced' | 'discarded';
-  created_at: string;
-  updated_at: string;
-}
-
 export interface SourceCommitReference {
   commit_digest: string;
   recorded_at: string;
@@ -273,7 +251,6 @@ export interface ConversationSourceEvidence {
     offset: number;
     completeness: 'complete' | 'partial';
   };
-  revisions: SourceEvidenceRevision[];
   evidence_selection: {
     mode: 'immutable_refs';
     turn_hashes: string[];

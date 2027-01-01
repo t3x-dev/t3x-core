@@ -9,7 +9,6 @@ import {
   insertTurn,
   insertYOpsLogEntry,
   markConversationCommitted,
-  sourceTextRevisions,
 } from '@t3x-dev/storage';
 import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
@@ -34,7 +33,6 @@ interface SourceEvidenceTestBody {
     availability: { mode: string; reasons: string[] };
     source: unknown | null;
     turns: { total: number; completeness: string };
-    revisions: unknown[];
     evidence_selection: { mode: string; turn_hashes: string[] };
     referring_commits: Array<{ commit_digest: string; evidence_refs: unknown[] }>;
   };
@@ -161,22 +159,6 @@ describe('source evidence routes', () => {
       role: 'assistant',
       content: 'Prepared for review.',
     });
-    await mockDB.insert(sourceTextRevisions).values({
-      revisionId: 'revision',
-      projectId: project.projectId,
-      conversationId: conversation.conversationId,
-      turnHash: turn.turnHash,
-      turnRole: 'user',
-      action: 'edit',
-      startChar: 16,
-      endChar: 22,
-      selectedText: 'twenty',
-      replacementText: '20',
-      baseContent: turn.content,
-      content: 'Move rollout to 20 percent.',
-      spans: [],
-      baseContentHash: 'hash',
-    });
     const commit = await commitConversation(
       project.projectId,
       conversation.conversationId,
@@ -194,7 +176,6 @@ describe('source evidence routes', () => {
       reasons: ['TURN_PAGE_INCOMPLETE'],
     });
     expect(body.data.turns).toMatchObject({ total: 2, completeness: 'partial' });
-    expect(body.data.revisions).toHaveLength(1);
     expect(body.data.evidence_selection).toEqual({
       mode: 'immutable_refs',
       turn_hashes: expect.arrayContaining([turn.turnHash]),
