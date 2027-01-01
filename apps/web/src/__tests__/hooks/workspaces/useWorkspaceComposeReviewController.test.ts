@@ -276,23 +276,25 @@ it.each([
   expect(mocks.prepare).not.toHaveBeenCalled();
 });
 
-it('requires an explicit Schema binding before preparing the inspected Draft', async () => {
+it('prepares a Draft that has no Schema', async () => {
   const inspected = {
     workspaceRevision: 2,
     compositionRevision: 2,
     basis: { refName: 'main', refHead: null, baseDigest: 'base' },
     currentSchema: { status: 'unbound' },
-  } as WorkspaceAuthoringView;
-  mocks.read.mockResolvedValueOnce(inspected);
+    base: document,
+    current: document,
+    netDiff: [],
+  } as unknown as WorkspaceAuthoringView;
+  mocks.read.mockResolvedValue(inspected);
   const workspace = candidate();
   const { result } = renderHook(() =>
     useWorkspaceComposeReviewController({ candidate: workspace })
   );
   await act(async () => {
-    expect(await result.current.prepareReview(undefined, inspected)).toBe(false);
+    await result.current.prepareReview(undefined, inspected);
   });
-  expect(result.current.error).toContain('Choose and save a Schema');
-  expect(mocks.prepare).not.toHaveBeenCalled();
+  expect(mocks.prepare).toHaveBeenCalledOnce();
 });
 
 it('only opens the transition snapshot returned for the inspected Draft', async () => {

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   changeCheckRows,
   changeDecisionBlockers,
+  contentValidation,
   workspaceCommitBlocker,
   workspaceSchemaCommitBlocker,
 } from '@/domain/workspaces/changeDecision';
@@ -64,6 +65,21 @@ it('shows content validation as not applicable for a server-scoped Schema-only r
   expect(
     changeCheckRows(ready, review.contentValidation).find((row) => row.id === 'validation')?.status
   ).toBe('failed');
+});
+
+it('counts no Schema check for a project without a Schema', () => {
+  const ready = view({ accept: { disposition: 'allowed', reasons: [] } });
+  ready.checks.validation = { observation: 'no_statement_observed', runs: [], outcomes: [] };
+  const unbound = { status: 'unbound' as const, schemaHash: null, definition: null, bindings: [] };
+  const review = { ...boundReview, base: unbound, draft: unbound };
+  const check = (validation: ReturnType<typeof contentValidation>) =>
+    changeCheckRows(ready, validation).find((row) => row.id === 'validation');
+  expect(check(contentValidation(review))).toMatchObject({
+    status: 'not_applicable',
+    summary: 'This project has no schema, so its values are not checked.',
+  });
+  // A Schema that was lost is not the same as never having one.
+  expect(check(contentValidation({ ...review, base: boundReview.draft }))?.status).toBe('missing');
 });
 
 it.each([

@@ -80,13 +80,16 @@ export async function prepareWorkspaceAuthoringReview(input: {
     throw new DraftAuthoringConflictError('Draft changed; refresh before Review');
   const built = buildAuthoringEffect(ledger);
   const schema = await resolveWorkspaceYSchema(context.workspace, input.db, input.projectId);
-  if (!schema.schema || !schema.canonicalName)
-    throw new TypeError('A resolved Workspace schema is required for Review');
   const schemaReview = await buildWorkspaceSchemaReview(
     input.db,
     input.projectId,
     context.workspace
   );
+  // A Schema is optional. A branch that already has one keeps its checks.
+  const withoutSchema =
+    schemaReview.base.status === 'unbound' && schemaReview.draft.status === 'unbound';
+  if (!withoutSchema && (!schema.schema || !schema.canonicalName))
+    throw new TypeError('The Schema of this branch is missing, so its changes cannot be checked');
   assertWorkspaceReviewHasChanges(context.base, built.result, schemaReview);
   const draft = createHumanProposalDraft({ why: input.reason });
   if (isSchemaOnlyWorkspaceReview(schemaReview)) {
@@ -146,7 +149,7 @@ export async function prepareWorkspaceAuthoringReview(input: {
       ? context.workspace.schemaBindings[0]
       : undefined
   );
-  const schemaValue = normalizeYSchemaObject(schemaReview.draft.definition);
+  const checksContent = !withoutSchema && !isSchemaOnlyWorkspaceReview(schemaReview);
   const issuer = { kind: 'service' as const, id: 'service:t3x-workspace-yschema' };
   const result = await verifyTransition({
     db: input.db,
@@ -157,7 +160,7 @@ export async function prepareWorkspaceAuthoringReview(input: {
     options: {
       nativeProviders: [
         createProposalGenerationPostureProvider(),
-        ...(isSchemaOnlyWorkspaceReview(schemaReview)
+        ...(!checksContent
           ? []
           : [
               {
@@ -182,6 +185,7 @@ export async function prepareWorkspaceAuthoringReview(input: {
                     }
                   );
                   const inheritedRoots = yschemaSiblingRoots(context.base, rootKey);
+                  const schemaValue = normalizeYSchemaObject(schemaReview.draft.definition);
                   const options = {
                     state: verification.result,
                     schema: schemaValue,

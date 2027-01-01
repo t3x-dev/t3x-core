@@ -121,13 +121,6 @@ async function draftActions(
   return actions;
 }
 
-const schemaRequired = () =>
-  new T3xApiError(
-    'SCHEMA_REQUIRED',
-    'This repository has no Schema yet, so T3X cannot check a change. Nothing was saved. Ask the person to choose one in T3X, on the Schema page of the repository, and then try again.',
-    409
-  );
-
 /** A branch for this request only. The API also answers with a branch that was there before. */
 async function startBranch(
   client: T3xClient,
@@ -136,13 +129,12 @@ async function startBranch(
   name: string,
   requestId: string
 ) {
-  // A branch cannot be taken back, so check first what would stop the change on it.
-  if (
-    !origin.head_commit_hash ||
-    (await client.getCommittedSchemaBinding(projectId, origin.head_commit_hash)).status ===
-      'unbound'
-  )
-    throw schemaRequired();
+  if (!origin.head_commit_hash)
+    throw new T3xApiError(
+      'NO_COMMITS',
+      `${origin.name} has no commits yet, so there is nothing to start a branch from. Nothing was saved. Leave out new_branch and send ref ${origin.name}: the person commits the first version.`,
+      409
+    );
   const taken = new T3xApiError(
     'BRANCH_EXISTS',
     `There is already a branch called ${name}. Nothing was saved. Choose another name for new_branch. To go on with that branch, leave out new_branch and send ref ${name}, if the person wants the change there.`,
@@ -260,8 +252,6 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
     const read = () => workspaces.authoring.read(projectId, workspaceId);
     let draft = await read();
     const actions = await draftActions(workspaces, projectId, workspaceId, draft);
-    // Nothing can be reviewed without a Schema, so do not leave half of the work behind.
-    if (draft.currentSchema?.status === 'unbound') throw schemaRequired();
     // A retry after a lost answer finds its own action and goes on to the Review.
     const saved = actions.find((action) => action.actionId === actionId);
     const publish = (expected: {

@@ -512,13 +512,9 @@ workspaceAuthoringRoutes.openapi(restoreContent, async (c) => {
   try {
     const snapshot = await captureWorkspaceSchema(db, projectId, workspace);
     schemaHash = snapshot.schemaHash;
-    if (snapshot.status === 'unbound') {
-      issues = [
-        { code: 'SCHEMA_UNBOUND', path: '$', message: 'Bind a Schema before preparing Review.' },
-      ];
-    } else {
+    // Without a Schema there is nothing to check.
+    if (snapshot.status !== 'unbound')
       await validateResolvedDocument(db, projectId, workspaceId, workspace, document, snapshot);
-    }
   } catch (error) {
     if (error instanceof WorkspaceReconciliationValidationError) issues = error.issues;
     else if (error instanceof DraftAuthoringConflictError)

@@ -16,6 +16,7 @@ import {
   updateDraft,
   upsertWorkspaceDraft,
 } from '@t3x-dev/storage';
+import { normalizeYSchemaObject, sha256CompositionValue } from '@t3x-dev/yschema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readCommitChanges } from '../lib/commit-changes';
 import { commitRepositoryYOpsState } from '../lib/repository-state-transition';
@@ -40,6 +41,7 @@ import {
   workspaceAuthoringState,
 } from '../lib/workspace-authoring';
 import { prepareWorkspaceAuthoringReview } from '../lib/workspace-authoring-review';
+import { readCommittedSchemaBinding } from '../lib/workspace-schema-review';
 import { decideWorkspaceTransition } from '../lib/workspace-transition';
 import { setupTestDB } from './setup';
 
@@ -48,6 +50,8 @@ function schemaGaps(reviewed: Awaited<ReturnType<typeof prepareWorkspaceAuthorin
     run.predicate.outcome === 'unsupported' ? [] : run.predicate.gaps
   );
 }
+
+const EMPTY_SCHEMA = { yschema: '0.1', name: 'Notes', nodes: {} };
 
 describe('durable Draft authoring commands', () => {
   let setup: Awaited<ReturnType<typeof setupTestDB>>;
@@ -193,36 +197,88 @@ describe('durable Draft authoring commands', () => {
       (await findWorkspaceDraft(setup.db, projectId, workspaceId))?.workspace_state?.schemaBindings
     ).toEqual([expect.objectContaining({ canonicalName: 't3x/prd', rootKey: 'checklist' })]);
   });
-  it('requires an explicit Schema binding before the first Review', async () => {
-    const workspaceId = 'unbound-review';
-    const init = await initialize(workspaceId, true);
-    const saved = await publishWorkspaceAuthoringAction(setup.db, {
-      projectId,
-      workspaceId,
-      actionId: 'edit-unbound',
-      actor,
-      channel: 'manual',
-      expectedRevision: 0,
-      expectedWorkspaceRevision: init.draft.revision,
-      expectedRefHead: null,
-      operations: [{ set: { path: 'prd', value: { audience: 'operators' } } }],
-    });
-
-    await expect(
-      prepareWorkspaceAuthoringReview({
+  it('commits again and again without a Schema, and keeps the checks of a branch that has one', async () => {
+    const workspaceId = 'without-schema';
+    let draft = (await initialize(workspaceId, true)).draft;
+    let refHead: string | null = null;
+    const review = async (name: string, value: string) => {
+      const saved = await publishWorkspaceAuthoringAction(setup.db, {
+        projectId,
+        workspaceId,
+        actionId: name,
+        actor,
+        channel: 'manual',
+        expectedRevision: 0,
+        expectedWorkspaceRevision: draft.revision,
+        expectedRefHead: refHead,
+        operations: [{ set: { path: 'notes', value: { [name]: value } } }],
+      });
+      return prepareWorkspaceAuthoringReview({
         db: setup.db,
         projectId,
         workspaceId,
-        requestId: 'review-unbound',
+        requestId: `review-${name}`,
         actor,
         expectedRevision: 1,
         expectedWorkspaceRevision: saved.draft.revision,
-        expectedRefHead: null,
-      })
-    ).rejects.toThrow('A resolved Workspace schema is required for Review');
-    expect(
-      (await findWorkspaceDraft(setup.db, projectId, workspaceId))?.workspace_state?.schemaBindings
-    ).toEqual([]);
+        expectedRefHead: refHead,
+      });
+    };
+    for (const name of ['first', 'second']) {
+      const reviewed = await review(name, 'Any text');
+      expect(reviewed.schemaReview).toMatchObject({
+        base: { status: 'unbound' },
+        draft: { status: 'unbound' },
+      });
+      expect(reviewed.view.transition.checks.validation.runs).toEqual([]);
+      const { precondition, transitionId } = reviewed.view;
+      const decided = await decideWorkspaceTransition(setup.db, {
+        projectId,
+        workspaceId,
+        transitionId,
+        actor,
+        policyBinding: null,
+        outcome: 'accepted',
+        precondition: {
+          workspaceRevision: precondition.workspaceRevision,
+          refHead: precondition.refHead,
+          effectDigest: precondition.effectDigest,
+          proposalDigest: precondition.proposalDigest,
+          statementDigests: [...precondition.statementDigests],
+          policyDigest: precondition.policyDigest!,
+        },
+      });
+      expect(decided.commit).toBeDefined();
+      draft = (await findWorkspaceDraft(setup.db, projectId, workspaceId))!;
+      refHead = (draft.workspace_state?.authoringBasis as { refHead: string }).refHead;
+      expect(await readCommittedSchemaBinding(setup.db, projectId, refHead)).toMatchObject({
+        status: 'unbound',
+      });
+    }
+
+    const bound = {
+      status: 'bound',
+      schemaHash: await sha256CompositionValue(normalizeYSchemaObject(EMPTY_SCHEMA)),
+      definition: normalizeYSchemaObject(EMPTY_SCHEMA),
+      bindings: [],
+    };
+    draft = await upsertWorkspaceDraft(
+      setup.db,
+      {
+        project_id: projectId,
+        workspace_id: workspaceId,
+        title: workspaceId,
+        target_branch: workspaceId,
+        workspace_state: {
+          ...draft.workspace_state!,
+          workspaceSchemaBase: { refHead, snapshot: bound },
+        },
+      },
+      draft.revision
+    );
+    await expect(review('third', 'Any text')).rejects.toThrow(
+      'The Schema of this branch is missing'
+    );
   });
   it('persists a new root object after earlier actions added fields to an existing object', async () => {
     const workspaceId = 'append-root-after-edit';
