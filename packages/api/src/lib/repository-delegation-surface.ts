@@ -111,7 +111,7 @@ export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, i
     return (
       target === '' ||
       target === 'yschema/catalog' ||
-      /^(?:commits|workspaces|transitions|sources|source-ingestions|materials|schema-studio|yschema-validation|state-overview|branches|reading|pull-request-comments|pull-requests)(?:\/|$)/.test(
+      /^(?:commits|workspaces|transitions|sources|source-ingestions|materials|schema-studio|yschema-validation|state-overview|branches|reading|pull-request-comments|pull-requests|issues)(?:\/|$)/.test(
         target
       )
     );

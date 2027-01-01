@@ -37,6 +37,7 @@ import { openMcpAccessToken, sealMcpAccessToken } from '../lib/mcp-oauth';
 import {
   assertCanDelegate,
   listRepositoryAgentDelegations,
+  MANAGE_APPS,
   type RepositoryAgentGrant,
   RepositoryDelegationError,
   repairRepositoryAgentDelegation,
@@ -72,7 +73,12 @@ const grantSchema = z.object({
   needsPolicy: z.boolean().optional(),
   legacy: z.boolean(),
 });
-const repositorySchema = z.object({ id, name: z.string() });
+const repositorySchema = z.object({
+  id,
+  name: z.string(),
+  /** This person can read it but not edit it, so an app can only read it for them. */
+  readOnly: z.literal(true).optional(),
+});
 const consentResponse = z.object({
   clientName: z.string(),
   repositories: z.array(repositorySchema),
@@ -405,7 +411,7 @@ routes.openapi(letAppsMerge, async (c) => {
     })
     .parse(await c.req.json());
   const db = await getDB();
-  await assertCanDelegate(db, { userId, projectId: input.projectId });
+  await assertCanDelegate(db, { userId, projectId: input.projectId }, MANAGE_APPS);
   await setAppsMayMerge(db, input.projectId, input.allowed, input);
   return c.json({ appsMayMerge: input.allowed });
 });
