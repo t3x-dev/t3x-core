@@ -3,8 +3,11 @@ import { getProjectIdRepoPath } from './repoPath';
 
 /** A saved observation cannot say where a branch points today. Keep its raw evidence intact. */
 export function describePullRequestCheck(message: string) {
+  const open = /^(\d+) Schema conflicts require a decision/.exec(message);
+  if (open) return `Schema conflicts: ${open[1]}`;
+  if (message.startsWith('Awaiting content conflict decisions')) return 'Conflicts open';
   const match = /^(sha256:[a-f0-9]{64}) is the current head of (.+)\.$/i.exec(message);
-  return match ? `${shortHash(match[1])} was the head of ${match[2]} when checked.` : message;
+  return match ? `${match[2]} at ${shortHash(match[1])}` : message;
 }
 
 /** Older pull requests also saved two lines that never checked anything. No page shows them. */
@@ -36,8 +39,8 @@ export const checksRan = (checks: readonly { kind?: string; status: string }[]) 
   !checks.some(({ kind, status }) => kind === 'merge_simulation' && status === 'pending');
 
 const CHECK_TITLES: Record<string, string> = {
-  'Schema three-way merge': 'Schemas of both branches fit together',
-  'Merged content against merged Schema': 'Values follow the Schema',
+  'Schema three-way merge': 'Schema compatibility',
+  'Merged content against merged Schema': 'Schema validation',
 };
 
 /** Saved checks keep the title they were saved with. */
@@ -170,10 +173,10 @@ export function checkItems(record: CheckRecord): CheckItem[] {
             }[key] ?? key,
           status: notApplicable ? 'not_applicable' : observedStatus(check),
           summary: notApplicable
-            ? 'Not applicable: no business content is being submitted. Required fields apply when content is added.'
+            ? 'No content'
             : Array.isArray(check.outcomes) && check.outcomes.length > 0
               ? check.outcomes.join(', ')
-              : 'No conclusion recorded.',
+              : 'Inconclusive',
           findings: runs.flatMap((run) => {
             const predicate = object(run.predicate);
             return key === 'validation'
@@ -187,7 +190,7 @@ export function checkItems(record: CheckRecord): CheckItem[] {
       id: 'integrity',
       title: 'Object integrity',
       status: checks.objectIntegrity === 'verified' ? 'passed' : 'not_observed',
-      summary: 'Integrity observation saved in this review snapshot.',
+      summary: 'Object integrity',
       findings: [],
       evidence: checks.objectIntegrity,
     });
@@ -371,14 +374,6 @@ export function checkRecordView(record: CheckRecord) {
       record.kind === 'pull-request'
         ? `${textValue(p.source_branch)} → ${textValue(p.target_branch)}`
         : textValue(p.workspace_id ?? p.commit_hash),
-    notice:
-      record.kind === 'review'
-        ? 'Saved review evidence. This snapshot does not confirm the current Workspace revision.'
-        : record.kind === 'pull-request'
-          ? p.newer_run
-            ? 'An earlier run. The newer ones are below.'
-            : ''
-          : 'Saved validation result for the recorded input. Current commit or merge eligibility is evaluated separately.',
   };
 }
 

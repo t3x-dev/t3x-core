@@ -119,6 +119,7 @@ export function RunSummary({
         </span>
         {execution && view.status === 'timed_out' ? <span>Timed out</span> : null}
         {facts.stale ? <RunStatus status="stale" /> : null}
+        {p.newer_run ? <RunStatus status="stale" label="Earlier run" /> : null}
         {execution ? <span>{recordLabel(record)}</span> : null}
         {!reviewTarget(record) && !(record.kind === 'schema' && view.commit) ? (
           <span>{facts.subject}</span>
@@ -174,9 +175,6 @@ export function RunSummary({
           </Link>
         ) : null}
       </div>
-      {facts.stale || (pr && facts.note) ? (
-        <p className={facts.stale ? styles.stale : undefined}>{facts.note}</p>
-      ) : null}
       {facts.rationale ? (
         <p className={styles.rationale}>
           <strong>

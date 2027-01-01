@@ -39,7 +39,7 @@ export function DecisionTally({
         {parts.map(({ kind, sign, word, count }) => (
           <span key={word} className={tally.count} data-kind={kind}>
             {sign && <span aria-hidden="true">{sign}</span>}
-            {count} {kind === 'included' && reviewing ? 'not reviewed yet' : word}
+            {count} {kind === 'included' && reviewing ? 'unreviewed' : word}
           </span>
         ))}
         {children}

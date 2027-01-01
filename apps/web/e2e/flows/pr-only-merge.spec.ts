@@ -292,7 +292,7 @@ for (const side of ['source', 'target'] as const) {
           await page.getByRole('button', { name: 'Back to pull request' }).click();
           await page.getByRole('tab', { name: 'Overview', exact: true }).click();
           const trail = page.getByRole('region', { name: 'Conversation' });
-          await trail.getByRole('button', { name: /automatic events?$/ }).click();
+          await trail.getByRole('button', { name: /^All events/ }).click();
           const rows = trail.getByRole('listitem');
           await expect(rows).toHaveCount(merged.activity.length);
           const entries = merged.activity as {

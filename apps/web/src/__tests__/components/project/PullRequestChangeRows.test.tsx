@@ -112,7 +112,7 @@ it('has no keys where a person cannot decide', () => {
 it('leads from a change to the workspace of its own branch, only while people decide', () => {
   const { unmount } = render(<Rows />);
   fireEvent.click(row('hotel'));
-  const links = () => screen.queryAllByRole('link', { name: 'Change it in Workspace' });
+  const links = () => screen.queryAllByRole('link', { name: 'Open in Workspace' });
   expect(links().at(-1)).toHaveAttribute('href', expect.stringContaining('slow'));
   unmount();
   render(<Rows deciding={false} />);

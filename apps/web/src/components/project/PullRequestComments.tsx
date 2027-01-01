@@ -71,7 +71,7 @@ export function CommentList({
     try {
       await actions?.resolve?.(id, !resolved);
     } catch (error) {
-      setFailed({ id, reason: formatUserFacingError(error, 'This was not saved.') });
+      setFailed({ id, reason: formatUserFacingError(error, 'Not saved') });
     } finally {
       setWorking(undefined);
     }
@@ -166,7 +166,7 @@ function CommentForm({
       onCancel?.();
     } catch (reason) {
       // The words stay in the box.
-      setError(formatUserFacingError(reason, 'Your comment was not saved.'));
+      setError(formatUserFacingError(reason, 'Comment not saved'));
     } finally {
       setSending(false);
     }
@@ -242,9 +242,7 @@ export function PullRequestComments({
         <h2>{activity.length ? 'Conversation' : 'Comments'}</h2>
         {routine.length > 0 && (
           <button type="button" aria-pressed={all} onClick={() => setAll(!all)}>
-            {all
-              ? 'Hide automatic events'
-              : `Show ${routine.length} automatic ${routine.length === 1 ? 'event' : 'events'}`}
+            {all ? 'Main events' : `All events (${activity.length})`}
           </button>
         )}
       </header>
@@ -311,10 +309,10 @@ export function ChangeComments({
           <button
             type="button"
             className={styles.start}
-            aria-label={`Comment on this change: ${name}`}
+            aria-label={`Comment: ${name}`}
             onClick={() => setWriting(true)}
           >
-            Comment on this change
+            Comment
           </button>
         ))}
     </div>

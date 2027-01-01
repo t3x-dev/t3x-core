@@ -174,14 +174,13 @@ export function RunDetails({
         <section className={styles.detail} aria-label="Selected check">
           {missingCheck ? (
             <p role="alert">
-              The linked result is no longer in the saved PR summary. Select a current check
+              <RunStatus status="not_observed" label="Result not found" />
               {facts.identity ? (
                 <>
                   {' '}
-                  for source <code title={facts.identity}>{shortHash(facts.identity)}</code>
+                  Source <code title={facts.identity}>{shortHash(facts.identity)}</code>
                 </>
               ) : null}
-              {'.'}
             </p>
           ) : selected ? (
             <>
@@ -232,7 +231,7 @@ export function RunDetails({
                     ) : null}
                   </div>
                   <pre>{selected.log}</pre>
-                  {selected.truncated ? <p>The stored log is truncated.</p> : null}
+                  {selected.truncated ? <p>Truncated log</p> : null}
                 </section>
               ) : null}
               {evidence.length ? (
@@ -253,9 +252,11 @@ export function RunDetails({
             </>
           ) : (
             <p>
-              {view.items.length || runResult(record, view).value === 'Not run yet'
-                ? `No checks have run for this pull request.${facts.archived ? '' : ' Open it to run them.'}`
-                : 'This project has no checks. Add a Schema, and every pull request is checked against its rules.'}
+              {view.items.length || runResult(record, view).value === 'Not run yet' ? (
+                <RunStatus status="not_observed" label="Not run" />
+              ) : (
+                <RunStatus status="not_applicable" label="Schema not set" />
+              )}
             </p>
           )}
         </section>
