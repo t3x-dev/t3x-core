@@ -106,6 +106,21 @@ describe('Assistant model context', () => {
     expect(envelope.fullManifest.digest).toBe(prepared.manifestDigest);
     expect(JSON.stringify(result)).not.toContain('server-only');
   });
+  it('shows an outline with exact paths when the Draft is too large to show', () => {
+    const prepared = fixture();
+    prepared.input = { projectId: 'p', workspaceId: 'w' };
+    prepared.current = Object.fromEntries(
+      Array.from({ length: 60 }, (_, n) => [`section-${n}`, { body: `Section ${n} `.repeat(150) }])
+    );
+    const { prompt, disclosure } = renderAssistantContext(prepared);
+    const envelope = JSON.parse((prompt.messages[0].content as string).split('\n')[1]);
+    expect(envelope.current).toBeUndefined();
+    expect(envelope.currentSlices.complete).toBe(false);
+    expect(envelope.currentSlices.entries).toHaveLength(60);
+    expect(envelope.currentSlices.entries[59]).toMatchObject({ path: 'section-59/body' });
+    expect(envelope.currentSlices.entries[59].begins).toContain('Section 59');
+    expect(disclosure.characters).toBeLessThanOrEqual(48_000);
+  });
   it('bounds long conversations and source text without mutating canonical history', () => {
     const prepared = fixture();
     prepared.input.maxContextChars = 8000;

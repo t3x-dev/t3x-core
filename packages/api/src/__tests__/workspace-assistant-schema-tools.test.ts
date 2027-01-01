@@ -17,7 +17,12 @@ vi.mock(import('../lib/proposal-generation'), async (importOriginal) => ({
   ...(await importOriginal()),
   generateTransitionProposal: mocks.generate,
 }));
-function fixture(confirmedSettingsId?: string, signal?: AbortSignal, richMessages = false) {
+function fixture(
+  confirmedSettingsId?: string,
+  signal?: AbortSignal,
+  richMessages = false,
+  schema?: object
+) {
   const show = vi.fn(async () => ({
     settingsId: 'card',
     status: 'pending',
@@ -34,6 +39,7 @@ function fixture(confirmedSettingsId?: string, signal?: AbortSignal, richMessage
     signal,
     prepared: {
       input: { projectId: 'p', workspaceId: 'ws', userTurnHash: 'turn', richMessages },
+      schema,
       workspaceRevision: 2,
       compositionRevision: 1,
       manifestDigest: 'hash',
@@ -71,6 +77,28 @@ describe('Workspace tool access', () => {
         'question'
       )
     ).rejects.toThrow('Draft context changed');
+  });
+
+  it('reads one part of a Schema that is too large to return whole', async () => {
+    const schema = {
+      name: 'large',
+      tree: Object.fromEntries(
+        Array.from({ length: 80 }, (_, n) => [`node-${n}`, { description: 'Detail '.repeat(60) }])
+      ),
+    };
+    const { capabilities } = fixture(undefined, undefined, false, {
+      canonicalName: 'large',
+      version: '1',
+      value: schema,
+      layout: {},
+      resource: {},
+    });
+    const root = await capabilities.readSchema.execute({}, 'root');
+    expect(JSON.stringify(root).length).toBeLessThan(16_000);
+    expect(JSON.stringify(root)).toContain('tree/node-79');
+    expect(await capabilities.readSchema.execute({ path: 'tree/node-79' }, 'part')).toMatchObject({
+      definition: { value: schema.tree['node-79'] },
+    });
   });
 
   it('rechecks proposal access on the same tool between calls', async () => {

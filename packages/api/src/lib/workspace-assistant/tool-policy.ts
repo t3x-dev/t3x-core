@@ -15,6 +15,7 @@ const toolRoles = {
   readSchema: 'read',
   readBaseStructure: 'read',
   readStructure: 'read',
+  searchStructure: 'read',
   readAction: 'read',
   readNodeHistory: 'read',
   searchSources: 'read',
