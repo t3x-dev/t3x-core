@@ -574,4 +574,50 @@ describe('Pull request merge across the 18 YOps', () => {
     for (const node of review.nodes.filter((item) => item.status === 'auto'))
       for (const slot of node.slots) expect(written[node.path]?.[slot.key]).toEqual(slot.merged);
   });
+
+  it('says that the target moved when two pull requests merge at the same time', async () => {
+    const { projectId } = await insertProject(mockDB, testData.project({ name: 'two merges' }));
+    const target = await commitSemanticFixture(mockDB, {
+      projectId,
+      refName: 'main',
+      content: applyDocument([] as unknown as YOps),
+      intent: 'fork point',
+    });
+    const call = async (path: string, body?: object) => {
+      const response = await app.request(`/v1/projects/${projectId}/pull-requests${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      return { status: response.status, body: (await response.json()) as ApiResponse };
+    };
+    const open = async (branch: string, operations: Scenario['sourceOps']) => {
+      await insertBranch(mockDB, { projectId, name: branch, parentBranch: 'main' });
+      const source = await commitSemanticFixture(mockDB, {
+        projectId,
+        refName: branch,
+        content: applyDocument(operations),
+        intent: branch,
+      });
+      const commits = {
+        expected_source_commit_id: source.commitDigest,
+        expected_target_commit_id: target.commitDigest,
+      };
+      const opened = await call('', {
+        title: branch,
+        source_branch: branch,
+        target_branch: 'main',
+        ...commits,
+      });
+      const { number } = opened.body.data;
+      expect((await call(`/${number}/checks/rerun`)).body.data.status).toBe('ready');
+      return () => call(`/${number}/merge`, { ...commits, strategy: 'deterministic_merge' });
+    };
+    const merges = [await open('first', scenarios[0]!.sourceOps), await open('second', MAIN_ONLY)];
+    const answers = await Promise.all(merges.map((merge) => merge()));
+    expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
+    expect(answers.find(({ status }) => status === 409)!.body.error.code).toBe(
+      'PULL_REQUEST_HEAD_CHANGED'
+    );
+  });
 });

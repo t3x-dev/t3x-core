@@ -3,9 +3,12 @@
 import type { PublicRepository } from '@t3x-dev/api-client';
 import { UsersRound } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useMemo } from 'react';
 import { PublicProjectWorks } from '@/components/explore/PublicProjectWorks';
+import { IssueList } from '@/components/issues/IssueList';
+import { IssuePage } from '@/components/issues/IssuePage';
+import { NewIssue } from '@/components/issues/NewIssue';
 import { ErrorMessage, LoadingSpinner } from '@/components/layout/ApiStatus';
 import { AppHeader } from '@/components/layout/AppHeader';
 import headerStyles from '@/components/layout/AppHeader.module.css';
@@ -16,10 +19,12 @@ import {
 } from '@/components/layout/AppHeaderControls';
 import { NavigationFeedback } from '@/components/layout/NavigationFeedback';
 import { ItemList, ItemRow, PageNumbers, PageTitle } from '@/components/page/PageLayout';
+import { Button } from '@/components/ui/button';
 import { accountAccessHref } from '@/domain/authCallback';
 import { displayName } from '@/domain/changes/changePresentation';
 import type { ExploreViewer } from '@/domain/exploreViewer';
 import { commitTitle, perDay } from '@/domain/format/formatters';
+import { issueHref, newIssueHref } from '@/domain/project/issues';
 import {
   type PublicRepositoryView,
   publicRepositoryRoute,
@@ -28,6 +33,7 @@ import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 import { sharedRules } from '@/domain/schemas/schemaRules';
 import { usePublicRepository } from '@/hooks/explore/useExploreData';
 import { useExploreSession } from '@/hooks/explore/useExploreSession';
+import { IssueViewerContext } from '@/hooks/projects/useIssueViewer';
 import { useDocumentTitle } from '@/hooks/shared/useDocumentTitle';
 import type { ApiCommit } from '@/types/api';
 import styles from './PublicRepositoryPage.module.css';
@@ -40,12 +46,22 @@ const TABS: { view: PublicRepositoryView; label: string; suffix: string }[] = [
   { view: 'state', label: 'State', suffix: '' },
   { view: 'schemas', label: 'Schema', suffix: '/schemas' },
   { view: 'history', label: 'History', suffix: '/history' },
+  { view: 'community', label: 'Community', suffix: '/community' },
 ];
 
-function Page({ label, children }: { label: string; children: ReactNode }) {
+function Page({
+  label,
+  spaced = true,
+  children,
+}: {
+  label: string;
+  /** False when the content brings its own space. */
+  spaced?: boolean;
+  children: ReactNode;
+}) {
   return (
     <section data-page-scroll className={styles.scroll} aria-label={label}>
-      <div className={styles.page}>{children}</div>
+      {spaced ? <div className={styles.page}>{children}</div> : children}
     </section>
   );
 }
@@ -179,6 +195,74 @@ function HistoryTab({ data }: { data: PublicRepository }) {
   );
 }
 
+/** Issues, as on GitHub: everyone reads them, and a signed-in person takes part. */
+function CommunityTab({
+  data,
+  base,
+  issue,
+  viewer,
+}: {
+  data: PublicRepository;
+  base: string;
+  issue?: string;
+  viewer: ExploreViewer;
+}) {
+  const raising = useSearchParams().has('new');
+  const place = { projectId: data.project.projectId, repositoryPath: base };
+  const guest = viewer === 'guest';
+  const writes = data.issues === 'everyone';
+  const signIn = (to: string) => (guest ? accountAccessHref('login', to) : to);
+  const rule = <p className={styles.empty}>Only collaborators can write issues here.</p>;
+  if (data.issues === 'off')
+    return (
+      <Page label="Community">
+        <PageTitle title="Community" />
+        <p className={styles.empty}>The issues of this project are not public</p>
+      </Page>
+    );
+  return (
+    <IssueViewerContext value={guest ? 'guest' : 'visitor'}>
+      <Page label={issue ? 'Issue' : 'Community'} spaced={!issue}>
+        {issue ? (
+          <IssuePage
+            {...place}
+            number={issue}
+            closed={
+              writes ? (
+                <Button asChild className="justify-self-start">
+                  <Link href={signIn(issueHref(base, issue))}>Sign in to answer</Link>
+                </Button>
+              ) : (
+                rule
+              )
+            }
+          />
+        ) : raising && writes && !guest ? (
+          <>
+            <PageTitle title="New issue" />
+            <NewIssue {...place} />
+          </>
+        ) : (
+          <>
+            <PageTitle
+              title="Community"
+              action={
+                writes && (
+                  <Button asChild size="sm">
+                    <Link href={signIn(newIssueHref(base))}>New issue</Link>
+                  </Button>
+                )
+              }
+            />
+            {!writes && rule}
+            <IssueList {...place} />
+          </>
+        )}
+      </Page>
+    </IssueViewerContext>
+  );
+}
+
 const GUEST = { viewer: 'guest' } as const;
 
 /** Someone who signs in elsewhere gets their own access on this page, without leaving it. */
@@ -213,6 +297,7 @@ function PublicRepositoryContent({
   owner,
   name,
   view,
+  issue,
   viewer,
   unavailable,
 }: NonNullable<ReturnType<typeof publicRepositoryRoute>> & {
@@ -222,7 +307,8 @@ function PublicRepositoryContent({
   const router = useRouter();
   useSignedInElsewhere(viewer);
   const { data, error, notFound, loading, retry } = usePublicRepository(owner, name);
-  const suffix = TABS.find((tab) => tab.view === view)?.suffix ?? '';
+  const suffix = issue ? `/issues/${issue}` : (TABS.find((tab) => tab.view === view)?.suffix ?? '');
+  const tabs = TABS.filter((tab) => tab.view !== 'community' || (data && data.issues !== 'off'));
   const path = data?.project.path;
   // A renamed project keeps answering at its old address, and moves on to its own.
   const moved = path && path.toLowerCase() !== `/${owner}/${name}`.toLowerCase();
@@ -277,7 +363,7 @@ function PublicRepositoryContent({
         }
         secondaryNavigation={
           <nav className={headerStyles.tabs} aria-label="Project views">
-            {TABS.map((tab) => {
+            {tabs.map((tab) => {
               const Icon = tabIcons[tab.view];
               return (
                 <Link
@@ -306,6 +392,8 @@ function PublicRepositoryContent({
         <SchemaTab data={data} />
       ) : view === 'history' ? (
         <HistoryTab data={data} />
+      ) : view === 'community' ? (
+        <CommunityTab data={data} base={base} issue={issue} viewer={viewer} />
       ) : (
         <StateTab data={data} />
       )}

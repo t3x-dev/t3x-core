@@ -50,6 +50,7 @@ const view = (refName: string) =>
   ({
     workspaceRevision: 3,
     compositionRevision: 2,
+    hasChanges: true,
     basis: { refName, refHead: 'sha256:head' },
   }) as WorkspaceAuthoringView;
 const moved = vi.fn();
@@ -126,6 +127,20 @@ it('goes on from the step that failed and does not move the draft twice', async 
   press('Open pull request');
   await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(1));
   expect(mocks.move).toHaveBeenCalledTimes(1);
+  expect(mocks.save).toHaveBeenCalledTimes(1);
+});
+
+it('opens the pull request when the commit was made but its answer got lost', async () => {
+  compared('update-audience-2');
+  mocks.save.mockRejectedValueOnce(new Error('Request timed out.'));
+  show();
+  press('Pull request');
+  await screen.findByLabelText('New branch');
+  press('Open pull request');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Request timed out.');
+  mocks.read.mockResolvedValue({ ...view('update-audience-2'), hasChanges: false });
+  press('Open pull request');
+  await waitFor(() => expect(mocks.push).toHaveBeenCalledWith(expect.stringContaining('pr=7')));
   expect(mocks.save).toHaveBeenCalledTimes(1);
 });
 

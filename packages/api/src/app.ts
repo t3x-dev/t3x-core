@@ -96,6 +96,7 @@ import {
   projectRoutes,
   projectTransferRoutes,
   providersRoutes,
+  publicIssueRoutes,
   pullRequestRoutes,
   schemaStudioRoutes,
   shareRoutes,
@@ -297,6 +298,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', projectLogoRoutes);
   api.route('/', pageDesignRoutes);
   api.route('/', projectIssueRoutes);
+  api.route('/', publicIssueRoutes);
   api.route('/', projectReviewsRoutes);
   api.route('/', stateSinceRoutes);
   api.route('/', contextRoutes);

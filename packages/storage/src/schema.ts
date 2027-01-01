@@ -220,6 +220,10 @@ export const projects = pgTable(
     publicReading: text('public_reading', { enum: ['introduction', 'values'] })
       .notNull()
       .default('introduction'),
+    /** Who besides the team can take part in the issues. Visitors read them unless this is off. */
+    publicIssues: text('public_issues', { enum: ['off', 'members', 'everyone'] })
+      .notNull()
+      .default('off'),
     /** When false, only a person can merge. A connected app can still commit on its own branch. */
     appsMayMerge: boolean('apps_may_merge').notNull().default(true),
     /** The same switch for connections from before branch work. Off until the owner turns it on. */
@@ -267,6 +271,10 @@ export const projects = pgTable(
     check(
       'projects_public_reading_check',
       sql`${table.publicReading} = 'introduction' OR (${table.publicReading} = 'values' AND ${table.visibility} = 'public')`
+    ),
+    check(
+      'projects_public_issues_check',
+      sql`${table.publicIssues} = 'off' OR (${table.publicIssues} IN ('members', 'everyone') AND ${table.publicReading} = 'values')`
     ),
   ]
 );
@@ -325,6 +333,8 @@ export const projectVisibilityEvents = pgTable(
     toVisibility: text('to_visibility', { enum: ['private', 'unlisted', 'public'] }).notNull(),
     /** What a public project showed after this event. Older events never shared values. */
     publicReading: text('public_reading', { enum: ['introduction', 'values'] }),
+    /** Who could take part in the issues after this event. */
+    publicIssues: text('public_issues', { enum: ['off', 'members', 'everyone'] }),
     actorKind: text('actor_kind', { enum: ['human', 'agent', 'service', 'local'] }).notNull(),
     actorId: text('actor_id').notNull(),
     publicationConfirmed: boolean('publication_confirmed').notNull().default(false),

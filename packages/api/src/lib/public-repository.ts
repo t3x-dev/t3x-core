@@ -162,6 +162,7 @@ export async function readPublicRepository(
     project: publicCard(project, address, false, counts?.get(project.projectId)),
     readme: projectMetadataFields(project).repository_profile.readme,
     values,
+    issues: shared ? project.publicIssues : 'off',
     use:
       values?.content && !values.content.rootValues
         ? {

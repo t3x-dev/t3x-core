@@ -29,7 +29,8 @@ export function describeProviderFailure(error: unknown): ProviderFailure | undef
   const { code, message: raw, providerId, statusCode: status } = cause;
   if (status === undefined && code !== 'NETWORK_ERROR') return;
   // Providers also report an unusable reply as a network error without a status.
-  if (status === undefined && !/request failed|request timeout|timed out/i.test(raw)) return;
+  if (status === undefined && !/request failed|request timeout|timed out|stream failed/i.test(raw))
+    return;
   const name = PROVIDER_NAMES[providerId] ?? 'the AI provider';
   return {
     message: sentence(failureMessage(name, status, raw)),
@@ -43,7 +44,9 @@ function failureMessage(name: string, status: number | undefined, raw: string): 
   if (status === undefined)
     return /time(?:d )?out/i.test(raw)
       ? `${name} took too long to answer. Try again.`
-      : `${name} could not be reached. Check the network connection and try again.`;
+      : /stream failed/i.test(raw)
+        ? `${name} stopped in the middle of its answer. Try again or choose another model.`
+        : `${name} could not be reached. Check the network connection and try again.`;
   if (status === 402 || /insufficient_quota|credit balance is too low/i.test(raw))
     return `The account for ${name} has no credit left. Add credit with the provider or choose another model.`;
   if (status === 401)

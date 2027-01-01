@@ -45,6 +45,8 @@ const steps = new Map<string, [LucideIcon, string]>([
   ['requestProposal', [Sparkles, 'Proposed changes']],
   ['askClarification', [MessageCircleQuestion, 'Question']],
   ['prepareCommit', [GitCommitHorizontal, 'Commit']],
+  ['readCommits', [GitCommitHorizontal, 'Commits']],
+  ['compareVersions', [GitCompare, 'Comparison']],
   ['readPullRequests', [GitPullRequest, 'Pull requests']],
   ['preparePullRequest', [GitPullRequest, 'New pull request']],
   ['readGitHub', [FolderGit2, 'GitHub']],

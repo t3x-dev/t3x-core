@@ -72,6 +72,7 @@ it('creates an empty public project in one request and resumes setup without rep
     name: 'Test',
     visibility: 'public',
     public_reading: 'values',
+    public_issues: 'everyone',
   });
   mocks.conversation.mockRejectedValueOnce(new Error('Try again'));
   const { result } = renderHook(() => useRepositorySetup());
@@ -86,6 +87,7 @@ it('creates an empty public project in one request and resumes setup without rep
     visibility: 'public',
     confirm_publication: true,
     public_reading: 'values',
+    public_issues: 'everyone',
   });
   expect(mocks.visibility).not.toHaveBeenCalled();
   expect(mocks.save).toHaveBeenCalledOnce();

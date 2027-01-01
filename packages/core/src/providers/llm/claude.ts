@@ -23,7 +23,7 @@ import {
 import { getProxyUrl } from '../proxy';
 import { extractJsonBlock } from './jsonExtract';
 import { tryParseWithRepair } from './jsonRepair';
-import { readProviderSse } from './sse';
+import { readProviderSse, streamFailure } from './sse';
 import { normalizeClaudeStructuredData, toClaudeStructuredSchema } from './structuredSchema';
 import { withWebSources } from './web-sources';
 
@@ -81,7 +81,12 @@ interface ClaudeMessage {
     citations?: ClaudeCitation[] | null;
   }>;
   stop_reason?: string;
-  usage?: { input_tokens?: number; output_tokens?: number };
+  usage?: {
+    input_tokens?: number;
+    output_tokens?: number;
+    cache_creation_input_tokens?: number;
+    cache_read_input_tokens?: number;
+  };
 }
 
 /**
@@ -575,7 +580,12 @@ export class ClaudeProvider implements LLMProvider {
                 },
               }
             : { temperature }),
-          ...(prompt.system && { system: prompt.system }),
+          // A tool loop sends the same instructions, tools and history at every
+          // step. The first marker is shared by all chats, the second grows with one.
+          ...(prompt.system && {
+            system: [{ type: 'text', text: prompt.system, cache_control: { type: 'ephemeral' } }],
+          }),
+          cache_control: { type: 'ephemeral' },
           messages,
           tools: [
             ...tools.map((t) => ({
@@ -622,7 +632,11 @@ export class ClaudeProvider implements LLMProvider {
           ? await this.readMessageStream(response, options.onText, options.webSearch?.onSearch)
           : (JSON.parse(await response.text()) as ClaudeMessage);
         content.push(...data.content);
-        usage.inputTokens += data.usage?.input_tokens ?? 0;
+        // Claude reports cached input separately, so add it to keep the real size.
+        usage.inputTokens +=
+          (data.usage?.input_tokens ?? 0) +
+          (data.usage?.cache_creation_input_tokens ?? 0) +
+          (data.usage?.cache_read_input_tokens ?? 0);
         usage.outputTokens += data.usage?.output_tokens ?? 0;
         // A long search can pause. Sending the message back unchanged continues it.
       } while (data.stop_reason === 'pause_turn' && pauses++ < 3);
@@ -747,7 +761,7 @@ export class ClaudeProvider implements LLMProvider {
         case 'message_stop':
           return message;
         case 'error':
-          throw new LLMProviderError(this.id, undefined, 'Provider stream failed');
+          throw streamFailure(this.id, frame.data);
       }
     }
     throw new LLMProviderError(this.id, undefined, 'Stream ended before completion');

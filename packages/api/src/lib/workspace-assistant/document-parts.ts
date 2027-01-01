@@ -168,3 +168,54 @@ export function searchDocument(document: DraftDocument, query: string, from = 0)
   const end = from + matches.length;
   return { matches, total: found, ...(end < found ? { nextFrom: end } : {}) };
 }
+
+/** Every value that differs, by its path. Items of a list are matched by their key, as people do. */
+export function documentChanges(
+  before: DraftDocument,
+  after: DraftDocument,
+  from = 0,
+  budget = RESULT_CHARS - 2_000
+) {
+  const changes: Array<{ path: string; before?: unknown; after?: unknown }> = [];
+  const shown = (path: string, value: DraftDocument) => {
+    const part = describe(path, value);
+    return 'value' in part ? part.value : { characters: part.characters, begins: part.begins };
+  };
+  let total = 0;
+  let used = 0;
+  let full = false;
+  const add = (path: string, old?: DraftDocument, next?: DraftDocument) => {
+    if (total++ < from || full) return;
+    const change = {
+      path,
+      ...(old === undefined ? {} : { before: shown(path, old) }),
+      ...(next === undefined ? {} : { after: shown(path, next) }),
+    };
+    used += size(change);
+    full = used > budget && changes.length > 0;
+    if (!full) changes.push(change);
+  };
+  const inside = (value: DraftDocument | undefined, path: string) =>
+    new Map(
+      value !== undefined && isBranch(value)
+        ? partsOf(value, path).map((part) => [part.path, part.value])
+        : []
+    );
+  const visit = (path: string, old?: DraftDocument, next?: DraftDocument) => {
+    if (old === next) return;
+    const both = old !== undefined && next !== undefined;
+    const only = old ?? next;
+    const split = both
+      ? isBranch(old) && isBranch(next) && Array.isArray(old) === Array.isArray(next)
+      : // A short new or removed part reads best as a whole. A long one opens into what it holds.
+        only !== undefined && isBranch(only) && size(only) > SHORT;
+    if (!split) return add(path, old, next);
+    const olds = inside(old, path);
+    const nexts = inside(next, path);
+    for (const [at, value] of nexts) visit(at, olds.get(at), value);
+    for (const [at, value] of olds) if (!nexts.has(at)) visit(at, value);
+  };
+  visit('', before, after);
+  const end = from + changes.length;
+  return { changes, total, ...(end < total ? { nextFrom: end } : {}) };
+}

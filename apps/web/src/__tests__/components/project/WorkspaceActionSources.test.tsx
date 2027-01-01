@@ -209,3 +209,19 @@ it('opens the page that the AI read when the same words are on several pages', a
   );
   expect(screen.queryByText('The AI also read')).toBeNull();
 });
+
+it('shows only the sources of one value, and all of them when none is recorded for it', () => {
+  const walk = 'content/trees/[key=care]/children/[key=walk]/slots/';
+  const two = action({
+    bindings: [
+      { paths: ['content', `${walk}note`], reason: 'Length of a walk', evidence: [evidence] },
+      { paths: ['content', `${walk}time`], reason: 'Time of a walk', evidence: [] },
+    ],
+  });
+  const reasons = (place?: string) =>
+    actionSources('p', two, place).bindings.map((binding) => binding.reason);
+  expect(reasons(`${walk}note`)).toEqual(['Length of a walk']);
+  expect(reasons('content/trees/[key=care]/children/[key=walk]')).toHaveLength(2);
+  expect(reasons(`${walk}other`)).toHaveLength(2);
+  expect(reasons()).toHaveLength(2);
+});

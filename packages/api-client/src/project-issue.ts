@@ -45,6 +45,9 @@ export const ProjectIssueDetailSchema = ProjectIssueSchema.extend({
   ),
   /** Pull requests that say "Fixes" with the number of this issue. */
   fixed_by: z.array(z.object({ number: z.number().int(), title: z.string(), status: z.string() })),
-  can_edit: z.boolean(),
+  /** This person may answer. */
+  can_answer: z.boolean(),
+  /** This person may close the open issue, or reopen the closed one. */
+  can_change_status: z.boolean(),
 });
 export type ProjectIssueDetail = z.infer<typeof ProjectIssueDetailSchema>;

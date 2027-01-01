@@ -12,7 +12,7 @@ import type { Project } from '@/types/api';
 import { cn } from '@/utils/cn';
 import styles from './NewProjectForm.module.css';
 import { RepositorySelect } from './RepositorySelect';
-import { PUBLIC_REPOSITORY_NOTE } from './repositoryVisibilityText';
+import { PUBLIC_ISSUES_NOTE, PUBLIC_REPOSITORY_NOTE } from './repositoryVisibilityText';
 
 /** The one form that makes a project, on its own page and in the "Use this" window. */
 export function NewProjectForm({
@@ -121,7 +121,9 @@ export function NewProjectForm({
         </label>
       ) : null}
       {form.visibility === 'public' ? (
-        <p className={styles.note}>{PUBLIC_REPOSITORY_NOTE}</p>
+        <p className={styles.note}>
+          {PUBLIC_REPOSITORY_NOTE} {PUBLIC_ISSUES_NOTE}
+        </p>
       ) : null}
       {setup.error ? (
         <p role="alert" className={styles.error}>

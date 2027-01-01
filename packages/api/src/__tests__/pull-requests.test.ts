@@ -49,6 +49,7 @@ import {
 } from '../lib/transition-control-plane/applicable-policy';
 import { blockFromResult } from '../lib/workspace-assistant/presentation';
 import { createPullRequestTools } from '../lib/workspace-assistant/pull-request-tools';
+import { createRepositoryTools } from '../lib/workspace-assistant/repository-tools';
 import {
   decideWorkspaceTransition,
   reviewWorkspaceTransition,
@@ -329,6 +330,53 @@ describe('Pull request routes', () => {
     return { response, data: (await response.json()) as ApiResponse };
   }
 
+  it('lets the Workspace assistant read what commits, branches and a pull request change', async () => {
+    const { projectId } = await createBranchFixture({ conflict: true });
+    await openPullRequest(projectId);
+    const context = {
+      capability: (name: string, description: string, schema: any, execute: any) => ({
+        definition: { name, description, input_schema: {} },
+        execute: (input: unknown, id: string) => execute(schema.parse(input), id),
+      }),
+      prepared: { input: { projectId, richMessages: true }, basis: { refName: 'feature/pr-flow' } },
+      version: {},
+    } as any;
+    const tools = {
+      ...createRepositoryTools(mockDB, { kind: 'human', id: 'human:test' }, context),
+      ...createPullRequestTools(mockDB, context),
+    };
+    const run = (name: string, input = {}): Promise<any> => tools[name]!.execute(input, 'op');
+
+    const main = await run('readCommits', { branch: 'main' });
+    expect(main.otherBranches).toEqual(['feature/pr-flow']);
+    expect(main.commits.map(({ message }: any) => message)).toEqual([
+      'conflicting main update',
+      'main baseline',
+    ]);
+    const [latest, first] = main.commits;
+    expect(latest.commit).toMatch(/^\d+$/);
+    const version = 'content/trees/[key=product]/slots/version';
+    const change = await run('readCommits', { commit: latest.commit });
+    expect(change).toMatchObject({ message: 'conflicting main update', total: 1 });
+    expect(change.changes[0]).toMatchObject({ before: 1, after: 3 });
+    const at = change.changes[0].path;
+    expect(version).toContain(at.replace(/^content\//, ''));
+    expect(await run('readCommits', { commit: first.commit, path: at })).toMatchObject({
+      value: 1,
+    });
+
+    // Counted from the common commit: the newer change on main is not part of it.
+    const branch = await run('compareVersions');
+    expect(branch).toMatchObject({ newCommits: 1, behind: 1, total: 2 });
+    expect(branch.changes).toContainEqual({ path: at, before: 1, after: 2 });
+    expect(await run('compareVersions', { from: first.commit, to: latest.commit })).toMatchObject({
+      total: 1,
+    });
+    expect((await run('readPullRequests', { number: 1 })).changes).toMatchObject({ total: 2 });
+    expect((await run('readCommits', { commit: '999' })).error).toContain('999');
+    expect((await run('compareVersions', { to: 'nowhere' })).error).toContain('nowhere');
+  });
+
   it('lets the Workspace assistant read and prepare a pull request without creating one', async () => {
     const fixture = await createBranchFixture();
     const tools = (refName: string) =>
@@ -395,9 +443,10 @@ describe('Pull request routes', () => {
     });
     expect(response.status).toBe(201);
     const { number } = ((await response.json()) as ApiResponse).data;
-    expect(await prepare(source)).toMatchObject({
-      status: 'unavailable',
-      message: expect.stringContaining(`Pull request ${number} already covers`),
+    // The same card then offers the merge, under the title that the pull request has.
+    expect(await prepare(source, { title: 'Another title' })).toMatchObject({
+      status: 'available',
+      pullRequest: ready.pullRequest,
     });
     const detail: any = await tools(source).readPullRequests!.execute({ number }, 'op');
     expect(detail.checks.length).toBeGreaterThan(0);

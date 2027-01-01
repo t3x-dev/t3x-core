@@ -1,3 +1,5 @@
+import { LLMProviderError } from '../../llm/types';
+
 export interface ProviderSseFrame {
   event: string;
   data: string;
@@ -36,4 +38,38 @@ export async function* readProviderSse(response: Response): AsyncGenerator<Provi
     await reader.cancel().catch(() => {});
     reader.releaseLock();
   }
+}
+
+const streamStatus: Array<[RegExp, number]> = [
+  [/insufficient_quota|credit_balance|billing/, 402],
+  [/rate_limit/, 429],
+  [/context_length|request_too_large/, 413],
+  [/authentication/, 401],
+  [/permission/, 403],
+  [/not_found/, 404],
+  [/overloaded|server_error|api_error|unavailable/, 503],
+];
+
+/**
+ * A reply can start with success and fail inside the stream. Keep the provider's own short code,
+ * and the status it would have had, so a person reads the real cause. The provider's text stays
+ * out, because it may repeat the request.
+ */
+export function streamFailure(providerId: string, data: string): LLMProviderError {
+  let codes = '';
+  try {
+    const event = JSON.parse(data);
+    const error = event.error ?? event.response?.error ?? event;
+    codes = [error.code, error.type]
+      .filter((code) => typeof code === 'string' && /^[a-z_]{1,60}$/.test(code) && code !== 'error')
+      .join(', ');
+  } catch {
+    // Without a readable code, only the failure itself is known.
+  }
+  const status = streamStatus.find(([code]) => code.test(codes))?.[1];
+  return new LLMProviderError(
+    providerId,
+    status,
+    `Provider stream failed${codes && ` (${codes})`}`
+  );
 }

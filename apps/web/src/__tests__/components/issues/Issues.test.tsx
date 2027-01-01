@@ -37,7 +37,8 @@ const issue: ProjectIssueDetail = {
   now: { path: null, commit: 'c2' },
   events: [],
   fixed_by: [],
-  can_edit: true,
+  can_answer: true,
+  can_change_status: true,
 };
 const place = { projectId: 'p1', repositoryPath: '/team/trip' };
 
@@ -78,11 +79,15 @@ it('raises an issue about the value it was opened from, and keeps the words when
   expect(screen.getByLabelText('Title')).toHaveValue('Too far?');
   fireEvent.click(screen.getByRole('button', { name: 'Raise issue' }));
   await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/team/trip/issues/5'));
-  expect(api.createProjectIssue).toHaveBeenLastCalledWith('p1', {
-    title: 'Too far?',
-    body: '',
-    about: { path: 'bookings.yaml/hotel', branch: 'plan' },
-  });
+  expect(api.createProjectIssue).toHaveBeenLastCalledWith(
+    'p1',
+    {
+      title: 'Too far?',
+      body: '',
+      about: { path: 'bookings.yaml/hotel', branch: 'plan' },
+    },
+    'team'
+  );
 });
 
 it('says when the value is gone and closes only with a reason', async () => {
@@ -98,10 +103,15 @@ it('says when the value is gone and closes only with a reason', async () => {
   fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Fine as it is' } });
   fireEvent.click(close);
   await waitFor(() =>
-    expect(api.addProjectIssueEvent).toHaveBeenCalledWith('p1', 5, {
-      kind: 'closed',
-      body: 'Fine as it is',
-    })
+    expect(api.addProjectIssueEvent).toHaveBeenCalledWith(
+      'p1',
+      5,
+      {
+        kind: 'closed',
+        body: 'Fine as it is',
+      },
+      'team'
+    )
   );
   await waitFor(() => expect(screen.getByLabelText('Your answer')).toHaveValue(''));
 });
@@ -110,7 +120,8 @@ it('shows a reader the answers without a form', async () => {
   api.getProjectIssue.mockResolvedValue({
     ...issue,
     status: 'closed',
-    can_edit: false,
+    can_answer: false,
+    can_change_status: false,
     events: [
       {
         id: 'e1',

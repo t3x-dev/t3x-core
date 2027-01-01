@@ -39,6 +39,7 @@ const ProviderConfigSchema = z
 export const ProjectVisibilitySchema = z.enum(['private', 'unlisted', 'public']);
 /** What a public project shows without access. */
 export const ProjectPublicReadingSchema = z.enum(['introduction', 'values']);
+export const ProjectPublicIssuesSchema = z.enum(['off', 'members', 'everyone']);
 
 // Project entity
 export const ProjectSchema = z.object({
@@ -57,6 +58,7 @@ export const ProjectSchema = z.object({
   path_status: z.enum(['ready', 'pending_migration']).optional(),
   visibility: ProjectVisibilitySchema,
   public_reading: ProjectPublicReadingSchema.optional(),
+  public_issues: ProjectPublicIssuesSchema.optional(),
   started_from: z
     .object({
       kind: z.enum(['template', 'project']),
@@ -96,6 +98,9 @@ export const CreateProjectSchema = z.strictObject({
   confirm_publication: z.boolean().optional(),
   public_reading: ProjectPublicReadingSchema.optional().describe(
     'Public projects show only their introduction unless values are explicitly shared.'
+  ),
+  public_issues: ProjectPublicIssuesSchema.optional().describe(
+    'Who besides the team takes part in the issues. Needs shared values. Defaults to off.'
   ),
   initialize_readme: z
     .boolean()

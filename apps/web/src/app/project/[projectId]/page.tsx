@@ -334,7 +334,6 @@ export function ProjectDetailPageContent({
         return (
           <ProjectCommunityTab
             projectId={projectId}
-            canEdit={projectIdOverride ? fetchedProject?.canEdit === true : project.canEdit}
             namespaceId={
               fetchedProject?.namespaceId === undefined
                 ? namespaceIdOverride

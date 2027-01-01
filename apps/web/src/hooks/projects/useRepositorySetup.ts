@@ -92,7 +92,12 @@ export function useRepositorySetup() {
             source
               ? startFrom(source, withContent)
               : visibility === 'public'
-                ? { visibility, confirm_publication: true, public_reading: 'values' }
+                ? {
+                    visibility,
+                    confirm_publication: true,
+                    public_reading: 'values',
+                    public_issues: 'everyone',
+                  }
                 : undefined
           );
       setStarted(true);
@@ -107,6 +112,7 @@ export function useRepositorySetup() {
           visibility,
           confirm_publication: true,
           public_reading: 'values',
+          public_issues: 'everyone',
         });
       return { project: state.project, workspaceId: state.workspace?.id };
     } catch (cause) {

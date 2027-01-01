@@ -31,3 +31,19 @@ it.each([
 it('leaves a chosen branch or draft to the people with access', () => {
   expect(publicRepositoryRoute('/dana/kyoto', '?branch=draft')).toBeNull();
 });
+
+it('opens the issues of a public project with what their pages keep in the address', () => {
+  expect(publicRepositoryRoute('/dana/kyoto/community', '?state=done&before=9')).toMatchObject({
+    view: 'community',
+  });
+  expect(publicRepositoryRoute('/dana/kyoto/community', '?new=1')).toMatchObject({
+    view: 'community',
+  });
+  expect(publicRepositoryRoute('/dana/kyoto/issues/12')).toMatchObject({
+    view: 'community',
+    issue: '12',
+  });
+  expect(publicRepositoryRoute('/dana/kyoto/community', '?on=plan')).toBeNull();
+  expect(publicRepositoryRoute('/dana/kyoto/issues/0')).toBeNull();
+  expect(publicRepositoryRoute('/dana/kyoto/issues')).toBeNull();
+});

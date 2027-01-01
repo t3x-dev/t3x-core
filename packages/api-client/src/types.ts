@@ -35,6 +35,7 @@ export type ApiResponse<T> = ApiSuccessResponse<T> | ApiErrorResponse;
 // Project types
 export type ProjectVisibility = 'private' | 'unlisted' | 'public';
 export type ProjectPublicReading = 'introduction' | 'values';
+export type ProjectPublicIssues = 'off' | 'members' | 'everyone';
 
 export interface Project {
   repository_profile?: import('./repository-profile').RepositoryProfile;
@@ -56,6 +57,8 @@ export interface Project {
   visibility: ProjectVisibility;
   /** What a public project shows without access. */
   public_reading?: ProjectPublicReading;
+  /** Visitors read issues unless this is off. With `everyone` they write them too. */
+  public_issues?: ProjectPublicIssues;
   /** What this project was copied from. Only on a single project. */
   started_from?: {
     kind: 'template' | 'project';
@@ -87,6 +90,7 @@ export interface CreateProjectInput {
   visibility?: 'private' | 'public';
   confirm_publication?: boolean;
   public_reading?: ProjectPublicReading;
+  public_issues?: ProjectPublicIssues;
   initialize_readme?: boolean;
   tags?: string[];
   namespace?: string;
@@ -111,6 +115,7 @@ export interface ChangeProjectVisibilityInput {
   visibility: ProjectVisibility;
   confirm_publication?: boolean;
   public_reading?: ProjectPublicReading;
+  public_issues?: ProjectPublicIssues;
 }
 
 export interface ChangeProjectVisibilityResult {

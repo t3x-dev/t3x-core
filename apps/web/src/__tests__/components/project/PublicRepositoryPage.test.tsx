@@ -3,6 +3,7 @@ import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PublicRepositoryPage } from '@/components/project/PublicRepositoryPage';
+import { clearQueryCache } from '@/hooks/shared/useQuery';
 
 const mocks = vi.hoisted(() => ({
   path: '',
@@ -10,13 +11,20 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   read: vi.fn(),
   viewer: 'guest',
+  search: '',
+  listIssues: vi.fn(),
+  getIssue: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => mocks.path,
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(mocks.search),
   useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh, push: vi.fn() }),
 }));
 vi.mock('@/infrastructure/explore', () => ({ fetchPublicRepository: mocks.read }));
+vi.mock('@/queries/issues', () => ({
+  listProjectIssues: mocks.listIssues,
+  getProjectIssue: mocks.getIssue,
+}));
 vi.mock('@/hooks/explore/useExploreSession', () => ({
   useExploreSession: () => ({ viewer: mocks.viewer }),
 }));
@@ -38,6 +46,7 @@ const repository = {
     fields: 2,
   },
   readme: null,
+  issues: 'off',
   values: {
     content: { trees: [{ key: 'trip', slots: { budget: '$3,200', days: 'Three' }, children: [] }] },
     schema: null,
@@ -53,6 +62,21 @@ const repository = {
     moreCommits: false,
   },
 };
+const issue = {
+  number: 3,
+  title: 'Is this too far?',
+  body: '',
+  status: 'open',
+  about: { path: 'trip/hotel', branch: 'main', commit: 'c1', value: 'Near Gion' },
+  now: { path: 'trip/hotel', commit: 'c1', value: 'Near Gion' },
+  author_id: '@ben_k',
+  created_at: '2026-12-30T00:00:00.000Z',
+  updated_at: '2026-12-30T00:00:00.000Z',
+  events: [],
+  fixed_by: [],
+  can_answer: false,
+  can_change_status: false,
+};
 const page = (viewer: 'guest' | 'member' = 'guest') => (
   <PublicRepositoryPage viewer={viewer} unavailable={<p>Repository unavailable</p>} />
 );
@@ -61,6 +85,13 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.viewer = 'guest';
   mocks.path = '/dana/kyoto';
+  mocks.search = '';
+  clearQueryCache();
+  mocks.listIssues.mockResolvedValue({
+    issues: [issue],
+    counts: { open: 1, closed: 0 },
+    next_before: null,
+  });
   mocks.read.mockResolvedValue(repository);
 });
 
@@ -121,4 +152,64 @@ it('gives someone who signed in elsewhere their own access without leaving the p
   mocks.viewer = 'member';
   render(page());
   await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
+});
+
+const signInTarget = (link: HTMLElement) =>
+  new URL(link.getAttribute('href')!, 'http://local').searchParams.get('callbackUrl');
+
+it('lets a guest read issues and asks for a sign-in to write', async () => {
+  mocks.read.mockResolvedValue({ ...repository, issues: 'everyone' });
+  mocks.path = '/dana/kyoto/community';
+  const list = render(page());
+  const row = await screen.findByRole('link', { name: /Is this too far/ });
+  expect(row).toHaveAttribute('href', '/dana/kyoto/issues/3');
+  expect(row).toHaveTextContent('@ben_k');
+  expect(mocks.listIssues.mock.calls[0]![2]).toBe('guest');
+  expect(signInTarget(screen.getByRole('link', { name: 'New issue' }))).toBe(
+    '/dana/kyoto/community?new=1'
+  );
+  list.unmount();
+  mocks.path = '/dana/kyoto/issues/3';
+  mocks.getIssue.mockResolvedValue(issue);
+  render(page());
+  expect(signInTarget(await screen.findByRole('link', { name: 'Sign in to answer' }))).toBe(
+    '/dana/kyoto/issues/3'
+  );
+  expect(screen.queryByLabelText('Your answer')).toBeNull();
+});
+
+it('lets a signed-in visitor answer, and close only their own issue', async () => {
+  mocks.read.mockResolvedValue({ ...repository, issues: 'everyone' });
+  mocks.path = '/dana/kyoto/issues/3';
+  mocks.getIssue.mockResolvedValue({ ...issue, can_answer: true });
+  render(page('member'));
+  expect(await screen.findByLabelText('Your answer')).toBeVisible();
+  expect(mocks.getIssue.mock.calls[0]![2]).toBe('visitor');
+  expect(screen.queryByRole('button', { name: /Close/ })).toBeNull();
+  // The advice about pull requests is for people who can merge one.
+  expect(screen.queryByText(/Fixes #3/)).toBeNull();
+});
+
+it('opens the form for a new issue after signing in', async () => {
+  mocks.read.mockResolvedValue({ ...repository, issues: 'everyone' });
+  mocks.path = '/dana/kyoto/community';
+  mocks.search = 'new=1';
+  render(page('member'));
+  expect(await screen.findByLabelText('Title')).toBeVisible();
+});
+
+it('says who writes when only collaborators do, and hides issues that are not public', async () => {
+  mocks.read.mockResolvedValue({ ...repository, issues: 'members' });
+  mocks.path = '/dana/kyoto/community';
+  mocks.search = 'new=1';
+  const members = render(page('member'));
+  expect(await screen.findByText('Only collaborators can write issues here.')).toBeVisible();
+  expect(screen.queryByLabelText('Title')).toBeNull();
+  members.unmount();
+  mocks.listIssues.mockClear();
+  mocks.read.mockResolvedValue(repository);
+  render(page());
+  expect(await screen.findByText('The issues of this project are not public')).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'Community' })).toBeNull();
+  expect(mocks.listIssues).not.toHaveBeenCalled();
 });

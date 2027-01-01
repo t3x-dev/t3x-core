@@ -1412,7 +1412,7 @@ export function ProjectStateTab({
                   onUnsaved={setUnsaved}
                   onEdit={focusedCommitHash ? undefined : edit}
                   onEdited={endEditing}
-                  canRaise={canEditRepository && !focusedCommitHash}
+                  canRaise={!focusedCommitHash}
                   reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
                 />
               </>

@@ -198,6 +198,40 @@ describe('ClaudeProvider.generateFromPrompt', () => {
   });
 });
 
+describe('ClaudeProvider.generateWithTools', () => {
+  it('lets Claude reuse the repeated part of a tool loop and counts it', async () => {
+    mockFetchFn.mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: () =>
+        Promise.resolve(
+          JSON.stringify({
+            content: [{ type: 'text', text: 'Done.' }],
+            stop_reason: 'end_turn',
+            usage: {
+              input_tokens: 3,
+              cache_creation_input_tokens: 70,
+              cache_read_input_tokens: 9000,
+              output_tokens: 5,
+            },
+          })
+        ),
+    });
+    const result = await new ClaudeProvider({ apiKey: 'test-key' }).generateWithTools(
+      { system: 'Instructions', messages: [{ role: 'user', content: 'Hi' }] },
+      [{ name: 'read', description: 'Read', input_schema: { type: 'object', properties: {} } }],
+      { model: 'claude-sonnet-4-6' }
+    );
+
+    const body = JSON.parse(mockFetchFn.mock.calls[0][1].body);
+    expect(body.system).toEqual([
+      { type: 'text', text: 'Instructions', cache_control: { type: 'ephemeral' } },
+    ]);
+    expect(body.cache_control).toEqual({ type: 'ephemeral' });
+    expect(result.usage).toEqual({ inputTokens: 9073, outputTokens: 5 });
+  });
+});
+
 describe('ClaudeProvider.generateStructured', () => {
   it('sends output_config.format and parses structured JSON text', async () => {
     const responseBody = {

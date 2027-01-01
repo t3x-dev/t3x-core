@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 116;
+export const POSTGRES_SCHEMA_VERSION = 117;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -2826,6 +2826,16 @@ async function recordSchemaVersion(
   await sql.unsafe(`
     DELETE FROM global_settings
     WHERE starts_with(key, 'github_connection_v1_') OR starts_with(key, 'github_change_v1_')
+  `);
+  // v117. Visitors see the issues of a public project only after its owner agrees to it.
+  await sql.unsafe(`
+    ALTER TABLE projects ADD COLUMN IF NOT EXISTS public_issues TEXT NOT NULL DEFAULT 'off';
+    ALTER TABLE projects DROP CONSTRAINT IF EXISTS projects_public_issues_check;
+    ALTER TABLE projects ADD CONSTRAINT projects_public_issues_check CHECK (
+      public_issues = 'off'
+      OR (public_issues IN ('members', 'everyone') AND public_reading = 'values')
+    );
+    ALTER TABLE project_visibility_events ADD COLUMN IF NOT EXISTS public_issues TEXT;
   `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)

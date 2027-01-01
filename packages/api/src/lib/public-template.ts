@@ -108,6 +108,7 @@ export async function readPublicTemplate(
           })),
           moreCommits: page.has_more,
         },
+    issues: 'off' as const,
     use: introductionOnly
       ? null
       : {

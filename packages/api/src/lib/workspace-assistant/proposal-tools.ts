@@ -1,4 +1,5 @@
 import { AssistantSchemaSettingsProposalInputSchema } from '@t3x-dev/api-client';
+import { generationOperationPaths, type NativeYOp } from '@t3x-dev/core';
 import { z } from 'zod';
 import type { MaterialPage } from '../material-pages';
 import {
@@ -13,6 +14,16 @@ import type { AssistantCapabilities } from './contracts';
 import { keepReading, readingKey } from './link-tools';
 import { AssistantInputError } from './mistakes';
 import type { AssistantCapabilityInput, ToolContext } from './tool-context';
+import { type WrittenEdits, writtenEdits, writtenProposal } from './written-edits';
+
+/** Where an edit writes. Two new items of one collection are two places. */
+function editedPlaces(operation: NativeYOp): string[] {
+  const { append } = operation as { append?: { path: string; value: unknown } };
+  const item = append?.value as { key?: unknown } | undefined;
+  return typeof item?.key === 'string'
+    ? [`${append!.path}/[key=${item.key}]`]
+    : generationOperationPaths(operation);
+}
 
 export function createProposalTools(
   input: AssistantCapabilityInput,
@@ -70,6 +81,7 @@ export function createProposalTools(
           .describe(
             'Restate the edit in the user’s language. Include only settled values. Identify deferred decisions and unsupported details as exclusions, never field values.'
           ),
+        ...(rich ? { edits: writtenEdits.optional() } : {}),
         target: (rich ? z.literal('content') : z.enum(['content', 'schema'])).default('content'),
         confirmedSettingsId: z.string().max(200).optional(),
         previewOnly: z
@@ -141,6 +153,7 @@ export function createProposalTools(
     async (
       {
         instruction,
+        edits: requestedEdits,
         target,
         confirmedSettingsId,
         previewOnly,
@@ -179,8 +192,25 @@ export function createProposalTools(
         );
       // The chat offers one proposal at a time. What the open one holds would be lost otherwise.
       const open = dropOpenProposal ? undefined : prepared.openProposal;
-      const onlyPaths =
-        requested.onlyPaths && open
+      const edits = requestedEdits as WrittenEdits | undefined;
+      if (edits && open) {
+        const written = new Set(
+          edits.flatMap(({ operations }) =>
+            (operations as unknown as NativeYOp[]).flatMap(editedPlaces)
+          )
+        );
+        const missing = [...new Set(open.operations.flatMap(editedPlaces))].filter(
+          (place) => !written.has(place)
+        );
+        if (missing.length)
+          throw new AssistantInputError(
+            `openProposal also changes ${missing.slice(0, 10).join(', ')}, and this proposal replaces it. Include those edits again, or set dropOpenProposal when the user no longer wants them.`
+          );
+      }
+      // The assistant that wrote an edit already chose its exact places.
+      const onlyPaths = edits
+        ? undefined
+        : requested.onlyPaths && open
           ? [...new Set([...requested.onlyPaths, ...open.paths])]
           : requested.onlyPaths;
       const sourceTurnHashes = [
@@ -275,6 +305,8 @@ export function createProposalTools(
               ]
             : []),
           instruction,
+          // A repeated request is only the same one when the edit is the same.
+          ...(edits ? [JSON.stringify(edits)] : []),
         ].join('\n'),
         onlyPaths,
         requestedProvider: proposal.requestedProvider,
@@ -297,21 +329,24 @@ export function createProposalTools(
         /先(?:给我)?(?:看看|看一下|预览|确认)|(?:先别|暂不|不要)(?:直接)?(?:写入|应用|修改|改动)|\b(?:preview\s+only|show me first|don't apply)\b/iu.test(
           userTurn?.content ?? ''
         );
+      const resolveModel =
+        proposal.resolveModel ??
+        (() =>
+          defaultProposalGenerationModel({
+            db: input.db,
+            projectId: prepared.input.projectId,
+            request,
+            signal: input.signal,
+          }));
       const generated = await generateTransitionProposal({
         db: input.db,
         projectId: prepared.input.projectId,
         requestId: operationId,
         requester: input.actor,
         request,
-        resolveModel:
-          proposal.resolveModel ??
-          (() =>
-            defaultProposalGenerationModel({
-              db: input.db,
-              projectId: prepared.input.projectId,
-              request,
-              signal: input.signal,
-            })),
+        resolveModel: edits
+          ? async () => writtenProposal(edits, prepared.input.userTurnHash, await resolveModel())
+          : resolveModel,
         inference: {
           ...input.inference,
           runId: `${input.inference.runId}:proposal:${operationId}`,
@@ -344,14 +379,16 @@ export function createProposalTools(
         );
       // An append path identifies only the collection. The continuation needs
       // the actual proposed item to distinguish written and omitted details.
-      const edits = groups.flatMap((group) => group.operations);
+      const generatedEdits = groups.flatMap((group) => group.operations);
       return {
         kind: 'content',
         status: 'candidate',
         operationId,
         transitionId: generated.view.transitionId,
         paths: groups.flatMap((group) => group.paths).slice(0, 16),
-        ...(JSON.stringify(edits).length <= 4_000 ? { generatedEdits: edits } : { partial: true }),
+        ...(JSON.stringify(generatedEdits).length <= 4_000
+          ? { generatedEdits }
+          : { partial: true }),
         // The next turn may have to keep this proposal, within the same limits.
         ...(rich && onlyPaths ? { onlyPaths } : {}),
         ...(open ? { previousEdits: open.operations } : {}),
