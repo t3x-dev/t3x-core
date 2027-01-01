@@ -49,7 +49,7 @@ describe('the rules of a place', () => {
       'strict: Text',
       'strict: Required',
       'strict: Not empty',
-      'strict: Written as YYYY-MM-DD',
+      'strict: Date, YYYY-MM-DD',
       'guided: First day',
     ]);
     // A pattern without plain words keeps its exact text and its example.

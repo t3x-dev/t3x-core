@@ -285,11 +285,6 @@ export function SchemaStructure({
     </>
   );
   const related = active ? relatedRules(definition, rows, active.semanticPath) : [];
-  const actions = active && onShowRules && related.length > 0 && (
-    <button type="button" onClick={() => onShowRules(active.semanticPath)}>
-      View related rules
-    </button>
-  );
   const story =
     active && commit && origin.data ? (
       <ValueStory
@@ -300,11 +295,9 @@ export function SchemaStructure({
         returnTo={backToDefinition()}
         origin={origin.data}
         rows={lines}
-      >
-        {actions}
-      </ValueStory>
+      />
     ) : (
-      <StoryCard flush actions={actions}>
+      <StoryCard flush>
         {commit &&
           (origin.error ? (
             <StoryUnread onRetry={origin.refetch} />
@@ -324,6 +317,15 @@ export function SchemaStructure({
         <RuleGroups rules={[...placeRules(active, level), ...related]} />
       ) : (
         <FieldRules row={valueRow(active)} level={level} more={related} />
+      )}
+      {onShowRules && related.length > 0 && (
+        <button
+          type="button"
+          className={rules.link}
+          onClick={() => onShowRules(active.semanticPath)}
+        >
+          View related rules
+        </button>
       )}
       <details key={active.path} className={rules.story} open={!!field}>
         <summary>

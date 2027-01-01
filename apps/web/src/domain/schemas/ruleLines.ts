@@ -3,7 +3,7 @@ import type { YValue } from '@t3x-dev/yops';
 import { canonicalJson } from '@t3x-dev/yops/canonical';
 import { testSchemaFieldValue } from './fieldValidation';
 import { fieldSummary, ruleWords, typeWords } from './fieldWords';
-import { patternWords } from './patternWords';
+import { patternWords, shapeWords } from './patternWords';
 import type { SchemaDefinition, SchemaFieldRow } from './schemaFieldEditing';
 import { schemaRecord } from './schemaFieldEditing';
 
@@ -43,7 +43,7 @@ export function ruleLines(row: SchemaFieldRow): RuleLine[] {
   if (typeof definition.pattern === 'string') {
     const shape = patternWords(definition.pattern);
     lines.push({
-      words: shape ? `Written as ${shape}` : 'Matches the pattern',
+      words: shape ? shapeWords(shape) : 'Matches the pattern',
       exact: shape ? undefined : definition.pattern,
       rule: { type, pattern: definition.pattern },
     });
