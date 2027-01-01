@@ -3,6 +3,7 @@ import {
   type AnyDB,
   branches,
   DraftAuthoringConflictError,
+  findWorkspaceDraft,
   getTransitionRefHead,
   listWorkspaceDraftsForOwner,
   NotFoundError,
@@ -13,6 +14,7 @@ import {
 } from '@t3x-dev/storage';
 import type { ActorRef } from '@t3x-dev/transition';
 import { and, eq } from 'drizzle-orm';
+import { branchWorkspaceId } from './branch-workspace';
 import { initializeWorkspaceAuthoring } from './workspace-authoring';
 import { readCommittedSchemaBinding, unboundWorkspaceSchema } from './workspace-schema-review';
 import { resolveWorkspaceYSchema } from './workspace-yschema';
@@ -20,9 +22,11 @@ import { resolveWorkspaceYSchema } from './workspace-yschema';
 async function openDraftForBranch(
   db: AnyDB,
   projectId: string,
-  owner: WorkspaceOwner,
+  owner: WorkspaceOwner | null,
   ref: string
 ) {
+  // Without sign-in there is one person, and the pages use one Draft for each branch.
+  if (!owner) return findWorkspaceDraft(db, projectId, branchWorkspaceId(ref));
   const drafts = await listWorkspaceDraftsForOwner(db, projectId, owner, ref);
   return drafts.find((draft) => draft.workspace_state?.status !== 'committed');
 }
@@ -62,7 +66,8 @@ export async function openWorkspace(
     expectedHead: string | null;
     requestId: string;
     actor: ActorRef;
-    owner: WorkspaceOwner;
+    /** Null on a T3X without sign-in. */
+    owner: WorkspaceOwner | null;
   }
 ) {
   const { projectId, ref, expectedHead, owner } = input;
@@ -128,14 +133,14 @@ export async function openWorkspace(
         ? unboundWorkspaceSchema()
         : await readCommittedSchemaBinding(tx, projectId, head.head);
     if (!schema) throw new NotFoundError(ref);
-    const workspaceId = `workspace_open:${randomUUID()}`;
+    const workspaceId = owner ? `workspace_open:${randomUUID()}` : branchWorkspaceId(ref);
     const draft = await upsertWorkspaceDraft(tx, {
       project_id: projectId,
       workspace_id: workspaceId,
       target_branch: ref,
       title: ref,
       parent_commit_hash: head.head,
-      owner,
+      ...(owner && { owner }),
       workspace_state: {
         id: workspaceId,
         projectId,

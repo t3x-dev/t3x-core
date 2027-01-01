@@ -544,9 +544,27 @@ describe('principal-private Workspace boundary', () => {
       expect(denied.status).toBe(invalid.status);
       expect(await denied.json()).toEqual(error);
     }
+  });
+
+  it('lets an app open the one Draft of a branch on a T3X without sign-in', async () => {
+    await insertBranch(testDb, { projectId, name: 'local-app' });
+    const open = () =>
+      app.request(`/api/v1/projects/${projectId}/workspaces`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ref: 'local-app', expected_head: null, request_id: 'open-1' }),
+      });
+    expect((await open()).status).toBe(401);
 
     process.env.AUTH_DISABLED = 'true';
-    expect((await app.request(credentialPath)).status).toBe(401);
+    const credential = await app.request('/api/v1/auth/me/credential');
+    expect(credential.status).toBe(200);
+    expect((await credential.json()).data).toMatchObject({ commits_on_branches: true });
+    const opened = await open();
+    expect([200, 201]).toContain(opened.status);
+    // The pages use the same Draft.
+    expect((await opened.json()).data.workspace_id).toBe('workspace_branch:local-app');
+    expect((await (await open()).json()).data.workspace_id).toBe('workspace_branch:local-app');
   });
 
   it('explains that a branch already has an open Workspace', async () => {

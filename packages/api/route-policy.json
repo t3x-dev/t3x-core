@@ -2264,6 +2264,14 @@
       "path": "/v1/public/explore/picks",
       "policy": "public",
       "rationale": "Editorial entries identify exact public releases, published snapshots or currently public repositories. Selection grants no additional visibility."
+    },
+    {
+      "source": "reading.openapi.ts",
+      "method": "GET",
+      "path": "/v1/projects/{projectId}/reading/{view}",
+      "policy": "project",
+      "rationale": "Project ownership or project-scoped resource boundary.",
+      "action": "project:read"
     }
   ]
 }

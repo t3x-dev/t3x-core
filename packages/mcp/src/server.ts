@@ -47,6 +47,7 @@ import {
   readPullRequestDef,
   readPullRequestHandler,
 } from './tools/pull-request.js';
+import { readDef, readHandler } from './tools/read.js';
 import { repositoryLocationDef, repositoryLocationHandler } from './tools/repository-location.js';
 import {
   schemaCandidateDef,
@@ -96,6 +97,7 @@ const TOOLS: ToolEntry[] = [
   { def: commitDef, handler: commitHandler },
   { def: editDef, handler: editHandler },
   { def: extractDef, handler: extractHandler },
+  { def: readDef, handler: readHandler },
   { def: repositoryLocationDef, handler: repositoryLocationHandler },
   { def: committedStateDef, handler: committedStateHandler },
   { def: openWorkspaceDef, handler: openWorkspaceHandler },
@@ -132,6 +134,7 @@ When a tool returns isError, read the message, diagnostic reference, and any nex
 
 /** Sent only when the app can propose, so it never points at a tool the app does not have. */
 const PROPOSE_INSTRUCTIONS = `When the person settles something a connected repository records, or changes it, call t3x_propose_change in the same turn. They should not have to ask for it or fill in anything. A decision is a value, a choice, an addition or a removal they state as settled. Do not propose ideas they are still weighing, your own suggestions they have not accepted, or facts the repository does not cover. If you do not know which repository they mean, ask once.
+When the person wants a value from a file or a web page and it is not there, say so and change nothing. Never write into the repository that something was not found.
 To go on with work from an earlier chat, find its branch in the open pull requests of t3x_context. Your work goes on a branch, never straight to main: name it in new_branch the first time, and send that name as ref after that. You commit there by yourself; the person does nothing for it. Then show the changes line by line and the branch, in a sentence or two.
 When the result says check_failed, correct your values on the same branch yourself. When it says needs_decision, a person has to commit: show the link and say so. Never say that something is committed or merged until a tool confirms it.`;
 

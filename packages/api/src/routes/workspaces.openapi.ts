@@ -845,7 +845,7 @@ workspaceRoutes.openapi(openWorkspaceRoute, async (c) => {
   const access = await assertProjectAccess(c, db, projectId, 'project:edit');
   if (access instanceof Response) return access;
   const owner = workspaceOwnerFromContext(c);
-  if (!owner)
+  if (!owner && !isAuthenticationDisabled())
     return errorResponse(c, 'FORBIDDEN', 'Opening a private Workspace requires authentication.');
   try {
     const { actor } = requireTransitionAuthority({
