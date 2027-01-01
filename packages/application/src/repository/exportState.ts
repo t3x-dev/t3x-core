@@ -11,7 +11,7 @@ import {
   type ProtocolValue,
   type State,
 } from '@t3x-dev/transition';
-import { dump, JSON_SCHEMA } from 'js-yaml';
+import { dump, JSON_SCHEMA, load } from 'js-yaml';
 import { type Arrange, renderStateMarkdown } from './readableState';
 import { renderStatePage } from './statePage';
 
@@ -87,6 +87,19 @@ function plainDocument(state: State, arrange: Arrange = (document) => document):
     );
   }
   return documentFields(trees.length === 1 ? trees[0]! : { key: '', slots: {}, children: trees });
+}
+
+/** Where the plain file has a field: like `plainDocument`, without the name of a single root. */
+export function placeInFile(state: State, place: readonly string[]): readonly string[] {
+  const value = state.value;
+  const wrapped =
+    value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    (value as Record<string, unknown>).domain === REPOSITORY_SEMANTIC_CONTENT_DOMAIN;
+  return wrapped && decodeRepositorySemanticState(state).trees.length === 1
+    ? place.slice(1)
+    : place;
 }
 
 function fileIdentity(content: string) {
@@ -167,4 +180,18 @@ export function exportCommittedState(
     codec: input.state.codec,
     serialization: input.format === 'json' ? 't3x.json-value/v1' : 't3x.yaml-value/v1',
   };
+}
+
+/**
+ * The YAML file people download, read back from its text. Null when a plain file cannot hold the
+ * version.
+ */
+export function readYamlFile(input: CommittedStateInput): unknown {
+  try {
+    const { content } = exportCommittedState({ ...input, format: 'yaml', scope: 'document' });
+    return load(content, { schema: JSON_SCHEMA });
+  } catch (error) {
+    if (error instanceof StateExportDocumentError) return null;
+    throw error;
+  }
 }

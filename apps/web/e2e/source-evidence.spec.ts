@@ -37,7 +37,6 @@ const sourceEvidence = {
     offset: 0,
     completeness: 'complete',
   },
-  revisions: [],
   evidence_selection: { mode: 'immutable_refs', turn_hashes: [] },
   referring_commits: [],
 };

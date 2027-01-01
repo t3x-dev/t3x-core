@@ -549,16 +549,6 @@ CREATE INDEX IF NOT EXISTS idx_materials_created_at ON materials(created_at);
 CREATE INDEX IF NOT EXISTS idx_materials_archived_at ON materials(archived_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_materials_unique_hash ON materials(project_id, content_hash);
 
-CREATE TABLE IF NOT EXISTS repository_run_requests (
-  project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-  actor_id TEXT NOT NULL,
-  request_id TEXT NOT NULL,
-  commit_digest TEXT NOT NULL,
-  configuration_digest TEXT NOT NULL,
-  run_id TEXT NOT NULL,
-  PRIMARY KEY (project_id, actor_id, request_id)
-);
-
 CREATE TABLE IF NOT EXISTS source_ingestion_receipts (
   project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
   actor_id TEXT NOT NULL,
@@ -594,33 +584,6 @@ CREATE INDEX IF NOT EXISTS idx_turns_conversation ON turns(conversation_id);
 CREATE INDEX IF NOT EXISTS idx_turns_project ON turns(project_id);
 CREATE INDEX IF NOT EXISTS idx_turns_parent ON turns(parent_turn_hash);
 
--- Source Text Revisions
-CREATE TABLE IF NOT EXISTS source_text_revisions (
-  revision_id TEXT PRIMARY KEY,
-  project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-  conversation_id TEXT NOT NULL REFERENCES conversations(conversation_id) ON DELETE CASCADE,
-  turn_hash TEXT NOT NULL REFERENCES turns(turn_hash) ON DELETE CASCADE,
-  turn_role TEXT NOT NULL,
-  action TEXT NOT NULL,
-  start_char INTEGER NOT NULL,
-  end_char INTEGER NOT NULL,
-  selected_text TEXT NOT NULL,
-  replacement_text TEXT NOT NULL,
-  base_content TEXT NOT NULL,
-  content TEXT NOT NULL,
-  spans JSONB NOT NULL DEFAULT '[]'::jsonb,
-  base_content_hash TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'saved',
-  patch_ops JSONB,
-  patch_error TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS idx_source_text_revisions_conversation
-  ON source_text_revisions(conversation_id, updated_at);
-CREATE INDEX IF NOT EXISTS idx_source_text_revisions_turn
-  ON source_text_revisions(turn_hash, updated_at);
-CREATE INDEX IF NOT EXISTS idx_source_text_revisions_project ON source_text_revisions(project_id);
 CREATE INDEX IF NOT EXISTS idx_branches_project ON branches(project_id);
 CREATE INDEX IF NOT EXISTS idx_segment_embeddings_turn ON segment_embeddings(turn_hash);
 CREATE INDEX IF NOT EXISTS idx_segment_embeddings_model ON segment_embeddings(embedding_model);
@@ -712,47 +675,6 @@ CREATE TABLE IF NOT EXISTS pull_request_activity (
 CREATE INDEX IF NOT EXISTS idx_pull_request_activity_pr
   ON pull_request_activity(pull_request_id, created_at);
 
--- Deploy Agents
-CREATE TABLE IF NOT EXISTS deploy_agents (
-  deploy_agent_id TEXT PRIMARY KEY,
-  project_id TEXT REFERENCES projects(project_id) ON DELETE CASCADE,
-  name TEXT NOT NULL,
-  endpoint TEXT NOT NULL,
-  type TEXT NOT NULL DEFAULT 'http',
-  auth_json TEXT,
-  status TEXT NOT NULL DEFAULT 'idle',
-  last_run_id TEXT,
-  last_run_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ NOT NULL,
-  updated_at TIMESTAMPTZ NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_deploy_agents_project ON deploy_agents(project_id);
-
--- Runs
-CREATE TABLE IF NOT EXISTS runs (
-  run_id TEXT PRIMARY KEY,
-  project_id TEXT REFERENCES projects(project_id) ON DELETE CASCADE,
-  runner_run_id TEXT,
-  commit_ref TEXT,
-  leaf_id TEXT,
-  leaf_json TEXT,
-  inputs_json TEXT,
-  workflow_json TEXT,
-  status TEXT NOT NULL DEFAULT 'queued',
-  result_json TEXT,
-  trace_summary_json TEXT,
-  trace_policy TEXT DEFAULT 'on_failure',
-  full_trace_json TEXT,
-  metadata_json TEXT,
-  title TEXT,
-  description TEXT,
-  tags JSONB DEFAULT '[]',
-  created_at TIMESTAMPTZ NOT NULL,
-  updated_at TIMESTAMPTZ NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_runs_project ON runs(project_id);
-CREATE INDEX IF NOT EXISTS idx_runs_status ON runs(status);
-
 -- Share Tokens
 CREATE TABLE IF NOT EXISTS share_tokens (
   id TEXT PRIMARY KEY,
@@ -768,20 +690,6 @@ CREATE TABLE IF NOT EXISTS share_tokens (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_share_tokens_token ON share_tokens(token);
 CREATE INDEX IF NOT EXISTS idx_share_tokens_entity ON share_tokens(entity_type, entity_id);
 CREATE INDEX IF NOT EXISTS idx_share_tokens_project ON share_tokens(project_id);
-
-CREATE TABLE IF NOT EXISTS saved_comparisons (
-  comparison_id TEXT PRIMARY KEY,
-  project_id TEXT REFERENCES projects(project_id) ON DELETE CASCADE,
-  title TEXT NOT NULL,
-  control_config JSONB NOT NULL,
-  treatment_config JSONB NOT NULL,
-  control_run_ids JSONB NOT NULL DEFAULT '[]',
-  treatment_run_ids JSONB NOT NULL DEFAULT '[]',
-  result_snapshot JSONB NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS idx_saved_comparisons_project ON saved_comparisons(project_id);
-CREATE INDEX IF NOT EXISTS idx_saved_comparisons_created_at ON saved_comparisons(created_at);
 
 -- YSchema validation runs
 CREATE TABLE IF NOT EXISTS yschema_validation_runs (

@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
-import { createYOpsState } from '@t3x-dev/core';
+import { createRepositorySemanticState, createYOpsState } from '@t3x-dev/core';
 import { type CommitV2, describeProtocolObject, type ProtocolValue } from '@t3x-dev/transition';
 import { load } from 'js-yaml';
 import { describe, expect, it } from 'vitest';
 import {
   exportCommittedState,
+  placeInFile,
   StateExportDocumentError,
   StateExportFormatError,
   StateExportIntegrityError,
@@ -162,4 +163,75 @@ describe('plain documents', () => {
       expect(exportCommittedState({ ...input, format: 'yaml' }).scope).toBe('full-state-value');
     }
   });
+});
+
+it('knows where the plain file has a value, also when a single root gives it no name', () => {
+  const tree = (key: string) => ({ key, slots: { staff: 21 }, children: [] });
+  const state = (trees: ReturnType<typeof tree>[]) =>
+    createRepositorySemanticState({ trees, relations: [] });
+  const place = ['clinic', 'staff'];
+  expect(placeInFile(state([tree('clinic')]), place)).toEqual(['staff']);
+  expect(placeInFile(state([tree('clinic'), tree('shop')]), place)).toEqual(place);
+  expect(placeInFile(fixture({ clinic: { staff: 21 } }).state, place)).toEqual(place);
+});
+
+it('writes the same fields and values to Markdown as to YAML', () => {
+  const department = (key: string, staff: number) => ({
+    key,
+    slots: {
+      staff,
+      open: staff > 5,
+      budget: 1234.5,
+      phone: '0042',
+      closed_since: null,
+      note: '5 * 3 [beds] & _quiet_ <room>',
+      steps: ['Greet', '2. Check the name', 'Hand over'],
+    },
+    children: [{ key: 'contacts', slots: { backup: 'Priya Nair' }, children: [] }],
+  });
+  const state = createRepositorySemanticState({
+    trees: [
+      {
+        key: 'clinic',
+        slots: { title: 'Handbook' },
+        children: [department('reception', 4), department('pharmacy', 21)],
+      },
+    ],
+    relations: [],
+  });
+  const commit = { ...fixture({}).commit, result: describeProtocolObject(state) };
+  const file = (format: string) =>
+    exportCommittedState({
+      state,
+      commit,
+      commitDigest: describeProtocolObject(commit).digest,
+      format,
+      scope: 'document',
+    }).content;
+
+  // What a reader of the Markdown sees: the headings above a value, its name and its words.
+  const plain = (text: string) => text.replace(/\\(.)/g, '$1');
+  const read: string[] = [];
+  const headings: string[] = [];
+  let list = '';
+  for (const line of file('markdown').split('\n---\n')[0]!.split('\n').slice(1)) {
+    const heading = line.match(/^(#+) (.*)$/);
+    const field = line.match(/^- \*\*(.*?):\*\*(?: (.*))?$/);
+    const item = line.match(/^ {2}- (.*)$/);
+    if (heading) headings.splice(heading[1]!.length - 2, 9, plain(heading[2]!));
+    else if (field && field[2] === undefined) list = plain(field[1]!);
+    else if (field) read.push([...headings, plain(field[1]!), plain(field[2]!)].join(' | '));
+    else if (item) read.push([...headings, list, plain(item[1]!)].join(' | '));
+    else expect(line).toBe('');
+  }
+
+  const written = (value: unknown, names: string[]): string[] => {
+    if (Array.isArray(value)) return value.flatMap((item) => written(item, names));
+    if (value !== null && typeof value === 'object')
+      return Object.entries(value).flatMap(([name, item]) => written(item, [...names, name]));
+    return [[...names, value === null ? '_not set_' : String(value)].join(' | ')];
+  };
+  const yaml = written(load(file('yaml')), []);
+  expect(yaml).toHaveLength(21);
+  expect(read.sort()).toEqual(yaml.sort());
 });

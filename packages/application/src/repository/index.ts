@@ -1,4 +1,3 @@
-export * from './contentPublication';
 export * from './exportPortableArtifact';
 export * from './exportState';
 export * from './factNotes';

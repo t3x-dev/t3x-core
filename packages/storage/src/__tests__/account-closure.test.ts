@@ -95,14 +95,6 @@ describe('Closing and erasing an account', () => {
     return { id: user.id, namespaceId, slug: `space-${next}` };
   }
 
-  async function snapshot(namespaceId: string, projectId: string, title: string) {
-    await raw`INSERT INTO content_snapshots (snapshot_id, namespace_id, source_project_id,
-      commit_digest, state_digest, preview_digest, show_source, title, summary, tags, body_format,
-      body, body_hash, schema_status, published_by)
-      VALUES (${`cs_${title}`}, ${namespaceId}, ${projectId}, 'c', 's', ${title}, false, ${title},
-        '', '[]', 'json', '{}', 'h', 'unbound', 'someone')`;
-  }
-
   async function sendProposal(projectId: string, workspaceId: string) {
     await raw`INSERT INTO transition_objects (digest, kind, schema, canonical_json)
       VALUES ('sha256:test', 'effect', 'test', '{}')`;
@@ -138,7 +130,6 @@ describe('Closing and erasing an account', () => {
       insertProject(db, { name: 'Others', namespaceId: bo.namespaceId }),
     ]);
     await deleteProject(db, earlier.projectId);
-    await snapshot(ann.namespaceId, publicOne.projectId, 'ann-page');
     await createSession(db, {
       rawToken: 't3xs_ann',
       userId: ann.id,
@@ -191,7 +182,6 @@ describe('Closing and erasing an account', () => {
     });
     const shared = await insertProject(db, { name: 'Shared', namespaceId: stays.namespaceId });
     await insertConversation(db, { projectId: own.projectId, title: `${mark} chat` });
-    await snapshot(gone.namespaceId, own.projectId, `${mark}-page`);
     await raw`INSERT INTO state_presentations (project_id, commit_digest, presentation_digest,
       document, created_by) VALUES (${own.projectId}, 'c', 'p', ${raw.json({ mark })}, ${gone.id})`;
     await raw`INSERT INTO events (type, project_id, payload)

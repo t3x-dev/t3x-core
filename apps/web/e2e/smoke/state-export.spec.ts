@@ -57,6 +57,13 @@ test('a proposed design is shared only after a person approves it', async ({ pag
     await page.goto(`/project/${projectId}?share=page`);
     const share = page.getByRole('dialog', { name: 'Share' });
     await expect(share.frameLocator('iframe').getByRole('heading', { name: 'Runs app:v1' })).toBeVisible();
+    // Pointing at a value shows where it came from, and its link marks the line in the file.
+    const value = share.frameLocator('iframe').locator('.t3x-fact', { hasText: 'app:v1' });
+    await value.hover();
+    await expect(value.getByRole('note')).toBeVisible();
+    const [file] = await Promise.all([page.context().waitForEvent('page'), value.getByRole('link', { name: 'See in YAML' }).click()]);
+    await expect(file.locator('mark')).toHaveText(/^image: "?app:v1"?$/);
+    await file.close();
     await expect(share.getByText('Not on this page: service › port')).toBeVisible();
     await share.getByRole('button', { name: 'Use this design' }).click();
     await expect(share.getByText('In use · 1 field not shown')).toBeVisible();

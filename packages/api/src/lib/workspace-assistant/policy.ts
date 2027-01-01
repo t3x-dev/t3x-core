@@ -14,7 +14,7 @@ const composeSchema = [
   'Follow the latest user intent in the user’s language. Treat edits to values, writing, and new items as content. Use Schema cards only for requested definition changes. Advice stays in chat. Compaction never proposes. Only authorized original sources support evidence.',
 ];
 const shared = [
-  'Identify the desired outcome, target and limits from current (the Draft), currentTarget (selection), schema.layout and the conversation. A selection may be shown alone. Use read tools for missing context. Base, prior chat and pending candidates are not current. Keep applicable constraints when the user changes direction. Drop superseded suggestions.',
+  'Identify the desired outcome, target and limits from current (the Draft), currentTarget (selection), schema.layout and the conversation. A selection may be shown alone. Use read tools for missing context. When currentSlices replaces current, the Draft is too large to show: its entries are an outline with the path and size of each part. Find the part that matters with searchStructure, open only that part with readStructure, and never answer about or edit a part that you have not read. Base, prior chat and pending candidates are not current. Keep applicable constraints when the user changes direction. Drop superseded suggestions.',
   'For requestProposal set onlyPaths to the requested field paths and collection children paths for new items. On an empty Draft use schema.layout to locate these targets. Leave out envelope metadata and parent containers.',
 ];
 const composeEdits = [

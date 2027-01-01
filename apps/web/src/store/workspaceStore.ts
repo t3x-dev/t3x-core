@@ -9,7 +9,6 @@ import type {
 import { applySourcedYOps } from '@t3x-dev/core';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import type { SourceTextDraft, SourceTextDraftsByTurn } from '@/domain/sourceTextDrafts';
 import { reconcileOpOrigins, type YOpsOpOrigin, type YOpsRowMeta } from '@/domain/yops/rowMeta';
 
 export interface WorkspaceTurn {
@@ -132,7 +131,6 @@ interface WorkspaceState {
   // ── Conversation state ──
   conversationId: string | null;
   turns: WorkspaceTurn[];
-  sourceTextDrafts: SourceTextDraftsByTurn;
   opsLog: SourcedYOp[];
   rowsById: Record<string, YOpsRowMeta>;
   opOrigins: YOpsOpOrigin[];
@@ -261,8 +259,6 @@ interface WorkspaceState {
   setConversation: (id: string | null) => void;
   setActiveProject: (projectId: string | null) => void;
   setTurns: (turns: WorkspaceTurn[]) => void;
-  setSourceTextDraft: (turnHash: string, draft: SourceTextDraft | null) => void;
-  clearSourceTextDrafts: () => void;
   setDerived: (input: {
     tree: SemanticContent;
     sourceIndex: Map<string, Source>;
@@ -406,7 +402,6 @@ function conversationResetState() {
   return {
     conversationId: null,
     turns: [],
-    sourceTextDrafts: {},
     opsLog: [],
     rowsById: {},
     opOrigins: [],
@@ -633,14 +628,6 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         set({ activeProjectId });
       },
       setTurns: (turns) => set({ turns }),
-      setSourceTextDraft: (turnHash, draft) =>
-        set((s) => {
-          const sourceTextDrafts = { ...s.sourceTextDrafts };
-          if (draft) sourceTextDrafts[turnHash] = draft;
-          else delete sourceTextDrafts[turnHash];
-          return { sourceTextDrafts };
-        }),
-      clearSourceTextDrafts: () => set({ sourceTextDrafts: {} }),
       setDerived: ({
         tree,
         sourceIndex,

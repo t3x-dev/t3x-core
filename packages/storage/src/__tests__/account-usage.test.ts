@@ -92,7 +92,7 @@ describe('Account usage', () => {
     ]);
   });
 
-  it('counts checks and runs in the repositories a user owns', async () => {
+  it('counts checks in the repositories a user owns', async () => {
     const id = await project('Checked', 'checker');
     await project('Never checked', 'checker');
     const other = await project('Not theirs', 'other-checker');

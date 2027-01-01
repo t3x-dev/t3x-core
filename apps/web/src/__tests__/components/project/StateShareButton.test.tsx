@@ -256,8 +256,13 @@ it('shows names and links only in the window, never in the file', async () => {
   expect(mocks.download).toHaveBeenCalledWith(expect.objectContaining({ content: 'open page' }));
 });
 
-const checked = (different: unknown[]) => ({
-  check: { total: 3, matched: 3 - different.length, different },
+const checked = (different: unknown[], wrongLinks = 0) => ({
+  check: {
+    total: 3,
+    matched: 3 - different.length,
+    different,
+    links: { total: 6, matched: 6 - wrongLinks, different: [] },
+  },
 });
 
 it('says how many values match, and lists the ones that differ instead of the page', async () => {
@@ -265,6 +270,16 @@ it('says how many values match, and lists the ones that differ instead of the pa
   mocks.designs.mockResolvedValueOnce({ approved: null, proposed: design('good', checked([])) });
   open(true);
   expect(await screen.findByText('3 of 3 values match')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+  expect(screen.getByText('All 6 links lead to the right value.')).toBeVisible();
+  cleanup();
+  mocks.fetch.mockClear();
+
+  mocks.designs.mockResolvedValueOnce({ approved: null, proposed: design('good', checked([], 1)) });
+  open(true);
+  await screen.findByText('3 of 3 values match');
+  fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+  expect(screen.getByText(/^1 of 6 links led to another value/)).toBeVisible();
   cleanup();
   mocks.fetch.mockClear();
 

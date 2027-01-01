@@ -1,20 +1,14 @@
 /**
  * Repository-owned source evidence reads.
  *
- * This projection deliberately reuses durable conversation, turn, revision,
+ * This projection deliberately reuses durable conversations, turns,
  * and immutable Transition EvidenceRefs. It does not create a second source
  * truth or scan deprecated commit metadata.
  */
 
-import { and, asc, eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
-import {
-  type Conversation,
-  conversations,
-  type SourceTextRevision,
-  sourceTextRevisions,
-  type Turn,
-} from '../schema';
+import { type Conversation, conversations, type Turn } from '../schema';
 import { getConversationTurnCount } from './conversations';
 import {
   type ConversationSourceCommitReference,
@@ -26,7 +20,6 @@ export interface ConversationSourceEvidenceRecord {
   conversation: Conversation | null;
   turns: Turn[];
   turnCount: number;
-  revisions: SourceTextRevision[];
   commitReferences: ConversationSourceCommitReference[];
   limit: number;
   offset: number;
@@ -74,14 +67,13 @@ export async function getConversationSourceEvidence(
       conversation: null,
       turns: [],
       turnCount: 0,
-      revisions: [],
       commitReferences,
       limit,
       offset,
     };
   }
 
-  const [turns, turnCount, revisions] = await Promise.all([
+  const [turns, turnCount] = await Promise.all([
     findTurnsByConversation(db, {
       conversationId: input.conversationId,
       limit,
@@ -89,23 +81,12 @@ export async function getConversationSourceEvidence(
       order: 'asc',
     }),
     getConversationTurnCount(db, input.conversationId),
-    db
-      .select()
-      .from(sourceTextRevisions)
-      .where(
-        and(
-          eq(sourceTextRevisions.projectId, input.projectId),
-          eq(sourceTextRevisions.conversationId, input.conversationId)
-        )
-      )
-      .orderBy(asc(sourceTextRevisions.updatedAt), asc(sourceTextRevisions.revisionId)),
   ]);
 
   return {
     conversation,
     turns,
     turnCount,
-    revisions,
     commitReferences,
     limit,
     offset,

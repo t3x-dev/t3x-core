@@ -24,6 +24,15 @@ export const PageDesignViewSchema = z.object({
           approved: z.string().nullable(),
         })
       ),
+      /** The links behind the values, each followed to what stands there. For people in the project. */
+      links: z
+        .object({
+          total: z.number().int(),
+          matched: z.number().int(),
+          different: z.array(z.object({ place: z.array(z.string()), href: z.string() })),
+        })
+        .nullable()
+        .default(null),
     })
     .nullable()
     // An API from before this check does not send it.
