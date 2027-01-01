@@ -27,14 +27,16 @@ export function PullRequestCard({
 }: {
   projectId: string;
   block: PullRequestBlock;
-  /** Only the latest reply can create. Earlier cards show what happened. */
+  /** Only the latest reply can create or merge. Earlier cards show what happened. */
   active: boolean;
 }) {
   const pathname = usePathname();
-  const { created, creating, error, ready, create, check } = usePreparedPullRequest(
-    projectId,
-    block
-  );
+  const { created, creating, error, ready, create, check, merge, merging, confirmMerge } =
+    usePreparedPullRequest(projectId, block, active);
+  const canMerge = active && !!merge?.review;
+  // A commit that came later belongs to the pull request too, so count again.
+  const changes =
+    merge?.review?.changes.filter(({ from }) => from !== 'target').length ?? block.changes;
   return (
     <ChangeCard
       label="Pull request"
@@ -45,17 +47,31 @@ export function PullRequestCard({
           : 'Pull request · Not created'
       }
       title={created?.title ?? block.title}
-      notice={error && <p role="alert">{error}</p>}
-      proof={`${block.changes} ${block.changes === 1 ? 'change' : 'changes'} from ${block.sourceBranch} into ${block.targetBranch}`}
+      notice={
+        error ? <p role="alert">{error}</p> : active && merge?.waiting && <p>{merge.waiting}</p>
+      }
+      proof={`${changes} ${changes === 1 ? 'change' : 'changes'} from ${block.sourceBranch} into ${block.targetBranch}`}
       action={
         created ? (
-          <Link
-            className={styles.primary}
-            href={pullRequestsHref(projectId, pathname, created.number)}
-          >
-            Open pull request
-            <ExternalLink aria-hidden="true" size={14} />
-          </Link>
+          <>
+            <Link
+              className={canMerge ? styles.link : styles.primary}
+              href={pullRequestsHref(projectId, pathname, created.number)}
+            >
+              Open pull request
+              <ExternalLink aria-hidden="true" size={14} />
+            </Link>
+            {canMerge && (
+              <button
+                type="button"
+                className={styles.primary}
+                disabled={merging}
+                onClick={() => void confirmMerge()}
+              >
+                {merging ? 'Merging…' : `Merge into ${block.targetBranch}`}
+              </button>
+            )}
+          </>
         ) : created === undefined && error ? (
           <button type="button" className={styles.primary} onClick={check}>
             Check again

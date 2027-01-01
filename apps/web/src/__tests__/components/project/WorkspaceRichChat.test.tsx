@@ -26,6 +26,10 @@ configure({ asyncUtilTimeout: 5000 });
 const api = vi.hoisted(() => ({
   pullRequests: vi.fn(),
   createPullRequest: vi.fn(),
+  pullRequest: vi.fn(),
+  mergeReview: vi.fn(),
+  mergePullRequest: vi.fn(),
+  rerunChecks: vi.fn(),
   workspaceId: '',
   search: '',
   confirmSource: vi.fn(),
@@ -197,6 +201,10 @@ vi.mock('@/infrastructure/generation', () => ({
 vi.mock('@/queries/projectPullRequests', () => ({
   fetchProjectPullRequests: api.pullRequests,
   openProjectPullRequest: api.createPullRequest,
+  fetchProjectPullRequest: api.pullRequest,
+  fetchProjectPullRequestMergeReview: api.mergeReview,
+  completeProjectPullRequest: api.mergePullRequest,
+  rerunPullRequestReadiness: api.rerunChecks,
 }));
 vi.mock('@/queries/pins', () => ({ fetchPins: api.pins }));
 vi.mock('@/queries/materials', () => ({ fetchMaterialsByProject: api.materials }));
@@ -3709,6 +3717,73 @@ describe('live Workspace Shell replies', () => {
       const card = await prepare();
       await waitFor(() => expect(card).toHaveTextContent('Pull request 7 · Merged'));
       expect(within(card).queryByRole('button')).toBeNull();
+    });
+
+    describe('that is open', () => {
+      const detail = {
+        ...created,
+        status: 'ready',
+        readiness_current: true,
+        needs_another_reviewer: false,
+        target_base_commit_id: 'sha256:target',
+        checks: [{ id: 'check-1' }],
+      };
+      const review = {
+        draft_id: 'merge-draft',
+        decision_revision: 3,
+        changes: [{ from: 'source' }, { from: 'source' }, { from: 'both' }, { from: 'target' }],
+      };
+      beforeEach(() => {
+        api.pullRequests.mockResolvedValue({ pull_requests: [detail] });
+        api.pullRequest.mockResolvedValue(detail);
+        api.mergeReview.mockResolvedValue(review);
+        api.mergePullRequest.mockResolvedValue({ ...detail, status: 'merged' });
+      });
+
+      it('merges only on a click, and exactly the version on the card', async () => {
+        const card = await prepare();
+        const button = await within(card).findByRole('button', { name: 'Merge into main' });
+        expect(card).toHaveTextContent('3 changes from timeouts into main');
+        expect(api.mergePullRequest).not.toHaveBeenCalled();
+        fireEvent.click(button);
+        await waitFor(() => expect(card).toHaveTextContent('Pull request 7 · Merged'));
+        expect(api.mergePullRequest).toHaveBeenCalledExactlyOnceWith('project', 7, {
+          expected_source_commit_id: 'sha256:source',
+          expected_target_commit_id: 'sha256:target',
+          expected_review: {
+            draft_id: 'merge-draft',
+            decision_revision: 3,
+            check_ids: ['check-1'],
+          },
+        });
+        expect(within(card).queryByRole('button')).toBeNull();
+      });
+
+      it('runs the checks again when a branch has newer commits', async () => {
+        api.pullRequest.mockResolvedValue({ ...detail, readiness_current: false });
+        api.rerunChecks.mockResolvedValue(detail);
+        const card = await prepare();
+        expect(await within(card).findByRole('button', { name: 'Merge into main' })).toBeEnabled();
+        expect(api.rerunChecks).toHaveBeenCalledExactlyOnceWith('project', 7);
+      });
+
+      it('says why it cannot be merged here', async () => {
+        api.pullRequest.mockResolvedValue({ ...detail, needs_another_reviewer: true });
+        const card = await prepare();
+        expect(await within(card).findByText('main asks for another reviewer.')).toBeVisible();
+        expect(within(card).queryByRole('button')).toBeNull();
+      });
+
+      it('shows the new state when the merge was refused', async () => {
+        api.mergePullRequest.mockRejectedValue(new Error('A reviewed branch head changed.'));
+        const card = await prepare();
+        const button = await within(card).findByRole('button', { name: 'Merge into main' });
+        api.pullRequest.mockResolvedValue({ ...detail, status: 'blocked' });
+        fireEvent.click(button);
+        expect(await within(card).findByRole('alert')).toHaveTextContent('branch head changed');
+        await waitFor(() => expect(within(card).queryByRole('button')).toBeNull());
+        expect(api.mergePullRequest).toHaveBeenCalledOnce();
+      });
     });
 
     it('can check again when the list could not be read', async () => {

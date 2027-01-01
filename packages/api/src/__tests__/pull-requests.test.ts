@@ -443,9 +443,10 @@ describe('Pull request routes', () => {
     });
     expect(response.status).toBe(201);
     const { number } = ((await response.json()) as ApiResponse).data;
-    expect(await prepare(source)).toMatchObject({
-      status: 'unavailable',
-      message: expect.stringContaining(`Pull request ${number} already covers`),
+    // The same card then offers the merge, under the title that the pull request has.
+    expect(await prepare(source, { title: 'Another title' })).toMatchObject({
+      status: 'available',
+      pullRequest: ready.pullRequest,
     });
     const detail: any = await tools(source).readPullRequests!.execute({ number }, 'op');
     expect(detail.checks.length).toBeGreaterThan(0);
