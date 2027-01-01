@@ -296,6 +296,7 @@ export function ProjectDetailPageContent({
             reviewSource={checksReturnTo(searchParams.get('returnTo'), projectId, pathname)}
             startNew={searchParams.has('new')}
             startFrom={searchParams.get('from') ?? undefined}
+            startIntoOriginal={searchParams.get('into') === 'original'}
             initialPullRequestNumber={Number(searchParams.get('pr')) || undefined}
             initialDetailTab={searchParams.get('prTab') ?? undefined}
             initialCheckId={
@@ -315,6 +316,7 @@ export function ProjectDetailPageContent({
               next.delete('prCheck');
               next.delete('new');
               next.delete('from');
+              next.delete('into');
               if (number) next.set('pr', String(number));
               else {
                 next.delete('pr');

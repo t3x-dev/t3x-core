@@ -29,7 +29,8 @@ changes content.
   cannot resolve, close or merge.
 - **Changes from a copy.** A copy remembers the commit it was made from (`project_origins`). Where
   the original has `public_reading: all` and `public_issues: everyone`, the person who edits the
-  copy can send its changes back (`POST /v1/projects/{copy}/original/pull-requests`). They arrive
+  copy can send the changes of a branch back from the normal New pull request page, where the original
+  is a choice under Into (`POST /v1/projects/{copy}/original/pull-requests`). They arrive
   on a branch of their own in the original, which starts at that same commit, so the normal
   comparison, checks and merge apply and newer work in the original is never undone. Sending again
   while the pull request is open adds a commit to it, and work after a merge continues on the same

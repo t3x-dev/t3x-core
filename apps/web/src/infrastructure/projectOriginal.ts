@@ -6,11 +6,11 @@ const address = (projectId: string) =>
 
 export async function fetchProjectOriginal(
   projectId: string,
-  withChanges: boolean,
+  branch: string,
   signal?: AbortSignal
 ) {
   const response = await fetchWithTimeout(
-    `${address(projectId)}${withChanges ? '?changes=true' : ''}`,
+    `${address(projectId)}?${new URLSearchParams({ branch })}`,
     undefined,
     undefined,
     signal
@@ -20,12 +20,12 @@ export async function fetchProjectOriginal(
 
 export async function sendToOriginal(
   projectId: string,
-  words: { title: string; description: string }
+  input: { branch: string; expected_commit: string; title: string; description: string }
 ) {
   const response = await fetchWithTimeout(`${address(projectId)}/pull-requests`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(words),
+    body: JSON.stringify(input),
   });
   return SentChangesSchema.parse(await handleResponse(response));
 }

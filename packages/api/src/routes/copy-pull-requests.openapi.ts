@@ -25,7 +25,6 @@ import { loadRepositoryCommit, summarizeBranchChanges } from '../lib/pull-reques
 import {
   commitRepositoryYOpsState,
   createRepositoryYOpsStateFromSemanticContent,
-  reviewRepositoryYOpsMerge,
 } from '../lib/repository-state-transition';
 import { buildPipelineContext } from '../ops/context';
 import { failureResponse, SuccessResponseSchema } from '../schemas/common';
@@ -48,6 +47,7 @@ async function findOriginal(db: AnyDB, copyId: string) {
 }
 
 const param = z.object({ projectId: z.string().min(1) });
+const branchName = z.string().min(1).default(TARGET).describe('The branch of the copy to send.');
 const readRoute = createRoute({
   method: 'get',
   path: '/v1/projects/{projectId}/original',
@@ -55,7 +55,7 @@ const readRoute = createRoute({
   summary: 'See whether a copy has changes to send to the project it came from',
   request: {
     params: param,
-    query: z.object({ changes: z.literal('true').optional().describe('Also list the changes.') }),
+    query: z.object({ branch: branchName }),
   },
   responses: {
     200: {
@@ -69,14 +69,14 @@ const readRoute = createRoute({
   },
 });
 
-const branchBase = async (db: AnyDB, personId: string, copy: Project) => {
+const branchBase = async (db: AnyDB, personId: string, copy: Project, branch: string) => {
   const [person] = await findUserProfilesByIds(db, [personId.slice('user:'.length)]);
   const clean = (text: string) =>
     text
       .toLowerCase()
       .replace(/[^a-z0-9_-]+/g, '-')
       .slice(0, 60);
-  return `${clean(person?.username ?? 'visitor')}/${clean(copy.name)}`;
+  return `${clean(person?.username ?? 'visitor')}/${clean(branch === TARGET ? copy.name : branch)}`;
 };
 
 /**
@@ -87,15 +87,16 @@ const branchBase = async (db: AnyDB, personId: string, copy: Project) => {
 async function planSending(
   db: AnyDB,
   copyId: string,
+  copyBranch: string,
   { origin, project }: NonNullable<Awaited<ReturnType<typeof findOriginal>>>
 ) {
-  const main = await findBranchByName(db, copyId, TARGET);
-  if (!main?.headCommitHash) return null;
-  const last = await findLastChangesFromCopy(db, project.projectId, copyId);
+  const source = await findBranchByName(db, copyId, copyBranch);
+  if (!source?.headCommitHash) return null;
+  const last = await findLastChangesFromCopy(db, project.projectId, copyId, copyBranch);
   const status = last?.pullRequest.status;
   const active = !!status && status !== 'merged' && status !== 'closed';
   const base = status === 'merged' ? last!.copyCommit : (last?.copyBase ?? origin.checkpointCommit);
-  const head = await loadRepositoryCommit(db, copyId, main.headCommitHash);
+  const head = await loadRepositoryCommit(db, copyId, source.headCommitHash);
   if (!head) return null;
   const changedSince = async (digest: string) => {
     const before = await loadRepositoryCommit(db, copyId, digest);
@@ -140,22 +141,15 @@ copyPullRequestRoutes.openapi(readRoute, async (c) => {
   const personId = original && requireVisitor(c, original.project);
   if (!original || typeof personId !== 'string')
     return c.json({ success: true as const, data: null }, 200);
-  const plan = await planSending(db, projectId, original);
+  const plan = await planSending(db, projectId, c.req.valid('query').branch, original);
   if (!plan) return c.json({ success: true as const, data: null }, 200);
-  const review =
-    c.req.valid('query').changes &&
-    (await reviewRepositoryYOpsMerge({
-      db,
-      projectId,
-      sourceDigest: plan.head.hash,
-      targetDigest: plan.base,
-    }));
   const data = {
     name: original.address?.canonical_path?.slice(1) ?? original.origin.sourceName,
     changes: plan.changes,
     pull_request: plan.pullRequest?.number ?? null,
     up_to_date: plan.waiting,
-    ...(review && { review: { nodes: review.nodes, changes: review.changes } }),
+    head: plan.head.hash,
+    base: plan.base,
   };
   return c.json({ success: true as const, data }, 200);
 });
@@ -173,6 +167,10 @@ const sendRoute = createRoute({
       content: {
         'application/json': {
           schema: z.strictObject({
+            branch: branchName,
+            expected_commit: z
+              .string()
+              .describe('The newest commit that the person saw. Nothing newer is sent.'),
             title: z.string().trim().min(1).max(200),
             description: z.string().trim().max(10_000).default(''),
           }),
@@ -198,7 +196,7 @@ const sendRoute = createRoute({
 
 copyPullRequestRoutes.openapi(sendRoute, async (c) => {
   const { projectId: copyId } = c.req.valid('param');
-  const { title, description } = c.req.valid('json');
+  const { branch, expected_commit, title, description } = c.req.valid('json');
   const access = await openCopy(c, copyId);
   if (access instanceof Response) return access as never;
   const { db, copy, original } = access;
@@ -206,7 +204,9 @@ copyPullRequestRoutes.openapi(sendRoute, async (c) => {
     return errorResponse(c, 'NOT_FOUND', 'The original does not take changes from a copy.');
   const personId = requireVisitor(c, original.project);
   if (personId instanceof Response) return personId as never;
-  const plan = await planSending(db, copyId, original);
+  const plan = await planSending(db, copyId, branch, original);
+  if (plan && plan.head.hash !== expected_commit)
+    return errorResponse(c, 'CONFLICT', 'The branch has newer commits. Look at the changes again.');
   if (!plan?.changes)
     return errorResponse(c, 'INVALID_REQUEST', 'This copy has no changes to send yet.');
   if (plan.waiting)
@@ -218,46 +218,46 @@ copyPullRequestRoutes.openapi(sendRoute, async (c) => {
   const content = { trees: plan.head.content.trees, relations: start.content.relations };
   if (plan.head.format !== start.format || !validateTree(content).valid)
     return errorResponse(c, 'INVALID_REQUEST', 'These changes do not fit the original any more.');
-  const base = await branchBase(db, personId, copy);
+  const base = await branchBase(db, personId, copy, branch);
 
   let number: number;
   try {
     const sent = await db.transaction(async (tx) => {
       const target = await findBranchByName(tx, projectId, TARGET);
       if (!target?.headCommitHash) return null;
-      const branch = plan.branch ?? {
+      const into = plan.branch ?? {
         name: await freeBranchName(tx, projectId, base),
         head: start.hash,
       };
       if (!plan.branch)
         await insertBranch(tx, {
           projectId,
-          name: branch.name,
+          name: into.name,
           parentBranch: TARGET,
           headCommitHash: start.hash,
         });
       const { commitDigest } = await commitRepositoryYOpsState({
         db: tx,
         projectId,
-        refName: branch.name,
-        expectedHead: branch.head,
+        refName: into.name,
+        expectedHead: into.head,
         target: createRepositoryYOpsStateFromSemanticContent(content),
         actor,
         intent: title,
       });
       let pullRequest = plan.pullRequest;
       if (!pullRequest) {
-        const [from, into] = await Promise.all([
+        const [fromCommit, intoCommit] = await Promise.all([
           loadRepositoryCommit(tx, projectId, commitDigest),
           loadRepositoryCommit(tx, projectId, target.headCommitHash),
         ]);
-        if (!from || !into) return null;
+        if (!fromCommit || !intoCommit) return null;
         pullRequest = await recordPullRequest(tx, {
           projectId,
           title,
           description,
-          source: { branch: branch.name, commit: from },
-          target: { branch: TARGET, commit: into },
+          source: { branch: into.name, commit: fromCommit },
+          target: { branch: TARGET, commit: intoCommit },
           actor,
           changedNodes: plan.changes,
         });
@@ -268,6 +268,7 @@ copyPullRequestRoutes.openapi(sendRoute, async (c) => {
         message: `Sent changes from a copy: ${title}`,
         details: {
           copy: copyId,
+          copy_branch: branch,
           copy_base: plan.base,
           copy_commit: plan.head.hash,
           branch_commit: commitDigest,

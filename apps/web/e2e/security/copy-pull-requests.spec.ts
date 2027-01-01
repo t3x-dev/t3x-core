@@ -107,16 +107,23 @@ test.describe('pull requests from a copy', () => {
       const copy = `/${visitor.namespace}/my-trip`;
       await visitorPage.goto(copy);
       await expect(visitorPage.getByText('trip.yaml', { exact: true })).toBeVisible();
-      await expect(visitorPage.getByRole('button', { name: 'Send as pull request' })).toHaveCount(0);
+      const line = visitorPage.getByRole('region', { name: 'Changes for the original' });
+      await expect(line).toHaveCount(0);
       await write(visitorPage, { id: copyId, hotel: 'near the river' });
       await visitorPage.goto(copy);
-      await visitorPage.getByRole('button', { name: 'Send as pull request' }).click();
-      const dialog = visitorPage.getByRole('dialog');
-      await expect(dialog.getByText('near the river', { exact: true })).toBeVisible();
-      await dialog.getByLabel('Title').fill('A quieter hotel');
-      await dialog.getByLabel('Why is this better?').fill('The first one is loud.');
-      await visitorPage.screenshot(shot('01-send'));
-      await dialog.getByRole('button', { name: 'Send pull request' }).click();
+      await visitorPage.screenshot(shot('00-copy-changed'));
+      await line.getByRole('link', { name: 'New pull request' }).click();
+      await expect(visitorPage.getByRole('combobox', { name: 'From branch' })).toHaveText(
+        `${visitor.namespace}/my-trip: main`
+      );
+      await expect(visitorPage.getByRole('combobox', { name: 'Into branch' })).toHaveText(
+        `${owner.namespace}/trip: main`
+      );
+      await expect(visitorPage.getByText('near the river').first()).toBeVisible();
+      await visitorPage.getByLabel('Title').fill('A quieter hotel');
+      await visitorPage.getByLabel('Description').fill('The first one is loud.');
+      await visitorPage.screenshot(shot('01-new-pull-request'));
+      await visitorPage.getByRole('button', { name: 'Create pull request' }).click();
       await expect(visitorPage).toHaveURL(new RegExp(`${original}/pull-requests\\?pr=1`));
       await expect(visitorPage.getByRole('heading', { name: /A quieter hotel/ })).toBeVisible();
       await expect(visitorPage.getByRole('button', { name: /Merge/ })).toHaveCount(0);

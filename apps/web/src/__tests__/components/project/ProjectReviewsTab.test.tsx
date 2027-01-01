@@ -45,6 +45,12 @@ vi.mock('@/hooks/projects/usePullRequestChangePreview', () => ({
   usePullRequestChangePreview: changePreview,
 }));
 
+const originalApi = vi.hoisted(() => ({
+  fetchProjectOriginal: vi.fn(async (): Promise<unknown> => null),
+  sendToOriginal: vi.fn(),
+}));
+vi.mock('@/queries/projectOriginal', () => originalApi);
+
 import { ProjectReviewsTab } from '@/components/project/ProjectReviewsTab';
 import { ApiError } from '@/infrastructure/core';
 import { changeId, withChanges } from '../../fixtures/mergeReview';
@@ -118,6 +124,80 @@ afterEach(() => vi.unstubAllGlobals());
 
 // These are large screens, so one second is too short on a busy runner.
 configure({ asyncUtilTimeout: 5000 });
+
+describe('a copy of a public project', () => {
+  const original = {
+    name: 'mira/trip',
+    changes: 1,
+    pull_request: null as number | null,
+    up_to_date: false,
+    head: 'h1',
+    base: 'h0',
+  };
+  const open = async (answer = original) => {
+    clearQueryCache();
+    push.mockReset();
+    originalApi.sendToOriginal.mockReset();
+    originalApi.fetchProjectOriginal.mockResolvedValue(answer);
+    pullRequestApi.fetchPullRequests.mockResolvedValue({ pull_requests: [] });
+    pullRequestApi.fetchCompareCandidates.mockResolvedValue({
+      base_branches: ['main'],
+      compare_branches: [],
+    });
+    render(
+      <ProjectReviewsTab projectId="p1" repositoryPath="/ben/my-trip" startNew startIntoOriginal />
+    );
+    await screen.findByRole('heading', { name: 'New pull request' });
+  };
+  afterEach(() => {
+    originalApi.fetchProjectOriginal.mockReset();
+    originalApi.fetchProjectOriginal.mockResolvedValue(null);
+  });
+
+  it('sends its changes from here to there on the normal page', async () => {
+    originalApi.sendToOriginal.mockResolvedValue({ name: 'mira/trip', number: 7 });
+    await open();
+    originalApi.sendToOriginal
+      .mockRejectedValueOnce(new Error('Connection lost'))
+      .mockResolvedValue({ name: 'mira/trip', number: 7 });
+    expect(screen.getByRole('combobox', { name: 'From branch' })).toHaveTextContent(
+      'ben/my-trip: main'
+    );
+    expect(screen.getByRole('combobox', { name: 'Into branch' })).toHaveTextContent(
+      'mira/trip: main'
+    );
+    expect(screen.getByText(/Everyone can read this pull request/)).toBeVisible();
+    const create = screen.getByRole('button', { name: 'Create pull request' });
+    expect(create).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'A quieter hotel' } });
+    fireEvent.click(create);
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.getByLabelText('Title')).toHaveValue('A quieter hotel');
+    await waitFor(() => expect(create).toBeEnabled());
+    fireEvent.click(create);
+    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+    expect(push.mock.calls[0]![0]).toContain('/mira/trip/pull-requests?pr=7');
+    expect(originalApi.sendToOriginal).toHaveBeenLastCalledWith('p1', {
+      branch: 'main',
+      expected_commit: 'h1',
+      title: 'A quieter hotel',
+      description: '',
+    });
+  });
+
+  it('adds to the open pull request, and sends nothing twice', async () => {
+    await open({ ...original, pull_request: 7 });
+    expect(screen.getByRole('button', { name: 'Add to pull request #7' })).toBeDisabled();
+    expect(screen.queryByLabelText('Description')).toBeNull();
+  });
+
+  it('opens the pull request that has everything', async () => {
+    await open({ ...original, pull_request: 7, up_to_date: true });
+    expect(screen.getByRole('button', { name: 'Create pull request' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'View PR #7' }));
+    expect(push.mock.calls[0]![0]).toContain('/mira/trip/pull-requests?pr=7');
+  });
+});
 
 describe('first pull request', () => {
   const props = { projectId: 'fresh', repositoryPath: '/owner/fresh' };

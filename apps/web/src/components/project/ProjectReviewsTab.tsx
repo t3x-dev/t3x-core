@@ -15,7 +15,9 @@ import {
   SearchX,
 } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { readFailure } from '@/components/layout/ApiStatus';
 import { T3XHome } from '@/components/layout/T3XMark';
 import { ItemList, ItemRow, PageTitle, StatusLabel } from '@/components/page/PageLayout';
 import { ReviewSections } from '@/components/reviews/ReviewSections';
@@ -39,6 +41,7 @@ import { REVIEW_STATES } from '@/domain/project/reviews';
 import { prReportHref } from '@/domain/project/runNavigation';
 import { useActorName, useRecordedUser } from '@/hooks/accounts/useActorLabel';
 import { PR_LIST_FRESH_MS, pullRequestListKey } from '@/hooks/projects/usePrefetchPullRequestList';
+import { useProjectOriginal, useSendToOriginal } from '@/hooks/projects/useProjectOriginal';
 import type {
   ApiProjectPullRequest,
   ApiProjectPullRequestActivity,
@@ -332,6 +335,7 @@ export function ProjectReviewsTab({
   initialPullRequestNumber,
   startNew = false,
   startFrom,
+  startIntoOriginal = false,
   reviewSource,
   initialDetailTab,
   initialCheckId,
@@ -346,6 +350,8 @@ export function ProjectReviewsTab({
   startNew?: boolean;
   /** The branch that the new pull request brings in. */
   startFrom?: string;
+  /** Send the changes of this copy to the project it came from. */
+  startIntoOriginal?: boolean;
   reviewSource?: string | null;
   initialDetailTab?: string;
   initialCheckId?: string;
@@ -514,6 +520,9 @@ export function ProjectReviewsTab({
     targetBranch: 'main',
   });
   const [apiError, setApiError] = useState<string | null>(null);
+  const [intoOriginal, setIntoOriginal] = useState(startIntoOriginal);
+  const original = useProjectOriginal(projectId, { enabled: canEdit && view === 'create' });
+  const originalName = original.data?.name;
   const [conflictDecision, setConflictDecision] = useState<MergeChoiceDecision | null>(null);
   const [conflictProgress, setConflictProgress] = useState<MergeResolutionProgress | null>(null);
   const [resolutionError, setResolutionError] = useState<string | null>(null);
@@ -1080,6 +1089,29 @@ export function ProjectReviewsTab({
   );
 
   const onlyOneBranch = baseBranches.length === 1 && !compareCandidates.length;
+  // A copy can also send its changes to the project it came from.
+  if (
+    view === 'create' &&
+    originalName &&
+    (intoOriginal || (onlyOneBranch && !compareLoading && !compareError))
+  ) {
+    return (
+      <PullRequestIntoOriginal
+        projectId={projectId}
+        repositoryPath={repositoryPath}
+        originalName={originalName}
+        ownBranches={baseBranches}
+        onBack={() => setView('list')}
+        onChooseOwn={(targetBranch) => {
+          setIntoOriginal(false);
+          setCreateForm((form) => ({ ...form, sourceBranch: '', targetBranch }));
+        }}
+      />
+    );
+  }
+  if (view === 'create' && original.isLoading && (intoOriginal || onlyOneBranch)) {
+    return <output className={listStyles.page}>Comparing with the original…</output>;
+  }
   // With one branch there is nothing to compare, so the form would only be a dead end.
   if (view === 'create' && !compareLoading && !compareError && onlyOneBranch) {
     return (
@@ -1096,7 +1128,7 @@ export function ProjectReviewsTab({
         comparisonStale={comparisonStale}
         projectId={projectId}
         repositoryPath={repositoryPath}
-        baseBranches={baseBranches}
+        baseBranches={originalName ? [...baseBranches, `${originalName}: main`] : baseBranches}
         canCreate={canCreatePullRequest}
         candidates={visibleCompareCandidates}
         compareError={compareError}
@@ -1106,6 +1138,10 @@ export function ProjectReviewsTab({
         form={createForm}
         onBack={() => setView('list')}
         onChange={(next) => {
+          if (originalName && next.targetBranch === `${originalName}: main`) {
+            setIntoOriginal(true);
+            return;
+          }
           if (next.title !== createForm.title) editedCreateFields.current.title = true;
           if (next.description !== createForm.description) {
             editedCreateFields.current.description = true;
@@ -1719,7 +1755,113 @@ function getCreateComparisonState({
   };
 }
 
+/** The same page for the changes of a copy. They go to the public project that it came from. */
+function PullRequestIntoOriginal({
+  projectId,
+  repositoryPath,
+  originalName,
+  ownBranches,
+  onBack,
+  onChooseOwn,
+}: {
+  projectId: string;
+  repositoryPath?: string;
+  originalName: string;
+  ownBranches: string[];
+  onBack: () => void;
+  onChooseOwn: (branch: string) => void;
+}) {
+  const router = useRouter();
+  const [branch, setBranch] = useState('main');
+  const [text, setText] = useState({ title: '', description: '' });
+  const titleEdited = useRef(false);
+  const { data, error: unread, isLoading, refetch } = useProjectOriginal(projectId, { branch });
+  const { send, sending, error } = useSendToOriginal(projectId);
+  const target = `${originalName}: main`;
+  const own = repositoryPath ? `${repositoryPath.slice(1)}: ` : '';
+  const open = data?.pull_request ?? undefined;
+  const ready = !!data?.changes && !data.up_to_date;
+  const candidate = (name: string): PullRequestCompareCandidate => ({
+    id: name,
+    branch: own + name,
+    baseBranch: target,
+    title: '',
+    description: '',
+    headCommitId: '',
+    baseCommitId: null,
+    updatedAt: '',
+    aheadBy: 0,
+    behindBy: 0,
+    yopsChanges: null,
+    changedNodes: null,
+    outputImpacts: null,
+    sourceRefs: null,
+    schema: '',
+    status: 'no_changes',
+    statusLabel: '',
+    openPullRequestNumber: null,
+  });
+  const selected: PullRequestCompareCandidate | null = data
+    ? {
+        ...candidate(branch),
+        headCommitId: data.head,
+        baseCommitId: data.base,
+        aheadBy: data.changes,
+        changedNodes: data.changes,
+        status: ready ? 'ready' : data.up_to_date ? 'already_open' : 'no_changes',
+        statusLabel: `${originalName} has everything from ${branch}`,
+        openPullRequestNumber: data.up_to_date ? data.pull_request : null,
+      }
+    : null;
+  const openOriginal = (name: string, number: number) =>
+    router.push(pullRequestsHref('', `/${name}`, number));
+  return (
+    <PullRequestCreateView
+      acrossProjects={{ addTo: ready ? open : undefined, name: originalName }}
+      comparisonStale={false}
+      projectId={projectId}
+      repositoryPath={repositoryPath}
+      baseBranches={[target, ...ownBranches]}
+      canCreate={ready && !!text.title.trim()}
+      candidates={ownBranches.map(candidate)}
+      compareError={unread ? readFailure(unread) : null}
+      compareLoading={isLoading}
+      creating={sending}
+      error={error ? readFailure(error) : null}
+      form={{ ...text, sourceBranch: own + branch, targetBranch: target }}
+      onBack={onBack}
+      onChange={(next) => {
+        if (next.targetBranch !== target) {
+          onChooseOwn(next.targetBranch);
+          return;
+        }
+        if (next.title !== text.title) titleEdited.current = true;
+        setText({ title: next.title, description: next.description });
+      }}
+      onCreate={async () => {
+        if (!data || sending) return;
+        const sent = await send({
+          branch,
+          expected_commit: data.head,
+          title: text.title.trim(),
+          description: text.description,
+        });
+        if (sent) openOriginal(sent.name, sent.number);
+        else void refetch();
+      }}
+      onOpenExisting={(number) => openOriginal(originalName, number)}
+      onRefresh={() => void refetch()}
+      onSelectCandidate={(next) => setBranch(next.id)}
+      onSuggestTitle={(title) => {
+        if (!titleEdited.current) setText((current) => ({ ...current, title }));
+      }}
+      selectedCandidate={selected}
+    />
+  );
+}
+
 function PullRequestCreateView({
+  acrossProjects,
   comparisonStale,
   projectId,
   repositoryPath,
@@ -1740,6 +1882,8 @@ function PullRequestCreateView({
   onSuggestTitle,
   selectedCandidate,
 }: {
+  /** Set when the changes go to another project, perhaps into a pull request that is open there. */
+  acrossProjects?: { addTo?: number; name: string };
   projectId: string;
   repositoryPath?: string;
   baseBranches: string[];
@@ -1785,7 +1929,7 @@ function PullRequestCreateView({
   const fieldPreview = usePullRequestChangePreview(projectId, comparable?.headCommitId, baseline);
   // A branch that was described keeps its own words.
   const suggestion =
-    selectedCandidate?.title === `Merge ${selectedCandidate?.branch}` &&
+    (acrossProjects || selectedCandidate?.title === `Merge ${selectedCandidate?.branch}`) &&
     fieldPreview.changes?.length
       ? changeHeadline(previewChanges(fieldPreview.changes))
       : undefined;
@@ -1908,18 +2052,20 @@ function PullRequestCreateView({
               </code>
             </small>
           </div>
-          <Button
-            className={createStyles.swapButton}
-            disabled={compareLoading || creating || !form.sourceBranch}
-            onClick={() =>
-              update({ sourceBranch: form.targetBranch, targetBranch: form.sourceBranch })
-            }
-            type="button"
-            variant="canvas-outline"
-          >
-            <ArrowLeftRight aria-hidden="true" />
-            Swap
-          </Button>
+          {!acrossProjects && (
+            <Button
+              className={createStyles.swapButton}
+              disabled={compareLoading || creating || !form.sourceBranch}
+              onClick={() =>
+                update({ sourceBranch: form.targetBranch, targetBranch: form.sourceBranch })
+              }
+              type="button"
+              variant="canvas-outline"
+            >
+              <ArrowLeftRight aria-hidden="true" />
+              Swap
+            </Button>
+          )}
           {!compareError && !comparisonStale && (
             <Button
               aria-label="Refresh branch comparisons"
@@ -1941,9 +2087,11 @@ function PullRequestCreateView({
           <p className={createStyles.effect}>
             Only <strong>{form.targetBranch}</strong> changes. <strong>{form.sourceBranch}</strong>{' '}
             stays as it is.
+            {acrossProjects &&
+              ` Everyone can read this pull request, and the people of ${acrossProjects.name} decide whether to merge it.`}
           </p>
         ) : null}
-        {comparable && baseline ? (
+        {comparable && baseline && !acrossProjects ? (
           <div className={createStyles.baseline}>
             <span>
               {diverged ? 'Common ancestor' : 'Comparison baseline'}{' '}
@@ -2079,18 +2227,20 @@ function PullRequestCreateView({
                 value={form.title}
               />
             </label>
-            <label>
-              <span>
-                Description <small>Optional</small>
-              </span>
-              <textarea
-                aria-label="Description"
-                disabled={creating}
-                onChange={(event) => update({ description: event.target.value })}
-                placeholder="Describe what changed and why."
-                value={form.description}
-              />
-            </label>
+            {!acrossProjects?.addTo && (
+              <label>
+                <span>
+                  Description <small>Optional</small>
+                </span>
+                <textarea
+                  aria-label="Description"
+                  disabled={creating}
+                  onChange={(event) => update({ description: event.target.value })}
+                  placeholder="Describe what changed and why."
+                  value={form.description}
+                />
+              </label>
+            )}
           </div>
 
           {canCreate && (
@@ -2139,7 +2289,11 @@ function PullRequestCreateView({
               ) : (
                 <GitPullRequest aria-hidden="true" />
               )}
-              {creating ? 'Creating...' : 'Create pull request'}
+              {creating
+                ? 'Creating...'
+                : acrossProjects?.addTo
+                  ? `Add to pull request #${acrossProjects.addTo}`
+                  : 'Create pull request'}
             </Button>
             <button
               className={createStyles.backLink}

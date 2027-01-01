@@ -10,8 +10,9 @@ export const ProjectOriginalSchema = z.object({
   pull_request: z.number().int().nullable(),
   /** That pull request has everything that the copy changed. */
   up_to_date: z.boolean(),
-  /** The changes in the form that a merge review uses. Only when asked for. */
-  review: z.object({ nodes: z.array(z.unknown()), changes: z.array(z.unknown()) }).optional(),
+  /** The newest commit of the branch in the copy, and the commit its changes are counted from. */
+  head: z.string(),
+  base: z.string(),
 });
 export type ProjectOriginal = z.infer<typeof ProjectOriginalSchema>;
 

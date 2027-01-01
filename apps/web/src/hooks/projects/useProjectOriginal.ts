@@ -4,12 +4,16 @@ import { fetchProjectOriginal, sendToOriginal } from '@/queries/projectOriginal'
 
 const KEY = 'project-original';
 
-/** What a copy changed since it was made. Null when its original takes no changes. */
-export function useProjectOriginal(projectId: string, head: string, withChanges = false) {
+/** What a branch of a copy changed. Null when the original takes no changes. */
+export function useProjectOriginal(
+  projectId: string,
+  { branch = 'main', head = '', enabled = true } = {}
+) {
   return useQuery({
-    queryKey: [KEY, projectId, head, withChanges],
+    queryKey: [KEY, projectId, branch, head],
     staleTime: 0,
-    queryFn: (signal) => fetchProjectOriginal(projectId, withChanges, signal),
+    queryFn: (signal) => fetchProjectOriginal(projectId, branch, signal),
+    enabled,
   });
 }
 
@@ -19,11 +23,11 @@ export function useSendToOriginal(projectId: string) {
   return {
     sending,
     error,
-    send: async (words: { title: string; description: string }) => {
+    send: async (input: Parameters<typeof sendToOriginal>[1]) => {
       setSending(true);
       setError(undefined);
       try {
-        const sent = await sendToOriginal(projectId, words);
+        const sent = await sendToOriginal(projectId, input);
         invalidateQueries(KEY);
         return sent;
       } catch (reason) {

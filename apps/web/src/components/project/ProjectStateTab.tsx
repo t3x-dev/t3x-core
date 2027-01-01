@@ -1063,7 +1063,11 @@ export function ProjectStateTab({
   const branchLine =
     canEditRepository && !focusedCommitHash && !editMode && headCommit ? (
       startedFrom?.kind === 'project' && inspectedBranch === 'main' ? (
-        <StateOriginalLine projectId={projectId} head={headCommit.hash} />
+        <StateOriginalLine
+          projectId={projectId}
+          head={headCommit.hash}
+          repositoryPath={repositoryPath ?? getProjectIdRepoPath(projectId)}
+        />
       ) : (
         <StateBranchLine
           projectId={projectId}

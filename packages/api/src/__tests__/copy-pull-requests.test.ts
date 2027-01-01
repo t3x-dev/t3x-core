@@ -3,6 +3,7 @@ import {
   changeProjectVisibility,
   findBranchByName,
   findProjectById,
+  insertBranch,
   insertPersonalNamespace,
   namespaceMemberships,
   type ProjectPublicIssues,
@@ -81,8 +82,12 @@ async function share(publicReading: ProjectPublicReading, publicIssues?: Project
     publicationConfirmed: true,
   });
 }
-const offer = (as = 'ben', title = 'A quieter hotel') =>
-  send(as, `/v1/projects/${copy}/original/pull-requests`, { title });
+const offer = async (as = 'ben', title = 'A quieter hotel', branch = 'main') =>
+  send(as, `/v1/projects/${copy}/original/pull-requests`, {
+    branch,
+    title,
+    expected_commit: (await findBranchByName(db, copy, branch))!.headCommitHash,
+  });
 const look = async () => (await send('ben', `/v1/projects/${copy}/original`)).data;
 
 beforeAll(async () => {
@@ -119,7 +124,7 @@ afterAll(async () => {
 });
 
 it('has nothing to send before the copy changes', async () => {
-  expect(await look()).toEqual({
+  expect(await look()).toMatchObject({
     name: 'mira/trip',
     changes: 0,
     pull_request: null,
@@ -165,10 +170,6 @@ it('opens a pull request in the original with only the changes of the copy', asy
   ]);
   expect((await offer()).status).toBe(400);
   expect(await look()).toMatchObject({ up_to_date: true, pull_request: sent.data.number });
-  const listed = await send('ben', `/v1/projects/${copy}/original?changes=true`);
-  expect(listed.data.review.changes).toEqual([
-    expect.objectContaining({ path: '/hotel', source: 'Near the river', target: 'Near Gion' }),
-  ]);
 });
 
 it('adds later changes to the same pull request while it is open', async () => {
@@ -207,6 +208,37 @@ it('offers only newer work after the owner merged, on the same branch', async ()
     .filter(({ from }: { from: string }) => from !== 'target')
     .map((change: { path: string }) => change.path);
   expect(paths).toEqual(['/days']);
+});
+
+it('sends only what the person saw, and any branch of the copy', async () => {
+  const main = (await findBranchByName(db, copy, 'main'))!.headCommitHash;
+  await insertBranch(db, { projectId: copy, name: 'food', headCommitHash: main });
+  const made = await send('ben', '/v1/commits', {
+    project_id: copy,
+    branch: 'food',
+    expected_head: main,
+    message: 'Food',
+    content: {
+      trees: [
+        { key: 'trip', slots: { hotel: 'Near the station', days: 4, food: 'Ramen' }, children: [] },
+      ],
+      relations: [],
+    },
+  });
+  expect(made.status, JSON.stringify(made.error)).toBe(200);
+  const old = await send('ben', `/v1/projects/${copy}/original/pull-requests`, {
+    branch: 'food',
+    title: 'Food',
+    expected_commit: main,
+  });
+  expect(old.status).toBe(409);
+  const sent = await offer('ben', 'Food', 'food');
+  expect(sent.status, JSON.stringify(sent.error)).toBe(201);
+  const pull = await send('mira', `/v1/projects/${original}/pull-requests/${sent.data.number}`);
+  expect(pull.data.source_branch).toBe('ben-name/food');
+  const food = await send('ben', `/v1/projects/${copy}/original?branch=food`);
+  expect(food.data).toMatchObject({ pull_request: sent.data.number, up_to_date: true });
+  expect((await look()).pull_request).not.toBe(sent.data.number);
 });
 
 it('never overwrites what someone else committed to the branch', async () => {

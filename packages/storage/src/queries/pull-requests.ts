@@ -394,8 +394,13 @@ export async function addPullRequestActivity(
   return activity;
 }
 
-/** What a copy of this project last sent here, and the pull request it went to. */
-export async function findLastChangesFromCopy(db: AnyDB, projectId: string, copyId: string) {
+/** What a branch of a copy of this project last sent here, and the pull request it went to. */
+export async function findLastChangesFromCopy(
+  db: AnyDB,
+  projectId: string,
+  copyId: string,
+  copyBranch: string
+) {
   const [row] = await db
     .select({ pullRequest: pullRequests, details: pullRequestActivity.details })
     .from(pullRequestActivity)
@@ -404,7 +409,8 @@ export async function findLastChangesFromCopy(db: AnyDB, projectId: string, copy
       and(
         eq(pullRequests.projectId, projectId),
         eq(pullRequestActivity.type, 'copy_sent'),
-        sql`${pullRequestActivity.details} ->> 'copy' = ${copyId}`
+        sql`${pullRequestActivity.details} ->> 'copy' = ${copyId}`,
+        sql`${pullRequestActivity.details} ->> 'copy_branch' = ${copyBranch}`
       )
     )
     .orderBy(desc(pullRequestActivity.createdAt))
