@@ -74,7 +74,7 @@ beforeEach(() => {
   mocks.accounts = [{ namespace: { slug: 'ana' } }];
   mocks.setup = { pending: false, started: false, error: null };
   mocks.create.mockResolvedValue({ project, workspaceId: 'w' });
-  mocks.read.mockImplementation((_owner, _name, enabled) => ({
+  mocks.read.mockImplementation((_owner, _name, _branch, enabled) => ({
     data: enabled ? { use, values: { content: { trees } } } : undefined,
     loading: false,
     retry: vi.fn(),
@@ -104,7 +104,7 @@ it('makes an empty private project in one press', async () => {
 it('shows the files of an example by path and starts from it', async () => {
   render(<NewRepositoryPage />);
   fireEvent.click(screen.getByRole('button', { name: 'Weekly meeting' }));
-  expect(mocks.read).toHaveBeenLastCalledWith('t3x', 'weekly-meeting', true);
+  expect(mocks.read).toHaveBeenLastCalledWith('t3x', 'weekly-meeting', undefined, true);
   expect(screen.getByLabelText('Project name')).toHaveValue('weekly-meeting');
   const files = within(screen.getByRole('list', { name: 'What is inside' })).getAllByRole(
     'listitem'

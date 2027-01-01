@@ -23,32 +23,46 @@ const APP_ROUTES = new Set([
   'templates',
 ]);
 
-export type PublicRepositoryView = 'state' | 'schemas' | 'history' | 'community';
+export type PublicRepositoryView = 'state' | 'schemas' | 'history' | 'reviews' | 'community';
 
-/** What the list of issues and the form for a new one keep in their address. */
-const COMMUNITY_SEARCH = new Set(['new', 'about', 'state', 'before']);
+/** What these pages keep in their address. */
+const SEARCH: Record<string, readonly string[]> = {
+  community: ['new', 'about', 'state', 'before'],
+  reviews: ['state', 'before'],
+  'pull-requests': ['pr', 'prTab'],
+};
 
 /**
- * The parts of a project address that people without access can open. A branch,
- * a commit or any other selection stays with the people who have access.
+ * The parts of a project address that people without access can open. The server decides whether the
+ * owner shares a branch or a pull request. Any other selection stays with the people who have access.
  */
 export function publicRepositoryRoute(pathname: string, search = '') {
   const match =
-    /^\/([^/]+)\/([^/]+)(?:\/(schemas|history|community|issues\/([1-9]\d{0,8})))?\/?$/.exec(
+    /^\/([^/]+)\/([^/]+)(?:\/branches\/([^/]+)(?:\/(schemas|history))?|\/(schemas|history|community|reviews|pull-requests|issues\/([1-9]\d{0,8})))?\/?$/.exec(
       pathname
     );
   if (!match || APP_ROUTES.has(match[1]!.toLowerCase())) return null;
-  const chosen = [...new URLSearchParams(search).keys()];
-  if (match[3] === 'community' ? chosen.some((key) => !COMMUNITY_SEARCH.has(key)) : chosen.length)
-    return null;
   // These are pages of the owner, not projects.
   if (match[2] === 'new' || match[2] === 'settings') return null;
+  const page = match[4] ?? match[5] ?? 'state';
+  const chosen = new URLSearchParams(search);
+  const allowed = SEARCH[page] ?? [];
+  if ([...chosen.keys()].some((key) => !allowed.includes(key))) return null;
+  const pullRequest = chosen.get('pr');
+  if (pullRequest !== null && !/^[1-9]\d{0,8}$/.test(pullRequest)) return null;
+  const issue = match[6];
   try {
     return {
       owner: decodeURIComponent(match[1]),
       name: decodeURIComponent(match[2]),
-      view: (match[4] ? 'community' : (match[3] ?? 'state')) as PublicRepositoryView,
-      ...(match[4] && { issue: match[4] }),
+      view: (issue
+        ? 'community'
+        : page === 'pull-requests'
+          ? 'reviews'
+          : page) as PublicRepositoryView,
+      ...(match[3] && { branch: decodeURIComponent(match[3]) }),
+      ...(issue && { issue }),
+      ...(pullRequest && { pullRequest }),
     };
   } catch {
     return null;

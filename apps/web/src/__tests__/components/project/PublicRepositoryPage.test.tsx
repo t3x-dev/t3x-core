@@ -14,13 +14,22 @@ const mocks = vi.hoisted(() => ({
   search: '',
   listIssues: vi.fn(),
   getIssue: vi.fn(),
+  push: vi.fn(),
+  listPulls: vi.fn(),
+  getPull: vi.fn(),
+  comment: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => mocks.path,
   useSearchParams: () => new URLSearchParams(mocks.search),
-  useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh, push: vi.fn() }),
+  useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh, push: mocks.push }),
 }));
 vi.mock('@/infrastructure/explore', () => ({ fetchPublicRepository: mocks.read }));
+vi.mock('@/queries/publicPullRequests', () => ({
+  fetchPublicPullRequests: mocks.listPulls,
+  fetchPublicPullRequest: mocks.getPull,
+  commentOnPublicPullRequest: mocks.comment,
+}));
 vi.mock('@/queries/issues', () => ({
   listProjectIssues: mocks.listIssues,
   getProjectIssue: mocks.getIssue,
@@ -47,6 +56,8 @@ const repository = {
   },
   readme: null,
   issues: 'off',
+  branch: 'main',
+  branches: null as string[] | null,
   values: {
     content: { trees: [{ key: 'trip', slots: { budget: '$3,200', days: 'Three' }, children: [] }] },
     schema: null,
@@ -203,7 +214,7 @@ it('says who writes when only collaborators do, and hides issues that are not pu
   mocks.path = '/dana/kyoto/community';
   mocks.search = 'new=1';
   const members = render(page('member'));
-  expect(await screen.findByText('Only collaborators can write issues here.')).toBeVisible();
+  expect(await screen.findByText('Only collaborators can write here.')).toBeVisible();
   expect(screen.queryByLabelText('Title')).toBeNull();
   members.unmount();
   mocks.listIssues.mockClear();
@@ -212,4 +223,117 @@ it('says who writes when only collaborators do, and hides issues that are not pu
   expect(await screen.findByText('The issues of this project are not public')).toBeVisible();
   expect(screen.queryByRole('link', { name: 'Community' })).toBeNull();
   expect(mocks.listIssues).not.toHaveBeenCalled();
+});
+
+const pull = {
+  number: 4,
+  title: 'A quieter hotel',
+  status: 'ready',
+  source_branch: 'hotels',
+  target_branch: 'main',
+  author: '@dana',
+  updated_at: '2026-12-31T00:00:00.000Z',
+  created_at: '2026-12-31T00:00:00.000Z',
+  description: 'The first one is loud',
+  schema_changes: 0,
+  review: {
+    nodes: [],
+    changes: [
+      {
+        id: 'c1',
+        node: 'trip',
+        path: '/hotel',
+        kind: 'updated',
+        from: 'source',
+        conflict: false,
+        source: 'Near the river',
+        target: 'Near Gion',
+      },
+    ],
+  },
+  comments: [],
+  can_comment: false,
+};
+const open = { ...repository, issues: 'everyone', branches: ['main', 'hotels'] };
+
+it('lets a guest read pull requests and asks for a sign-in to comment', async () => {
+  mocks.read.mockResolvedValue(open);
+  mocks.listPulls.mockResolvedValue({
+    pull_requests: [pull],
+    counts: { open: 1, done: 0 },
+    next_before: null,
+  });
+  mocks.path = '/dana/kyoto/reviews';
+  const list = render(page());
+  const row = await screen.findByRole('link', { name: /A quieter hotel/ });
+  expect(row).toHaveAttribute('href', expect.stringContaining('/dana/kyoto/pull-requests?pr=4'));
+  expect(row).toHaveTextContent('@dana');
+  expect(screen.getByRole('link', { name: 'Reviews' })).toHaveAttribute('aria-current', 'page');
+  list.unmount();
+
+  mocks.path = '/dana/kyoto/pull-requests';
+  mocks.search = 'pr=4&prTab=overview';
+  mocks.getPull.mockResolvedValue(pull);
+  render(page());
+  expect(await screen.findByText('Near the river')).toBeVisible();
+  expect(mocks.getPull.mock.calls[0]!.slice(0, 3)).toEqual(['p1', '4', false]);
+  expect(screen.queryByLabelText('Add a comment')).toBeNull();
+  expect(screen.queryByRole('button', { name: /merge|close/i })).toBeNull();
+  expect(signInTarget(screen.getByRole('link', { name: 'Sign in to comment' }))).toBe(
+    '/dana/kyoto/pull-requests?pr=4&prTab=overview'
+  );
+});
+
+it('lets a signed-in visitor comment, and resolve nothing', async () => {
+  mocks.read.mockResolvedValue(open);
+  mocks.path = '/dana/kyoto/pull-requests';
+  mocks.search = 'pr=4';
+  mocks.getPull.mockResolvedValue({
+    ...pull,
+    can_comment: true,
+    comments: [
+      {
+        id: 'a',
+        pull_request_number: 4,
+        body: 'Is breakfast included?',
+        author_id: '@ben_k',
+        created_at: '2026-12-31T10:00:00.000Z',
+        from_visitor: true,
+        about: null,
+        resolved: null,
+        answered: null,
+      },
+    ],
+  });
+  mocks.comment.mockResolvedValue(pull);
+  render(page('member'));
+  expect(await screen.findByText('Is breakfast included?')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /Resolve/ })).toBeNull();
+  fireEvent.change(screen.getByLabelText('Add a comment'), { target: { value: 'Yes' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
+  await waitFor(() => expect(mocks.comment).toHaveBeenCalledWith('p1', '4', 'Yes'));
+});
+
+it('stays on the chosen branch, which the other parts do not have', async () => {
+  mocks.read.mockResolvedValue({ ...open, branch: 'hotels' });
+  mocks.path = '/dana/kyoto/branches/hotels';
+  render(page());
+  expect(await screen.findByText('$3,200')).toBeVisible();
+  expect(JSON.parse(mocks.read.mock.calls[0]![0])).toEqual(['dana', 'kyoto', 'hotels']);
+  const tabs = screen.getByRole('navigation', { name: 'Project views' });
+  expect([...tabs.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual([
+    '/dana/kyoto/branches/hotels',
+    '/dana/kyoto/branches/hotels/schemas',
+    '/dana/kyoto/branches/hotels/history',
+    '/dana/kyoto/reviews',
+    '/dana/kyoto/community',
+  ]);
+});
+
+it('says so when the pull requests are not public', async () => {
+  mocks.path = '/dana/kyoto/reviews';
+  render(page());
+  expect(await screen.findByText('The pull requests of this project are not public')).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'Reviews' })).toBeNull();
+  expect(mocks.listPulls).not.toHaveBeenCalled();
 });

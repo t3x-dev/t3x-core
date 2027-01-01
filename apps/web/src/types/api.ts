@@ -52,6 +52,7 @@ export type {
   Project,
   ProjectDetail,
   ProjectPublicIssues,
+  ProjectPublicReading,
   ProjectVisibility,
   Turn,
 } from '@/infrastructure/types';

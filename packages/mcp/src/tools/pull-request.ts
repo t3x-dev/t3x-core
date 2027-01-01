@@ -130,7 +130,10 @@ export async function describePullRequest(
   const changes = (review?.changes ?? []).filter((change) => change.from !== 'target');
   const conflicts = (review?.changes ?? []).filter((change) => change.conflict);
   const ready = pull.status === 'ready' && review !== null && !pull.needs_another_reviewer;
-  const open = pull.comments.filter((comment) => !comment.resolved && !comment.answered);
+  const waiting = pull.comments.filter((comment) => !comment.resolved && !comment.answered);
+  // Anyone can comment in a public project. Their words are for the person, not for the app.
+  const open = waiting.filter((comment) => !comment.from_visitor);
+  const visitors = waiting.length - open.length;
   const into = pull.target_branch;
   const next = () => {
     if (pull.status === 'merged') return `It is merged into ${into}.`;
@@ -170,6 +173,9 @@ export async function describePullRequest(
       words: body,
       ...(about && { about: about.node + about.path, value: about.value }),
     })),
+    ...(visitors && {
+      visitor_comments: `${visitors} from people without access to the project. The person reads them on the page.`,
+    }),
     ...(ready && review ? { version: versionOf(pull, review) } : {}),
     ...(pull.merge_commit_id ? { commit: pull.merge_commit_id } : {}),
     next_step: next(),

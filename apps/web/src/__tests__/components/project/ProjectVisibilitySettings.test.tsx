@@ -46,7 +46,7 @@ describe('ProjectVisibilitySettings', () => {
       project: {
         ...privateProject,
         visibility: 'public',
-        public_reading: 'values',
+        public_reading: 'all',
         public_issues: 'everyone',
       },
       changed: true,
@@ -58,9 +58,12 @@ describe('ProjectVisibilitySettings', () => {
     fireEvent.change(select, { target: { value: 'public' } });
     const save = screen.getByRole('button', { name: 'Save visibility' });
     expect(save).toBeDisabled();
-    expect(select).toHaveAccessibleDescription(
-      /Anyone can read the introduction, values, Schema and history of main/
-    );
+    expect(screen.getByRole('combobox', { name: /What everyone can read/ })).toHaveValue('all');
+    expect(
+      screen.getByText(
+        'I understand that anyone can read the values, Schema and history of all branches, the pull requests with their comments, and all issues and answers, also the earlier ones.'
+      )
+    ).toBeVisible();
     expect(screen.getByText(/Currently Private/)).toBeVisible();
 
     fireEvent.click(screen.getByRole('checkbox'));
@@ -71,7 +74,7 @@ describe('ProjectVisibilitySettings', () => {
       expect(mocks.changeProjectVisibility).toHaveBeenCalledWith('project-1', {
         expected_visibility: 'private',
         visibility: 'public',
-        public_reading: 'values',
+        public_reading: 'all',
         public_issues: 'everyone',
         confirm_publication: true,
       })
@@ -89,7 +92,7 @@ describe('ProjectVisibilitySettings', () => {
     const shared = { ...privateProject, visibility: 'public' as const };
     mocks.fetchProject.mockResolvedValue({ ...shared, public_reading: 'introduction' });
     mocks.changeProjectVisibility.mockResolvedValue({
-      project: { ...shared, public_reading: 'values', public_issues: 'everyone' },
+      project: { ...shared, public_reading: 'all', public_issues: 'everyone' },
       changed: true,
       evidence_id: 'visibility-event-2',
     });
@@ -103,12 +106,52 @@ describe('ProjectVisibilitySettings', () => {
       expect(mocks.changeProjectVisibility).toHaveBeenCalledWith('project-1', {
         expected_visibility: 'public',
         visibility: 'public',
-        public_reading: 'values',
+        public_reading: 'all',
         public_issues: 'everyone',
         confirm_publication: true,
       })
     );
     await waitFor(() => expect(screen.queryByText(/people see only the introduction/)).toBeNull());
+  });
+
+  it('keeps branches and pull requests closed in a project that was public before', async () => {
+    const shared = { ...privateProject, visibility: 'public' as const, public_issues: 'everyone' };
+    mocks.fetchProject.mockResolvedValue({ ...shared, public_reading: 'values' });
+    mocks.changeProjectVisibility.mockResolvedValue({
+      project: { ...shared, public_reading: 'all' },
+      changed: true,
+      evidence_id: 'visibility-event-4',
+    });
+    render(<ProjectVisibilitySettings projectId="project-1" />);
+    const reading = await screen.findByRole('combobox', { name: /What everyone can read/ });
+    expect(reading).toHaveValue('values');
+    const save = screen.getByRole('button', { name: 'Save visibility' });
+    expect(save).toBeDisabled();
+    fireEvent.change(reading, { target: { value: 'all' } });
+    expect(save).toBeDisabled();
+    expect(
+      screen.getByText(
+        'I understand that anyone can read all other branches and the pull requests with their comments.'
+      )
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(mocks.changeProjectVisibility).toHaveBeenCalledWith('project-1', {
+        expected_visibility: 'public',
+        visibility: 'public',
+        public_reading: 'all',
+        public_issues: 'everyone',
+        confirm_publication: true,
+      })
+    );
+    // Sharing only main again shows less, so it needs no agreement.
+    await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull());
+    fireEvent.change(screen.getByRole('combobox', { name: /What everyone can read/ }), {
+      target: { value: 'values' },
+    });
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save visibility' })).toBeEnabled();
   });
 
   it('keeps issues closed in a project that was public before, until the owner opens them', async () => {

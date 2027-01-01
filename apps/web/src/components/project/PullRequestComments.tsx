@@ -10,14 +10,16 @@ import { shortHash } from '@/domain/format/formatters';
 import { valueText } from '@/domain/format/valueText';
 import { placeName } from '@/domain/project/issues';
 import { getProjectIdHistoryPath } from '@/domain/project/repoPath';
-import { useActorLabel } from '@/hooks/accounts/useActorLabel';
+import { useIssueViewer } from '@/hooks/projects/useIssueViewer';
+import { useIssueNames } from '@/hooks/projects/useProjectIssues';
 import styles from './PullRequestComments.module.css';
 
 /** What a page can do with comments. Left out for a person who only reads. */
 export interface CommentActions {
   /** With a change, the comment is about that change. */
   send: (body: string, changeId?: string) => Promise<void>;
-  resolve: (commentId: string, resolved: boolean) => Promise<void>;
+  /** Left out for a visitor, who cannot close what others said. */
+  resolve?: (commentId: string, resolved: boolean) => Promise<void>;
 }
 
 /** The row of the change says it the same way. */
@@ -44,7 +46,8 @@ export function CommentList({
   actions?: CommentActions;
   here?: boolean;
 }) {
-  const name = useActorLabel(
+  const team = useIssueViewer() === 'team';
+  const name = useIssueNames(
     comments.flatMap(({ author_id, resolved, answered }) => [
       author_id,
       ...(resolved ? [resolved.by] : []),
@@ -58,7 +61,7 @@ export function CommentList({
     setWorking(id);
     setFailed(undefined);
     try {
-      await actions?.resolve(id, !resolved);
+      await actions?.resolve?.(id, !resolved);
     } catch (error) {
       setFailed({ id, reason: formatUserFacingError(error, 'This was not saved.') });
     } finally {
@@ -71,7 +74,12 @@ export function CommentList({
         const { id, author_id, created_at, body, about, resolved, answered } = comment;
         return (
           <li key={id} data-resolved={resolved ? true : undefined}>
-            <StoryBy who={name(author_id)} how="commented" at={created_at} title={author_id} />
+            <StoryBy
+              who={name(author_id)}
+              how={comment.from_visitor && team ? 'commented as a visitor' : 'commented'}
+              at={created_at}
+              title={author_id}
+            />
             {about && !here && (
               <p className={styles.about}>
                 On <strong>{shortPlace(about)}</strong>
@@ -81,23 +89,27 @@ export function CommentList({
             <p className={styles.words}>
               <NumberedWords text={body} repositoryPath={repositoryPath} />
             </p>
-            {(actions || resolved || answered) && (
+            {(actions?.resolve || resolved || answered) && (
               <div className={styles.foot}>
                 {answered && (
                   <span title={answered.commit}>
                     Answered by {name(answered.by)} in{' '}
-                    <Link
-                      href={getProjectIdHistoryPath(projectId, {
-                        repositoryPath,
-                        commit: answered.commit,
-                      })}
-                    >
-                      commit {shortHash(answered.commit)}
-                    </Link>
+                    {team ? (
+                      <Link
+                        href={getProjectIdHistoryPath(projectId, {
+                          repositoryPath,
+                          commit: answered.commit,
+                        })}
+                      >
+                        commit {shortHash(answered.commit)}
+                      </Link>
+                    ) : (
+                      `commit ${shortHash(answered.commit)}`
+                    )}
                   </span>
                 )}
                 {resolved && <span>Resolved by {name(resolved.by)}</span>}
-                {actions && (
+                {actions?.resolve && (
                   <button
                     type="button"
                     disabled={working === id}

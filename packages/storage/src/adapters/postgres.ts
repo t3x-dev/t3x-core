@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 117;
+export const POSTGRES_SCHEMA_VERSION = 118;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -2518,11 +2518,12 @@ async function recordSchemaVersion(
     );
   `);
   // v98. A public project shares its introduction only, until its owner agrees to share its values.
+  // v118 adds `all`, for every branch and pull request. No project gets it by itself.
   await sql.unsafe(`
     ALTER TABLE projects ADD COLUMN IF NOT EXISTS public_reading TEXT NOT NULL DEFAULT 'introduction';
     ALTER TABLE projects DROP CONSTRAINT IF EXISTS projects_public_reading_check;
     ALTER TABLE projects ADD CONSTRAINT projects_public_reading_check CHECK (
-      public_reading = 'introduction' OR (public_reading = 'values' AND visibility = 'public')
+      public_reading = 'introduction' OR (public_reading IN ('values', 'all') AND visibility = 'public')
     );
     ALTER TABLE project_visibility_events ADD COLUMN IF NOT EXISTS public_reading TEXT;
     ALTER TABLE project_visibility_events
@@ -2833,7 +2834,7 @@ async function recordSchemaVersion(
     ALTER TABLE projects DROP CONSTRAINT IF EXISTS projects_public_issues_check;
     ALTER TABLE projects ADD CONSTRAINT projects_public_issues_check CHECK (
       public_issues = 'off'
-      OR (public_issues IN ('members', 'everyone') AND public_reading = 'values')
+      OR (public_issues IN ('members', 'everyone') AND public_reading <> 'introduction')
     );
     ALTER TABLE project_visibility_events ADD COLUMN IF NOT EXISTS public_issues TEXT;
   `);

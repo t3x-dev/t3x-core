@@ -39,7 +39,7 @@ export function NewRepositoryPage() {
   const [file, setFile] = useState<File>();
   const picker = useRef<HTMLInputElement>(null);
   const chosen = example !== EMPTY;
-  const read = usePublicRepository(example.owner, example.slug, chosen);
+  const read = usePublicRepository(example.owner, example.slug, undefined, chosen);
   const use = chosen ? read.data?.use : undefined;
   const failed = chosen && !read.loading && !use;
   const form = useNewProject({

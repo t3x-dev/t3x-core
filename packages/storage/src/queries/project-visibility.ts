@@ -10,7 +10,8 @@ import {
 
 export type ProjectVisibility = 'private' | 'unlisted' | 'public';
 /** What a public project shows to people without access. */
-export type ProjectPublicReading = 'introduction' | 'values';
+/** `values` shares main. `all` also shares the other branches and the pull requests. */
+export type ProjectPublicReading = 'introduction' | 'values' | 'all';
 /** Off hides the issues from visitors. Otherwise they read them, and `everyone` lets them write. */
 export type ProjectPublicIssues = 'off' | 'members' | 'everyone';
 export type ProjectVisibilityActorKind = 'human' | 'agent' | 'service' | 'local';
@@ -77,7 +78,7 @@ export async function changeProjectVisibility(
         : (input.publicReading ??
           (current.visibility === 'public' ? current.publicReading : 'introduction'));
     const publicIssues =
-      publicReading !== 'values'
+      publicReading === 'introduction'
         ? 'off'
         : (input.publicIssues ?? (current.visibility === 'public' ? current.publicIssues : 'off'));
     if (

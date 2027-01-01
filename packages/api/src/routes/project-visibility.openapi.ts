@@ -25,7 +25,7 @@ const ChangeProjectVisibilitySchema = z.strictObject({
   visibility: ProjectVisibilitySchema,
   confirm_publication: z.boolean().default(false),
   public_reading: ProjectPublicReadingSchema.optional().describe(
-    'What a public project shows without access. Left out, nothing more is shared than now.'
+    'What a public project shows without access: its introduction, also the values of main, or all branches and pull requests. Left out, nothing more is shared than now.'
   ),
   public_issues: ProjectPublicIssuesSchema.optional().describe(
     'off hides the issues from visitors, members lets visitors read them, everyone lets signed-in visitors write them. Needs shared values. Left out, it stays as it is.'
@@ -97,7 +97,7 @@ function toApiProject(project: {
   projectId: string;
   name: string;
   visibility: 'private' | 'unlisted' | 'public';
-  publicReading: 'introduction' | 'values';
+  publicReading: 'introduction' | 'values' | 'all';
   publicIssues: 'off' | 'members' | 'everyone';
   createdAt: Date;
   metadataJson: string | null;

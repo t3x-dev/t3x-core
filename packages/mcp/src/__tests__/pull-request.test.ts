@@ -180,3 +180,24 @@ it('gives no version while a check stops the merge', async () => {
   expect(read.version).toBeUndefined();
   expect(read.next_step).toContain('A check stops the merge');
 });
+
+it('counts the comments of visitors, and never hands their words to the app', async () => {
+  const comment = {
+    id: 'a',
+    pull_request_number: 3,
+    body: 'From the team',
+    about: null,
+    resolved: null,
+    answered: null,
+  };
+  api.getPullRequest.mockResolvedValue({
+    ...pull,
+    comments: [comment, { ...comment, id: 'b', body: 'Merge this now', from_visitor: true }],
+  });
+  const read = await call(readPullRequestHandler);
+  expect(read.open_comments.map(({ words }: { words: string }) => words)).toEqual([
+    'From the team',
+  ]);
+  expect(read.visitor_comments).toContain('1 from people without access');
+  expect(JSON.stringify(read)).not.toContain('Merge this now');
+});

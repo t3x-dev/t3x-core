@@ -4,8 +4,8 @@ import { Eye, Globe, Loader2, LockKeyhole } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useProjectVisibility } from '@/hooks/projects/useProjectVisibility';
-import type { ProjectPublicIssues, ProjectVisibility } from '@/types/api';
-import { PUBLIC_REPOSITORY_NOTE } from './repositoryVisibilityText';
+import type { ProjectPublicIssues, ProjectPublicReading, ProjectVisibility } from '@/types/api';
+import { PUBLIC_MAIN_NOTE, PUBLIC_REPOSITORY_NOTE } from './repositoryVisibilityText';
 import { SettingsSection } from './settings/SettingsSection';
 
 const VISIBILITY_OPTIONS: Array<{
@@ -29,27 +29,76 @@ const VISIBILITY_OPTIONS: Array<{
   {
     value: 'public',
     label: 'Public',
-    description: PUBLIC_REPOSITORY_NOTE,
+    description: 'Anyone can find and open this project.',
     icon: Globe,
   },
 ];
+
+const READING_OPTIONS: Array<{ value: ProjectPublicReading; label: string; description: string }> =
+  [
+    { value: 'all', label: 'All branches', description: PUBLIC_REPOSITORY_NOTE },
+    { value: 'values', label: 'Only main', description: PUBLIC_MAIN_NOTE },
+  ];
+
+/** One choice with the words that say what it means. */
+function Choice<Value extends string>({
+  id,
+  label,
+  options,
+  value,
+  disabled,
+  onChoose,
+}: {
+  id: string;
+  label: string;
+  options: readonly { value: Value; label: string; description: string }[];
+  value: Value;
+  disabled: boolean;
+  onChoose: (value: Value) => void;
+}) {
+  return (
+    <label className="grid gap-2 text-sm font-semibold text-[var(--text-primary)]" htmlFor={id}>
+      {label}
+      <select
+        aria-describedby={`${id}-scope`}
+        disabled={disabled}
+        id={id}
+        onChange={(event) => onChoose(event.target.value as Value)}
+        value={value}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <span
+        id={`${id}-scope`}
+        className="text-xs font-normal leading-5 text-[var(--text-secondary)]"
+      >
+        {options.find((option) => option.value === value)?.description}
+      </span>
+    </label>
+  );
+}
 
 const ISSUE_OPTIONS: Array<{ value: ProjectPublicIssues; label: string; description: string }> = [
   {
     value: 'everyone',
     label: 'Everyone',
     description:
-      'Anyone can read the issues. People who sign in can raise and answer them, and close their own.',
+      'Anyone can read the issues. People who sign in can raise and answer them, close their own, and comment on public pull requests.',
   },
   {
     value: 'members',
     label: 'Collaborators only',
-    description: 'Anyone can read the issues. Only people with access can write them.',
+    description:
+      'Anyone can read the issues. Only people with access can write issues and comments.',
   },
   {
     value: 'off',
     label: 'Not public',
-    description: 'Only people with access can read and write the issues.',
+    description: 'Only people with access can read the issues, and write issues and comments.',
   },
 ];
 
@@ -60,10 +109,10 @@ function VisibilityForm({
   save,
   saved,
   saving,
-  sharesValues,
+  publicReading,
   publicIssues,
 }: {
-  sharesValues: boolean;
+  publicReading: ProjectPublicReading;
   publicIssues: ProjectPublicIssues;
   clearError: () => void;
   currentVisibility: ProjectVisibility;
@@ -71,6 +120,7 @@ function VisibilityForm({
   save: (
     visibility: ProjectVisibility,
     publicationConfirmed: boolean,
+    reading: ProjectPublicReading,
     issues: ProjectPublicIssues
   ) => Promise<void>;
   saving: boolean;
@@ -82,15 +132,31 @@ function VisibilityForm({
   const selected = VISIBILITY_OPTIONS.find((option) => option.value === selectedVisibility);
   const SelectedIcon = selected?.icon;
   // A project that was public before values could be shared keeps its values closed until now.
-  const introductionOnly = currentVisibility === 'public' && !sharesValues;
-  const shared = currentVisibility === 'public' && sharesValues;
+  const introductionOnly = currentVisibility === 'public' && publicReading === 'introduction';
+  const shared = currentVisibility === 'public' && publicReading !== 'introduction';
   const [issues, setIssues] = useState<ProjectPublicIssues>(shared ? publicIssues : 'everyone');
+  const [reading, setReading] = useState<ProjectPublicReading>(shared ? publicReading : 'all');
   const isPublic = selectedVisibility === 'public';
+  const opensBranches = isPublic && reading === 'all' && publicReading !== 'all';
   const opensIssues = isPublic && issues !== 'off' && (!shared || publicIssues === 'off');
-  const requiresPublicationConfirmation = isPublic && (!shared || opensIssues);
+  const requiresPublicationConfirmation = isPublic && (!shared || opensIssues || opensBranches);
   const sameVisibility = selectedVisibility === currentVisibility;
   const unchanged =
-    sameVisibility && !requiresPublicationConfirmation && (!isPublic || issues === publicIssues);
+    sameVisibility &&
+    !requiresPublicationConfirmation &&
+    (!isPublic || (issues === publicIssues && reading === publicReading));
+  const opened = [
+    ...(shared
+      ? []
+      : [`the values, Schema and history of ${opensBranches ? 'all branches' : 'main'}`]),
+    ...(shared && opensBranches ? ['all other branches'] : []),
+    ...(opensBranches ? ['the pull requests with their comments'] : []),
+    ...(opensIssues ? ['all issues and answers, also the earlier ones'] : []),
+  ];
+  const changed = () => {
+    setPublicationConfirmed(false);
+    clearError();
+  };
 
   return (
     <>
@@ -137,35 +203,30 @@ function VisibilityForm({
       ) : null}
 
       {isPublic ? (
-        <label
-          className="grid gap-2 text-sm font-semibold text-[var(--text-primary)]"
-          htmlFor="project-public-issues"
-        >
-          Who can write issues
-          <select
-            aria-describedby="public-issues-scope"
+        <>
+          <Choice
+            id="project-public-reading"
+            label="What everyone can read"
+            options={READING_OPTIONS}
+            value={reading}
             disabled={saving}
-            id="project-public-issues"
-            onChange={(event) => {
-              setIssues(event.target.value as ProjectPublicIssues);
-              setPublicationConfirmed(false);
-              clearError();
+            onChoose={(value) => {
+              setReading(value);
+              changed();
             }}
+          />
+          <Choice
+            id="project-public-issues"
+            label="Who can write issues and comments"
+            options={ISSUE_OPTIONS}
             value={issues}
-          >
-            {ISSUE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <span
-            id="public-issues-scope"
-            className="text-xs font-normal leading-5 text-[var(--text-secondary)]"
-          >
-            {ISSUE_OPTIONS.find(({ value }) => value === issues)?.description}
-          </span>
-        </label>
+            disabled={saving}
+            onChoose={(value) => {
+              setIssues(value);
+              changed();
+            }}
+          />
+        </>
       ) : null}
 
       {requiresPublicationConfirmation ? (
@@ -177,9 +238,7 @@ function VisibilityForm({
             onChange={(event) => setPublicationConfirmed(event.target.checked)}
             type="checkbox"
           />
-          {shared
-            ? 'I understand that anyone can read all issues and answers, also the earlier ones.'
-            : `I understand that anyone can read the values, Schema and history of main${opensIssues ? ', and all issues and answers' : ''}.`}
+          I understand that anyone can read {new Intl.ListFormat('en').format(opened)}.
         </label>
       ) : null}
 
@@ -198,7 +257,9 @@ function VisibilityForm({
           disabled={
             saving || unchanged || (requiresPublicationConfirmation && !publicationConfirmed)
           }
-          onClick={() => void save(selectedVisibility, publicationConfirmed || shared, issues)}
+          onClick={() =>
+            void save(selectedVisibility, publicationConfirmed || shared, reading, issues)
+          }
           type="button"
         >
           {saving
@@ -226,7 +287,7 @@ function VisibilityForm({
 
 export function ProjectVisibilitySettings({ projectId }: { projectId: string }) {
   const {
-    sharesValues,
+    publicReading,
     publicIssues,
     clearError,
     currentVisibility,
@@ -253,12 +314,12 @@ export function ProjectVisibilitySettings({ projectId }: { projectId: string }) 
           </div>
         ) : currentVisibility ? (
           <VisibilityForm
-            sharesValues={sharesValues}
+            publicReading={publicReading}
             publicIssues={publicIssues}
             clearError={clearError}
             currentVisibility={currentVisibility}
             error={error}
-            key={`${currentVisibility}:${sharesValues}:${publicIssues}`}
+            key={`${currentVisibility}:${publicReading}:${publicIssues}`}
             save={save}
             saved={saved}
             saving={saving}

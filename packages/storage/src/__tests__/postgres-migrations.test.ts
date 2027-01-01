@@ -507,6 +507,8 @@ describe('PostgreSQL schema migrations', () => {
       { public_reading: 'introduction' },
     ]);
     await setup.sql`UPDATE projects SET public_reading = 'values' WHERE project_id = 'open'`;
+    await setup.sql`UPDATE projects SET public_reading = 'all' WHERE project_id = 'open'`;
+    await setup.sql`UPDATE projects SET public_issues = 'everyone' WHERE project_id = 'open'`;
     await expect(
       setup.sql`UPDATE projects SET visibility = 'private' WHERE project_id = 'open'`
     ).rejects.toThrow('projects_public_reading_check');

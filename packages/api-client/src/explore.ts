@@ -74,6 +74,10 @@ export const PublicRepositorySchema = z.strictObject({
       moreCommits: z.boolean(),
     })
     .nullable(),
+  /** The branch that `values` shows. */
+  branch: z.string(),
+  /** The branches a visitor can choose. Null when only main is shared, and then also no pull requests. */
+  branches: z.array(z.string()).nullable(),
   /** Visitors read the issues unless this is off. With `everyone` a signed-in visitor writes too. */
   issues: z.enum(['off', 'members', 'everyone']),
   /** What someone gets when they use this for a project of their own. Null when nothing is shared. */

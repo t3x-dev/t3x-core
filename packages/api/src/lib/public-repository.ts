@@ -2,6 +2,7 @@ import { type PublicRepository, PublicRepositorySchema } from '@t3x-dev/api-clie
 import { parseSerializedTransitionObject } from '@t3x-dev/core';
 import {
   type AnyDB,
+  findBranchesByProject,
   findMainStateDocuments,
   findUserProfilesByIds,
   getTransitionRefHead,
@@ -60,16 +61,21 @@ export async function countMainFields(db: AnyDB, projectIds: string[]) {
 }
 
 export function sharesValues(project: Pick<Project, 'visibility' | 'publicReading'>) {
-  return project.visibility === 'public' && project.publicReading === 'values';
+  return project.visibility === 'public' && project.publicReading !== 'introduction';
+}
+
+/** Every branch and pull request, as in a public repository on GitHub. */
+export function sharesAll(project: Pick<Project, 'visibility' | 'publicReading'>) {
+  return project.visibility === 'public' && project.publicReading === 'all';
 }
 
 type Values = NonNullable<PublicRepository['values']>;
 
-/** What visitors may read of main at one commit. Null before the first commit. */
-export async function readSharedMain(db: AnyDB, projectId: string) {
+/** What visitors may read of a branch at one commit. Null before the first commit. */
+export async function readSharedMain(db: AnyDB, projectId: string, refName = 'main') {
   let head: string | null;
   try {
-    ({ head } = await getTransitionRefHead(db, { projectId, refName: 'main' }));
+    ({ head } = await getTransitionRefHead(db, { projectId, refName }));
   } catch (error) {
     if (error instanceof TransitionRefNotFoundError) return null;
     throw error;
@@ -102,10 +108,10 @@ export async function readSharedMain(db: AnyDB, projectId: string) {
   };
 }
 
-async function readSharedValues(db: AnyDB, projectId: string): Promise<Values> {
+async function readSharedValues(db: AnyDB, projectId: string, branch: string): Promise<Values> {
   const [main, history] = await Promise.all([
-    readSharedMain(db, projectId),
-    listCommitHistoryForRef(db, projectId, 'main', {
+    readSharedMain(db, projectId, branch),
+    listCommitHistoryForRef(db, projectId, branch, {
       limit: COMMITS_SHOWN + 1,
       offset: 0,
       summary: true,
@@ -144,24 +150,35 @@ async function readSharedValues(db: AnyDB, projectId: string): Promise<Values> {
   };
 }
 
-/** The only repository reading that needs no access. The caller resolves a public project first. */
+/**
+ * The only repository reading that needs no access. The caller resolves a public project first.
+ * Null when the asked branch does not exist or is not shared, which look the same.
+ */
 export async function readPublicRepository(
   db: AnyDB,
   project: Project,
   address: { namespace: string | null; canonical_path: string | null },
-  introductionOnly = false
-): Promise<PublicRepository> {
+  introductionOnly = false,
+  branch = 'main'
+): Promise<PublicRepository | null> {
   const shared = !introductionOnly && sharesValues(project);
+  const branches =
+    shared && sharesAll(project)
+      ? (await findBranchesByProject(db, { projectId: project.projectId })).map(({ name }) => name)
+      : null;
+  if (branch !== 'main' && !branches?.includes(branch)) return null;
   const [counts, values] = shared
     ? await Promise.all([
         countMainFields(db, [project.projectId]),
-        readSharedValues(db, project.projectId),
+        readSharedValues(db, project.projectId, branch),
       ])
     : [undefined, null];
   return PublicRepositorySchema.parse({
     project: publicCard(project, address, false, counts?.get(project.projectId)),
     readme: projectMetadataFields(project).repository_profile.readme,
     values,
+    branch,
+    branches,
     issues: shared ? project.publicIssues : 'off',
     use:
       values?.content && !values.content.rootValues

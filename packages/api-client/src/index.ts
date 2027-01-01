@@ -29,6 +29,7 @@ export * from './merge-workspace';
 export * from './page-design';
 export { PAGE_DESIGN_PROMPT, PAGE_DESIGN_RULES } from './page-design-rules';
 export * from './project-issue';
+export * from './public-pull-request';
 export * from './pull-request';
 export * from './pull-request-comment';
 export * from './repository-profile.js';
