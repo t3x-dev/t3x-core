@@ -46,7 +46,7 @@ test('edit → Save → one commit → edit again, with a review in between and 
     await page.screenshot({ path: testInfo.outputPath('one-save.png'), animations: 'disabled' });
     const first = await saveSchema(page);
     const committed = await data(await request.get(`${endpoint}/authoring`));
-    expect(committed.basis.refHead).toBe(first.review_snapshot.objects.commit.digest);
+    expect(committed.basis.refHead).toBe(first);
     expect(committed.hasChanges).toBe(false);
     expect(committed.current).toEqual({});
     expect(committed.currentSchema.definition.nodes.item.slots.title.type).toBe('number');
@@ -101,7 +101,7 @@ test('edit → Save → one commit → edit again, with a review in between and 
       operations: [{ set: { path: 'candidate', value: { existing: { note: 'Existing business content' } } } }],
     } }));
     await page.reload();
-    // Required content is explicit: create the missing node, then enter its title.
+    // Required content is explicit: the title is asked for, and its node comes along.
     await openField(page, 'item');
     await page.getByLabel('Required item', { exact: true }).check();
     await openField(page, 'item/title');
@@ -115,13 +115,10 @@ test('edit → Save → one commit → edit again, with a review in between and 
     await page.screenshot({ path:testInfo.outputPath('adoption-repair.png'),animations:'disabled' });
     const save = repair.getByRole('button', { name: 'Save', exact: true });
     await expect(save).toBeDisabled();
-    await repair.getByRole('button', { name: 'Add node item', exact: true }).click();
-    await repair.getByRole('button', { name: 'Preview changes' }).click();
     const values = repair.getByRole('region', { name: 'Values to settle', exact: true });
     await expect(values).toContainText('to settle');
     await values.getByLabel('New value for Item › Title', { exact: true }).fill('User supplied title');
     await expect(values).toContainText('All settled');
-    await repair.getByRole('button', { name: 'Preview changes' }).click();
     await expect(save).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath('required-content-repair.png'), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -213,8 +210,6 @@ test('a rule that a pull request brought to main is not undone by the next edit'
   const schemas = (branch: string) => `/project/${projectId}?tab=schemas&branch=${branch}`;
   const edit = page.getByRole('link', { name: 'Edit schema', exact: true });
   const length = page.getByLabel('Most characters for slot item/title', { exact: true });
-  const commitOf = (saved: Awaited<ReturnType<typeof saveSchema>>) =>
-    saved.review_snapshot.objects.commit.digest as string;
   try {
     const { endpoint } = await bindSchemaFixture(request, projectId, workspaceId, {
       nodes: { item: { slots: { title: { type: 'string', maxLength: 80 } } } },
@@ -227,7 +222,7 @@ test('a rule that a pull request brought to main is not undone by the next edit'
     } }));
     // A project without a commit has nothing to read yet, so its page opens for editing.
     await page.goto(`${schemas('main')}&schemaView=studio&workspace=${workspaceId}`);
-    const target = commitOf(await saveSchema(page));
+    const target = await saveSchema(page);
 
     await createTestBranch(request, projectId, 'short-title', { parentBranch: 'main' });
     await page.goto(schemas('short-title'));
@@ -235,7 +230,7 @@ test('a rule that a pull request brought to main is not undone by the next edit'
     await openField(page, 'item/title');
     await length.fill('20');
     await length.blur();
-    const source = commitOf(await saveSchema(page));
+    const source = await saveSchema(page);
 
     const pulls = `${API_BASE}/projects/${projectId}/pull-requests`;
     const heads = { expected_source_commit_id: source, expected_target_commit_id: target };

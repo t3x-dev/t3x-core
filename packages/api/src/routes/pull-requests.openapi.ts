@@ -1504,6 +1504,9 @@ const MergeReviewSchema = z.object({
     description: 'The saved choices, or null when the decision was made per section.',
   }),
   changes: z.array(MergeChangeSchema),
+  moves: z.array(z.object({ from: z.string(), to: z.string() })).openapi({
+    description: 'What the source branch moved or renamed since the branches parted.',
+  }),
   source_commit_id: z.string(),
   target_commit_id: z.string(),
   merge_base_commit_id: z.string().nullable(),
@@ -1775,6 +1778,7 @@ pullRequestRoutes.openapi(mergeReviewRoute, async (c) => {
           decisions: saved,
           choices,
           changes: review.changes,
+          moves: review.moves,
           source_commit_id: pullRequest.sourceCommitHash,
           target_commit_id: pullRequest.targetBaseCommitHash,
           merge_base_commit_id: review.mergeBaseDigest,

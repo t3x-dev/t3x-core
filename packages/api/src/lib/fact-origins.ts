@@ -1,5 +1,4 @@
 /** Where each value of a version came from: the commit that last changed it, and who approved that. */
-import { isDeepStrictEqual } from 'node:util';
 import {
   type DraftActionLedger,
   documentValue,
@@ -7,7 +6,7 @@ import {
   type FactPlace,
   factKey,
 } from '@t3x-dev/application';
-import { parseNativeYOpsPath } from '@t3x-dev/core';
+import { earlierPlace, parseNativeYOpsPath } from '@t3x-dev/core';
 import {
   type AnyDB,
   type ChangeSource,
@@ -49,20 +48,6 @@ function valueAt(document: unknown, place: FactPlace): unknown {
   return current;
 }
 
-/** The same value in the parent. An item of a list may have another number there. */
-function placeInParent(child: unknown, parent: unknown, place: FactPlace, before: FactPlace) {
-  if (isDeepStrictEqual(valueAt(child, place), valueAt(parent, before))) return before;
-  for (let end = 1; end <= place.length; end++) {
-    const list = valueAt(child, place.slice(0, end - 1));
-    const older = valueAt(parent, before.slice(0, end - 1));
-    if (!Array.isArray(list) || !Array.isArray(older)) continue;
-    const item = list[Number(place[end - 1])];
-    const index = older.findIndex((other) => isDeepStrictEqual(other, item));
-    if (index >= 0) return [...before.slice(0, end - 1), String(index), ...before.slice(end)];
-  }
-  return null;
-}
-
 async function readOrigins(
   db: AnyDB,
   projectId: string,
@@ -98,7 +83,12 @@ async function readOrigins(
         for (const [index, parent] of older.entries()) {
           // Recorded moves describe the way from the first parent only.
           const before = index === 0 ? traceMoves(moves, place) : place;
-          const found = placeInParent(document, rows.get(parent)!.document, place, before);
+          const found = earlierPlace(
+            place,
+            before,
+            (at) => valueAt(document, at),
+            (at) => valueAt(rows.get(parent)!.document, at)
+          );
           if (found) {
             from = { digest: parent, place: found };
             break;

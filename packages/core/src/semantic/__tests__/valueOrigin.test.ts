@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TreeNode } from '../types';
-import { findValueOrigin, valueAtPlace } from '../valueOrigin';
+import { earlierPlace, findValueOrigin, valueAtPlace } from '../valueOrigin';
 
 const commit = (hash: string, slots: Record<string, unknown>, ...parents: string[]) => ({
   hash,
@@ -46,5 +46,39 @@ describe('findValueOrigin', () => {
       commit(`c${index}`, { name: 'Hana' }, ...(index < 59 ? [`c${index + 1}`] : []))
     );
     expect(await find(commits, 'name')).toEqual({ kind: 'older', value: 'Hana' });
+  });
+});
+
+describe('earlierPlace', () => {
+  const at = (document: unknown) => (place: readonly string[]) =>
+    place.reduce<unknown>((value, key) => (value as Record<string, unknown>)?.[key], document);
+  const old = { days: [{ key: 'kyoto', cost: 200, note: 'Temple' }], plan: { days: 3 } };
+
+  it('follows an item of a list by its key when the item itself changed', () => {
+    const now = at({
+      days: [
+        { key: 'osaka', cost: 90 },
+        { key: 'kyoto', cost: 250, note: 'Temple' },
+      ],
+    });
+    const note = ['days', '1', 'note'];
+    expect(earlierPlace(note, note, now, at(old))).toEqual(['days', '0', 'note']);
+    const cost = ['days', '1', 'cost'];
+    expect(earlierPlace(cost, cost, now, at(old))).toBeNull();
+    const added = ['days', '0', 'cost'];
+    expect(earlierPlace(added, added, now, at(old))).toBeNull();
+  });
+
+  it('follows a recorded move to another depth, and items inside what moved', () => {
+    const now = at({ trip: { spring: { days: [{ cost: 90 }, { key: 'kyoto', cost: 200 }] } } });
+    const before = at({ trip: { days: [{ key: 'kyoto', cost: 200 }] } });
+    expect(
+      earlierPlace(
+        ['trip', 'spring', 'days', '1', 'cost'],
+        ['trip', 'days', '1', 'cost'],
+        now,
+        before
+      )
+    ).toEqual(['trip', 'days', '0', 'cost']);
   });
 });

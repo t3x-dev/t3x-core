@@ -5,8 +5,6 @@ import type { ComponentProps } from 'react';
 import { expect, it, vi } from 'vitest';
 import { SchemaSaveBar } from '@/components/schemas/SchemaSaveBar';
 
-vi.mock('@/hooks/workspaces/useSaveDraft', () => ({ useCommitOnce: vi.fn() }));
-
 function show(overrides: Partial<ComponentProps<typeof SchemaSaveBar>> = {}) {
   const props: ComponentProps<typeof SchemaSaveBar> = {
     changes: [{ kind: 'added', crumbs: ['Trip', 'Budget'], after: 'Number' }],
@@ -16,7 +14,7 @@ function show(overrides: Partial<ComponentProps<typeof SchemaSaveBar>> = {}) {
     blocked: false,
     draftHref: '/team/project/workspace',
     reviewHref: '/team/project/workspace?review=1',
-    commit: { saving: false, problem: undefined, commit: undefined },
+    commit: { saving: false, problem: undefined },
     onSave: vi.fn(),
     onLeave: vi.fn(),
     ...overrides,
@@ -49,7 +47,6 @@ it('says why a save stopped and what helps', () => {
     commit: {
       saving: false,
       problem: { message: 'The answer was lost', retry },
-      commit: undefined,
     },
   });
   expect(screen.getByRole('alert')).toHaveTextContent('The answer was lost.');

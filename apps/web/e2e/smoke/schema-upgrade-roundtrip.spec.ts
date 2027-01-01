@@ -231,7 +231,7 @@ test('reviews a real published upgrade and retains the exact target Workspace th
     const current = await workspace(targetWorkspaceId);
     // One save upgrades the draft and adds one commit to this branch only.
     expect(current.schemaBindings[0]).toMatchObject({ mode: 'pinned', canonicalName, version: '2.0.0' });
-    expect(committed.review_snapshot.objects.commit.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(committed).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect((await workspace(unrelatedWorkspaceId)).lastCommitHash ?? null).toBeNull();
     expect((await workspace(unrelatedWorkspaceId)).schemaBindings).toEqual([]);
     const candidates = (await (await request.get(`${root}/schema-studio/candidates`)).json()).data

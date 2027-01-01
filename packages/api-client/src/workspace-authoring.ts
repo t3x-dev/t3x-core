@@ -256,6 +256,19 @@ export interface RestoreWorkspaceContentResult extends WorkspaceAuthoringOutcome
   schemaHash: string | null;
   issues: Array<{ code: string; path: string; message: string }>;
 }
+export interface CommitWorkspaceDraftInput
+  extends Omit<PublishWorkspaceAuthoringInput, 'operations' | 'source'> {
+  /** A schema that goes into the draft first. */
+  schema?: import('./schema-studio').SchemaPreparationInput;
+}
+export interface CommitWorkspaceDraftResult {
+  /** Without a commit, the draft stays as it was, apart from a schema that fits it. */
+  commit: string | null;
+  /** The review that refuses it. */
+  review?: import('./types').WorkspaceTransitionReviewSnapshotEnvelope;
+  /** What the schema needs to know about the values first. */
+  preparation?: import('./schema-studio').SchemaPreparationPreview;
+}
 export interface WorkspaceAuthoringCapability {
   restoreContent(
     projectId: string,
@@ -317,6 +330,12 @@ export interface WorkspaceAuthoringCapability {
       expected_ref_head: string | null;
     }
   ): Promise<{ workspaceRevision: number }>;
+  /** Checks the whole draft and commits it. The same request sent again finds the first commit. */
+  commit(
+    projectId: string,
+    workspaceId: string,
+    input: CommitWorkspaceDraftInput
+  ): Promise<CommitWorkspaceDraftResult>;
   prepareReview(
     projectId: string,
     workspaceId: string,

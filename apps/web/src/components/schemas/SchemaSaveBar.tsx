@@ -6,7 +6,7 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { SaveBar } from '@/components/shared/SaveBar';
 import type { NamedChange } from '@/domain/changes/changePresentation';
 import { schemaSave } from '@/domain/schemas/schemaSave';
-import { useCommitOnce, type useSaveDraft } from '@/hooks/workspaces/useSaveDraft';
+import type { useSaveDraft } from '@/hooks/workspaces/useSaveDraft';
 
 /** The end of editing a schema. The schema and the values of the draft become one commit. */
 export function SchemaSaveBar({
@@ -44,7 +44,7 @@ export function SchemaSaveBar({
   notice?: ReactNode;
   draftHref: string;
   reviewHref: string;
-  commit: Pick<ReturnType<typeof useSaveDraft>, 'saving' | 'problem' | 'commit'>;
+  commit: Pick<ReturnType<typeof useSaveDraft>, 'saving' | 'problem'>;
   /** The title a person typed, or nothing. The save then names itself, with every value in it. */
   onSave: (title: string) => void;
   onLeave: () => void;
@@ -60,54 +60,46 @@ export function SchemaSaveBar({
   const { problem } = commit;
   const saving = busy || commit.saving;
   return (
-    <>
-      <SaveBar
-        branch={branch}
-        branches={branches}
-        requestHref={needsPullRequest ? reviewHref : undefined}
-        onNewBranch={onNewBranch}
-        changes={count}
-        title={title}
-        suggestedTitle={suggestedTitle}
-        onTitleChange={setTitle}
-        onSave={() => onSave(title.trim())}
-        onLeave={onLeave}
-        onDiscard={onDiscard}
-        discardAsks
-        saving={saving}
-        blocked={blocked || behind}
-      >
-        {behind ? (
-          <span>
-            {branch} has newer commits. <Link href={draftHref}>Open your draft</Link> to bring them
-            in.
-          </span>
-        ) : problem?.pullRequest && !saving ? (
-          <p role="alert">
-            {branch} takes changes through a pull request.{' '}
-            <Link href={reviewHref}>Open a pull request</Link>
-          </p>
-        ) : problem && !saving ? (
-          <p role="alert">
-            {problem.message.replace(/\.?$/, '.')}{' '}
-            {problem.retry ? (
-              <button type="button" onClick={problem.retry}>
-                Check again
-              </button>
-            ) : problem.review ? (
-              <Link href={reviewHref}>See why</Link>
-            ) : null}
-          </p>
-        ) : (
-          notice
-        )}
-      </SaveBar>
-      {commit.commit ? <Commit key={commit.commit.snapshotId} {...commit.commit} /> : null}
-    </>
+    <SaveBar
+      branch={branch}
+      branches={branches}
+      requestHref={needsPullRequest ? reviewHref : undefined}
+      onNewBranch={onNewBranch}
+      changes={count}
+      title={title}
+      suggestedTitle={suggestedTitle}
+      onTitleChange={setTitle}
+      onSave={() => onSave(title.trim())}
+      onLeave={onLeave}
+      onDiscard={onDiscard}
+      discardAsks
+      saving={saving}
+      blocked={blocked || behind}
+    >
+      {behind ? (
+        <span>
+          {branch} has newer commits. <Link href={draftHref}>Open your draft</Link> to bring them
+          in.
+        </span>
+      ) : problem?.pullRequest && !saving ? (
+        <p role="alert">
+          {branch} takes changes through a pull request.{' '}
+          <Link href={reviewHref}>Open a pull request</Link>
+        </p>
+      ) : problem && !saving ? (
+        <p role="alert">
+          {problem.message.replace(/\.?$/, '.')}{' '}
+          {problem.retry ? (
+            <button type="button" onClick={problem.retry}>
+              Check again
+            </button>
+          ) : problem.review ? (
+            <Link href={reviewHref}>See why</Link>
+          ) : null}
+        </p>
+      ) : (
+        notice
+      )}
+    </SaveBar>
   );
-}
-
-function Commit(props: Parameters<typeof useCommitOnce>[0]) {
-  useCommitOnce(props);
-  return null;
 }

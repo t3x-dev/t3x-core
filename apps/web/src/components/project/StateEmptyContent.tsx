@@ -12,11 +12,14 @@ export function StateEmptyContent({
   schema,
   workspaceHref,
   schemaHref,
+  onFill,
   initiallyExpanded = true,
 }: {
   schema?: CommittedSchemaState;
   workspaceHref?: string;
   schemaHref?: string;
+  /** Opens the list of what the schema asks for. */
+  onFill?: () => void;
   initiallyExpanded?: boolean;
 }) {
   const [expanded, setExpanded] = useState(initiallyExpanded);
@@ -45,6 +48,11 @@ export function StateEmptyContent({
           : 'This version has no stored Content yet.'}
       </p>
       <div className={styles.emptyActions}>
+        {onFill && definition ? (
+          <button type="button" onClick={onFill}>
+            Fill in
+          </button>
+        ) : null}
         {workspaceHref ? <Link href={workspaceHref}>Open Workspace</Link> : null}
         {schemaHref ? <Link href={schemaHref}>View Schema</Link> : null}
       </div>

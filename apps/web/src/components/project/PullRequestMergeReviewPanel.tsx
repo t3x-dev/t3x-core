@@ -31,6 +31,7 @@ import {
   previewMerge,
   savedChoices,
 } from '@/domain/project/pullRequestMergeReview';
+import { movedSection } from '@/domain/project/pullRequestMoves';
 import type { PullRequestReading } from '@/hooks/projects/usePullRequestReading';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { cn } from '@/utils/cn';
@@ -1058,7 +1059,10 @@ function MergeNodeRows({
   sourceBranch: string;
   targetBranch: string;
 }) {
-  const slots = changedSlots(node);
+  const from = movedSection(changes, node.path);
+  const slots = changedSlots(node).map((slot) =>
+    from ? { ...slot, target: from.held[slot.key] } : slot
+  );
   const isOpen = ({ decision }: PullRequestChange) => decision === 'open';
   const unresolved = changes.some(isOpen);
   const conflict = changes.some((change) => change.conflict);
@@ -1108,7 +1112,7 @@ function MergeNodeRows({
           </span>
         </td>
         <td className={styles.muted} data-side={targetBranch}>
-          {nodeValue(node.presence.target)}
+          {from ? from.whole && String(from.move.before) : nodeValue(node.presence.target)}
         </td>
         <td className={styles.muted} data-side={sourceBranch}>
           {nodeValue(node.presence.source)}
@@ -1120,6 +1124,12 @@ function MergeNodeRows({
             )
           ) : whole?.decision === 'kept' ? (
             <span className={styles.statusTag}>Not used</span>
+          ) : from ? (
+            from.whole && (
+              <span className={styles.statusTag}>
+                {from.move.kind === 'moved' ? 'Moved' : 'Renamed'}
+              </span>
+            )
           ) : conflict || node.status !== 'auto' ? (
             <span className={styles.statusTag} data-status={conflict ? 'conflict' : node.status}>
               {conflict

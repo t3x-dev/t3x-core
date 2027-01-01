@@ -20,6 +20,7 @@ import {
 import type { ProtocolValue, State } from '@t3x-dev/transition';
 import { normalizeYSchemaObject } from '@t3x-dev/yschema';
 import { createProposalGenerationPostureProvider } from './proposal-generation-posture-provider';
+import { schemaContentFromDocument } from './schema-evolution-impact';
 import {
   type TransitionNativeStatementProvider,
   verifyTransition,
@@ -184,6 +185,10 @@ export async function prepareWorkspaceAuthoringReview(input: {
                       committedHead: schemaUnchanged ? basis.refHead : null,
                     }
                   );
+                  // The links are part of the content, so the check has to see them too.
+                  const relations = semantic
+                    ? schemaContentFromDocument(value as Record<string, unknown>, rootKey).relations
+                    : [];
                   const inheritedRoots = yschemaSiblingRoots(context.base, rootKey);
                   const schemaValue = normalizeYSchemaObject(schemaReview.draft.definition);
                   const options = {
@@ -197,10 +202,11 @@ export async function prepareWorkspaceAuthoringReview(input: {
                       mode: 'bound' as const,
                       resource: createYSchemaContextDescriptor(
                         `t3x://workspaces/${encodeURIComponent(input.workspaceId)}/revisions/${context.workspaceRevision}/validation`,
-                        { provenanceByPath, rootKey, inheritedRoots }
+                        { relations, provenanceByPath, rootKey, inheritedRoots }
                       ),
                     },
                     environment: { mode: 'unspecified' as const },
+                    relations,
                     provenanceByPath,
                     rootKey,
                     inheritedRoots,

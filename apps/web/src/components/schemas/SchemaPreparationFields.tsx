@@ -78,6 +78,14 @@ export function editablePreparationValue(value: unknown): PreparationValue {
 export function editablePreparationCommand(
   command: SchemaContentMigrationCommand
 ): PreparationChange {
+  if (command.kind === 'link')
+    return {
+      ...newPreparationChange(),
+      kind: 'link',
+      path: command.from,
+      destination: command.to,
+      value: editablePreparationValue(command.type),
+    };
   return {
     ...newPreparationChange(),
     kind: command.kind,
@@ -92,6 +100,8 @@ export function preparationCommands(changes: PreparationChange[]): SchemaContent
   return changes.map((change, index) => {
     if (!change.path.trim()) throw new Error(`Change ${index + 1}: choose a content path.`);
     const path = change.path.trim();
+    if (change.kind === 'link')
+      return { kind: 'link', type: change.value.text, from: path, to: change.destination };
     if (change.kind === 'move' || change.kind === 'rename_node') {
       if (!change.destination.trim()) throw new Error(`Change ${index + 1}: enter a destination.`);
       return change.kind === 'move'

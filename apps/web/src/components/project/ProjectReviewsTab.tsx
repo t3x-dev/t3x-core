@@ -1930,8 +1930,8 @@ function PullRequestCreateView({
   // A branch that was described keeps its own words.
   const suggestion =
     (acrossProjects || selectedCandidate?.title === `Merge ${selectedCandidate?.branch}`) &&
-    fieldPreview.changes?.length
-      ? changeHeadline(previewChanges(fieldPreview.changes))
+    (fieldPreview.changes?.length || fieldPreview.moves?.length)
+      ? changeHeadline(previewChanges(fieldPreview.changes ?? [], fieldPreview.moves))
       : undefined;
   useEffect(() => {
     if (suggestion) onSuggestTitle(suggestion);
@@ -2175,6 +2175,7 @@ function PullRequestCreateView({
               <PullRequestChangePreview
                 key={JSON.stringify([baseline, comparable.headCommitId])}
                 changes={fieldPreview.changes}
+                moves={fieldPreview.moves}
                 before={fieldPreview.baseline}
                 after={fieldPreview.head}
                 repositoryPath={repositoryPath}

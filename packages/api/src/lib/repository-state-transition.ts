@@ -56,6 +56,7 @@ import { isOwnProposal } from './own-proposal';
 import {
   followMoves,
   movedApart,
+  movesBetweenCommits,
   movesOfShared,
   movesSince,
   type RecordedMove,
@@ -671,6 +672,8 @@ export interface RepositoryMergeReviewNode {
 }
 
 export interface RepositoryMergeReview {
+  /** What the source branch moved since the branches parted. */
+  moves: Array<{ from: string; to: string }>;
   schemaMerge?: {
     schemaHash: string;
     rootKey: string;
@@ -788,6 +791,14 @@ export async function reviewRepositoryYOpsMerge(
       ];
     });
   return {
+    moves: context.mergeBaseDigest
+      ? await movesBetweenCommits(
+          input.db,
+          input.projectId,
+          { digest: context.mergeBaseDigest, value: context.mergeBaseState.value },
+          { digest: input.sourceDigest, value: context.source.state.value }
+        )
+      : [],
     prepared,
     mergeBaseDigest: context.mergeBaseDigest,
     nodes,

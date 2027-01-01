@@ -55,3 +55,31 @@ it('still finds a version that the list leaves out, or when there is no list', a
   const second = renderHook(() => useStateFieldModifiedTimes(head, parent));
   await waitFor(() => expect(second.result.current.times.get('plan/name')).toBe(day(1)));
 });
+
+it('keeps the date of a value through a move, and through a new place in a list', async () => {
+  const version = (n: number, tree: object, moves?: ApiCommit['moves']) =>
+    ({
+      hash: `m${n}`,
+      parents: n > 1 ? [`m${n - 1}`] : [],
+      project_id: 'p',
+      branch: 'main',
+      committed_at: day(n),
+      moves,
+      content: { trees: [tree], relations: [] },
+    }) as unknown as ApiCommit;
+  const days = [{ key: 'kyoto', cost: 200 }];
+  const first = version(1, { key: 'plan', slots: { name: 'Plan', days }, children: [] });
+  const moved = version(2, { key: 'trip', slots: { name: 'Plan', days }, children: [] }, [
+    { from: 'plan', to: 'trip' },
+  ]);
+  const last = version(3, {
+    key: 'trip',
+    slots: { name: 'Plan', days: [{ key: 'osaka', cost: 90 }, ...days] },
+    children: [],
+  });
+  mocks.loadCommits.mockResolvedValue([last, moved, first]);
+  const { result } = renderHook(() => useStateFieldModifiedTimes(last, moved));
+  await waitFor(() => expect(result.current.times.get('trip/name')).toBe(day(1)));
+  expect(result.current.times.get('trip/days/1/cost')).toBe(day(1));
+  expect(result.current.times.get('trip/days/0/cost')).toBe(day(3));
+});

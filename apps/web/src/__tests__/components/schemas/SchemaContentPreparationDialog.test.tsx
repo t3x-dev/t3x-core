@@ -398,7 +398,7 @@ it.each([
       expect.objectContaining({
         commands: [
           {
-            kind: 'set',
+            kind: 'fill',
             path: 'candidate/item/title',
             value: hasDefault ? 'Suggested title' : 'User title',
           },
@@ -408,7 +408,7 @@ it.each([
   );
 });
 
-it('maps required repeated Slots to concrete semantic locations and keeps zero defaults', () => {
+it('names required values of a repeated section by their path and keeps zero defaults', () => {
   const data = {
     ...preview(),
     schema: {
@@ -437,7 +437,7 @@ it('maps required repeated Slots to concrete semantic locations and keeps zero d
   });
   expect(change).toBeDefined();
   expect(preparationCommands([change!])).toEqual([
-    { kind: 'set', path: 'content/trees/[0]/children/[0]/children/[0]/slots/count', value: 0 },
+    { kind: 'fill', path: 'candidate/items/one/count', value: 0 },
   ]);
   expect(
     requiredContentChange(data, {
@@ -489,20 +489,14 @@ it('creates a missing node without exposing its internal envelope, then resolves
     };
   });
   render(<SchemaContentPreparationDialog {...props} next="review" embedded />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Add node item' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Add Item' }));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Content path for change 1')).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Continue to review' })).toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: 'Preview changes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to review' }));
   fireEvent.change(await screen.findByLabelText('New value for Item › Title'), {
     target: { value: 'User title' },
   });
   expect(mocks.apply).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Preview changes' }));
-  await waitFor(() =>
-    expect(screen.getByRole('button', { name: 'Continue to review' })).toBeEnabled()
-  );
-  expect(screen.getByRole('region', { name: 'Resolve item' })).toHaveTextContent('Resolved');
   expect(screen.getByRole('region', { name: 'Values to settle' })).toHaveTextContent('All settled');
   fireEvent.click(screen.getByRole('button', { name: 'Continue to review' }));
   await waitFor(() =>
@@ -511,8 +505,8 @@ it('creates a missing node without exposing its internal envelope, then resolves
       'w',
       expect.objectContaining({
         commands: [
-          { kind: 'set', path: 'candidate/item', value: {} },
-          { kind: 'set', path: 'candidate/item/title', value: 'User title' },
+          { kind: 'fill', path: 'candidate/item', value: {} },
+          { kind: 'fill', path: 'candidate/item/title', value: 'User title' },
         ],
       })
     )
@@ -541,6 +535,99 @@ it('withholds confirmation on superseded targets and a refreshed definition diff
   );
   expect(screen.getByRole('button', { name: 'Save prepared Draft' })).toBeDisabled();
   expect(mocks.apply).not.toHaveBeenCalled();
+});
+
+const unfinished = {
+  ...preview(),
+  impact: { items: [] },
+  before: {},
+  after: {},
+  schema: { nodes: { goal: { slots: { title: { type: 'string' } } } } },
+  canKeepUnfinished: true,
+  issues: [
+    { code: 'REQUIRED_SLOT_MISSING', path: 'goal/title', message: 'title is required.' },
+    {
+      code: 'REQUIRED_RELATION_MISSING',
+      path: '$relations',
+      message: 'A link is required.',
+      relation: {
+        rule: 'step-supports-goal',
+        type: 'supports',
+        from: 'steps/*',
+        to: 'goal',
+        fromChoices: ['steps/one', 'steps/two'],
+        toChoices: ['goal'],
+      },
+    },
+  ],
+};
+
+it('lists a missing link beside the missing values and adds both at once', async () => {
+  mocks.preview.mockImplementation(async (_p, _w, input) =>
+    input.commands.length
+      ? { ...unfinished, canPrepare: true, canKeepUnfinished: false, issues: [] }
+      : unfinished
+  );
+  render(<SchemaContentPreparationDialog {...props} next="commit" />);
+  fireEvent.change(await screen.findByLabelText('New value for Goal › Title'), {
+    target: { value: 'Go' },
+  });
+  const save = screen.getByRole('button', { name: 'Save' });
+  const link = screen.getByLabelText(/^From of/);
+  fireEvent.change(link, { target: { value: 'steps/two' } });
+  expect(save).toBeDisabled();
+  fireEvent.change(screen.getByLabelText(/^To of/), { target: { value: 'goal' } });
+  fireEvent.click(save);
+  await waitFor(() => expect(mocks.apply).toHaveBeenCalled());
+  expect(mocks.apply.mock.lastCall?.[2]).toMatchObject({
+    commands: [
+      { kind: 'fill', path: 'candidate/goal/title', value: 'Go' },
+      { kind: 'link', type: 'supports', from: 'steps/two', to: 'goal' },
+    ],
+  });
+  expect(mocks.apply.mock.lastCall?.[2]).not.toHaveProperty('keepUnfinished');
+});
+
+it('keeps a draft in which something is still missing, without going on to the commit', async () => {
+  mocks.preview.mockResolvedValue(unfinished);
+  const onKept = vi.fn();
+  const onPrepared = vi.fn();
+  render(
+    <SchemaContentPreparationDialog
+      {...props}
+      next="commit"
+      onKept={onKept}
+      onPrepared={onPrepared}
+    />
+  );
+  await screen.findByLabelText('New value for Goal › Title');
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Keep as draft' }));
+  await waitFor(() => expect(onKept).toHaveBeenCalled());
+  expect(mocks.apply.mock.lastCall?.[2]).toMatchObject({ keepUnfinished: true });
+  expect(onPrepared).not.toHaveBeenCalled();
+});
+
+it('adds one value to a draft and leaves the rest for later', async () => {
+  mocks.preview.mockResolvedValue(unfinished);
+  const onPrepared = vi.fn();
+  render(
+    <SchemaContentPreparationDialog
+      {...props}
+      target={{ kind: 'current' }}
+      next="draft"
+      onPrepared={onPrepared}
+    />
+  );
+  fireEvent.change(await screen.findByLabelText('New value for Goal › Title'), {
+    target: { value: 'Go' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Add to your draft' }));
+  await waitFor(() => expect(onPrepared).toHaveBeenCalled());
+  expect(mocks.apply.mock.lastCall?.[2]).toMatchObject({
+    target: { kind: 'current' },
+    keepUnfinished: true,
+  });
 });
 
 const trip = {

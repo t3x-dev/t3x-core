@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { serializeStateNodeHistoryValue } from '@/domain/project/stateNodeHistory';
+import { earlierStatePath } from '@/domain/project/stateNodeHistory';
 import { indexStatePointValues } from '@/domain/project/stateViewModel';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
 import { useCommitsList } from '@/hooks/commits/useCommitsList';
@@ -64,7 +64,10 @@ export function useStateFieldModifiedTimes(
     async function scan(selected: ApiCommit) {
       let revision = selected;
       let values = indexStatePointValues(revision.content);
-      const pending = new Set(overviewPaths ?? values.keys());
+      // Each value by its address now, with the one it had in the revision that is read.
+      const pending = new Map(
+        [...(overviewPaths ?? values.keys())].map((path) => [path, path] as const)
+      );
       const seen = new Set<string>();
       const times = new Map<string, string>();
       const commits = new Map<string, ApiCommit>();
@@ -106,17 +109,16 @@ export function useStateFieldModifiedTimes(
 
         const parentValues = parent ? indexStatePointValues(parent.content) : null;
         let updated = false;
-        for (const path of pending) {
-          const value = values.get(path);
-          const before = parentValues?.get(path);
-          if (!value || before === null) {
+        for (const [path, address] of pending) {
+          const earlier =
+            values.get(address) && parentValues
+              ? earlierStatePath(revision, address, values, parentValues)
+              : null;
+          if (earlier !== null) pending.set(path, earlier);
+          // Two values that share an address cannot be told apart.
+          else if (!values.get(address) || parentValues?.get(address) === null) {
             pending.delete(path);
-          } else if (
-            !before ||
-            (!Object.is(before.value, value.value) &&
-              serializeStateNodeHistoryValue(before.value) !==
-                serializeStateNodeHistoryValue(value.value))
-          ) {
+          } else {
             pending.delete(path);
             if (Number.isFinite(Date.parse(revision.committed_at))) {
               times.set(path, revision.committed_at);

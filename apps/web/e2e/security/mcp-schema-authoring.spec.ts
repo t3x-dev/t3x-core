@@ -7,7 +7,7 @@ import type {
 } from '@t3x-dev/api-client';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { waitForRequestBudget } from '../fixtures/api-helpers';
-import { expectSchemaCommit, saveSchemaButton } from '../fixtures/schema-review';
+import { expectSchemaCommit, saveSchema, saveSchemaButton } from '../fixtures/schema-review';
 import {
   account,
   authoringScopes,
@@ -27,7 +27,7 @@ type Activity = DraftVersion & {
   currentSchema: { schemaHash: string | null; definition: Record<string, unknown> | null };
 };
 
-/** One press on Save: the checked preparation is applied and becomes one commit. */
+/** One press on Save after an answer about the values: they go in with the schema, as one commit. */
 async function savePreparation(
   page: Page,
   path: string,
@@ -35,7 +35,7 @@ async function savePreparation(
   save: Locator,
   beforeCommit?: (sent: Record<string, unknown>) => Promise<void>
 ) {
-  const commits = '**/authoring/reviews';
+  const commits = '**/authoring/commits';
   let checked: Promise<void> | undefined;
   if (beforeCommit)
     await page.route(commits, async (route) => {
@@ -50,7 +50,7 @@ async function savePreparation(
       result.request().method() === 'POST' && new URL(result.url()).pathname === `/api/v1${path}`
   );
   await expect(save).toBeEnabled();
-  const { review_snapshot } = await expectSchemaCommit(page, () => save.click());
+  const commit = await expectSchemaCommit(page, () => save.click());
   const applied = await response;
   if (beforeCommit) {
     await page.unroute(commits);
@@ -62,7 +62,7 @@ async function savePreparation(
   expect(sent.previewHash).toBe(previewHash);
   return {
     sent: sent as SchemaPreparationInput & { previewHash: string; requestId: string },
-    commit: review_snapshot.objects.commit.digest as string,
+    commit,
   };
 }
 
@@ -189,14 +189,10 @@ test('saved Schema candidate, read-only stdio preview, one Save on the Web, and 
     await page.goto(studioUrl);
     await expect(saveSchemaButton(page)).toBeEnabled();
     expect(await activity()).toEqual(unattached);
-    const first = await savePreparation(
-      page,
-      preparePath,
-      initialPreview.previewHash,
-      saveSchemaButton(page)
-    );
+    // The schema fits the values, so it goes in with the save itself.
+    const first = await saveSchema(page);
     const adopted = await activity();
-    expect(adopted.basis.refHead).toBe(first.commit);
+    expect(adopted.basis.refHead).toBe(first);
     expect(adopted.currentSchema.schemaHash).toBe(initialPreview.schemaHash);
     expect(adopted.current).toEqual(unattached.current);
 

@@ -18,19 +18,22 @@ export function saveSchemaButton(page: Page) {
 }
 
 /** Waits until the save is one commit and the page is back to reading. Returns that commit. */
-export async function expectSchemaCommit(page: Page, press: () => Promise<void>) {
-  const deciding = page.waitForResponse(
+export async function expectSchemaCommit(
+  page: Page,
+  press: () => Promise<void>
+): Promise<string> {
+  const saving = page.waitForResponse(
     (response) =>
-      response.request().method() === 'POST' && response.url().endsWith('/transition/decide')
+      response.request().method() === 'POST' && response.url().endsWith('/authoring/commits')
   );
   await press();
-  const response = await deciding;
+  const response = await saving;
   expect(response.ok(), await response.text()).toBe(true);
   const { data } = await response.json();
-  expect(data.commit.schema).toBe('t3x/commit/v2');
+  expect(data.commit).toMatch(/^sha256:[0-9a-f]{64}$/);
   await expect(page.getByRole('link', { name: 'Edit schema', exact: true })).toBeVisible();
   await expect(schemaSaveBar(page)).toHaveCount(0);
-  return data;
+  return data.commit;
 }
 
 /** One press on Save, one commit. */

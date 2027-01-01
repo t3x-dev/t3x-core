@@ -3,6 +3,7 @@ import type {
   WorkspaceTransitionReviewSnapshotEnvelope,
 } from '@t3x-dev/api-client';
 import type { ProjectionCapabilityReason, TransitionGraphViewV1 } from '@t3x-dev/core';
+import { isMissingIssue } from '@t3x-dev/yschema';
 import { composeValuesEqual } from './composeObjectChanges';
 
 /** Capabilities frozen at preparation are an upper bound. Session permissions can narrow them. */
@@ -245,6 +246,14 @@ export function changeCheckRows(
     });
   }
   return rows;
+}
+
+/** Whether the values only have to be completed, and nothing in them is wrong. */
+export function onlyMissingContent(view: TransitionGraphViewV1): boolean {
+  const findings = view.checks.validation.runs.flatMap((run) =>
+    run.predicate.outcome === 'failed' ? [...run.predicate.errors, ...run.predicate.gaps] : []
+  );
+  return findings.length > 0 && findings.every(isMissingIssue) && !missingEvidence(view);
 }
 
 /** Whether a schema asks for evidence that a value in this review does not have yet. */

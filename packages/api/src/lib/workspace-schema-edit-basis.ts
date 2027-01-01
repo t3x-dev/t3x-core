@@ -162,7 +162,7 @@ export async function resolveWorkspaceSchemaEditBasis(
     const receipt = receipts
       .map(record)
       .reverse()
-      .find((entry) => entry.schemaHash === schemaHash);
+      .find((entry) => entry.schemaHash === schemaHash && record(entry.source).kind !== 'current');
     const source = record(manifest.source ?? receipt?.source);
     if (source.kind === 'studio' && Array.isArray(source.candidateIds)) {
       sources = await Promise.all(

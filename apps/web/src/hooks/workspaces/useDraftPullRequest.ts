@@ -83,7 +83,7 @@ export function useDraftPullRequest({
     },
     [projectId, into, place, title, onOpened, fail]
   );
-  const { save, commit, problem } = useSaveDraft({
+  const { save, problem } = useSaveDraft({
     projectId,
     workspaceId: place?.workspaceId ?? workspaceId,
     onSaved: (hash) => void open(hash),
@@ -95,11 +95,12 @@ export function useDraftPullRequest({
     setWaiting(false);
     void getSharedApiClient()
       .workspaces.authoring.read(projectId, place.workspaceId)
-      .then((view) => {
+      .then(async (view) => {
         const { refHead } = view.basis;
         const changed = view.hasChanges ?? view.netDiff.length > 0;
         // A lost answer may still have made the commit. Then only the pull request is missing.
-        return changed || !refHead ? save(view, title) : open(refHead);
+        if (changed || !refHead) await save(view, title);
+        else await open(refHead);
       })
       .catch(fail);
   }, [waiting, place, projectId, save, open, title, fail]);
@@ -149,7 +150,5 @@ export function useDraftPullRequest({
     error,
     /** Set once the draft here is empty because its changes are on the new branch. */
     moved: place && place.workspaceId !== workspaceId ? place.branch : undefined,
-    commit,
-    retry: problem?.retry,
   };
 }

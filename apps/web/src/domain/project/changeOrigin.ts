@@ -9,8 +9,8 @@ import {
 import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
 import type { ApiCommit } from '@/types/api';
 import { pointerSteps } from './pullRequestMergeReview';
-import { movedStatePath, stateAddress } from './stateNodeHistory';
-import { readStatePointValue } from './stateViewModel';
+import { earlierStatePath, stateAddress } from './stateNodeHistory';
+import { indexStatePointValues, readStatePointValue } from './stateViewModel';
 
 export type ChangePlace = ValuePlace;
 export type ChangeOrigin = ValueOrigin<ApiCommit>;
@@ -50,12 +50,21 @@ export const findChangeOrigin = (head: ApiCommit, place: ChangePlace, read: Read
 export const findStateOrigin = (head: ApiCommit, path: string, read: Read) =>
   findValueOrigin(
     head,
-    { node: path, steps: [] },
+    { node: stateAddress(path), steps: [] },
     {
       read,
       valueAt: (commit, { node }) =>
         treesOf(commit) && readStatePointValue(commit.content, node).value,
-      before: (commit, at) => ({ ...at, node: movedStatePath(commit, at.node)?.path ?? at.node }),
+      before: (commit, at, parent) => ({
+        ...at,
+        node:
+          earlierStatePath(
+            commit,
+            at.node,
+            indexStatePointValues(commit.content),
+            indexStatePointValues(parent.content)
+          ) ?? at.node,
+      }),
     }
   );
 
