@@ -1805,6 +1805,15 @@ describe('ProjectStateTab', () => {
     );
   });
 
+  it('opens a value from a link that writes its place with dots, as in the name of a file', async () => {
+    hookMocks.loadCommit.mockResolvedValue(PARENT_COMMIT);
+    navigationMocks.search = 'view=structure&field=prd.summary%2Fproblem';
+    renderStateTab();
+    const tree = within(await screen.findByRole('region', { name: 'State structure' }));
+    expect(await tree.findByRole('complementary', { name: 'Field trace' })).toBeVisible();
+    expect(tree.queryByText(/requested field is unavailable/)).toBeNull();
+  });
+
   it('keeps fields removed since the parent out of the current tree, links and search', async () => {
     const root = PARENT_COMMIT.content.trees[0]!;
     hookMocks.loadCommit.mockResolvedValue({

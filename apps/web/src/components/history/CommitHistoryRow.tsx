@@ -7,12 +7,15 @@ export function CommitHistoryRow({
   item,
   isActive,
   open,
+  who,
   onOpen,
   children,
 }: {
   item: HistoryRow;
   isActive?: boolean;
   open?: boolean;
+  /** Who committed or merged it. */
+  who?: string;
   onOpen: (hash: string) => void;
   children?: ReactNode;
 }) {
@@ -25,6 +28,7 @@ export function CommitHistoryRow({
       value={value || revisionLabel(commit)}
       quiet={!value}
       who={commit.branchUnavailable ? undefined : commit.branch}
+      second={who}
       time={commit.committed_at}
       active={isActive}
       open={!!open}

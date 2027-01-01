@@ -14,6 +14,7 @@ import { getProjectTabLabel, type ProjectTabId } from '@/components/project/proj
 import { getProjectRepoPath } from '@/domain/project/repoPath';
 import { repositoryLocation } from '@/domain/project/repositoryLocation';
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
+import { useNewProjectOwner } from '@/hooks/accounts/useNewProjectOwner';
 import { useDocumentTitle } from '@/hooks/shared/useDocumentTitle';
 import { rememberRepositorySettingsReturn } from '@/utils/repositorySettingsReturn';
 import { NamespaceLink } from './NamespaceHeader';
@@ -83,6 +84,7 @@ export function ProjectShell({
   const idNavigation = !project.canonical_path;
   const settingsHref = `${repoPath}/settings`;
   const actualOwner = project.namespace ?? ownerSlug;
+  const { owner: newProjectOwner, foreign } = useNewProjectOwner(actualOwner);
   const repositoryName = actualOwner ? `${actualOwner}/${project.name}` : project.name;
   const sectionTitle =
     pageTitle ??
@@ -118,7 +120,7 @@ export function ProjectShell({
         homeHref={appHomeHref()}
         context={
           <>
-            <NamespaceLink owner={actualOwner || undefined} withinRepository />
+            <NamespaceLink owner={actualOwner || undefined} foreign={foreign} withinRepository />
             <span className={headerStyles.separator} aria-hidden="true">
               /
             </span>
@@ -141,8 +143,8 @@ export function ProjectShell({
         }
         end={
           <AppHeaderControls
-            action={<RepositoryShortcut owner={actualOwner} />}
-            newProjectOwner={actualOwner}
+            action={<RepositoryShortcut owner={newProjectOwner} />}
+            newProjectOwner={newProjectOwner}
           />
         }
         secondaryNavigation={

@@ -8,6 +8,7 @@ const read = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ usePathname: () => '/team/trip/reviews/7' }));
 vi.mock('@/queries/commitByHash', () => ({ fetchCommitByHash: read }));
 vi.mock('@/hooks/accounts/useActorLabel', () => ({
+  usePerson: () => ({}),
   useActorName: () => () => '@dana',
   useAppNames: () => [],
 }));

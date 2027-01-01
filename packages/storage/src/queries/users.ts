@@ -13,6 +13,7 @@ import { randomUUID } from 'node:crypto';
 import type { Account, User } from '@t3x-dev/core';
 import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
+import { namespaces } from '../schema';
 import { type AccountRecord, accounts, type UserRecord, users } from '../schema-trees';
 
 // ============================================================
@@ -189,7 +190,7 @@ export const DELETED_USER = { username: 'deleted-user', name: 'Deleted user', av
 export async function findUserProfilesByIds(
   db: AnyDB,
   ids: string[]
-): Promise<(UserSearchProfile & { username: string })[]> {
+): Promise<(UserSearchProfile & { username: string; namespace: string | null })[]> {
   if (!ids.length) return [];
   const rows = await db
     .select({
@@ -198,12 +199,18 @@ export async function findUserProfilesByIds(
       name: users.name,
       avatarUrl: users.avatarUrl,
       closedAt: users.closedAt,
+      // A person can choose another address for their page than their username.
+      namespace: namespaces.slug,
     })
     .from(users)
+    .leftJoin(
+      namespaces,
+      and(eq(namespaces.ownerUserId, users.id), eq(namespaces.kind, 'personal'))
+    )
     .where(inArray(users.id, ids));
   return rows.flatMap(({ closedAt, ...row }) =>
     closedAt
-      ? [{ id: row.id, ...DELETED_USER }]
+      ? [{ id: row.id, ...DELETED_USER, namespace: null }]
       : row.username
         ? [{ ...row, username: row.username }]
         : []

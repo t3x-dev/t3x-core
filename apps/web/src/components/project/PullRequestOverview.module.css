@@ -45,20 +45,9 @@
   text-align: start;
 }
 
-.more:hover,
-.result:hover {
+.more:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-.result {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  gap: 8px;
-  margin-top: 16px;
-  color: var(--action);
-  font-size: 14px;
 }
 
 .keys {

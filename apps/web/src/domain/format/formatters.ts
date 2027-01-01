@@ -30,6 +30,10 @@ export function commitActor(
   return actorName(actor.id) ?? actor.id.replace(/^\w+:/, '');
 }
 
+/** A merge joins two versions, and its record names the person who merged them. */
+export const isMerge = (commit: object) =>
+  'parents' in commit && Array.isArray(commit.parents) && commit.parents.length > 1;
+
 export function commitByline(
   commit: CommitDisplayFields & {
     author?: { type: string; name?: string; id?: string } | null;
@@ -42,7 +46,10 @@ export function commitByline(
     const label =
       actorName?.(actor.id)?.replace(/^You$/, 'you') ??
       (actor.id.startsWith(`${actor.kind}:`) ? actor.id : `${actor.kind} ${actor.id}`);
-    return `${commit.committed_by ? 'Committed' : 'Decided'} by ${label}`;
+    // A filter value names the recorded role, so only a shown name says what the person did.
+    const did =
+      actorName && isMerge(commit) ? 'Merged' : commit.committed_by ? 'Committed' : 'Decided';
+    return `${did} by ${label}`;
   }
   const legacy = commit.author;
   return (

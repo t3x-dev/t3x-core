@@ -34,6 +34,7 @@ import {
 import { type ProjectReviewNeed, REVIEW_NEEDS } from '@/domain/project/reviews';
 import { namespaceSettingsHref } from '@/domain/settingsLocation';
 import { useNamespaceAccounts } from '@/hooks/accounts/useNamespaceAccounts';
+import { useOwnerAccess } from '@/hooks/accounts/useOwnerAccess';
 import { subscribeProjectCommits } from '@/hooks/commits/commitEvents';
 import { useCommitsList } from '@/hooks/commits/useCommitsList';
 import { REPOSITORY_DIRECTORY_PAGE_SIZE } from '@/hooks/projects/repositoryDirectory';
@@ -62,6 +63,7 @@ import { RepositoryNameFeedback } from './RepositoryNameFeedback';
 import { RepositoryRow } from './RepositoryRow';
 import { RepositorySelect } from './RepositorySelect';
 import { RepositoryTagPicker } from './RepositoryTagPicker';
+import { SharedProjectsPage } from './SharedProjectsPage';
 import { WaitingReviews } from './WaitingReviews';
 
 const REPOSITORIES_PER_PAGE = REPOSITORY_DIRECTORY_PAGE_SIZE;
@@ -115,6 +117,9 @@ export function ProjectDirectoryPage({
 }) {
   const userId = useSessionUserId();
   const directoryUserId = userId ?? undefined;
+  const access = useOwnerAccess(ownerSlug, scope === 'namespace');
+  if (access === 'unknown') return null;
+  if (access === 'guest') return <SharedProjectsPage owner={ownerSlug} />;
   return (
     <Suspense fallback={null}>
       <ProjectDirectoryContent
@@ -697,8 +702,8 @@ function ProjectDirectoryContent({
                   <RepositoryMark />
                   <h2>No repositories yet</h2>
                   <p>
-                    A repository keeps what your team agreed. Every change is proposed, reviewed and
-                    saved with who approved it.
+                    A repository keeps what your team agreed. Every change says who made it, when
+                    and from which words.
                   </p>
                   <div className={styles.starts}>
                     {createLink}

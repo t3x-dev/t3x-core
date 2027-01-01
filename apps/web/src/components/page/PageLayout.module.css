@@ -189,6 +189,7 @@ a.row:hover {
 .name,
 .value,
 .who,
+.second,
 .time {
   min-width: 0;
   overflow: hidden;
@@ -220,10 +221,12 @@ a.row:hover {
 }
 .quiet,
 .who,
+.second,
 .time {
   color: var(--text-secondary);
 }
 .who,
+.second,
 .time {
   font-size: 14px;
 }

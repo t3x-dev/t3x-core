@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { T3XMark } from '@/components/layout/T3XMark';
 import { LevelMark, Slot } from '@/components/schemas/SchemaLevel';
 import { AccountAvatar } from '@/components/settings/AccountAvatar';
+import { Person } from '@/components/shared/Person';
 import { When } from '@/components/shared/When';
 import { ActionSources } from '@/components/workspace-shell/live/ActionSources';
 import { commitActor, commitTitle, shortHash } from '@/domain/format/formatters';
@@ -88,6 +89,8 @@ export function useValueStory(
     path,
     link: { prefetch: false, ...(newTab && { target: '_blank', rel: 'noopener noreferrer' }) },
     who: commitActor(commit, actorName) ?? 'Author not recorded',
+    whoId: (commit.committed_by ?? commit.decided_by)?.id,
+    projectId,
     how: proposal ? channels.assistant : app ? `with ${app}` : action && channels[action.channel],
     /** The reason the AI gave for a rule. The words of the chat are not recorded with it. */
     note: proposal?.settings.intent,
@@ -103,6 +106,8 @@ export function useValueStory(
     ),
     approval: approval && {
       by: approval.merge && commitActor(approval.merge, actorName),
+      byId: (approval.merge?.committed_by ?? approval.merge?.decided_by)?.id,
+      at: approval.merge?.committed_at,
       number: approval.number,
       href: pullRequestsHref(projectId, pathname, approval.number, 'overview'),
     },
@@ -163,11 +168,16 @@ export const isTraced = (story?: ValueStoryFacts) =>
 /** Who gave a value, how and when. */
 export function StoryBy({
   who,
+  id,
+  projectId,
   how,
   at,
   title,
 }: {
   who: string;
+  /** The recorded identity, which leads to the page of the person. */
+  id?: string;
+  projectId?: string;
   how?: string;
   at: string;
   title?: string;
@@ -176,7 +186,9 @@ export function StoryBy({
     <div className={styles.author}>
       <AccountAvatar name={who.replace(/^@/, '')} size={20} />
       <p>
-        <strong title={title}>{who}</strong>
+        <strong title={title}>
+          <Person id={id} projectId={projectId} name={who} />
+        </strong>
         {how && ` ${how}`}
         <When at={at} />
       </p>
@@ -186,10 +198,11 @@ export function StoryBy({
 
 /** Who gave the value, when, and in which commit. */
 export function StoryAuthor({ story }: { story: ValueStoryFacts }) {
-  const { who, how, commit, commitHref, action, changes, link, aboutRule } = story;
+  const { who, whoId, projectId, how, commit, commitHref, action, changes, link, aboutRule } =
+    story;
   return (
     <>
-      <StoryBy who={who} how={how} at={commit.committed_at} />
+      <StoryBy who={who} id={whoId} projectId={projectId} how={how} at={commit.committed_at} />
       <Link {...link} title={commit.hash} href={commitHref}>
         {commit.message?.trim()
           ? commitTitle(commit.message)
@@ -246,11 +259,22 @@ export function StoryRow({
 }
 
 /** The person who merged the value, and the pull request where they did. */
-export function StoryApproval({ approval }: Pick<ValueStoryFacts, 'approval'>) {
+export function StoryApproval({
+  approval,
+  projectId,
+}: Pick<ValueStoryFacts, 'approval'> & { projectId?: string }) {
   if (!approval) return null;
   return (
     <StoryRow name="Merged by">
-      {approval.by}
+      <span>
+        {approval.by && <Person id={approval.byId} projectId={projectId} name={approval.by} />}
+        {approval.at && (
+          <>
+            {' · '}
+            <When at={approval.at} />
+          </>
+        )}
+      </span>
       <Link prefetch={false} href={approval.href}>
         Pull request {approval.number}
       </Link>
@@ -377,7 +401,7 @@ export function ValueStory({
           <div className={styles.value}>{author}</div>
         </div>
       )}
-      <StoryApproval approval={story?.approval} />
+      <StoryApproval approval={story?.approval} projectId={place.projectId} />
       {rows}
       <StoryRule story={story} value={story?.rule?.value} />
     </StoryCard>

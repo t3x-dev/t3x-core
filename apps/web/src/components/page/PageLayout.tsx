@@ -165,6 +165,8 @@ export interface ItemRowProps {
   who?: string;
   whoTitle?: string;
   status?: ItemStatus;
+  /** A list without a status can say two facts, such as the branch and the person. */
+  second?: string;
   time?: string;
   href?: string;
   onNavigate?: () => void;
@@ -198,6 +200,7 @@ export function ItemRow({
   who,
   whoTitle,
   status,
+  second,
   time,
   href,
   onNavigate,
@@ -234,7 +237,17 @@ export function ItemRow({
       <span className={styles.who} title={whoTitle ?? who}>
         {who}
       </span>{' '}
-      <span className={styles.statusCell}>{status && <StatusLabel status={status} />}</span>{' '}
+      <span className={styles.statusCell}>
+        {status ? (
+          <StatusLabel status={status} />
+        ) : (
+          second && (
+            <span className={styles.second} title={second}>
+              {second}
+            </span>
+          )
+        )}
+      </span>{' '}
       <span className={styles.time}>{known && <When at={time} />}</span>
     </>
   );

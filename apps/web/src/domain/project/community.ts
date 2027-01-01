@@ -1,5 +1,5 @@
 import type { CommitDisplayFields, NamespaceMembership, ProjectGrant } from '@t3x-dev/api-client';
-import { commitTitle, shortHash } from '@/domain/format/formatters';
+import { commitTitle, isMerge, shortHash } from '@/domain/format/formatters';
 import {
   getCanonicalRepositoryPath,
   getProjectIdHistoryPath,
@@ -119,7 +119,7 @@ export function recentContributions(
     add(principalKey(actor.kind, actor.id), {
       id,
       label:
-        (commit.committed_by ? 'Commit ' : 'Decision on commit ') +
+        (commit.committed_by || isMerge(commit) ? 'Commit ' : 'Decision on commit ') +
         (commit.address_number ? '#' + commit.address_number : shortHash(commit.hash)),
       title: commitTitle(commit.message, commit.operation_count),
       time: commit.committed_at,

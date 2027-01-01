@@ -1,6 +1,19 @@
 import { Bot, Server, UserRound } from 'lucide-react';
+import { Person } from '@/components/shared/Person';
 import type { Collaborator } from '@/domain/project/community';
+import { usePerson } from '@/hooks/accounts/useActorLabel';
 import styles from './ProjectCommunityTab.module.css';
+
+function Handle({ id }: { id: string }) {
+  const { handle } = usePerson(`user:${id}`);
+  return (
+    handle && (
+      <span>
+        <Person id={`user:${id}`} name={handle} />
+      </span>
+    )
+  );
+}
 
 export function CollaboratorIdentity({ person }: { person: Collaborator }) {
   const { principal, name } = person;
@@ -10,6 +23,7 @@ export function CollaboratorIdentity({ person }: { person: Collaborator }) {
       <Icon size={16} aria-hidden="true" />
       <div>
         <strong>{name}</strong>
+        {principal.kind === 'human' && <Handle id={principal.principal_id} />}
         {principal.kind !== 'human' && (
           <span>{principal.kind === 'agent' ? 'Agent' : 'Service'}</span>
         )}

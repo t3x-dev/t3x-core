@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { T3XHome } from '@/components/layout/T3XMark';
 import { ItemList, ItemRow, PageTitle, StatusLabel } from '@/components/page/PageLayout';
 import { ReviewSections } from '@/components/reviews/ReviewSections';
 import { Button } from '@/components/ui/button';
@@ -37,7 +36,7 @@ import {
 } from '@/domain/project/repoPath';
 import { REVIEW_STATES } from '@/domain/project/reviews';
 import { prReportHref } from '@/domain/project/runNavigation';
-import { useActorName, useRecordedUser } from '@/hooks/accounts/useActorLabel';
+import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { PR_LIST_FRESH_MS, pullRequestListKey } from '@/hooks/projects/usePrefetchPullRequestList';
 import type {
   ApiProjectPullRequest,
@@ -59,6 +58,7 @@ import createStyles from './ProjectReviewsCreate.module.css';
 import detailStyles from './ProjectReviewsDetail.module.css';
 import listStyles from './ProjectReviewsList.module.css';
 import { PullRequestActivityPanel } from './PullRequestActivityPanel';
+import { PullRequestByline } from './PullRequestByline';
 import { PullRequestChangePreview, previewChanges } from './PullRequestChangePreview';
 import { type PullRequestCheck, PullRequestChecksPanel } from './PullRequestChecksPanel';
 import { PullRequestClose, PullRequestReopen } from './PullRequestClose';
@@ -196,11 +196,11 @@ function toProjectPullRequest(api: ApiProjectPullRequest): ProjectPullRequest {
 }
 
 const ACTIVITY_LABELS: Record<ApiProjectPullRequestActivity['type'], string> = {
-  created: 'Created',
+  created: 'Opened',
   title_updated: 'Title updated',
   description_updated: 'Description updated',
   status_changed: 'Status changed',
-  checks_reran: 'Readiness rerun',
+  checks_reran: 'Checked',
   commented: 'Commented',
   comment_answered: 'Comment answered',
   comment_resolved: 'Comment resolved',
@@ -394,7 +394,6 @@ export function ProjectReviewsTab({
     initialPullRequestNumber ? 'detail' : startNew && canEdit ? 'create' : 'list'
   );
   const [selectedId, setSelectedId] = useState('');
-  const [highlightedId, setHighlightedId] = useState<string | null>(null);
   // The former merge tab now lives in Changes.
   const requestedTab =
     initialDetailTab === 'merge'
@@ -487,7 +486,7 @@ export function ProjectReviewsTab({
     setListVersion((version) => version + 1);
     setPath(undefined);
   }
-  const [completed, setCompleted] = useState<ProjectPullRequest | null>(null);
+  const [justMerged, setJustMerged] = useState<string>();
   const [detailGeneration, refreshComparison] = useState(0);
   const [closeError, setCloseError] = useState<CommandProblem | null>(null);
   const [closingId, setClosingId] = useState<string | null>(null);
@@ -726,7 +725,6 @@ export function ProjectReviewsTab({
   const listUnavailable = listLoading || Boolean(listError);
   const filterUnavailable = Boolean(!everLoaded.current && listUnavailable);
   const changeListMode = (nextMode: PullRequestListMode) => {
-    setCompleted(null);
     selectMode(nextMode);
     status.show();
   };
@@ -793,8 +791,7 @@ export function ProjectReviewsTab({
   }, [createForm.sourceBranch, selectedCompareCandidate, view]);
 
   const openPullRequest = (pullRequest: ProjectPullRequest, refresh = false) => {
-    setCompleted(null);
-    setHighlightedId(null);
+    setJustMerged(undefined);
     setCloseError(null);
     setMergeError(null);
     setReadinessError(null);
@@ -841,7 +838,6 @@ export function ProjectReviewsTab({
     }
 
     setSelectedId('');
-    setHighlightedId(null);
     setCloseError(null);
     setMergeError(null);
     setReadinessError(null);
@@ -921,6 +917,7 @@ export function ProjectReviewsTab({
       });
   };
 
+  /** The page stays, and now says who finished it, when and in which commit. */
   const showFinishedPullRequest = (finished: ProjectPullRequest) => {
     invalidateList();
     setPullRequests((items) =>
@@ -928,16 +925,11 @@ export function ProjectReviewsTab({
         item.id === finished.id || item.number === finished.number ? finished : item
       )
     );
-    setCompleted(finished);
-    onPullRequestNumberChange?.(undefined);
-    setSelectedId(finished.id);
-    setHighlightedId(finished.id);
-    showMode(finished.status === 'merged' ? 'merged' : 'closed');
-    setQuery('');
+    setJustMerged(finished.status === 'merged' ? finished.id : undefined);
+    setDetailTab('overview');
     setCloseError(null);
     setMergeError(null);
     setReadinessError(null);
-    setView('list');
   };
 
   const canMergePullRequest = (pullRequest: ProjectPullRequest) =>
@@ -1169,6 +1161,7 @@ export function ProjectReviewsTab({
             ? reviewSource
             : undefined
         }
+        justMerged={justMerged === selectedPullRequest.id}
         reportHref={prReportHref(
           repositoryPath ?? getProjectIdRepoPath(projectId),
           selectedPullRequest.number,
@@ -1245,8 +1238,6 @@ export function ProjectReviewsTab({
     );
   }
 
-  const resultHref = completed ? resultCommitHref(completed, projectId, repositoryPath) : undefined;
-
   function renderChecks(pullRequest: ProjectPullRequest) {
     const summary = describeCheckStates(pullRequest);
     return (
@@ -1286,7 +1277,6 @@ export function ProjectReviewsTab({
         whoTitle={pullRequest.author}
         status={status}
         time={pullRequest.updatedAtIso}
-        current={id === highlightedId}
         open={open}
         onOpen={() => setOpenRowId(open ? undefined : id)}
       >
@@ -1360,30 +1350,6 @@ export function ProjectReviewsTab({
       >
         <ReviewSections repositoryPath={repositoryPath} pullRequests />
       </PageTitle>
-      {completed &&
-        !hasListFilters &&
-        completed.id === highlightedId &&
-        mode === completed.status && (
-          <output aria-live="polite" className={listStyles.receipt}>
-            {completed.status === 'merged' && <T3XHome />}
-            <span>
-              PR #{completed.number}{' '}
-              {completed.status === 'merged'
-                ? `merged into ${completed.targetBranch}.`
-                : `closed without merging. ${completed.targetBranch} was not changed by this PR.`}
-            </span>
-            {resultHref && completed.mergeCommitId && (
-              <Link href={resultHref} title={completed.mergeCommitId}>
-                Result commit <code>{shortHash(completed.mergeCommitId)}</code>{' '}
-                <ArrowRight aria-hidden="true" />
-              </Link>
-            )}
-            <button onClick={() => openPullRequest(completed)} type="button">
-              View PR #{completed.number}
-            </button>
-          </output>
-        )}
-
       <div className={listStyles.controls}>
         <div
           aria-label="Pull request states"
@@ -2198,6 +2164,7 @@ function CreateBranchSelect({
 }
 
 function PullRequestDetailView({
+  justMerged,
   initialCheckId,
   reportHref,
   communityHref,
@@ -2244,6 +2211,8 @@ function PullRequestDetailView({
   detailError: string | null;
   detailLoading: boolean;
   reportHref?: string;
+  /** The merge happened on this page a moment ago. */
+  justMerged: boolean;
   detailTab: PullRequestDetailTab;
   fetchMergeReview: PullRequestMergeReviewPanelProps['fetchMergeReview'];
   mergeError: CommandProblem | null;
@@ -2270,11 +2239,6 @@ function PullRequestDetailView({
   const [reopening, setReopening] = useState(false);
   const [reopenError, setReopenError] = useState<string>();
   // Keep one review session across tabs so pending decision saves are not discarded.
-  const recordedUser = useRecordedUser(
-    pullRequest.authorKind === 'human' ? pullRequest.author : undefined
-  );
-  const actorName = useActorName([pullRequest.author], projectId);
-  const authorLabel = recordedUser ?? authorName(pullRequest, actorName);
   // A rerun replaces check IDs even when the heads and the displayed time stay the same.
   const reviewKey = JSON.stringify([
     pullRequest.number,
@@ -2507,8 +2471,8 @@ function PullRequestDetailView({
   );
   const readinessMessage = terminal
     ? pullRequest.status === 'merged'
-      ? `Merged into ${pullRequest.targetBranch}.`
-      : 'Closed without merging.'
+      ? `Merged into ${pullRequest.targetBranch}`
+      : 'Closed without merging'
     : comparisonBlocker
       ? comparisonBlocker
       : saveState === 'error'
@@ -2585,9 +2549,14 @@ function PullRequestDetailView({
             {status && <StatusLabel status={waitsForReviewer ? 'Needs decision' : status} />}
           </PullRequestTitle>
         </div>
-        {terminal ? (
-          <p className={detailStyles.footerSummary}>{readinessMessage}</p>
-        ) : !canEdit ? (
+        <PullRequestByline
+          projectId={projectId}
+          pullRequest={pullRequest}
+          result={terminal ? readinessMessage : undefined}
+          commitHref={resultCommitHref(pullRequest, projectId, repositoryPath)}
+          celebrate={justMerged}
+        />
+        {!terminal && !canEdit ? (
           <div className={detailStyles.footerSummary}>
             Read-only access. Project edit permission is required to save choices, run checks, merge
             or close.
@@ -2755,10 +2724,8 @@ function PullRequestDetailView({
                 <PullRequestOverview
                   projectId={projectId}
                   repositoryPath={repositoryPath}
-                  authorLabel={authorLabel}
                   canDecide={canEdit}
                   outdated={checksOutdated}
-                  resultHref={resultCommitHref(pullRequest, projectId, repositoryPath)}
                   onOpenChange={openChange}
                   onOpenTab={onChangeTab}
                   pullRequest={pullRequest}
