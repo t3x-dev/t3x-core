@@ -85,6 +85,7 @@ export function useValueStory(
     commit,
     changes,
     action,
+    path,
     link: { prefetch: false, ...(newTab && { target: '_blank', rel: 'noopener noreferrer' }) },
     who: commitActor(commit, actorName) ?? 'Author not recorded',
     how: proposal ? channels.assistant : app ? `with ${app}` : action && channels[action.channel],
@@ -146,7 +147,7 @@ export function StorySource({ projectId, story }: { projectId: string; story?: V
           verifiedBy={verifiedBy}
         />
       )}
-      <ActionSources projectId={projectId} action={action} expanded panel />
+      <ActionSources projectId={projectId} action={action} place={story?.path} expanded panel />
     </>
   );
 }

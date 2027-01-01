@@ -28,6 +28,7 @@ import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { extraSchemaEcosystemStarters } from '../lib/schema-ecosystem-extra-starters';
 import { parseSourceAttachment } from '../lib/source-attachments';
+import { explanationInstructions } from '../lib/workspace-assistant/tool-policy';
 import {
   initializeWorkspaceAuthoring,
   publishWorkspaceAuthoringAction,
@@ -42,6 +43,8 @@ import { workspaceAssistantRoutes } from '../routes/workspace-assistant.openapi'
 import { pdfWithPages } from './fixtures/pdf';
 import { setupTestDB } from './setup';
 
+const explains = ({ messages }: LLMPrompt) =>
+  messages.at(-1)?.content === explanationInstructions.proposal;
 // Only provider responses are scripted. Conversation storage, context, tools,
 // governed generation, previews, replay and publication all run normally.
 const runtime = vi.hoisted(() => ({
@@ -259,9 +262,15 @@ describe('Workspace conversation', () => {
         content,
       });
       const calls: LLMPrompt[] = [];
-      runtime.generateWithTools
-        .mockReset()
-        .mockResolvedValue({ tool_calls: [], text: 'Nothing was changed.', usage });
+      let explained: LLMPrompt | undefined;
+      runtime.generateWithTools.mockReset().mockImplementation(async (prompt: LLMPrompt) => {
+        explained = explains(prompt) ? structuredClone(prompt) : undefined;
+        return {
+          tool_calls: [],
+          text: explained ? '已生成候选。' : 'Nothing was changed.',
+          usage,
+        };
+      });
       for (const [i, step] of steps.entries())
         runtime.generateWithTools.mockImplementationOnce(async (prompt: LLMPrompt) => {
           calls.push(structuredClone(prompt));
@@ -288,7 +297,7 @@ describe('Workspace conversation', () => {
         },
         usage,
       });
-      runtime.generate.mockReset().mockResolvedValue({ text: '已生成候选。', usage });
+      runtime.generate.mockReset();
       const response = await app.request(
         '/v1/projects/' +
           projectId +
@@ -635,7 +644,7 @@ describe('Workspace conversation', () => {
     );
     expect(result.candidate.previewOnly).toBe(true);
     // One text-only reply explains the candidate. It cannot create another one.
-    expect(runtime.generate).toHaveBeenCalledOnce();
+    expect(runtime.generateWithTools).toHaveBeenCalledTimes(2);
     expect(result.reply).toMatchObject({
       reason: 'awaiting_confirmation',
       content: '已生成候选。',
@@ -941,6 +950,7 @@ describe('Workspace conversation', () => {
       rich
     );
     expect(first.context.openProposal).toBeUndefined();
+    const tools = JSON.stringify(runtime.generateWithTools.mock.calls[0]![1]);
 
     // The reply asked about offline use in prose. The answer names only that part.
     const second = await ask(
@@ -950,6 +960,8 @@ describe('Workspace conversation', () => {
       rich
     );
     expect(second.context.openProposal).toMatchObject({ edits: [set(timeout, 45)] });
+    // The tools come first in a request. If they changed here, nothing could be read from a cache.
+    expect(JSON.stringify(runtime.generateWithTools.mock.calls[0]![1])).toBe(tools);
     expect(second.candidate).toMatchObject({ status: 'candidate', onlyPaths: [path, timeout] });
     expect(generated()).toContain('Set the timeout to 45 and add offline use.');
     expect(generated()).toContain('/turns/' + encodeURIComponent(second.turnHash));
@@ -1508,8 +1520,9 @@ describe('Workspace conversation', () => {
         expect(resolveNativeYOpsPath(added.after.current, features)).toEqual([item]);
         expect(added.ops.map((e) => e.name)).toEqual(['requestProposal']);
         expect(added.candidate).not.toHaveProperty('generatedEdits');
-        const replyPrompt = JSON.parse(runtime.generate.mock.calls.at(-1)![0]);
-        const result = JSON.parse(replyPrompt.messages.at(-1).content[0].content);
+        const replyPrompt: LLMPrompt = runtime.generateWithTools.mock.calls.at(-1)![0];
+        const [told] = replyPrompt.messages.at(-2)!.content as { content: string }[];
+        const result = JSON.parse(told!.content);
         expect(result.generatedEdits).toEqual([{ append: { path: features, value: item } }]);
         const review = await prepareWorkspaceAuthoringReview({
           ...added.scope,

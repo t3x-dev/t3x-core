@@ -9,6 +9,7 @@ import {
   getCanonicalRepositoryPath,
   getProjectIdHistoryPath,
   getProjectIdRepoPath,
+  repositoryBranchHref,
 } from '@/domain/project/repoPath';
 import { type StateEntry, stateWorkspaceHref } from '@/domain/project/workspaceEntry';
 import { schemaDraftReturn } from '@/domain/schemas/schemaReading';
@@ -50,6 +51,23 @@ export function restoreShare(projectId: string, branch: string, address: string)
   } catch {
     // A stale address cannot be redirected to the current branch head.
   }
+}
+
+/** A reader has no draft and no chat of their own, so this names what they can do instead. */
+export function ReaderStart({ projectId, branch }: EntryControls) {
+  const base = getCanonicalRepositoryPath(usePathname()) ?? getProjectIdRepoPath(projectId);
+  const state = new URLSearchParams({ view: 'overview' });
+  return (
+    <>
+      <p>
+        You can read this project, but not change it. To chat and make changes here, ask its owner
+        for edit access.
+      </p>
+      <Link prefetch={false} href={repositoryBranchHref(base, '', branch, state)}>
+        Open State
+      </Link>
+    </>
+  );
 }
 
 export function useRepositoryTools(

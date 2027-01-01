@@ -432,7 +432,9 @@ describe('Workspace Assistant streaming boundary', () => {
       attemptIndex: 0,
       request: { maxOutputTokens: 512 },
     });
-    expect(third?.[0].request.tools).toBeUndefined();
+    // It reads what the first request read, so it has the same beginning.
+    expect(third?.[0].request.tools).toEqual(first?.[0].request.tools);
+    expect(third?.[0].request.messages[0]).toEqual(first?.[0].request.messages[0]);
     if (outcome === 'completed') {
       const receiptUrl = f.url.replace('/stream', '/operations/' + operation.operationId);
       const authoring = '/v1/projects/' + f.projectId + '/workspaces/ws/authoring';

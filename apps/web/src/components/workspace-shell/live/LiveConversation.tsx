@@ -149,12 +149,14 @@ export function LiveConversation({
               last={last === message}
               tools={catalog}
               active={
-                active &&
-                last === message &&
-                ((block?.kind !== 'input' &&
-                  block?.kind !== 'pull_request' &&
-                  block?.kind !== 'draft_commit') ||
-                  context.canEdit)
+                message.id === session.openId ||
+                (active &&
+                  last === message &&
+                  block?.kind !== 'proposal' &&
+                  ((block?.kind !== 'input' &&
+                    block?.kind !== 'pull_request' &&
+                    block?.kind !== 'draft_commit') ||
+                    context.canEdit))
               }
               proposal={proposal}
               saved={recorded}
