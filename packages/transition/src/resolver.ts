@@ -22,7 +22,10 @@ function descriptorKey(descriptor: ObjectDescriptor): string {
 
 function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
   if (left.length !== right.length) return false;
-  return left.every((value, index) => value === right[index]);
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
 }
 
 export class InMemoryObjectResolver implements ObjectResolver {
@@ -63,6 +66,13 @@ export async function resolveProtocolObject(
   }
 
   const object = parseProtocolBytes(bytes);
+  // The digest above covers these bytes, so equal bytes need no second digest.
+  if (
+    object.schema === descriptor.schema &&
+    bytesEqual(bytes, canonicalProtocolObjectBytes(object))
+  )
+    return object;
+
   const actual = describeProtocolObject(object);
   if (actual.kind !== descriptor.kind || actual.schema !== descriptor.schema) {
     throw new UnsupportedMediaTypeError(
@@ -74,10 +84,5 @@ export async function resolveProtocolObject(
       `Requested ${descriptor.digest}, but resolved object identifies as ${actual.digest}`
     );
   }
-
-  const canonical = canonicalProtocolObjectBytes(object);
-  if (!bytesEqual(bytes, canonical)) {
-    throw new NonCanonicalValueError('Resolved object bytes are not RFC 8785 canonical');
-  }
-  return object;
+  throw new NonCanonicalValueError('Resolved object bytes are not RFC 8785 canonical');
 }
