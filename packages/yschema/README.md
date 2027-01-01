@@ -137,3 +137,90 @@ Relation types use lowercase letters, numbers and `_`.
 
 Other names, such as the label `app.kubernetes.io/name`, can appear inside an
 `object` slot or a `free` node.
+
+## Rules and meaning
+
+The new form of a schema has two layers. Rules are checked by code. Meaning is never checked: it
+tells people and AI what a field is for.
+
+```typescript
+import { checkRules, readRuleSchema } from '@t3x-dev/yschema';
+
+const trip = readRuleSchema({
+  type: 'object',
+  required: ['start', 'end'],
+  properties: {
+    start: {
+      type: 'string',
+      format: 'date',
+      semantic: { description: 'The first day', ask: 'When would you like to leave?' },
+    },
+    end: { type: 'string', format: 'date' },
+    goal: { type: 'string', warn: { maxWords: 12 } },
+    status: { enum: ['to_book', 'booked'] },
+    reference: { type: 'string' },
+  },
+  if: { properties: { status: { const: 'booked' } }, required: ['status'] },
+  then: { required: ['reference'] },
+  rules: [{ on_or_after: ['end', 'start'] }],
+});
+
+checkRules(trip, { start: '2027-04-10', end: '2027-04-01' }).errors[0].message;
+// end must be on or after start (2027-04-10).
+```
+
+The form is official JSON Schema (2020-12) wherever it has a word, and the official tests of those
+words run with the tests of this package. T3X adds these words, and other tools skip them:
+
+| Word | What it says |
+| --- | --- |
+| `warn` | The rules in it only tell about a value. They never make `fits` false. |
+| `rules` | Conditions between fields: `on_or_after`, `after`, `on_or_before`, `before`, `at_least`, `more_than`, `at_most`, `less_than`, `same_as`, `points_to`, or an own function. |
+| `itemKey` | The field that names an item. Every item has it, and no two are the same. |
+| `maxWords` | The most words in a text. |
+| `functions` | Own rules, by name. |
+| `semantic` | `description`, `synonyms`, `instructions`, `examples`, `ask`, `mentioned`, `choices`. |
+
+A place such as `hotel/price` starts at the part that has the rule. A place that starts with a
+slash, such as `/people`, starts at the top of the document. `points_to` takes the field, the list,
+and the field to look in. Without the last one it looks at the names of a group.
+
+`readRuleSchema` refuses a schema that says something T3X would not check: an unknown word, a limit
+without an effect, or a condition about a field that does not exist. Names that start with `x-` are
+free to use. An official schema with words that T3X leaves out, such as `oneOf` or `$ref`, is refused
+too, so nobody thinks that they are checked.
+
+### Own functions
+
+A function is data, in the style of [JSON Logic](https://jsonlogic.com). It cannot repeat itself,
+reach the network or change a value.
+
+```json
+{
+  "long_trip_rest": {
+    "says": "A trip of more than 14 days needs a rest day.",
+    "takes": ["from", "to", "rest"],
+    "check": {
+      "or": [
+        { "<=": [{ "days_between": [{ "var": "from" }, { "var": "to" }] }, 14] },
+        { "!!": { "var": "rest" } }
+      ]
+    },
+    "examples": {
+      "fits": [["2027-04-10", "2027-04-12", null]],
+      "breaks": [["2027-04-01", "2027-04-30", null]]
+    }
+  }
+}
+```
+
+Use it as a rule: `{ "long_trip_rest": ["start", "end", "rest_day"] }`. The operations are `var`,
+`==`, `!=`, `<`, `<=`, `>`, `>=`, `and`, `or`, `!`, `!!`, `in`, `+`, `-`, `*`, `/`, `sum`, `count`
+and `days_between`. When a value is missing, a comparison has no answer and the rule holds, as a
+`CHECK` in a database does. `readRuleSchema` runs the examples and refuses a function that gives
+another answer.
+
+### Schemas of the old form
+
+`translateYSchema` reads a schema with `yschema: "0.1"` as the new form. Strict parts become errors,
+free parts become warnings, and it lists what has no form any more.

@@ -23,11 +23,19 @@ function isDate(text: string) {
   const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
   return month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1];
 }
-// RFC 3339 allows second 60, for a leap second.
+// RFC 3339 allows second 60 for a leap second, which only comes at 23:59 in UTC.
 const CLOCK = '([01]\\d|2[0-3]):[0-5]\\d:([0-5]\\d|60)(\\.\\d+)?';
 const OFFSET = '([Zz]|[+-]([01]\\d|2[0-3]):[0-5]\\d)';
 const isLocalTime = matches(new RegExp(`^${CLOCK}$`));
-const isTime = matches(new RegExp(`^${CLOCK}${OFFSET}$`));
+const TIME_RE = new RegExp(`^${CLOCK}${OFFSET}$`);
+function isTime(text: string) {
+  if (!TIME_RE.test(text)) return false;
+  if (text.slice(6, 8) !== '60') return true;
+  const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+  const offset = /([+-])(\d\d:\d\d)$/.exec(text);
+  const ahead = offset ? minutes(offset[2]) * (offset[1] === '+' ? 1 : -1) : 0;
+  return (minutes(text) - ahead + 1440) % 1440 === 1439;
+}
 
 const HOST_LABEL = '[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?';
 const HOST_RE = new RegExp(`^${HOST_LABEL}(\\.${HOST_LABEL})*$`);
@@ -50,14 +58,18 @@ function isIpv6(text: string) {
   );
 }
 
+/** RFC 5321 also allows a name in quotes, and the address of a computer in square brackets. */
 function isEmail(text: string) {
   const at = text.lastIndexOf('@');
   const name = text.slice(0, at);
+  const host = text.slice(at + 1);
+  const address = /^\[(ipv6:)?(.+)\]$/i.exec(host);
   return (
     at > 0 &&
     name.length <= 64 &&
-    /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/.test(name) &&
-    isHost(text.slice(at + 1))
+    (/^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/.test(name) ||
+      /^"([ !#-[\]-~]|\\[ -~])*"$/.test(name)) &&
+    (address ? (address[1] ? isIpv6 : isIpv4)(address[2]) : isHost(host))
   );
 }
 
@@ -65,7 +77,12 @@ function isEmail(text: string) {
 function isUri(text: string) {
   if (!/^[a-z][a-z0-9+.-]*:([a-z0-9\-._~:/?#[\]@!$&'()*+,;=]|%[0-9a-f]{2})+$/i.test(text))
     return false;
-  return !/^https?:/i.test(text) || /^https?:\/\/[^/?#]/i.test(text);
+  const authority = /^[^:]+:\/\/([^/?#]*)/.exec(text)?.[1];
+  if (/^https?:/i.test(text) && !authority) return false;
+  if (authority === undefined) return !/[[\]]/.test(text);
+  const parts = /^([^@[\]]*@)?(\[([^[\]]+)\]|[^:@[\]]*)(:\d*)?$/.exec(authority);
+  if (!parts || /[[\]]/.test(text.slice(text.indexOf(authority) + authority.length))) return false;
+  return parts[3] === undefined || isIpv6(parts[3]) || /^v[0-9a-f]+\..+$/i.test(parts[3]);
 }
 
 // ISO 4217, the currencies and funds in use. A fixed list gives the same answer everywhere.
