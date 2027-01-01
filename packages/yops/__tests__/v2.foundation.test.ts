@@ -130,7 +130,7 @@ function pictureTraded(before: YValue, left: string, right: string) {
   return picture(root, old);
 }
 
-describe('nothing can be removed', () => {
+describe('nothing can be removed', { timeout: 30_000 }, () => {
   const needs: Record<string, { before: YValue; step: Step }> = {
     set: { before: { a: 1 }, step: { set: '/a', to: 2 } },
     add: { before: {}, step: { add: 2, in: '', name: 'a' } },
@@ -166,7 +166,7 @@ describe('nothing can be removed', () => {
   });
 });
 
-describe('nothing is missing', () => {
+describe('nothing is missing', { timeout: 30_000 }, () => {
   const arrange = (start: YValue, names: string[]) =>
     reach(start, ['rename', 'move'], { names, values: [], limit: 99 });
 

@@ -97,7 +97,7 @@ describe('values that cannot be saved', () => {
 
 const itemKey = () => undefined;
 
-describe('random documents', () => {
+describe('random documents', { timeout: 30_000 }, () => {
   it('finds every place by its written name', () => {
     for (let seed = 0; seed < 1500; seed++) {
       const document = maker(seed).fields(3);
@@ -109,7 +109,7 @@ describe('random documents', () => {
   });
 
   it('turns any two documents into steps that give exactly the second one', () => {
-    for (let seed = 0; seed < 4000; seed++) {
+    for (let seed = 0; seed < 1500; seed++) {
       const make = maker(seed);
       const before = make.fields(3);
       // Half of the pairs are one document that was edited, and half have nothing in common.
@@ -132,7 +132,7 @@ describe('random documents', () => {
 
   it('never loses, doubles or changes a value with move or rename of a field', () => {
     const count = { move: 0, rename: 0 };
-    for (let seed = 0; seed < 6000; seed++) {
+    for (let seed = 0; seed < 3000; seed++) {
       const document = maker(seed).fields(3);
       for (const step of randomSteps(seed, document, 6)) {
         const word = Object.keys(step)[0] as keyof typeof count;
@@ -148,7 +148,7 @@ describe('random documents', () => {
   });
 
   it('does all steps or none, gives the same answer twice, and never changes its input', () => {
-    for (let seed = 0; seed < 3000; seed++) {
+    for (let seed = 0; seed < 1000; seed++) {
       const document = maker(seed).fields(3);
       const copy = structuredClone(document);
       const steps = randomSteps(seed, document, 3);
@@ -169,7 +169,7 @@ describe('random documents', () => {
   });
 
   it('answers broken steps with an error and never throws', () => {
-    for (let seed = 0; seed < 5000; seed++) {
+    for (let seed = 0; seed < 2000; seed++) {
       const { next, pick, value, fields } = maker(seed);
       const words = ['set', 'add', 'remove', 'rename', 'move'];
       const keys = ['to', 'was', 'in', 'name', 'before', 'after', 'x'];

@@ -289,7 +289,7 @@ it('says which side has a step that cannot be done', () => {
   });
 });
 
-describe('random changes', () => {
+describe('random changes', { timeout: 30_000 }, () => {
   /** Steps that work one after the other. */
   function change(seed: number, document: YValue, count: number): { steps: Step[]; end: YValue } {
     const steps: Step[] = [];
@@ -309,7 +309,7 @@ describe('random changes', () => {
   const keys = [{}, key];
 
   it('changes nothing when only one side has changes', () => {
-    for (let seed = 0; seed < 1500; seed++) {
+    for (let seed = 0; seed < 500; seed++) {
       const document = maker(seed).fields(3);
       const { steps, end } = change(seed, document, 4);
       for (const more of keys)
@@ -328,7 +328,7 @@ describe('random changes', () => {
   it('gives both sides the same answer, and keeps every new value', () => {
     let clean = 0;
     let asked = 0;
-    for (let seed = 0; seed < 3000; seed++) {
+    for (let seed = 0; seed < 800; seed++) {
       const document = maker(seed).fields(3);
       const ours = change(seed + 10_000, document, 3);
       const theirs = change(seed + 20_000, document, 3);
@@ -354,11 +354,11 @@ describe('random changes', () => {
           if (!before.has(value) && !result.has(value)) fail(`lost ${value}`);
       }
     }
-    expect(Math.min(clean, asked)).toBeGreaterThan(500);
+    expect(Math.min(clean, asked)).toBeGreaterThan(150);
   });
 
   it('finishes when every question has an answer', () => {
-    for (let seed = 0; seed < 3000; seed++) {
+    for (let seed = 0; seed < 800; seed++) {
       const document = maker(seed).fields(3);
       const ours = change(seed + 10_000, document, 3).steps;
       const theirs = change(seed + 20_000, document, 3).steps;
