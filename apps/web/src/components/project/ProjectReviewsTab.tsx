@@ -203,6 +203,7 @@ const ACTIVITY_LABELS: Record<ApiProjectPullRequestActivity['type'], string> = {
   checks_reran: 'Readiness rerun',
   commented: 'Commented',
   comment_answered: 'Comment answered',
+  copy_sent: 'Changes sent from a copy',
   comment_resolved: 'Comment resolved',
   comment_reopened: 'Comment unresolved',
   base_updated: 'Reviewed versions updated',

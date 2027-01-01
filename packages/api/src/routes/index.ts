@@ -15,6 +15,7 @@ export { collaborationReadRoutes } from './collaboration-reads.openapi';
 export { commitRoutes } from './commits.openapi';
 export { contextRoutes } from './context.openapi';
 export { conversationRoutes } from './conversations.openapi';
+export { copyPullRequestRoutes } from './copy-pull-requests.openapi';
 export { deploymentCapabilitiesRoutes } from './deployment-capabilities.openapi';
 export { diffRoutes } from './diff.openapi';
 export { exploreRoutes } from './explore.openapi';

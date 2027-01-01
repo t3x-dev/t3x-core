@@ -163,6 +163,7 @@ import { StateFieldDetails } from './StateFieldDetails';
 import { StateFieldSearch, StateFieldTable } from './StateFieldTable';
 import inspectionStyles from './StateInspection.module.css';
 import lineStyles from './StateLine.module.css';
+import { StateOriginalLine } from './StateOriginalLine';
 import { StatePageFrame } from './StatePageFrame';
 import frameStyles from './StatePageFrame.module.css';
 import { StatePageToolbar } from './StatePageToolbar';
@@ -1061,12 +1062,16 @@ export function ProjectStateTab({
   );
   const branchLine =
     canEditRepository && !focusedCommitHash && !editMode && headCommit ? (
-      <StateBranchLine
-        projectId={projectId}
-        branch={inspectedBranch}
-        head={headCommit.hash}
-        repositoryPath={repositoryPath ?? getProjectIdRepoPath(projectId)}
-      />
+      startedFrom?.kind === 'project' && inspectedBranch === 'main' ? (
+        <StateOriginalLine projectId={projectId} head={headCommit.hash} />
+      ) : (
+        <StateBranchLine
+          projectId={projectId}
+          branch={inspectedBranch}
+          head={headCommit.hash}
+          repositoryPath={repositoryPath ?? getProjectIdRepoPath(projectId)}
+        />
+      )
     ) : undefined;
   const checkLine = readinessLabel ? (
     <section aria-label="Check of this version" className={lineStyles.line} data-tone="warning">

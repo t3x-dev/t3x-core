@@ -187,6 +187,7 @@ const PullRequestActivitySchema = z.object({
     'checks_reran',
     'commented',
     'comment_answered',
+    'copy_sent',
     'comment_resolved',
     'comment_reopened',
     'base_updated',
@@ -628,6 +629,88 @@ pullRequestRoutes.openapi(comparePullRequestsRoute, async (c) => {
   );
 });
 
+/** Writes a pull request with its first checks. The caller has compared the two commits. */
+export async function recordPullRequest(
+  db: AnyDB,
+  input: {
+    projectId: string;
+    title: string;
+    description: string;
+    source: { branch: string; commit: RepositoryCommitView };
+    target: { branch: string; commit: RepositoryCommitView };
+    actor: Parameters<typeof actorAudit>[0];
+    changedNodes: number;
+    draft?: boolean;
+    reviewOwnerId?: string;
+    linkedWork?: string;
+  }
+) {
+  const { projectId, source, target, actor } = input;
+  const sourceCommit = source.commit;
+  const targetCommit = target.commit;
+  const pullRequest = await createPullRequest(db, {
+    projectId,
+    title: input.title,
+    description: input.description,
+    sourceBranch: source.branch,
+    targetBranch: target.branch,
+    sourceCommitHash: sourceCommit.hash,
+    targetBaseCommitHash: targetCommit.hash,
+    status: input.draft ? 'draft' : 'open',
+    authorId: actor.id,
+    authorKind: actor.kind,
+    ...(actor.delegator === undefined ? {} : { authorDelegatorId: actor.delegator.id }),
+    reviewOwnerId: input.reviewOwnerId,
+    linkedWork: input.linkedWork,
+    diffSummary: {
+      changed_nodes: input.changedNodes,
+      yops_operations: sourceCommit.yops_log_ids.length,
+      output_impacts: 0,
+      source_refs: sourceCommit.sources?.length ?? 0,
+    },
+  });
+  const startedAt = pullRequest.createdAt;
+  await replacePullRequestChecks(db, pullRequest.pullRequestId, [
+    {
+      kind: 'source_commit',
+      status: 'passed',
+      title: 'Source commit',
+      message: `${sourceCommit.hash} exists on ${source.branch}.`,
+      startedAt,
+      completedAt: startedAt,
+    },
+    {
+      kind: 'target_commit',
+      status: 'passed',
+      title: 'Target commit',
+      message: `${targetCommit.hash} exists on ${target.branch}.`,
+      startedAt,
+      completedAt: startedAt,
+    },
+    {
+      kind: 'merge_simulation',
+      status: 'pending',
+      title: 'Merge simulation',
+      message: 'Run readiness to prepare a deterministic merge.',
+      startedAt,
+    },
+  ]);
+  await addPullRequestActivity(db, pullRequest.pullRequestId, {
+    actorId: actor.id,
+    type: 'created',
+    message: 'Pull request created. Merge readiness checks are queued.',
+    details: {
+      ...actorAudit(actor),
+      source_branch: source.branch,
+      source_commit_id: sourceCommit.hash,
+      target_branch: target.branch,
+      target_commit_id: targetCommit.hash,
+    },
+    createdAt: pullRequest.createdAt,
+  });
+  return pullRequest;
+}
+
 const createPullRequestRoute = createRoute({
   method: 'post',
   path: '/v1/projects/{projectId}/pull-requests',
@@ -797,65 +880,17 @@ pullRequestRoutes.openapi(createPullRequestRoute, async (c) => {
     throw error;
   }
   const actor = createAuthority.principal.actor;
-  const pullRequest = await createPullRequest(db, {
+  const pullRequest = await recordPullRequest(db, {
     projectId,
     title: body.title,
     description: body.description,
-    sourceBranch: sourceBranch.name,
-    targetBranch: targetBranch.name,
-    sourceCommitHash: sourceCommit.hash,
-    targetBaseCommitHash: targetCommit.hash,
-    status: body.draft ? 'draft' : 'open',
-    authorId: actor.id,
-    authorKind: actor.kind,
-    ...(actor.delegator === undefined ? {} : { authorDelegatorId: actor.delegator.id }),
+    source: { branch: sourceBranch.name, commit: sourceCommit },
+    target: { branch: targetBranch.name, commit: targetCommit },
+    actor,
+    changedNodes,
+    draft: body.draft,
     reviewOwnerId: body.review_owner_id,
     linkedWork: body.linked_work,
-    diffSummary: {
-      changed_nodes: changedNodes,
-      yops_operations: sourceCommit.yops_log_ids.length,
-      output_impacts: 0,
-      source_refs: sourceCommit.sources?.length ?? 0,
-    },
-  });
-  const startedAt = pullRequest.createdAt;
-  await replacePullRequestChecks(db, pullRequest.pullRequestId, [
-    {
-      kind: 'source_commit',
-      status: 'passed',
-      title: 'Source commit',
-      message: `${sourceCommit.hash} exists on ${sourceBranch.name}.`,
-      startedAt,
-      completedAt: startedAt,
-    },
-    {
-      kind: 'target_commit',
-      status: 'passed',
-      title: 'Target commit',
-      message: `${targetCommit.hash} exists on ${targetBranch.name}.`,
-      startedAt,
-      completedAt: startedAt,
-    },
-    {
-      kind: 'merge_simulation',
-      status: 'pending',
-      title: 'Merge simulation',
-      message: 'Run readiness to prepare a deterministic merge.',
-      startedAt,
-    },
-  ]);
-  await addPullRequestActivity(db, pullRequest.pullRequestId, {
-    actorId: actor.id,
-    type: 'created',
-    message: 'Pull request created. Merge readiness checks are queued.',
-    details: {
-      ...actorAudit(actor),
-      source_branch: sourceBranch.name,
-      source_commit_id: sourceCommit.hash,
-      target_branch: targetBranch.name,
-      target_commit_id: targetCommit.hash,
-    },
-    createdAt: pullRequest.createdAt,
   });
   if (
     body.draft ||
@@ -999,7 +1034,7 @@ async function keptDecision(
 }
 
 /** Prepare the deterministic merge for an active PR and record its readiness checks. */
-async function runPullRequestReadiness(
+export async function runPullRequestReadiness(
   db: AnyDB,
   input: {
     projectId: string;
