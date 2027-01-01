@@ -52,6 +52,8 @@ const approvedPublicRoutes = new Set([
   'project-logo.openapi.ts::GET /v1/public/explore/projects/{projectId}/logo/{sha256}',
   'public-issues.openapi.ts::GET /v1/public/explore/projects/{projectId}/issues',
   'public-issues.openapi.ts::GET /v1/public/explore/projects/{projectId}/issues/{number}',
+  'public-pull-requests.openapi.ts::GET /v1/public/explore/projects/{projectId}/pull-requests',
+  'public-pull-requests.openapi.ts::GET /v1/public/explore/projects/{projectId}/pull-requests/{number}',
   'share.openapi.ts::GET /v1/share/{token}',
   'ws.ts::GET /ws',
   'yschema-composition.openapi.ts::GET /v1/public/explore/catalog',

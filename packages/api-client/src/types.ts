@@ -34,7 +34,8 @@ export type ApiResponse<T> = ApiSuccessResponse<T> | ApiErrorResponse;
 
 // Project types
 export type ProjectVisibility = 'private' | 'unlisted' | 'public';
-export type ProjectPublicReading = 'introduction' | 'values';
+/** `values` shares main. `all` also shares the other branches and the pull requests. */
+export type ProjectPublicReading = 'introduction' | 'values' | 'all';
 export type ProjectPublicIssues = 'off' | 'members' | 'everyone';
 
 export interface Project {

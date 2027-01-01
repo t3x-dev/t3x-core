@@ -3,6 +3,8 @@ import {
   PublicCatalogTagSuggestionsSchema,
   PublicProjectDetailSchema,
   PublicProjectPageSchema,
+  PublicPullRequestDetailSchema,
+  PublicPullRequestPageSchema,
   PublicRepositorySchema,
   SchemaTargetPageSchema,
 } from '@t3x-dev/api-client';
@@ -38,15 +40,60 @@ export async function fetchGuestProject(projectId: string, signal?: AbortSignal)
 
 /** Null when the project is private or does not exist. The server never says which. */
 export async function fetchPublicRepository(key: string, signal?: AbortSignal) {
-  const [owner, name] = JSON.parse(key) as [string, string];
+  const [owner, name, branch] = JSON.parse(key) as [string, string, string?];
+  const query = branch ? `?branch=${encodeURIComponent(branch)}` : '';
   try {
     return PublicRepositorySchema.parse(
-      await readGuestExplore(publicRepositoryQuery(owner, name), signal)
+      await readGuestExplore(`${publicRepositoryQuery(owner, name)}${query}`, signal)
     );
   } catch (error) {
     if (error instanceof ApiError && error.code === 'NOT_FOUND') return null;
     throw error;
   }
+}
+
+const pullRequests = (projectId: string) =>
+  `projects/${encodeURIComponent(projectId)}/pull-requests`;
+
+export async function fetchPublicPullRequests(
+  projectId: string,
+  query: { state: 'open' | 'done'; before?: string },
+  signal?: AbortSignal
+) {
+  const search = new URLSearchParams({ state: query.state });
+  if (query.before) search.set('before', query.before);
+  return PublicPullRequestPageSchema.parse(
+    await readGuestExplore(`${pullRequests(projectId)}?${search}`, signal)
+  );
+}
+
+/** A signed-in visitor also learns whether they can comment. */
+export async function fetchPublicPullRequest(
+  projectId: string,
+  number: string,
+  signedIn: boolean,
+  signal?: AbortSignal
+) {
+  const path = `${pullRequests(projectId)}/${number}`;
+  return PublicPullRequestDetailSchema.parse(
+    signedIn
+      ? await handleResponse(
+          await fetchWithTimeout(`${API_V1}/explore/${path}`, undefined, undefined, signal)
+        )
+      : await readGuestExplore(path, signal)
+  );
+}
+
+export async function commentOnPublicPullRequest(projectId: string, number: string, body: string) {
+  return PublicPullRequestDetailSchema.parse(
+    await handleResponse(
+      await fetchWithTimeout(`${API_V1}/explore/${pullRequests(projectId)}/${number}/comments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ body }),
+      })
+    )
+  );
 }
 
 /** The projects this person changed last, newest first. */

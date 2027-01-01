@@ -21,6 +21,15 @@ changes content.
   from before this choice keeps, so nothing that was written for the team becomes public by itself.
   Visitors have their own routes (`/v1/public/explore/…/issues` and `/v1/explore/…/issues`). These
   name people instead of accounts and leave out every other branch.
+- **Branches and pull requests.** The owner also chooses how much visitors read, with
+  `public_reading`. `values` shares `main`. `all` shares every branch and the pull requests with
+  their comments. A new public project starts with `all`, as on GitHub. A project that was public
+  before keeps what it had until its owner agrees to more. Drafts and sources are never public.
+  Visitors have their own routes here too. They comment where `public_issues` is `everyone`, and
+  cannot resolve, close or merge.
+- **Words of strangers.** A comment by a visitor carries `from_visitor`. It is left out of the
+  comments that Workspace AI and connected apps work from, because anyone can write one. People
+  read it on the page of the pull request.
 
 Issues stay in the T3X where they were written. A project file does not carry them, as it does not
 carry pull requests.

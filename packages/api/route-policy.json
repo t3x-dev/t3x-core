@@ -2307,6 +2307,34 @@
       "path": "/v1/explore/projects/{projectId}/issues/{number}/events",
       "policy": "authenticated",
       "rationale": "A signed-in person, and only where the owner lets everyone write issues. Closes and reopens only their own."
+    },
+    {
+      "source": "public-pull-requests.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/projects/{projectId}/pull-requests",
+      "policy": "public",
+      "rationale": "Public projects whose owner shares all branches. Returns names, never account ids, and no relations."
+    },
+    {
+      "source": "public-pull-requests.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/projects/{projectId}/pull-requests/{number}",
+      "policy": "public",
+      "rationale": "Public projects whose owner shares all branches. Returns names, never account ids, and no relations."
+    },
+    {
+      "source": "public-pull-requests.openapi.ts",
+      "method": "GET",
+      "path": "/v1/explore/projects/{projectId}/pull-requests/{number}",
+      "policy": "authenticated",
+      "rationale": "Public projects whose owner shares all branches. Returns names, never account ids, and no relations."
+    },
+    {
+      "source": "public-pull-requests.openapi.ts",
+      "method": "POST",
+      "path": "/v1/explore/projects/{projectId}/pull-requests/{number}/comments",
+      "policy": "authenticated",
+      "rationale": "A signed-in person, and only where the owner shares all branches and lets everyone write. The comment is marked as a visitor's."
     }
   ]
 }

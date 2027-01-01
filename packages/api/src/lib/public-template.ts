@@ -108,6 +108,8 @@ export async function readPublicTemplate(
           })),
           moreCommits: page.has_more,
         },
+    branch: 'main',
+    branches: null,
     issues: 'off' as const,
     use: introductionOnly
       ? null

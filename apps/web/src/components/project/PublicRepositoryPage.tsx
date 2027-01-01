@@ -29,6 +29,7 @@ import {
   type PublicRepositoryView,
   publicRepositoryRoute,
 } from '@/domain/project/publicRepository';
+import { pullRequestsHref, repositoryBranchHref } from '@/domain/project/repoPath';
 import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 import { sharedRules } from '@/domain/schemas/schemaRules';
 import { usePublicRepository } from '@/hooks/explore/useExploreData';
@@ -36,9 +37,11 @@ import { useExploreSession } from '@/hooks/explore/useExploreSession';
 import { IssueViewerContext } from '@/hooks/projects/useIssueViewer';
 import { useDocumentTitle } from '@/hooks/shared/useDocumentTitle';
 import type { ApiCommit } from '@/types/api';
+import { PublicPullRequestList, PublicPullRequestPage } from './PublicPullRequests';
 import styles from './PublicRepositoryPage.module.css';
 import { tabIcons } from './projectTabIcons';
 import { RepositoryMark } from './RepositoryIdentity';
+import { StateBranchControls } from './StateBranchControls';
 import { StateOverviewView } from './StateOverviewView';
 import { UseThis } from './UseThis';
 
@@ -46,8 +49,12 @@ const TABS: { view: PublicRepositoryView; label: string; suffix: string }[] = [
   { view: 'state', label: 'State', suffix: '' },
   { view: 'schemas', label: 'Schema', suffix: '/schemas' },
   { view: 'history', label: 'History', suffix: '/history' },
+  { view: 'reviews', label: 'Reviews', suffix: '/reviews' },
   { view: 'community', label: 'Community', suffix: '/community' },
 ];
+
+/** These show one branch. The other parts belong to the whole project. */
+const BRANCH_VIEWS = new Set<PublicRepositoryView>(['state', 'schemas', 'history']);
 
 function Page({
   label,
@@ -77,7 +84,7 @@ function StateTab({ data }: { data: PublicRepository }) {
             schema: 't3x/commit/v2',
             project_id: project.projectId,
             parents: [],
-            branch: 'main',
+            branch: data.branch,
             sources: null,
             provenance: null,
             message: head.message,
@@ -87,7 +94,7 @@ function StateTab({ data }: { data: PublicRepository }) {
             content: { ...values.content, relations: [] } as ApiCommit['content'],
           }
         : null,
-    [head, values, project.projectId]
+    [head, values, project.projectId, data.branch]
   );
   return (
     <StateOverviewView
@@ -195,24 +202,66 @@ function HistoryTab({ data }: { data: PublicRepository }) {
   );
 }
 
-/** Issues, as on GitHub: everyone reads them, and a signed-in person takes part. */
-function CommunityTab({
-  data,
-  base,
-  issue,
-  viewer,
-}: {
+interface TalkProps {
   data: PublicRepository;
   base: string;
-  issue?: string;
   viewer: ExploreViewer;
-}) {
+}
+
+/** Leads someone who may write here to signing in, or says that only collaborators write. */
+function WhoWrites({ data, what, here }: { data: PublicRepository; what: string; here: string }) {
+  return data.issues === 'everyone' ? (
+    <Button asChild className="justify-self-start">
+      <Link href={accountAccessHref('login', here)}>Sign in to {what}</Link>
+    </Button>
+  ) : (
+    <p className={styles.empty}>Only collaborators can write here.</p>
+  );
+}
+
+/** Pull requests, as on GitHub: everyone reads them, and a signed-in person comments. */
+function ReviewsTab({ data, base, viewer, number }: TalkProps & { number?: string }) {
+  const place = { projectId: data.project.projectId, repositoryPath: base };
+  const guest = viewer === 'guest';
+  return (
+    <IssueViewerContext value={guest ? 'guest' : 'visitor'}>
+      <Page label={number ? 'Pull request' : 'Reviews'}>
+        {!data.branches ? (
+          <>
+            <PageTitle title="Reviews" />
+            <p className={styles.empty}>The pull requests of this project are not public</p>
+          </>
+        ) : number ? (
+          <PublicPullRequestPage
+            {...place}
+            number={number}
+            signedIn={!guest}
+            closed={
+              <WhoWrites
+                data={data}
+                what="comment"
+                here={pullRequestsHref('', base, Number(number))}
+              />
+            }
+          />
+        ) : (
+          <>
+            <PageTitle title="Reviews" />
+            <PublicPullRequestList {...place} />
+          </>
+        )}
+      </Page>
+    </IssueViewerContext>
+  );
+}
+
+/** Issues, as on GitHub: everyone reads them, and a signed-in person takes part. */
+function CommunityTab({ data, base, issue, viewer }: TalkProps & { issue?: string }) {
   const raising = useSearchParams().has('new');
   const place = { projectId: data.project.projectId, repositoryPath: base };
   const guest = viewer === 'guest';
   const writes = data.issues === 'everyone';
-  const signIn = (to: string) => (guest ? accountAccessHref('login', to) : to);
-  const rule = <p className={styles.empty}>Only collaborators can write issues here.</p>;
+  const newIssue = newIssueHref(base);
   if (data.issues === 'off')
     return (
       <Page label="Community">
@@ -227,15 +276,7 @@ function CommunityTab({
           <IssuePage
             {...place}
             number={issue}
-            closed={
-              writes ? (
-                <Button asChild className="justify-self-start">
-                  <Link href={signIn(issueHref(base, issue))}>Sign in to answer</Link>
-                </Button>
-              ) : (
-                rule
-              )
-            }
+            closed={<WhoWrites data={data} what="answer" here={issueHref(base, issue)} />}
           />
         ) : raising && writes && !guest ? (
           <>
@@ -249,12 +290,14 @@ function CommunityTab({
               action={
                 writes && (
                   <Button asChild size="sm">
-                    <Link href={signIn(newIssueHref(base))}>New issue</Link>
+                    <Link href={guest ? accountAccessHref('login', newIssue) : newIssue}>
+                      New issue
+                    </Link>
                   </Button>
                 )
               }
             />
-            {!writes && rule}
+            {!writes && <WhoWrites data={data} what="" here={base} />}
             <IssueList {...place} />
           </>
         )}
@@ -285,7 +328,7 @@ export function PublicRepositoryPage({
   unavailable: ReactNode;
 }) {
   const pathname = usePathname();
-  const route = publicRepositoryRoute(pathname);
+  const route = publicRepositoryRoute(pathname, useSearchParams().toString());
   return route ? (
     <PublicRepositoryContent {...route} viewer={viewer} unavailable={unavailable} />
   ) : (
@@ -298,6 +341,8 @@ function PublicRepositoryContent({
   name,
   view,
   issue,
+  pullRequest,
+  branch,
   viewer,
   unavailable,
 }: NonNullable<ReturnType<typeof publicRepositoryRoute>> & {
@@ -306,9 +351,24 @@ function PublicRepositoryContent({
 }) {
   const router = useRouter();
   useSignedInElsewhere(viewer);
-  const { data, error, notFound, loading, retry } = usePublicRepository(owner, name);
-  const suffix = issue ? `/issues/${issue}` : (TABS.find((tab) => tab.view === view)?.suffix ?? '');
-  const tabs = TABS.filter((tab) => tab.view !== 'community' || (data && data.issues !== 'off'));
+  const { data, error, notFound, loading, retry } = usePublicRepository(owner, name, branch);
+  const tab = TABS.find((entry) => entry.view === view) ?? TABS[0]!;
+  const tabs = TABS.filter((entry) =>
+    entry.view === 'reviews'
+      ? data?.branches
+      : entry.view !== 'community' || (data && data.issues !== 'off')
+  );
+  /** State, Schema and History stay on the chosen branch. */
+  const addressOf = (entry: (typeof TABS)[number], on = branch) =>
+    BRANCH_VIEWS.has(entry.view)
+      ? repositoryBranchHref('', entry.suffix, on ?? null)
+      : entry.suffix;
+  // The rest of this address, which a renamed project and a sign-in keep.
+  const suffix = issue
+    ? issueHref('', issue)
+    : pullRequest
+      ? `/pull-requests?pr=${pullRequest}`
+      : addressOf(tab);
   const path = data?.project.path;
   // A renamed project keeps answering at its old address, and moves on to its own.
   const moved = path && path.toLowerCase() !== `/${owner}/${name}`.toLowerCase();
@@ -340,6 +400,16 @@ function PublicRepositoryContent({
               <h1>{data?.project.name ?? name}</h1>
             </Link>
             <span className={headerStyles.contextBadge}>Public</span>
+            {data?.branches && data.branches.length > 1 && BRANCH_VIEWS.has(view) && (
+              <StateBranchControls
+                appearance="subtle"
+                branch={data.branch}
+                branchOptions={data.branches}
+                headCommitHash={data.values?.commits[0]?.hash ?? null}
+                showCreate={false}
+                onBranchChange={(next) => router.push(`${base}${addressOf(tab, next)}`)}
+              />
+            )}
           </>
         }
         end={
@@ -363,20 +433,20 @@ function PublicRepositoryContent({
         }
         secondaryNavigation={
           <nav className={headerStyles.tabs} aria-label="Project views">
-            {tabs.map((tab) => {
-              const Icon = tabIcons[tab.view];
+            {tabs.map((entry) => {
+              const Icon = tabIcons[entry.view];
               return (
                 <Link
-                  key={tab.view}
-                  href={`${base}${tab.suffix}`}
+                  key={entry.view}
+                  href={`${base}${addressOf(entry)}`}
                   draggable={false}
                   prefetch={false}
                   scroll={false}
                   className={headerStyles.tab}
-                  aria-current={tab.view === view ? 'page' : undefined}
+                  aria-current={entry.view === view ? 'page' : undefined}
                 >
                   <Icon aria-hidden="true" />
-                  {tab.label}
+                  {entry.label}
                   <NavigationFeedback />
                 </Link>
               );
@@ -394,6 +464,8 @@ function PublicRepositoryContent({
         <HistoryTab data={data} />
       ) : view === 'community' ? (
         <CommunityTab data={data} base={base} issue={issue} viewer={viewer} />
+      ) : view === 'reviews' ? (
+        <ReviewsTab data={data} base={base} number={pullRequest} viewer={viewer} />
       ) : (
         <StateTab data={data} />
       )}

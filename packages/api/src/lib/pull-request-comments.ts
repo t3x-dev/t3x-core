@@ -27,6 +27,7 @@ export function pullRequestComments(
         body: message,
         author_id: actorId,
         created_at: at,
+        ...(details?.visitor === true && { from_visitor: true }),
         about: (details?.about as PullRequestComment['about']) ?? null,
         resolved: null,
         answered: null,
@@ -42,7 +43,10 @@ export function pullRequestComments(
   return [...comments.values()];
 }
 
-/** What still waits for an answer on this branch, oldest first. */
+/**
+ * What still waits for an answer on this branch, oldest first. An AI works from this list, so it
+ * holds only what people with access wrote. Anyone can write a comment in a public project.
+ */
 export async function openBranchComments(
   db: AnyDB,
   projectId: string,
@@ -54,7 +58,9 @@ export async function openBranchComments(
       pullRequestComments(pullRequest, await listPullRequestActivity(db, pullRequest.pullRequestId))
     )
   );
-  return found.flat().filter(({ resolved, answered }) => !resolved && !answered);
+  return found
+    .flat()
+    .filter(({ resolved, answered, from_visitor }) => !resolved && !answered && !from_visitor);
 }
 
 export interface CommentAddress {

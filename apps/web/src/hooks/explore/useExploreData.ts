@@ -135,10 +135,10 @@ export function usePublicProject(projectId: string, viewer: ExploreViewer) {
 export function useOwnRecentProjects(scope: string, enabled: boolean) {
   return useExploreResource(fetchOwnRecentProjects, scope, enabled);
 }
-export function usePublicRepository(owner: string, name: string, enabled = true) {
+export function usePublicRepository(owner: string, name: string, branch?: string, enabled = true) {
   const { data, ...read } = useExploreResource(
     fetchPublicRepository,
-    JSON.stringify([owner, name]),
+    JSON.stringify(branch ? [owner, name, branch] : [owner, name]),
     enabled
   );
   return { ...read, data: data ?? undefined, notFound: data === null };

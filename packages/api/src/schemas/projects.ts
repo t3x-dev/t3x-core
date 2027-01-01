@@ -38,7 +38,7 @@ const ProviderConfigSchema = z
 
 export const ProjectVisibilitySchema = z.enum(['private', 'unlisted', 'public']);
 /** What a public project shows without access. */
-export const ProjectPublicReadingSchema = z.enum(['introduction', 'values']);
+export const ProjectPublicReadingSchema = z.enum(['introduction', 'values', 'all']);
 export const ProjectPublicIssuesSchema = z.enum(['off', 'members', 'everyone']);
 
 // Project entity

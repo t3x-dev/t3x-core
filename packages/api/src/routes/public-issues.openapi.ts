@@ -9,14 +9,13 @@ import {
   ProjectIssueDetailSchema,
   ProjectIssuePageSchema,
 } from '@t3x-dev/api-client';
-import { type AnyDB, findProjectById, findUserProfilesByIds } from '@t3x-dev/storage';
+import type { AnyDB, Project } from '@t3x-dev/storage';
 import type { Context } from 'hono';
-import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { changeIssue, raiseIssue, readIssue, readIssuePage } from '../lib/project-issues';
-import { sharesValues } from '../lib/public-repository';
+import { openPublicProject, publicNames, requireVisitor } from '../lib/public-access';
+import { sharesAll, sharesValues } from '../lib/public-repository';
 import { requestPersonId } from '../lib/request-person';
-import { getRequestPrincipal } from '../lib/request-principal';
 import { failureResponse, SuccessResponseSchema } from '../schemas/common';
 import {
   IssueEventSchema,
@@ -36,29 +35,16 @@ const detail = {
 const missing = failureResponse('No public project or issue here');
 const denied = failureResponse('Only collaborators can write issues in this project');
 
-/** Private, missing and switched off look the same. */
-async function open(
-  c: Context,
-  projectId: string,
-  write = false
-): Promise<Response | { db: AnyDB; writes: boolean }> {
-  const db = await getDB();
-  c.header('Cache-Control', 'private, no-store');
-  const project = await findProjectById(db, projectId);
-  if (!project || !sharesValues(project) || project.publicIssues === 'off')
-    return errorResponse(c, 'NOT_FOUND', 'Public issues unavailable');
-  if (write && project.publicIssues !== 'everyone')
-    return errorResponse(c, 'FORBIDDEN', 'Only collaborators can write issues in this project.');
-  return { db, writes: project.publicIssues === 'everyone' };
-}
+const open = (c: Context, projectId: string) =>
+  openPublicProject(
+    c,
+    projectId,
+    (project) => sharesValues(project) && project.publicIssues !== 'off'
+  );
 
 async function named<T extends ProjectIssue>(db: AnyDB, issues: T[], others: string[] = []) {
   const ids = [...issues.map(({ author_id }) => author_id), ...others];
-  const people = await findUserProfilesByIds(db, [
-    ...new Set(ids.flatMap((id) => (id.startsWith('user:') ? [id.slice(5)] : []))),
-  ]);
-  const names = new Map(people.map((user) => [`user:${user.id}`, `@${user.username}`]));
-  const name = (id: string) => names.get(id) ?? 'Someone';
+  const name = await publicNames(db, ids);
   return {
     name,
     issues: issues.map((issue) => ({
@@ -70,7 +56,8 @@ async function named<T extends ProjectIssue>(db: AnyDB, issues: T[], others: str
   };
 }
 
-async function toVisitor(db: AnyDB, issue: ProjectIssueDetail, writes: boolean) {
+async function toVisitor(db: AnyDB, issue: ProjectIssueDetail, project: Project) {
+  const writes = project.publicIssues === 'everyone';
   const { name, issues } = await named(
     db,
     [issue],
@@ -80,8 +67,7 @@ async function toVisitor(db: AnyDB, issue: ProjectIssueDetail, writes: boolean) 
     ...issues[0]!,
     now: issue.about?.branch === 'main' ? issue.now : null,
     events: issue.events.map((event) => ({ ...event, actor_id: name(event.actor_id) })),
-    // Visitors cannot open pull requests yet.
-    fixed_by: [],
+    fixed_by: sharesAll(project) ? issue.fixed_by : [],
     can_answer: writes && issue.can_answer,
     can_change_status: writes && issue.can_change_status,
   };
@@ -117,7 +103,7 @@ async function readPublic(c: Context, projectId: string, number: number) {
   const person = { personId: requestPersonId(c), canEdit: false };
   const issue = await readIssue(access.db, projectId, number, person);
   if (!issue) return errorResponse(c, 'NOT_FOUND', `Issue #${number} was not found.`);
-  const data = await toVisitor(access.db, issue, access.writes);
+  const data = await toVisitor(access.db, issue, access.project);
   return c.json({ success: true as const, data }, 200);
 }
 
@@ -150,14 +136,12 @@ publicIssueRoutes.openapi(visitorReadRoute, (c) => {
 });
 
 async function visitor(c: Context, projectId: string) {
-  const access = await open(c, projectId, true);
+  const access = await open(c, projectId);
   if (access instanceof Response) return access;
-  const personId = requestPersonId(c);
-  const { projectId: only, namespaceId } = getRequestPrincipal(c)?.credential ?? {};
-  // A key that was made for one project or one space does not write anywhere else.
-  return personId && !only && !namespaceId
-    ? { db: access.db, person: { personId, canEdit: false } }
-    : errorResponse(c, 'FORBIDDEN', 'Only a person can write in an issue.');
+  const personId = requireVisitor(c, access.project);
+  return personId instanceof Response
+    ? personId
+    : { ...access, person: { personId, canEdit: false } };
 }
 
 const visitorRaiseRoute = createRoute({
@@ -177,14 +161,14 @@ publicIssueRoutes.openapi(visitorRaiseRoute, async (c) => {
   const input = c.req.valid('json');
   const access = await visitor(c, projectId);
   if (access instanceof Response) return access;
-  const { db, person } = access;
+  const { db, project, person } = access;
   // The answer must not tell whether another branch or a value on it exists.
   if (input.about && input.about.branch !== 'main')
     return errorResponse(c, 'NOT_FOUND', 'Only values on main can be chosen.');
   const created = await raiseIssue(db, projectId, person.personId, input);
   if ('missing' in created) return errorResponse(c, 'NOT_FOUND', created.missing);
   const issue = (await readIssue(db, projectId, created.number, person))!;
-  return c.json({ success: true as const, data: await toVisitor(db, issue, true) }, 201);
+  return c.json({ success: true as const, data: await toVisitor(db, issue, project) }, 201);
 });
 
 const visitorEventRoute = createRoute({
@@ -209,8 +193,8 @@ publicIssueRoutes.openapi(visitorEventRoute, async (c) => {
   const event = c.req.valid('json');
   const access = await visitor(c, projectId);
   if (access instanceof Response) return access;
-  const { db, person } = access;
+  const { db, project, person } = access;
   const issue = await changeIssue(db, projectId, number, person, event);
   if (typeof issue === 'string') return issueEventError(c, number, event.kind, issue);
-  return c.json({ success: true as const, data: await toVisitor(db, issue, true) }, 200);
+  return c.json({ success: true as const, data: await toVisitor(db, issue, project) }, 200);
 });

@@ -18,7 +18,7 @@ it.each([
   '/.well-known/oauth-authorization-server',
   '/dana',
   '/dana/kyoto/settings',
-  '/dana/kyoto/branches/draft/schemas',
+  '/dana/kyoto/branches/draft/reviews',
   '/dana/new',
   '/dana/settings',
   '/settings/profile',
@@ -28,8 +28,29 @@ it.each([
   expect(publicRepositoryRoute(path)).toBeNull();
 });
 
-it('leaves a chosen branch or draft to the people with access', () => {
+it('reads a branch and a pull request, which the server shows only when they are shared', () => {
+  expect(publicRepositoryRoute('/dana/kyoto/branches/food%2Fkyoto')).toMatchObject({
+    view: 'state',
+    branch: 'food/kyoto',
+  });
+  expect(publicRepositoryRoute('/dana/kyoto/branches/food/history')).toMatchObject({
+    view: 'history',
+    branch: 'food',
+  });
+  expect(publicRepositoryRoute('/dana/kyoto/reviews', '?state=done')).toMatchObject({
+    view: 'reviews',
+  });
+  expect(publicRepositoryRoute('/dana/kyoto/pull-requests', '?pr=3&prTab=overview')).toMatchObject({
+    view: 'reviews',
+    pullRequest: '3',
+  });
+});
+
+it('leaves drafts and everything else in the address to the people with access', () => {
   expect(publicRepositoryRoute('/dana/kyoto', '?branch=draft')).toBeNull();
+  expect(publicRepositoryRoute('/dana/kyoto/pull-requests', '?new=1')).toBeNull();
+  expect(publicRepositoryRoute('/dana/kyoto/pull-requests', '?pr=x')).toBeNull();
+  expect(publicRepositoryRoute('/dana/kyoto/reviews', '?workspace=w')).toBeNull();
 });
 
 it('opens the issues of a public project with what their pages keep in the address', () => {

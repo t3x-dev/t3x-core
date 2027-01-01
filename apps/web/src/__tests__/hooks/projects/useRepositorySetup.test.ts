@@ -71,7 +71,7 @@ it('creates an empty public project in one request and resumes setup without rep
     project_id: 'p',
     name: 'Test',
     visibility: 'public',
-    public_reading: 'values',
+    public_reading: 'all',
     public_issues: 'everyone',
   });
   mocks.conversation.mockRejectedValueOnce(new Error('Try again'));
@@ -86,7 +86,7 @@ it('creates an empty public project in one request and resumes setup without rep
   expect(mocks.create).toHaveBeenCalledExactlyOnceWith('Test', undefined, 'team', undefined, {
     visibility: 'public',
     confirm_publication: true,
-    public_reading: 'values',
+    public_reading: 'all',
     public_issues: 'everyone',
   });
   expect(mocks.visibility).not.toHaveBeenCalled();

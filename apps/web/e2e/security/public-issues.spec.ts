@@ -104,7 +104,7 @@ test.describe('issues of a public project', () => {
       await page.getByRole('button', { name: 'Save visibility' }).click();
       await expect(page.getByText('Visibility saved as Public.')).toBeVisible();
       await guest.goto(issue);
-      await expect(guest.getByText('Only collaborators can write issues here.')).toBeVisible();
+      await expect(guest.getByText('Only collaborators can write here.')).toBeVisible();
       await expect(guest.getByLabel('Your answer')).toHaveCount(0);
       await guest.setViewportSize({ width: 390, height: 844 });
       await guest.screenshot(shot('05-visitor-phone'));

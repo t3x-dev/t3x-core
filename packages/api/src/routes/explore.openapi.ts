@@ -138,6 +138,12 @@ const visitorRepositoryRoute = createRoute({
         .literal('false')
         .optional()
         .describe('Read the introduction only, for example to check that the project is public.'),
+      branch: z
+        .string()
+        .min(1)
+        .max(200)
+        .optional()
+        .describe('A branch other than main. Only when the owner shares all branches.'),
     }),
   },
   responses: {
@@ -345,15 +351,16 @@ exploreRoutes.openapi(visitorProjectRoute, (c) =>
 );
 exploreRoutes.openapi(visitorRepositoryRoute, async (c) => {
   const { owner, name } = c.req.valid('param');
-  const introductionOnly = c.req.valid('query').values === 'false';
+  const { values, branch } = c.req.valid('query');
+  const introductionOnly = values === 'false';
   c.header('Cache-Control', 'private, no-store');
   const db = await getDB();
   const found = await resolveRepositoryProjectWithAddress(db, owner, name);
   // A private project answers exactly like one that does not exist.
   const data =
     found?.project.visibility === 'public'
-      ? await readPublicRepository(db, found.project, found.address, introductionOnly)
-      : found
+      ? await readPublicRepository(db, found.project, found.address, introductionOnly, branch)
+      : found || branch
         ? null
         : await readPublicTemplate(c, db, owner, name, introductionOnly);
   if (!data) return errorResponse(c, 'NOT_FOUND', 'Public project unavailable');

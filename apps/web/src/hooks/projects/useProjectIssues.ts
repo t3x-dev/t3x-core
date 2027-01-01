@@ -12,6 +12,7 @@ import {
   type ProjectIssueEventInput,
 } from '@/queries/issues';
 import { fetchProjectPullRequest } from '@/queries/projectPullRequests';
+import { fetchPublicPullRequest } from '@/queries/publicPullRequests';
 import { useIssueViewer } from './useIssueViewer';
 
 const KEY = 'project-issues';
@@ -38,9 +39,12 @@ export function useProjectNumber(projectId: string, number: string) {
       try {
         return { issue: await getProjectIssue(projectId, number, viewer, signal) };
       } catch (error) {
-        if (viewer !== 'team' || !notFound(error)) throw error;
+        if (!notFound(error)) throw error;
         // When it is neither, say that the issue is missing.
-        const found = await fetchProjectPullRequest(projectId, Number(number)).catch(() => null);
+        const found = await (viewer === 'team'
+          ? fetchProjectPullRequest(projectId, Number(number))
+          : fetchPublicPullRequest(projectId, number, false, signal)
+        ).catch(() => null);
         if (found) return { pullRequest: found.number };
         throw error;
       }

@@ -95,7 +95,7 @@ export function useRepositorySetup() {
                 ? {
                     visibility,
                     confirm_publication: true,
-                    public_reading: 'values',
+                    public_reading: 'all',
                     public_issues: 'everyone',
                   }
                 : undefined
@@ -111,7 +111,7 @@ export function useRepositorySetup() {
           expected_visibility: 'private',
           visibility,
           confirm_publication: true,
-          public_reading: 'values',
+          public_reading: 'all',
           public_issues: 'everyone',
         });
       return { project: state.project, workspaceId: state.workspace?.id };
