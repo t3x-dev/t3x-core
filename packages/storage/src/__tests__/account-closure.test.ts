@@ -12,7 +12,6 @@ import {
 } from '../queries/account-closure';
 import { createApiKey, findApiKeyByValue } from '../queries/api-keys';
 import { listProjectGrantViews } from '../queries/collaboration-reads';
-import { listPublicContentSnapshots } from '../queries/content-snapshots';
 import { findConversationById, insertConversation } from '../queries/conversations';
 import { setGlobalSetting } from '../queries/global-settings';
 import {
@@ -161,7 +160,6 @@ describe('Closing and erasing an account', () => {
       expect(await findProjectById(db, project.projectId)).toBeNull();
     }
     expect(await findProjectById(db, others.projectId)).not.toBeNull();
-    expect((await listPublicContentSnapshots(db, { limit: 10 })).items).toEqual([]);
     expect(await searchUserProfiles(db, 'ann')).toEqual([]);
     expect(await findUserProfilesByIds(db, [ann.id, bo.id])).toEqual(
       expect.arrayContaining([
@@ -175,7 +173,6 @@ describe('Closing and erasing an account', () => {
     expect(await findProjectById(db, open.projectId)).not.toBeNull();
     expect(await findProjectById(db, publicOne.projectId)).not.toBeNull();
     expect(await findProjectById(db, earlier.projectId)).toBeNull();
-    expect((await listPublicContentSnapshots(db, { limit: 10 })).items).toHaveLength(1);
     expect((await searchUserProfiles(db, 'ann')).map((found) => found.id)).toEqual([ann.id]);
     // Old secrets stay dead.
     expect(await findActiveSessionByToken(db, 't3xs_ann', NOW)).toBeNull();

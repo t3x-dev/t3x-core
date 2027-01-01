@@ -10,7 +10,7 @@ const state = vi.hoisted(() => ({
   query: '',
   plan: null as null | object,
   operator: false,
-  actions: ['content:manage'],
+  actions: ['namespace:update'],
 }));
 
 vi.mock('next/navigation', () => ({
@@ -53,7 +53,7 @@ beforeEach(() => {
     query: '',
     plan: null,
     operator: false,
-    actions: ['content:manage'],
+    actions: ['namespace:update'],
   });
 });
 
@@ -71,7 +71,6 @@ it('has one menu with every page, and marks the current one', () => {
     ['Connections', '/settings/connections'],
     ['Members', '/settings/members'],
     ['Webhooks', '/settings/automations'],
-    ['Published', '/settings/content'],
     ['Usage', '/settings/usage'],
   ]);
   expect(menu().getByRole('link', { current: 'page' })).toHaveTextContent('Members');

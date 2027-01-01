@@ -7,7 +7,6 @@ import { ExploreExperience } from '@/components/explore/ExploreExperience';
 const mocks = vi.hoisted(() => ({
   query: '',
   picks: vi.fn(),
-  content: vi.fn(),
   push: vi.fn(),
   replace: vi.fn(),
   catalog: vi.fn(),
@@ -26,7 +25,6 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
 }));
 vi.mock('@/infrastructure/exploreEditorPicks', () => ({ fetchExploreEditorPicks: mocks.picks }));
-vi.mock('@/infrastructure/contentSnapshots', () => ({ fetchContentPage: mocks.content }));
 vi.mock('@/infrastructure/explore', () => ({
   fetchPublicProjects: mocks.publicProjects,
   fetchPublicProject: mocks.publicProject,
@@ -84,7 +82,6 @@ beforeEach(() => {
   mocks.picks.mockResolvedValue({
     items: [{ kind: 'schema', item, reason: item.editorial.reason, editor: 'T3X' }],
   });
-  mocks.content.mockResolvedValue({ items: [], has_more: false, next_cursor: null });
   mocks.collections.mockReturnValue({
     items: [{ id: 'work-life', title: 'Work & Life', tags: ['care'] }],
     loading: false,
@@ -120,7 +117,7 @@ beforeEach(() => {
     readme: '# A public introduction',
     repositoryPath: null,
     access: {
-      readable: ['overview', 'published-schemas', 'published-content'],
+      readable: ['overview', 'published-schemas'],
       actions: [],
     },
   });
@@ -275,47 +272,6 @@ it('asks guests to sign in for the exact published release and keeps filters', a
   expect(screen.queryByRole('link', { name: 'Project introduction' })).toBeNull();
   expect(mocks.introduction.mock.calls.every(([pin]) => !pin)).toBe(true);
   expect(mocks.release).not.toHaveBeenCalled();
-});
-
-it.each([
-  'guest',
-  'member',
-] as const)('routes disclosed Schema examples through the public introduction for a %s', async (viewer) => {
-  publishNewer();
-  const load = viewer === 'guest' ? mocks.guestRelease : mocks.release;
-  load.mockResolvedValueOnce({
-    item,
-    artifactHash: item.release.hash,
-    manifest: {},
-    contentCases: [
-      {
-        snapshotId: 'example',
-        title: 'Public example',
-        sourceProject: { projectId: 'a/b', name: 'Garden' },
-      },
-      { snapshotId: 'hidden', title: 'Private source', sourceProject: null },
-    ],
-  });
-  render(
-    <ExploreExperience
-      viewer={viewer}
-      releaseAddress={{
-        canonicalName: item.identity.canonicalName,
-        version: item.release.version,
-        pathname: '/explore/schemas/t3x/care-checklist/1.0.0',
-      }}
-    />
-  );
-  const examples = within(await screen.findByRole('region', { name: 'Public Content examples' }));
-  expect(examples.getByRole('link', { name: 'Source repository · Garden' })).toHaveAttribute(
-    'href',
-    '/explore?project=a%2Fb'
-  );
-  expect(examples.getAllByRole('link', { name: /Source repository/ })).toHaveLength(1);
-  expect(examples.getByRole('link', { name: 'Private source' })).toHaveAttribute(
-    'href',
-    '/explore/content/hidden'
-  );
 });
 
 it('keeps the source project and exact hash when changing a restricted release version', async () => {

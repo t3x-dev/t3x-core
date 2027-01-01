@@ -19,7 +19,6 @@ export const NAMESPACE_ACTIONS = [
   'namespace:ownership:transfer',
   'billing:read',
   'billing:manage',
-  'content:manage',
   'project:create',
   'project:read',
   'project:edit',

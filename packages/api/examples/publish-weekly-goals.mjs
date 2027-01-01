@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { commitLinkedExample } from './commit-linked-example.mjs';
-import { toContent } from './example-content.mjs';
 
 /**
  * Run the example against one destination. Either provide a receipt file or
@@ -54,7 +53,6 @@ export async function publishWeeklyGoals(
   const canonicalName = namespace + '/' + pack.slug;
   const version = '1.0.0';
   const marker = 'weekly-goals-public/v1';
-  const title = 'Week 38 · Weekly goals';
   const state = (await readReceipt()) ?? { api, namespace, example: marker, authoring: {} };
   assert.equal(state.api, api, 'Receipt belongs to another API');
   assert.equal(state.namespace, namespace, 'Receipt belongs to another namespace');
@@ -252,55 +250,20 @@ export async function publishWeeklyGoals(
     });
     await save();
   }
-  const ref = { canonicalName, version, artifactHash: release.hash };
-  const metadata = {
-    title,
-    summary: 'Two goals for Week 38, with one checked off and one still open.',
-    tags: pack.tags,
-    commitDigest: state.commitDigest,
-  };
-  if (!state.snapshotId) {
-    const preview = await request('POST', projectPath + '/content-snapshots/preview', metadata);
-    assert.equal(preview.publication.sourceProject?.projectId, state.projectId);
-    assert.equal(preview.publication.schemaStatus, 'bound');
-    assert.deepEqual(preview.publication.schemaRelease, ref);
-    const rootKey = preview.publication.body.trees[0]?.key;
-    assert.ok(rootKey, 'Content must have a root');
-    assert.deepEqual(preview.publication.body, toContent({ [rootKey]: pack.demonstration.value }));
-    const record = await request('POST', projectPath + '/content-snapshots', {
-      ...metadata,
-      previewDigest: preview.previewDigest,
-    });
-    assert.equal(record.status, 'published', 'The example was withdrawn; stopping.');
-    state.snapshotId = record.snapshotId;
-    state.bodyHash = preview.publication.bodyHash;
-    await save();
-  }
   const guest = (path) => request('GET', '/public/explore/' + path, undefined, true);
   const query = new URLSearchParams({ canonicalName, version, expectedHash: release.hash });
-  const [detail, schema, introduction, schemas, snapshots] = await Promise.all([
-    guest('content/' + state.snapshotId),
+  const [schema, introduction, schemas] = await Promise.all([
     guest('schema-release?' + query),
     guest('projects/' + state.projectId),
     guest(
       'catalog?' + new URLSearchParams({ publicSourceProjectId: state.projectId, q: canonicalName })
     ),
-    guest('content?' + new URLSearchParams({ projectId: state.projectId, q: title })),
   ]);
   assert.equal(introduction.projectId, state.projectId);
-  assert.equal(detail.bodyHash, state.bodyHash);
-  assert.deepEqual(
-    detail.body,
-    toContent({ [detail.body.trees[0].key]: pack.demonstration.value })
-  );
-  assert.equal(detail.sourceProject?.projectId, state.projectId);
-  assert.deepEqual(detail.schemaRelease, ref);
   assert.equal(schema.artifactHash, release.hash);
   assert.ok(schemas.items.some((item) => item.release.hash === release.hash));
-  assert.ok(snapshots.items.some((item) => item.snapshotId === state.snapshotId));
   return {
     project: '/explore?project=' + state.projectId,
     schema: '/explore/schemas/' + canonicalName + '/' + version,
-    content: '/explore/content/' + state.snapshotId,
   };
 }

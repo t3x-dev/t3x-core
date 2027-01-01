@@ -10,7 +10,6 @@ import {
   findProjectById,
   findPublicYSchemaIdentity,
   findWorkspaceDraft,
-  listPublicSchemaContentCases,
   publishYSchemaArtifactVersion,
   transactWorkspaceAuthoring,
 } from '@t3x-dev/storage';
@@ -248,11 +247,6 @@ async function preparePublication(
             license: manifest.license,
             releaseNotes: input.releaseNotes,
             definition: publicManifest.schema ?? {},
-            contentCases: await listPublicSchemaContentCases(tx, {
-              canonicalName: input.canonicalName,
-              version: input.version,
-              artifactHash: hash,
-            }),
           },
         };
       }

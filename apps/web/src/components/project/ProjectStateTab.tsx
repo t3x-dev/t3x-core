@@ -1126,7 +1126,6 @@ export function ProjectStateTab({
             projectId={projectId}
             projectName={projectName}
             repositoryPath={repositoryPath}
-            repositoryNamespace={repositoryNamespace}
             repositoryIcon={repositoryProfile?.icon}
             branch={inspectedBranch || 'main'}
             branchOptions={branchOptions}

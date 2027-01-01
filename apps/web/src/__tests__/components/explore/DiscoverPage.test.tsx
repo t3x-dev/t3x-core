@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   query: '',
   push: vi.fn(),
   picks: vi.fn(),
-  content: vi.fn(),
   catalog: vi.fn(),
   collections: vi.fn(),
   tags: vi.fn(),
@@ -31,7 +30,6 @@ vi.mock('@/infrastructure/exploreShowcase', () => ({
   fetchExploreLikes: mocks.likes,
   saveExploreLike: mocks.saveLike,
 }));
-vi.mock('@/infrastructure/contentSnapshots', () => ({ fetchContentPage: mocks.content }));
 vi.mock('@/infrastructure/explore', () => ({
   fetchPublicProjects: mocks.projects,
   fetchGuestProjects: mocks.guestProjects,
@@ -109,7 +107,6 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.query = '';
   mocks.picks.mockResolvedValue({ items: [] });
-  mocks.content.mockResolvedValue(listed());
   mocks.collections.mockReturnValue({
     items: [{ id: 'work-life', title: 'Work & Life' }],
     loading: false,
@@ -278,7 +275,7 @@ it('takes a member back to their own work, with the status only on their own car
   expect((await card('Garden')).textContent).not.toContain('Needs decision');
 });
 
-it('uses one card for projects, Schemas and content, and leaves out what is empty', async () => {
+it('uses one card for projects and Schemas, and leaves out what is empty', async () => {
   render(<ExploreExperience viewer="guest" />);
   expect(await card('Kyoto')).toHaveTextContent('community · 21 fieldsAbout Kyoto'.slice(0, 21));
   expect(await card('Garden')).toHaveAttribute('href', '/community/Garden');
@@ -286,7 +283,6 @@ it('uses one card for projects, Schemas and content, and leaves out what is empt
     'href',
     '/explore/schemas/t3x/care-checklist/1.0.0'
   );
-  await waitFor(() => expect(screen.queryByRole('region', { name: 'Content' })).toBeNull());
   expect(document.querySelector('main img')).toBeNull();
 });
 
@@ -337,7 +333,6 @@ it('shows only Schemas for a Schema filter, and removes each filter by itself', 
     collection: 'work-life',
   });
   expect(mocks.projects).not.toHaveBeenCalled();
-  expect(mocks.content).not.toHaveBeenCalled();
   expect(screen.queryByRole('region', { name: 'Start here' })).toBeNull();
   const active = within(screen.getByRole('group', { name: 'Active filters' }));
   fireEvent.click(active.getByRole('button', { name: 'Remove Work & Life' }));
@@ -412,7 +407,6 @@ it('reads only what the chosen type needs', async () => {
   expect(await card('Garden')).toBeVisible();
   expect(mocks.collections).toHaveBeenCalledWith(false, 'member');
   expect(mocks.catalog.mock.calls.every((call) => call[2] === false)).toBe(true);
-  expect(mocks.content).not.toHaveBeenCalled();
   expect(mocks.own).not.toHaveBeenCalled();
 });
 

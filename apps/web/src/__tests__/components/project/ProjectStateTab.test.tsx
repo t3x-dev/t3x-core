@@ -692,7 +692,6 @@ describe('ProjectStateTab', () => {
       expect(writeText).toHaveBeenCalledWith(
         `${window.location.origin}/t3x-dev/test-project/commits/23?view=structure`
       );
-      expect(screen.queryByRole('button', { name: 'Publish Content' })).toBeNull();
       expect(hookMocks.fetchStateExport).not.toHaveBeenCalled();
     } finally {
       if (original) Object.defineProperty(navigator, 'clipboard', original);

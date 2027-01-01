@@ -312,7 +312,7 @@ describe('project-scoped repository information', () => {
       readme: '# Public guide',
       tags: ['Trail'],
       repositoryPath: null,
-      access: { readable: ['overview', 'published-schemas', 'published-content'] },
+      access: { readable: ['overview', 'published-schemas'] },
     });
     expect(JSON.stringify(introduction)).not.toContain('NEVER_PUBLIC');
     const results = await outsider.request('/v1/explore/projects?tag=trail&q=guide');

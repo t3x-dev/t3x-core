@@ -1,6 +1,6 @@
 'use client';
-import type { PublicContentSummary, PublicProject, SchemaCatalogItem } from '@t3x-dev/api-client';
-import { ArrowRight, Braces, FileText, Search, SlidersHorizontal, X } from 'lucide-react';
+import type { PublicProject, SchemaCatalogItem } from '@t3x-dev/api-client';
+import { ArrowRight, Braces, Search, SlidersHorizontal, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -17,14 +17,12 @@ import { CatalogMark, RepositoryMark } from '@/components/project/RepositoryIden
 import type { ExploreViewer } from '@/domain/exploreViewer';
 import { commitTitle } from '@/domain/format/formatters';
 import {
-  exploreContentPath,
   exploreListHref,
   exploreReleasePath,
   templateProjectPath,
 } from '@/domain/project/exploreLocation';
 import { repositoryStatus } from '@/domain/project/reviews';
 import { useBrowseReturn } from '@/hooks/explore/useBrowseReturn';
-import { useContentCatalog } from '@/hooks/explore/useContentSnapshot';
 import { useOwnRecentProjects, usePublicProjects } from '@/hooks/explore/useExploreData';
 import { useExploreEditorPicks } from '@/hooks/explore/useExploreEditorPicks';
 import { useExploreShowcase } from '@/hooks/explore/useExploreShowcase';
@@ -46,7 +44,6 @@ const TYPES = [
   ['all', 'All'],
   ['projects', 'Projects'],
   ['schemas', 'Schemas'],
-  ['content', 'Content'],
 ] as const;
 type CatalogType = (typeof TYPES)[number][0];
 
@@ -133,15 +130,6 @@ const schemaCard = (item: SchemaCatalogItem, params: URLSearchParams): Card => (
   ],
   description: item.identity.description,
   focusKey: `schema:${item.release.artifactVersionId}`,
-});
-
-const contentCard = (item: PublicContentSummary, params: URLSearchParams): Card => ({
-  href: exploreObjectHref(exploreContentPath(item.snapshotId), params),
-  mark: <CatalogMark icon={FileText} className={cards.mark} />,
-  title: item.title,
-  facts: [item.publisher.slug, 'Content'],
-  description: item.summary,
-  focusKey: `content:${item.snapshotId}`,
 });
 
 function Cards({ items, onOpen }: { items: Card[]; onOpen: () => void }) {
@@ -238,10 +226,9 @@ export function DiscoverPage({
   const query = params.toString();
   const tag = tagKeys.map((key) => params.get(key)).find(Boolean) ?? '';
   const chosen = schemaFilters.filter((key) => params.get(key));
-  // A Schema filter leaves nothing to say about projects and content.
+  // A Schema filter leaves nothing to say about projects.
   const showSchemas = shows('schemas');
   const showProjects = shows('projects') && !(type === 'all' && chosen.length);
-  const showContent = shows('content') && !(type === 'all' && chosen.length);
   const filtered = !!search || !!tag || chosen.length > 0;
   const front = type === 'all' && !filtered && !library;
   const limit = type === 'all' ? '8' : '24';
@@ -257,7 +244,6 @@ export function DiscoverPage({
   if (tag) listQuery.set('tag', tag);
   const schemas = useSchemaLibrary(library, scope, schemaQuery, showSchemas);
   const projects = usePublicProjects(listQuery.toString(), showProjects, viewer);
-  const content = useContentCatalog(listQuery.toString(), showContent);
   const picks = useExploreEditorPicks('all', front);
   const showcase = useExploreShowcase(front);
   const own = useOwnRecentProjects(sessionScope, front && viewer === 'member');
@@ -268,7 +254,6 @@ export function DiscoverPage({
   const browseReturn = useBrowseReturn(JSON.stringify([sessionScope, exploreListHref(params)]), {
     schemas,
     projects,
-    content,
   });
 
   const [text, setText] = useState(search);
@@ -340,11 +325,7 @@ export function DiscoverPage({
   const others = (items: Card[]) => items.filter((item) => !featured.has(item.href));
   const picked = others(
     (picks.data?.items ?? []).map((pick) => ({
-      ...(pick.kind === 'project'
-        ? projectCard(pick.item)
-        : pick.kind === 'schema'
-          ? schemaCard(pick.item, params)
-          : contentCard(pick.item, params)),
+      ...(pick.kind === 'project' ? projectCard(pick.item) : schemaCard(pick.item, params)),
       description: pick.reason,
     }))
   );
@@ -354,7 +335,6 @@ export function DiscoverPage({
   const sections: [boolean, FeedbackData][] = [
     [showProjects, projects],
     [showSchemas && !(front && featured.size && !schemaCards.length), schemas],
-    [showContent, content],
   ];
   const nothing = sections.every(
     ([shown, data]) => !shown || (!data.loading && !data.error && !data.data?.items.length)
@@ -404,7 +384,7 @@ export function DiscoverPage({
               type="search"
               aria-keyshortcuts="/"
               aria-label={library ? 'Find a Schema' : 'Search everything public'}
-              placeholder={library ? 'Find a Schema' : 'Search projects, Schemas and content'}
+              placeholder={library ? 'Find a Schema' : 'Search projects and Schemas'}
               value={text}
               onChange={(event) => setText(event.target.value)}
             />
@@ -420,7 +400,7 @@ export function DiscoverPage({
                 onClick={() =>
                   navigate({
                     type: id === 'all' ? undefined : id,
-                    ...(id === 'projects' || id === 'content'
+                    ...(id === 'projects'
                       ? Object.fromEntries(schemaFilters.map((key) => [key, undefined]))
                       : {}),
                   })
@@ -574,16 +554,6 @@ export function DiscoverPage({
                 onOpen={browseReturn.remember}
               />
               {type !== 'all' && <LoadMore data={schemas} />}
-            </Section>
-          )}
-          {present(showContent, content) && (
-            <Section id="content" title="Content" all={seeAll('content', content)}>
-              <Feedback data={content} empty="No content matches" />
-              <Cards
-                items={(content.data?.items ?? []).map((item) => contentCard(item, params))}
-                onOpen={browseReturn.remember}
-              />
-              {type !== 'all' && <LoadMore data={content} />}
             </Section>
           )}
         </>

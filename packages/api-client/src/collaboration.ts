@@ -29,7 +29,6 @@ export const NamespaceActionSchema = z.enum([
   'namespace:ownership:transfer',
   'billing:read',
   'billing:manage',
-  'content:manage',
   'project:create',
   'project:read',
   'project:edit',

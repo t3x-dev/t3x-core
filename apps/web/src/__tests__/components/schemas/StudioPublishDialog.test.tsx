@@ -58,7 +58,6 @@ const publicPreview = {
   license: 'Apache-2.0',
   releaseNotes: '',
   definition: { nodes: { goal: { slots: { title: { type: 'string' } } } } },
-  contentCases: [],
 };
 beforeEach(() => {
   vi.clearAllMocks();

@@ -1,5 +1,4 @@
 import * as z from 'zod';
-import { PublicContentSummarySchema } from './content-snapshots';
 import { RepositoryIconSchema } from './repository-profile.js';
 import { SchemaCatalogItemSchema } from './schema-catalog.js';
 import { SchemaNodeProvenanceSchema } from './schema-provenance';
@@ -26,16 +25,7 @@ export const PublicProjectDetailSchema = PublicProjectSchema.extend({
   readme: z.string(),
   access: z
     .object({
-      readable: z.array(
-        z.enum([
-          'overview',
-          'published-schemas',
-          'published-content',
-          'state',
-          'branches',
-          'history',
-        ])
-      ),
+      readable: z.array(z.enum(['overview', 'published-schemas', 'state', 'branches', 'history'])),
       actions: z.array(z.enum(['edit-repository', 'open-settings'])),
     })
     .strict(),
@@ -128,13 +118,6 @@ export const ExploreSchemaReleaseSchema = z.object({
   readme: z.string().nullable(),
   manifest: z.record(z.string(), z.unknown()),
   nodeProvenance: SchemaNodeProvenanceSchema.optional(),
-  contentCases: z
-    .array(
-      PublicContentSummarySchema.extend({
-        sourceProject: z.strictObject({ projectId: z.string(), name: z.string() }).nullable(),
-      })
-    )
-    .default([]),
 });
 export type ExploreSchemaRelease = z.infer<typeof ExploreSchemaReleaseSchema>;
 export type PublicProject = z.infer<typeof PublicProjectSchema>;

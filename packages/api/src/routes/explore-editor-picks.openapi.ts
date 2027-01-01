@@ -16,7 +16,7 @@ const route = createRoute({
   summary: 'Read reviewed editorial targets that still qualify for public discovery',
   request: {
     query: z.strictObject({
-      type: z.enum(['schemas', 'content', 'projects', 'all']).default('all'),
+      type: z.enum(['schemas', 'projects', 'all']).default('all'),
     }),
   },
   responses: {

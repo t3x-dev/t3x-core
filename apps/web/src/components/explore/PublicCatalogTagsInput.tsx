@@ -18,14 +18,12 @@ export function normalizedTagDraft(value: TagDraft) {
 }
 
 export function PublicCatalogTagsInput({
-  type,
   value,
   onChange,
   maxCount,
   maxLength,
   disabled = false,
 }: {
-  type: 'schemas' | 'content';
   value: TagDraft;
   onChange: (next: TagDraft) => void;
   maxCount: number;
@@ -33,7 +31,7 @@ export function PublicCatalogTagsInput({
   disabled?: boolean;
 }) {
   const id = useId();
-  const suggestions = usePublicCatalogTags(type, value.input, true);
+  const suggestions = usePublicCatalogTags('schemas', value.input, true);
   const tags = normalizedTagDraft(value);
   const valid = tags.length <= maxCount && tags.every((tag) => tag.length <= maxLength);
   function add() {

@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 
-export type PublicCatalogTagKind = 'schemas' | 'content' | 'projects';
+export type PublicCatalogTagKind = 'schemas' | 'projects';
 
 /** Suggestions use the same public eligibility and case-insensitive identity as exact filters. */
 export async function listPublicCatalogTagSuggestions(
@@ -22,12 +22,7 @@ export async function listPublicCatalogTagSuggestions(
             and exists (select 1 from yschema_artifact_versions as version
               where version.artifact_id = artifact.artifact_id
                 and version.status in ('active', 'published'))`
-      : kind === 'content'
-        ? sql`select btrim(tag.value) as tag, snapshot.published_at as created_at, tag.position
-            from content_snapshots as snapshot
-            cross join lateral jsonb_array_elements_text(snapshot.tags) with ordinality as tag(value, position)
-            where snapshot.withdrawn_at is null`
-        : sql`select btrim(tag.value) as tag, project.created_at as created_at, tag.position
+      : sql`select btrim(tag.value) as tag, project.created_at as created_at, tag.position
             from projects as project
             cross join lateral jsonb_array_elements_text(case
               when jsonb_typeof(coalesce(project.metadata_json, '{}')::jsonb#>'{repository_profile,tags}') = 'array'
