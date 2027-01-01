@@ -2,6 +2,7 @@ import type { PullRequestComment } from '@t3x-dev/api-client';
 import { GitBranch, ListChecks } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 import { ChangesCard } from '@/components/changes/ChangesCard';
+import { FixedIssues } from '@/components/issues/FixedIssues';
 import { NumberedWords } from '@/components/issues/NumberedWords';
 import { CheckBlocks, Fact, Facts } from '@/components/page/Facts';
 import type { ItemStatus } from '@/domain/format/itemStatus';
@@ -50,7 +51,9 @@ export function PullRequestOverview({
   pullRequest: {
     number: number;
     status: string;
+    title: string;
     description: string;
+    linkedWork?: string;
     author: string;
     sourceBranch: string;
     targetBranch: string;
@@ -100,6 +103,15 @@ export function PullRequestOverview({
         <p className={styles.description}>
           <NumberedWords text={pullRequest.description} repositoryPath={repositoryPath} />
         </p>
+      )}
+      {repositoryPath && pullRequest.targetBranch === 'main' && (
+        <FixedIssues
+          // The merge closes the issues, so their status is read again.
+          key={pullRequest.status}
+          projectId={projectId}
+          repositoryPath={repositoryPath}
+          text={[pullRequest.title, pullRequest.description, pullRequest.linkedWork].join('\n')}
+        />
       )}
       <ChangesCard
         label="Changes in this pull request"

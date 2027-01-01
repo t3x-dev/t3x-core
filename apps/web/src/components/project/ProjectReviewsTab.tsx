@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { IssueToFix } from '@/components/issues/FixedIssues';
 import { ItemList, ItemRow, PageTitle, StatusLabel } from '@/components/page/PageLayout';
 import { ReviewSections } from '@/components/reviews/ReviewSections';
 import { Button } from '@/components/ui/button';
@@ -33,6 +34,7 @@ import {
   passedCheckCount,
 } from '@/domain/project/checks';
 import { communityLocation } from '@/domain/project/community';
+import { withFixedIssue } from '@/domain/project/issues';
 import type { PullRequestActivity } from '@/domain/project/pullRequestActivity';
 import { pullRequestChanges } from '@/domain/project/pullRequestChanges';
 import type { MergeChoiceDecision } from '@/domain/project/pullRequestMergeReview';
@@ -2070,6 +2072,19 @@ function PullRequestCreateView({
                 value={form.description}
               />
             </label>
+            {form.targetBranch === 'main' && projectId && (
+              <IssueToFix
+                projectId={projectId}
+                description={form.description}
+                changedPaths={previewChanges(fieldPreview.changes ?? [], fieldPreview.moves).map(
+                  ({ path }) => path
+                )}
+                disabled={creating}
+                onPick={(number) =>
+                  update({ description: withFixedIssue(form.description, number) })
+                }
+              />
+            )}
           </div>
 
           {canCreate && (

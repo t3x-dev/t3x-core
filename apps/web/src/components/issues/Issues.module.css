@@ -127,3 +127,11 @@
 .talk li + li {
   border-top: 1px solid var(--stroke-divider);
 }
+
+.fixed {
+  margin-bottom: 16px;
+}
+/* Every number was a pull request, or nothing. */
+.fixed:not(:has(li)) {
+  display: none;
+}
