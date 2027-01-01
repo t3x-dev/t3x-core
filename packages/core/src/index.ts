@@ -306,7 +306,6 @@ export type {
   UnsetOp,
   ValidationTurn,
   YOp,
-  YOpCategory,
   YOpsError,
   YOpsResult,
 } from './t3x-yops';
@@ -316,14 +315,11 @@ export type {
 export {
   applySourcedYOps,
   applyYOps,
-  classifyYOp,
   extractOpsFromEntries,
   findNode,
-  formatYOpsLog,
   isHumanSource,
   isLLMSource,
   normalizeOpTurnHashes,
-  parseYOpsYaml,
   repairOpQuotes,
   replayYOps,
   SNAKE_CASE_KEY,
