@@ -83,6 +83,7 @@ export interface ApiProjectPullRequestActivity {
     | 'checks_reran'
     | 'commented'
     | 'comment_answered'
+    | 'copy_sent'
     | 'comment_resolved'
     | 'comment_reopened'
     | 'base_updated'

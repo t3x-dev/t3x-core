@@ -39,9 +39,11 @@ export function runOverview(record: CheckRecord, view = checkRecordView(record))
   const execution = review
     ? 'Snapshot saved'
     : pr
-      ? archived
-        ? 'Saved summary'
-        : 'Current summary'
+      ? p.newer_run
+        ? `Run ${p.run_number}`
+        : archived
+          ? 'Last run'
+          : 'Newest run'
       : status === 'timed_out'
         ? 'Timed out'
         : status === 'environment_required'
@@ -73,13 +75,6 @@ export function runOverview(record: CheckRecord, view = checkRecordView(record))
         : schema
           ? 'Recorded commit only'
           : 'Recorded input only';
-  const note = stale
-    ? 'This evidence is stale. Check the current version before continuing.'
-    : pr
-      ? archived
-        ? 'Only the last recorded checks are available. Earlier executions are not retained.'
-        : view.notice
-      : '';
   const decision = recordedDecision(record);
   const disposition = decision
     ? decision[0].toUpperCase() + decision.slice(1)
@@ -96,7 +91,6 @@ export function runOverview(record: CheckRecord, view = checkRecordView(record))
     execution,
     result,
     applicability,
-    note,
     stale,
     disposition,
     rationale,

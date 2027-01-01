@@ -105,11 +105,12 @@ const verbs = {
   removed: 'Remove',
 } as const;
 
-/** One headline for the same change in chat, Review and its commit. */
-export function changeHeadline(changes: readonly NamedChange[]) {
+/** One headline for the same change in chat, Review and its commit. Places alone do not say what
+ * was done to them, so a headline made from them gets the verb that is always true. */
+export function changeHeadline(changes: readonly NamedChange[], anyKind = false) {
   const first = changes[0];
   if (!first) return 'No content changes';
-  const same = changes.every(({ kind }) => kind === first.kind);
+  const same = !anyKind && changes.every(({ kind }) => kind === first.kind);
   const verb = same ? verbs[first.kind] : 'Change';
   const owners = [
     ...new Map(

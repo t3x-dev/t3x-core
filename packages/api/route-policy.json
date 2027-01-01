@@ -1189,6 +1189,14 @@
     {
       "source": "pull-requests.openapi.ts",
       "method": "GET",
+      "path": "/v1/projects/{projectId}/pull-requests/{number}/commits",
+      "policy": "project",
+      "rationale": "Project ownership or project-scoped resource boundary.",
+      "action": "project:read"
+    },
+    {
+      "source": "pull-requests.openapi.ts",
+      "method": "GET",
       "path": "/v1/projects/{projectId}/pull-requests/{number}/merge-review",
       "policy": "project",
       "rationale": "Project ownership or project-scoped resource boundary.",
@@ -2299,6 +2307,22 @@
       "path": "/v1/explore/projects/{projectId}/issues/{number}/events",
       "policy": "authenticated",
       "rationale": "A signed-in person, and only where the owner lets everyone write issues. Closes and reopens only their own."
+    },
+    {
+      "source": "copy-pull-requests.openapi.ts",
+      "method": "GET",
+      "path": "/v1/projects/{projectId}/original",
+      "policy": "project",
+      "rationale": "A person who can edit the copy. The original has to be public with all branches, and its owner has to let everyone write.",
+      "action": "project:edit"
+    },
+    {
+      "source": "copy-pull-requests.openapi.ts",
+      "method": "POST",
+      "path": "/v1/projects/{projectId}/original/pull-requests",
+      "policy": "project",
+      "rationale": "A person who can edit the copy. The original has to be public with all branches, and its owner has to let everyone write.",
+      "action": "project:edit"
     },
     {
       "source": "public-pull-requests.openapi.ts",

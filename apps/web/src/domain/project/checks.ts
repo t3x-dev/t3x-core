@@ -3,8 +3,11 @@ import { getProjectIdRepoPath } from './repoPath';
 
 /** A saved observation cannot say where a branch points today. Keep its raw evidence intact. */
 export function describePullRequestCheck(message: string) {
+  const open = /^(\d+) Schema conflicts require a decision/.exec(message);
+  if (open) return `Schema conflicts: ${open[1]}`;
+  if (message.startsWith('Awaiting content conflict decisions')) return 'Conflicts open';
   const match = /^(sha256:[a-f0-9]{64}) is the current head of (.+)\.$/i.exec(message);
-  return match ? `${shortHash(match[1])} was the head of ${match[2]} when checked.` : message;
+  return match ? `${match[2]} at ${shortHash(match[1])}` : message;
 }
 
 /** Older pull requests also saved two lines that never checked anything. No page shows them. */
@@ -13,6 +16,35 @@ export function isEmptyPullRequestCheck(message: string) {
     message
   );
 }
+
+/**
+ * These say whether two branches can be joined. The page says that beside Merge, as GitHub does.
+ * What is left checked the content itself.
+ */
+const BRANCH_CHECKS = new Set([
+  'source_commit',
+  'target_commit',
+  'base_freshness',
+  'merge_simulation',
+  'conflict_resolution',
+]);
+
+export function contentChecks<T extends { kind?: string }>(checks: readonly T[]): T[] {
+  return checks.filter(({ kind }) => !kind || !BRANCH_CHECKS.has(kind));
+}
+
+/** A new draft is saved with a comparison that waits for somebody to start it. */
+export const checksRan = (checks: readonly { kind?: string; status: string }[]) =>
+  checks.length > 0 &&
+  !checks.some(({ kind, status }) => kind === 'merge_simulation' && status === 'pending');
+
+const CHECK_TITLES: Record<string, string> = {
+  'Schema three-way merge': 'Schema compatibility',
+  'Merged content against merged Schema': 'Schema validation',
+};
+
+/** Saved checks keep the title they were saved with. */
+export const checkTitle = (title: string) => CHECK_TITLES[title] ?? title;
 
 export type CheckRecordKind = 'review' | 'validation' | 'schema' | 'pull-request';
 export interface CheckRecord {
@@ -141,10 +173,10 @@ export function checkItems(record: CheckRecord): CheckItem[] {
             }[key] ?? key,
           status: notApplicable ? 'not_applicable' : observedStatus(check),
           summary: notApplicable
-            ? 'Not applicable: no business content is being submitted. Required fields apply when content is added.'
+            ? 'No content'
             : Array.isArray(check.outcomes) && check.outcomes.length > 0
               ? check.outcomes.join(', ')
-              : 'No conclusion recorded.',
+              : 'Inconclusive',
           findings: runs.flatMap((run) => {
             const predicate = object(run.predicate);
             return key === 'validation'
@@ -158,7 +190,7 @@ export function checkItems(record: CheckRecord): CheckItem[] {
       id: 'integrity',
       title: 'Object integrity',
       status: checks.objectIntegrity === 'verified' ? 'passed' : 'not_observed',
-      summary: 'Integrity observation saved in this review snapshot.',
+      summary: 'Object integrity',
       findings: [],
       evidence: checks.objectIntegrity,
     });
@@ -197,12 +229,13 @@ export function checkItems(record: CheckRecord): CheckItem[] {
     }));
   }
   if (record.kind === 'pull-request') {
-    return entries(p.checks).flatMap((check) => {
+    return contentChecks(entries(p.checks) as { kind?: string }[]).flatMap((entry) => {
+      const check: Record<string, unknown> = entry;
       const message = textValue(check.message);
       if (check.status === 'passed' && isEmptyPullRequestCheck(message)) return [];
       return {
         id: textValue(check.checkId),
-        title: textValue(check.title),
+        title: checkTitle(textValue(check.title)),
         status: textValue(check.status),
         summary: describePullRequestCheck(message),
         findings:
@@ -232,7 +265,7 @@ export function checkItems(record: CheckRecord): CheckItem[] {
     },
   ];
 }
-/** Each PR check keeps only its latest result, so the worst of them is the result of the PR. */
+/** The worst of the checks is the result of the run. */
 function prOutcome(items: readonly CheckItem[]) {
   const has = (...statuses: string[]) => items.some((item) => statuses.includes(item.status));
   if (!items.length) return 'not_observed';
@@ -241,6 +274,51 @@ function prOutcome(items: readonly CheckItem[]) {
   if (has('pending', 'running')) return 'pending';
   if (items.every((item) => item.status === 'passed')) return 'passed';
   return has('warning') ? 'warning' : 'no_conclusion';
+}
+
+export interface PullRequestRun {
+  number: number;
+  source: string;
+  target: string;
+  actor: string;
+  time: string;
+  checks: Record<string, unknown>[];
+}
+
+/** Every saved run of a pull request, newest first. */
+export function pullRequestRuns(record: CheckRecord): PullRequestRun[] {
+  return entries(record.payload.runs).map((run) => ({
+    number: Number(run.number),
+    source: textValue(run.source_commit_hash),
+    target: textValue(run.target_commit_hash),
+    actor: textValue(run.actor_id),
+    time: textValue(run.created_at),
+    checks: entries(run.checks),
+  }));
+}
+
+/** The record as one of its earlier runs left it. Without a choice it is the current result. */
+export function atPullRequestRun(record: CheckRecord, run?: string | null, check?: string | null) {
+  const runs = pullRequestRuns(record);
+  const current = entries(record.payload.checks).some(({ checkId }) => checkId === check);
+  const chosen = run
+    ? runs.find(({ number }) => String(number) === run)
+    : check && !current
+      ? runs.find(({ checks }) => checks.some(({ checkId }) => checkId === check))
+      : undefined;
+  if (!chosen || chosen.number === runs[0]?.number) return record;
+  return {
+    ...record,
+    created_at: chosen.time,
+    payload: {
+      ...record.payload,
+      checks: chosen.checks,
+      source_commit_hash: chosen.source,
+      target_base_commit_hash: chosen.target,
+      newer_run: true,
+      run_number: chosen.number,
+    },
+  };
 }
 
 export function checkRecordView(record: CheckRecord) {
@@ -296,12 +374,6 @@ export function checkRecordView(record: CheckRecord) {
       record.kind === 'pull-request'
         ? `${textValue(p.source_branch)} → ${textValue(p.target_branch)}`
         : textValue(p.workspace_id ?? p.commit_hash),
-    notice:
-      record.kind === 'review'
-        ? 'Saved review evidence. This snapshot does not confirm the current Workspace revision.'
-        : record.kind === 'pull-request'
-          ? 'Rerunning replaces these results. Earlier runs are not retained.'
-          : 'Saved validation result for the recorded input. Current commit or merge eligibility is evaluated separately.',
   };
 }
 

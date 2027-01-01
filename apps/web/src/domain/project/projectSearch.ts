@@ -145,7 +145,7 @@ export function commitEntries(commits: readonly ApiCommit[], historyHref: string
     (commit): SearchEntry => ({
       id: `commit:${commit.hash}`,
       kind: 'commit',
-      name: commitTitle(commit.message),
+      name: commitTitle(commit.message, undefined, commit.changed_paths),
       place: commit.address_number ? `#${commit.address_number}` : shortHash(commit.hash),
       also: `${commit.hash} ${shortHash(commit.hash)}`,
       time: commit.committed_at,

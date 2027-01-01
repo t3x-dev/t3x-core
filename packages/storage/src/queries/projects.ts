@@ -570,13 +570,21 @@ export async function findProjectListCounts(db: AnyDB, projectIds: string[]) {
 }
 
 /** The newest commit, named by the message its proposal was saved with. */
-const projectLastChange = sql<{ message: string | null; at: string } | null>`(
+const projectLastChange = sql<{
+  message: string | null;
+  at: string;
+  operations: unknown[] | null;
+} | null>`(
   SELECT jsonb_build_object(
     'message', COALESCE(
       proposal.canonical_json::jsonb #>> '{predicate,intent,value}',
       proposal.canonical_json::jsonb #>> '{predicate,rationale,value}'
     ),
-    'at', to_char(newest.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+    'at', to_char(newest.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    'operations', CASE WHEN COALESCE(
+      proposal.canonical_json::jsonb #>> '{predicate,intent,value}',
+      proposal.canonical_json::jsonb #>> '{predicate,rationale,value}'
+    ) IS NULL THEN effect.canonical_json::jsonb -> 'operations' END
   )
   FROM (
     SELECT digest, created_at FROM transition_commits
@@ -588,6 +596,8 @@ const projectLastChange = sql<{ message: string | null; at: string } | null>`(
     ON decision.digest = saved.canonical_json::jsonb #>> '{decision,digest}'
   LEFT JOIN transition_objects proposal
     ON proposal.digest = decision.canonical_json::jsonb #>> '{subjects,0,digest}'
+  LEFT JOIN transition_objects effect
+    ON effect.digest = proposal.canonical_json::jsonb #>> '{subjects,0,digest}'
 )`;
 
 /** Larger States are left out, so one page of cards stays cheap to read. */

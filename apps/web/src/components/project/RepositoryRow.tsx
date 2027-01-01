@@ -68,12 +68,12 @@ export function RepositoryRow({
       }
       value={
         lastChange
-          ? commitTitle(lastChange.message).split('\n')[0]!
+          ? commitTitle(lastChange.message, undefined, lastChange.changed_paths).split('\n')[0]!
           : lastChange === null
             ? 'No changes yet'
             : ''
       }
-      quiet={!lastChange?.message}
+      quiet={!lastChange?.message && !lastChange?.changed_paths}
       who={visibilityOptions.find((option) => option.value === project.visibility)?.label}
       status={status}
       time={lastChange === undefined ? undefined : (lastChange?.at ?? project.createdAt)}

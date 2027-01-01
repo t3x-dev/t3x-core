@@ -1,5 +1,7 @@
 import Link from 'next/link';
+import { RunStatus } from '@/components/checks/RunStatus';
 import styles from '@/components/page/PageViews.module.css';
+import type { ProjectReviewStatus } from '@/domain/project/reviews';
 
 /** Every review, or pull requests with their own filters. Needs a repository address. */
 export function ReviewSections({
@@ -27,5 +29,27 @@ export function ReviewSections({
         Pull requests
       </Link>
     </nav>
+  );
+}
+
+/** The icon of a note. Any other note is a warning. */
+const NOTE_RESULTS: Partial<Record<ProjectReviewStatus, string>> = {
+  approved: 'not_observed',
+  pr_open: 'not_observed',
+  pr_checking: 'running',
+};
+
+/** What a review waits for, in an open row. */
+export function ReviewNote({
+  status,
+  children,
+}: {
+  status: ProjectReviewStatus;
+  children: string;
+}) {
+  return (
+    <p>
+      <RunStatus status={NOTE_RESULTS[status] ?? 'warning'} label={children} />
+    </p>
   );
 }

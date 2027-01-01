@@ -2,11 +2,13 @@ import type { PullRequestComment } from '@t3x-dev/api-client';
 import { GitBranch, ListChecks } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 import { ChangesCard } from '@/components/changes/ChangesCard';
+import { FixedIssues } from '@/components/issues/FixedIssues';
 import { NumberedWords } from '@/components/issues/NumberedWords';
 import { CheckBlocks, Fact, Facts } from '@/components/page/Facts';
 import type { ItemStatus } from '@/domain/format/itemStatus';
 import { changePlaces } from '@/domain/format/valueText';
-import { passedCheckCount } from '@/domain/project/checks';
+import { checksRan, contentChecks, passedCheckCount } from '@/domain/project/checks';
+import type { PullRequestActivity } from '@/domain/project/pullRequestActivity';
 import { pullRequestChanges } from '@/domain/project/pullRequestChanges';
 import { DecisionTally } from './DecisionTally';
 import { PullRequestChangeRows } from './PullRequestChangeRows';
@@ -26,8 +28,9 @@ function checksStatus(checks: readonly PullRequestCheck[], outdated: boolean) {
   return has('warning') ? ('Needs decision' satisfies ItemStatus) : undefined;
 }
 
-function checksValue(checks: readonly PullRequestCheck[]) {
-  if (!checks.length) return 'Not run yet';
+function checksValue(checks: readonly PullRequestCheck[], ran: boolean) {
+  if (!ran) return 'Not run yet';
+  if (!checks.length) return 'Schema not set';
   return passedCheckCount(checks);
 }
 
@@ -46,21 +49,25 @@ export function PullRequestOverview({
   projectId: string;
   repositoryPath?: string;
   pullRequest: {
+    number: number;
     status: string;
+    title: string;
     description: string;
+    linkedWork?: string;
     author: string;
     sourceBranch: string;
     targetBranch: string;
     mergeCommitId?: string;
     checks?: PullRequestCheck[];
     comments?: PullRequestComment[];
+    activity?: PullRequestActivity[];
   };
   reviewState: MergeReviewLoadState;
   /** A branch moved after these checks ran. */
   outdated: boolean;
   canDecide: boolean;
   onOpenChange: (path: string, field?: string) => void;
-  onOpenTab: (tab: 'structured-diff' | 'checks' | 'activity') => void;
+  onOpenTab: (tab: 'structured-diff' | 'checks') => void;
   /** Left out for a person who only reads. */
   comments?: CommentActions;
   /** The end of the page. */
@@ -74,7 +81,7 @@ export function PullRequestOverview({
   // The summary counts what the merge will do.
   const rows = items.filter(({ decision }) => decision !== 'kept');
   const terminal = pullRequest.status === 'merged' || pullRequest.status === 'closed';
-  const checks = pullRequest.checks ?? [];
+  const checks = contentChecks(pullRequest.checks ?? []);
   const schema = review?.schema_merge?.changes.length ?? 0;
   const deciding = canDecide && !terminal;
   const visible = items.slice(0, deciding ? mostDecisions : shown);
@@ -87,7 +94,7 @@ export function PullRequestOverview({
     : loading
       ? 'Loading changes…'
       : terminal
-        ? 'No comparison was recorded'
+        ? 'No comparison'
         : 'Not compared yet';
   const openChanges = () => onOpenTab('structured-diff');
   return (
@@ -96,6 +103,15 @@ export function PullRequestOverview({
         <p className={styles.description}>
           <NumberedWords text={pullRequest.description} repositoryPath={repositoryPath} />
         </p>
+      )}
+      {repositoryPath && pullRequest.targetBranch === 'main' && (
+        <FixedIssues
+          // The merge closes the issues, so their status is read again.
+          key={pullRequest.status}
+          projectId={projectId}
+          repositoryPath={repositoryPath}
+          text={[pullRequest.title, pullRequest.description, pullRequest.linkedWork].join('\n')}
+        />
       )}
       <ChangesCard
         label="Changes in this pull request"
@@ -136,7 +152,7 @@ export function PullRequestOverview({
       <Facts label="Pull request">
         <Fact
           name={terminal ? 'Checks then' : 'Checks'}
-          value={checksValue(checks)}
+          value={checksValue(checks, checksRan(pullRequest.checks ?? []))}
           icon={<ListChecks />}
           tone="checks"
           status={terminal ? undefined : checksStatus(checks, outdated)}
@@ -155,6 +171,8 @@ export function PullRequestOverview({
         projectId={projectId}
         repositoryPath={repositoryPath}
         comments={pullRequest.comments ?? []}
+        activity={pullRequest.activity}
+        number={pullRequest.number}
         actions={commentActions}
       />
       {children}
