@@ -45,7 +45,7 @@ test.describe('pull requests of a public project', () => {
           const response = await fetch(`/api/v1${path}`, {
             method: body ? 'POST' : 'GET',
             headers: { 'Content-Type': 'application/json' },
-            body: body && JSON.stringify(body),
+            body: body ? JSON.stringify(body) : undefined,
           });
           const json = await response.json();
           if (!json.success) throw new Error(`${path}: ${JSON.stringify(json.error)}`);
