@@ -149,7 +149,7 @@ test('merge every change of a branch, and write an own value for a conflict', as
     await page.getByRole('checkbox', { name: 'Reviewed: trip.price' }).check();
     await expect(page.getByText('Decisions saved', { exact: true })).toBeVisible();
     const overview = page.getByRole('tabpanel', { name: 'Overview' });
-    for (const count of ['2 not reviewed yet', '1 rewritten', '1 reviewed'])
+    for (const count of ['2 unreviewed', '1 rewritten', '1 reviewed'])
       await expect(overview).toContainText(count);
 
     // Each side names the commit that gave its value.

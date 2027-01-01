@@ -134,7 +134,7 @@ export function pullRequestsHref(
   projectId: string,
   pathname: string,
   reviewNumber?: number,
-  tab: 'structured-diff' | 'overview' | 'checks' | 'activity' = 'overview',
+  tab: 'overview' | 'commits' | 'checks' | 'structured-diff' = 'overview',
   checkId?: string
 ): string {
   const root = getCanonicalRepositoryPath(pathname);

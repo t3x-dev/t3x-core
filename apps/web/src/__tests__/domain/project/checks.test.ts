@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  atPullRequestRun,
   checkItems,
   checkRecordView,
   checksHref,
+  checksRan,
   checksReturnTo,
+  contentChecks,
   orderedPrChecks,
 } from '@/domain/project/checks';
 import {
@@ -35,7 +38,7 @@ describe('Checks identity and navigation', () => {
         checks: [{ checkId: 'source', title: 'Source commit', status: 'passed', message }],
       },
     });
-    expect(record.summary).toBe('aaaaaaa was the head of topic/test when checked.');
+    expect(record.summary).toBe('topic/test at aaaaaaa');
     expect(record.evidence).toMatchObject({ message });
   });
   it('preserves encoded snapshot identity and return context through canonical routing', () => {
@@ -122,7 +125,7 @@ describe('Checks identity and navigation', () => {
     expect(view.status).toBe(overall);
     if (expected === 'not_applicable') {
       expect(item.title).toBe('Content validation');
-      expect(item.summary).toContain('no business content');
+      expect(item.summary).toBe('No content');
     }
   });
 
@@ -150,7 +153,7 @@ describe('Checks identity and navigation', () => {
     expect(view.status).toBe('no_conclusion');
     expect(view.items.find((item) => item.id === 'validation')).toMatchObject({
       status: 'no_conclusion',
-      summary: outcome || 'No conclusion recorded.',
+      summary: outcome || 'Inconclusive',
     });
   });
 
@@ -228,5 +231,60 @@ describe('Checks identity and navigation', () => {
     });
     // The first line never checked anything, so it is not listed.
     expect(items.map(({ id, status }) => [id, status])).toEqual([['f', 'failed']]);
+  });
+});
+
+describe('the checks of a pull request', () => {
+  const branches = [
+    { kind: 'source_commit', status: 'passed' },
+    { kind: 'merge_simulation', status: 'pending' },
+  ];
+  it('counts only what checked the content', () => {
+    const content = { kind: 'review_requirement', status: 'passed' };
+    expect(contentChecks([...branches, content])).toEqual([content]);
+  });
+  it('knows a draft whose checks nobody started', () => {
+    expect(checksRan([])).toBe(false);
+    expect(checksRan(branches)).toBe(false);
+    expect(checksRan([{ kind: 'merge_simulation', status: 'passed' }])).toBe(true);
+  });
+});
+
+describe('the runs of a pull request', () => {
+  const check = (checkId: string, status: string) => ({
+    checkId,
+    status,
+    kind: 'review_requirement',
+    title: 'Merged content against merged Schema',
+  });
+  const run = (number: number, status: string) => ({
+    number,
+    source_commit_hash: `source-${number}`,
+    target_commit_hash: 'target',
+    actor_id: 'user:kim',
+    created_at: `2027-01-0${number}T00:00:00.000Z`,
+    checks: [check(`c${number}`, status)],
+  });
+  const record = {
+    id: 'pull-request:1',
+    kind: 'pull-request' as const,
+    created_at: '2027-01-02T00:00:00.000Z',
+    payload: {
+      number: 4,
+      source_commit_hash: 'source-2',
+      checks: [check('c2', 'passed')],
+      runs: [run(2, 'passed'), run(1, 'blocked')],
+    },
+  };
+  it('shows the newest run without a choice', () => {
+    expect(atPullRequestRun(record)).toBe(record);
+    expect(atPullRequestRun(record, '2', 'c2')).toBe(record);
+    expect(atPullRequestRun(record, '9')).toBe(record);
+  });
+  it('opens an earlier run by its number, or by a link to one of its results', () => {
+    for (const earlier of [atPullRequestRun(record, '1'), atPullRequestRun(record, null, 'c1')]) {
+      expect(earlier.payload.source_commit_hash).toBe('source-1');
+      expect(checkRecordView(earlier).status).toBe('blocked');
+    }
   });
 });

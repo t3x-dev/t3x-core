@@ -140,7 +140,7 @@ export function historyTitle(
   if (!message || (message !== schemaMessage && !workspaceMessage.test(message)))
     return (
       (message && changes?.length && writtenPlaces(message, named(changes))) ||
-      commitTitle(message, commit.operation_count).split('\n')[0]!
+      commitTitle(message, commit.operation_count, commit.changed_paths).split('\n')[0]!
     );
   if (
     !changes?.length &&
@@ -182,7 +182,7 @@ export function matchesHistory(
     term === commit.address_number ||
     [
       commit.message,
-      commitTitle(commit.message, commit.operation_count),
+      commitTitle(commit.message, commit.operation_count, commit.changed_paths),
       commit.hash,
       commit.branchUnavailable ? null : commit.branch,
       byline,

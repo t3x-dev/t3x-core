@@ -1,19 +1,18 @@
 import { GitPullRequestArrow, GitPullRequestClosed } from 'lucide-react';
 import { useState } from 'react';
+import { RunStatus } from '@/components/checks/RunStatus';
 import { Button } from '@/components/ui/button';
 import styles from './PullRequestClose.module.css';
 
 /** The way out without a merge. It stands at the very end and always asks once more. */
 export function PullRequestClose({
   source,
-  target,
   busy,
   closing,
   unsaved,
   onClose,
 }: {
   source: string;
-  target: string;
   busy: boolean;
   closing: boolean;
   /** Answers on this page that are not stored yet. */
@@ -24,7 +23,7 @@ export function PullRequestClose({
   if (!asking || closing)
     return (
       <section aria-label="Close without merging" className={styles.close}>
-        <p>Not going ahead with these changes?</p>
+        <p>Branch {source}</p>
         <Button
           type="button"
           variant="outline"
@@ -50,10 +49,7 @@ export function PullRequestClose({
     >
       <p>
         <strong>Close without merging?</strong>
-        <span>
-          {target} stays as it is, and the changes stay on {source}. You can reopen it later.
-        </span>
-        {unsaved && <span>Unsaved choices on this page will be lost.</span>}
+        {unsaved && <RunStatus status="warning" label="Unsaved changes" />}
       </p>
       <Button
         type="button"
@@ -94,7 +90,7 @@ export function PullRequestReopen({
 }) {
   return (
     <section aria-label="Reopen" className={styles.close}>
-      {error ? <p role="alert">{error}</p> : <p>The changes are still on {source}.</p>}
+      {error ? <p role="alert">{error}</p> : <p>Branch {source}</p>}
       <Button
         type="button"
         variant="outline"

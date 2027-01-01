@@ -348,8 +348,9 @@ export function DiscoverPage({
   const showsSchemas =
     present(showSchemas, schemas) && !(front && featured.size > 0 && !schemaCards.length);
   const last = ownProjects[0];
-  const message = last?.last_change?.message;
-  const change = message?.trim() && commitTitle(message).split('\n')[0];
+  const { message, changed_paths: paths } = last?.last_change ?? {};
+  const change =
+    (message?.trim() || paths) && commitTitle(message, undefined, paths).split('\n')[0];
 
   const lists = (
     <>

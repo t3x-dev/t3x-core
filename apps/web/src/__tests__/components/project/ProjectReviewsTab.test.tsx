@@ -38,12 +38,23 @@ vi.mock('@/hooks/projects/useProjectPullRequestsApi', () => ({
 // second alert on a slow machine.
 vi.mock('@/queries/commitByHash', () => ({ fetchCommitByHash: () => new Promise(() => {}) }));
 
+const pullRequestCommits = vi.hoisted(() =>
+  vi.fn(async () => ({ commits: [] as unknown[], total: 0 }))
+);
+vi.mock('@/queries/pullRequestCommits', () => ({ fetchPullRequestCommits: pullRequestCommits }));
+
 const changePreview = vi.hoisted(() =>
   vi.fn(() => ({ changes: undefined, error: null, loading: false }))
 );
 vi.mock('@/hooks/projects/usePullRequestChangePreview', () => ({
   usePullRequestChangePreview: changePreview,
 }));
+
+const originalApi = vi.hoisted(() => ({
+  fetchProjectOriginal: vi.fn(async (): Promise<unknown> => null),
+  sendToOriginal: vi.fn(),
+}));
+vi.mock('@/queries/projectOriginal', () => originalApi);
 
 import { ProjectReviewsTab } from '@/components/project/ProjectReviewsTab';
 import { ApiError } from '@/infrastructure/core';
@@ -118,6 +129,104 @@ afterEach(() => vi.unstubAllGlobals());
 
 // These are large screens, so one second is too short on a busy runner.
 configure({ asyncUtilTimeout: 5000 });
+
+describe('a copy of a public project', () => {
+  const original = {
+    name: 'mira/trip',
+    changes: 1,
+    pull_request: null as number | null,
+    up_to_date: false,
+    head: 'h1',
+    base: 'h0',
+    branch: 'fix/my-trip',
+    branch_exists: false,
+  };
+  const open = async (answer = original, base_branches = ['main']) => {
+    clearQueryCache();
+    push.mockReset();
+    originalApi.sendToOriginal.mockReset();
+    originalApi.fetchProjectOriginal.mockResolvedValue(answer);
+    pullRequestApi.fetchPullRequests.mockResolvedValue({ pull_requests: [] });
+    pullRequestApi.fetchCompareCandidates.mockResolvedValue({
+      base_branches,
+      compare_branches: [],
+    });
+    render(
+      <ProjectReviewsTab projectId="p1" repositoryPath="/ben/my-trip" startNew startIntoOriginal />
+    );
+    await screen.findByRole('heading', { name: 'New pull request' });
+  };
+  afterEach(() => {
+    originalApi.fetchProjectOriginal.mockReset();
+    originalApi.fetchProjectOriginal.mockResolvedValue(null);
+  });
+
+  it('sends its changes from here to there on the normal page', async () => {
+    originalApi.sendToOriginal.mockResolvedValue({ name: 'mira/trip', number: 7 });
+    await open();
+    originalApi.sendToOriginal
+      .mockRejectedValueOnce(new Error('Connection lost'))
+      .mockResolvedValue({ name: 'mira/trip', number: 7 });
+    const from = await screen.findByRole('combobox', { name: 'From branch' });
+    await waitFor(() => expect(from).toHaveTextContent('fix/my-trip'));
+    expect(screen.getByRole('combobox', { name: 'Into branch' })).toHaveTextContent(/^main$/);
+    expect(screen.queryByRole('button', { name: 'Merge inside my copy instead' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Branch name'), { target: { value: '' } });
+    expect(screen.getByRole('combobox', { name: 'From branch' })).toHaveTextContent('New branch');
+    fireEvent.change(screen.getByLabelText('Branch name'), {
+      target: { value: 'fix/quieter hotel' },
+    });
+    expect(screen.getByRole('combobox', { name: 'From branch' })).toHaveTextContent(
+      'fix/quieter-hotel'
+    );
+    expect(screen.getByText('Public')).toBeVisible();
+    const create = screen.getByRole('button', { name: 'Create pull request' });
+    expect(create).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'A quieter hotel' } });
+    fireEvent.click(create);
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.getByLabelText('Title')).toHaveValue('A quieter hotel');
+    await waitFor(() => expect(create).toBeEnabled());
+    fireEvent.click(create);
+    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+    expect(push.mock.calls[0]![0]).toContain('/mira/trip/pull-requests?pr=7');
+    expect(originalApi.sendToOriginal).toHaveBeenLastCalledWith('p1', {
+      branch: 'main',
+      new_branch: 'fix/quieter-hotel',
+      expected_commit: 'h1',
+      title: 'A quieter hotel',
+      description: '',
+    });
+  });
+
+  it('adds to the open pull request, and sends nothing twice', async () => {
+    await open({ ...original, pull_request: 7, branch_exists: true });
+    expect(await screen.findByRole('button', { name: 'Add to pull request #7' })).toBeDisabled();
+    expect(screen.queryByLabelText('Branch name')).toBeNull();
+    expect(screen.queryByLabelText('Description')).toBeNull();
+  });
+
+  it('opens the pull request that has everything', async () => {
+    await open({ ...original, pull_request: 7, up_to_date: true });
+    expect(screen.getByRole('button', { name: 'Create pull request' })).toBeDisabled();
+    fireEvent.click(await screen.findByRole('button', { name: 'View PR #7' }));
+    expect(push.mock.calls[0]![0]).toContain('/mira/trip/pull-requests?pr=7');
+  });
+
+  it('offers a branch of the copy by its own name, and never a second main', async () => {
+    await open({ ...original, changes: 0 }, ['main', 'feature/food']);
+    const from = await screen.findByRole('combobox', { name: 'From branch' });
+    await waitFor(() => expect(from).toHaveTextContent('feature/food'));
+    expect(originalApi.fetchProjectOriginal).toHaveBeenCalledWith(
+      'p1',
+      'feature/food',
+      expect.anything()
+    );
+    expect(screen.queryByLabelText('Branch name')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Merge inside my copy instead' }));
+    expect(await screen.findByRole('button', { name: 'Swap' })).toBeVisible();
+  });
+});
 
 describe('first pull request', () => {
   const props = { projectId: 'fresh', repositoryPath: '/owner/fresh' };
@@ -455,7 +564,7 @@ describe('ProjectReviewsTab', () => {
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={9} />);
 
     expect(await screen.findByText('Audited review')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Activity' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^All events/ }));
     expect(screen.getByText('Readiness prepared from the reviewed heads.')).toBeVisible();
     expect(screen.getByText(/user:test-b/)).toBeVisible();
     fireEvent.click(screen.getByTitle('View exact audit facts'));
@@ -486,6 +595,7 @@ describe('ProjectReviewsTab', () => {
           details: { source_commit_id: source, target_commit_id: target },
         },
         { ...at, id: 'reply', type: 'commented', message: 'Continue after lunch.' },
+        { ...at, id: 'check', type: 'checks_reran', message: 'Checked again.' },
         {
           ...at,
           id: 'done',
@@ -506,15 +616,11 @@ describe('ProjectReviewsTab', () => {
         repositoryPath="/team/repo"
       />
     );
-    const section = await screen.findByRole('region', { name: 'Pull request audit trail' });
+    const section = await screen.findByRole('list', { name: 'Events' });
     const events = within(section).getAllByRole('listitem');
-    expect(events.map((e) => e.querySelector('h3')?.textContent)).toEqual([
-      'Opened',
-      'Commented',
-      'Merged',
-    ]);
-    expect(within(events[1]).getByText('Continue after lunch.')).toBeVisible();
-    expect(within(events[1]).queryByRole('link')).toBeNull();
+    expect(events.map((e) => e.querySelector('h3')?.textContent)).toEqual(['Opened', 'Merged']);
+    // The comment says its own words, and T3X checks without being asked.
+    expect(screen.queryByText('Checked again.')).toBeNull();
     const links = within(section).getAllByRole('link');
     expect(
       links.map((link) =>
@@ -523,10 +629,12 @@ describe('ProjectReviewsTab', () => {
     ).toEqual([source, target, result]);
     const resultURL = new URL(links[2].getAttribute('href')!, location.origin);
     expect(resultURL.searchParams.get('returnTo')).toBe(
-      '/team/repo/pull-requests?pr=1&prTab=activity#pr-event-done'
+      '/team/repo/pull-requests?pr=1&prTab=overview#pr-event-done'
     );
     fireEvent.click(within(section).getByText('1 recorded choice'));
     expect(within(section).getByText('From source')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /^All events/ }));
+    expect(screen.getByText('Checked again.')).toBeVisible();
   });
   it('does not fill missing activity with reconstructed events', async () => {
     pullRequestApi.fetchPullRequest.mockResolvedValue({
@@ -542,9 +650,12 @@ describe('ProjectReviewsTab', () => {
         initialDetailTab="activity"
       />
     );
-    const section = await screen.findByRole('region', { name: 'Pull request audit trail' });
-    expect(within(section).getByText('No pull request activity has been recorded.')).toBeVisible();
-    expect(within(section).queryByRole('listitem')).toBeNull();
+    // An old link to Activity opens the Overview, which holds the conversation.
+    expect(await screen.findByRole('tab', { name: 'Overview' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.queryByRole('list', { name: 'Events' })).toBeNull();
   });
 
   describe('the list', () => {
@@ -787,17 +898,15 @@ describe('ProjectReviewsTab', () => {
     );
     render(<ProjectReviewsTab projectId="proj_real" />);
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-busy', 'true');
-    expect(screen.queryByText('Propose your first change')).not.toBeInTheDocument();
+    expect(screen.queryByText('No pull requests')).not.toBeInTheDocument();
     expect(screen.getByRole('searchbox')).toBeDisabled();
 
     rejectList(new Error('Connection unavailable'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Connection unavailable');
-    expect(screen.queryByText('Propose your first change')).not.toBeInTheDocument();
+    expect(screen.queryByText('No pull requests')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(
-      await screen.findByRole('heading', { name: 'Propose your first change' })
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'No pull requests' })).toBeInTheDocument();
     expect(pullRequestApi.fetchPullRequests).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('button', { name: 'Create PR' })).toBeEnabled();
     expect(screen.getAllByText('New pull request')).toHaveLength(1);
@@ -850,7 +959,7 @@ describe('ProjectReviewsTab', () => {
     expect(await screen.findByRole('heading', { name: 'No merged pull requests' })).toBeVisible();
   });
 
-  it('swaps the direction and says which branch changes', async () => {
+  it('swaps the direction', async () => {
     pullRequestApi.fetchCompareCandidates.mockImplementation((_projectId: string, base: string) =>
       Promise.resolve({
         base_branches: ['main', 'real/feature'],
@@ -863,13 +972,13 @@ describe('ProjectReviewsTab', () => {
     );
     render(<ProjectReviewsTab projectId="proj_real" />);
     fireEvent.click(await screen.findByRole('button', { name: /Create PR/i }));
-    const effect = async () => (await screen.findByText(/stays as it is/)).textContent;
-    expect(await effect()).toBe('Only main changes. real/feature stays as it is.');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Create pull request' })).toBeEnabled()
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Swap' }));
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Create pull request' })).toBeEnabled()
     );
-    expect(await effect()).toBe('Only real/feature changes. main stays as it is.');
     fireEvent.click(screen.getByRole('button', { name: 'Create pull request' }));
     expect(pullRequestApi.createPullRequest).toHaveBeenCalledWith(
       'proj_real',
@@ -1085,7 +1194,7 @@ describe('ProjectReviewsTab', () => {
     });
     render(<ProjectReviewsTab projectId="unsupported-pr" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Create PR' }));
-    await screen.findByText(/State format that pull requests cannot read/);
+    await screen.findByText('State format not supported');
     expect(screen.getByRole('combobox', { name: 'Into branch' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Create pull request' })).toBeDisabled();
     expect(screen.queryByText(/0 changes|0 ahead|0 nodes/)).not.toBeInTheDocument();
@@ -1213,9 +1322,7 @@ describe('ProjectReviewsTab', () => {
     render(<ProjectReviewsTab projectId="proj_real" />);
 
     fireEvent.click(await screen.findByRole('button', { name: /Create PR/i }));
-    expect(
-      await screen.findByText('No other committed branches can be compared with this base.')
-    ).toBeInTheDocument();
+    expect((await screen.findAllByText('No comparable branches')).length).toBeGreaterThan(0);
 
     window.dispatchEvent(
       new CustomEvent('t3x:commit-created', {
@@ -1251,7 +1358,7 @@ describe('ProjectReviewsTab', () => {
 
     fireEvent.click(behindOption);
     expect(screen.getByRole('button', { name: 'Create pull request' })).toBeDisabled();
-    expect(screen.getAllByText(/is already in main/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('No new commits').length).toBeGreaterThan(0);
   });
 
   it('shows committed source branches even when the selected base has no commit', async () => {
@@ -1299,7 +1406,7 @@ describe('ProjectReviewsTab', () => {
       );
     });
     expect(screen.getByRole('button', { name: 'Create pull request' })).toBeDisabled();
-    expect(screen.getByText('Loading branch comparisons...')).toBeInTheDocument();
+    expect(screen.getByText('Loading')).toBeInTheDocument();
   });
 
   it('aligns the form to the first committed base when the default main branch is empty', async () => {
@@ -1327,9 +1434,7 @@ describe('ProjectReviewsTab', () => {
     expect(screen.getByRole('combobox', { name: 'Into branch' })).toHaveTextContent(
       'feature/prd-audience'
     );
-    expect(
-      await screen.findByText('No other committed branches can be compared with this base.')
-    ).toBeInTheDocument();
+    expect((await screen.findAllByText('No comparable branches')).length).toBeGreaterThan(0);
   });
 
   it('checks access before offering operations and still lets a reader inspect changes', async () => {
@@ -1338,7 +1443,7 @@ describe('ProjectReviewsTab', () => {
     render(
       <ProjectReviewsTab canEdit={false} projectId="proj_real" initialPullRequestNumber={1} />
     );
-    await screen.findByText(/Read-only access/);
+    await screen.findByText('Read only');
     fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
     expect(
       await screen.findByRole('button', { name: 'Inspect candidate.product.problem' })
@@ -1371,10 +1476,10 @@ describe('ProjectReviewsTab', () => {
       changes: [],
     });
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
-    expect(await screen.findByText('Needs another reviewer.')).toBeVisible();
+    expect(await screen.findByText('Review required')).toBeVisible();
     await waitFor(() => expect(pullRequestApi.fetchMergeReview).toHaveBeenCalled());
     expect(screen.getByRole('button', { name: 'Merge PR' })).toBeDisabled();
-    expect(screen.queryByText('Ready to merge.')).toBeNull();
+    expect(screen.queryByText('Ready to merge')).toBeNull();
   });
   it('checks the current heads on confirmation, discards stale approval, and keeps access errors local', async () => {
     const current = {
@@ -1410,7 +1515,7 @@ describe('ProjectReviewsTab', () => {
       fireEvent.click(merge);
     };
     await begin();
-    expect(await screen.findByText(/The PR, branch versions or checks changed/)).toBeVisible();
+    expect(await screen.findByText('Pull request version changed')).toBeVisible();
     expect(prStatus()).toBe('Blocked');
     expect(screen.queryByRole('button', { name: 'Confirm merge' })).toBeNull();
     expect(pullRequestApi.mergePullRequest).not.toHaveBeenCalled();
@@ -1421,7 +1526,7 @@ describe('ProjectReviewsTab', () => {
     await waitFor(() => expect(confirm).toBeEnabled());
     fireEvent.click(confirm);
     expect(
-      await screen.findByText(/You cannot merge into main.*Ask someone with merge access/)
+      await screen.findByText(/You cannot merge into main.*Required: merge access/)
     ).toBeVisible();
     expect(prStatus()).toBe('Blocked');
     expect(screen.queryByRole('link', { name: /^Commit / })).toBeNull();
@@ -1448,7 +1553,7 @@ describe('ProjectReviewsTab', () => {
     await screen.findByRole('list', { name: 'Pull requests' });
     openPullRequest();
     expect(await screen.findByRole('heading', { name: 'Resolve conflict' })).toBeInTheDocument();
-    expect(await screen.findByText('3 changes still need a decision.')).toBeInTheDocument();
+    expect(await screen.findByText('Open decisions: 3')).toBeInTheDocument();
     expectNoMerge();
 
     fireEvent.click(screen.getByRole('button', { name: 'Keep main: candidate.product.problem' }));
@@ -1461,11 +1566,11 @@ describe('ProjectReviewsTab', () => {
         target: { value: 'My own title' },
       }
     );
-    expect(screen.getByText('1 change still needs a decision.')).toBeInTheDocument();
+    expect(screen.getByText('Open decisions: 1')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Next conflict/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Use changes', exact: true }));
-    expect(screen.getByText('All conflicts decided. Saving decisions…')).toBeInTheDocument();
+    expect(screen.getByText('Decisions saving')).toBeInTheDocument();
     expectNoMerge();
 
     const decisions = {
@@ -1545,12 +1650,66 @@ describe('ProjectReviewsTab', () => {
     expect(screen.getByText('6 of 6 passed')).toBeVisible();
     await waitFor(() => expect(prStatus()).toBe('Blocked'));
     await waitFor(() => expectNoMerge());
-    if (state !== 'loading') await screen.findAllByText(/A branch moved after these checks ran/);
+    if (state !== 'loading') await screen.findAllByText('Checks outdated');
     expect(screen.getByRole('button', { name: 'Rerun readiness' })).toBeEnabled();
   });
 
+  it('has the four tabs of GitHub and says the merge result beside Merge', async () => {
+    pullRequestApi.fetchPullRequest.mockResolvedValue({
+      ...blockedPullRequestDetail,
+      status: 'ready',
+      checks: [{ ...blockedPullRequestDetail.checks[0], status: 'passed' }],
+    });
+    pullRequestApi.fetchMergeReview.mockResolvedValue({
+      ...conflictReview,
+      changes: conflictReview.changes.filter(({ conflict }) => !conflict),
+      nodes: conflictReview.nodes.filter(({ conflict }) => !conflict),
+    });
+    pullRequestCommits.mockResolvedValue({
+      total: 1,
+      commits: [
+        {
+          hash: 'sha256:' + 'e'.repeat(64),
+          project_id: 'proj_real',
+          parents: [],
+          message: 'One more night',
+          committed_at: '2027-01-01T00:00:00Z',
+          address_number: '13',
+        },
+      ],
+    });
+    render(
+      <ProjectReviewsTab
+        projectId="proj_real"
+        initialPullRequestNumber={1}
+        repositoryPath="/owner/repo"
+      />
+    );
+    await screen.findByRole('tab', { name: 'Overview' });
+    expect(screen.getAllByRole('tab').map((tab) => tab.firstChild?.textContent)).toEqual([
+      'Overview',
+      'Commits',
+      'Checks',
+      'Changes',
+    ]);
+    const step = screen.getByRole('region', { name: 'Next step' });
+    expect(await within(step).findByText(/Conflicts: 0/)).toBeVisible();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Commits' }));
+    const commit = await screen.findByRole('link', { name: /One more night/ });
+    expect(commit.getAttribute('href')).toMatch(/^\/owner\/repo\/history\/13\?/);
+
+    // Joining two branches is not a check of the content.
+    fireEvent.click(screen.getByRole('tab', { name: 'Checks' }));
+    expect(screen.getByText('Not set')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Schema' })).toHaveAttribute(
+      'href',
+      '/owner/repo/schemas'
+    );
+  });
+
   it('offers one next step: the conflict first, from any tab, and a rerun only in Checks', async () => {
-    pullRequestApi.fetchPullRequest.mockResolvedValue(blockedPullRequestDetail);
+    pullRequestApi.fetchPullRequest.mockResolvedValue(withSchemaCheck);
     pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
     const step = await screen.findByRole('region', { name: 'Next step' });
@@ -1588,7 +1747,7 @@ describe('ProjectReviewsTab', () => {
     });
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
     await screen.findByRole('heading', { name: blockedPullRequest.title });
-    expect(screen.getAllByText(/Schema migration required on dev/)[0]).toBeVisible();
+    expect(screen.getAllByText('Schema migration: dev')[0]).toBeVisible();
     expect(screen.getByRole('link', { name: /Open dev Workspace/ })).toHaveAttribute(
       'href',
       '/project/proj_real?tab=workspaces&branch=dev'
@@ -1633,7 +1792,7 @@ describe('ProjectReviewsTab', () => {
       undefined,
     ]);
     fireEvent.click(prRows()[2]!);
-    expect(screen.getByText('The checks are running.')).toBeVisible();
+    expect(screen.getByText('Checks running', { selector: 'p *' })).toBeVisible();
   });
 
   it('links from an open row to the checks of a previously blocked PR', async () => {
@@ -1648,7 +1807,7 @@ describe('ProjectReviewsTab', () => {
       'href',
       '/team/spec/pull-requests?pr=1&prTab=checks'
     );
-    expect(screen.getByText(/A branch moved after the checks ran/)).toBeVisible();
+    expect(screen.getByText('Checks outdated')).toBeVisible();
     expect(pullRequestApi.rerunReadiness).not.toHaveBeenCalled();
   });
 
@@ -1680,7 +1839,7 @@ describe('ProjectReviewsTab', () => {
     render(<ProjectReviewsTab projectId="repo-checks" repositoryPath="/team/checks" />);
     for (const [index, summary] of [
       '1 of 2 checks passed',
-      '1 check from an earlier version',
+      'Checks outdated',
       'No results yet',
       'View checks',
     ].entries()) {
@@ -1736,7 +1895,7 @@ describe('ProjectReviewsTab', () => {
     render(
       <ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} canEdit={false} />
     );
-    await screen.findByText(/Read-only access/);
+    await screen.findByText('Read only');
     expect(pullRequestApi.rerunReadiness).not.toHaveBeenCalled();
   });
 
@@ -1814,28 +1973,28 @@ describe('ProjectReviewsTab', () => {
       diff_summary: { changed_nodes: 99, yops_operations: 0, output_impacts: 0, source_refs: 0 },
       checks: [
         {
-          ...blockedPullRequestDetail.checks[0],
+          ...schemaCheck,
           id: 'failed',
           title: 'Failed evidence',
           status: 'failed',
           message: 'Verification failed.',
         },
         {
-          ...blockedPullRequestDetail.checks[0],
+          ...schemaCheck,
           id: 'running',
           title: 'Running evidence',
           status: 'running',
           message: 'Verification is running.',
         },
         {
-          ...blockedPullRequestDetail.checks[0],
+          ...schemaCheck,
           id: 'provider',
           title: 'Constraints',
           status: 'passed',
           message: 'No CommitV2 Statement constraint provider configured.',
         },
         {
-          ...blockedPullRequestDetail.checks[0],
+          ...schemaCheck,
           id: 'long',
           title: 'Long evidence',
           status: 'warning',
@@ -1853,14 +2012,14 @@ describe('ProjectReviewsTab', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     const overview = screen.getByRole('tabpanel', { name: 'Overview' });
     // The counts come from the comparison, not from the stored summary.
-    expect(within(overview).getByText('2 not reviewed yet')).toBeVisible();
+    expect(within(overview).getByText('2 unreviewed')).toBeVisible();
     expect(within(overview).getByText('3 to decide')).toBeVisible();
     expect(within(overview).getByText('0 of 3 passed')).toBeVisible();
 
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Overview' }), { key: 'End' });
-    expect(screen.getByRole('tab', { name: 'Activity' })).toHaveFocus();
-    expect(screen.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.keyDown(screen.getByRole('tab', { name: 'Activity' }), { key: 'ArrowLeft' });
+    expect(screen.getByRole('tab', { name: 'Changes' })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: 'Changes' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Changes' }), { key: 'ArrowLeft' });
     expect(screen.getByRole('tab', { name: 'Checks' })).toHaveFocus();
     expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
     // Older pull requests saved a line that never checked anything.
@@ -1887,7 +2046,7 @@ describe('ProjectReviewsTab', () => {
   });
 
   it('returns to one PR check by ID and never transfers focus to a replacement', async () => {
-    pullRequestApi.fetchPullRequest.mockResolvedValue(blockedPullRequestDetail);
+    pullRequestApi.fetchPullRequest.mockResolvedValue(withSchemaCheck);
     pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
     const detail = (id: string) => (
       <ProjectReviewsTab
@@ -1898,18 +2057,20 @@ describe('ProjectReviewsTab', () => {
         repositoryPath="/owner/repo"
       />
     );
-    const { rerender } = render(detail('chk_conflict'));
-    const row = await screen.findByRole('link', { name: 'Inspect Conflict resolution in Run' });
+    const { rerender } = render(detail('chk_schema'));
+    const row = await screen.findByRole('link', {
+      name: 'Inspect Schema validation in Run',
+    });
     await waitFor(() => expect(row).toHaveFocus());
     expect(row.closest('article')).toHaveAttribute('aria-current', 'location');
     rerender(detail('replaced'));
-    expect(screen.getByText(/linked result is no longer in this PR summary/)).toBeVisible();
+    expect(screen.getByText('Result not found')).toBeVisible();
     expect(row.closest('article')).not.toHaveAttribute('aria-current');
   });
 
   it('separates the saved versions from current heads and opens a specific check in Run', async () => {
     pullRequestApi.fetchPullRequest.mockResolvedValue({
-      ...blockedPullRequestDetail,
+      ...withSchemaCheck,
       readiness_current: false,
       current_heads: { source_commit_id: 'sha256:feature', target_commit_id: 'sha256:deadbeef12' },
     });
@@ -1926,20 +2087,19 @@ describe('ProjectReviewsTab', () => {
     expect(await screen.findByRole('heading', { name: 'Previous checks' })).toBeVisible();
     expect(screen.getByText('Unchanged')).toBeVisible();
     expect(screen.getByTitle('sha256:deadbeef12')).toHaveTextContent('deadbee');
-    expect(screen.queryByRole('button', { name: 'Review conflicts' })).not.toBeInTheDocument();
-    const link = screen.getByRole('link', { name: 'Inspect Conflict resolution in Run' });
+    const link = screen.getByRole('link', { name: 'Inspect Schema validation in Run' });
     const to = new URL(link.getAttribute('href')!, 'https://t3x.local');
     expect(to.pathname).toBe('/owner/repo/checks/pr-1');
-    expect(to.searchParams.get('check')).toBe('chk_conflict');
+    expect(to.searchParams.get('check')).toBe('chk_schema');
     expect(to.searchParams.get('returnTo')).toBe(
-      '/owner/repo/pull-requests?pr=1&prTab=checks&prCheck=chk_conflict'
+      '/owner/repo/pull-requests?pr=1&prTab=checks&prCheck=chk_schema'
     );
     expectNoMerge();
     expect(screen.getByRole('button', { name: 'Rerun readiness' })).toBeEnabled();
   });
 
   it('locates the unresolved field from Checks and keeps a blocked rerun on the same tab', async () => {
-    pullRequestApi.fetchPullRequest.mockResolvedValue(blockedPullRequestDetail);
+    pullRequestApi.fetchPullRequest.mockResolvedValue(withSchemaCheck);
     pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
     pullRequestApi.rerunReadiness.mockResolvedValue({
       ...blockedPullRequestDetail,
@@ -1949,6 +2109,7 @@ describe('ProjectReviewsTab', () => {
           id: 'latest',
           message: 'Both conflicts still need attention.',
         },
+        { ...schemaCheck, message: 'Budget is still missing.' },
       ],
     });
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
@@ -1956,12 +2117,12 @@ describe('ProjectReviewsTab', () => {
     await screen.findByRole('heading', { name: 'Resolve conflict' });
     fireEvent.click(screen.getByRole('tab', { name: 'Checks' }));
     fireEvent.click(screen.getByRole('button', { name: 'Rerun readiness' }));
-    expect(await screen.findByText('Both conflicts still need attention.')).toBeVisible();
+    expect(await screen.findByText('Budget is still missing.')).toBeVisible();
+    // A conflict is decided beside Merge. It is not a check.
+    expect(screen.queryByText('Both conflicts still need attention.')).toBeNull();
     expect(screen.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.click(await screen.findByRole('button', { name: 'Review conflicts' }));
-    expect(
-      screen.getByRole('button', { name: 'Inspect candidate.product.problem' })
-    ).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve conflicts' }));
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     expect(pullRequestApi.saveMergeDecision).not.toHaveBeenCalled();
   });
 
@@ -1972,18 +2133,18 @@ describe('ProjectReviewsTab', () => {
       merge_draft_id: null,
       checks: [],
     });
-    pullRequestApi.rerunReadiness.mockResolvedValue(blockedPullRequestDetail);
+    pullRequestApi.rerunReadiness.mockResolvedValue(withSchemaCheck);
     pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
     await screen.findByRole('heading', { name: blockedPullRequest.title });
     fireEvent.click(screen.getByRole('tab', { name: 'Checks' }));
     expect(screen.getByText('Draft')).toBeVisible();
-    expect(screen.getByText(/Running checks moves this PR out of draft/)).toBeVisible();
-    expect(screen.queryByRole('link', { name: 'View details in Run' })).not.toBeInTheDocument();
+    expect(screen.getAllByText('Checks not run')[0]).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Open in Run' })).not.toBeInTheDocument();
     expect(pullRequestApi.rerunReadiness).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Run checks & leave draft' }));
     expect(
-      await screen.findByRole('link', { name: 'Inspect Conflict resolution in Run' })
+      await screen.findByRole('link', { name: 'Inspect Schema validation in Run' })
     ).toBeVisible();
     expect(pullRequestApi.rerunReadiness).toHaveBeenCalledExactlyOnceWith('proj_real', {
       number: 1,
@@ -2173,7 +2334,7 @@ describe('ProjectReviewsTab', () => {
     expect(await screen.findByText('Save failed')).toBeVisible();
     expect(prStatus()).toBe('Blocked');
     expectNoMerge();
-    fireEvent.click(screen.getByRole('button', { name: 'Review save error' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save error' }));
     expect(
       screen.getByRole('button', { name: 'Keep main: candidate.product.problem' })
     ).toHaveAttribute('aria-pressed', 'true');
@@ -2297,7 +2458,7 @@ describe('ProjectReviewsTab', () => {
       expect(recheck()).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Reset choice' }));
       expect(recheck()).toBeDisabled();
-      expect(screen.getByText(/Choose 1 remaining Schema value/)).toBeVisible();
+      expect(screen.getByText('Open Schema values: 1')).toBeVisible();
     } else {
       // It runs by itself. When it cannot start, the button is there.
       await waitFor(() => expect(pullRequestApi.rerunReadiness).toHaveBeenCalledOnce());
@@ -2317,18 +2478,13 @@ describe('ProjectReviewsTab', () => {
     fireEvent.click(
       await screen.findByRole('button', { name: 'Keep main: candidate.product.problem' })
     );
-    expect(await screen.findByText('2 changes still need a decision.')).toBeVisible();
+    expect(await screen.findByText('Open decisions: 2')).toBeVisible();
     expect(await screen.findByText('Decisions saved')).toBeVisible();
     expectNoMerge();
     fireEvent.click(screen.getByRole('tab', { name: 'Checks' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Review conflicts' }));
-    expect(screen.getByRole('button', { name: 'Inspect candidate.product.title' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
-    expect(
-      screen.getByRole('button', { name: 'Inspect candidate.product.problem' }).closest('tr')
-    ).not.toHaveTextContent('Choose value');
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve conflicts' }));
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-side', 'source'));
   });
 
   it('compares a newer decision without overwriting it, then advances the new revision only after a fresh edit', async () => {
@@ -2404,7 +2560,7 @@ describe('ProjectReviewsTab', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Keep main' }));
     await screen.findByText('Decisions saved');
     expectNoMerge();
-    expect(screen.queryByText('All conflicts decided. Merge is ready.')).toBeNull();
+    expect(screen.queryByText('Ready to merge')).toBeNull();
   });
 
   it('keeps ended PR decisions read-only and shows the final outcome', async () => {
@@ -2484,9 +2640,7 @@ describe('ProjectReviewsTab', () => {
     await openChanges();
     await screen.findByRole('heading', { name: 'Resolve conflict' });
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
-    within(await screen.findByRole('tabpanel', { name: 'Overview' })).getByText(
-      '3 not reviewed yet'
-    );
+    within(await screen.findByRole('tabpanel', { name: 'Overview' })).getByText('3 unreviewed');
     fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Inspect candidate.long' }));
     const inspector = screen.getByRole('complementary', { name: 'Change inspector' });
@@ -2560,6 +2714,18 @@ const blockedPullRequestDetail = {
     },
   ],
   activity: [],
+};
+
+const schemaCheck = {
+  ...blockedPullRequestDetail.checks[0],
+  id: 'chk_schema',
+  kind: 'review_requirement',
+  title: 'Merged content against merged Schema',
+  message: 'Awaiting decisions.',
+};
+const withSchemaCheck = {
+  ...blockedPullRequestDetail,
+  checks: [...blockedPullRequestDetail.checks, schemaCheck],
 };
 
 const conflictReview = withChanges({

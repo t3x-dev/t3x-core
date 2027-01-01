@@ -1,58 +1,18 @@
-.panel {
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--corner-surface);
-  background: var(--surface-card);
+.events {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 24px;
   color: var(--text-primary);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-.panel header,
-.panel footer {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 16px;
-  color: var(--text-secondary);
-}
-.panel header {
-  border-radius: var(--corner-surface) var(--corner-surface) 0 0;
-  background: var(--surface-panel);
-  border-bottom: 1px solid var(--stroke-divider);
-}
-.panel footer {
-  border-top: 1px solid var(--stroke-divider);
-}
-.panel h2 {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-.panel button,
 .revision a {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
   color: var(--accent-commit);
   font-weight: 500;
 }
-.panel button {
-  margin-left: auto;
-  padding: 2px 0;
-}
-.panel button:hover,
 .revision a:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-.empty {
-  padding: 28px 16px;
-  color: var(--text-secondary);
-  text-align: center;
-}
-.panel ol {
-  list-style: none;
-  margin: 0;
-  padding: 0 16px 0 40px;
 }
 .event {
   position: relative;
@@ -157,12 +117,12 @@
   margin-top: 4px;
   font-size: 13px;
 }
-.panel code,
-.panel pre {
+.events code,
+.events pre {
   font-family: var(--font-mono);
   font-size: 13px;
 }
-.panel summary {
+.events summary {
   list-style: none;
   display: flex;
   align-items: center;
@@ -173,13 +133,13 @@
   line-height: 20px;
   color: var(--text-secondary);
 }
-.panel summary::-webkit-details-marker {
+.events summary::-webkit-details-marker {
   display: none;
 }
-.panel summary:hover {
+.events summary:hover {
   color: var(--accent-commit);
 }
-.panel details[open] > summary svg {
+.events details[open] > summary svg {
   transform: rotate(90deg);
 }
 .facts summary {

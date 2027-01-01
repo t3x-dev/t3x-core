@@ -33,8 +33,8 @@
     }
   ],
   "apiRouteAuthorization": {
-    "routeFiles": 66,
-    "filesUsingGetDB": 62,
+    "routeFiles": 67,
+    "filesUsingGetDB": 63,
     "filesUsingAssertProjectAccess": 46,
     "filesUsingRequireTransitionAuthority": 8,
     "getDBWithoutProjectAccess": [
@@ -42,6 +42,7 @@
       "packages/api/src/routes/auth-logout.openapi.ts",
       "packages/api/src/routes/auth-me.openapi.ts",
       "packages/api/src/routes/automations.openapi.ts",
+      "packages/api/src/routes/copy-pull-requests.openapi.ts",
       "packages/api/src/routes/diff.openapi.ts",
       "packages/api/src/routes/explore-editor-picks.openapi.ts",
       "packages/api/src/routes/explore-showcase.openapi.ts",

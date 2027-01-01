@@ -43,6 +43,7 @@ import { useOpenReviews, useWaitingReviews } from '@/hooks/projects/useOpenRevie
 import { useProjects } from '@/hooks/projects/useProjects';
 import { prefetchDirectoryRepositoryAddress } from '@/hooks/projects/useRepositoryAddress';
 import { useRepositoryName } from '@/hooks/projects/useRepositoryName';
+import { useDocumentTitle } from '@/hooks/shared/useDocumentTitle';
 import { useSessionReadEpoch, useSessionUserId } from '@/hooks/shared/useSession';
 import { useFilterSelection, useViewPreference } from '@/hooks/shared/useViewPreference';
 import { apiProjectToSummary, type ProjectSummary, useProjectStore } from '@/store/projectStore';
@@ -143,6 +144,7 @@ function ProjectDirectoryContent({
 }) {
   const accessible = scope === 'accessible';
   const openDirectoryRepository = useOpenDirectoryRepository();
+  useDocumentTitle(accessible ? null : `${ownerSlug} · T3X`);
   const pathname = usePathname();
   const router = useRouter();
   const { accounts, activeAccount, selectNamespace } = useNamespaceAccounts();

@@ -74,18 +74,13 @@ export const SCHEMA_CHECK_LABELS: Record<SchemaCheckStatus, string> = {
   not_checked: 'Not checked',
 };
 
+/** What the tag beside the name does not say yet. */
 export function schemaCheckDetail(check: SchemaCheck): string {
-  if (check.status === 'passed') return 'The content follows its schema.';
-  if (check.status === 'failed') {
-    const count = check.problems.length;
-    const problems = count ? `${count} ${count === 1 ? 'problem' : 'problems'} found.` : '';
-    const accepted = check.overridden ? 'Committed anyway with a recorded reason.' : '';
-    return [problems || 'The content does not follow its schema.', accepted]
-      .filter(Boolean)
-      .join(' ');
-  }
-  if (check.status === 'running') return 'The check has not finished.';
-  if (check.status === 'inconclusive') return 'The check ran without a clear answer.';
-  if (check.status === 'not_applicable') return 'This version changed only the schema.';
-  return 'No schema check is saved for this version.';
+  if (check.status !== 'failed') return '';
+  return [
+    check.problems.length > 0 && `Problems: ${check.problems.length}`,
+    check.overridden && 'Overridden',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
