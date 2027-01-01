@@ -325,6 +325,12 @@ export type ContentProposalGenerationModel =
         input: ProposalGenerationModelInput,
         meter: ProposalGenerationMeter
       ): Promise<InferenceExecution<unknown>>;
+    }
+  | {
+      provider: string;
+      model: string;
+      /** The edit exists already, so no model is called and nothing is metered. */
+      write(input: ProposalGenerationModelInput): unknown;
     };
 
 export interface ProposalGenerationModelResult {
@@ -527,6 +533,23 @@ function quoteOccurrence(content: string, quote: string, occurrence: number): bo
     from = found + Math.max(quote.length, 1);
   }
   return false;
+}
+
+/** The first source that holds these words, and how it writes them. */
+export function locateQuote(quote: string, sources: readonly ProposalGenerationSourceInput[]) {
+  for (const sourceIndex of sources.keys()) {
+    const pointer = {
+      sourceIndex,
+      locator: { scheme: 't3x.text-quote/v1' as const, value: { quote, occurrence: 0 } },
+    };
+    const { locator } = asWritten(pointer, sources);
+    const { quote: written } = locator.value as { quote: string };
+    if (sources[sourceIndex]!.content.includes(written))
+      return {
+        sourceIndex,
+        locator: { ...pointer.locator, value: { quote: written, occurrence: 0 } },
+      };
+  }
 }
 
 /** The same words as the source writes them, when only the spaces and line breaks differ. */
@@ -1080,7 +1103,9 @@ async function generateContentTransitionProposal(
     };
 
     // Fixed generation cannot retrieve missing state during a tool loop. Fail visibly rather than silently truncate.
+    const model = await input.resolveModel();
     if (
+      !('write' in model) &&
       JSON.stringify({
         base: workspace.base,
         authoring,
@@ -1093,7 +1118,6 @@ async function generateContentTransitionProposal(
       throw new ProposalGenerationContextError(
         'Proposal context exceeds the generation budget; select smaller source excerpts or a smaller Workspace'
       );
-    const model = await input.resolveModel();
     const generation: ProposalGenerationModelInput = {
       profile: profile.profile,
       context,
@@ -1130,12 +1154,17 @@ async function generateContentTransitionProposal(
         invoke,
       });
     const execution =
-      'generateMetered' in model
-        ? await model.generateMetered(generation, meter)
-        : await meter(0, async (attempt) => {
-            const { draft, ...receipt } = await model.generate(generation, attempt);
-            return { ...receipt, value: draft };
-          });
+      'write' in model
+        ? {
+            value: await model.write(generation),
+            attempt: { generationId: input.inference.runId },
+          }
+        : 'generateMetered' in model
+          ? await model.generateMetered(generation, meter)
+          : await meter(0, async (attempt) => {
+              const { draft, ...receipt } = await model.generate(generation, attempt);
+              return { ...receipt, value: draft };
+            });
     const rawDraft = alignGeneratedProposalDraft(execution.value, {
       posture: input.request.posture,
       context,

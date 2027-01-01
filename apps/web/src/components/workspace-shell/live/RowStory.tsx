@@ -108,7 +108,13 @@ export function RowStory({
                   {answers?.confirm(action)}
                 </ReportedSource>
               )}
-              <ActionSources expanded panel projectId={projectId} action={action} />
+              <ActionSources
+                expanded
+                panel
+                projectId={projectId}
+                action={action}
+                place={row.path}
+              />
             </>
           ),
           author: action.actor && (

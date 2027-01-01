@@ -125,7 +125,8 @@ export function DraftPreview({
         </>
       )}
       <ProposalList changes={changes} />
-      {saved && <ActionSources projectId={projectId} action={saved} />}
+      {/* The quoted words come before the decision, and stay open after it. */}
+      <ActionSources expanded projectId={projectId} action={saved ?? preview} />
       <Evidence
         block={block}
         action={saved}

@@ -93,6 +93,8 @@ export interface WorkspaceGenerationPreview {
   compositionRevision: number;
   cards: WorkspaceAuthoringCard[];
   warnings: string[];
+  /** What the AI read and quoted. An older server leaves it out. */
+  generation?: WorkspaceAuthoringAction['generation'];
 }
 export interface WorkspaceAuthoringView {
   schema: 't3x.application/workspace-authoring-view/v1';

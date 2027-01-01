@@ -32,7 +32,7 @@ import {
 import { getProxyUrl } from '../proxy';
 import { extractJsonBlock } from './jsonExtract';
 import { tryParseWithRepair } from './jsonRepair';
-import { readProviderSse } from './sse';
+import { readProviderSse, streamFailure } from './sse';
 import { toOpenAIStructuredSchema } from './structuredSchema';
 import { withWebSources } from './web-sources';
 
@@ -407,8 +407,7 @@ export class OpenAIProvider implements LLMProvider {
         } catch {
           throw new LLMProviderError(this.id, undefined, 'Invalid stream data');
         }
-        if (data.error || frame.event === 'error')
-          throw new LLMProviderError(this.id, undefined, 'Provider stream failed');
+        if (data.error || frame.event === 'error') throw streamFailure(this.id, frame.data);
         if (data.usage) {
           usage = {
             inputTokens: data.usage.prompt_tokens ?? usage.inputTokens,
@@ -796,7 +795,7 @@ export class OpenAIProvider implements LLMProvider {
           break;
         case 'response.failed':
         case 'error':
-          throw new LLMProviderError(this.id, undefined, 'Provider stream failed');
+          throw streamFailure(this.id, frame.data);
       }
     }
     throw new LLMProviderError(this.id, undefined, 'Stream ended before completion');

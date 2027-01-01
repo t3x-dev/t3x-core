@@ -9,6 +9,7 @@ import { presentation, presentationIntent } from './presentation';
 import { createProposalTools } from './proposal-tools';
 import { createPullRequestTools } from './pull-request-tools';
 import { createReadTools } from './read-tools';
+import { createRepositoryTools } from './repository-tools';
 import { createSourceTools } from './source-tools';
 import { createTableTools } from './table-tools';
 import { type AssistantCapabilityInput, createToolContext } from './tool-context';
@@ -31,6 +32,7 @@ export function createAssistantCapabilities(
     ...createSourceTools(input.db, context),
     ...createLinkTools(context),
     ...createTableTools(input.db, context),
+    ...createRepositoryTools(input.db, input.actor, context),
     ...createPullRequestTools(input.db, context),
     ...createGitHubTools(context, input.signal),
   };

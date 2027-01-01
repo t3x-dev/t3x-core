@@ -249,6 +249,24 @@ describe('provider prompt streaming', () => {
     ).rejects.toThrow(/stream failed/);
   });
 
+  it.each([
+    [
+      { type: 'error', error: { type: 'insufficient_quota', code: 'credit_balance_exhausted' } },
+      402,
+    ],
+    [{ type: 'response.failed', response: { error: { code: 'rate_limit_exceeded' } } }, 429],
+    [{ type: 'error', code: 'server_error', message: 'secret' }, 503],
+    [{ type: 'error', error: { code: 'something new', message: 'secret' } }, undefined],
+  ])('keeps why a stream failed, without the text of the provider', async (event, statusCode) => {
+    mockFetch.mockImplementation(async () => sse([event]));
+    const failure = await new OpenAIProvider({ apiKey: 'test' })
+      .generateWithTools(prompt, tools, { model: 'test', onText: vi.fn() })
+      .catch((error) => error);
+    expect(failure).toMatchObject({ statusCode });
+    expect(failure.message).toContain('stream failed');
+    expect(failure.message).not.toContain('secret');
+  });
+
   it('streams Gemini visible parts and usage', async () => {
     mockFetch.mockResolvedValue(
       response([
