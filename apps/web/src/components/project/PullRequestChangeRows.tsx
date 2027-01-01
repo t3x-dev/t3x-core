@@ -107,7 +107,7 @@ export function PullRequestChangeRows({
                     pullRequest.sourceBranch
                   )}
                 >
-                  Change it in Workspace
+                  Open in Workspace
                 </Link>
               )}
               {onOpenChange && (
@@ -116,7 +116,7 @@ export function PullRequestChangeRows({
                   aria-label={`Review ${row.name}`}
                   onClick={() => onOpenChange(row.path, row.field)}
                 >
-                  See in Changes
+                  Open in Changes
                 </button>
               )}
             </ChangeStory>

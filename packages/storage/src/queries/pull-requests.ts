@@ -14,7 +14,9 @@ import {
   type PullRequest,
   type PullRequestActivity,
   type PullRequestCheck,
+  type PullRequestCheckRun,
   pullRequestActivity,
+  pullRequestCheckRuns,
   pullRequestChecks,
   pullRequests,
 } from '../schema';
@@ -361,6 +363,49 @@ export async function replacePullRequestChecks(
     completedAt: check.completedAt ?? null,
   }));
   return db.insert(pullRequestChecks).values(rows).returning();
+}
+
+/** Saves the results of a finished run. The caller holds the pull request in a transaction. */
+export async function recordPullRequestCheckRun(
+  db: AnyDB,
+  pullRequest: Pick<
+    PullRequest,
+    'pullRequestId' | 'sourceCommitHash' | 'targetBaseCommitHash' | 'updatedAt'
+  >,
+  actorId: string,
+  checks: PullRequestCheck[]
+): Promise<void> {
+  const { pullRequestId } = pullRequest;
+  const [latest] = await db
+    .select({ number: pullRequestCheckRuns.number })
+    .from(pullRequestCheckRuns)
+    .where(eq(pullRequestCheckRuns.pullRequestId, pullRequestId))
+    .orderBy(desc(pullRequestCheckRuns.number))
+    .limit(1);
+  await db.insert(pullRequestCheckRuns).values({
+    runId: `prrun_${randomUUID().replaceAll('-', '')}`,
+    pullRequestId,
+    number: (latest?.number ?? 0) + 1,
+    sourceCommitHash: pullRequest.sourceCommitHash,
+    targetCommitHash: pullRequest.targetBaseCommitHash,
+    actorId,
+    checks: JSON.parse(JSON.stringify(checks)),
+    createdAt: pullRequest.updatedAt,
+  });
+}
+
+/** Newest first. */
+export async function listPullRequestCheckRuns(
+  db: AnyDB,
+  pullRequestId: string,
+  limit = 50
+): Promise<PullRequestCheckRun[]> {
+  return db
+    .select()
+    .from(pullRequestCheckRuns)
+    .where(eq(pullRequestCheckRuns.pullRequestId, pullRequestId))
+    .orderBy(desc(pullRequestCheckRuns.number))
+    .limit(limit);
 }
 
 export async function listPullRequestChecks(

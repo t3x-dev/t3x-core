@@ -12,6 +12,14 @@
   line-height: 24px;
 }
 
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
 .list {
   margin: 0;
   padding: 0;
@@ -68,6 +76,7 @@
   margin-top: 4px;
 }
 
+.heading button,
 .foot button,
 .start {
   min-height: 24px;
@@ -78,6 +87,7 @@
   font-weight: 500;
 }
 
+.heading button:hover,
 .foot button:hover,
 .start:hover {
   text-decoration: underline;
@@ -106,6 +116,7 @@
 }
 
 @media (pointer: coarse) {
+  .heading button,
   .foot button,
   .start {
     min-height: 44px;

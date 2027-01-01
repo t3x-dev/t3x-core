@@ -283,7 +283,7 @@ export function ProjectCollaborationPanel({ projectId, namespaceId, returnTo }: 
                     return (
                       <tr key={key}>
                         <th scope="row">
-                          <CollaboratorIdentity person={person} />
+                          <CollaboratorIdentity person={person} projectId={projectId} />
                           {guest && guestFeedback?.grantId === guest.grant_id && (
                             <>
                               <Result value={guestFeedback} />

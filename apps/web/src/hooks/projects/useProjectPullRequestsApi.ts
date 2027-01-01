@@ -75,6 +75,8 @@ export function useProjectPullRequestsApi() {
           hash: merged.merge_commit_id,
           branch: merged.target_branch,
         });
+        // The merge closes the issues that the pull request fixes.
+        invalidateQueries('project-issues');
       }
       return merged;
     },

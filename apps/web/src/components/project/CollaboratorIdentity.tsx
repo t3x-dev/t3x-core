@@ -15,14 +15,27 @@ function Handle({ id }: { id: string }) {
   );
 }
 
-export function CollaboratorIdentity({ person }: { person: Collaborator }) {
+export function CollaboratorIdentity({
+  person,
+  projectId,
+}: {
+  person: Collaborator;
+  projectId: string;
+}) {
   const { principal, name } = person;
   const Icon = principal.kind === 'agent' ? Bot : principal.kind === 'service' ? Server : UserRound;
   return (
     <div className={styles.identity}>
       <Icon size={16} aria-hidden="true" />
       <div>
-        <strong>{name}</strong>
+        <strong>
+          {name === principal.principal_id && principal.kind !== 'human' ? (
+            // An app without a name of its own is named as it is beside its commits.
+            <Person id={`${principal.kind}:api-key:${name}`} projectId={projectId} />
+          ) : (
+            name
+          )}
+        </strong>
         {principal.kind === 'human' && <Handle id={principal.principal_id} />}
         {principal.kind !== 'human' && (
           <span>{principal.kind === 'agent' ? 'Agent' : 'Service'}</span>

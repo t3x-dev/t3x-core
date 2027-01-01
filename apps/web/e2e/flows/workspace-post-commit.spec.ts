@@ -421,7 +421,7 @@ test('inline Review: preserve the chat on the way back, resolve only the pinned 
     await direct.goto(fixture.repoPath + '/workspaces?reviewSnapshot=' + id);
     await expect(direct.getByText(/Workspace ID is required/)).toBeVisible();
     await direct.goto(fixture.repoPath + '/reviews/999999999999');
-    await expect(direct.getByText(/not found|unavailable/i).first()).toBeVisible();
+    await expect(direct.getByText('This page does not exist')).toBeVisible();
     expect(denied).toEqual([]);
     expect(writes).toEqual([]);
     await testInfo.attach('review-navigation', {

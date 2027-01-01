@@ -8,6 +8,45 @@ export interface PullRequestActivity {
   createdAtIso?: string;
 }
 
+/** The list of comments already tells these, with their words. */
+const TOLD_BY_COMMENTS = new Set([
+  'commented',
+  'comment_answered',
+  'comment_resolved',
+  'comment_reopened',
+]);
+/** T3X does these by itself whenever a branch moves. */
+const ROUTINE = new Set(['checks_reran', 'status_changed', 'base_updated']);
+
+export const isRoutine = ({ kind = '' }: PullRequestActivity) => ROUTINE.has(kind);
+
+type Moment<C> =
+  | { kind: 'comments'; id: string; comments: C[] }
+  | { kind: 'events'; id: string; events: PullRequestActivity[] };
+
+/** What people said and what happened, oldest first. Neighbours of one kind stay together. */
+export function conversation<C extends { id: string; created_at: string }>(
+  comments: readonly C[],
+  activity: readonly PullRequestActivity[]
+): Moment<C>[] {
+  const moments: Moment<C>[] = [];
+  const entries = [
+    ...activity
+      .filter(({ kind = '' }) => !TOLD_BY_COMMENTS.has(kind))
+      .map((event) => ({ at: event.createdAtIso ?? '', event, comment: undefined })),
+    ...comments.map((comment) => ({ at: comment.created_at, event: undefined, comment })),
+  ].sort((left, right) => (Date.parse(left.at) || 0) - (Date.parse(right.at) || 0));
+  for (const { event, comment } of entries) {
+    const last = moments.at(-1);
+    if (event) {
+      if (last?.kind === 'events') last.events.push(event);
+      else moments.push({ kind: 'events', id: event.id, events: [event] });
+    } else if (last?.kind === 'comments') last.comments.push(comment);
+    else moments.push({ kind: 'comments', id: comment.id, comments: [comment] });
+  }
+  return moments;
+}
+
 export type ActivityVersion = {
   label: 'Source' | 'Target' | 'Result commit';
   commit: string;
@@ -92,6 +131,14 @@ function recordedChoices(value: unknown, single: unknown) {
   return rows;
 }
 
+/** They only repeat what the name and the status of the event say. */
+const OWN_MESSAGES = [
+  'Pull request created. Merge readiness checks are queued.',
+  'Pull request closed without merging.',
+  'Pull request reopened.',
+  'Pull request moved to blocked because a reviewed branch head changed.',
+];
+
 /** Never fill a historical event with the current branch heads or a later check. */
 export function activityFacts(item: PullRequestActivity) {
   const data = item.audit;
@@ -120,7 +167,7 @@ export function activityFacts(item: PullRequestActivity) {
   // Machine-generated messages include full hashes or draft IDs. Preserve the
   // original text in the disclosure, without showing those twice in the row.
   const summarized = Boolean(
-    item.detail === 'Pull request created. Merge readiness checks are queued.' ||
+    OWN_MESSAGES.includes(item.detail) ||
       (item.kind === 'checks_reran' &&
         status &&
         item.detail.startsWith('Deterministic merge readiness prepared in draft ')) ||

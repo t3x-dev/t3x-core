@@ -405,9 +405,7 @@ test.describe('two-account browser collaboration', () => {
       await expect(back).toBeVisible();
       await expect(pageA.getByRole('heading', { name: pullRequestTitle })).toBeVisible();
       await expect(
-        pageA.getByText('Opened by ' + accountB.displayName + ' (@' + accountB.username + ')', {
-          exact: true,
-        })
+        pageA.getByText(/^Opened by/).filter({ hasText: '@' + accountB.username })
       ).toBeVisible();
       await captureCommunity('pr');
       await back.click();

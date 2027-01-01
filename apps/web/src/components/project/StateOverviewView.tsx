@@ -217,7 +217,11 @@ export function StateOverviewView({
       !currentCommit.message?.trim() && headParent ? commitChanges(currentCommit, headParent) : [];
     return changes.length
       ? changePlaces(changes)
-      : commitTitle(currentCommit.message, currentCommit.operation_count);
+      : commitTitle(
+          currentCommit.message,
+          currentCommit.operation_count,
+          currentCommit.changed_paths
+        );
   }, [currentCommit, headParent]);
 
   const projectHeader = (
