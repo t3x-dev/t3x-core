@@ -162,7 +162,8 @@ describe('a copy of a public project', () => {
     originalApi.sendToOriginal
       .mockRejectedValueOnce(new Error('Connection lost'))
       .mockResolvedValue({ name: 'mira/trip', number: 7 });
-    expect(screen.getByRole('combobox', { name: 'From branch' })).toHaveTextContent('fix/my-trip');
+    const from = await screen.findByRole('combobox', { name: 'From branch' });
+    await waitFor(() => expect(from).toHaveTextContent('fix/my-trip'));
     expect(screen.getByRole('combobox', { name: 'Into branch' })).toHaveTextContent(/^main$/);
     expect(screen.queryByRole('button', { name: 'Merge inside my copy instead' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Branch name'), { target: { value: '' } });
@@ -195,15 +196,15 @@ describe('a copy of a public project', () => {
 
   it('adds to the open pull request, and sends nothing twice', async () => {
     await open({ ...original, pull_request: 7, branch_exists: true });
+    expect(await screen.findByRole('button', { name: 'Add to pull request #7' })).toBeDisabled();
     expect(screen.queryByLabelText('Branch name')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Add to pull request #7' })).toBeDisabled();
     expect(screen.queryByLabelText('Description')).toBeNull();
   });
 
   it('opens the pull request that has everything', async () => {
     await open({ ...original, pull_request: 7, up_to_date: true });
     expect(screen.getByRole('button', { name: 'Create pull request' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'View PR #7' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'View PR #7' }));
     expect(push.mock.calls[0]![0]).toContain('/mira/trip/pull-requests?pr=7');
   });
 
