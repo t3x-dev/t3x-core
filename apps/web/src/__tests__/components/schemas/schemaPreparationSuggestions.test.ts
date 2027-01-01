@@ -26,11 +26,11 @@ it('suggests a missing single value at the top level and inside a node', () => {
   expect(owner).toContain('ops');
 });
 
-it('sets a top-level value on the root of a structured draft, not as a child', () => {
+it('names a value by the path that pages show, however the draft is stored', () => {
   const after = {
     domain: 't3x.dev/semantic-content',
     version: 1,
     content: { trees: [{ key: 'app', slots: {}, children: [] }], relations: [] },
   };
-  expect(JSON.stringify(suggest(after, 'kind'))).toContain('content/trees/[0]/slots/kind');
+  expect(suggest(after, 'kind')).toMatchObject({ kind: 'fill', path: 'app/kind' });
 });

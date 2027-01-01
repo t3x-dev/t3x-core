@@ -2380,6 +2380,11 @@ export function SchemaStudioExperience({
             if (!open) setPreparation(undefined);
           }}
           onPrepared={(saved) => commitDraft(preparation.workspaceId, saved)}
+          onKept={async () => {
+            setPreparation(undefined);
+            await workspaces.refresh();
+            preview.refresh();
+          }}
         />
       ) : null}
       {publication.dialog}

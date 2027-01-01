@@ -383,9 +383,22 @@ export const SchemaContentMigrationCommandSchema = z.discriminatedUnion('kind', 
       toKey: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/),
     })
     .strict(),
+  z.object({ kind: z.literal('fill'), path: z.string().min(1), value: schemaJsonValue }).strict(),
+  z
+    .object({
+      kind: z.literal('link'),
+      type: z.string().min(1),
+      from: z.string().min(1),
+      to: z.string().min(1),
+    })
+    .strict(),
 ]);
 export const SchemaPreparationTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('pending'), pendingId: digest }).strict(),
+  /** The schema that the draft already uses. Only values and links are added. */
+  z
+    .object({ kind: z.literal('current') })
+    .strict(),
   z
     .object({
       kind: z.literal('studio'),
@@ -414,6 +427,8 @@ export const SchemaPreparationInputSchema = z
 export const SchemaPreparationApplyInputSchema = SchemaPreparationInputSchema.safeExtend({
   previewHash: digest,
   requestId: z.string().min(1).max(200),
+  /** Saves a draft in which something is still missing. It cannot be committed yet. */
+  keepUnfinished: z.boolean().optional(),
 });
 export const SchemaPreparationPreviewSchema = z.object({
   contentValidation: z.enum(['required', 'not_applicable']).optional(),
@@ -431,7 +446,26 @@ export const SchemaPreparationPreviewSchema = z.object({
   valid: z.boolean(),
   ready: z.boolean(),
   canPrepare: z.boolean(),
-  issues: z.array(z.object({ code: z.string(), path: z.string(), message: z.string() })),
+  /** Nothing is wrong, but something is still missing. The draft can be kept and finished later. */
+  canKeepUnfinished: z.boolean().optional(),
+  issues: z.array(
+    z.object({
+      code: z.string(),
+      path: z.string(),
+      message: z.string(),
+      /** The link that is missing, and the entries it can connect. */
+      relation: z
+        .object({
+          rule: z.string(),
+          type: z.string(),
+          from: z.string(),
+          to: z.string(),
+          fromChoices: z.array(z.string()),
+          toChoices: z.array(z.string()),
+        })
+        .optional(),
+    })
+  ),
 });
 export const SchemaPreparationResultSchema = z.object({
   outcome: z.enum(['prepared', 'reused']),

@@ -2,6 +2,7 @@ import type { WorkspaceAuthoringView } from '@t3x-dev/api-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   changeDecisionBlockers,
+  onlyMissingContent,
   workspaceCommitBlocker,
   workspaceDecisionView,
 } from '@/domain/workspaces/changeDecision';
@@ -18,6 +19,8 @@ export interface SaveProblem {
   review?: boolean;
   /** This branch takes changes only through a pull request. */
   pullRequest?: boolean;
+  /** Nothing is wrong, but the schema asks for more than there is. */
+  missing?: boolean;
   /** The answer got lost, so asking again looks for the first commit before it makes one. */
   retry?: () => void;
 }
@@ -37,8 +40,12 @@ function blocker({ data }: WorkspaceReviewSnapshotState): SaveProblem | undefine
   if (waiting) return { message: waiting, review: true };
   if (view.capabilities.accept.disposition === 'allowed') return;
   const [first] = changeDecisionBlockers(view);
+  const missing = first?.code === 'VALIDATION_FAILED' && onlyMissingContent(view);
   return {
-    message: first?.title ?? 'These changes cannot be saved here.',
+    message: missing
+      ? 'The schema asks for more than there is'
+      : (first?.title ?? 'These changes cannot be saved here.'),
+    missing,
     review: true,
     pullRequest:
       first?.code === 'PULL_REQUEST_REQUIRED' || first?.code === 'SELF_APPROVAL_FORBIDDEN',

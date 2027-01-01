@@ -1,4 +1,5 @@
 import type { SchemaPreparationPreview, TransitionProtocolValue } from '@t3x-dev/api-client';
+import { isMissingIssue } from '@t3x-dev/yschema';
 import { draftPathSegment, isSemanticEnvelope } from '@/domain/workspaces/draftStructure';
 import { editablePreparationCommand, type PreparationChange } from './SchemaPreparationFields';
 import {
@@ -6,6 +7,8 @@ import {
   requiredContentChange,
   semanticNode,
 } from './schemaPreparationSuggestions';
+
+type Preview = SchemaPreparationPreview;
 
 /** One value that does not fit the new schema, and the change that would settle it. */
 export interface ValueToSettle {
@@ -18,9 +21,10 @@ export interface ValueToSettle {
   change: PreparationChange;
   /** The only values that fit, when the schema lists them. */
   options?: string[];
+  /** A link that is missing, with the entries it can connect. */
+  link?: NonNullable<Preview['issues'][number]['relation']>;
 }
 
-type Preview = SchemaPreparationPreview;
 /** One planned change for each value, found again after every check. */
 export const settleId = (path: string) => `settle:${path}`;
 const decisions = ['MAPPING_CONFIRMATION_REQUIRED', 'CONTENT_MAPPING_REQUIRED'];
@@ -54,9 +58,14 @@ function stored(data: Preview, path: string) {
 }
 
 /** "budget must be at most 4000." reads as "Must be at most 4000." beside the name. */
-function reason(message: string, path: string) {
+function reason(message: string, path: string, example?: unknown) {
   const name = path.split('/').at(-1)!;
-  const text = message.startsWith(`${name} `) ? message.slice(name.length + 1) : message;
+  const start = [path, name].find((prefix) => message.startsWith(`${prefix} `));
+  const text = (start ? message.slice(start.length + 1) : message).replace(
+    // Few people read a pattern.
+    /^must match [\s\S]+$/,
+    `must be written the way the schema asks${example === undefined ? '' : `, such as ${example}`}.`
+  );
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -96,18 +105,43 @@ export function valuesToSettle(
   const rest: Preview['issues'] = [];
   const add = (row: ValueToSettle | undefined) => {
     if (!row) return false;
-    const choices = row.kind === 'gone' ? undefined : options(data, row.path);
+    const choices = row.kind === 'gone' || row.link ? undefined : options(data, row.path);
     row.change.id = settleId(row.path);
     if (!rows.has(row.path)) rows.set(row.path, choices ? { ...row, options: choices } : row);
     return true;
   };
   for (const issue of data.issues) {
     if (decisions.includes(issue.code)) continue;
+    const { relation } = issue;
+    if (relation) {
+      const change = editablePreparationCommand({
+        kind: 'link',
+        type: relation.type,
+        from: relation.fromChoices[0] ?? '',
+        to: relation.toChoices[0] ?? '',
+      });
+      add({
+        path: `link:${relation.rule}`,
+        kind: 'missing',
+        reason: 'The schema asks for this link',
+        change,
+        link: relation,
+      });
+      continue;
+    }
     const row = known[issue.path];
-    if (row && add({ ...row, reason: reason(issue.message, issue.path) })) continue;
-    if (issue.code === 'REQUIRED_SLOT_MISSING') {
+    if (row) {
+      const definition = preparationDefinition(data.schema, issue.path.split('/'));
+      const [example] = Array.isArray(definition?.examples) ? definition.examples : [];
+      const still = isMissingIssue(issue) ? row.reason : reason(issue.message, issue.path, example);
+      if (add({ ...row, reason: still })) continue;
+    }
+    if (issue.code === 'REQUIRED_SLOT_MISSING' || issue.code === 'REQUIRED_NODE_MISSING') {
       const change = requiredContentChange(data, issue);
-      const simple = change && !['object', 'array'].includes(change.value.type);
+      const simple =
+        change &&
+        (issue.code === 'REQUIRED_NODE_MISSING' ||
+          !['object', 'array'].includes(change.value.type));
       if (simple && add({ path: issue.path, kind: 'missing', reason: 'Required', change }))
         continue;
     } else if (issue.code.startsWith('INVALID_') && add(newValue(data, issue.path, issue.message)))

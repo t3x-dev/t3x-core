@@ -8,7 +8,7 @@ import { useFollowBranch } from './useFollowBranch';
 /** This person's draft on a branch, brought up to date before anything is written to it. */
 export function useDraftSession(input: Parameters<typeof useBranchDraft>[0]) {
   const { workspace, draft, activity } = useBranchDraft(input);
-  const { view, reconcile, publish, restore } = activity;
+  const { view, reconcile, publish, restore, loadLatest } = activity;
   const behind = view?.synchronization?.required === true;
   // Without edits there is nothing to choose, so the draft can follow the branch.
   const empty = behind && view.hasChanges === false;
@@ -76,13 +76,27 @@ export function useDraftSession(input: Parameters<typeof useBranchDraft>[0]) {
       change,
       discard,
       restore,
+      reload: loadLatest,
       error,
       behind,
       follow,
       asks: branch.asks,
       settled,
     }),
-    [workspace, view, files, change, discard, restore, error, behind, follow, branch.asks, settled]
+    [
+      workspace,
+      view,
+      files,
+      change,
+      discard,
+      restore,
+      loadLatest,
+      error,
+      behind,
+      follow,
+      branch.asks,
+      settled,
+    ]
   );
 }
 

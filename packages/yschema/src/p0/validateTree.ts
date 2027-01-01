@@ -840,7 +840,7 @@ function validateTopLevelUnexpectedNodes(state: ValidationState): void {
   }
 }
 
-function endpointMatches(pattern: string, path: YSchemaPath): boolean {
+export function relationEndpointMatches(pattern: string, path: YSchemaPath): boolean {
   const patternSegments = pattern.split('/');
   const pathSegments = path.split('/');
   if (patternSegments.length !== pathSegments.length) return false;
@@ -954,7 +954,7 @@ function validateRelations(state: ValidationState, relations: YSchemaRelation[])
         );
         structurallyValid = false;
       }
-      if (!endpointMatches(pattern, endpoint)) {
+      if (!relationEndpointMatches(pattern, endpoint)) {
         pushRelationError(
           state,
           'RELATION_ENDPOINT_MISMATCH',
@@ -1032,8 +1032,8 @@ function validateRequiredRelationRule(
   const satisfied = relations.some(
     (relation) =>
       relation.type === rule.relationType &&
-      endpointMatches(rule.from, relation.from) &&
-      endpointMatches(rule.to, relation.to)
+      relationEndpointMatches(rule.from, relation.from) &&
+      relationEndpointMatches(rule.to, relation.to)
   );
   if (satisfied) return;
 

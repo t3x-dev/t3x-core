@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ChangeBox, Counts } from '@/components/changes/ChangeBox';
 import { ChangeRow, ChangeRows } from '@/components/changes/ChangeRow';
 import { Button } from '@/components/ui/button';
@@ -38,8 +39,11 @@ export function SettleValues({
       <ChangeRows label="Values to settle">
         {rows.map((row) => {
           const change = planned(row);
-          const crumbs = row.path.split('/').map(displayName);
+          const crumbs = row.link
+            ? [displayName(row.link.from), displayName(row.link.type), displayName(row.link.to)]
+            : row.path.split('/').map(displayName);
           const name = crumbs.join(' › ');
+          const section = row.kind === 'missing' && row.change.value.type === 'object';
           const wrong = failed.has(row.path);
           const write = (text: string) =>
             onSettle(
@@ -68,10 +72,31 @@ export function SettleValues({
                   >
                     {change ? 'Undo' : 'Remove value'}
                   </Button>
+                ) : section ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={disabled}
+                    aria-label={`${change ? 'Undo adding' : 'Add'} ${name}`}
+                    onClick={() => onSettle(row, change ? undefined : row.change)}
+                  >
+                    {change ? 'Undo' : 'Add section'}
+                  </Button>
                 ) : undefined
               }
               input={
-                row.kind === 'gone' ? undefined : (
+                row.kind === 'gone' ? undefined : section ? (
+                  <span>{change ? 'Added when you save.' : 'A section with its own entries.'}</span>
+                ) : row.link ? (
+                  <NewLink
+                    name={name}
+                    row={row}
+                    link={row.link}
+                    change={change}
+                    disabled={disabled}
+                    onChange={(next) => onSettle(row, next)}
+                  />
+                ) : (
                   <NewValue
                     label={`New value for ${name}`}
                     row={row}
@@ -87,6 +112,57 @@ export function SettleValues({
         })}
       </ChangeRows>
     </ChangeBox>
+  );
+}
+
+/** The two entries that a missing link connects. */
+function NewLink({
+  name,
+  row,
+  link,
+  change,
+  disabled,
+  onChange,
+}: {
+  name: string;
+  row: ValueToSettle;
+  link: NonNullable<ValueToSettle['link']>;
+  change?: PreparationChange;
+  disabled: boolean;
+  onChange: (change?: PreparationChange) => void;
+}) {
+  const [from, setFrom] = useState(change?.path ?? '');
+  const [to, setTo] = useState(change?.destination ?? '');
+  const empty = !link.fromChoices.length ? link.from : !link.toChoices.length ? link.to : undefined;
+  if (empty) return <span>Add an entry for {displayName(empty)} first.</span>;
+  const choose = (nextFrom: string, nextTo: string) => {
+    setFrom(nextFrom);
+    setTo(nextTo);
+    onChange(
+      nextFrom && nextTo ? { ...row.change, path: nextFrom, destination: nextTo } : undefined
+    );
+  };
+  const end = (label: string, value: string, options: string[], pick: (next: string) => void) => (
+    <select
+      aria-label={`${label} of ${name}`}
+      className="min-w-40"
+      disabled={disabled}
+      value={value}
+      onChange={(event) => pick(event.target.value)}
+    >
+      <option value="">{label}…</option>
+      {options.map((option) => (
+        <option key={option} value={option}>
+          {option.split('/').map(displayName).join(' › ')}
+        </option>
+      ))}
+    </select>
+  );
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      {end('From', from, link.fromChoices, (next) => choose(next, to))}
+      {end('To', to, link.toChoices, (next) => choose(from, next))}
+    </span>
   );
 }
 

@@ -9,6 +9,7 @@ import {
   compileSchemaContentMigration,
   currentComposition,
   type DraftActionActor,
+  type DraftActionChannel,
   publishDraftAction,
   resolveWorkspaceSchemaBindingMode,
 } from '@t3x-dev/application';
@@ -27,11 +28,12 @@ import {
   transactWorkspaceAuthoring,
 } from '@t3x-dev/storage';
 import {
+  checkSchemaFit,
   compileYSchemaComposition,
   compileYSchemaCompositionV2,
   normalizeYSchemaObject,
+  type SchemaFitIssue,
   sha256CompositionValue,
-  validateTree,
   type YSchemaCompositionDraft,
   type YSchemaCompositionDraftV2,
 } from '@t3x-dev/yschema';
@@ -44,13 +46,14 @@ import { StudioError } from './studio-error';
 import { buildAuthoringEffect, workspaceAuthoringState } from './workspace-authoring';
 import { workspaceProvenance } from './workspace-provenance';
 import { hasNoWorkspaceBusinessContent } from './workspace-schema-content';
+import { resolveWorkspaceYSchema } from './workspace-yschema';
 import {
   resolveCompositionArtifacts,
   resolveCompositionArtifactsV2,
 } from './yschema-artifact-registry';
 import { schemaRootKeyFromBinding } from './yschema-registry';
 
-type Source = WorkspaceSchemaPending['source'];
+type Source = WorkspaceSchemaPending['source'] | { kind: 'current' };
 
 async function resolveSource(
   c: Context,
@@ -91,6 +94,7 @@ async function resolveSource(
       ...preview,
       schema,
       impact: preview.impact,
+      binding: 'new' as const,
       bindingMode: resolveWorkspaceSchemaBindingMode({
         source: unchangedRelease ? 'published_schema' : 'workspace_schema',
       }),
@@ -102,6 +106,23 @@ async function resolveSource(
               schemaName: release.displayName || schema.name,
             }
           : null,
+    };
+  }
+  if (source.kind === 'current') {
+    const { schema } = await resolveWorkspaceYSchema(workspace, db, projectId);
+    if (!schema) throw new StudioError('CONFLICT', 'This draft does not use a schema.');
+    const impact = await assessWorkspaceSchemaImpact(db, projectId, workspaceId, workspace, schema);
+    if (impact.status === 'blocked')
+      throw new StudioError('REVIEW_REQUIRED', 'Current content is unavailable.');
+    const schemaHash = await sha256CompositionValue(schema);
+    return {
+      schema,
+      schemaHash,
+      selectionHash: schemaHash,
+      reviewHash: '',
+      // The draft keeps its schema, so nothing new is stored about it.
+      binding: 'unchanged' as const,
+      impact,
     };
   }
   const composition = workspace.schemaComposition as
@@ -143,6 +164,7 @@ async function resolveSource(
     renderPlan: preview.renderPlan,
     origins: preview.originsByPath,
     impact,
+    binding: 'new' as const,
     bindingMode: resolveWorkspaceSchemaBindingMode({ source: 'composition' }),
     publishedReference: null,
   };
@@ -191,13 +213,15 @@ export async function previewWorkspaceSchemaPreparation(
   >;
   const source: Source = pending?.success
     ? pending.data.source
-    : {
-        kind: 'studio',
-        candidateIds: studioTarget.candidateIds,
-        ...(studioTarget.schemaEditCandidate
-          ? { schemaEditCandidate: studioTarget.schemaEditCandidate }
-          : {}),
-      };
+    : input.target.kind === 'current'
+      ? { kind: 'current' }
+      : {
+          kind: 'studio',
+          candidateIds: studioTarget.candidateIds,
+          ...(studioTarget.schemaEditCandidate
+            ? { schemaEditCandidate: studioTarget.schemaEditCandidate }
+            : {}),
+        };
   const target = await resolveSource(c, db, projectId, workspaceId, workspace, source);
   if (input.target.kind === 'studio' && target.reviewHash !== input.target.reviewHash)
     throw new StudioError('CONFLICT', 'The Studio preview changed. Review the candidate again.');
@@ -216,19 +240,23 @@ export async function previewWorkspaceSchemaPreparation(
     Array.isArray(workspace.schemaBindings) ? workspace.schemaBindings[0] : undefined
   );
   const before = currentComposition(ledger);
-  const migration = compileSchemaContentMigration(before, rootKey, input.commands);
+  const migration = compileSchemaContentMigration(before, rootKey, input.commands, 'legacy', {
+    // Merges need both sides stored in the same way, so only a project without content can change.
+    storeLinks: hasNoWorkspaceBusinessContent(ledger.base, rootKey),
+  });
   const afterContent = schemaContentFromDocument(
     migration.document as Record<string, unknown>,
     rootKey
   );
   const beforeContent = schemaContentFromDocument(before as Record<string, unknown>, rootKey);
   const schemaOnly =
+    source.kind !== 'current' &&
     hasNoWorkspaceBusinessContent(ledger.base, rootKey) &&
     hasNoWorkspaceBusinessContent(before, rootKey) &&
     hasNoWorkspaceBusinessContent(migration.document, rootKey);
-  const report = schemaOnly
-    ? { valid: true, ready: true, errors: [], gaps: [] }
-    : validateTree({
+  const fit = schemaOnly
+    ? { report: { valid: true, ready: true }, wrong: [], missing: [] }
+    : checkSchemaFit({
         schema: target.schema,
         tree: afterContent.tree as never,
         relations: afterContent.relations,
@@ -240,13 +268,11 @@ export async function previewWorkspaceSchemaPreparation(
           { workspaceId }
         ),
       });
-  const issues: Array<{ code: string; path: string; message: string }> = [
-    ...report.errors,
-    ...report.gaps,
-  ].map(({ code, path, message }) => ({ code, path, message }));
+  const { report } = fit;
+  const unmapped: SchemaFitIssue[] = [];
   for (const item of target.impact.items.filter((item) => item.kind === 'needs_mapping')) {
     if (!input.confirmedChanges.includes(item.path))
-      issues.push({
+      unmapped.push({
         code: 'MAPPING_CONFIRMATION_REQUIRED',
         path: item.path,
         message: 'Confirm how these commands handle this definition change.',
@@ -266,7 +292,7 @@ export async function previewWorkspaceSchemaPreparation(
       );
     });
     if (unchanged.length)
-      issues.push({
+      unmapped.push({
         code: 'CONTENT_MAPPING_REQUIRED',
         path: item.path,
         message: `Provide a concrete migration for affected content: ${unchanged.join(', ')}`,
@@ -287,6 +313,8 @@ export async function previewWorkspaceSchemaPreparation(
     after: migration.document,
     operations: migration.operations,
   });
+  const issues = [...fit.wrong, ...fit.missing, ...unmapped];
+  const settled = !fit.wrong.length && !unmapped.length;
   const view = SchemaPreparationPreviewSchema.parse({
     contentValidation: schemaOnly ? 'not_applicable' : 'required',
     previewHash,
@@ -302,14 +330,8 @@ export async function previewWorkspaceSchemaPreparation(
     impact: target.impact,
     valid: report.valid,
     ready: report.ready,
-    canPrepare:
-      report.valid &&
-      (report.ready || options.allowInputGaps === true) &&
-      issues.every(
-        (issue) =>
-          options.allowInputGaps === true &&
-          report.gaps.some((gap) => gap.code === issue.code && gap.path === issue.path)
-      ),
+    canPrepare: settled && (!fit.missing.length || options.allowInputGaps === true),
+    canKeepUnfinished: settled && fit.missing.length > 0,
     issues,
   });
   return { view, target, source, draft, migration };
@@ -322,14 +344,15 @@ export function publishSchemaPreparationContent(
   migration: ReturnType<typeof compileSchemaContentMigration>,
   actor: DraftActionActor,
   actionId: string,
-  reason: string
+  reason: string,
+  channel: DraftActionChannel = actor.kind === 'human' ? 'import' : 'mcp'
 ) {
   const current = workspaceAuthoringState(workspace);
   const published = publishDraftAction(current.ledger, {
     actionId,
     actor,
     // A Schema change moves and fills values. Nobody typed them.
-    channel: actor.kind === 'human' ? 'import' : 'mcp',
+    channel,
     operations: migration.operations,
     expectedRevision: current.ledger.compositionRevision,
     publishedAt: new Date().toISOString(),
@@ -397,7 +420,7 @@ export async function prepareWorkspaceSchema(
         },
       };
     }
-    const { previewHash: _hash, requestId: _id, ...previewInput } = input;
+    const { previewHash: _hash, requestId: _id, keepUnfinished, ...previewInput } = input;
     const prepared = await previewWorkspaceSchemaPreparation(
       c,
       tx,
@@ -407,7 +430,7 @@ export async function prepareWorkspaceSchema(
     );
     if (prepared.view.previewHash !== input.previewHash)
       throw new StudioError('CONFLICT', 'Migration preview changed. Preview it again.');
-    if (!prepared.view.canPrepare)
+    if (!prepared.view.canPrepare && !(keepUnfinished && prepared.view.canKeepUnfinished))
       throw new StudioError(
         'REVIEW_REQUIRED',
         'Resolve content gaps and confirm all mappings before preparing.'
@@ -419,8 +442,40 @@ export async function prepareWorkspaceSchema(
       prepared.migration,
       actor,
       actionId,
-      'User-confirmed Schema content preparation'
+      'User-confirmed Schema content preparation',
+      // A person typed these values into the list of what is missing.
+      prepared.source.kind === 'current' && actor.kind === 'human' ? 'manual' : undefined
     );
+    // With the schema it already has, a draft only gets new values and links.
+    if (prepared.target.binding === 'unchanged') {
+      const result = {
+        outcome: 'prepared' as const,
+        workspaceRevision: draft.revision + 1,
+        compositionRevision: ledger.compositionRevision,
+        schemaHash: prepared.target.schemaHash,
+      };
+      return {
+        workspace: {
+          ...workspace,
+          updatedAt: new Date().toISOString(),
+          authoringLedger: ledger,
+          schemaPreparations: [
+            ...receipts,
+            {
+              ...result,
+              requestId: input.requestId,
+              requestDigest,
+              source: prepared.source,
+              previewHash: input.previewHash,
+              actionId,
+              actor,
+              request: input,
+            },
+          ],
+        },
+        value: result,
+      };
+    }
     const snapshotHash = await sha256CompositionValue({
       profile: 'schema-content-preparation/v1',
       selectionHash: prepared.target.selectionHash,

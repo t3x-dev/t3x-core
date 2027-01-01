@@ -26,11 +26,15 @@ export function useSchemaContentPreparation(projectId: string, workspaceId: stri
     [projectId, workspaceId]
   );
   const prepare = useCallback(
-    async ({ data, input, requestId }: SchemaPreparationAttempt): Promise<PreparedSchemaDraft> => {
+    async (
+      { data, input, requestId }: SchemaPreparationAttempt,
+      keepUnfinished = false
+    ): Promise<PreparedSchemaDraft> => {
       const saved = await applySchemaContentPreparation(projectId, workspaceId, {
         ...input,
         previewHash: data.previewHash,
         requestId,
+        ...(keepUnfinished ? { keepUnfinished } : {}),
       });
       return {
         workspaceRevision: saved.workspaceRevision,

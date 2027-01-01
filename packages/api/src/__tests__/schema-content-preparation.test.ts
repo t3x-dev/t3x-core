@@ -1484,6 +1484,78 @@ it('prepares Pending required inputs, removes only the Pending marker and leaves
     },
   });
 });
+it('keeps an unfinished draft, then finishes it from the list of what is missing', async () => {
+  const schema = normalizeYSchemaObject({
+    yschema: '0.1',
+    name: 'linked',
+    nodes: {
+      goal: { required: true, requiredSlots: ['title'], slots: { title: { type: 'string' } } },
+      step: { required: true, requiredSlots: ['text'], slots: { text: { type: 'string' } } },
+    },
+    relationTypes: { supports: { from: 'step', to: 'goal' } },
+    rules: [
+      {
+        id: 'step-supports-goal',
+        kind: 'required_relation',
+        relationType: 'supports',
+        from: 'step',
+        to: 'goal',
+      },
+    ],
+  });
+  await seed('unfinished', false, { document: {}, schema });
+  const path = preparationPath('unfinished');
+  const revision = async () => (await findWorkspaceDraft(db, projectId, 'unfinished'))!.revision;
+  const plan = async (commands: unknown[]) => {
+    const body = { target: { kind: 'current' }, ifRevision: await revision(), commands };
+    const response = await post(`${path}/preview`, body);
+    const preview = (await response.json()).data;
+    expect(response.status).toBe(200);
+    return { body: { ...body, previewHash: preview.previewHash }, preview };
+  };
+  const empty = await plan([]);
+  expect(empty.preview).toMatchObject({ canPrepare: false, canKeepUnfinished: true });
+  expect(empty.preview.issues.map(({ path }: { path: string }) => path)).toEqual([
+    'goal/title',
+    'step/text',
+    '$relations',
+  ]);
+
+  const first = await plan([{ kind: 'fill', path: 'candidate/goal/title', value: 'Go' }]);
+  const refused = await post(path, { ...first.body, requestId: 'unfinished-1' });
+  expect(refused.status).toBe(409);
+  const kept = await post(path, {
+    ...first.body,
+    requestId: 'unfinished-1',
+    keepUnfinished: true,
+  });
+  expect(kept.status).toBe(200);
+
+  const last = await plan([
+    { kind: 'fill', path: 'candidate/step/text', value: 'Walk' },
+    { kind: 'link', type: 'supports', from: 'step', to: 'goal' },
+  ]);
+  expect(last.preview).toMatchObject({ canPrepare: true, canKeepUnfinished: false, issues: [] });
+  expect((await post(path, { ...last.body, requestId: 'unfinished-2' })).status).toBe(200);
+
+  const saved = (await findWorkspaceDraft(db, projectId, 'unfinished'))!;
+  const { ledger } = workspaceAuthoringState(saved.workspace_state);
+  expect(currentComposition(ledger)).toMatchObject({
+    content: { relations: [{ type: 'supports', from: 'candidate/step', to: 'candidate/goal' }] },
+  });
+  // The review reads the same links, so the finished draft can be committed.
+  const review = await prepareWorkspaceAuthoringReview({
+    db,
+    projectId,
+    workspaceId: 'unfinished',
+    requestId: 'unfinished-review',
+    actor: { kind: 'human', id: 'human:local-user' },
+    expectedWorkspaceRevision: saved.revision,
+    expectedRevision: ledger.compositionRevision,
+    expectedRefHead: null,
+  });
+  expect(review.view.transition.checks.validation.outcomes).toEqual(['passed']);
+});
 it('renames semantic nodes without discarding their stored fields', async () => {
   await seed('semantic', true);
   const body = await mapping('semantic', true);

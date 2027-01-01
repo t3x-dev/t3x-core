@@ -572,12 +572,14 @@ button.fileName:hover {
   font-size: 14px;
 }
 .emptyActions a,
+.emptyActions button,
 .emptyContent p button {
   color: var(--accent-commit);
   text-decoration: var(--link-line);
   text-underline-offset: 3px;
 }
 .emptyActions a:hover,
+.emptyActions button:hover,
 .emptyContent p button:hover {
   text-decoration: underline;
 }
