@@ -73,7 +73,7 @@ it('raises an issue about a value and shows that value today', async () => {
       status: 'open',
       about: { path: 'bookings/hotel', branch: 'main', commit: head, value: 'Near Gion' },
       now: { path: 'bookings/hotel', value: 'Near Gion' },
-      can_edit: true,
+      can_answer: true,
     },
   });
   await commit({ bookings: { hotel: 'Near the station', nights: 3 } });

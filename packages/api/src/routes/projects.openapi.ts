@@ -452,7 +452,11 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
       );
     if (body.starter || body.template || body.copy || body.initialize_readme)
       return errorResponse(c, 'INVALID_REQUEST', 'Only an empty project can be created public.');
-  } else if (body.confirm_publication || body.public_reading !== undefined) {
+  } else if (
+    body.confirm_publication ||
+    body.public_reading !== undefined ||
+    body.public_issues !== undefined
+  ) {
     return errorResponse(c, 'INVALID_REQUEST', 'Publication options require public visibility.');
   }
   const source: ProjectCopySource | undefined = body.template
@@ -538,6 +542,7 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
               expectedVisibility: 'private',
               visibility,
               publicReading: body.public_reading,
+              publicIssues: body.public_issues,
               actor,
               publicationConfirmed: body.confirm_publication === true,
             });
@@ -586,6 +591,7 @@ projectRoutes.openapi(createProjectRoute, async (c) => {
       name: project.name,
       visibility: project.visibility,
       public_reading: project.publicReading,
+      public_issues: project.publicIssues,
       created_at: project.createdAt.toISOString(),
       ...projectMetadataFields(project),
     };
@@ -705,6 +711,7 @@ projectRoutes.openapi(getProjectRoute, async (c) => {
       name: project.name,
       visibility: project.visibility,
       public_reading: project.publicReading,
+      public_issues: project.publicIssues,
       created_at: project.createdAt.toISOString(),
       ...projectMetadataFields(project),
       provider_config: project.providerConfig ? JSON.parse(project.providerConfig) : null,
@@ -849,6 +856,7 @@ projectRoutes.openapi(updateProjectRoute, async (c) => {
       name: project.name,
       visibility: project.visibility,
       public_reading: project.publicReading,
+      public_issues: project.publicIssues,
       created_at: project.createdAt.toISOString(),
       ...projectMetadataFields(project),
       provider_config: project.providerConfig ? JSON.parse(project.providerConfig) : null,

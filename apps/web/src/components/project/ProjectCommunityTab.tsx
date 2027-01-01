@@ -19,17 +19,15 @@ import styles from './ProjectCommunityTab.module.css';
 interface ProjectCommunityTabProps {
   projectId: string;
   namespaceId?: string | null;
-  canEdit?: boolean;
 }
 
 export function ProjectCommunityTab({
   projectId,
   namespaceId: resolvedNamespaceId,
-  canEdit = false,
 }: ProjectCommunityTabProps) {
   const pathname = usePathname();
   const repositoryPath = getCanonicalRepositoryPath(pathname);
-  const raising = useSearchParams().has('new') && canEdit;
+  const raising = useSearchParams().has('new');
   const { guestsQuery, canManageGuests } = useProjectCollaboration(projectId, {
     includeInvitations: false,
     guestsStaleTime: 0,
@@ -59,8 +57,7 @@ export function ProjectCommunityTab({
       <PageTitle
         title="Community"
         action={
-          repositoryPath &&
-          canEdit && (
+          repositoryPath && (
             <Button asChild size="sm">
               <Link href={newIssueHref(repositoryPath)}>New issue</Link>
             </Button>

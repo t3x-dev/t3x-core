@@ -50,6 +50,8 @@ const approvedPublicRoutes = new Set([
   'mcp-delegations.openapi.ts::POST /mcp-oauth/token',
   'namespaces.openapi.ts::GET /v1/namespaces/{slug}',
   'project-logo.openapi.ts::GET /v1/public/explore/projects/{projectId}/logo/{sha256}',
+  'public-issues.openapi.ts::GET /v1/public/explore/projects/{projectId}/issues',
+  'public-issues.openapi.ts::GET /v1/public/explore/projects/{projectId}/issues/{number}',
   'share.openapi.ts::GET /v1/share/{token}',
   'ws.ts::GET /ws',
   'yschema-composition.openapi.ts::GET /v1/public/explore/catalog',

@@ -3,11 +3,12 @@ import { changeProjectVisibility } from '@/commands/projects/changeProjectVisibi
 import { formatUserFacingError, rawCode } from '@/domain/format/errors';
 import { fetchProject } from '@/queries/projects';
 import { useProjectStore } from '@/store/projectStore';
-import type { ProjectVisibility } from '@/types/api';
+import type { ProjectPublicIssues, ProjectVisibility } from '@/types/api';
 
 export function useProjectVisibility(projectId: string) {
   const [currentVisibility, setCurrentVisibility] = useState<ProjectVisibility | null>(null);
   const [sharesValues, setSharesValues] = useState(false);
+  const [publicIssues, setPublicIssues] = useState<ProjectPublicIssues>('off');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -19,6 +20,7 @@ export function useProjectVisibility(projectId: string) {
       const project = await fetchProject(projectId);
       setCurrentVisibility(project.visibility);
       setSharesValues(project.public_reading === 'values');
+      setPublicIssues(project.public_issues ?? 'off');
       setError(null);
       useProjectStore.getState().updateProject(projectId, { visibility: project.visibility });
       return true;
@@ -36,9 +38,17 @@ export function useProjectVisibility(projectId: string) {
   }, [load]);
 
   const save = useCallback(
-    async (visibility: ProjectVisibility, publicationConfirmed: boolean) => {
+    async (
+      visibility: ProjectVisibility,
+      publicationConfirmed: boolean,
+      issues: ProjectPublicIssues
+    ) => {
       if (!currentVisibility) return;
-      if (visibility === currentVisibility && (visibility !== 'public' || sharesValues)) return;
+      if (
+        visibility === currentVisibility &&
+        (visibility !== 'public' || (sharesValues && issues === publicIssues))
+      )
+        return;
       setSaving(true);
       setSaved(null);
       setError(null);
@@ -48,9 +58,11 @@ export function useProjectVisibility(projectId: string) {
           visibility,
           confirm_publication: visibility === 'public' ? publicationConfirmed : undefined,
           public_reading: visibility === 'public' ? 'values' : undefined,
+          public_issues: visibility === 'public' ? issues : undefined,
         });
         setCurrentVisibility(result.project.visibility);
         setSharesValues(result.project.public_reading === 'values');
+        setPublicIssues(result.project.public_issues ?? 'off');
         setSaved(result.changed ? 'saved' : 'current');
         useProjectStore.getState().updateProject(projectId, {
           visibility: result.project.visibility,
@@ -70,7 +82,7 @@ export function useProjectVisibility(projectId: string) {
         setSaving(false);
       }
     },
-    [currentVisibility, sharesValues, load, projectId]
+    [currentVisibility, sharesValues, publicIssues, load, projectId]
   );
 
   return {
@@ -81,6 +93,7 @@ export function useProjectVisibility(projectId: string) {
     saved,
     currentVisibility,
     sharesValues,
+    publicIssues,
     reload: load,
     error,
     loading,

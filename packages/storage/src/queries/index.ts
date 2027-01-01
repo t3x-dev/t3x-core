@@ -251,6 +251,7 @@ export {
   type ChangeProjectVisibilityResult,
   changeProjectVisibility,
   listProjectVisibilityEvents,
+  type ProjectPublicIssues,
   type ProjectPublicReading,
   type ProjectVisibility,
   type ProjectVisibilityActorKind,

@@ -18,6 +18,11 @@ import { type LocalAuthMode, useLocalAuth } from '@/hooks/shared/useLocalAuth';
 import { useSessionUserId } from '@/hooks/shared/useSession';
 import palette from '@/styles/management-palette.module.css';
 
+function publicAddress(address: string) {
+  const { pathname, search } = new URL(address, 'https://t3x.invalid');
+  return publicRepositoryRoute(pathname, search);
+}
+
 export function LoginForm({
   callbackUrl,
   mode,
@@ -28,7 +33,7 @@ export function LoginForm({
   agentEntry: boolean;
 }) {
   const router = useRouter();
-  const returnsTo = publicRepositoryRoute(callbackUrl.split(/[?#]/, 1)[0] ?? '');
+  const returnsTo = publicAddress(callbackUrl);
   const registering = mode === 'register';
   const accountOnly = agentEntry || isAgentEntry(callbackUrl.split(/[?#]/, 1)[0]);
   const { authenticate, persistSession, getErrorMessage, destinationAfterLogin } = useLocalAuth();
@@ -77,7 +82,7 @@ export function LoginForm({
       setSignedIn(true);
       const destination = await destinationAfterLogin(mode, callbackUrl);
       // A page that visitors can read chose what to show on the server. Load it with the new session.
-      if (safeExploreReturn(destination) || publicRepositoryRoute(destination))
+      if (safeExploreReturn(destination) || publicAddress(destination))
         window.location.assign(destination);
       else router.push(destination);
     } catch (cause) {
