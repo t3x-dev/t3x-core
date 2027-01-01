@@ -8,6 +8,45 @@ export interface PullRequestActivity {
   createdAtIso?: string;
 }
 
+/** The list of comments already tells these, with their words. */
+const TOLD_BY_COMMENTS = new Set([
+  'commented',
+  'comment_answered',
+  'comment_resolved',
+  'comment_reopened',
+]);
+/** T3X does these by itself whenever a branch moves. */
+const ROUTINE = new Set(['checks_reran', 'status_changed', 'base_updated']);
+
+export const isRoutine = ({ kind = '' }: PullRequestActivity) => ROUTINE.has(kind);
+
+type Moment<C> =
+  | { kind: 'comments'; id: string; comments: C[] }
+  | { kind: 'events'; id: string; events: PullRequestActivity[] };
+
+/** What people said and what happened, oldest first. Neighbours of one kind stay together. */
+export function conversation<C extends { id: string; created_at: string }>(
+  comments: readonly C[],
+  activity: readonly PullRequestActivity[]
+): Moment<C>[] {
+  const moments: Moment<C>[] = [];
+  const entries = [
+    ...activity
+      .filter(({ kind = '' }) => !TOLD_BY_COMMENTS.has(kind))
+      .map((event) => ({ at: event.createdAtIso ?? '', event, comment: undefined })),
+    ...comments.map((comment) => ({ at: comment.created_at, event: undefined, comment })),
+  ].sort((left, right) => (Date.parse(left.at) || 0) - (Date.parse(right.at) || 0));
+  for (const { event, comment } of entries) {
+    const last = moments.at(-1);
+    if (event) {
+      if (last?.kind === 'events') last.events.push(event);
+      else moments.push({ kind: 'events', id: event.id, events: [event] });
+    } else if (last?.kind === 'comments') last.comments.push(comment);
+    else moments.push({ kind: 'comments', id: comment.id, comments: [comment] });
+  }
+  return moments;
+}
+
 export type ActivityVersion = {
   label: 'Source' | 'Target' | 'Result commit';
   commit: string;
