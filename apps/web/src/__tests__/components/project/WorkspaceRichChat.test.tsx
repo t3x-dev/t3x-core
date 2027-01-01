@@ -3465,6 +3465,10 @@ describe('live Workspace Shell replies', () => {
     }
     fireEvent.click(await card.findByRole('button', { name: 'Review changes' }));
     expect(within(shown()).getByRole('heading', { name: 'Draft on main' })).toBeVisible();
+    // The panel already shows the changes, so the button would do nothing.
+    expect(card.queryByRole('button', { name: 'Review changes' })).toBeNull();
+    fireEvent.click(within(shown()).getByRole('button', { name: /^Close/ }));
+    expect(await card.findByRole('button', { name: 'Review changes' })).toBeVisible();
     api.read.mockResolvedValue({ ...after, workspaceRevision: 10, actions: [], hasChanges: false });
     await act(async () => vi.advanceTimersByTimeAsync(5000));
     await waitFor(() => expect(card.queryByRole('button', { name: 'Review changes' })).toBeNull());

@@ -15,6 +15,7 @@ import {
   newSemanticLayoutIssues,
   type SemanticSchemaLayout,
 } from './semantic-schema-layout';
+import { NO_SCHEMA_NAME } from './workspace-starter-schema';
 
 type Change = ProposalGenerationDraftV1['changes'][number];
 type Scope = string[];
@@ -54,7 +55,7 @@ function trialOperations(
   const envelopeIssue = requireEnvelope ? generatedSemanticEnvelopeIssue(result.doc) : undefined;
   const layoutIssues = envelopeIssue
     ? [envelopeIssue]
-    : checkLayout
+    : checkLayout && schema.name !== NO_SCHEMA_NAME
       ? newSemanticLayoutIssues(before, result.doc, schema, rootKey)
       : [];
   if (layoutIssues.length)

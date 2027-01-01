@@ -43,6 +43,7 @@ export function createPullRequestTools(
   if (!prepared.input.richMessages) return {};
   const { projectId } = prepared.input;
   const currentBranch = prepared.basis.refName;
+  const firstCommit = prepared.basis.refHead === null;
   return {
     prepareCommit: capability(
       'prepareCommit',
@@ -61,7 +62,13 @@ export function createPullRequestTools(
         .strict(),
       async ({ message, title, pullRequest }) =>
         prepared.compositionRevision > 0
-          ? { status: 'available', message, commit: { title, pullRequest } }
+          ? firstCommit && pullRequest
+            ? {
+                status: 'available',
+                message: `This is the first commit, so a pull request has nothing to compare with yet. Use the button to commit it to ${currentBranch}. The next changes can go through a pull request.`,
+                commit: { title, pullRequest: false },
+              }
+            : { status: 'available', message, commit: { title, pullRequest } }
           : {
               status: 'unavailable',
               message: 'The Draft has no changes yet. A proposal has to be applied to it first.',

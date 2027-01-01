@@ -7,6 +7,8 @@ import {
 import {
   FILES_SCHEMA_NAME,
   filesYSchema,
+  NO_SCHEMA_NAME,
+  noYSchema,
   STARTER_SCHEMA_NAME,
   starterYSchema,
 } from './workspace-starter-schema';
@@ -17,6 +19,7 @@ const BUILT_IN_SCHEMAS = new Map<string, YSchema>([
   ['t3x/skill', t3xSkillP0Fixtures.normalizedYSchema],
   [STARTER_SCHEMA_NAME, starterYSchema],
   [FILES_SCHEMA_NAME, filesYSchema],
+  [NO_SCHEMA_NAME, noYSchema],
 ]);
 
 export function resolveBuiltInYSchema(name: string, version?: string): YSchema | null {

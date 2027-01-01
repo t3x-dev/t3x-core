@@ -142,6 +142,7 @@ export function LiveConversation({
               key={message.id}
               messageId={message.id}
               visibleTool={visibleTool}
+              showing={showing}
               text={message.content}
               progress={!reply.unavailable && <ReplyProgress rings={message.rings} />}
               reply={reply}
