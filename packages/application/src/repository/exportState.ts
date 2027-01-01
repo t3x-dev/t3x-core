@@ -84,6 +84,19 @@ function plainDocument(state: State): unknown {
   return documentFields(trees.length === 1 ? trees[0]! : { key: '', slots: {}, children: trees });
 }
 
+/** Where the plain file has a field: like `plainDocument`, without the name of a single root. */
+export function placeInFile(state: State, place: readonly string[]): readonly string[] {
+  const value = state.value;
+  const wrapped =
+    value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    (value as Record<string, unknown>).domain === REPOSITORY_SEMANTIC_CONTENT_DOMAIN;
+  return wrapped && decodeRepositorySemanticState(state).trees.length === 1
+    ? place.slice(1)
+    : place;
+}
+
 function fileIdentity(content: string) {
   return {
     content,

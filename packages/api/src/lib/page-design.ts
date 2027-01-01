@@ -6,6 +6,7 @@ import {
   type FilledPage,
   fillPageDesign,
   PageDesignError,
+  placeInFile,
   readPageDesign,
 } from '@t3x-dev/application';
 import type { AnyDB, getVerifiedTransitionCommitGraph, PageDesignRecord } from '@t3x-dev/storage';
@@ -87,7 +88,13 @@ export async function pagesWithOrigins(
   const write = async (member?: { repositoryPath?: string }) => {
     try {
       const places = filled.facts;
-      const notes = await factNotes(db, { projectId, commit: commitDigest, places, member });
+      const notes = await factNotes(db, {
+        projectId,
+        commit: commitDigest,
+        places,
+        member,
+        inFile: (place) => placeInFile(graph.state, place),
+      });
       return fillDesign(source, commitDigest, graph, title, notes);
     } catch (err) {
       // The page itself is right. Losing the notes must not lose the page.

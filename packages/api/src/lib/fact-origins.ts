@@ -219,6 +219,8 @@ export async function factNotes(
     places: readonly FactPlace[];
     /** The address of the repository. Set only for a reader who is in the project. */
     member?: { repositoryPath?: string };
+    /** Where the YAML file has a value, when that is not where the version has it. */
+    inFile?: (place: FactPlace) => FactPlace;
   }
 ): Promise<Map<string, FactNote>> {
   const origins = await factOrigins(db, input.projectId, input.commit, input.places);
@@ -252,7 +254,7 @@ export async function factNotes(
     const line = new URLSearchParams({
       commit: input.commit,
       share: 'yaml',
-      line: JSON.stringify(place),
+      line: JSON.stringify(input.inFile?.(place) ?? place),
     });
     return {
       links: [

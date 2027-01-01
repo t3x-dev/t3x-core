@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
-import { createYOpsState } from '@t3x-dev/core';
+import { createRepositorySemanticState, createYOpsState } from '@t3x-dev/core';
 import { type CommitV2, describeProtocolObject, type ProtocolValue } from '@t3x-dev/transition';
 import { load } from 'js-yaml';
 import { describe, expect, it } from 'vitest';
 import {
   exportCommittedState,
+  placeInFile,
   StateExportDocumentError,
   StateExportFormatError,
   StateExportIntegrityError,
@@ -135,4 +136,14 @@ describe('plain documents', () => {
       expect(exportCommittedState({ ...input, format: 'yaml' }).scope).toBe('full-state-value');
     }
   });
+});
+
+it('knows where the plain file has a value, also when a single root gives it no name', () => {
+  const tree = (key: string) => ({ key, slots: { staff: 21 }, children: [] });
+  const state = (trees: ReturnType<typeof tree>[]) =>
+    createRepositorySemanticState({ trees, relations: [] });
+  const place = ['clinic', 'staff'];
+  expect(placeInFile(state([tree('clinic')]), place)).toEqual(['staff']);
+  expect(placeInFile(state([tree('clinic'), tree('shop')]), place)).toEqual(place);
+  expect(placeInFile(fixture({ clinic: { staff: 21 } }).state, place)).toEqual(place);
 });
