@@ -35,6 +35,7 @@ export { projectTransferRoutes } from './project-transfer.openapi';
 export { createProjectVisibilityRoutes } from './project-visibility.openapi';
 export { projectRoutes } from './projects.openapi';
 export { providersRoutes } from './providers.openapi';
+export { publicIssueRoutes } from './public-issues.openapi';
 export { pullRequestRoutes } from './pull-requests.openapi';
 export { readingRoutes } from './reading.openapi';
 export { schemaStudioRoutes } from './schema-studio.openapi';

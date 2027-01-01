@@ -74,6 +74,8 @@ export const PublicRepositorySchema = z.strictObject({
       moreCommits: z.boolean(),
     })
     .nullable(),
+  /** Visitors read the issues unless this is off. With `everyone` a signed-in visitor writes too. */
+  issues: z.enum(['off', 'members', 'everyone']),
   /** What someone gets when they use this for a project of their own. Null when nothing is shared. */
   use: z
     .discriminatedUnion('kind', [

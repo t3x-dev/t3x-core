@@ -11,6 +11,8 @@ import {
 export type ProjectVisibility = 'private' | 'unlisted' | 'public';
 /** What a public project shows to people without access. */
 export type ProjectPublicReading = 'introduction' | 'values';
+/** Off hides the issues from visitors. Otherwise they read them, and `everyone` lets them write. */
+export type ProjectPublicIssues = 'off' | 'members' | 'everyone';
 export type ProjectVisibilityActorKind = 'human' | 'agent' | 'service' | 'local';
 
 export interface ChangeProjectVisibilityInput {
@@ -21,6 +23,8 @@ export interface ChangeProjectVisibilityInput {
   visibility: ProjectVisibility;
   /** Left out, a project that stays public keeps what it shares, and any other starts with its introduction. */
   publicReading?: ProjectPublicReading;
+  /** Left out, a project that stays public keeps its choice, and any other starts with `off`. */
+  publicIssues?: ProjectPublicIssues;
   actor: { kind: ProjectVisibilityActorKind; id: string };
   publicationConfirmed: boolean;
 }
@@ -72,7 +76,15 @@ export async function changeProjectVisibility(
         ? 'introduction'
         : (input.publicReading ??
           (current.visibility === 'public' ? current.publicReading : 'introduction'));
-    if (current.visibility === input.visibility && current.publicReading === publicReading)
+    const publicIssues =
+      publicReading !== 'values'
+        ? 'off'
+        : (input.publicIssues ?? (current.visibility === 'public' ? current.publicIssues : 'off'));
+    if (
+      current.visibility === input.visibility &&
+      current.publicReading === publicReading &&
+      current.publicIssues === publicIssues
+    )
       return { project: current, event: null };
 
     if (input.visibility === 'public' && !input.publicationConfirmed) {
@@ -81,7 +93,7 @@ export async function changeProjectVisibility(
 
     const [project] = await tx
       .update(projects)
-      .set({ visibility: input.visibility, publicReading })
+      .set({ visibility: input.visibility, publicReading, publicIssues })
       .where(
         and(
           eq(projects.projectId, current.projectId),
@@ -101,6 +113,7 @@ export async function changeProjectVisibility(
         fromVisibility: current.visibility,
         toVisibility: input.visibility,
         publicReading: input.visibility === 'public' ? publicReading : null,
+        publicIssues: input.visibility === 'public' ? publicIssues : null,
         actorKind: input.actor.kind,
         actorId: input.actor.id,
         publicationConfirmed: input.publicationConfirmed,

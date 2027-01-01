@@ -13,6 +13,12 @@ export type {
   ProjectIssuePage,
 } from '@t3x-dev/api-client';
 
+/**
+ * How a person reads the issues: as someone with access to the project, or as anyone who may read a
+ * public project, signed in or not.
+ */
+export type IssueViewer = 'team' | 'visitor' | 'guest';
+
 export type IssueState = ProjectIssue['status'];
 
 export const issueHref = (repositoryPath: string, number: number | string) =>

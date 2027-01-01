@@ -4,7 +4,7 @@ import { Eye, Globe, Loader2, LockKeyhole } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useProjectVisibility } from '@/hooks/projects/useProjectVisibility';
-import type { ProjectVisibility } from '@/types/api';
+import type { ProjectPublicIssues, ProjectVisibility } from '@/types/api';
 import { PUBLIC_REPOSITORY_NOTE } from './repositoryVisibilityText';
 import { SettingsSection } from './settings/SettingsSection';
 
@@ -34,6 +34,25 @@ const VISIBILITY_OPTIONS: Array<{
   },
 ];
 
+const ISSUE_OPTIONS: Array<{ value: ProjectPublicIssues; label: string; description: string }> = [
+  {
+    value: 'everyone',
+    label: 'Everyone',
+    description:
+      'Anyone can read the issues. People who sign in can raise and answer them, and close their own.',
+  },
+  {
+    value: 'members',
+    label: 'Collaborators only',
+    description: 'Anyone can read the issues. Only people with access can write them.',
+  },
+  {
+    value: 'off',
+    label: 'Not public',
+    description: 'Only people with access can read and write the issues.',
+  },
+];
+
 function VisibilityForm({
   clearError,
   currentVisibility,
@@ -42,12 +61,18 @@ function VisibilityForm({
   saved,
   saving,
   sharesValues,
+  publicIssues,
 }: {
   sharesValues: boolean;
+  publicIssues: ProjectPublicIssues;
   clearError: () => void;
   currentVisibility: ProjectVisibility;
   error: string | null;
-  save: (visibility: ProjectVisibility, publicationConfirmed: boolean) => Promise<void>;
+  save: (
+    visibility: ProjectVisibility,
+    publicationConfirmed: boolean,
+    issues: ProjectPublicIssues
+  ) => Promise<void>;
   saving: boolean;
   saved: 'saved' | 'current' | null;
 }) {
@@ -58,10 +83,14 @@ function VisibilityForm({
   const SelectedIcon = selected?.icon;
   // A project that was public before values could be shared keeps its values closed until now.
   const introductionOnly = currentVisibility === 'public' && !sharesValues;
-  const requiresPublicationConfirmation =
-    selectedVisibility === 'public' && (currentVisibility !== 'public' || introductionOnly);
+  const shared = currentVisibility === 'public' && sharesValues;
+  const [issues, setIssues] = useState<ProjectPublicIssues>(shared ? publicIssues : 'everyone');
+  const isPublic = selectedVisibility === 'public';
+  const opensIssues = isPublic && issues !== 'off' && (!shared || publicIssues === 'off');
+  const requiresPublicationConfirmation = isPublic && (!shared || opensIssues);
   const sameVisibility = selectedVisibility === currentVisibility;
-  const unchanged = sameVisibility && !requiresPublicationConfirmation;
+  const unchanged =
+    sameVisibility && !requiresPublicationConfirmation && (!isPublic || issues === publicIssues);
 
   return (
     <>
@@ -107,6 +136,38 @@ function VisibilityForm({
         </p>
       ) : null}
 
+      {isPublic ? (
+        <label
+          className="grid gap-2 text-sm font-semibold text-[var(--text-primary)]"
+          htmlFor="project-public-issues"
+        >
+          Who can write issues
+          <select
+            aria-describedby="public-issues-scope"
+            disabled={saving}
+            id="project-public-issues"
+            onChange={(event) => {
+              setIssues(event.target.value as ProjectPublicIssues);
+              setPublicationConfirmed(false);
+              clearError();
+            }}
+            value={issues}
+          >
+            {ISSUE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <span
+            id="public-issues-scope"
+            className="text-xs font-normal leading-5 text-[var(--text-secondary)]"
+          >
+            {ISSUE_OPTIONS.find(({ value }) => value === issues)?.description}
+          </span>
+        </label>
+      ) : null}
+
       {requiresPublicationConfirmation ? (
         <label className="flex items-start gap-2 rounded-[var(--radius-control)] border border-[var(--status-warning)]/40 bg-[var(--status-warning)]/5 px-3 py-3 text-xs leading-5 text-[var(--text-secondary)]">
           <input
@@ -116,7 +177,9 @@ function VisibilityForm({
             onChange={(event) => setPublicationConfirmed(event.target.checked)}
             type="checkbox"
           />
-          I understand that anyone can read the values, Schema and history of main.
+          {shared
+            ? 'I understand that anyone can read all issues and answers, also the earlier ones.'
+            : `I understand that anyone can read the values, Schema and history of main${opensIssues ? ', and all issues and answers' : ''}.`}
         </label>
       ) : null}
 
@@ -135,7 +198,7 @@ function VisibilityForm({
           disabled={
             saving || unchanged || (requiresPublicationConfirmation && !publicationConfirmed)
           }
-          onClick={() => void save(selectedVisibility, publicationConfirmed)}
+          onClick={() => void save(selectedVisibility, publicationConfirmed || shared, issues)}
           type="button"
         >
           {saving
@@ -164,6 +227,7 @@ function VisibilityForm({
 export function ProjectVisibilitySettings({ projectId }: { projectId: string }) {
   const {
     sharesValues,
+    publicIssues,
     clearError,
     currentVisibility,
     error,
@@ -190,10 +254,11 @@ export function ProjectVisibilitySettings({ projectId }: { projectId: string }) 
         ) : currentVisibility ? (
           <VisibilityForm
             sharesValues={sharesValues}
+            publicIssues={publicIssues}
             clearError={clearError}
             currentVisibility={currentVisibility}
             error={error}
-            key={`${currentVisibility}:${sharesValues}`}
+            key={`${currentVisibility}:${sharesValues}:${publicIssues}`}
             save={save}
             saved={saved}
             saving={saving}

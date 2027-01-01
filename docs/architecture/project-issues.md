@@ -12,8 +12,15 @@ changes content.
 - **Closing.** A pull request into `main` that says `Fixes #5` (also `closes` or `resolves`) in its
   title, description or linked work closes that issue in the transaction of its merge. A person can
   also close it with a reason, and reopen it.
-- **Who.** Members read issues, and people who can edit the project write them. Apps cannot write
-  yet, and visitors of a public project do not see them yet.
+- **Who.** Everyone with access to the project reads and writes issues, as on GitHub. People who can
+  edit decide on every issue. Anyone else closes only their own, and reopens it only when they
+  closed it themselves. Apps cannot write yet.
+- **Visitors.** The owner of a public project that shares its values chooses `public_issues`. With
+  `everyone`, all people read the issues and a signed-in person writes them with the rights above.
+  With `members`, visitors only read. With `off`, they see nothing, which is also what a project
+  from before this choice keeps, so nothing that was written for the team becomes public by itself.
+  Visitors have their own routes (`/v1/public/explore/…/issues` and `/v1/explore/…/issues`). These
+  name people instead of accounts and leave out every other branch.
 
 Issues stay in the T3X where they were written. A project file does not carry them, as it does not
 carry pull requests.

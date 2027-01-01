@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { StoryBy } from '@/components/changes/ValueStory';
 import { ErrorMessage, LoadingSpinner, readFailure } from '@/components/layout/ApiStatus';
 import { ItemList, ItemRow, PageTitle, StatusLabel } from '@/components/page/PageLayout';
@@ -19,11 +19,12 @@ import {
 } from '@/domain/project/issues';
 import { pullRequestsHref } from '@/domain/project/repoPath';
 import { stateAddress } from '@/domain/project/stateNodeHistory';
-import { useActorLabel } from '@/hooks/accounts/useActorLabel';
+import { useIssueViewer } from '@/hooks/projects/useIssueViewer';
 import {
   readIssueCommit,
   useIssueCommit,
   useIssueEvent,
+  useIssueNames,
   useProjectNumber,
 } from '@/hooks/projects/useProjectIssues';
 import styles from './Issues.module.css';
@@ -37,6 +38,7 @@ interface Place {
 /** The value the issue is about, as it is today, with the same story as in State. */
 function About({ issue, projectId, repositoryPath }: Place & { issue: ProjectIssueDetail }) {
   const { about, now } = issue;
+  const team = useIssueViewer() === 'team';
   const { data: head } = useIssueCommit(projectId, now?.path ? now.commit : undefined);
   if (!about) return null;
   const then = about.value === undefined ? undefined : valueText(about.value);
@@ -45,7 +47,7 @@ function About({ issue, projectId, repositoryPath }: Place & { issue: ProjectIss
     <section aria-label="About" className={styles.card}>
       <h2>
         {now?.path ? (
-          <Link href={placeHref(repositoryPath, now.path, about.branch)}>
+          <Link href={team ? placeHref(repositoryPath, now.path, about.branch) : repositoryPath}>
             {placeName(now.path)}
           </Link>
         ) : (
@@ -114,6 +116,7 @@ function Reply({
 }) {
   const [body, setBody] = useState('');
   const { send, sending, error } = useIssueEvent(projectId, issue.number);
+  const team = useIssueViewer() === 'team';
   const open = issue.status === 'open';
   const empty = !body.trim();
   const save = async (kind: 'answer' | 'closed' | 'reopened') => {
@@ -147,7 +150,7 @@ function Reply({
         <Button type="submit" disabled={empty || sending}>
           Answer
         </Button>
-        {open ? (
+        {!issue.can_change_status ? null : open ? (
           <Button
             type="button"
             variant="outline"
@@ -168,7 +171,7 @@ function Reply({
           </Button>
         )}
       </div>
-      {open && (
+      {open && team && (
         <p className={`${styles.about} ${styles.quiet}`}>
           Write “Fixes #{issue.number}” in a pull request into main, and its merge closes this
           issue.
@@ -180,12 +183,21 @@ function Reply({
 
 const DID = { answer: undefined, closed: 'closed this', reopened: 'reopened this' } as const;
 
-export function IssuePage({ projectId, repositoryPath, number }: Place & { number: string }) {
+export function IssuePage({
+  projectId,
+  repositoryPath,
+  number,
+  closed,
+}: Place & {
+  number: string;
+  /** Shown instead of the form to someone who may only read. */
+  closed?: ReactNode;
+}) {
   const router = useRouter();
   const { data, error, refetch } = useProjectNumber(projectId, number);
   const issue = data && 'issue' in data ? data.issue : undefined;
   const pullRequest = data && 'pullRequest' in data ? data.pullRequest : undefined;
-  const label = useActorLabel(
+  const label = useIssueNames(
     issue ? [issue.author_id, ...issue.events.map(({ actor_id }) => actor_id)] : [],
     projectId
   );
@@ -251,8 +263,10 @@ export function IssuePage({ projectId, repositoryPath, number }: Place & { numbe
             ))}
           </ol>
         </section>
-        {issue.can_edit && (
+        {issue.can_answer ? (
           <Reply key={issue.number} issue={issue} projectId={projectId} onSaved={refetch} />
+        ) : (
+          closed
         )}
       </div>
     </div>
