@@ -1097,41 +1097,6 @@ export type DraftRecord = typeof drafts.$inferSelect;
 export type DraftInsert = typeof drafts.$inferInsert;
 
 // ═══════════════════════════════════════════════════════════════════════════
-// recipes: Workflow Recipes
-// ═══════════════════════════════════════════════════════════════════════════
-
-/**
- * Recipes define automated workflows triggered by T3X events.
- *
- * Each recipe has a trigger (event + optional filter) and a sequence of steps
- * (send_webhook, run_eval, export_report) that execute when the event fires.
- */
-export const recipes = pgTable('recipes', {
-  id: text('id').primaryKey(), // recipe_{nanoid}
-  project_id: text('project_id')
-    .notNull()
-    .references(() => projects.projectId, { onDelete: 'cascade' }),
-  name: text('name').notNull(),
-  description: text('description'),
-  trigger: jsonb('trigger').notNull().$type<{
-    event: string; // e.g. 'merge.completed', 'leaf.generated', 'commit.created'
-    filter?: Record<string, string>; // optional event field filters
-  }>(),
-  steps: jsonb('steps').notNull().$type<
-    Array<{
-      action: 'send_webhook' | 'run_eval' | 'export_report' | 'auto_commit_draft';
-      config: Record<string, unknown>;
-    }>
-  >(),
-  enabled: boolean('enabled').notNull().default(true),
-  created_at: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-  updated_at: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-});
-
-export type RecipeRecord = typeof recipes.$inferSelect;
-export type RecipeInsert = typeof recipes.$inferInsert;
-
-// ═══════════════════════════════════════════════════════════════════════════
 // yops_log: Append-only YOps Records (T3X dialect)
 // ═══════════════════════════════════════════════════════════════════════════
 

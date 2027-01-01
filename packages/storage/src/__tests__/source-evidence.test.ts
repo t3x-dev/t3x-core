@@ -5,7 +5,7 @@ import { insertProject } from '../queries/projects';
 import { seedDemoWorkspace } from '../queries/seed-demo-workspace';
 import { getConversationSourceEvidence } from '../queries/source-evidence';
 import { insertTurn } from '../queries/turns';
-import { conversations, sourceTextRevisions } from '../schema';
+import { conversations } from '../schema';
 import { createTestDB, testData } from './setup';
 
 describe('conversation source evidence', () => {
@@ -31,23 +31,6 @@ describe('conversation source evidence', () => {
       role: 'assistant',
       content: 'The committed source remains independently readable.',
     });
-    await db.insert(sourceTextRevisions).values({
-      revisionId: 'revision',
-      projectId: project.projectId,
-      conversationId: conversation.conversationId,
-      turnHash: first.turnHash,
-      turnRole: 'user',
-      action: 'edit',
-      startChar: 0,
-      endChar: 1,
-      selectedText: first.content.slice(0, 1),
-      replacementText: first.content.slice(0, 1).toUpperCase(),
-      baseContent: first.content,
-      content: `${first.content.slice(0, 1).toUpperCase()}${first.content.slice(1)}`,
-      spans: [],
-      baseContentHash: 'hash',
-    });
-
     const record = await getConversationSourceEvidence(db, {
       projectId: project.projectId,
       conversationId: conversation.conversationId,
@@ -57,7 +40,6 @@ describe('conversation source evidence', () => {
     expect(record?.conversation?.conversationId).toBe(conversation.conversationId);
     expect(record?.turnCount).toBe(2);
     expect(record?.turns).toHaveLength(1);
-    expect(record?.revisions).toEqual([expect.objectContaining({ revisionId: 'revision' })]);
     expect(record?.commitReferences).toEqual([
       expect.objectContaining({
         commitDigest: seeded.commit?.digest,
@@ -96,7 +78,6 @@ describe('conversation source evidence', () => {
       conversation: null,
       turns: [],
       turnCount: 0,
-      revisions: [],
     });
     expect(record?.commitReferences).toHaveLength(1);
   });

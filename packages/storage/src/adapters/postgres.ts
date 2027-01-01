@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 115;
+export const POSTGRES_SCHEMA_VERSION = 116;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -294,9 +294,7 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
   // v83 already supports one open draft per owner. Replaying the old
   // per-branch deduplication would abandon another owner's draft.
   if (version !== undefined && version >= 83 && version < POSTGRES_SCHEMA_VERSION) {
-    if (version < 84) await ensurePortableDeliverySchema(sql);
     if (version < 86) await sql.unsafe(REPOSITORY_OBJECT_ADDRESSES_SQL);
-    await ensureSourceTextRevisionsSchema(sql);
     await ensurePullRequestsSchema(sql);
     await ensureMachineWorkflowSchema(sql);
     await recordSchemaVersion(sql, version);
@@ -304,7 +302,6 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
   }
 
   if (version !== undefined) {
-    await ensureSourceTextRevisionsSchema(sql);
     await ensurePullRequestsSchema(sql);
     if (version >= POSTGRES_SCHEMA_VERSION) return true;
   }
@@ -389,60 +386,6 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
     );
     CREATE INDEX IF NOT EXISTS idx_segment_embeddings_turn ON segment_embeddings(turn_hash);
     CREATE INDEX IF NOT EXISTS idx_segment_embeddings_model ON segment_embeddings(embedding_model);
-
-    -- Deploy Agents table (for Runner/n8n integration)
-    -- NOTE: Foreign key on project_id is only applied to new databases.
-    -- For existing databases, the API layer validates project_id existence.
-    -- project_id is nullable by design (agents can be global/unattached to projects).
-    CREATE TABLE IF NOT EXISTS deploy_agents (
-      deploy_agent_id TEXT PRIMARY KEY,
-      project_id TEXT REFERENCES projects(project_id) ON DELETE CASCADE,
-      name TEXT NOT NULL,
-      endpoint TEXT NOT NULL,
-      type TEXT NOT NULL DEFAULT 'http',
-      auth_json TEXT,
-      status TEXT NOT NULL DEFAULT 'idle',
-      last_run_id TEXT,
-      last_run_at TIMESTAMPTZ,
-      created_at TIMESTAMPTZ NOT NULL,
-      updated_at TIMESTAMPTZ NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS idx_deploy_agents_project ON deploy_agents(project_id);
-
-    -- Runs table (Engine → Runner → n8n flow)
-    -- NOTE: Foreign key on project_id is only applied to new databases.
-    -- For existing databases, the API layer validates project_id existence.
-    -- project_id is nullable by design (runs can be standalone/unattached to projects).
-    CREATE TABLE IF NOT EXISTS runs (
-      run_id TEXT PRIMARY KEY,
-      project_id TEXT REFERENCES projects(project_id) ON DELETE CASCADE,
-      runner_run_id TEXT,
-      commit_ref TEXT,
-      leaf_id TEXT,
-      leaf_json TEXT,
-      inputs_json TEXT,
-      workflow_json TEXT,
-      status TEXT NOT NULL DEFAULT 'queued',
-      result_json TEXT,
-      -- v2.0: Trace storage fields
-      trace_summary_json TEXT,
-      trace_policy TEXT DEFAULT 'on_failure',
-      full_trace_json TEXT,
-      -- v2.1: Metadata for A/B test filtering
-      metadata_json TEXT,
-      created_at TIMESTAMPTZ NOT NULL,
-      updated_at TIMESTAMPTZ NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS idx_runs_project ON runs(project_id);
-    CREATE INDEX IF NOT EXISTS idx_runs_status ON runs(status);
-
-    -- Migration: Add leaf_id column to existing runs tables (v2.2)
-    ALTER TABLE runs ADD COLUMN IF NOT EXISTS leaf_id TEXT;
-
-    -- Migration: Add report asset fields to existing runs tables (v2.3)
-    ALTER TABLE runs ADD COLUMN IF NOT EXISTS title TEXT;
-    ALTER TABLE runs ADD COLUMN IF NOT EXISTS description TEXT;
-    ALTER TABLE runs ADD COLUMN IF NOT EXISTS tags JSONB DEFAULT '[]';
 
     -- Merge Drafts table (for merge workspace PENDING state)
     CREATE TABLE IF NOT EXISTS merge_drafts (
@@ -611,21 +554,6 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
 
     -- Migration: Add runner_assertions column to existing leaves tables (v4.1)
     ALTER TABLE leaves ADD COLUMN IF NOT EXISTS runner_assertions JSONB;
-
-    -- Saved Comparisons table (persisted A/B comparison snapshots)
-    CREATE TABLE IF NOT EXISTS saved_comparisons (
-      comparison_id TEXT PRIMARY KEY,
-      project_id TEXT REFERENCES projects(project_id) ON DELETE CASCADE,
-      title TEXT NOT NULL,
-      control_config JSONB NOT NULL,
-      treatment_config JSONB NOT NULL,
-      control_run_ids JSONB NOT NULL DEFAULT '[]',
-      treatment_run_ids JSONB NOT NULL DEFAULT '[]',
-      result_snapshot JSONB NOT NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-    CREATE INDEX IF NOT EXISTS idx_saved_comparisons_project ON saved_comparisons(project_id);
-    CREATE INDEX IF NOT EXISTS idx_saved_comparisons_created_at ON saved_comparisons(created_at);
 
     -- YSchema validation runs (internal deterministic validation records)
     CREATE TABLE IF NOT EXISTS yschema_validation_runs (
@@ -901,37 +829,6 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
       ON drafts(project_id, workspace_id)
       WHERE workspace_id IS NOT NULL;
 
-    -- Migration: Add foreign key constraints to existing deploy_agents/runs tables (v1.2)
-    -- Note: These constraints are in CREATE TABLE for new databases, but existing databases
-    -- created before v1.2 won't have them. This migration adds them safely.
-    -- Exception handling:
-    --   - duplicate_object: constraint already exists (skip)
-    --   - undefined_table: table doesn't exist yet (skip)
-    --   - foreign_key_violation: orphan data exists (skip, API layer validates)
-    DO $$
-    BEGIN
-      ALTER TABLE deploy_agents
-        ADD CONSTRAINT fk_deploy_agents_project
-        FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE;
-    EXCEPTION
-      WHEN duplicate_object THEN NULL;
-      WHEN undefined_table THEN NULL;
-      WHEN foreign_key_violation THEN
-        RAISE NOTICE 'Skipping FK constraint on deploy_agents: orphan project_id values exist. API layer will validate.';
-    END $$;
-
-    DO $$
-    BEGIN
-      ALTER TABLE runs
-        ADD CONSTRAINT fk_runs_project
-        FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE;
-    EXCEPTION
-      WHEN duplicate_object THEN NULL;
-      WHEN undefined_table THEN NULL;
-      WHEN foreign_key_violation THEN
-        RAISE NOTICE 'Skipping FK constraint on runs: orphan project_id values exist. API layer will validate.';
-    END $$;
-
     -- Migration: Add provider_config column to projects (for project-level provider overrides)
     ALTER TABLE projects ADD COLUMN IF NOT EXISTS provider_config TEXT;
 
@@ -1066,19 +963,6 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
 
 
 
-    -- Recipes table (automation workflows)
-    CREATE TABLE IF NOT EXISTS recipes (
-      id TEXT PRIMARY KEY,
-      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-      name TEXT NOT NULL,
-      description TEXT,
-      trigger JSONB NOT NULL,
-      steps JSONB NOT NULL,
-      enabled BOOLEAN NOT NULL DEFAULT TRUE,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-
     -- Share Tokens table (share links for read-only access)
     CREATE TABLE IF NOT EXISTS share_tokens (
       id TEXT PRIMARY KEY,
@@ -1135,95 +1019,6 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
     ALTER TABLE yops_log ADD COLUMN IF NOT EXISTS superseded_at TIMESTAMPTZ;
     CREATE INDEX IF NOT EXISTS idx_yops_log_active
       ON yops_log (conversation_id) WHERE superseded_at IS NULL;
-
-    -- Source Text Revisions: controlled human edits over immutable turns.
-    -- The original turns.content stays unchanged; clients hydrate these rows
-    -- to derive the effective source text used for incremental YOps patches.
-    CREATE TABLE IF NOT EXISTS source_text_revisions (
-      revision_id TEXT PRIMARY KEY,
-      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-      conversation_id TEXT NOT NULL REFERENCES conversations(conversation_id) ON DELETE CASCADE,
-      turn_hash TEXT NOT NULL REFERENCES turns(turn_hash) ON DELETE CASCADE,
-      turn_role TEXT NOT NULL,
-      action TEXT NOT NULL,
-      start_char INTEGER NOT NULL,
-      end_char INTEGER NOT NULL,
-      selected_text TEXT NOT NULL,
-      replacement_text TEXT NOT NULL,
-      base_content TEXT NOT NULL,
-      content TEXT NOT NULL,
-      spans JSONB NOT NULL DEFAULT '[]'::jsonb,
-      base_content_hash TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'saved',
-      patch_ops JSONB,
-      patch_error TEXT,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-
-    -- Idempotent upgrade path for local databases that created an earlier
-    -- source_text_revisions table before the full lifecycle fields landed.
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS revision_id TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS project_id TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS conversation_id TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS turn_hash TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS turn_role TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS action TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS start_char INTEGER;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS end_char INTEGER;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS selected_text TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS replacement_text TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS base_content TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS content TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS spans JSONB DEFAULT '[]'::jsonb;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS base_content_hash TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'saved';
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS patch_ops JSONB;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS patch_error TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
-
-    UPDATE source_text_revisions
-    SET
-      revision_id = COALESCE(
-        revision_id,
-        'str_' || substr(md5(random()::text || clock_timestamp()::text), 1, 12)
-      ),
-      turn_role = COALESCE(turn_role, 'assistant'),
-      action = COALESCE(action, 'edit'),
-      start_char = COALESCE(start_char, 0),
-      end_char = COALESCE(end_char, 0),
-      selected_text = COALESCE(selected_text, ''),
-      replacement_text = COALESCE(replacement_text, ''),
-      base_content = COALESCE(base_content, content, ''),
-      content = COALESCE(content, base_content, ''),
-      spans = COALESCE(spans, '[]'::jsonb),
-      base_content_hash = COALESCE(base_content_hash, 'sha256:legacy'),
-      status = COALESCE(status, 'saved'),
-      created_at = COALESCE(created_at, NOW()),
-      updated_at = COALESCE(updated_at, NOW());
-
-    ALTER TABLE source_text_revisions ALTER COLUMN revision_id SET NOT NULL;
-    ALTER TABLE source_text_revisions ALTER COLUMN turn_role SET NOT NULL;
-    ALTER TABLE source_text_revisions ALTER COLUMN action SET NOT NULL;
-    ALTER TABLE source_text_revisions ALTER COLUMN start_char SET NOT NULL;
-    ALTER TABLE source_text_revisions ALTER COLUMN end_char SET NOT NULL;
-    ALTER TABLE source_text_revisions ALTER COLUMN selected_text SET NOT NULL;
-    ALTER TABLE source_text_revisions ALTER COLUMN replacement_text SET NOT NULL;
-    ALTER TABLE source_text_revisions ALTER COLUMN base_content SET NOT NULL;
-    ALTER TABLE source_text_revisions ALTER COLUMN content SET NOT NULL;
-    ALTER TABLE source_text_revisions ALTER COLUMN spans SET NOT NULL;
-    ALTER TABLE source_text_revisions ALTER COLUMN base_content_hash SET NOT NULL;
-    ALTER TABLE source_text_revisions ALTER COLUMN status SET NOT NULL;
-    ALTER TABLE source_text_revisions ALTER COLUMN created_at SET NOT NULL;
-    ALTER TABLE source_text_revisions ALTER COLUMN updated_at SET NOT NULL;
-
-    CREATE INDEX IF NOT EXISTS idx_source_text_revisions_conversation
-      ON source_text_revisions(conversation_id, updated_at);
-    CREATE INDEX IF NOT EXISTS idx_source_text_revisions_turn
-      ON source_text_revisions(turn_hash, updated_at);
-    CREATE INDEX IF NOT EXISTS idx_source_text_revisions_project
-      ON source_text_revisions(project_id);
 
     -- Migration: per-op source provenance (was migrations/2026-04-12_yops-source-required.sql).
     -- The engine + replay require every op to carry source.type ∈ {'llm','human'}.
@@ -2369,37 +2164,7 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
       ON project_visibility_events(project_id, created_at, event_id);
   `);
 
-  await ensureSourceTextRevisionsSchema(sql);
   await ensurePullRequestsSchema(sql);
-
-  // Schema v73: immutable application receipts for exact workspace downloads.
-  await sql.unsafe(`
-    CREATE TABLE IF NOT EXISTS workspace_deliveries (
-      id TEXT PRIMARY KEY,
-      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-      workspace_id TEXT NOT NULL,
-      target_id TEXT NOT NULL,
-      commit_digest TEXT NOT NULL,
-      idempotency_key TEXT NOT NULL,
-      request_digest TEXT NOT NULL,
-      adapter TEXT NOT NULL CHECK (adapter = 't3x.download/v1'),
-      format TEXT NOT NULL CHECK (format IN ('json', 'yaml')),
-      artifact_digest TEXT,
-      status TEXT NOT NULL CHECK (status IN ('prepared', 'failed')),
-      error_code TEXT,
-      retry_of TEXT REFERENCES workspace_deliveries(id),
-      attempt INTEGER NOT NULL CHECK (attempt >= 1),
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      CHECK ((status = 'prepared' AND artifact_digest IS NOT NULL AND error_code IS NULL)
-        OR (status = 'failed' AND artifact_digest IS NULL AND error_code IS NOT NULL))
-    );
-    CREATE UNIQUE INDEX IF NOT EXISTS workspace_deliveries_idempotency
-      ON workspace_deliveries(project_id, workspace_id, idempotency_key);
-    CREATE INDEX IF NOT EXISTS workspace_deliveries_history
-      ON workspace_deliveries(project_id, workspace_id, created_at);
-  `);
-
-  await ensurePortableDeliverySchema(sql);
 
   // Versioned author sidecars: payload stays separate from protocol State.
   await sql.unsafe(`
@@ -2623,33 +2388,9 @@ async function initializeSchemaWithLock(sql: postgres.Sql): Promise<boolean> {
   return true;
 }
 
-async function ensurePortableDeliverySchema(sql: postgres.Sql): Promise<void> {
-  // Schema v84: the same immutable receipt can describe a portable State + Schema bundle.
-  await sql.unsafe(`
-    ALTER TABLE workspace_deliveries
-      DROP CONSTRAINT IF EXISTS workspace_deliveries_adapter_check,
-      DROP CONSTRAINT IF EXISTS workspace_deliveries_format_check;
-    ALTER TABLE workspace_deliveries
-      ADD CONSTRAINT workspace_deliveries_adapter_check
-        CHECK (adapter IN ('t3x.download/v1', 't3x.portable/v1')),
-      ADD CONSTRAINT workspace_deliveries_format_check
-        CHECK (format IN ('json', 'yaml', 'bundle'));
-  `);
-}
-
 // v87–89 updates also run on the post-v83 path to preserve principal-owned drafts.
 async function ensureMachineWorkflowSchema(sql: postgres.Sql): Promise<void> {
   await sql.unsafe(`
-    CREATE TABLE IF NOT EXISTS repository_run_requests (
-      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-      actor_id TEXT NOT NULL,
-      request_id TEXT NOT NULL,
-      commit_digest TEXT NOT NULL,
-      configuration_digest TEXT NOT NULL,
-      run_id TEXT NOT NULL,
-      PRIMARY KEY (project_id, actor_id, request_id)
-    );
-
     CREATE TABLE IF NOT EXISTS source_ingestion_receipts (
       project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
       actor_id TEXT NOT NULL,
@@ -2707,32 +2448,6 @@ async function recordSchemaVersion(
       SELECT d.id, c.conversation_id FROM conversations c JOIN drafts d
         ON d.project_id = c.project_id AND d.workspace_id = pg_temp.chat_workspace_id(c.metadata_json)
       ON CONFLICT DO NOTHING;
-    `);
-  }
-  if (previousVersion === undefined || previousVersion < 93) {
-    await sql.unsafe(`
-      CREATE TABLE IF NOT EXISTS content_snapshots (
-        snapshot_id TEXT PRIMARY KEY,
-        namespace_id TEXT NOT NULL REFERENCES namespaces(namespace_id) ON DELETE RESTRICT,
-        source_project_id TEXT NOT NULL,
-        commit_digest TEXT NOT NULL,
-        state_digest TEXT NOT NULL,
-        preview_digest TEXT NOT NULL,
-        show_source BOOLEAN NOT NULL,
-        title TEXT NOT NULL, summary TEXT NOT NULL, tags JSONB NOT NULL,
-        body_format TEXT NOT NULL, body JSONB NOT NULL, body_hash TEXT NOT NULL,
-        schema_status TEXT NOT NULL CHECK (schema_status IN ('bound','unbound','unknown')),
-        schema_hash TEXT, schema_release JSONB,
-        published_at TIMESTAMPTZ(3) NOT NULL DEFAULT NOW(), published_by TEXT NOT NULL,
-        withdrawn_at TIMESTAMPTZ(3), withdrawn_by TEXT,
-        CONSTRAINT content_snapshot_confirmation UNIQUE(namespace_id, source_project_id, preview_digest),
-        CONSTRAINT content_snapshot_withdrawal_audit CHECK ((withdrawn_at IS NULL) = (withdrawn_by IS NULL))
-      );
-      CREATE INDEX IF NOT EXISTS idx_content_snapshots_page
-        ON content_snapshots(published_at,snapshot_id) WHERE withdrawn_at IS NULL;
-      CREATE INDEX IF NOT EXISTS idx_content_snapshots_space ON content_snapshots(namespace_id,published_at,snapshot_id);
-      CREATE INDEX IF NOT EXISTS idx_content_snapshots_source
-        ON content_snapshots(source_project_id,published_at,snapshot_id) WHERE show_source AND withdrawn_at IS NULL;
     `);
   }
   // v94. Workspaces are temporary, so commits keep these rows after a Workspace is deleted.
@@ -3088,13 +2803,15 @@ async function recordSchemaVersion(
       END IF;
     END $$;
   `);
-  // v114. Tables that no function uses any more. One that still holds rows is kept.
+  // v114 and v116. Tables that no function uses any more. One that still holds rows is kept.
   await sql.unsafe(`
     DO $$ DECLARE unused TEXT; used BOOLEAN; BEGIN
       FOREACH unused IN ARRAY ARRAY[
         'agent_drafts', 'commit_rewrites', 'leaf_output_edits', 'extraction_feedback',
         'knowledge_conflicts', 'leaf_history', 'metrics_events', 'node_modifications',
-        'node_relations', 'tree_relations', 'workspace_deployments'
+        'node_relations', 'tree_relations', 'workspace_deployments',
+        'content_snapshots', 'deploy_agents', 'recipes', 'repository_run_requests', 'runs',
+        'saved_comparisons', 'source_text_revisions', 'workspace_deliveries'
       ]
       LOOP
         IF to_regclass(unused) IS NOT NULL THEN
@@ -3194,90 +2911,5 @@ async function ensurePullRequestsSchema(sql: postgres.Sql): Promise<void> {
     EXCEPTION
       WHEN duplicate_object THEN NULL;
     END $$;
-  `);
-}
-
-async function ensureSourceTextRevisionsSchema(sql: postgres.Sql): Promise<void> {
-  await sql.unsafe(`
-    CREATE TABLE IF NOT EXISTS source_text_revisions (
-      revision_id TEXT PRIMARY KEY,
-      project_id TEXT REFERENCES projects(project_id) ON DELETE CASCADE,
-      conversation_id TEXT REFERENCES conversations(conversation_id) ON DELETE CASCADE,
-      turn_hash TEXT REFERENCES turns(turn_hash) ON DELETE CASCADE,
-      turn_role TEXT NOT NULL DEFAULT 'assistant',
-      action TEXT NOT NULL DEFAULT 'edit',
-      start_char INTEGER NOT NULL DEFAULT 0,
-      end_char INTEGER NOT NULL DEFAULT 0,
-      selected_text TEXT NOT NULL DEFAULT '',
-      replacement_text TEXT NOT NULL DEFAULT '',
-      base_content TEXT NOT NULL DEFAULT '',
-      content TEXT NOT NULL DEFAULT '',
-      spans JSONB NOT NULL DEFAULT '[]'::jsonb,
-      base_content_hash TEXT NOT NULL DEFAULT 'sha256:legacy',
-      status TEXT NOT NULL DEFAULT 'saved',
-      patch_ops JSONB,
-      patch_error TEXT,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS revision_id TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS project_id TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS conversation_id TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS turn_hash TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS turn_role TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS action TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS start_char INTEGER;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS end_char INTEGER;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS selected_text TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS replacement_text TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS base_content TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS content TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS spans JSONB DEFAULT '[]'::jsonb;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS base_content_hash TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'saved';
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS patch_ops JSONB;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS patch_error TEXT;
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
-    ALTER TABLE source_text_revisions ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
-
-    DO $$ BEGIN
-      IF EXISTS (
-        SELECT 1 FROM information_schema.columns
-        WHERE table_name = 'source_text_revisions' AND column_name = 'base_turn_hash'
-      ) THEN
-        ALTER TABLE source_text_revisions ALTER COLUMN base_turn_hash DROP NOT NULL;
-        UPDATE source_text_revisions
-        SET turn_hash = COALESCE(turn_hash, base_turn_hash)
-        WHERE turn_hash IS NULL;
-      END IF;
-    END $$;
-
-    UPDATE source_text_revisions
-    SET
-      revision_id = COALESCE(
-        revision_id,
-        'str_' || substr(md5(random()::text || clock_timestamp()::text), 1, 12)
-      ),
-      turn_role = COALESCE(turn_role, 'assistant'),
-      action = COALESCE(action, 'edit'),
-      start_char = COALESCE(start_char, 0),
-      end_char = COALESCE(end_char, 0),
-      selected_text = COALESCE(selected_text, ''),
-      replacement_text = COALESCE(replacement_text, ''),
-      base_content = COALESCE(base_content, content, ''),
-      content = COALESCE(content, base_content, ''),
-      spans = COALESCE(spans, '[]'::jsonb),
-      base_content_hash = COALESCE(base_content_hash, 'sha256:legacy'),
-      status = COALESCE(status, 'saved'),
-      created_at = COALESCE(created_at, NOW()),
-      updated_at = COALESCE(updated_at, NOW());
-
-    CREATE INDEX IF NOT EXISTS idx_source_text_revisions_conversation
-      ON source_text_revisions(conversation_id, updated_at);
-    CREATE INDEX IF NOT EXISTS idx_source_text_revisions_turn
-      ON source_text_revisions(turn_hash, updated_at);
-    CREATE INDEX IF NOT EXISTS idx_source_text_revisions_project
-      ON source_text_revisions(project_id);
   `);
 }

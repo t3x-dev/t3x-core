@@ -12,7 +12,7 @@ import {
 import { insertDraftMoves, listDraftMoves } from '../queries/draft-moves';
 import { findRepositoryObjectAddress } from '../queries/repository-object-addresses';
 import { createValidationRun } from '../queries/validation-runs';
-import { contentSnapshots } from '../schema';
+import { projects } from '../schema';
 import { createTestDB } from './setup';
 
 function validationRunInput(projectId: string) {
@@ -111,7 +111,7 @@ describe('PostgreSQL schema migrations', () => {
       CREATE TABLE agent_drafts (draft_id TEXT PRIMARY KEY);
       CREATE TABLE node_relations (id TEXT PRIMARY KEY);
       CREATE TABLE workspace_deployments (
-        id TEXT PRIMARY KEY, delivery_id TEXT REFERENCES workspace_deliveries(id)
+        id TEXT PRIMARY KEY
       );
       INSERT INTO node_relations VALUES ('kept');
       UPDATE _schema_version SET version = 113;
@@ -120,6 +120,43 @@ describe('PostgreSQL schema migrations', () => {
     await migratePostgresStorage(config);
     expect(await left()).toEqual(['node_relations']);
     expect(await setup.sql`SELECT id FROM node_relations`).toEqual([{ id: 'kept' }]);
+    expect(await setup.sql`SELECT version FROM _schema_version`).toEqual([
+      { version: POSTGRES_SCHEMA_VERSION },
+    ]);
+  });
+
+  it('drops the unused tables of v115, but keeps one that still holds rows', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    const unused = [
+      'content_snapshots',
+      'deploy_agents',
+      'recipes',
+      'repository_run_requests',
+      'runs',
+      'saved_comparisons',
+      'source_text_revisions',
+      'workspace_deliveries',
+    ];
+    const left = async () =>
+      (
+        await setup.sql`SELECT tablename FROM pg_tables
+          WHERE schemaname = 'public' AND tablename IN ${setup.sql(unused)}`
+      ).map(({ tablename }) => tablename);
+    expect(await left()).toEqual([]);
+    for (const table of unused) {
+      await setup.sql`CREATE TABLE ${setup.sql(table)} (
+        id TEXT PRIMARY KEY, project_id TEXT REFERENCES projects(project_id) ON DELETE CASCADE
+      )`;
+    }
+    await setup.sql.unsafe(`
+      INSERT INTO recipes (id) VALUES ('kept');
+      UPDATE _schema_version SET version = 115;
+    `);
+    const config = { connectionString: setup.connectionString };
+    await migratePostgresStorage(config);
+    expect(await left()).toEqual(['recipes']);
+    expect(await setup.sql`SELECT id FROM recipes`).toEqual([{ id: 'kept' }]);
     expect(await setup.sql`SELECT version FROM _schema_version`).toEqual([
       { version: POSTGRES_SCHEMA_VERSION },
     ]);
@@ -137,37 +174,6 @@ describe('PostgreSQL schema migrations', () => {
     expect(
       await setup.sql`SELECT key FROM global_settings WHERE key = 'kept' OR key LIKE 'github%'`
     ).toEqual([{ key: 'kept' }]);
-  });
-
-  it('upgrades v92 with an empty public Content catalog and preserves published records on repeat', async () => {
-    const setup = await createTestDB();
-    cleanup = setup.cleanup;
-    await setup.sql.unsafe(`
-      DROP TABLE content_snapshots;
-      UPDATE _schema_version SET version = 92;
-    `);
-    const config = { connectionString: setup.connectionString };
-    await migratePostgresStorage(config);
-    expect(await setup.sql`SELECT snapshot_id FROM content_snapshots`).toEqual([]);
-    const checks = await setup.sql`
-      SELECT conname FROM pg_constraint WHERE conrelid = 'content_snapshots'::regclass AND contype = 'c'
-    `;
-    expect(
-      getTableConfig(contentSnapshots)
-        .checks.map((check) => check.name)
-        .sort()
-    ).toEqual(checks.map((check) => check.conname).sort());
-    await setup.sql`INSERT INTO content_snapshots
-      (snapshot_id,namespace_id,source_project_id,commit_digest,state_digest,preview_digest,show_source,
-       title,summary,tags,body_format,body,body_hash,schema_status,published_by)
-      VALUES ('test-snapshot','ns_t3x_dev','gone','commit','state','confirmation',FALSE,
-        'Frozen edition','','[]','t3x.semantic-content/v1','{"trees":[],"relations":[]}','body','unknown','test-actor')`;
-    await migratePostgresStorage(config);
-    expect(
-      await setup.sql`SELECT snapshot_id,source_project_id,published_by FROM content_snapshots`
-    ).toEqual([
-      { snapshot_id: 'test-snapshot', source_project_id: 'gone', published_by: 'test-actor' },
-    ]);
   });
 
   it('migrates legacy Workspace chats from both source links and prior iterations, once', async () => {
@@ -216,26 +222,6 @@ describe('PostgreSQL schema migrations', () => {
     expect(
       await setup.sql`SELECT revision_parent_digest, document FROM state_presentations`
     ).toEqual([{ revision_parent_digest: null, document: {} }]);
-  });
-
-  it('upgrades v87 and preserves configured Run request receipts on repeated migration', async () => {
-    const setup = await createTestDB();
-    cleanup = setup.cleanup;
-    await setup.sql.unsafe(`
-      INSERT INTO projects(project_id, name, namespace_id, created_at)
-      VALUES ('existing-run', 'Existing-Run', 'ns_t3x_dev', NOW());
-      DROP TABLE repository_run_requests;
-      UPDATE _schema_version SET version = 87;
-    `);
-    const config = { connectionString: setup.connectionString };
-    await migratePostgresStorage(config);
-    await setup.sql`INSERT INTO repository_run_requests
-      (project_id, actor_id, request_id, commit_digest, configuration_digest, run_id)
-      VALUES ('existing-run','actor','request','commit','configuration','run')`;
-    await migratePostgresStorage(config);
-    expect(await setup.sql`SELECT request_id, run_id FROM repository_run_requests`).toEqual([
-      { request_id: 'request', run_id: 'run' },
-    ]);
   });
 
   it('adds change sources to a v93 database and preserves them on repeat migration', async () => {
@@ -949,7 +935,7 @@ describe('PostgreSQL schema migrations', () => {
     expect(saved.document.description).toBe('Retained');
   });
 
-  it('upgrades v72 with delivery evidence and preserves existing projects', async () => {
+  it('upgrades v72 and preserves existing projects', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;
     await setup.sql.unsafe(
@@ -958,9 +944,7 @@ describe('PostgreSQL schema migrations', () => {
     await setup.sql.unsafe(
       "INSERT INTO projects (project_id, name, created_at) VALUES ('migration-delivery', 'Keep me', NOW())"
     );
-    await setup.sql.unsafe(
-      'DROP TABLE workspace_deliveries; UPDATE _schema_version SET version = 72'
-    );
+    await setup.sql.unsafe('UPDATE _schema_version SET version = 72');
     await closePostgresStorage();
     await createPostgresBootstrapStorage({ connectionString: setup.connectionString });
     const [version] = await setup.sql.unsafe<{ version: number }[]>(
@@ -972,23 +956,6 @@ describe('PostgreSQL schema migrations', () => {
         "SELECT project_id FROM projects WHERE project_id = 'migration-delivery'"
       )
     ).toHaveLength(1);
-    await setup.sql.unsafe(`INSERT INTO workspace_deliveries
-      (id, project_id, workspace_id, target_id, commit_digest, idempotency_key, request_digest, adapter, format, artifact_digest, status, attempt)
-      VALUES ('receipt', 'migration-delivery', 'ws', 'state', 'commit', 'key', 'request', 't3x.download/v1', 'yaml', 'bytes', 'prepared', 1)`);
-    await expect(
-      setup.sql.unsafe("UPDATE workspace_deliveries SET status = 'failed' WHERE id = 'receipt'")
-    ).rejects.toThrow();
-    await expect(
-      setup.sql.unsafe("UPDATE workspace_deliveries SET adapter = 'deploy' WHERE id = 'receipt'")
-    ).rejects.toThrow();
-    await setup.sql.unsafe(`INSERT INTO workspace_deliveries
-      (id, project_id, workspace_id, target_id, commit_digest, idempotency_key, request_digest, adapter, format, artifact_digest, status, attempt)
-      VALUES ('portable-receipt', 'migration-delivery', 'ws', 'portable', 'commit', 'portable-key', 'portable-request', 't3x.portable/v1', 'bundle', 'portable-bytes', 'prepared', 1)`);
-    expect(
-      await setup.sql.unsafe(
-        "SELECT id FROM workspace_deliveries WHERE id IN ('receipt', 'portable-receipt')"
-      )
-    ).toHaveLength(2);
   });
 
   it('serializes concurrent first-run schema initialization', async () => {
@@ -1042,7 +1009,6 @@ describe('PostgreSQL schema migrations', () => {
       ALTER TABLE projects DROP CONSTRAINT IF EXISTS fk_projects_namespace;
       ALTER TABLE yschema_artifacts DROP COLUMN publisher_namespace_id;
       ALTER TABLE api_keys DROP COLUMN namespace_id;
-      DROP TABLE content_snapshots;
       DROP TABLE namespaces;
       CREATE TABLE namespaces (incompatible INTEGER);
       DROP TABLE rate_limit_buckets;
@@ -1328,7 +1294,6 @@ describe('PostgreSQL schema migrations', () => {
       ALTER TABLE projects DROP COLUMN namespace_id;
       ALTER TABLE yschema_artifacts DROP COLUMN publisher_namespace_id;
       ALTER TABLE api_keys DROP COLUMN namespace_id;
-      DROP TABLE content_snapshots;
       DROP TABLE namespaces;
       UPDATE _schema_version SET version = 67 WHERE singleton = TRUE;
     `);
@@ -1785,7 +1750,7 @@ describe('PostgreSQL schema migrations', () => {
         maxConnections: 1,
         onnotice: () => {},
       });
-      expect(await runtimeDb.select().from(contentSnapshots).limit(1)).toEqual([]);
+      expect(await runtimeDb.select().from(projects).limit(1)).toEqual([]);
       const runtimeSql = getPostgresClient();
       const [identity] = await runtimeSql.unsafe<
         Array<{

@@ -9,7 +9,6 @@ import {
   insertTurn,
   namespaceMemberships,
   projects,
-  sourceTextRevisions,
 } from '@t3x-dev/storage';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { createTestRateLimitStore, setupTestDB } from './setup';
@@ -65,22 +64,6 @@ beforeAll(async () => {
   });
   const { conversationId } = conversation;
   turn = await insertTurn(db, { projectId, conversationId, role: 'user', content: WORDS });
-  await db.insert(sourceTextRevisions).values({
-    revisionId: 'revision',
-    projectId,
-    conversationId,
-    turnHash: turn.turnHash,
-    turnRole: 'user',
-    action: 'replace',
-    startChar: 0,
-    endChar: 5,
-    selectedText: 'words',
-    replacementText: 'text',
-    baseContent: WORDS,
-    content: WORDS.replace('words', 'text'),
-    spans: [],
-    baseContentHash: 'hash',
-  });
 });
 
 afterAll(async () => {

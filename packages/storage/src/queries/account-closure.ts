@@ -14,7 +14,6 @@ import {
 import type { AnyDB } from '../adapters';
 import {
   changeSources,
-  contentSnapshots,
   conversations,
   exploreLikes,
   globalSettings,
@@ -91,12 +90,6 @@ export async function closeAccount(
       .set({ deletedAt: now })
       .where(and(inArray(projects.namespaceId, mine), isNull(projects.deletedAt)));
     await tx
-      .update(contentSnapshots)
-      .set({ withdrawnAt: now, withdrawnBy: userId })
-      .where(
-        and(inArray(contentSnapshots.namespaceId, mine), isNull(contentSnapshots.withdrawnAt))
-      );
-    await tx
       .update(yschemaArtifacts)
       .set({ archivedAt: now })
       .where(
@@ -139,12 +132,6 @@ export async function reopenAccount(db: AnyDB, userId: string): Promise<boolean>
       .update(projects)
       .set({ deletedAt: null })
       .where(and(inArray(projects.namespaceId, mine), eq(projects.deletedAt, closedAt)));
-    await tx
-      .update(contentSnapshots)
-      .set({ withdrawnAt: null, withdrawnBy: null })
-      .where(
-        and(inArray(contentSnapshots.namespaceId, mine), eq(contentSnapshots.withdrawnAt, closedAt))
-      );
     await tx
       .update(yschemaArtifacts)
       .set({ archivedAt: null })
@@ -229,7 +216,6 @@ export async function eraseAccount(
     for (const { id } of owned) await permanentDeleteProject(tx, id);
     await deletePrivateWork(tx, userId);
 
-    await tx.delete(contentSnapshots).where(inArray(contentSnapshots.namespaceId, mine));
     const keys = tx.select({ id: apiKeys.id }).from(apiKeys).where(ownedBy(userId));
     await tx
       .delete(projectGrants)
