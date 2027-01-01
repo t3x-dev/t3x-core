@@ -39,13 +39,3 @@ export function patternWords(pattern: unknown): string | undefined {
   if (parts.length !== 1 || !only.kind) return;
   return `${only.count} ${only.kind}${only.count === 1 ? '' : 's'}`;
 }
-
-const names: Record<string, string> = {
-  'YYYY-MM-DD': 'Date',
-  'YYYY-MM': 'Month',
-  'HH:MM': 'Time',
-};
-
-/** What a shape is, and then the shape: "Date, YYYY-MM-DD". */
-export const shapeWords = (shape: string) =>
-  Object.hasOwn(names, shape) ? `${names[shape]}, ${shape}` : shape;

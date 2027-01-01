@@ -41,7 +41,7 @@ it('distinguishes required connections, written advice and constraints with exac
   fireEvent.click(shared.getByText('needs_link'));
   fireEvent.click(shared.getByRole('button', { name: 'Open tasks in the fields' }));
   expect(go).toHaveBeenCalledWith('tasks');
-  expect(screen.getByText(/At least 1/)).toBeVisible();
+  expect(screen.getByText(/Minimum length: 1/)).toBeVisible();
   rerender(<SchemaRules definition={definition} ruleField="tasks/owner" onInspectField={go} />);
   expect(screen.queryByText('needs_link')).not.toBeInTheDocument();
   fireEvent.click(shared.getByText('guidance'));
@@ -134,7 +134,7 @@ it('fills in a condition as a sentence, and lets it only warn', () => {
     check: 'on_or_after',
     fields: ['end', 'start'],
   });
-  expect(screen.getByText('end must be on or after start')).toBeVisible();
+  expect(screen.getByText('Compare: end on or after start')).toBeVisible();
   choose('If end must be on or after start is broken', 'warn');
   expect(rule()).toMatchObject({ level: 'warn' });
   choose('Question for rule new_rule', 'needed_when');
@@ -150,7 +150,7 @@ it('fills in a condition as a sentence, and lets it only warn', () => {
     is: ['paid'],
     level: 'warn',
   });
-  expect(screen.getByText('code is needed when status is paid')).toBeVisible();
+  expect(screen.getByText('Needed when: code, if status is paid')).toBeVisible();
 });
 it('shows an own function with its examples, and keeps a broken one from being saved', () => {
   const changed = vi.fn();

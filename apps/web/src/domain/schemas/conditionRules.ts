@@ -54,6 +54,22 @@ export function conditionSentence(
     : `${check || 'A check'} for ${list(rule.fields).map(name).join(', ')}`;
 }
 
+/** The condition with its name, then what it reads: "Needed when: reference, if status is booked". */
+export function conditionRule(
+  rule: SchemaDefinition,
+  functions: Record<string, RuleFunction> = {}
+): string {
+  const check = text(rule.check);
+  const sentence = conditionSentence(rule, functions);
+  if (rule.kind === 'needed_when')
+    return `Needed when: ${sentence.replace(' is needed when ', ', if ')}`;
+  if (rule.function !== undefined || Object.hasOwn(functions, check))
+    return `Own function: ${sentence}`;
+  if (check === 'points_to')
+    return `Points to: ${sentence.replace(' must name one of ', ', one of ')}`;
+  return conditionWords[check] ? `Compare: ${sentence.replace(' must be ', ' ')}` : sentence;
+}
+
 /** Where a condition is asked: once, or for every entry of a section. */
 export function conditionScope({ at }: SchemaDefinition): string {
   const place = text(at);

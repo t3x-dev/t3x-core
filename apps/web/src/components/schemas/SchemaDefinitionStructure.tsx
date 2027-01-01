@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { firstCondition, isCondition, itemNames } from '@/domain/schemas/conditionRules';
 import { fieldFormat } from '@/domain/schemas/fieldTypes';
-import { fieldConstraintLabels, fieldPropertyLabels } from '@/domain/schemas/fieldValidation';
+import { settingName } from '@/domain/schemas/ruleNames';
 import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import { editedSettings } from '@/domain/schemas/schemaProposals';
 import type { RuleLevel } from '@/domain/schemas/schemaRestrictions';
@@ -1361,10 +1361,7 @@ export function SchemaFieldProperties({
   ).map((field) => ({
     ...field,
     ...(studio ? plainInput(field, value) : {}),
-    label:
-      value.type === 'array' && ['minLength', 'maxLength'].includes(field.key)
-        ? `${field.key === 'minLength' ? 'Fewest' : 'Most'} items`
-        : (fieldConstraintLabels[field.key] ?? fieldPropertyLabels[field.key]),
+    label: settingName(field.key, value),
     hint: propertyHints[field.key],
   }));
   const configured = fields.filter(

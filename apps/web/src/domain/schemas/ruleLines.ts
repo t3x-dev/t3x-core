@@ -3,8 +3,9 @@ import type { YValue } from '@t3x-dev/yops';
 import { canonicalJson } from '@t3x-dev/yops/canonical';
 import { fieldFormat } from './fieldTypes';
 import { testSchemaFieldValue } from './fieldValidation';
-import { fieldSummary, needWords, ruleWords, typeWords } from './fieldWords';
-import { patternWords, shapeWords } from './patternWords';
+import { fieldSummary, needWords, patternRule, typeWords } from './fieldWords';
+import { patternWords } from './patternWords';
+import { limitNames, named, settingNames } from './ruleNames';
 import type { SchemaDefinition, SchemaFieldRow } from './schemaFieldEditing';
 import { schemaRecord } from './schemaFieldEditing';
 
@@ -20,34 +21,21 @@ export interface RuleLine {
   warn?: boolean;
 }
 
-const limits = ['const', 'enum', ['minimum', 'maximum'], ['minLength', 'maxLength'], 'maxWords'];
-
 /** The limits on a value, one line for each. */
 function limitLines(definition: SchemaDefinition): RuleLine[] {
   const { type } = definition;
-  const lines: RuleLine[] = [];
-  for (const keys of limits.map((key) => [key].flat())) {
-    const rule = Object.fromEntries(
-      keys.filter((key) => definition[key] !== undefined).map((key) => [key, definition[key]])
-    );
-    if (!Object.keys(rule).length) continue;
-    lines.push({
-      words:
-        rule.minLength === 1 && rule.maxLength === undefined
-          ? 'Not empty'
-          : ruleWords({ definition: { ...rule, type } }).join(', '),
-      rule: { ...rule, type },
+  return Object.keys(limitNames)
+    .filter((key) => definition[key] !== undefined)
+    .map((key) => {
+      const rule = { type, [key]: definition[key] };
+      if (key !== 'pattern') return { words: named(key, definition[key], definition), rule };
+      const known = patternWords(definition.pattern) !== undefined;
+      return {
+        words: patternRule(definition.pattern),
+        exact: known ? undefined : String(definition.pattern),
+        rule,
+      };
     });
-  }
-  if (typeof definition.pattern === 'string') {
-    const shape = patternWords(definition.pattern);
-    lines.push({
-      words: shape ? shapeWords(shape) : 'Matches the pattern',
-      exact: shape ? undefined : definition.pattern,
-      rule: { type, pattern: definition.pattern },
-    });
-  }
-  return lines;
 }
 
 /** One line for each thing a value has to be. */
@@ -71,8 +59,9 @@ export function ruleLines(row: SchemaFieldRow): RuleLine[] {
     },
   ];
   const warned: SchemaDefinition = { type, ...schemaRecord(definition.warn) };
-  const named = fieldFormat(warned);
-  if (named) lines.push({ words: named.label, rule: { type, format: warned.format }, warn: true });
+  const format = fieldFormat(warned);
+  if (format)
+    lines.push({ words: format.label, rule: { type, format: warned.format }, warn: true });
   lines.push(
     ...limitLines(definition),
     ...limitLines(warned).map((line) => ({ ...line, warn: true }))
@@ -84,18 +73,17 @@ export function ruleLines(row: SchemaFieldRow): RuleLine[] {
       ...item
     } = schemaRecord(definition.items);
     lines.push({
-      words: `Each item: ${fieldSummary({ kind: 'slot', definition: item })
-        .replace('At least 1 character', 'not empty')
-        .replaceAll(' · ', ', ')}`,
+      words: `${settingNames.items}: ${fieldSummary({ kind: 'slot', definition: item }).replaceAll(' · ', '; ')}`,
       rule: { type, items: definition.items },
     });
   }
   if (definition.itemKey !== undefined)
     lines.push({
-      words: `Each ${definition.itemKey} only once`,
+      words: named('itemKey', definition.itemKey),
       rule: { type, items: definition.items, itemKey: definition.itemKey },
     });
-  if (definition.provenanceRequired === true) lines.push({ words: 'Needs a source' });
+  if (definition.provenanceRequired === true)
+    lines.push({ words: settingNames.provenanceRequired });
   return lines;
 }
 

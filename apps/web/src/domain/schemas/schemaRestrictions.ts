@@ -1,4 +1,5 @@
 import type { SchemaMode } from '@t3x-dev/yschema';
+import { limitWords, named, settingNames, typeName } from './ruleNames';
 
 type Definition = Record<string, unknown>;
 
@@ -8,9 +9,9 @@ export type RuleLevel = 'error' | 'warn';
 /** The one choice that a section has: whether it takes fields that the schema does not name.
  * Schemas made before the rules had a level can also say that every rule here only warns. */
 export const otherFieldWords: Record<SchemaMode, string> = {
-  strict: 'No other fields',
-  guided: 'Other fields can be added',
-  free: 'Every rule here only warns',
+  strict: 'Other fields: Not allowed',
+  guided: 'Other fields: Allowed',
+  free: 'Every rule only warns',
 };
 
 export const ruleLevel = (mode: SchemaMode): RuleLevel => (mode === 'free' ? 'warn' : 'error');
@@ -77,42 +78,18 @@ export function describeSchemaMode(definition: Definition): string {
   return otherFieldWords[schemaMode(definition)];
 }
 
-const typeNames: Record<string, string> = {
-  string: 'Text',
-  number: 'Number',
-  integer: 'Whole number',
-  boolean: 'True or false',
-  array: 'List',
-  object: 'Object',
-  null: 'Empty value',
-};
-
-const show = (value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value));
-
-function range(min: unknown, max: unknown, unit: string): string[] {
-  const suffix = unit && ` ${unit}`;
-  if (min !== undefined && max !== undefined) return [`${show(min)} to ${show(max)}${suffix}`];
-  if (min !== undefined) return [`at least ${show(min)}${suffix}`];
-  if (max !== undefined) return [`at most ${show(max)}${suffix}`];
-  return [];
-}
-
-/** One plain line per restriction: the field itself, then anything nested inside it. */
+/** One line for the field itself, then one for each part inside it. */
 export function describeFieldRestrictions(field: Definition, name = ''): string[] {
   const prefix = name && `${name}: `;
-  const parts = [typeNames[String(field.type)] ?? 'Any value'];
-  if (Array.isArray(field.enum)) parts.push(`one of ${field.enum.map(show).join(', ')}`);
-  if (field.const !== undefined) parts.push(`always ${show(field.const)}`);
-  parts.push(...range(field.minimum, field.maximum, ''));
-  parts.push(
-    ...range(field.minLength, field.maxLength, field.type === 'array' ? 'items' : 'characters')
-  );
-  if (field.maxWords !== undefined) parts.push(`at most ${show(field.maxWords)} words`);
-  if (field.pattern !== undefined) parts.push(`matches ${show(field.pattern)}`);
-  if (field.itemKey !== undefined) parts.push(`each ${show(field.itemKey)} is unique`);
-  if (Array.isArray(field.requiredProperties) && field.requiredProperties.length)
-    parts.push(`needs ${field.requiredProperties.map(show).join(', ')}`);
-  if (field.provenanceRequired === true) parts.push('needs a source');
+  const needed = [field.requiredProperties].flat().filter((key) => key !== undefined);
+  const parts = [
+    typeName(field),
+    ...(field.format === undefined ? [] : [named('format', field.format)]),
+    ...limitWords(field),
+    ...(field.itemKey === undefined ? [] : [named('itemKey', field.itemKey)]),
+    ...(needed.length ? [`Required: ${needed.join(', ')}`] : []),
+    ...(field.provenanceRequired === true ? [settingNames.provenanceRequired] : []),
+  ];
   const lines = [prefix + parts.join(' · ')];
   if (field.items !== undefined)
     lines.push(...describeFieldRestrictions(record(field.items), `${name ? `${name} ` : ''}item`));

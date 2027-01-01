@@ -132,7 +132,7 @@ test('edit → Save → one commit → edit again, with a review in between and 
     await editAgain();
     await openField(page, 'item/title');
     await page.getByRole('combobox', { name: 'Add rule', exact: true }).selectOption('maxLength');
-    await page.getByLabel('Most characters for slot item/title', { exact: true }).fill('8');
+    await page.getByLabel('Maximum length for slot item/title', { exact: true }).fill('8');
     await expect(saveSchemaButton(page)).toBeEnabled();
     await saveSchemaButton(page).click();
     await expect(values).toContainText('User supplied title');
@@ -209,7 +209,7 @@ test('a rule that a pull request brought to main is not undone by the next edit'
   const workspaceId = 'workspace_branch:main';
   const schemas = (branch: string) => `/project/${projectId}?tab=schemas&branch=${branch}`;
   const edit = page.getByRole('link', { name: 'Edit schema', exact: true });
-  const length = page.getByLabel('Most characters for slot item/title', { exact: true });
+  const length = page.getByLabel('Maximum length for slot item/title', { exact: true });
   try {
     const { endpoint } = await bindSchemaFixture(request, projectId, workspaceId, {
       nodes: { item: { slots: { title: { type: 'string', maxLength: 80 } } } },
@@ -241,7 +241,7 @@ test('a rule that a pull request brought to main is not undone by the next edit'
     await data(await request.post(`${pulls}/${pull.number}/merge`, { data: { strategy: 'deterministic_merge', ...heads } }));
 
     await page.goto(schemas('main'));
-    await expect(page.getByText('Up to 20 characters', { exact: false })).toBeVisible();
+    await expect(page.getByText('Maximum length: 20', { exact: false })).toBeVisible();
     await expect(page.getByText('schema changes that are not saved yet')).toHaveCount(0);
     await edit.click();
     await openField(page, 'item/title');

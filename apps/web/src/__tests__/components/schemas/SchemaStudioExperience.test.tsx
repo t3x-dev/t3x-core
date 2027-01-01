@@ -2530,7 +2530,7 @@ it.each([
   );
   if (invalid) {
     fireEvent.change(screen.getByLabelText('Add rule'), { target: { value: 'maxLength' } });
-    fireEvent.change(screen.getByLabelText('Most characters for slot task/title'), {
+    fireEvent.change(screen.getByLabelText('Maximum length for slot task/title'), {
       target: { value: 'many' },
     });
   }
@@ -2546,7 +2546,7 @@ it.each([
   );
   editSchemaRow('task/title');
   expect(screen.getByLabelText('Description for slot task/title')).toHaveValue('');
-  expect(screen.queryByLabelText('Most characters for slot task/title')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Maximum length for slot task/title')).not.toBeInTheDocument();
   expect(mocks.saveSchemaEdit).not.toHaveBeenCalled();
   expect(mocks.apply).not.toHaveBeenCalled();
 });

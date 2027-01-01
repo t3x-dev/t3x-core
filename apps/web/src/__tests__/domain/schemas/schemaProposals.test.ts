@@ -47,7 +47,10 @@ describe('Schema changes proposed in a chat', () => {
         },
       })
     );
-    expect(row).toMatchObject({ kind: 'added', after: 'A long trip needs a rest day' });
+    expect(row).toMatchObject({
+      kind: 'added',
+      after: 'Own function: A long trip needs a rest day',
+    });
   });
 
   it('says each kind of change in the words its own row uses', () => {

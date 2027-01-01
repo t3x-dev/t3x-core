@@ -1,9 +1,10 @@
 import type { SchemaMode } from '@t3x-dev/yschema';
 import { isCondition } from './conditionRules';
 import { fieldFormat } from './fieldTypes';
-import { meaningLabels, meaningWords, ruleWords, typeWords, warnWords } from './fieldWords';
+import { meaningWords, patternRule, ruleWords, typeWords, warnWords } from './fieldWords';
 import { patternWords } from './patternWords';
 import { ruleLines } from './ruleLines';
+import { meaningNames, named } from './ruleNames';
 import { type SchemaDefinition, type SchemaFieldRow, schemaRecord } from './schemaFieldEditing';
 import { otherFieldWords, type RuleLevel, ruleLevel, schemaMode } from './schemaRestrictions';
 import { rulePaths, ruleSummary, sharedRules } from './schemaRules';
@@ -20,22 +21,19 @@ export interface PlaceRule {
   line?: number;
 }
 
-const said = (value: unknown): string =>
-  typeof value === 'string' ? value : JSON.stringify(value);
-
 /** What the author of the schema wrote for people and for AI. Nothing checks it. */
 function meaning(definition: SchemaDefinition) {
   const { description, contentGuidance, pattern, format, examples } = definition;
-  const named = fieldFormat(definition);
+  const isNamed = !!fieldFormat(definition);
   const such = [examples].flat().filter((item) => item !== undefined);
   return [
     description,
     contentGuidance,
     // A named format is the type, and a shape that has words needs no example.
-    format === undefined || named ? '' : `Format: ${said(format)}`,
-    such.length && !named && !patternWords(pattern) ? `Example: ${such.map(said).join(', ')}` : '',
-    ...Object.entries(meaningLabels).map(([key, label]) =>
-      definition[key] === undefined ? '' : `${label}: ${meaningWords(key, definition[key])}`
+    format === undefined || isNamed ? '' : named('format', format),
+    such.length && !isNamed && !patternWords(pattern) ? named('examples', such) : '',
+    ...Object.keys(meaningNames).map((key) =>
+      definition[key] === undefined ? '' : meaningWords(key, definition[key])
     ),
   ]
     .filter((words): words is string => typeof words === 'string' && words.trim() !== '')
@@ -55,13 +53,13 @@ export function valueRow(row: SchemaFieldRow): SchemaFieldRow {
   return { ...row, kind: 'slot', definition: { description, ...schemaRecord(value) } };
 }
 
-/** The type and the limits of a value, one for each tag. Not empty goes without saying. */
+/** The type and the limits of a value, one for each tag. That it is not empty waits in the card. */
 function valueWords({ kind, definition }: Pick<SchemaFieldRow, 'kind' | 'definition'>): string[] {
   const { pattern, minLength, ...rules } = definition;
   return [
     typeWords({ kind, definition }),
-    ...(pattern === undefined ? [] : [patternWords(pattern) ?? 'Set format']),
     ...ruleWords({ definition: minLength === 1 ? rules : { ...rules, minLength } }),
+    ...(pattern === undefined ? [] : [patternRule(pattern)]),
   ];
 }
 
@@ -73,7 +71,7 @@ function partLines(definition: SchemaDefinition, around = ''): string[] {
     const part = schemaRecord(value);
     const words = valueWords({ kind: 'slot', definition: part });
     if (needed.includes(name)) words.push('Required');
-    return [`${around}${name}: ${words.join(', ')}`, ...partLines(part, `${around}${name} › `)];
+    return [`${around}${name}: ${words.join('; ')}`, ...partLines(part, `${around}${name} › `)];
   });
 }
 
@@ -134,7 +132,7 @@ export function wholeRules(definition: SchemaDefinition, rows: SchemaFieldRow[])
       .map(
         ({ name, expected }): PlaceRule => ({
           level: expected ? 'warn' : ruleLevel(mode),
-          words: expected ? `Expects ${name}` : `Needs ${name}`,
+          words: expected ? `Expected: ${name}` : `Required: ${name}`,
         })
       ),
     openness(mode),

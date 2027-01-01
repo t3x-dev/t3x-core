@@ -832,7 +832,7 @@ it('edits the field in its own row without saving or losing sibling settings', (
     />
   );
   fireEvent.click(schemaRow('checklist/title'));
-  expect(schemaRow('checklist/title')).toHaveTextContent('Up to 100 characters');
+  expect(schemaRow('checklist/title')).toHaveTextContent('Maximum length: 100');
   // The page is in Edit already, so the field needs no second Edit.
   expect(screen.getByLabelText('Name checklist/title')).toHaveValue('title');
   fireEvent.change(screen.getByLabelText('Type checklist/title'), {

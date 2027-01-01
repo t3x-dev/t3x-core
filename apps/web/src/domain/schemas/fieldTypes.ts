@@ -1,27 +1,14 @@
 import { SCHEMA_FORMATS, schemaFormat } from '@t3x-dev/yschema';
+import { typeName, typeNames } from './ruleNames';
 import type { SchemaDefinition } from './schemaFieldEditing';
-
-const typeLabels: Record<string, string> = {
-  string: 'Text',
-  number: 'Number',
-  integer: 'Whole number',
-  boolean: 'Yes or no',
-  array: 'List',
-  object: 'Group',
-  null: 'Empty',
-};
 
 /** The format of a text field that T3X checks, such as a date. */
 export const fieldFormat = ({ type, format }: SchemaDefinition) =>
   type === 'string' ? schemaFormat(format) : undefined;
 
 /** What a value is, in one name: a text field with the format `date` is a date. */
-export function fieldTypeLabel(definition: SchemaDefinition) {
-  const { type } = definition;
-  const format = fieldFormat(definition);
-  if (format) return format.label;
-  return typeof type === 'string' ? (typeLabels[type] ?? type) : 'Any value';
-}
+export const fieldTypeLabel = (definition: SchemaDefinition) =>
+  fieldFormat(definition)?.label ?? typeName(definition);
 
 const categories = {
   datetime: 'Date and time',
@@ -33,7 +20,7 @@ const categories = {
 
 /** Every type a person can choose, in groups. A format is written `string:date`. */
 export const fieldTypeGroups = [
-  { label: 'Basic', types: Object.entries(typeLabels) },
+  { label: 'Basic', types: Object.entries(typeNames) },
   ...Object.entries(categories).map(([category, label]) => ({
     label,
     types: Object.entries(SCHEMA_FORMATS)

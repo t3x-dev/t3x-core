@@ -154,6 +154,28 @@ are explained below, in [Rules and meaning](#rules-and-meaning).
 
 `synonyms`, `mentioned` and `choices` tell people and AI what a part means. Nothing checks them.
 
+## Names of the rules
+
+Each rule has one name, and T3X shows that name with the value exactly as the schema has it, such as
+`Allowed values: to_book, booked`.
+
+| In the schema | Name |
+| --- | --- |
+| `enum` | Allowed values |
+| `const` | Fixed value |
+| `minimum`, `maximum` | Minimum, Maximum |
+| `minLength`, `maxLength` | Minimum length, Maximum length. In a list: Minimum items, Maximum items |
+| `maxWords` | Maximum words |
+| `pattern` | Pattern |
+| `itemKey` | Unique by |
+| `requiredSlots` | Required. Under `warn`: Expected |
+| `provenanceRequired` | Source required |
+| `mode: strict` | Other fields: Not allowed |
+| a comparison, such as `on_or_after` | Compare |
+| `needed_when` | Needed when |
+| `points_to` | Points to |
+| a check from `functions` | Own function |
+
 ## Single values
 
 A node can be one value instead of a group of slots. This checks fields at the

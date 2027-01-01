@@ -1980,8 +1980,8 @@ describe('ProjectStateTab', () => {
     ).toHaveAttribute('aria-selected', 'true');
     expect(tree.getByTitle('prd/title')).toBeVisible();
     const trace = within(tree.getByRole('complementary', { name: 'Field trace' }));
-    await trace.findByText(/One item, required/);
-    const links = [PRD_COMMIT.message!, /^One item, required/].map(
+    await trace.findByText(/Section, required/);
+    const links = [PRD_COMMIT.message!, /^Section, required/].map(
       (name) => new URL(trace.getByRole('link', { name }).getAttribute('href')!, 'http://localhost')
     );
     expect(links[0].pathname).toBe('/t3x-dev/test-project/history/45');

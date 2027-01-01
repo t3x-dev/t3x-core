@@ -1,6 +1,6 @@
 import { StoryRow } from '@/components/changes/ValueStory';
 import { StateValueReader } from '@/components/project/StateValueReader';
-import { fieldConstraintLabels, fieldPropertyLabels } from '@/domain/schemas/fieldValidation';
+import { limitNames, settingName } from '@/domain/schemas/ruleNames';
 import type { SchemaDefinition } from '@/domain/schemas/schemaFieldEditing';
 import s from './SchemaFieldFacts.module.css';
 
@@ -32,12 +32,10 @@ export function SchemaFieldFacts({
   const facts = Object.entries(description === undefined ? rest : { description, ...rest }).filter(
     ([key, value]) =>
       !inRow.includes(key) &&
-      (!(key in fieldConstraintLabels) ||
-        key === 'pattern' ||
-        (key === 'minLength' && value === 1)) &&
+      (!(key in limitNames) || key === 'pattern' || (key === 'minLength' && value === 1)) &&
       (key !== 'children' || value === 'any')
   );
-  const name = (key: string) => fieldConstraintLabels[key] ?? fieldPropertyLabels[key] ?? key;
+  const name = (key: string) => settingName(key, definition);
   if (story)
     return facts.map(([key, value]) =>
       // The card above these lines already shows the whole description.
