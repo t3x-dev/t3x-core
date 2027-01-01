@@ -55,7 +55,6 @@ test('retired graph route opens History without console errors', async ({ page }
   page.on('console', m => {
     if (m.type() !== 'error') return;
     const text = m.text();
-    if (BENIGN_CONSOLE_ERRORS.some(rx => rx.test(text))) return;
     errors.push(`console.error: ${text}`);
   });
 

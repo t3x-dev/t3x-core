@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "incremental": false },
+  "include": ["e2e/**/*.ts", "next-env.d.ts"],
+  "exclude": ["node_modules"]
+}

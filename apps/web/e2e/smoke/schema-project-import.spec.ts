@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { APIResponse } from '@playwright/test';
+import type { APIResponse, Response } from '@playwright/test';
 import { API_BASE, cleanupProject } from '../fixtures/api-helpers';
 import { openField, openModules, schemaMenu, schemaRow } from '../fixtures/schema-review';
 import { expect, test } from '../fixtures/test';
@@ -12,7 +12,7 @@ test('import a release into this Workspace, then combine another release with ex
   const workspaceId = 'workspace_branch:main';
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  const data = async (response: APIResponse) => {
+  const data = async (response: APIResponse | Response) => {
     expect(response.ok(), await response.text()).toBeTruthy();
     return (await response.json()).data;
   };

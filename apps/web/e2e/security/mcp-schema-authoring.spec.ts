@@ -33,7 +33,7 @@ async function savePreparation(
   path: string,
   previewHash: string,
   save: Locator,
-  beforeCommit?: (sent: unknown) => Promise<void>
+  beforeCommit?: (sent: Record<string, unknown>) => Promise<void>
 ) {
   const commits = '**/authoring/reviews';
   let checked: Promise<void> | undefined;

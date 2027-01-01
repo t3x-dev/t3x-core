@@ -5,8 +5,9 @@ import {
   createTestCommitFromTrees,
   createTestProject,
 } from '../fixtures/api-helpers';
+import type { DemoTreeNode } from '../fixtures/open-source-demo-datasets';
 
-const PRD_TREE = [
+const PRD_TREE: DemoTreeNode[] = [
   {
     key: 'prd',
     slots: { title: 'PRD audience handoff' },
@@ -95,6 +96,7 @@ test('State page smoke: repository controls, snapshot views, and History remain 
     const rootRow = page
       .getByRole('region', { name: 'State structure rows' })
       .getByRole('treeitem').first();
+    await expect(rootRow).toBeVisible();
     expect((await rootRow.boundingBox())!.height).toBeLessThanOrEqual(40);
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('state-structure-desktop.png') });
     await branches.click();
