@@ -5,6 +5,7 @@ import {
   REPOSITORY_SEMANTIC_CONTENT_DOMAIN,
   readYOpsPlace,
   type TreeNode,
+  tidyYOpsStep,
   type NativeYOp as YOp,
   type YOpsStep,
   yopsFieldStep,
@@ -491,9 +492,10 @@ export function placeDraftOperations(document: DraftDocument, operations: readon
  */
 export function placeDraftEdits(
   document: DraftDocument,
-  operations: readonly YOp[]
+  given: readonly YOp[]
 ): { operations: YOp[]; moves: PlacedMove[] } {
-  if (!isStoredAsTrees(document)) return { operations: [...operations], moves: [] };
+  const operations = given.map((edit) => (isYOpsStep(edit) ? tidyYOpsStep(edit) : edit));
+  if (!isStoredAsTrees(document)) return { operations, moves: [] };
   const placed: YOp[] = [];
   const moves: PlacedMove[] = [];
   let current: DraftDocument = document;

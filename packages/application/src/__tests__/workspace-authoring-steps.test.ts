@@ -153,6 +153,13 @@ describe('steps with the places that pages show', () => {
     });
   });
 
+  it('reads a path that was copied from a page, and a bracketed item number', () => {
+    const plain = { trip: { days: [{ city: 'Rome' }] } };
+    expect(placeDraftEdits(plain, [{ set: 'trip/days/[0]/city', to: 'Oslo' }]).operations).toEqual([
+      { set: '/trip/days/0/city', to: 'Oslo' },
+    ]);
+  });
+
   it('says which entries there are when a place is not in the document', () => {
     expect(() => placeDraftEdits(document, [{ set: '/garden/size', to: 1 }])).toThrow(
       /There is no "garden" in "trip".*budget, days, kitchen, bath/

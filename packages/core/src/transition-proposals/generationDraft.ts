@@ -230,23 +230,29 @@ const structuredClaimSchema = z.union([
   structuredAttributedClaimSchema,
 ]);
 
+const optionalPlace = z.string().nullable();
 const structuredOperationSchema = z.union([
+  z.object({ set: z.string(), to: structuredValueSchema }).strict(),
   z
     .object({
-      set: z.object({ path: nonEmptyString, value: structuredValueSchema }).strict(),
+      add: structuredValueSchema,
+      in: z.string(),
+      name: z.string().nullable(),
+      before: optionalPlace,
+      after: optionalPlace,
     })
     .strict(),
+  z.object({ remove: nonEmptyString }).strict(),
+  z.object({ rename: nonEmptyString, to: structuredJsonScalarSchema }).strict(),
   z
     .object({
-      append: z.object({ path: nonEmptyString, value: structuredValueSchema }).strict(),
+      move: nonEmptyString,
+      in: optionalPlace,
+      name: z.string().nullable(),
+      before: optionalPlace,
+      after: optionalPlace,
     })
     .strict(),
-  z
-    .object({
-      define: z.object({ path: nonEmptyString }).strict(),
-    })
-    .strict(),
-  z.object({ operationJson: z.string() }).strict(),
 ]);
 
 const structuredChallengeSchema = z
@@ -295,25 +301,19 @@ export function decodeProposalGenerationValue(value: z.infer<typeof structuredVa
   );
 }
 
+/** The step itself: a field that is null was not needed. */
 export function decodeProposalGenerationOperation(
   operation: z.infer<typeof structuredOperationSchema>
-) {
+): ProtocolValue {
   if ('set' in operation)
-    return { set: { ...operation.set, value: decodeProposalGenerationValue(operation.set.value) } };
-  if ('append' in operation)
-    return {
-      append: { ...operation.append, value: decodeProposalGenerationValue(operation.append.value) },
-    };
-  if ('define' in operation) return operation;
-  const parsed = protocolValueSchema.parse(JSON.parse(operation.operationJson));
-  if (
-    parsed === null ||
-    typeof parsed !== 'object' ||
-    Array.isArray(parsed) ||
-    Object.keys(parsed).some((name) => ['set', 'append', 'define'].includes(name))
-  )
-    throw new TypeError('Expected a native operation other than set, append, or define');
-  return parsed;
+    return { set: operation.set, to: decodeProposalGenerationValue(operation.to) };
+  if ('remove' in operation || 'rename' in operation) return operation;
+  const needed = Object.fromEntries(
+    Object.entries(operation).filter(([word, value]) => word !== 'add' && value !== null)
+  ) as Record<string, string>;
+  return 'add' in operation
+    ? { ...needed, add: decodeProposalGenerationValue(operation.add) }
+    : needed;
 }
 
 export type DraftEvidencePointer = z.infer<typeof DraftEvidencePointerSchema>;

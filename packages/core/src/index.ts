@@ -349,6 +349,7 @@ export {
   readYOpsItemStep,
   readYOpsPlace,
   resolveNativeYOpsPath,
+  tidyYOpsStep,
   type YOpsStep,
   yopsFieldStep,
   yopsItemStep,

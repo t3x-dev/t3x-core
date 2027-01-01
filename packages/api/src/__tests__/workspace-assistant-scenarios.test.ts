@@ -791,7 +791,7 @@ describe('Workspace conversation', () => {
     const next = await ask(
       '标题改为第二周',
       [proposal('Change the title only.', [listTitle])],
-      [{ set: { path: 'content', value: replacement } }],
+      [{ set: '/content', to: replacement }],
       rich
     );
     expect(next.candidate.status).toBe('blocked');

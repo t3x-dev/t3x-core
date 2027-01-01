@@ -23,21 +23,26 @@ import {
   evidenceQuotes,
   hasDeterministicSourceSupport,
 } from './proposal-generation-posture-provider';
+import { readGeneratedEdit } from './proposal-operation-intent';
 import { resolveProviderAndModel } from './provider-resolver';
-import type {
-  SemanticSchemaLayout,
-  SemanticSchemaLayoutNode,
-  SemanticSchemaLayoutSlot,
+import {
+  layoutInPlaces,
+  type SemanticSchemaLayout,
+  type SemanticSchemaLayoutNode,
+  type SemanticSchemaLayoutSlot,
 } from './semantic-schema-layout';
 
 const OPENAI_PROPOSAL_OUTPUT = `
 For the provider output, include alternatives (use [] when empty) and occurrence in every citation locator.
-Each set, append, and define MUST use its operation name as the top-level key.
-In set.value, append.value, priorValue, and alternatives, emit scalars directly and encode mappings and arrays as {"valueJson":"<serialized JSON>"}.
-Example: {"append":{"path":"content/trees","value":{"valueJson":"{\\"key\\":\\"doc\\",\\"slots\\":{},\\"children\\":[]}"}}}.
-To create a missing tree node, append to its parent's children array or to content/trees for the root. Never set a missing key-match selector.
-Only for other YOps, use {"operationJson":"<complete native operation JSON>"} and use plain native values inside that string.
-The server decodes the transport values before replay. Apply this encoding to the native operation examples above.
+Give every operation all fields of its word, in this form, with null for a field that you do not need:
+{"set":"<place>","to":<value>}
+{"add":<value>,"in":"<place>","name":<text or null>,"before":<place or null>,"after":<place or null>}
+{"remove":"<place>"}
+{"rename":"<place>","to":"<new name>"}
+{"move":"<place>","in":<place or null>,"name":<text or null>,"before":<place or null>,"after":<place or null>}
+In "to" of set, "add", priorValue, and alternatives, emit scalars directly and encode mappings and arrays as {"valueJson":"<serialized JSON>"}.
+Example: {"add":{"valueJson":"{\\"key\\":\\"doc\\",\\"slots\\":{},\\"children\\":[]}"},"in":"/content/trees","name":null,"before":null,"after":null}.
+The server decodes the transport values before replay. Apply this encoding to the examples above.
 `.trim();
 
 /** True when a set overwrites a whole list or mapping that the Draft already holds. */
@@ -46,9 +51,9 @@ function replacesExistingContainer(
   current: Parameters<typeof generationValueAtPath>[0]
 ): boolean {
   return operations.some((operation) => {
-    const set = (operation as { set?: { path?: unknown } } | null)?.set;
-    if (typeof set?.path !== 'string') return false;
-    const before = generationValueAtPath(current, set.path);
+    const edit = readGeneratedEdit(operation);
+    if (edit?.word !== 'set') return false;
+    const before = generationValueAtPath(current, edit.paths[0]!);
     return before !== null && typeof before === 'object' && Object.keys(before).length > 0;
   });
 }
@@ -93,13 +98,14 @@ function decodeStructuredDraft(value: unknown, rejected: Map<string, string>) {
         try {
           return decodeProposalGenerationOperation(operation);
         } catch {
-          rejected.set(
-            change.id,
-            `Operation ${index + 1} contains invalid JSON or a malformed YOp`
-          );
-          // Retain a known path for dependency analysis. This group never reaches replay.
-          if ('set' in operation) return { set: { path: operation.set.path } };
-          if ('append' in operation) return { append: { path: operation.append.path } };
+          rejected.set(change.id, `Operation ${index + 1} contains invalid JSON`);
+          // Retain a known place for dependency analysis. This group never reaches replay.
+          if ('add' in operation)
+            return {
+              in: operation.in,
+              ...(operation.name === null ? {} : { name: operation.name }),
+            };
+          if ('set' in operation) return { set: operation.set };
           return operation;
         }
       }),
@@ -167,10 +173,9 @@ function completeExplicitCardContent(
     changes: draft.changes.map((change) => ({
       ...change,
       operations: change.operations.map((operation) => {
-        const append = isRecord(operation) ? operation.append : null;
-        if (!isRecord(append) || typeof append.path !== 'string') return operation;
-        const collection = collections.get(append.path);
-        const item = append.value;
+        const edit = readGeneratedEdit(operation);
+        const collection = edit?.toList ? collections.get(edit.paths[0]!) : undefined;
+        const item = edit?.value;
         if (!collection || !isRecord(item) || !isRecord(item.slots)) return operation;
         const slots = item.slots;
         const titleSlot = Object.keys(slots).find((key) => slots[key] === requested.title);
@@ -178,18 +183,16 @@ function completeExplicitCardContent(
         const contentSlot = explicitContentSlot(collection, slots, titleSlot);
         if (!contentSlot) return operation;
         return {
-          append: {
-            ...append,
-            value: {
-              ...item,
-              slots: {
-                ...slots,
-                [contentSlot.key]:
-                  contentSlot.type === 'array' ? [requested.content] : requested.content,
-              },
+          ...(operation as object),
+          add: {
+            ...item,
+            slots: {
+              ...slots,
+              [contentSlot.key]:
+                contentSlot.type === 'array' ? [requested.content] : requested.content,
             },
           },
-        };
+        } as typeof operation;
       }),
     })),
   };
@@ -243,7 +246,7 @@ export function createProposalGenerationModel(resolved: {
         base: generation.base,
         ...(generation.authoring ? { authoring: generation.authoring } : {}),
         yschema: generation.yschema.value,
-        schemaLayout: generation.schemaLayout,
+        schemaLayout: layoutInPlaces(generation.schemaLayout),
         sources: generation.sources.map((source, sourceIndex) => ({
           sourceIndex,
           resource: source.resource,
@@ -315,7 +318,7 @@ export function createProposalGenerationModel(resolved: {
                   )
                     unsupported.set(
                       change.id,
-                      'This replaces an entire existing list or mapping. Address only the fields that change, for example "slots/containers/[name=web]/image", and append new list entries. Use source_backed with an exact quote only for values a source states verbatim. Otherwise keep the change inferred.'
+                      'This replaces an entire existing list or mapping. Address only the fields that change, for example "/slots/containers/[name=web]/image" at its full place, and add new list entries. Use source_backed with an exact quote only for values a source states verbatim. Otherwise keep the change inferred.'
                     );
                   continue;
                 }

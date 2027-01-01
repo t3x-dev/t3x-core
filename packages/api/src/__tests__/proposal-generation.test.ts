@@ -167,7 +167,7 @@ function draft(
     changes: [
       {
         id: 'audience',
-        operations: [{ set: { path: 'prd/audience', value } }],
+        operations: [{ add: { audience: value }, in: '', name: 'prd' }],
         claimedOrigin: 'source_backed',
         evidencePointers: [pointer],
         basisPointers: [],
@@ -265,20 +265,20 @@ describe('governed Proposal generation', () => {
       'A standalone item must\nbecome its own collection item'
     );
     expect(generate.mock.calls[0]?.[0].prompt).toContain(
-      '"content/trees" holds exactly that one tree and nothing else'
+      '"/content/trees" holds exactly that one tree and nothing else'
     );
     expect(generate.mock.calls[0]?.[0].prompt).toContain(
-      'paths into the semantic tree MUST start with "content/trees/"'
+      'places in the semantic tree MUST start with "/content/trees/"'
     );
     expect(generate.mock.calls[0]?.[0].prompt).toContain(
-      'add each new collection item with one append operation'
+      'create each new collection item with one add into the "children" list'
     );
     expect(generate.mock.calls[0]?.[0].prompt).not.toMatch(/\[key=prd\]/);
     const schemaLayout = generate.mock.calls[0]?.[0].schemaLayout;
     expect(schemaLayout?.rootPath).toBe(`content/trees/[key=${schemaLayout?.rootKey}]`);
     expect(schemaLayout?.nodes.length).toBeGreaterThan(0);
     expect(generate.mock.calls[0]?.[0].prompt).toContain(
-      '"append" is the operation name beside "set"'
+      'set works only on what is there, and add only on what is not'
     );
     expect(generate.mock.calls[0]?.[0].prompt).toContain(
       'Mark the whole group inferred and give basisPointers'
@@ -418,7 +418,7 @@ describe('governed Proposal generation', () => {
         changes: [
           {
             id: 'audience',
-            operations: [{ add: { path: 'prd/audience', value: 'enterprise operators' } }],
+            operations: [{ add: { audience: 'enterprise operators' }, in: '', name: 'prd' }],
             claimedOrigin: 'inferred',
             evidencePointers: [],
             basisPointers: [{ kind: 'search_result', index: 0 }],
@@ -744,7 +744,19 @@ it('publishes the applicable groups once and retains the skipped failure for rev
       value: { quote: 'launch audience is enterprise operators', occurrence: 0 },
     },
   };
-  const good = { ...valid, evidencePointers: [pointer] };
+  const good = {
+    ...valid,
+    evidencePointers: [pointer],
+    operations: [
+      {
+        add: 'enterprise operators',
+        in: '',
+        name: 'audience',
+        before: null,
+        after: null,
+      },
+    ],
+  };
   const input = {
     db,
     projectId: data.projectId,
@@ -771,7 +783,7 @@ it('publishes the applicable groups once and retains the skipped failure for rev
   const badEvidence = {
     ...good,
     id: 'unverified-item',
-    operations: [{ set: { path: 'prd/restriction', value: 'not from the source' } }],
+    operations: [{ set: '/restriction', to: 'not from the source' }],
     evidencePointers: [
       {
         ...pointer,
@@ -785,18 +797,28 @@ it('publishes the applicable groups once and retains the skipped failure for rev
     request: { ...input.request, expectedRevision: opened.draft.revision },
     resolveModel: resolveOutput([
       good,
-      { ...good, id: 'unchanged-audience' },
+      {
+        ...good,
+        id: 'unchanged-audience',
+        operations: [{ set: '/audience', to: 'enterprise operators' }],
+      },
       badEvidence,
       {
         ...good,
         id: 'malformed-item',
-        operations: [{ set: { path: 'prd/methods', value: { valueJson: '{' } } }],
+        operations: [{ set: '/methods', to: { valueJson: '{' } }],
       },
       {
         ...good,
         id: 'unavailable-item',
         operations: [
-          { append: { path: 'missing/children', value: { valueJson: '{"key":"missing"}' } } },
+          {
+            add: { valueJson: '{"key":"missing"}' },
+            in: '/missing/children',
+            name: null,
+            before: null,
+            after: null,
+          },
         ],
       },
       {
@@ -804,7 +826,7 @@ it('publishes the applicable groups once and retains the skipped failure for rev
         id: 'rollout',
         claimedOrigin: 'inferred',
         reason: 'Use an initial pilot rollout',
-        operations: [{ set: { path: 'prd/rollout', value: 'pilot' } }],
+        operations: [{ set: '/rollout', to: 'pilot' }],
       },
     ]),
   });
@@ -835,12 +857,10 @@ it('publishes the applicable groups once and retains the skipped failure for rev
   expect(view.selected?.cards.map(({ path, before, after }) => ({ path, before, after }))).toEqual(
     preview.cards.map(({ path, before, after }) => ({ path, before, after }))
   );
-  expect(view.selected?.after).toEqual({
-    prd: { audience: 'enterprise operators', rollout: 'pilot' },
-  });
+  expect(view.selected?.after).toEqual({ audience: 'enterprise operators', rollout: 'pilot' });
   expect(view.selected?.action.operations).toEqual([
-    { add: { audience: 'enterprise operators' }, in: '', name: 'prd' },
-    { add: 'pilot', in: '/prd', name: 'rollout' },
+    { add: 'enterprise operators', in: '', name: 'audience' },
+    { add: 'pilot', in: '', name: 'rollout' },
   ]);
   await expect(previewWorkspaceGeneration(publication)).rejects.toThrow('Draft changed');
   for (const [id, changes] of [

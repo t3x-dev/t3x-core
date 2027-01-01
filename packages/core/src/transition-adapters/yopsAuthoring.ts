@@ -79,4 +79,4 @@ export {
   type Step as YOpsStep,
   type YValue as NativeYValue,
 } from '@t3x-dev/yops';
-export { yopsStepsBetween, yopsStepsFromOperations } from './yopsSteps';
+export { tidyYOpsStep, yopsStepsBetween, yopsStepsFromOperations } from './yopsSteps';
