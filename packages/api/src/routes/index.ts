@@ -23,7 +23,6 @@ export { exploreShowcaseRoutes } from './explore-showcase.openapi';
 export { githubRoutes } from './github.openapi';
 export { healthRoutes } from './health.openapi';
 export { importRoutes } from './import.openapi';
-export { ingestRoutes } from './ingest.openapi';
 export { llmRoutes } from './llm.openapi';
 export { materialsRoutes } from './materials.openapi';
 export { namespaceRoutes } from './namespaces.openapi';

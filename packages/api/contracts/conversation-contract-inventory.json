@@ -378,12 +378,6 @@
       "reason": "Import creates durable source threads and turns."
     },
     {
-      "file": "packages/api/src/routes/ingest.openapi.ts",
-      "owner": "source_thread",
-      "compatibility": "retained",
-      "reason": "Ingest appends durable source material."
-    },
-    {
       "file": "packages/api/src/routes/source-ingestion.openapi.ts",
       "owner": "source_thread",
       "compatibility": "retained",
