@@ -1160,3 +1160,7 @@
   font-size: 14px;
   line-height: 20px;
 }
+
+.validation [data-status="warning"] {
+  color: var(--status-warning);
+}

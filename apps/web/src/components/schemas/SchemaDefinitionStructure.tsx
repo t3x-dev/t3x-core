@@ -1,5 +1,6 @@
 'use client';
 
+import type { RuleFunction } from '@t3x-dev/yschema';
 import { isSchemaKey } from '@t3x-dev/yschema/names';
 import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import {
@@ -14,10 +15,15 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { firstCondition, isCondition, itemNames } from '@/domain/schemas/conditionRules';
 import { fieldFormat } from '@/domain/schemas/fieldTypes';
 import { fieldConstraintLabels, fieldPropertyLabels } from '@/domain/schemas/fieldValidation';
+import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import { editedSettings } from '@/domain/schemas/schemaProposals';
+import type { RuleLevel } from '@/domain/schemas/schemaRestrictions';
+import { ConditionEditor } from './ConditionEditor';
 import styles from './SchemaDefinitionStructure.module.css';
+import { WarnChoice } from './SchemaLevel';
 
 type Definition = Record<string, unknown>;
 type Field = {
@@ -25,7 +31,7 @@ type Field = {
   label?: string;
   hint?: string;
   /** Lines hold one value on each line. */
-  kind?: 'text' | 'number' | 'json' | 'array' | 'boolean' | 'lines';
+  kind?: 'text' | 'number' | 'json' | 'array' | 'boolean' | 'lines' | 'choices';
   numbers?: boolean;
   options?: string[];
 };
@@ -48,6 +54,11 @@ const slotFields: Field[] = [
   { key: 'pattern' },
   { key: 'format' },
   { key: 'gapQuestion', kind: 'text' },
+];
+/** What a part means. Nothing checks it. */
+const meaningFields: Field[] = [
+  { key: 'synonyms', kind: 'lines' },
+  { key: 'mentioned', kind: 'lines' },
 ];
 const panelClass =
   'space-y-3 rounded-xl border border-[var(--stroke-divider)] bg-[var(--surface-card)] p-3';
@@ -732,10 +743,15 @@ export function RuleEditor({
   rule,
   rules,
   relations,
+  rows,
+  functions,
   lockName = false,
   onChange,
   onRemove,
 }: {
+  /** The fields that a condition can name. Without them, a person types the names. */
+  rows?: SchemaFieldRow[];
+  functions?: Record<string, RuleFunction>;
   endpoints?: string[];
   friendly?: boolean;
   rule: Definition;
@@ -769,27 +785,27 @@ export function RuleEditor({
         <select
           aria-label={`kind for rule ${id}`}
           className="w-full min-w-0"
-          value={rule.kind === 'required_relation' ? 'required_relation' : ''}
+          value={
+            isCondition(rule) ? 'condition' : rule.kind === 'required_relation' ? rule.kind : ''
+          }
           onChange={(event) => {
-            if (event.target.value) {
+            // Only the name and the words stay when a rule gets another kind.
+            const { id, description } = rule;
+            const kept = { id, ...(description === undefined ? {} : { description }) };
+            if (event.target.value === 'condition') {
+              onChange({ ...kept, ...(rows && firstCondition(rows)) });
+            } else if (event.target.value) {
               const relationType = Object.keys(relations)[0] ?? '';
               const endpoints = record(relations[relationType]);
               onChange({
-                ...rule,
+                ...kept,
                 kind: 'required_relation',
                 relationType,
                 from: endpoints.from ?? '',
                 to: endpoints.to ?? '',
               });
             } else {
-              const {
-                kind: _kind,
-                relationType: _relationType,
-                from: _from,
-                to: _to,
-                ...reserved
-              } = rule;
-              onChange(reserved);
+              onChange(kept);
             }
           }}
         >
@@ -797,6 +813,9 @@ export function RuleEditor({
             {friendly
               ? 'Guideline — not automatically checked'
               : 'Reserved rule (description only)'}
+          </option>
+          <option value="condition" disabled={rows ? !firstCondition(rows) : !isCondition(rule)}>
+            {friendly ? 'Condition between fields' : 'condition'}
           </option>
           <option
             value="required_relation"
@@ -806,6 +825,9 @@ export function RuleEditor({
           </option>
         </select>
       </label>
+      {isCondition(rule) && (
+        <ConditionEditor rule={rule} rows={rows} functions={functions} onChange={onChange} />
+      )}
       <Fields
         context={`rule ${id}`}
         value={rule}
@@ -877,7 +899,10 @@ function Fields({
   fields,
   onChange,
   onRemove,
+  levelOf,
 }: {
+  /** What a broken rule does, as a choice beside its name. */
+  levelOf?: (key: string) => ReactNode;
   context: string;
   value: Definition;
   fields: Field[];
@@ -885,7 +910,7 @@ function Fields({
   onRemove?: (key: string) => void;
 }) {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <div className={`grid grid-cols-1 gap-3 ${levelOf ? '' : 'sm:grid-cols-2'}`}>
       {fields.map((field) => (
         <DefinitionField
           key={field.key}
@@ -894,6 +919,7 @@ function Fields({
           value={value[field.key]}
           onChange={(next) => onChange(withField(value, field.key, next))}
           onRemove={onRemove && (() => onRemove(field.key))}
+          level={levelOf?.(field.key)}
         />
       ))}
     </div>
@@ -906,7 +932,9 @@ function DefinitionField({
   value,
   onChange,
   onRemove,
+  level,
 }: {
+  level?: ReactNode;
   context: string;
   field: Field;
   value: unknown;
@@ -975,6 +1003,29 @@ function DefinitionField({
     }
   };
   const multiline = ['text', 'json', 'array', 'lines'].includes(field.kind ?? '');
+  if (field.kind === 'choices') {
+    const meanings = record(value);
+    return (
+      <fieldset className="min-w-0 space-y-1 sm:col-span-2">
+        <legend className="text-xs font-medium text-[var(--text-secondary)]">{field.label}</legend>
+        {(field.options ?? []).map((choice) => (
+          <label key={choice} className={styles.meaning} htmlFor={`${id}-${choice}`}>
+            <span>{choice}</span>
+            <Input
+              id={`${id}-${choice}`}
+              aria-label={`Meaning of ${choice} for ${context}`}
+              className="text-xs"
+              value={String(meanings[choice] ?? '')}
+              onChange={(event) => {
+                const next = withField(meanings, choice, event.target.value || undefined);
+                onChange(Object.keys(next).length ? next : undefined);
+              }}
+            />
+          </label>
+        ))}
+      </fieldset>
+    );
+  }
   return (
     <div className={`min-w-0 space-y-1 ${multiline || field.hint ? 'sm:col-span-2' : ''}`}>
       <span className="flex items-center justify-between gap-2">
@@ -1034,17 +1085,21 @@ function DefinitionField({
           value={draft}
         />
       ) : (
-        <Input
-          id={id}
-          aria-label={label}
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? `${id}-error` : undefined}
-          className="text-xs"
-          inputMode={field.kind === 'number' ? 'decimal' : undefined}
-          onChange={(event) => edit(event.target.value)}
-          value={draft}
-        />
+        <div className={styles.limit}>
+          <Input
+            id={id}
+            aria-label={label}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? `${id}-error` : undefined}
+            className="text-xs"
+            inputMode={field.kind === 'number' ? 'decimal' : undefined}
+            onChange={(event) => edit(event.target.value)}
+            value={draft}
+          />
+          {level}
+        </div>
       )}
+      {(multiline || field.options) && level}
       {error ? (
         <p id={`${id}-error`} className="text-xs text-[var(--destructive)]" role="alert">
           {error}
@@ -1164,12 +1219,23 @@ const propertyHints: Record<string, string> = {
   pattern: 'A regular expression that the text must match.',
   format: 'A note for people and AI. To have T3X check a format, choose it as the type.',
   provenanceRequired: 'Every value must say where it comes from.',
-  gapQuestion: 'The question to ask when required information is missing.',
+  gapQuestion: 'AI asks this when the value is missing.',
+  itemKey: 'Every item has this field, and it is the name of the item.',
+  synonyms: 'AI looks for these words too.',
+  mentioned: 'AI proposes this part only when somebody talks about one of these things.',
 };
 const propertyGroups = [
   {
-    label: 'Content guidance',
-    keys: ['contentGuidance', 'contentKind', 'examples', 'gapQuestion'],
+    label: 'Meaning',
+    keys: [
+      'contentGuidance',
+      'examples',
+      'synonyms',
+      'mentioned',
+      'choices',
+      'gapQuestion',
+      'contentKind',
+    ],
   },
   {
     label: 'Values and limits',
@@ -1183,6 +1249,7 @@ const propertyGroups = [
       'maxLength',
       'maxWords',
       'pattern',
+      'itemKey',
       'repeated',
     ],
   },
@@ -1200,9 +1267,30 @@ function fitsType(key: string, type: unknown): boolean {
     maxWords: ['string'],
     pattern: ['string'],
     enum: ['string', 'number', 'integer'],
+    itemKey: ['array'],
   };
   return typeof type !== 'string' || !types[key] || types[key].includes(type);
 }
+
+/** The limits that can also only warn. */
+const limitKeys = [
+  'enum',
+  'const',
+  'minimum',
+  'maximum',
+  'minLength',
+  'maxLength',
+  'maxWords',
+  'pattern',
+];
+const meaningKeys = [
+  'contentGuidance',
+  'examples',
+  'synonyms',
+  'mentioned',
+  'choices',
+  'gapQuestion',
+];
 
 /** Plain text for the values that need no JSON. */
 function plainInput(field: Field, value: Definition): Partial<Field> {
@@ -1248,8 +1336,20 @@ export function SchemaFieldProperties({
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const fields: Field[] = (
     kind === 'slot'
-      ? slotFields
-      : [...descriptions, contentKind, { key: 'repeated', kind: 'boolean' } as Field]
+      ? [
+          ...slotFields,
+          ...meaningFields,
+          ...(itemNames(value).length ? [{ key: 'itemKey', options: itemNames(value) }] : []),
+          ...(Array.isArray(value.enum)
+            ? [{ key: 'choices', kind: 'choices', options: value.enum.map(String) } as Field]
+            : []),
+        ]
+      : [
+          ...descriptions,
+          ...meaningFields,
+          contentKind,
+          { key: 'repeated', kind: 'boolean' } as Field,
+        ]
   ).map((field) => ({
     ...field,
     ...(studio ? plainInput(field, value) : {}),
@@ -1281,11 +1381,45 @@ export function SchemaFieldProperties({
     'maxLength',
     'maxWords',
     'pattern',
+    'itemKey',
     'repeated',
     'provenanceRequired',
   ];
   const rules = configured.filter((field) => ruleKeys.includes(field.key));
-  const advanced = configured.filter((field) => !ruleKeys.includes(field.key));
+  const warned = record(value.warn);
+  const warnings = fields.filter(
+    (field) =>
+      kind === 'slot' &&
+      limitKeys.includes(field.key) &&
+      (warned[field.key] !== undefined || added.includes(`warn:${field.key}`))
+  );
+  const withWarn = (key: string, next: unknown, from = value) => {
+    const warn = withField(record(from.warn), key, next);
+    return withField(from, 'warn', Object.keys(warn).length ? warn : undefined);
+  };
+  /** A limit has a place for the value that stops a commit, and one for the value that warns. */
+  const setLevel = (key: string, level: RuleLevel) => {
+    const [from, to] = level === 'warn' ? [key, `warn:${key}`] : [`warn:${key}`, key];
+    setAdded((current) => [...current.filter((item) => item !== from && item !== to), to]);
+    const limit = level === 'warn' ? value[key] : warned[key];
+    if (limit === undefined) return;
+    onChange(
+      level === 'warn'
+        ? withWarn(key, limit, withField(value, key, undefined))
+        : withField(withWarn(key, undefined), key, limit)
+    );
+  };
+  const levelChoice = (level: RuleLevel) => (key: string) =>
+    kind === 'slot' && limitKeys.includes(key) ? (
+      <WarnChoice
+        of={`${fields.find((field) => field.key === key)?.label} for ${path}`}
+        level={level}
+        blocked={(level === 'warn' ? value : warned)[key] !== undefined}
+        onChange={(next) => setLevel(key, next)}
+      />
+    ) : null;
+  const isMeaning = (field: Field) => studio && meaningKeys.includes(field.key);
+  const advanced = configured.filter((field) => !ruleKeys.includes(field.key) && !isMeaning(field));
   const advancedCount = advanced.length + (value.yopsHint ? 1 : 0);
   const addSetting = (choices: Field[], label = 'Add a setting') =>
     choices.length ? (
@@ -1300,12 +1434,21 @@ export function SchemaFieldProperties({
               // A yes or no rule is meant as soon as it is added.
               if (['provenanceRequired', 'repeated'].includes(key))
                 onChange(withField(value, key, true));
-              setAdded((current) => [...current, key]);
-              if (!ruleKeys.includes(key)) setAdvancedOpen(true);
+              // A limit that stops a commit can have a second value, which only warns.
+              const twice = studio && limitKeys.includes(key) && value[key] !== undefined;
+              setAdded((current) => [...current, twice ? `warn:${key}` : key]);
+              if (!ruleKeys.includes(key) && !(studio && meaningKeys.includes(key)))
+                setAdvancedOpen(true);
             }
           }}
         >
-          <option value="">{label === 'Add rule' ? 'Choose a rule…' : 'Choose a setting…'}</option>
+          <option value="">
+            {label === 'Add rule'
+              ? 'Choose a rule…'
+              : label === 'Add meaning'
+                ? 'Choose what to explain…'
+                : 'Choose a setting…'}
+          </option>
           {propertyGroups.map((group) => {
             const grouped = choices.filter((field) => group.keys.includes(field.key));
             return grouped.length ? (
@@ -1323,16 +1466,18 @@ export function SchemaFieldProperties({
     ) : null;
   const about = (
     <section aria-label="Basic properties" className={panelClass}>
-      <h3 className="text-xs font-medium">
-        {studio ? 'Name and description' : 'Basic properties'}
-      </h3>
+      <h3 className="text-xs font-medium">{studio ? 'Name and meaning' : 'Basic properties'}</h3>
       {children}
       <Fields
         context={context}
         value={value}
-        fields={fields.filter((field) => field.key === 'description')}
+        fields={[
+          ...fields.filter((field) => field.key === 'description'),
+          ...configured.filter(isMeaning),
+        ]}
         onChange={onChange}
       />
+      {studio && addSetting(available.filter(isMeaning), 'Add meaning')}
     </section>
   );
   return (
@@ -1346,6 +1491,7 @@ export function SchemaFieldProperties({
             context={context}
             value={value}
             fields={rules}
+            levelOf={studio ? levelChoice('error') : undefined}
             onChange={onChange}
             onRemove={
               studio
@@ -1359,10 +1505,32 @@ export function SchemaFieldProperties({
         ) : leading ? null : (
           <p className="text-xs text-[var(--text-secondary)]">No additional rules.</p>
         )}
+        {warnings.length > 0 && (
+          <Fields
+            context={`${context}, only warns`}
+            value={warned}
+            fields={warnings}
+            levelOf={studio ? levelChoice('warn') : undefined}
+            onChange={(next) =>
+              onChange(withField(value, 'warn', Object.keys(next).length ? next : undefined))
+            }
+            onRemove={(key) => {
+              setAdded((current) => current.filter((item) => item !== `warn:${key}`));
+              onChange(withWarn(key, undefined));
+            }}
+          />
+        )}
         {studio
           ? addSetting(
-              available.filter(
-                (field) => ruleKeys.includes(field.key) && fitsType(field.key, value.type)
+              fields.filter(
+                (field) =>
+                  ruleKeys.includes(field.key) &&
+                  fitsType(field.key, value.type) &&
+                  (!rules.includes(field) ||
+                    (kind === 'slot' &&
+                      limitKeys.includes(field.key) &&
+                      !warnings.includes(field) &&
+                      value[field.key] !== undefined))
               ),
               'Add rule'
             )
@@ -1380,7 +1548,11 @@ export function SchemaFieldProperties({
           Advanced settings{advancedCount ? ` · ${advancedCount}` : ''}
         </summary>
         <Fields context={context} value={value} fields={advanced} onChange={onChange} />
-        {studio ? addSetting(available.filter((field) => !ruleKeys.includes(field.key))) : null}
+        {studio
+          ? addSetting(
+              available.filter((field) => !ruleKeys.includes(field.key) && !isMeaning(field))
+            )
+          : null}
         {kind === 'slot' ? (
           <section aria-label="YOps hints" className="space-y-3">
             <h4 className="text-xs font-medium">YOps hints</h4>

@@ -85,10 +85,10 @@
 .gate[data-fits="false"] .try input {
   border-color: var(--status-error);
 }
-.gate[data-fits="false"][data-level="free"] .try input {
+.gate[data-fits="warns"] .try input {
   border-color: var(--status-warning);
 }
-/* Each rule is a tag with the outline of its level, so the levels need no legend. */
+/* Each rule is a tag. What a part means is text, one line for each thing. */
 .groups {
   display: grid;
   gap: 16px;
@@ -124,9 +124,23 @@
 .groups [data-passed="false"] svg {
   color: var(--status-error);
 }
-.choice {
+.groups [data-level="warn"] [data-passed="false"] svg {
+  color: var(--status-warning);
+}
+.groups [data-level="meaning"] ul {
   display: grid;
-  gap: 8px;
+  gap: 4px;
+}
+.others {
+  display: grid;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.others select {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 .result {
   font-weight: 600;
@@ -146,7 +160,7 @@
 .gate[data-fits="false"] .result {
   color: var(--status-error);
 }
-.gate[data-fits="false"][data-level="free"] .result {
+.gate[data-fits="warns"] .result {
   color: var(--status-warning);
 }
 /* Who set the rules and the values they hold wait until a person asks. */

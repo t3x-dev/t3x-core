@@ -2,11 +2,18 @@ import type { SchemaMode } from '@t3x-dev/yschema';
 
 type Definition = Record<string, unknown>;
 
-export const schemaModeLabels: Record<SchemaMode, { name: string; effect: string }> = {
-  strict: { name: 'Strict', effect: 'only described fields are accepted' },
-  guided: { name: 'Guided', effect: 'extra fields are allowed and listed' },
-  free: { name: 'Free', effect: 'nothing here blocks a change' },
+/** What happens when a value breaks a rule: it stops a commit, or it only warns. */
+export type RuleLevel = 'error' | 'warn';
+
+/** The one choice that a section has: whether it takes fields that the schema does not name.
+ * Schemas made before the rules had a level can also say that every rule here only warns. */
+export const otherFieldWords: Record<SchemaMode, string> = {
+  strict: 'No other fields',
+  guided: 'Other fields can be added',
+  free: 'Every rule here only warns',
 };
+
+export const ruleLevel = (mode: SchemaMode): RuleLevel => (mode === 'free' ? 'warn' : 'error');
 
 const isMode = (value: unknown): value is SchemaMode =>
   value === 'strict' || value === 'guided' || value === 'free';
@@ -25,14 +32,13 @@ export function nodeMode(node: Definition): SchemaMode | undefined {
   return isMode(node.mode) ? node.mode : undefined;
 }
 
-/** What each level does to a value, for the person who reads the schema. */
-export const schemaModeEffects: Record<SchemaMode, string> = {
-  strict: 'Only these fields. A broken rule needs a fix or a reason.',
-  guided: 'Extra fields are welcome. A broken rule needs a fix or a reason.',
-  free: 'Rules are advice. Nothing stops a commit.',
-};
+/** The same schema with another choice for the fields that it does not name. */
+export function withSchemaMode(definition: Definition, mode?: SchemaMode): Definition {
+  const { mode: _mode, strict: _strict, ...rest } = definition;
+  return mode ? { ...rest, mode } : rest;
+}
 
-/** The level that holds each section and field: its own, or the one of the place around it. */
+/** The choice that holds each section and field: its own, or the one of the place around it. */
 export function schemaLevels(
   definition: Definition,
   rows: readonly { path: string; parentPath: string | null; definition: Definition }[]
@@ -49,7 +55,7 @@ export function schemaLevels(
   return levels;
 }
 
-/** The place that a section takes its level from when it has none of its own. */
+/** The place that a section takes its choice from when it has none of its own. */
 export function levelAround(
   rows: readonly {
     path: string;
@@ -68,8 +74,7 @@ export function levelAround(
 }
 
 export function describeSchemaMode(definition: Definition): string {
-  const { name, effect } = schemaModeLabels[schemaMode(definition)];
-  return `${name} · ${effect}`;
+  return otherFieldWords[schemaMode(definition)];
 }
 
 const typeNames: Record<string, string> = {

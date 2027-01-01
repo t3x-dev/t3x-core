@@ -142,3 +142,44 @@ it('means a yes or no rule as soon as it is added', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
   expect(save).toHaveBeenLastCalledWith({ type: 'string', provenanceRequired: true });
 });
+it('lets a person choose that a limit only warns, and adds a second limit that stops', () => {
+  const save = setup({ type: 'string', maxWords: 8 }, true);
+  const saved = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    return save.mock.lastCall?.[0];
+  };
+  const level = screen.getByLabelText('If Most words for task/title is broken');
+  expect(level).toHaveValue('error');
+  fireEvent.change(level, { target: { value: 'warn' } });
+  expect(saved()).toEqual({ type: 'string', warn: { maxWords: 8 } });
+  fireEvent.change(screen.getByLabelText('Add rule'), { target: { value: 'maxWords' } });
+  fireEvent.change(screen.getByLabelText('Most words for slot task/title'), {
+    target: { value: '20' },
+  });
+  expect(saved()).toEqual({ type: 'string', maxWords: 20, warn: { maxWords: 8 } });
+  // Each level has one place for a limit, so neither can take the place of the other.
+  for (const choice of screen.getAllByLabelText('If Most words for task/title is broken'))
+    expect(within(choice).getAllByRole('option', { selected: false })[0]).toBeDisabled();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Remove Most words for slot task/title, only warns' })
+  );
+  expect(saved()).toEqual({ type: 'string', maxWords: 20 });
+});
+it('explains a field and each of its choices', () => {
+  const save = setup({ type: 'string', enum: ['open', 'paid'] }, true);
+  fireEvent.change(screen.getByLabelText('Add meaning'), { target: { value: 'choices' } });
+  fireEvent.change(screen.getByLabelText('Meaning of paid for slot task/title'), {
+    target: { value: 'The money arrived' },
+  });
+  fireEvent.change(screen.getByLabelText('Add meaning'), { target: { value: 'synonyms' } });
+  fireEvent.change(screen.getByLabelText('Other words for it for slot task/title'), {
+    target: { value: 'state\nprogress' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+  expect(save).toHaveBeenLastCalledWith({
+    type: 'string',
+    enum: ['open', 'paid'],
+    choices: { paid: 'The money arrived' },
+    synonyms: ['state', 'progress'],
+  });
+});

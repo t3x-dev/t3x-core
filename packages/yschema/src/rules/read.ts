@@ -1,5 +1,5 @@
 import { schemaFormat } from '../p0/formats';
-import { RULE_COMPARISONS } from './check';
+import { RULE_COMPARISONS } from './comparisons';
 import { expressionProblem, runRuleExamples } from './functions';
 import type { RuleFunction, RuleSchema } from './types';
 import { isObject, TYPE_TESTS } from './values';

@@ -82,9 +82,9 @@ it('shows the exact constraint in structure and YAML while finding nested fields
 
 it('says what the schema does with fields it does not describe', () => {
   const { rerender } = render(<SchemaDefinitionReader definition={{ name: 'a' }} version="1" />);
-  expect(screen.getByText(/^Guided · /)).toBeInTheDocument();
+  expect(screen.getByText('Other fields can be added')).toBeInTheDocument();
   rerender(<SchemaDefinitionReader definition={{ name: 'a', strict: true }} version="1" />);
-  expect(screen.getByText(/^Strict · /)).toBeInTheDocument();
+  expect(screen.getByText('No other fields')).toBeInTheDocument();
 });
 
 it('shows each node mode and its restrictions in plain words', () => {
@@ -113,7 +113,7 @@ it('shows each node mode and its restrictions in plain words', () => {
   };
   render(<SchemaDefinitionReader definition={definition} version="1" />);
   fireEvent.click(screen.getByRole('button', { name: 'Structure' }));
-  expect(screen.getByText('Free: nothing here blocks a change.')).toBeInTheDocument();
+  expect(screen.getByText(/^Every rule here only warns/)).toBeInTheDocument();
   const list = screen.getByRole('list', { name: 'Restrictions for containers', hidden: true });
   expect([...list.children].map((item) => item.textContent)).toEqual([
     'List · each name is unique',

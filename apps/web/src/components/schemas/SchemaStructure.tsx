@@ -411,7 +411,7 @@ export function SchemaStructure({
         </div>
         {!yaml &&
           ((wide && details) || (
-            <RuleFrame over="Whole schema" title="Rules">
+            <RuleFrame over="Schema" title="Whole schema">
               <RuleGroups rules={wholeRules(definition, rows)} />
             </RuleFrame>
           ))}

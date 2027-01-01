@@ -12,7 +12,6 @@
   --on-accent: light-dark(#fff, #17191c);
   --ring: var(--action);
   /* The three levels of a schema. The darker the gray, the harder it holds. */
-  --level-strict: var(--action);
   --level-guided: light-dark(#6b7480, #a9b1bc);
   --level-free: light-dark(#a3abb5, #6f7885);
   accent-color: var(--action);

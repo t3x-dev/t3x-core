@@ -208,7 +208,7 @@ describe('Workspace Review decision layout', () => {
     const rendered = render(<ChangeDecisionPanel {...props} />);
     fireEvent.click(screen.getByRole('button', { name: /Commit with override/i }));
     expect(props.onDecide).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter a reason');
+    expect(screen.getByRole('alert')).toHaveTextContent('Write a reason first');
     rendered.rerender(<ChangeDecisionPanel {...props} overrideReason="Reviewed exception" />);
     fireEvent.click(screen.getByRole('button', { name: /Commit with override/i }));
     expect(props.onDecide).toHaveBeenCalledWith('overridden', 'Reviewed exception');

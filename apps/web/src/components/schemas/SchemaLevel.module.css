@@ -1,90 +1,36 @@
-/* A schema is a fence and a value stands in it. The line says how hard it holds:
-   unbroken, with gaps, or dots. See docs/design.md. */
-.mark {
-  flex: none;
-  color: var(--level-strict);
-}
-.mark[data-level="guided"] {
-  color: var(--level-guided);
-}
-.mark[data-level="free"] {
-  color: var(--level-free);
-}
-.fence {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-}
-.mark[data-level="free"] .fence {
-  stroke-linecap: square;
-}
-.core {
-  fill: currentColor;
-}
-
+/* An outline is a rule and a filled chip is a value. The line says what a broken rule does:
+   closed stops a commit, and broken lines only warn. Meaning has no frame. See docs/design.md. */
 .slot {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   max-width: 100%;
   min-height: 24px;
   padding: 2px 8px;
   border: 1.5px solid var(--level-guided);
   border-radius: 2px;
 }
-.slot[data-line="dots"] {
-  border-style: dotted;
+.slot[data-level="warn"] {
+  border-style: dashed;
   border-color: var(--level-free);
 }
-/* Advice keeps only the corners of the frame, like its mark. */
-.slot[data-line="corners"] {
-  --h: linear-gradient(var(--level-guided), var(--level-guided));
-
-  padding-inline: 12px;
-  border-color: transparent;
-  background:
-    var(--h) 0 0 / 8px 1.5px,
-    var(--h) 0 0 / 1.5px 8px,
-    var(--h) 100% 0 / 8px 1.5px,
-    var(--h) 100% 0 / 1.5px 8px,
-    var(--h) 0 100% / 8px 1.5px,
-    var(--h) 0 100% / 1.5px 8px,
-    var(--h) 100% 100% / 8px 1.5px,
-    var(--h) 100% 100% / 1.5px 8px;
-  background-repeat: no-repeat;
-  background-origin: border-box;
+.slot > svg {
+  flex: none;
+  color: var(--status-warning);
 }
-/* A broken rule shows on every level. Where rules are advice, it only warns. */
+.slot[data-level="meaning"] {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
 .slot[data-fits="false"] {
   border-color: var(--status-error);
 }
-.slot[data-fits="false"][data-level="free"] {
+.slot[data-fits="false"][data-level="warn"] {
   border-color: var(--status-warning);
 }
-
-.scale {
-  display: flex;
-  gap: 4px;
-  margin: 0;
-  padding: 4px;
-  border: 1px solid var(--stroke-default);
-  border-radius: 2px;
-}
-.scale button {
-  display: inline-flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 32px;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.scale button:hover {
-  background: var(--hover-bg);
-}
-.scale button[aria-pressed="true"] {
-  background: var(--action-soft);
-  color: var(--text-primary);
-  font-weight: 600;
+.choice {
+  flex: none;
+  width: auto;
+  max-width: 100%;
 }

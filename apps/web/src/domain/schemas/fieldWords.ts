@@ -6,8 +6,13 @@ import { reviewChangedFields } from '@/domain/workspaces/reviewComparison';
 import { fieldFormat, fieldTypeLabel } from './fieldTypes';
 import { fieldConstraintLabels } from './fieldValidation';
 import { patternWords } from './patternWords';
-import { type SchemaDefinition, type SchemaFieldRow, schemaFieldRows } from './schemaFieldEditing';
-import { schemaModeLabels } from './schemaRestrictions';
+import {
+  type SchemaDefinition,
+  type SchemaFieldRow,
+  schemaFieldRows,
+  schemaRecord,
+} from './schemaFieldEditing';
+import { otherFieldWords } from './schemaRestrictions';
 
 /** What a field holds, in the words a person would use. */
 export function typeWords({ kind, definition }: Pick<SchemaFieldRow, 'kind' | 'definition'>) {
@@ -48,12 +53,26 @@ export function ruleWords({ definition }: Pick<SchemaFieldRow, 'definition'>): s
   ].filter(Boolean);
 }
 
+/** The limits that only warn, in plain words. */
+export function warnWords({ definition }: Pick<SchemaFieldRow, 'definition'>): string[] {
+  const { pattern, ...limits } = schemaRecord(definition.warn);
+  const own = { type: definition.type, ...limits };
+  return [
+    fieldFormat(own)?.label ?? '',
+    pattern === undefined ? '' : (patternWords(pattern) ?? 'Set format'),
+    ...ruleWords({ definition: own }),
+  ].filter(Boolean);
+}
+
 /** What the row itself holds. Its fields and child sections are rows of their own. */
-export function rowRule({ definition, required }: SchemaFieldRow) {
-  const { slots: _slots, requiredSlots: _required, children, ...own } = definition;
+export function rowRule({ kind, definition, required, expected }: SchemaFieldRow) {
+  const { slots: _slots, requiredSlots: _required, children, warn, ...own } = definition;
   const entries = Object.entries({
     ...own,
     required,
+    expected,
+    // What a section expects of its fields belongs to the rows of those fields.
+    warn: kind === 'slot' ? warn : undefined,
     children: children === 'any' ? 'any' : undefined,
   }).filter(([, value]) => value !== undefined && value !== false);
   return canonicalJson(Object.fromEntries(entries) as YValue);
@@ -97,11 +116,36 @@ export function schemaRowChanges(
 const examples = (value: unknown) =>
   `Example: ${(Array.isArray(value) ? value : [value]).map(said).join(', ')}`;
 
+/** Whether a value has to be there. */
+export const needWords = ({ required, expected }: { required?: boolean; expected?: boolean }) =>
+  required ? 'Required' : expected ? 'Expected (only warns)' : 'Optional';
+
+/** What a part means, beside its description. Nothing checks it. */
+export const meaningLabels: Record<string, string> = {
+  synonyms: 'Also called',
+  mentioned: 'Only when somebody mentions',
+  choices: 'What the choices mean',
+  gapQuestion: 'Ask',
+};
+
+export const meaningWords = (key: string, value: unknown) =>
+  key === 'choices'
+    ? Object.entries(schemaRecord(value))
+        .map(([choice, words]) => `${choice}: ${said(words)}`)
+        .join(', ')
+    : [value].flat().map(said).join(', ');
+
 /** Everything a row says about itself, on one line. */
 export function fieldSummary(
-  row: Pick<SchemaFieldRow, 'kind' | 'definition'> & { required?: boolean }
+  row: Pick<SchemaFieldRow, 'kind' | 'definition' | 'expected'> & { required?: boolean }
 ) {
-  const { slots: _slots, requiredSlots: _required, required: _own, ...rest } = row.definition;
+  const {
+    slots: _slots,
+    requiredSlots: _required,
+    required: _own,
+    warn: _warn,
+    ...rest
+  } = row.definition;
   const others = Object.entries(rest).filter(
     ([key, value]) =>
       !['type', 'repeated', 'provenanceRequired'].includes(key) &&
@@ -112,12 +156,14 @@ export function fieldSummary(
   return [
     typeWords(row),
     // The items of a list are neither.
-    row.required === undefined ? '' : row.required ? 'Required' : 'Optional',
+    row.required === undefined ? '' : needWords(row),
     ...ruleWords(row),
+    ...warnWords(row).map((words) => `${words} (only warns)`),
     ...others.map(([key, value]): string => {
       if (key === 'description') return said(value);
       if (key === 'examples') return examples(value);
-      if (key === 'mode') return schemaModeLabels[value as SchemaMode]?.name ?? said(value);
+      if (key === 'mode') return otherFieldWords[value as SchemaMode] ?? said(value);
+      if (key in meaningLabels) return `${meaningLabels[key]}: ${meaningWords(key, value)}`;
       if (key === 'items' && value && typeof value === 'object' && !Array.isArray(value))
         return `Each: ${fieldSummary({
           kind: 'slot',
@@ -135,13 +181,15 @@ export function readerWords({
   kind,
   definition,
   required,
-}: Pick<SchemaFieldRow, 'kind' | 'definition' | 'required'>): string[] {
+  expected,
+}: Pick<SchemaFieldRow, 'kind' | 'definition' | 'required' | 'expected'>): string[] {
   const { pattern, minLength, ...rules } = definition;
   return [
     typeWords({ kind, definition }),
-    required ? 'Required' : 'Optional',
+    needWords({ required, expected }),
     ...ruleWords({ definition: minLength === 1 ? rules : { ...rules, minLength } }),
     pattern === undefined ? '' : (patternWords(pattern) ?? 'In a set format'),
+    ...warnWords({ definition }).map((words) => `${words} (only warns)`),
   ].filter(Boolean);
 }
 

@@ -7,7 +7,7 @@ import {
   describeFieldRestrictions,
   describeSchemaMode,
   nodeMode,
-  schemaModeLabels,
+  otherFieldWords,
 } from '@/domain/schemas/schemaRestrictions';
 import { useClipboard } from '@/hooks/shared/useClipboard';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
@@ -103,7 +103,7 @@ export function SchemaDefinitionReader({
       .includes(query.toLocaleLowerCase().trim())
   );
   const metadata = Object.entries(definition).filter(
-    ([key]) => !['nodes', 'relationTypes', 'rules'].includes(key)
+    ([key]) => !['nodes', 'relationTypes', 'rules', 'functions'].includes(key)
   );
 
   const attributes = metadata.length ? (
@@ -184,7 +184,7 @@ export function SchemaDefinitionReader({
                     <summary>
                       <strong>{path}</strong>
                       <span>
-                        {mode ? `${schemaModeLabels[mode].name} · ` : ''}
+                        {mode ? `${otherFieldWords[mode]} · ` : ''}
                         {spec.required === true ? 'Required node · ' : ''}
                         {spec.repeated === true ? 'Named set · ' : ''}
                         {spec.value !== undefined
@@ -193,11 +193,6 @@ export function SchemaDefinitionReader({
                       </span>
                     </summary>
                     <div className={styles.nodeBody}>
-                      {mode ? (
-                        <p>
-                          {schemaModeLabels[mode].name}: {schemaModeLabels[mode].effect}.
-                        </p>
-                      ) : null}
                       {properties.length ? (
                         <dl className={styles.metadata}>
                           {properties.map(([key, value]) => (
@@ -261,10 +256,16 @@ export function SchemaDefinitionReader({
                   : 'No structured nodes are published for this release.'}
             </p>
           )}
-          {['relationTypes', 'rules'].map((key) =>
+          {['relationTypes', 'rules', 'functions'].map((key) =>
             definition[key] && (!compact || Object.keys(definition[key] as object).length > 0) ? (
               <section className={styles.extra} key={key}>
-                <h3>{key === 'relationTypes' ? 'Relation types' : 'Rules'}</h3>
+                <h3>
+                  {key === 'relationTypes'
+                    ? 'Relation types'
+                    : key === 'rules'
+                      ? 'Rules'
+                      : 'Own functions'}
+                </h3>
                 <pre>
                   <code>{dump(definition[key], { lineWidth: 100, noRefs: true })}</code>
                 </pre>

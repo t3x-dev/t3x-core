@@ -24,6 +24,7 @@ import {
   changeCheckRows,
   changeDecisionBlockers,
   isGeneratedChange,
+  missingEvidence,
 } from '@/domain/workspaces/changeDecision';
 
 import { WorkspaceReviewValidation } from './WorkspaceReviewValidation';
@@ -83,6 +84,8 @@ export function ChangeDecisionPanel({
   const blockers = changeDecisionBlockers(view);
   const decided = view.decision.observation === 'supplied';
   const acceptAllowed = !commitBlocker && view.capabilities.accept.disposition === 'allowed';
+  // The only failed check that a person can still accept: a value whose source nobody checked.
+  const withoutSource = missingEvidence(view);
   const overrideAllowed =
     !commitBlocker && !acceptAllowed && view.capabilities.override.disposition === 'allowed';
   const unresolved = checks.some(
@@ -141,7 +144,7 @@ export function ChangeDecisionPanel({
         ) : (
           <AlertTriangle aria-hidden="true" className="size-4" />
         )}
-        Commit with override
+        {withoutSource ? 'Commit without a source' : 'Commit with override'}
       </Button>
     ) : (
       <Button
@@ -291,7 +294,9 @@ export function ChangeDecisionPanel({
               className="grid gap-2 text-xs font-semibold text-[var(--text-secondary)]"
               htmlFor={reasonId}
             >
-              Why commit despite the failed check?
+              {withoutSource
+                ? 'Why is the value right without a source?'
+                : 'Why commit despite the failed check?'}
               <Textarea
                 id={reasonId}
                 aria-invalid={reasonError && !overrideReason.trim()}
@@ -307,7 +312,7 @@ export function ChangeDecisionPanel({
               />
               {reasonError && !overrideReason.trim() ? (
                 <span className="font-medium text-[var(--status-error)]" role="alert">
-                  Enter a reason before committing with an override.
+                  Write a reason first.
                 </span>
               ) : null}
             </label>
@@ -473,8 +478,16 @@ function panelStatus(
     return {
       tone: 'override' as const,
       icon: AlertTriangle,
-      title: 'Commit needs an override',
-      detail: 'A check failed. You can still commit with a recorded reason.',
+      ...(missingEvidence(view)
+        ? {
+            title: 'A value has no checked source',
+            detail:
+              'You can still commit it. Say why it is right, and the history keeps your reason.',
+          }
+        : {
+            title: 'Commit needs an override',
+            detail: 'A check failed. You can still commit with a recorded reason.',
+          }),
     };
   return {
     tone: 'blocked' as const,

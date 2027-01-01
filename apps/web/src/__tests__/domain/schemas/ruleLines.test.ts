@@ -29,7 +29,7 @@ describe('the rules of one field', () => {
   it('gives each rule its own line in plain words', () => {
     expect(words(code)).toEqual([
       'Text',
-      'Optional, may be left out',
+      'Optional',
       '6 to 8 characters',
       'Matches the pattern',
       'Needs a source',
@@ -42,7 +42,7 @@ describe('the rules of one field', () => {
     ]);
     expect(words(field({ type: 'array', items: { type: 'string', minLength: 1 } }))).toEqual([
       'List',
-      'Optional, may be left out',
+      'Optional',
       'Each item: Text, not empty',
     ]);
   });
@@ -50,6 +50,7 @@ describe('the rules of one field', () => {
   it('says which of several rules a value breaks', () => {
     expect(attempt(code, 'KY-2028')).toEqual({
       fits: true,
+      warns: false,
       results: [true, true, true, true, undefined],
       reason: undefined,
     });
@@ -61,6 +62,23 @@ describe('the rules of one field', () => {
       fits: false,
       results: [true, true, true, false, undefined],
     });
+  });
+
+  it('holds a limit that only warns against the value, and the value still fits', () => {
+    const goal = field({ type: 'string', maxWords: 4, warn: { maxWords: 2 } });
+    expect(ruleLines(goal).map(({ words, warn }) => [words, !!warn])).toEqual([
+      ['Text', false],
+      ['Optional', false],
+      ['Up to 4 words', false],
+      ['Up to 2 words', true],
+    ]);
+    expect(attempt(goal, 'see the sea')).toMatchObject({
+      fits: true,
+      warns: true,
+      results: [true, true, true, false],
+      reason: undefined,
+    });
+    expect(attempt(goal, 'see the sea every day')).toMatchObject({ fits: false, warns: false });
   });
 
   it('checks only the kind when the kind is wrong', () => {

@@ -177,7 +177,7 @@ function Editor({
   }, [unsaved, onUnsaved]);
   const box = {
     'aria-label': `New value of ${name}`,
-    'aria-invalid': problem || misfit ? true : undefined,
+    'aria-invalid': problem || misfit.stops ? true : undefined,
     value: text,
     onChange: (event: { target: { value: string } }) => write(event.target.value),
     // The save starts before the next click can take the card away.
@@ -237,7 +237,10 @@ function Editor({
               : null}
         </output>
       )}
-      {misfit && !problem ? <p>This cannot be saved yet. {misfit}</p> : null}
+      {misfit.stops && !problem ? <p>This cannot be saved yet. {misfit.stops}</p> : null}
+      {misfit.warns && !misfit.stops && !problem ? (
+        <p>Warning: {misfit.warns} You can still save it.</p>
+      ) : null}
       {!reason && (moved || !same(value, committed)) ? (
         <DraftChange
           before={shown.before}

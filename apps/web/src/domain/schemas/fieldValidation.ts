@@ -16,7 +16,7 @@ export const fieldConstraintLabels: Record<string, string> = {
 /** The name of each setting of a section or field. */
 export const fieldPropertyLabels: Record<string, string> = {
   description: 'Description',
-  contentGuidance: 'Content guidance',
+  contentGuidance: 'How to fill it in',
   contentKind: 'Content structure',
   provenanceRequired: 'Needs a source',
   enum: 'Allowed values',
@@ -30,7 +30,11 @@ export const fieldPropertyLabels: Record<string, string> = {
   maxWords: 'Maximum words',
   pattern: 'Text pattern (regex)',
   format: 'Format hint',
-  gapQuestion: 'Prompt for missing information',
+  gapQuestion: 'Question when it is missing',
+  itemKey: 'No two items with the same',
+  synonyms: 'Other words for it',
+  mentioned: 'Only when somebody mentions',
+  choices: 'What each choice means',
   repeated: 'Allow multiple items',
 };
 
@@ -70,4 +74,20 @@ export function testSchemaFieldValue(
     message: issue.message.replaceAll('probe/value', path),
   }));
   return { passed: issues.length === 0, issues, needsEvidence: contextGaps.length > 0 };
+}
+
+/** What is wrong with an own function, or nothing. T3X also runs its examples. */
+export function functionProblem(name: string, value: unknown): string | undefined {
+  try {
+    normalizeYSchemaObject({
+      yschema: '0.1',
+      name: 'Own function',
+      nodes: {},
+      functions: { [name]: value },
+    });
+    return undefined;
+  } catch (error) {
+    const words = error instanceof Error ? error.message : 'This is not a function.';
+    return words.replace(/^INVALID_SCHEMA: (functions\/[^/ ]+\/?)?/, '');
+  }
 }

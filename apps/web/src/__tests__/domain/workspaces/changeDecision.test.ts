@@ -365,7 +365,7 @@ describe('changeDecisionBlockers', () => {
     expect(blocker.title).toBe('A value needs a source that a person checked');
     expect(blocker.detail).toContain('mark it as verified');
     expect(blocker.detail).toContain('type the value yourself or add the file');
-    expect(blocker.detail.includes('override reason')).toBe(allowed);
+    expect(blocker.detail.includes('without a source')).toBe(allowed);
     expect(changeCheckRows(current).find((row) => row.id === 'validation')?.findings).toHaveLength(
       2
     );
