@@ -153,6 +153,19 @@ describe('steps with the places that pages show', () => {
     });
   });
 
+  it('makes a folder and moves a file into it where a template stores them', () => {
+    const before = stored({ shop: { prices: { 'cake.yaml': { plum: 3 } }, open: true } });
+    const { operations } = placeDraftEdits(before, [
+      { add: {}, in: '/shop', name: 'sweets' },
+      { move: '/shop/prices/cake.yaml', in: '/shop/sweets', name: 'plum.yaml' },
+      { remove: '/shop/prices' },
+    ]);
+    const { doc } = applyNativeYOps(before as never, operations as never);
+    expect(writtenDocument(doc as DraftDocument)).toEqual({
+      shop: { open: true, sweets: { 'plum.yaml': { plum: 3 } } },
+    });
+  });
+
   it('reads a path that was copied from a page, and a bracketed item number', () => {
     const plain = { trip: { days: [{ city: 'Rome' }] } };
     expect(placeDraftEdits(plain, [{ set: 'trip/days/[0]/city', to: 'Oslo' }]).operations).toEqual([

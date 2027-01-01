@@ -45,9 +45,7 @@ describe('planFolder', () => {
       document: document(),
       folder: 'root',
     });
-    expect(plan.operations).toEqual([
-      { set: { path: 'root/apps/web.yaml/spec/replicas', value: 5 } },
-    ]);
+    expect(plan.operations).toEqual([{ set: '/root/apps/web.yaml/spec/replicas', to: 5, was: 1 }]);
     expect(plan).toMatchObject({ untouched: 2, unchanged: 0, questions: [] });
   });
 
@@ -67,9 +65,9 @@ describe('planFolder', () => {
     const yes = planFolder({ ...input, answers: new Map([[question.to, true]]) });
     expect(yes).toMatchObject({ moved: [question], added: [], unchanged: 2, untouched: 0 });
     expect(yes.operations).toEqual([
-      { move: { from: question.from, to: question.to } },
-      { unset: { path: 'root/cluster' } },
-      { set: { path: `${question.to}/spec/replicas`, value: 9 } },
+      { move: `/${question.from}`, in: '/root/apps' },
+      { remove: '/root/cluster' },
+      { set: `/${question.to}/spec/replicas`, to: 9, was: 2 },
     ]);
     expect(applied(document(), yes.operations)).toEqual({
       root: {
@@ -120,7 +118,7 @@ describe('planFolder', () => {
       return { operations, result: applied(before, operations) as { root: object } };
     };
     const whole = run({ x: 'n/x.yaml', y: 'n/y.yaml', z: 'n/z.yaml', w: 'b/w.yaml' });
-    expect(whole.operations).toEqual([{ move: { from: 'root/a', to: 'root/n' } }]);
+    expect(whole.operations).toEqual([{ rename: '/root/a', to: 'n' }]);
     expect(whole.result.root).toEqual({ n: before.root.a, b: before.root.b });
     const parted = run({ x: 'n/x.yaml', y: 'n/y.yaml', z: 'm/z.yaml', w: 'n/w.yaml' });
     expect(parted.operations.filter((operation) => 'move' in operation)).toHaveLength(4);
