@@ -111,6 +111,7 @@ test.describe('pull requests from a copy', () => {
       await expect(line).toHaveCount(0);
       await write(visitorPage, { id: copyId, hotel: 'near the river' });
       await visitorPage.goto(copy);
+      await expect(line).toBeVisible();
       await visitorPage.screenshot(shot('00-copy-changed'));
       await line.getByRole('link', { name: 'New pull request' }).click();
       await expect(visitorPage.getByRole('combobox', { name: 'From branch' })).toHaveText(
