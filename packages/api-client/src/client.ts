@@ -1,5 +1,7 @@
+import type { PublicProject, PublicRepository } from './explore';
 import { type ProposedPageDesign, ProposedPageDesignSchema } from './page-design';
 import type { ProjectIssueDetail, ProjectIssuePage } from './project-issue';
+import type { ProjectOriginal } from './project-original';
 import type {
   CreatePullRequestInput,
   MergePullRequestInput,
@@ -1378,6 +1380,105 @@ export class T3xClient {
 
   async getIssue(projectId: string, number: number): Promise<ProjectIssueDetail> {
     return this.request('GET', `/v1/projects/${encodeURIComponent(projectId)}/issues/${number}`);
+  }
+
+  /** What a public repository shares with anyone: values, Schema and history of one branch. */
+  async readPublicRepository(
+    owner: string,
+    name: string,
+    query: { values?: 'false'; branch?: string } = {}
+  ): Promise<PublicRepository> {
+    const path = `/v1/public/explore/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+    return this.request('GET', path, undefined, query);
+  }
+
+  async findPublicProjects(query: { q?: string; limit?: number; cursor?: string } = {}): Promise<{
+    items: PublicProject[];
+    next_cursor: string | null;
+  }> {
+    return this.request('GET', '/v1/public/explore/projects', undefined, query);
+  }
+
+  /** What a visitor of a public project does. Reading needs no account, writing needs a person. */
+  private visiting(projectId: string, path: string) {
+    return `explore/projects/${encodeURIComponent(projectId)}/${path}`;
+  }
+
+  async listPublicIssues(
+    projectId: string,
+    query: { status?: 'open' | 'closed'; limit?: number; before?: number } = {}
+  ): Promise<ProjectIssuePage> {
+    return this.request(
+      'GET',
+      `/v1/public/${this.visiting(projectId, 'issues')}`,
+      undefined,
+      query
+    );
+  }
+
+  async getPublicIssue(projectId: string, number: number): Promise<ProjectIssueDetail> {
+    return this.request('GET', `/v1/public/${this.visiting(projectId, `issues/${number}`)}`);
+  }
+
+  async raisePublicIssue(
+    projectId: string,
+    issue: { title: string; body?: string; about?: { path: string; branch?: string } }
+  ): Promise<ProjectIssueDetail> {
+    return this.request('POST', `/v1/${this.visiting(projectId, 'issues')}`, issue);
+  }
+
+  async changePublicIssue(
+    projectId: string,
+    number: number,
+    event: { kind: 'answer' | 'closed' | 'reopened'; body?: string }
+  ): Promise<ProjectIssueDetail> {
+    return this.request(
+      'POST',
+      `/v1/${this.visiting(projectId, `issues/${number}/events`)}`,
+      event
+    );
+  }
+
+  async listPublicPullRequests(
+    projectId: string,
+    query: { state?: 'open' | 'done'; limit?: number; before?: number } = {}
+  ): Promise<unknown> {
+    const path = `/v1/public/${this.visiting(projectId, 'pull-requests')}`;
+    return this.request('GET', path, undefined, query);
+  }
+
+  async getPublicPullRequest(projectId: string, number: number): Promise<unknown> {
+    return this.request('GET', `/v1/public/${this.visiting(projectId, `pull-requests/${number}`)}`);
+  }
+
+  async commentOnPublicPullRequest(
+    projectId: string,
+    number: number,
+    body: string
+  ): Promise<unknown> {
+    const path = this.visiting(projectId, `pull-requests/${number}/comments`);
+    return this.request('POST', `/v1/${path}`, { body });
+  }
+
+  /** What a copy changed since it was made. Null when its original takes no changes. */
+  async getProjectOriginal(projectId: string, branch: string): Promise<ProjectOriginal | null> {
+    const path = `/v1/projects/${encodeURIComponent(projectId)}/original`;
+    return this.request('GET', path, undefined, { branch });
+  }
+
+  /** Send the changes of a copy to the project it came from, as a pull request into its main. */
+  async sendToOriginal(
+    projectId: string,
+    changes: {
+      branch: string;
+      expected_commit: string;
+      new_branch?: string;
+      title: string;
+      description?: string;
+    }
+  ): Promise<{ name: string; number: number }> {
+    const path = `/v1/projects/${encodeURIComponent(projectId)}/original/pull-requests`;
+    return this.request('POST', path, changes);
   }
 
   /** Raise an issue about one entry, or about the whole project. */

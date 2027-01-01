@@ -16,7 +16,7 @@ const api = vi.hoisted(() => ({
 vi.mock('../backend.js', () => ({ getApiClient: () => api }));
 vi.mock('../tools/repository-location.js', () => ({
   REPOSITORY: {},
-  repositoryProject: async () => 'p-1',
+  repositoryOrPublic: async () => ({ projectId: 'p-1', visitor: false }),
   findApiBranch: async (_client: unknown, _project: unknown, name: string) => ({
     name,
     head_commit_hash: `head-of-${name}`,

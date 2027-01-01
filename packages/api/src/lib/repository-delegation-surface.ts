@@ -126,7 +126,7 @@ export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, i
     return (
       target === '' ||
       target === 'yschema/catalog' ||
-      /^(?:commits|workspaces|transitions|sources|source-ingestions|materials|schema-studio|yschema-validation|state-overview|branches|reading|pull-request-comments|pull-requests|issues)(?:\/|$)/.test(
+      /^(?:commits|workspaces|transitions|sources|source-ingestions|materials|schema-studio|yschema-validation|state-overview|branches|reading|pull-request-comments|pull-requests|issues|original)(?:\/|$)/.test(
         target
       )
     );
@@ -136,6 +136,9 @@ export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, i
   // A design only waits for a person, who sees it filled before anyone else does.
   if (method === 'PUT' && target === 'page-designs/proposed') return true;
   if (writesIssue) return true;
+  // The changes of a copy, for the public project it came from. Its owner decides there.
+  if (method === 'POST' && target === 'original/pull-requests')
+    return grant.branchWork && grant.mode === 'commit' && !grant.branchOnly;
   // The whole life of a pull request. The merge also asks for the owner's switch.
   if (
     method === 'POST'

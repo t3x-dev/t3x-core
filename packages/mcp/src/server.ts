@@ -41,6 +41,7 @@ import { openWorkspaceDef, openWorkspaceHandler } from './tools/open-workspace.j
 import { proposalGenerationDef, proposalGenerationHandler } from './tools/proposal-generation.js';
 import { proposeChangeDef, proposeChangeHandler } from './tools/propose-change.js';
 import { proposePageDesignDef, proposePageDesignHandler } from './tools/propose-page-design.js';
+import { publicRepositoryDef, publicRepositoryHandler } from './tools/public-repository.js';
 import {
   createPullRequestDef,
   createPullRequestHandler,
@@ -98,6 +99,7 @@ const TOOLS: ToolEntry[] = [
   { def: editDef, handler: editHandler },
   { def: extractDef, handler: extractHandler },
   { def: readDef, handler: readHandler },
+  { def: publicRepositoryDef, handler: publicRepositoryHandler },
   { def: repositoryLocationDef, handler: repositoryLocationHandler },
   { def: committedStateDef, handler: committedStateHandler },
   { def: openWorkspaceDef, handler: openWorkspaceHandler },

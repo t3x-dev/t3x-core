@@ -141,8 +141,8 @@ copyPullRequestRoutes.openapi(readRoute, async (c) => {
   const access = await openCopy(c, projectId);
   if (access instanceof Response) return access as never;
   const { db, copy, original } = access;
-  const personId = original && requireVisitor(c, original.project);
-  if (!original || typeof personId !== 'string')
+  const author = original && requireVisitor(c, original.project);
+  if (!original || !author || author instanceof Response)
     return c.json({ success: true as const, data: null }, 200);
   const { branch } = c.req.valid('query');
   const plan = await planSending(db, projectId, branch, original);
@@ -216,8 +216,8 @@ copyPullRequestRoutes.openapi(sendRoute, async (c) => {
   const { db, copy, original } = access;
   if (!original)
     return errorResponse(c, 'NOT_FOUND', 'The original does not take changes from a copy.');
-  const personId = requireVisitor(c, original.project);
-  if (personId instanceof Response) return personId as never;
+  const author = requireVisitor(c, original.project);
+  if (author instanceof Response) return author as never;
   const plan = await planSending(db, copyId, branch, original);
   if (plan && plan.head.hash !== expected_commit)
     return errorResponse(c, 'CONFLICT', 'The branch has newer commits. Look at the changes again.');
@@ -227,7 +227,10 @@ copyPullRequestRoutes.openapi(sendRoute, async (c) => {
     return errorResponse(c, 'INVALID_REQUEST', 'The open pull request already has these changes.');
   const { start } = original;
   const { projectId } = original.project;
-  const actor: ActorRef = { kind: 'human', id: personId };
+  const actor: ActorRef = {
+    kind: author.actorId === author.personId ? 'human' : 'agent',
+    id: author.actorId,
+  };
   // The copy never got the relations, so leaving them out is not a change that it made.
   const content = { trees: plan.head.content.trees, relations: start.content.relations };
   if (plan.head.format !== start.format || !validateTree(content).valid)
@@ -281,7 +284,7 @@ copyPullRequestRoutes.openapi(sendRoute, async (c) => {
         });
       }
       await addPullRequestActivity(tx, pullRequest.pullRequestId, {
-        actorId: personId,
+        actorId: actor.id,
         type: 'copy_sent',
         message: `Sent changes from a copy: ${title}`,
         details: {

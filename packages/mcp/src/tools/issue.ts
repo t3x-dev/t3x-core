@@ -1,5 +1,5 @@
 import { type ProjectIssueDetail, T3xApiError } from '@t3x-dev/api-client';
-import { REPOSITORY, repositoryProject } from './repository-location.js';
+import { REPOSITORY, repositoryOrPublic } from './repository-location.js';
 import { withTransitionApi } from './transition/index.js';
 import type { ToolDef, ToolHandler } from './types.js';
 
@@ -10,7 +10,8 @@ export const issueDef: ToolDef = {
   description: [
     'Write an issue: a question or a problem about one value, one section or the whole repository. An issue changes no content. T3X shows that you wrote it for the person.',
     'raise needs title. answer and close need number and body: for close, the body is the reason. reopen needs number.',
-    'Write one only when the person asks for it. Read issues with t3x_query.',
+    'It also works in a public repository of somebody else that takes issues from everyone.',
+    'Write one only when the person asks for it. Read issues with t3x_query, or with t3x_public.',
     'To fix an issue, make the change on a branch and put "Fixes #5" in the description of its pull request. The merge then closes the issue by itself.',
   ].join('\n'),
   inputSchema: {
@@ -59,20 +60,24 @@ export const issueHandler: ToolHandler = async (args) =>
       throw invalid(`${action} needs the number of the issue.`);
     if ((action === 'answer' || action === 'close') && !text(body))
       throw invalid(`${action} needs a body${action === 'close' ? ' with the reason' : ''}.`);
-    const projectId = await repositoryProject(client, args.repository);
-    if (action === 'raise')
-      return describe(
-        await client.raiseIssue(projectId, {
-          title: title as string,
-          ...(text(body) && { body }),
-          ...(about !== undefined && { about: about as { path: string } }),
-        })
-      );
-    const kind = { answer: 'answer', close: 'closed', reopen: 'reopened' } as const;
-    return describe(
-      await client.changeIssue(projectId, number as number, {
-        kind: kind[action as keyof typeof kind],
+    const { projectId, visitor } = await repositoryOrPublic(client, args.repository);
+    if (action === 'raise') {
+      const issue = {
+        title: title as string,
         ...(text(body) && { body }),
-      })
+        ...(about !== undefined && { about: about as { path: string } }),
+      };
+      return describe(
+        await (visitor
+          ? client.raisePublicIssue(projectId, issue)
+          : client.raiseIssue(projectId, issue))
+      );
+    }
+    const kind = { answer: 'answer', close: 'closed', reopen: 'reopened' } as const;
+    const event = { kind: kind[action as keyof typeof kind], ...(text(body) && { body }) };
+    return describe(
+      await (visitor
+        ? client.changePublicIssue(projectId, number as number, event)
+        : client.changeIssue(projectId, number as number, event))
     );
   });

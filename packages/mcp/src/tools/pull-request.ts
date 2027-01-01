@@ -10,7 +10,7 @@ import {
   findApiBranch,
   REPOSITORY,
   repositoryBranch,
-  repositoryProject,
+  repositoryOrPublic,
 } from './repository-location.js';
 import { withTransitionApi } from './transition/index.js';
 import type { ToolDef, ToolHandler } from './types.js';
@@ -22,6 +22,7 @@ export const createPullRequestDef: ToolDef = {
   description: [
     'Open a pull request for a branch, run its checks and return its page. Nothing on the target branch changes.',
     'Ask the person first: "Can I open a pull request?", with what changed. If they already asked for the pull request, do not ask again.',
+    'With to_original, repository is a copy of a public repository, and its changes go to the repository it came from. The owner there decides. Sending again adds to the same pull request.',
     'When this branch already has an open pull request, that one is returned with fresh checks. New commits on the branch belong to it by themselves.',
   ].join('\n'),
   inputSchema: {
@@ -35,6 +36,10 @@ export const createPullRequestDef: ToolDef = {
         type: 'string',
         maxLength: 10000,
         description: 'Why, for the people who read it. Leave it out when the title says it all.',
+      },
+      to_original: {
+        type: 'boolean',
+        description: 'Send the changes of a copy to the public repository it was made from.',
       },
     },
     required: ['repository', 'branch', 'title'],
@@ -243,6 +248,36 @@ function numbered(value: unknown): number {
   return value;
 }
 
+async function sendToOriginal(
+  client: T3xClient,
+  projectId: string,
+  branch: string,
+  { title, description }: Record<string, unknown>
+) {
+  const original = await client.getProjectOriginal(projectId, branch);
+  if (!original)
+    throw new T3xApiError(
+      'NOT_FOUND',
+      'This repository is not a copy, or its original takes no changes from a copy.',
+      404
+    );
+  const sent = await client.sendToOriginal(projectId, {
+    branch,
+    expected_commit: original.head,
+    ...(original.branch_exists ? {} : { new_branch: original.branch }),
+    title: (title as string).trim(),
+    ...(text(description) ? { description } : {}),
+  });
+  return {
+    repository: sent.name,
+    number: sent.number,
+    branch: original.branch,
+    into: 'main',
+    page: `/${sent.name}/pull-requests?pr=${sent.number}`,
+    next_step: `Say that the changes wait as pull request #${sent.number} in ${sent.name}. Its owner decides.`,
+  };
+}
+
 export const createPullRequestHandler: ToolHandler = async (args, options) =>
   withTransitionApi(async (client) => {
     const { repository, branch, into = 'main', title, description } = args;
@@ -253,6 +288,7 @@ export const createPullRequestHandler: ToolHandler = async (args, options) =>
       branch,
       options
     );
+    if (args.to_original === true) return sendToOriginal(client, projectId, source.name, args);
     const { branch: target } = await repositoryBranch(client, repository, into, options);
     const open = await refreshPullRequest(client, projectId, source.name, target.name);
     if (open) return describePullRequest(client, projectId, open);
@@ -324,7 +360,17 @@ export const updatePullRequestHandler: ToolHandler = async (args, options) =>
     if (action === 'resolve_comment' && !text(comment_id)) throw needs('a comment_id');
     if (action === 'edit' && !text(title) && typeof description !== 'string')
       throw needs('a title or a description');
-    const projectId = await repositoryProject(client, args.repository);
+    const { projectId, visitor } = await repositoryOrPublic(client, args.repository);
+    if (visitor) {
+      if (action !== 'comment')
+        throw new T3xApiError(
+          'FORBIDDEN',
+          'In a public repository of somebody else you can only comment.',
+          403
+        );
+      await client.commentOnPublicPullRequest(projectId, number, body as string);
+      return { number, commented: true };
+    }
     switch (action as (typeof UPDATES)[number]) {
       case 'comment':
         await client.commentOnPullRequest(projectId, number, { body: body as string });

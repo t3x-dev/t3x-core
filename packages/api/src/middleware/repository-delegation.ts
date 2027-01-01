@@ -36,6 +36,7 @@ export async function repositoryDelegationMiddleware(c: Context<AppEnv>, next: N
   if (isAppConnectionKey(id)) {
     const request = await resolveConnectionRequest(c, db, id);
     if (!request) return denied();
+    if (request.connection.allProjects) c.set('throughAllProjects', true);
     c.set('managedRepositoryDelegation', true);
     if (!request.key) {
       const { connection } = request;

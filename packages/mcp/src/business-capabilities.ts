@@ -16,7 +16,7 @@ type ExposureRule = {
 const GROUPS = {
   context: { tools: ['t3x_context'] },
   repositories: {
-    tools: ['t3x_resolve_repository'],
+    tools: ['t3x_resolve_repository', 't3x_public'],
     operations: {
       t3x_query: {
         parameter: 'target',

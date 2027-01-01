@@ -2,7 +2,7 @@ import type { TransitionScope } from '@t3x-dev/core';
 import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { AnyDB } from '../adapters';
 import { projects } from '../schema';
-import { apiKeys, projectGrants, repositoryAgentDelegations } from '../schema-trees';
+import { apiKeys, projectGrants, repositoryAgentDelegations, users } from '../schema-trees';
 import { findUserProfilesByIds } from './users';
 
 export type DelegationMode = 'read' | 'prepare' | 'commit';
@@ -165,7 +165,8 @@ export async function listProjectMachineActors(db: AnyDB, projectId: string, key
     .where(
       and(
         inArray(apiKeys.id, keyIds),
-        eq(apiKeys.projectId, projectId),
+        // An app of a visitor has no key for this project. Whoever asks knows its id from a record.
+        or(eq(apiKeys.projectId, projectId), eq(apiKeys.credentialKind, 'mcp')),
         ne(apiKeys.principalKind, 'human')
       )
     );
@@ -187,6 +188,16 @@ export async function findAppOwner(db: AnyDB, actorId: string) {
     .from(apiKeys)
     .where(eq(apiKeys.id, keyId));
   return key?.owner ? `user:${key.owner}` : null;
+}
+
+/** What apps are called, and for whom they work. Apps without a person are left out. */
+export async function findAppNames(db: AnyDB, keyIds: string[]) {
+  if (!keyIds.length) return [];
+  return db
+    .select({ id: apiKeys.id, name: apiKeys.name, username: users.username })
+    .from(apiKeys)
+    .innerJoin(users, eq(users.id, apiKeys.delegatorUserId))
+    .where(and(inArray(apiKeys.id, keyIds), eq(apiKeys.credentialKind, 'mcp')));
 }
 
 /** Serialize rotation, revocation and permission edits for one client and delegator. */
