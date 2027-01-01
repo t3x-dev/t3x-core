@@ -89,6 +89,14 @@ export async function parseUrl(url: string): Promise<ParseResult> {
   }
 
   const contentType = response.headers.get('content-type') ?? '';
+  // A PDF or an image read as text would be noise that looks like a page.
+  if (
+    contentType &&
+    !/^(text\/|application\/([\w.+-]*\+)?(xml|xhtml|json))/i.test(contentType.trim())
+  )
+    throw new Error(
+      `This link opens a file (${contentType.split(';')[0]}), not a web page. Attach the file.`
+    );
   const rawText = await response.text();
 
   // Truncate if needed

@@ -40,6 +40,7 @@ import {
   type InferenceUsage,
   type MeteredInferenceCall,
 } from './inference';
+import { hasParts, type MaterialPage, materialPageUri, readMaterialPages } from './material-pages';
 import { outOfScopeOperation, trialWorkspaceProposal } from './proposal-generation-trial';
 import { matchOperationsToChanges } from './proposal-operation-intent';
 import { type CommentAddress, commentUri, findComment } from './pull-request-comments';
@@ -258,6 +259,8 @@ export interface ProposalGenerationRequest {
   /** Optional exact write paths for a focused Compose instruction. Never grants authority. */
   onlyPaths?: string[];
   sourceMaterialIds: string[];
+  /** Single pages of a long file, each a source of its own. */
+  sourcePages?: MaterialPage[];
   sourceTurnHashes?: string[];
   /** Comments on a pull request that the person asked to act on. */
   sourceComments?: CommentAddress[];
@@ -454,6 +457,13 @@ function generationRequestFacts(request: ProposalGenerationRequest): ProtocolVal
     instruction: request.instruction,
     ...(request.onlyPaths ? { only_paths: [...new Set(request.onlyPaths)].sort() } : {}),
     source_material_ids: [...new Set(request.sourceMaterialIds)].sort(),
+    ...(request.sourcePages?.length
+      ? {
+          source_pages: request.sourcePages
+            .map(({ materialId, page }) => `${materialId}/${page}`)
+            .sort(),
+        }
+      : {}),
     ...(request.sourceTurnHashes?.length
       ? { source_turn_hashes: [...new Set(request.sourceTurnHashes)].sort() }
       : {}),
@@ -684,7 +694,7 @@ export function prepareWorkspaceProposal(
   };
 }
 
-function materialUri(projectId: string, materialId: string): string {
+export function materialUri(projectId: string, materialId: string): string {
   return `t3x://projects/${encodeURIComponent(projectId)}/materials/${encodeURIComponent(materialId)}`;
 }
 
@@ -738,7 +748,8 @@ export async function resolveProposalGenerationSources(
   projectId: string,
   sourceMaterialIds: readonly string[],
   sourceTurnHashes: readonly string[] = [],
-  sourceComments: readonly CommentAddress[] = []
+  sourceComments: readonly CommentAddress[] = [],
+  sourcePages: readonly MaterialPage[] = []
 ): Promise<ProposalGenerationSourceInput[]> {
   const ids = [...new Set(sourceMaterialIds.map((id) => id.trim()))].sort();
   if (ids.some((id) => id.length === 0)) {
@@ -774,6 +785,7 @@ export async function resolveProposalGenerationSources(
       ...(material.title === undefined ? {} : { title: sourceTitle(material) }),
     };
   });
+  documents.push(...(await resolvePageSources(db, projectId, sourcePages)));
   const hashes = [...new Set(sourceTurnHashes)].sort();
   const turns = await Promise.all(hashes.map((hash) => findTurnByHash(db, hash)));
   for (const hash of hashes) {
@@ -814,6 +826,49 @@ export async function resolveProposalGenerationSources(
     });
   }
   return documents;
+}
+
+/** Each page is read from the original, so words from anywhere in a long file can be quoted. */
+async function resolvePageSources(
+  db: AnyDB,
+  projectId: string,
+  sourcePages: readonly MaterialPage[]
+): Promise<ProposalGenerationSourceInput[]> {
+  const ids = [...new Set(sourcePages.map(({ materialId }) => materialId))].sort();
+  if (!ids.length) return [];
+  const materials = new Map((await findMaterialsByIds(db, ids)).map((found) => [found.id, found]));
+  const sources: ProposalGenerationSourceInput[] = [];
+  for (const id of ids) {
+    const material = materials.get(id);
+    if (
+      material?.project_id !== projectId ||
+      material.archived_at ||
+      isMachineIngestedMaterial(material)
+    )
+      throw new ProposalGenerationContextError(
+        `Source material ${id} is unavailable in project ${projectId}`
+      );
+    const texts = await readMaterialPages(db, material);
+    const wanted = sourcePages.filter(({ materialId }) => materialId === id);
+    for (const page of [...new Set(wanted.map(({ page }) => page))].sort((a, b) => a - b)) {
+      const content = texts[page - 1];
+      if (!content?.trim())
+        throw new ProposalGenerationContextError(
+          `Page ${page} of material ${id} has no text to quote`
+        );
+      sources.push({
+        materialId: id,
+        resource: {
+          uri: materialPageUri(projectId, { materialId: id, page }),
+          mediaType: 'text/plain;charset=utf-8',
+          digest: sha256(content),
+        },
+        content,
+        title: `${material.filename ?? material.title ?? 'File'}, ${hasParts(material) ? 'part' : 'page'} ${page}`,
+      });
+    }
+  }
+  return sources;
 }
 
 export function proposalTurnUri(projectId: string, conversationId: string, hash: string) {
@@ -970,7 +1025,8 @@ async function generateContentTransitionProposal(
       input.projectId,
       input.request.sourceMaterialIds,
       input.request.sourceTurnHashes,
-      input.request.sourceComments
+      input.request.sourceComments,
+      input.request.sourcePages
     );
     const images = await resolveProposalGenerationImages(
       input.db,

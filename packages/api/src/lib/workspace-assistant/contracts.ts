@@ -2,6 +2,7 @@ import type { WorkspaceChatBlock, WorkspaceRichMessage } from '@t3x-dev/api-clie
 import type { DraftActionLedger, DraftDocument, DraftYOp } from '@t3x-dev/application';
 import type { LLMPrompt, LLMProvider } from '@t3x-dev/core';
 import type { InferenceScope } from '../inference';
+import type { MaterialPage } from '../material-pages';
 import type { GenerationModel } from '../model-runtime-contract';
 import type {
   ProposalGenerationImageInput,
@@ -44,6 +45,9 @@ export interface AssistantOpenProposal {
   operations: DraftYOp[];
   paths: string[];
   turnHashes: string[];
+  pages?: MaterialPage[];
+  /** Whole files, and the kept stretches of web pages. */
+  materialIds?: string[];
   comments: CommentAddress[];
 }
 export interface AssistantFieldChange {

@@ -183,3 +183,29 @@ it('names the values a change writes and not the parts that hold them', () => {
   ).toBe('summary › audience');
   expect(writtenPlaces(['a/b', 'a/c', 'a/d', 'a/e'])).toBe('a › b, a › c, a › d, 1 more');
 });
+it('opens the page that the AI read when the same words are on several pages', async () => {
+  locate.mockResolvedValue({
+    material_id: 'm1',
+    name: 'handbook.pdf',
+    has_file: true,
+    found: true,
+    pages: [3, 37],
+  });
+  const page = { uri: 't3x://projects/p/materials/m1/pages/37' };
+  const locator = { scheme: 't3x.text-quote/v1', value: { quote: 'timeout is 75' } };
+  render(
+    <ActionSources
+      action={action({
+        context: { sources: [page] },
+        bindings: [{ paths: ['a/b'], reason, evidence: [{ resource: page, locator }] }],
+      })}
+      projectId="p"
+      expanded
+    />
+  );
+  expect(await screen.findByRole('link', { name: /Open page 37/ })).toHaveAttribute(
+    'href',
+    '/api/v1/projects/p/materials/m1/file#page=37'
+  );
+  expect(screen.queryByText('The AI also read')).toBeNull();
+});

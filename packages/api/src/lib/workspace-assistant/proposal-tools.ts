@@ -1,18 +1,22 @@
 import { AssistantSchemaSettingsProposalInputSchema } from '@t3x-dev/api-client';
 import { z } from 'zod';
+import type { MaterialPage } from '../material-pages';
 import {
   generateTransitionProposal,
+  materialUri,
   ProposalGenerationDraftError,
   ProposalGenerationNoChangeError,
 } from '../proposal-generation';
 import { defaultProposalGenerationModel } from '../proposal-generation-model';
 import { requestTurnHashes, restoresSupersededValue, selectedScalarPath } from './activity';
 import type { AssistantCapabilities } from './contracts';
+import { keepReading, readingKey } from './link-tools';
+import { AssistantInputError } from './mistakes';
 import type { AssistantCapabilityInput, ToolContext } from './tool-context';
 
 export function createProposalTools(
   input: AssistantCapabilityInput,
-  { capability, prepared, history, focus, version }: ToolContext
+  { capability, prepared, history, focus, readings, version }: ToolContext
 ): AssistantCapabilities {
   const { proposal, schemaSettings } = input;
   if (!proposal) return {};
@@ -86,6 +90,38 @@ export function createProposalTools(
                 ),
             }
           : {}),
+        ...(prepared.sources?.some(({ materialId }) => materialId)
+          ? {
+              sourcePages: z
+                .array(
+                  z.strictObject({
+                    materialId: z.string().min(1).max(200),
+                    page: z.number().int().positive(),
+                  })
+                )
+                .max(10)
+                .default([])
+                .describe(
+                  'The pages of selected files that this edit follows from, as returned by searchSources or readSource. T3X then quotes from exactly these pages. Leave empty for a file without pages or an edit that does not come from a file.'
+                ),
+            }
+          : {}),
+        ...(rich
+          ? {
+              sourceLinks: z
+                .array(
+                  z.strictObject({
+                    url: z.string().min(1).max(2_000),
+                    start: z.number().int().min(0),
+                  })
+                )
+                .max(5)
+                .default([])
+                .describe(
+                  'The url and start of the web page stretches that this edit follows from, as returned by readLink in this reply. T3X keeps that stretch and quotes from it.'
+                ),
+            }
+          : {}),
         ...(prepared.comments?.length
           ? {
               commentIds: z
@@ -110,6 +146,8 @@ export function createProposalTools(
         previewOnly,
         dropOpenProposal,
         commentIds = [],
+        sourcePages: requestedPages = [],
+        sourceLinks: requestedLinks = [],
         ...requested
       },
       operationId
@@ -155,6 +193,43 @@ export function createProposalTools(
         ...(prepared.comments ?? []).filter(({ id }) => (commentIds as string[]).includes(id)),
         ...(open?.comments ?? []),
       ].filter(({ id }, index, all) => all.findIndex((other) => other.id === id) === index);
+      const selected = new Set(prepared.sources.flatMap(({ materialId }) => materialId ?? []));
+      const pages = requestedPages as MaterialPage[];
+      if (pages.some(({ materialId }) => !selected.has(materialId)))
+        return blocked('That file is not attached to this chat. Attach it and ask again.');
+      const sourcePages = [
+        ...pages,
+        ...(open?.pages ?? []).filter(({ materialId }) => selected.has(materialId)),
+      ].filter(
+        ({ materialId, page }, index, all) =>
+          all.findIndex((other) => other.materialId === materialId && other.page === page) === index
+      );
+      const links = (requestedLinks as Array<{ url: string; start: number }>).map((link) => {
+        const reading = readings.get(readingKey(link.url, link.start));
+        if (!reading)
+          throw new AssistantInputError(
+            `Open ${link.url} with readLink first, and send the url and start that it returns.`
+          );
+        return reading;
+      });
+      const linkIds: string[] = [];
+      for (const reading of new Set(links))
+        linkIds.push(
+          await keepReading(
+            input.db,
+            prepared.input.projectId,
+            reading,
+            input.actor.kind === 'human' ? input.actor.id : undefined
+          )
+        );
+      const sourceMaterialIds = [
+        ...new Set([
+          ...prepared.sources.flatMap(({ materialId }) => materialId ?? []),
+          ...linkIds,
+          ...(open?.materialIds ?? []),
+        ]),
+        // The named pages take the place of the opening pages of the same file.
+      ].filter((id) => !sourcePages.some(({ materialId }) => materialId === id));
       const request = {
         workspaceId: prepared.input.workspaceId,
         expectedRevision: prepared.workspaceRevision,
@@ -182,6 +257,18 @@ export function createProposalTools(
                   JSON.stringify(open.operations),
               ]
             : []),
+          ...(sourcePages.length
+            ? [
+                'The edit follows from single pages of a file. They are Sources whose uri holds /pages/. Quote the words on the page as evidence for each value that follows from it.',
+              ]
+            : []),
+          ...(linkIds.length
+            ? [
+                'The edit follows from a web page. Its text is the Source with the uri ' +
+                  linkIds.map((id) => materialUri(prepared.input.projectId, id)).join(' and ') +
+                  '. Quote the words on the page as evidence for each value that follows from it.',
+              ]
+            : []),
           ...(sourceComments.length
             ? [
                 'The user asked to act on comments that people wrote. They are Sources whose uri holds /comments/. Quote the comment as evidence for each value that follows from it.',
@@ -197,9 +284,8 @@ export function createProposalTools(
         // not silently become mutation evidence.
         sourceTurnHashes,
         sourceComments: sourceComments.map(({ pullRequest, id }) => ({ pullRequest, id })),
-        sourceMaterialIds: prepared.sources.flatMap((source) =>
-          source.materialId ? [source.materialId] : []
-        ),
+        sourceMaterialIds,
+        sourcePages,
         imageMaterialIds: prepared.images.map((image) => image.materialId),
       };
       const userTurn = prepared.turns.find(

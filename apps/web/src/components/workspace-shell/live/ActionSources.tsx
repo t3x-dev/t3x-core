@@ -10,6 +10,7 @@ import {
 import {
   describeComment,
   describeQuoteLocation,
+  reportedSourceHref,
   sourceFileHref,
 } from '@/domain/workspaces/reportedSource';
 import { useProjectMaterials } from '@/hooks/materials/useProjectMaterials';
@@ -109,11 +110,29 @@ function Reference({
       </SourceBox>
     );
   const file = materials.find((material) => material.id === source.name);
+  const page = reportedSourceHref(
+    file?.source_type === 'url' ? String(file.metadata?.source_url ?? '') : undefined
+  );
+  if (file && page)
+    return (
+      <SourceBox kind="web" name={file.title} note={note}>
+        <p>No exact words recorded.</p>
+        <SourceLink href={page}>Open page</SourceLink>
+      </SourceBox>
+    );
+  // A long file without pages is read in parts, which mean nothing to a person.
+  const at = typeof file?.metadata?.part_count === 'number' ? undefined : source.page;
   return (
-    <SourceBox kind="file" name={file?.filename || file?.title || 'File'} note={note}>
+    <SourceBox
+      kind="file"
+      name={`${file?.filename || file?.title || 'File'}${at ? `, page ${at}` : ''}`}
+      note={note}
+    >
       <p>No exact words recorded.</p>
       {file?.source_type === 'document' && file.filename && (
-        <SourceLink href={sourceFileHref(projectId, { materialId: file.id })}>Open file</SourceLink>
+        <SourceLink href={sourceFileHref(projectId, { materialId: file.id, page: at })}>
+          {at ? `Open page ${at}` : 'Open file'}
+        </SourceLink>
       )}
     </SourceBox>
   );
@@ -121,6 +140,7 @@ function Reference({
 
 function MaterialQuote({
   materialId,
+  page,
   quote,
   projectId,
   note,
@@ -128,15 +148,25 @@ function MaterialQuote({
 }: {
   panel?: boolean;
   materialId: string;
+  /** The page the AI read, when the same words are on several pages. */
+  page?: number;
   quote: string;
   projectId: string;
   note?: string;
 }) {
   const location = useQuoteLocation(projectId, materialId, quote);
-  const { name = materialId, open, fact } = describeQuoteLocation(projectId, location);
+  const {
+    kind = 'file',
+    name = materialId,
+    open,
+    fact,
+  } = describeQuoteLocation(
+    projectId,
+    location && page && location.pages.includes(page) ? { ...location, pages: [page] } : location
+  );
   return (
     <SourceBox
-      kind="file"
+      kind={kind}
       name={name}
       quote={quote}
       before={location?.before}
@@ -184,6 +214,7 @@ function Citation({
     return visible ? (
       <MaterialQuote
         materialId={source.name}
+        page={source.page}
         quote={source.quote}
         projectId={projectId}
         note={note}

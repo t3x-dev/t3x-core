@@ -20,6 +20,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { composeActorLabel } from '@/domain/composePresentation';
 import {
   type ChangeCheckRow,
+  type ContentValidation,
   changeCheckRows,
   changeDecisionBlockers,
   isGeneratedChange,
@@ -71,7 +72,7 @@ export function ChangeDecisionPanel({
   view: TransitionViewV1;
   commitBlocker?: string;
   checksHref?: string;
-  contentValidation?: 'not_applicable';
+  contentValidation?: ContentValidation;
   embedded?: boolean;
   historical?: boolean;
 }) {
@@ -185,7 +186,9 @@ export function ChangeDecisionPanel({
     >
       <header
         className={
-          renderLayout && (QUIET.has(status.tone) || decided || historical) && !contentValidation
+          renderLayout &&
+          (QUIET.has(status.tone) || decided || historical) &&
+          contentValidation !== 'not_applicable'
             ? 'sr-only'
             : `border-b px-4 py-3 ${STATUS_TONE[status.tone].header}`
         }
@@ -429,7 +432,7 @@ function panelStatus(
   view: TransitionViewV1,
   acceptAllowed: boolean,
   overrideAllowed: boolean,
-  contentValidation?: 'not_applicable',
+  contentValidation?: ContentValidation,
   unresolved = false
 ) {
   if (view.decision.observation === 'supplied') {

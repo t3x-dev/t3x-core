@@ -19,6 +19,7 @@ import { SAME_CHANGES } from '@/domain/project/reviews';
 import { draftHref } from '@/domain/project/workspaceEntry';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import {
+  contentValidation,
   missingEvidence,
   workspaceCommitBlocker,
   workspaceDecisionView,
@@ -319,7 +320,7 @@ export function WorkspaceSnapshotReview({
       {state.recovery ? 'Check original result' : iconRefresh ? null : 'Refresh'}
     </Button>
   );
-  const contentValidation = schemaReview?.contentValidation ?? state.recordedValidation;
+  const validation = contentValidation(schemaReview, state.recordedValidation);
   const commitBlocker = workspaceCommitBlocker(schemaReview, decisionView);
   const label = snapshotNumber ? `Review · #${snapshotNumber}` : 'Review';
   const name = changes?.total ? changes.name : subjectChanges.schema && view ? 'Schema' : label;
@@ -679,7 +680,7 @@ export function WorkspaceSnapshotReview({
       working={state.deciding}
       readOnly={readOnly}
       onLocate={tool?.onLocate}
-      contentValidation={contentValidation}
+      contentValidation={validation}
       historical={Boolean(laterSnapshot || recorded || (decision && !commit))}
       branch={branch ?? null}
       busy={

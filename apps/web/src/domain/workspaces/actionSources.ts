@@ -27,6 +27,8 @@ function source(projectId: string, value: unknown) {
     const [area, id, kind, key, ...rest] = resource.uri.slice(prefix.length).split('/');
     if (!id || rest.length) return [];
     const name = decodeURIComponent(id);
+    if (area === 'materials' && kind === 'pages' && /^[1-9]\d*$/.test(key ?? ''))
+      return [{ name, page: Number(key) }];
     if (area === 'materials' && kind === undefined) return [{ name }];
     if (area !== 'conversations' || kind !== 'turns' || !key) return [];
     const hash = decodeURIComponent(key);
@@ -40,6 +42,8 @@ export interface SourceExcerpt {
   name: string;
   /** A message of a conversation. */
   hash?: string;
+  /** A page of a file. */
+  page?: number;
   /** A comment on this pull request. */
   pullRequest?: number;
   quote?: string;
@@ -82,7 +86,10 @@ export function actionSources(projectId: string, action: WorkspaceAuthoringActio
   const related = context.filter(
     (source) =>
       !bindings.some((binding) =>
-        binding.evidence.some((item) => item.hash === source.hash && item.name === source.name)
+        binding.evidence.some(
+          (item) =>
+            item.hash === source.hash && item.name === source.name && item.page === source.page
+        )
       )
   );
   return { bindings, related };

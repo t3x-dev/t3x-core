@@ -7,10 +7,13 @@ import {
   type GenerationModel,
   GenerationModelError,
 } from '../lib/model-runtime-contract';
+import { ProposalGenerationDraftError } from '../lib/proposal-generation';
 import type { AssistantEvent } from '../lib/workspace-assistant/contracts';
 import { runAssistantTurn } from '../lib/workspace-assistant/execution';
+import { AssistantInputError } from '../lib/workspace-assistant/mistakes';
 
 const usage = { inputTokens: 4, outputTokens: 2 };
+const answer = { tool_calls: [], text: 'Nothing changed.', usage };
 function invalidSchemaDefinition(): Error {
   try {
     normalizeYSchemaObject({ yschema: '0.1', name: 'Test', nodes: { scratchpad: { nodes: {} } } });
@@ -50,8 +53,6 @@ function fixture() {
 describe('metered Assistant loop', () => {
   it.each([
     ['repeated identity', 'readStructure', 'r1', /identity/],
-    ['unavailable tool', 'missing', 'r2', /not available/],
-    ['inherited key', 'constructor', 'r2', /not available/],
   ] as const)('checks the whole read batch before dispatch for %s', async (_case, name, id, error) => {
     const { input, events } = fixture();
     const execute = vi.fn();
@@ -81,29 +82,153 @@ describe('metered Assistant loop', () => {
     expect(events.map((e) => e.type)).toEqual(['capabilities']);
   });
   it.each([
-    ['newOperation', 'newOperation'],
-    ['readAction', 'requestProposal'],
-  ])('refuses unclassified or mismatched capabilities (%s)', async (name, definitionName) => {
+    ['missing', 'missing', false],
+    ['constructor', 'constructor', false],
+    ['newOperation', 'newOperation', true],
+    ['readAction', 'requestProposal', true],
+  ])('never runs an unknown or mismatched tool and lets the model choose again (%s)', async (name, definitionName, registered) => {
     const { input, events } = fixture();
     const execute = vi.fn();
-    const generateWithTools = vi.fn().mockResolvedValue({
-      tool_calls: [{ id: 'call', name, input: {} }],
-      usage,
-    });
-    await expect(
-      runAssistantTurn({
-        ...input,
-        provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
-        capabilities: {
-          [name]: {
-            definition: { name: definitionName, description: '', input_schema: {} },
-            execute,
-          },
+    const generateWithTools = vi
+      .fn()
+      .mockResolvedValueOnce({ tool_calls: [{ id: 'call', name, input: {} }], usage })
+      .mockResolvedValueOnce({ tool_calls: [], text: 'Answered without it.', usage });
+    await runAssistantTurn({
+      ...input,
+      provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
+      capabilities: {
+        readStructure: {
+          definition: { name: 'readStructure', description: '', input_schema: {} },
+          execute,
         },
-      })
-    ).rejects.toThrow('not available');
+        ...(registered
+          ? {
+              [name]: {
+                definition: { name: definitionName, description: '', input_schema: {} },
+                execute,
+              },
+            }
+          : {}),
+      },
+    });
     expect(execute).not.toHaveBeenCalled();
     expect(events.some((event) => event.type === 'operation')).toBe(false);
+    expect(JSON.stringify(generateWithTools.mock.calls[1]![0])).toContain('is not available');
+    expect(events.at(-1)).toEqual({ type: 'done', reason: 'completed' });
+  });
+
+  it('answers with what it has after repeated mistakes instead of ending the reply', async () => {
+    const { input, events } = fixture();
+    let step = 0;
+    const execute = vi.fn().mockRejectedValue(new AssistantInputError('Unknown path'));
+    const generateWithTools = vi.fn(async () => ({
+      tool_calls: [{ id: `r${++step}`, name: 'readStructure', input: {} }],
+      usage,
+    }));
+    const generateFromPrompt = vi.fn(async (_prompt: LLMPrompt) => ({
+      text: 'I could not find that value.',
+      usage,
+    }));
+    await runAssistantTurn({
+      ...input,
+      provider: { id: 'test', generateWithTools, generateFromPrompt } as unknown as LLMProvider,
+      capabilities: {
+        readStructure: {
+          definition: { name: 'readStructure', description: '', input_schema: {} },
+          execute,
+        },
+      },
+    });
+    expect(execute).toHaveBeenCalledTimes(4);
+    expect(generateFromPrompt).toHaveBeenCalledOnce();
+    expect(generateFromPrompt.mock.calls[0]![0].system).toContain('last step');
+    expect(JSON.stringify(generateFromPrompt.mock.calls[0]![0])).toContain('Unknown path');
+    expect(events).toContainEqual({ type: 'text', content: 'I could not find that value.' });
+    expect(events.at(-1)).toEqual({ type: 'done', reason: 'completed' });
+  });
+
+  it('keeps long reading inside one prompt and ends it with an answer', async () => {
+    const { input, events } = fixture();
+    let step = 0;
+    const prompts: string[] = [];
+    const generateWithTools = vi.fn(async (prompt: LLMPrompt) => {
+      prompts.push(JSON.stringify(prompt));
+      step += 1;
+      return {
+        tool_calls: [1, 2, 3].map((part) => ({
+          id: `r${step}-${part}`,
+          name: 'readStructure',
+          input: {},
+        })),
+        usage,
+      };
+    });
+    const generateFromPrompt = vi.fn(async (_prompt: LLMPrompt) => ({ text: 'Found.', usage }));
+    await runAssistantTurn({
+      ...input,
+      provider: { id: 'test', generateWithTools, generateFromPrompt } as unknown as LLMProvider,
+      capabilities: {
+        readStructure: {
+          definition: { name: 'readStructure', description: '', input_schema: {} },
+          execute: vi.fn(async () => ({ step, text: 'x'.repeat(15_000) })),
+        },
+      },
+    });
+    expect(generateWithTools).toHaveBeenCalledTimes(7);
+    const last = JSON.stringify(generateFromPrompt.mock.calls[0]![0]);
+    expect(last.length).toBeLessThan(140_000);
+    expect(last).toContain('Explain current Draft');
+    expect(last).toContain('removed to make room');
+    // The newest results stay.
+    expect(last).toContain('step\\":7');
+    expect(last).not.toContain('step\\":1,');
+    expect(prompts[1]).not.toContain('removed to make room');
+    expect(events.at(-1)).toEqual({ type: 'done', reason: 'completed' });
+  });
+
+  it.each([
+    ['rejected draft', new ProposalGenerationDraftError('items/walk has no field "length"'), true],
+    ['lost access', new Error('Access revoked'), false],
+  ] as const)('retries one failed edit only when the edit itself was wrong (%s)', async (_case, failure, retried) => {
+    const { input, events } = fixture();
+    const execute = vi
+      .fn()
+      .mockRejectedValueOnce(failure)
+      .mockResolvedValueOnce({ kind: 'content', status: 'candidate', transitionId: 't:1' });
+    const generateWithTools = vi
+      .fn()
+      .mockResolvedValueOnce({
+        tool_calls: [{ id: 'a', name: 'requestProposal', input: {} }],
+        usage,
+      })
+      .mockResolvedValueOnce({
+        tool_calls: [{ id: 'b', name: 'requestProposal', input: {} }],
+        usage,
+      });
+    const run = runAssistantTurn({
+      ...input,
+      provider: {
+        id: 'test',
+        generateWithTools,
+        generateFromPrompt: vi.fn(async () => ({ text: 'Proposed.', usage })),
+      } as unknown as LLMProvider,
+      capabilities: {
+        requestProposal: {
+          definition: { name: 'requestProposal', description: '', input_schema: {} },
+          execute,
+        },
+      },
+    });
+    if (!retried) {
+      await expect(run).rejects.toBe(failure);
+      expect(execute).toHaveBeenCalledOnce();
+      return;
+    }
+    await run;
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(execute.mock.calls[0]![1]).not.toBe(execute.mock.calls[1]![1]);
+    expect(JSON.stringify(generateWithTools.mock.calls[1]![0])).toContain('has no field');
+    expect(events).toContainEqual({ type: 'proposal_ready', transitionId: 't:1' });
   });
 
   it('shows a provider web search and saves the text that links its sources', async () => {
@@ -221,22 +346,24 @@ describe('metered Assistant loop', () => {
       name,
       input: {},
     }));
-    const generateWithTools = vi.fn().mockResolvedValue({ tool_calls: calls, usage });
-    await expect(
-      runAssistantTurn({
-        ...input,
-        provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
-        capabilities: Object.fromEntries(
-          calls.map(({ name }) => [
-            name,
-            {
-              definition: { name, description: name, input_schema: {} },
-              execute: vi.fn(),
-            },
-          ])
-        ),
-      })
-    ).rejects.toThrow('separately');
+    const generateWithTools = vi
+      .fn()
+      .mockResolvedValueOnce({ tool_calls: calls, usage })
+      .mockResolvedValueOnce(answer);
+    await runAssistantTurn({
+      ...input,
+      provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
+      capabilities: Object.fromEntries(
+        calls.map(({ name }) => [
+          name,
+          {
+            definition: { name, description: name, input_schema: {} },
+            execute: vi.fn(),
+          },
+        ])
+      ),
+    });
+    expect(JSON.stringify(generateWithTools.mock.calls[1]![0])).toContain('invalid_tool_batch');
     expect(events.some((event) => event.type === 'operation')).toBe(false);
   });
 
@@ -281,32 +408,34 @@ describe('metered Assistant loop', () => {
   ])('blocks a second %s before either write and suppresses premature success text', async (name) => {
     const { input, events } = fixture();
     const write = vi.fn();
-    const generateWithTools = vi.fn().mockResolvedValue({
-      tool_calls: [
-        { id: 'first', name: 'requestProposal', input: {} },
-        { id: 'other', name, input: {} },
-      ],
-      _rawAssistantContent: [{ type: 'text', text: 'Saved!' }],
-      usage,
-    });
-    await expect(
-      runAssistantTurn({
-        ...input,
-        provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
-        capabilities: {
-          requestProposal: {
-            definition: { name: 'requestProposal', description: 'Edit', input_schema: {} },
-            execute: write,
-          },
-          applyUserEdit: {
-            definition: { name: 'applyUserEdit', description: 'Save', input_schema: {} },
-            execute: write,
-          },
-        },
+    const generateWithTools = vi
+      .fn()
+      .mockResolvedValueOnce({
+        tool_calls: [
+          { id: 'first', name: 'requestProposal', input: {} },
+          { id: 'other', name, input: {} },
+        ],
+        _rawAssistantContent: [{ type: 'text', text: 'Saved!' }],
+        usage,
       })
-    ).rejects.toThrow('one proposal');
+      .mockResolvedValueOnce(answer);
+    await runAssistantTurn({
+      ...input,
+      provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
+      capabilities: {
+        requestProposal: {
+          definition: { name: 'requestProposal', description: 'Edit', input_schema: {} },
+          execute: write,
+        },
+        applyUserEdit: {
+          definition: { name: 'applyUserEdit', description: 'Save', input_schema: {} },
+          execute: write,
+        },
+      },
+    });
     expect(write).not.toHaveBeenCalled();
-    expect(events.map((event) => event.type)).toEqual(['capabilities']);
+    expect(events.map((event) => event.type)).toEqual(['capabilities', 'text', 'done']);
+    expect(JSON.stringify(events)).not.toContain('Saved!');
   });
 
   it.each([
@@ -331,7 +460,8 @@ describe('metered Assistant loop', () => {
             : { name: 'askClarification', input: question, id: 'question' },
         ],
         usage,
-      });
+      })
+      .mockResolvedValueOnce(answer);
     const run = runAssistantTurn({
       ...input,
       provider: {
@@ -350,14 +480,14 @@ describe('metered Assistant loop', () => {
         },
       },
     });
-    if (repeated) await expect(run).rejects.toThrow('Draft path');
-    else {
-      await run;
-      expect(events.at(-1)).toEqual({ type: 'done', reason: 'awaiting_answer' });
-    }
+    await run;
+    expect(events.at(-1)).toEqual({
+      type: 'done',
+      reason: repeated ? 'completed' : 'awaiting_answer',
+    });
     expect(card).not.toHaveBeenCalled();
     expect(ask).toHaveBeenCalledTimes(repeated ? 0 : 1);
-    expect(generateWithTools).toHaveBeenCalledTimes(2);
+    expect(generateWithTools).toHaveBeenCalledTimes(repeated ? 3 : 2);
     expect(JSON.stringify(generateWithTools.mock.calls[1]![0])).toContain('invalid_schema_target');
     expect(events.some((e) => e.type === 'operation' && e.name === 'showSchemaChangeCard')).toBe(
       false
@@ -404,7 +534,7 @@ describe('metered Assistant loop', () => {
     expect(events.at(-1)).toEqual({ type: 'done', reason: 'awaiting_confirmation' });
   });
   it.each([
-    ['invalid definition', 2],
+    ['invalid definition', 4],
     ['permission failure', 1],
   ] as const)('bounds Schema card correction for %s', async (kind, attempts) => {
     const { input } = fixture();
@@ -416,18 +546,22 @@ describe('metered Assistant loop', () => {
       tool_calls: [{ id: `card-${++step}`, name: 'showSchemaChangeCard', input: {} }],
       usage,
     }));
-    await expect(
-      runAssistantTurn({
-        ...input,
-        provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
-        capabilities: {
-          showSchemaChangeCard: {
-            definition: { name: 'showSchemaChangeCard', description: 'settings', input_schema: {} },
-            execute,
-          },
+    const run = runAssistantTurn({
+      ...input,
+      provider: {
+        id: 'test',
+        generateWithTools,
+        generateFromPrompt: vi.fn(async () => answer),
+      } as unknown as LLMProvider,
+      capabilities: {
+        showSchemaChangeCard: {
+          definition: { name: 'showSchemaChangeCard', description: 'settings', input_schema: {} },
+          execute,
         },
-      })
-    ).rejects.toBe(failure);
+      },
+    });
+    if (attempts > 1) await run;
+    else await expect(run).rejects.toBe(failure);
     expect(execute).toHaveBeenCalledTimes(attempts);
     expect(generateWithTools).toHaveBeenCalledTimes(attempts);
   });
@@ -507,30 +641,31 @@ describe('metered Assistant loop', () => {
   it('rejects a batch combining settings with a write before executing either tool', async () => {
     const { input } = fixture();
     const execute = vi.fn();
-    const generateWithTools = vi.fn(async () => ({
-      tool_calls: [
-        { id: 'write', name: 'requestProposal', input: {} },
-        { id: 'settings', name: 'showSchemaChangeCard', input: {} },
-      ],
-      stop_reason: 'tool_use',
-      usage,
-    }));
-    await expect(
-      runAssistantTurn({
-        ...input,
-        provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
-        capabilities: {
-          showSchemaChangeCard: {
-            definition: { name: 'showSchemaChangeCard', description: 'settings', input_schema: {} },
-            execute,
-          },
-          requestProposal: {
-            definition: { name: 'requestProposal', description: 'proposal', input_schema: {} },
-            execute,
-          },
-        },
+    const generateWithTools = vi
+      .fn()
+      .mockResolvedValueOnce({
+        tool_calls: [
+          { id: 'write', name: 'requestProposal', input: {} },
+          { id: 'settings', name: 'showSchemaChangeCard', input: {} },
+        ],
+        stop_reason: 'tool_use',
+        usage,
       })
-    ).rejects.toThrow('separate tool step');
+      .mockResolvedValueOnce(answer);
+    await runAssistantTurn({
+      ...input,
+      provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
+      capabilities: {
+        showSchemaChangeCard: {
+          definition: { name: 'showSchemaChangeCard', description: 'settings', input_schema: {} },
+          execute,
+        },
+        requestProposal: {
+          definition: { name: 'requestProposal', description: 'proposal', input_schema: {} },
+          execute,
+        },
+      },
+    });
     expect(execute).not.toHaveBeenCalled();
   });
   it.each([
@@ -834,9 +969,11 @@ describe('metered Assistant loop', () => {
         execute: vi.fn(),
       },
     };
+    // The same call identity comes back, which can never be matched to a result.
     await expect(runAssistantTurn({ ...input, provider, capabilities })).rejects.toThrow(
-      'not available'
+      'identity'
     );
+    expect(capabilities.readStructure.execute).not.toHaveBeenCalled();
     input.assertCurrent.mockRejectedValueOnce(new Error('Revision changed'));
     const called = vi.mocked(provider.generateWithTools!).mock.calls.length;
     await expect(runAssistantTurn({ ...input, provider, capabilities })).rejects.toThrow(
@@ -860,7 +997,8 @@ it('stops for one editable clarification and rejects a mixed question and write 
     .mockResolvedValueOnce({
       tool_calls: [{ id: 'p', name: 'requestProposal', input: {} }, ask],
       usage,
-    });
+    })
+    .mockResolvedValueOnce(answer);
   const execute = vi.fn().mockResolvedValue({ status: 'awaiting_answer', question });
   const write = vi.fn();
   const args = {
@@ -882,7 +1020,8 @@ it('stops for one editable clarification and rejects a mixed question and write 
     { type: 'text', content: question.question },
     { type: 'done', reason: 'awaiting_answer' },
   ]);
-  await expect(runAssistantTurn(args)).rejects.toThrow(/separately/);
+  await runAssistantTurn(args);
+  expect(JSON.stringify(generateWithTools.mock.calls[2]![0])).toContain('invalid_tool_batch');
   expect(execute).toHaveBeenCalledOnce();
   expect(write).not.toHaveBeenCalled();
 });

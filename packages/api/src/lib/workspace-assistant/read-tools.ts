@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { actionFields, actionsByTurn } from './activity';
 import type { AssistantCapabilities } from './contracts';
 import { RESULT_CHARS, readPart, searchDocument } from './document-parts';
+import { AssistantInputError } from './mistakes';
 import type { ToolContext } from './tool-context';
 
 export function bounded(value: unknown, ...fallbacks: unknown[]) {
@@ -128,7 +129,8 @@ export function createReadTools(
         .strict(),
       async ({ actionId, path }) => {
         const action = selectedActionView(prepared.ledger, actionId);
-        if (!action) throw new TypeError('Unknown action');
+        if (!action)
+          throw new AssistantInputError('Unknown action. Use an actionId from recentActivity.');
         const fields = history.get(actionId) ?? actionFields(prepared, action.action);
         history.set(actionId, fields);
         const details = {
@@ -179,34 +181,6 @@ export function createReadTools(
           entries,
           nextBeforeSequence: entries.length === limit ? entries.at(-1)!.sequence : null,
         });
-      }
-    ),
-    searchSources: capability(
-      'searchSources',
-      'Search only authorized selected original documents. Returns exact excerpts and source versions, never model-generated evidence.',
-      z.object({ query: z.string().min(1).max(200) }).strict(),
-      async ({ query }) => {
-        return {
-          ...version,
-          scope: 'selected_documents',
-          matches: prepared.sources
-            .flatMap((source) => {
-              const index = source.content.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
-              if (index < 0) return [];
-              const start = Math.max(0, index - 160),
-                end = Math.min(source.content.length, index + query.length + 500);
-              return [
-                {
-                  materialId: source.materialId,
-                  resource: source.resource,
-                  start,
-                  end,
-                  quote: source.content.slice(start, end),
-                },
-              ];
-            })
-            .slice(0, 8),
-        };
       }
     ),
   };
