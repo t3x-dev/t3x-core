@@ -30,6 +30,11 @@ export function contentChecks<T extends { kind?: string }>(checks: readonly T[])
   return checks.filter(({ kind }) => !kind || !BRANCH_CHECKS.has(kind));
 }
 
+/** A new draft is saved with a comparison that waits for somebody to start it. */
+export const checksRan = (checks: readonly { kind?: string; status: string }[]) =>
+  checks.length > 0 &&
+  !checks.some(({ kind, status }) => kind === 'merge_simulation' && status === 'pending');
+
 const CHECK_TITLES: Record<string, string> = {
   'Schema three-way merge': 'Schemas of both branches fit together',
   'Merged content against merged Schema': 'Values follow the Schema',

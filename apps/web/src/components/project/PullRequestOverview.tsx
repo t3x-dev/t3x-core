@@ -6,7 +6,7 @@ import { NumberedWords } from '@/components/issues/NumberedWords';
 import { CheckBlocks, Fact, Facts } from '@/components/page/Facts';
 import type { ItemStatus } from '@/domain/format/itemStatus';
 import { changePlaces } from '@/domain/format/valueText';
-import { contentChecks, passedCheckCount } from '@/domain/project/checks';
+import { checksRan, contentChecks, passedCheckCount } from '@/domain/project/checks';
 import type { PullRequestActivity } from '@/domain/project/pullRequestActivity';
 import { pullRequestChanges } from '@/domain/project/pullRequestChanges';
 import { DecisionTally } from './DecisionTally';
@@ -140,7 +140,7 @@ export function PullRequestOverview({
       <Facts label="Pull request">
         <Fact
           name={terminal ? 'Checks then' : 'Checks'}
-          value={checksValue(checks, Boolean(pullRequest.checks?.length))}
+          value={checksValue(checks, checksRan(pullRequest.checks ?? []))}
           icon={<ListChecks />}
           tone="checks"
           status={terminal ? undefined : checksStatus(checks, outdated)}

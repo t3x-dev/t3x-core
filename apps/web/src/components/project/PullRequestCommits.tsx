@@ -66,7 +66,7 @@ export function PullRequestCommits({
           key={commit.hash}
           name={historyTitle(commit)}
           icon={commit.parents.length > 1 ? <GitMerge aria-label="Merge commit" /> : undefined}
-          value={revisionLabel(commit)}
+          value={`Commit ${revisionLabel(commit)}`}
           quiet
           who={participantName(commit, name)}
           time={commit.committed_at}

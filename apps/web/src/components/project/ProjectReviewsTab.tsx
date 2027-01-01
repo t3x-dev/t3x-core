@@ -25,6 +25,7 @@ import { formatUserFacingError } from '@/domain/format/errors';
 import { shortHash } from '@/domain/format/formatters';
 import type { ItemStatus } from '@/domain/format/itemStatus';
 import {
+  checksRan,
   checkTitle,
   contentChecks,
   describePullRequestCheck,
@@ -1581,8 +1582,8 @@ function describeCheckStates(pr: ProjectPullRequest) {
     pr.checkStates ?? pr.checks;
   if (!recorded) return 'View checks';
   const states = contentChecks(recorded);
-  if (recorded.length && !states.length) return 'No checks';
-  if (!recorded.length)
+  if (checksRan(recorded) && !states.length) return 'No checks';
+  if (!states.length)
     return pr.status === 'open' || pr.status === 'checking' ? 'No results yet' : 'None recorded';
   if (pr.readinessCurrent === false && (pr.status === 'ready' || pr.status === 'blocked'))
     return `${states.length} ${states.length === 1 ? 'check' : 'checks'} from an earlier version`;
@@ -2536,7 +2537,7 @@ function PullRequestDetailView({
       : 'No unresolved conflicts',
     checks.length
       ? `Checks: ${passedCheckCount(checks)}`
-      : pullRequest.checks?.length
+      : checksRan(pullRequest.checks ?? [])
         ? ''
         : 'No recorded checks',
     unblocked &&
@@ -2826,7 +2827,10 @@ function PullRequestDetailView({
                   outdated={checksOutdated}
                   canRecheck={canRecheck}
                   recheck={
-                    canRecheck && canEdit && next !== 'check' && checks.length > 0
+                    canRecheck &&
+                    canEdit &&
+                    next !== 'check' &&
+                    (checks.length > 0 || comparisonBlocker || pullRequest.status === 'blocked')
                       ? { ...checkButton, disabled: busy || checkButton.disabled }
                       : undefined
                   }

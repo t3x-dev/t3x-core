@@ -15,6 +15,7 @@ import { When } from '@/components/shared/When';
 import { shortHash } from '@/domain/format/formatters';
 import {
   checksHref,
+  checksRan,
   contentChecks,
   orderedPrChecks,
   passedCheckCount,
@@ -151,7 +152,7 @@ export function PullRequestChecksPanel({
   requiresRecheck: boolean;
 }) {
   const checks = orderedPrChecks(contentChecks(pr.checks ?? []), (check) => check.label);
-  const ran = Boolean(pr.checks?.length);
+  const ran = checksRan(pr.checks ?? []);
   const terminal = pr.status === 'merged' || pr.status === 'closed';
   const current =
     initialCheckId && checks.some((check) => check.id === initialCheckId)

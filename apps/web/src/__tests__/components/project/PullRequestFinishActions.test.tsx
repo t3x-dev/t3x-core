@@ -3,7 +3,7 @@
 import '@testing-library/jest-dom';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PullRequestActivityPanel } from '@/components/project/PullRequestActivityPanel';
+import { PullRequestEvents } from '@/components/project/PullRequestActivityPanel';
 import { PullRequestFinishActions } from '@/components/project/PullRequestFinishActions';
 
 vi.mock('@/hooks/accounts/useActorLabel', () => ({
@@ -59,9 +59,9 @@ describe('Finish a pull request', () => {
 
   it('names a known person in Activity and keeps an unknown identity exact', () => {
     render(
-      <PullRequestActivityPanel
+      <PullRequestEvents
         number={2}
-        activity={[
+        events={[
           { id: '1', kind: 'created', label: 'Created', detail: '', actor: 'human:local-user' },
           { id: '2', kind: 'merged', label: 'Merged', detail: '', actor: 'user:gone' },
         ]}

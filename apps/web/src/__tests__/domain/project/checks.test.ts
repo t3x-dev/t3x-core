@@ -3,7 +3,9 @@ import {
   checkItems,
   checkRecordView,
   checksHref,
+  checksRan,
   checksReturnTo,
+  contentChecks,
   orderedPrChecks,
 } from '@/domain/project/checks';
 import {
@@ -228,5 +230,21 @@ describe('Checks identity and navigation', () => {
     });
     // The first line never checked anything, so it is not listed.
     expect(items.map(({ id, status }) => [id, status])).toEqual([['f', 'failed']]);
+  });
+});
+
+describe('the checks of a pull request', () => {
+  const branches = [
+    { kind: 'source_commit', status: 'passed' },
+    { kind: 'merge_simulation', status: 'pending' },
+  ];
+  it('counts only what checked the content', () => {
+    const content = { kind: 'review_requirement', status: 'passed' };
+    expect(contentChecks([...branches, content])).toEqual([content]);
+  });
+  it('knows a draft whose checks nobody started', () => {
+    expect(checksRan([])).toBe(false);
+    expect(checksRan(branches)).toBe(false);
+    expect(checksRan([{ kind: 'merge_simulation', status: 'passed' }])).toBe(true);
   });
 });
