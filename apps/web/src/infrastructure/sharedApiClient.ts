@@ -1,5 +1,5 @@
 import { createClient, type T3xClient } from '@t3x-dev/api-client';
-import { DEFAULT_TIMEOUT, fetchWithTimeout } from './core';
+import { fetchWithTimeout } from './core';
 
 let sharedClient: T3xClient | undefined;
 
@@ -10,7 +10,7 @@ function requestUrl(input: RequestInfo | URL): string {
 }
 
 const sharedClientFetch: typeof fetch = (input, init) =>
-  fetchWithTimeout(requestUrl(input), init, DEFAULT_TIMEOUT, init?.signal ?? undefined);
+  fetchWithTimeout(requestUrl(input), init, undefined, init?.signal ?? undefined);
 
 function sharedClientBaseUrl(): string {
   const origin = typeof window === 'undefined' ? 'http://localhost:3000' : window.location.origin;
