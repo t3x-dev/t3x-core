@@ -58,6 +58,7 @@ export type PullRequestActivityType =
   | 'checks_reran'
   | 'commented'
   | 'comment_answered'
+  | 'copy_sent'
   | 'comment_resolved'
   | 'comment_reopened'
   | 'base_updated'
@@ -436,6 +437,37 @@ export async function addPullRequestActivity(
     })
     .returning();
   return activity;
+}
+
+/** What a branch of a copy of this project last sent here, and the pull request it went to. */
+export async function findLastChangesFromCopy(
+  db: AnyDB,
+  projectId: string,
+  copyId: string,
+  copyBranch: string
+) {
+  const [row] = await db
+    .select({ pullRequest: pullRequests, details: pullRequestActivity.details })
+    .from(pullRequestActivity)
+    .innerJoin(pullRequests, eq(pullRequests.pullRequestId, pullRequestActivity.pullRequestId))
+    .where(
+      and(
+        eq(pullRequests.projectId, projectId),
+        eq(pullRequestActivity.type, 'copy_sent'),
+        sql`${pullRequestActivity.details} ->> 'copy' = ${copyId}`,
+        sql`${pullRequestActivity.details} ->> 'copy_branch' = ${copyBranch}`
+      )
+    )
+    .orderBy(desc(pullRequestActivity.createdAt))
+    .limit(1);
+  if (!row) return null;
+  const { copy_base, copy_commit, branch_commit } = row.details as Record<string, string>;
+  return {
+    pullRequest: row.pullRequest,
+    copyBase: copy_base!,
+    copyCommit: copy_commit!,
+    branchCommit: branch_commit!,
+  };
 }
 
 export async function listPullRequestActivity(

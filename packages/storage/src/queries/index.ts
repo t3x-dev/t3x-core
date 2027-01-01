@@ -295,6 +295,7 @@ export {
   type CreatePullRequestInput,
   createPullRequest,
   findActivePullRequestByBranches,
+  findLastChangesFromCopy,
   findPullRequestByNumber,
   listActivePullRequestsFromBranch,
   listPullRequestActivity,
