@@ -178,6 +178,17 @@ export async function listProjectMachineActors(db: AnyDB, projectId: string, key
   }));
 }
 
+/** The person that an app works or worked for, as a recorded actor. Null for anyone else. */
+export async function findAppOwner(db: AnyDB, actorId: string) {
+  const [, keyId] = actorId.match(/^agent:api-key:(.+)$/) ?? [];
+  if (!keyId) return null;
+  const [key] = await db
+    .select({ owner: apiKeys.delegatorUserId })
+    .from(apiKeys)
+    .where(eq(apiKeys.id, keyId));
+  return key?.owner ? `user:${key.owner}` : null;
+}
+
 /** Serialize rotation, revocation and permission edits for one client and delegator. */
 export async function lockAgentDelegation(
   db: AnyDB,

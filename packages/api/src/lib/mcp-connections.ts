@@ -230,6 +230,12 @@ export async function resolveConnectionRequest(c: Context, db: AnyDB, id: string
   if (projectId === undefined) {
     const read = c.req.method === 'GET' || c.req.method === 'HEAD';
     const path = c.req.path.replace(/^\/(?:api\/)?v1\//, '');
+    // A new project is the person's own, so this request carries their rights. An app that was
+    // kept to chosen projects cannot make another one.
+    if (c.req.method === 'POST' && path === 'projects')
+      return connection.allProjects && connection.mode === 'commit'
+        ? { connection, key: null, asPerson: true }
+        : null;
     return read && accountReads.has(path) ? { connection, key: null } : null;
   }
   const keyId = projectId && (await connectionProjectKey(db, connection, projectId));

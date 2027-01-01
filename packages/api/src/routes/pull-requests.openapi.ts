@@ -84,6 +84,7 @@ import {
   reviewRepositoryYOpsMerge,
   TransitionReviewStaleError,
 } from '../lib/repository-state-transition';
+import { requestAuthor } from '../lib/request-person';
 import { getRequestPrincipal } from '../lib/request-principal';
 import { pullRequestPage } from '../lib/review-page';
 import {
@@ -2070,20 +2071,26 @@ const PullRequestNumberSchema = z.object({
   number: z.coerce.number().int().positive(),
 });
 
-/** An app reads comments. Only a person writes one, so nobody mistakes the words of an AI for a wish. */
+/** People and the apps they connected. What an app writes is marked, so nobody mistakes it for a wish. */
 async function requireCommenter(c: Context, projectId: string) {
   const db = await getDB();
   const access = await assertProjectEditAndRead(c, db, projectId);
   if (access instanceof Response) return access;
   const actor = readerOf(c);
-  return actor.kind === 'human'
+  return requestAuthor(c) || actor.kind === 'human'
     ? { db, actor }
-    : c.json(errorBody('FORBIDDEN', 'Only a person can comment on a pull request.'), 403);
+    : c.json(
+        errorBody(
+          'FORBIDDEN',
+          'Only a person, or an app that a person connected, can comment on a pull request.'
+        ),
+        403
+      );
 }
 
 const commentResponses = {
   403: {
-    description: 'Only a person who can edit the project comments',
+    description: 'Only people who can edit the project comment, and the apps they connected',
     content: { 'application/json': { schema: ErrorResponseSchema } },
   },
   404: {

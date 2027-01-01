@@ -39,6 +39,17 @@ export async function repositoryDelegationMiddleware(c: Context<AppEnv>, next: N
     c.set('managedRepositoryDelegation', true);
     if (!request.key) {
       const { connection } = request;
+      if (request.asPerson) {
+        const person = { kind: 'human' as const, principal_id: connection.userId! };
+        setRequestPrincipal(c, {
+          ...principal,
+          subject: person,
+          actor: { kind: 'human', id: `user:${connection.userId}` },
+          delegator: null,
+          workspaceOwner: person,
+        });
+        return next();
+      }
       c.set('appConnection', {
         id,
         userId: connection.userId!,

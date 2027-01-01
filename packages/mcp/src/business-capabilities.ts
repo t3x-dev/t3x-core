@@ -162,13 +162,16 @@ export function getBusinessExposure(capabilities: readonly McpCapability[]) {
   if (enabled.has('workspace:write') && enabled.has('transitions:prepare'))
     tools.add('t3x_propose_change');
 
-  // The path from a branch to main is one piece: an app that can commit can also open, read and
-  // merge a pull request. Whether it may merge is up to the owner of each repository.
+  // The path from a branch to main is one piece: an app that can commit can also start a
+  // repository, write an issue, and open, read, change and merge a pull request. Whether it may merge is up to the owner of each repository.
   if (enabled.has('commit') && enabled.has('decision:accept'))
     for (const name of [
       't3x_create_pull_request',
       't3x_read_pull_request',
       't3x_merge_pull_request',
+      't3x_update_pull_request',
+      't3x_issue',
+      't3x_create_repository',
     ])
       tools.add(name);
 

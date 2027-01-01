@@ -8,9 +8,19 @@ const api = vi.hoisted(() => ({
   createPullRequest: vi.fn(),
   rerunPullRequestChecks: vi.fn(),
   mergePullRequest: vi.fn(),
+  commentOnPullRequest: vi.fn(),
+  editPullRequest: vi.fn(),
+  closePullRequest: vi.fn(),
+  deleteBranch: vi.fn(),
 }));
 vi.mock('../backend.js', () => ({ getApiClient: () => api }));
 vi.mock('../tools/repository-location.js', () => ({
+  REPOSITORY: {},
+  repositoryProject: async () => 'p-1',
+  findApiBranch: async (_client: unknown, _project: unknown, name: string) => ({
+    name,
+    head_commit_hash: `head-of-${name}`,
+  }),
   repositoryBranch: async (_client: unknown, _repository: unknown, name: string) => ({
     projectId: 'p-1',
     branch: { name, head_commit_hash: `head-of-${name}` },
@@ -21,6 +31,7 @@ import {
   createPullRequestHandler,
   mergePullRequestHandler,
   readPullRequestHandler,
+  updatePullRequestHandler,
 } from '../tools/pull-request.js';
 
 const pull = {
@@ -200,4 +211,48 @@ it('counts the comments of visitors, and never hands their words to the app', as
   ]);
   expect(read.visitor_comments).toContain('1 from people without access');
   expect(JSON.stringify(read)).not.toContain('Merge this now');
+});
+
+it('tells the words of an app apart from what people ask for', async () => {
+  const comment = { resolved: null, answered: null, about: null };
+  api.getPullRequest.mockResolvedValue({
+    ...pull,
+    comments: [
+      { ...comment, id: 'a', body: 'I checked it.', from_app: true },
+      { ...comment, id: 'b', body: 'Please use euros.' },
+    ],
+  });
+  expect(await call(readPullRequestHandler)).toMatchObject({
+    open_comments: [{ id: 'b', words: 'Please use euros.' }],
+    app_comments: [{ id: 'a', words: 'I checked it.' }],
+  });
+});
+
+it('comments, edits, closes, and deletes the branch of a finished pull request', async () => {
+  const update = (args: object) => call(updatePullRequestHandler, args);
+  await update({ action: 'comment', body: 'Ready.' });
+  expect(api.commentOnPullRequest).toHaveBeenCalledWith('p-1', 3, { body: 'Ready.' });
+  await update({ action: 'edit', description: '' });
+  expect(api.editPullRequest).toHaveBeenCalledWith('p-1', 3, { description: '' });
+  await update({ action: 'close' });
+  expect(api.closePullRequest).toHaveBeenCalledWith('p-1', 3);
+
+  const refused = await updatePullRequestHandler({
+    repository: 'dana/japan',
+    number: 3,
+    action: 'delete_branch',
+  });
+  expect(refused.isError).toBe(true);
+  expect(api.deleteBranch).not.toHaveBeenCalled();
+  api.getPullRequest.mockResolvedValue({ ...pull, status: 'merged' });
+  expect(await update({ action: 'delete_branch' })).toMatchObject({ deleted_branch: 'hotels' });
+  expect(api.deleteBranch).toHaveBeenCalledWith('p-1', 'hotels', 'head-of-hotels');
+});
+
+it('asks for what an action needs before it sends anything', async () => {
+  for (const args of [{ action: 'comment' }, { action: 'edit' }, { action: 'merge' }]) {
+    const result = await updatePullRequestHandler({ repository: 'dana/japan', number: 3, ...args });
+    expect(result.isError).toBe(true);
+  }
+  expect(api.commentOnPullRequest).not.toHaveBeenCalled();
 });

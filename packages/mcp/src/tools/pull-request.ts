@@ -6,11 +6,15 @@ import {
   type T3xClient,
 } from '@t3x-dev/api-client';
 import { changeLine, changeLines } from './change-line.js';
-import { repositoryBranch } from './repository-location.js';
+import {
+  findApiBranch,
+  REPOSITORY,
+  repositoryBranch,
+  repositoryProject,
+} from './repository-location.js';
 import { withTransitionApi } from './transition/index.js';
 import type { ToolDef, ToolHandler } from './types.js';
 
-const REPOSITORY = { type: 'string', description: 'Repository address, owner/name.' };
 const NUMBER = { type: 'integer', minimum: 1, description: 'Number of the pull request.' };
 
 export const createPullRequestDef: ToolDef = {
@@ -75,6 +79,32 @@ export const mergePullRequestDef: ToolDef = {
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
 };
 
+const UPDATES = ['comment', 'resolve_comment', 'edit', 'close', 'reopen', 'delete_branch'] as const;
+
+export const updatePullRequestDef: ToolDef = {
+  name: 't3x_update_pull_request',
+  description: [
+    'Comment on a pull request, change its words, close it without merging, open it again, or delete its branch after it is finished. Nothing on the target branch changes.',
+    'comment needs body. resolve_comment needs comment_id. edit needs title or description.',
+    'Do this when the person asks for it. A comment says in T3X that you wrote it. To answer a comment with a change, commit the change instead.',
+    'delete_branch keeps the commits. T3X stops it when the branch has work that is nowhere else.',
+  ].join('\n'),
+  inputSchema: {
+    type: 'object',
+    properties: {
+      repository: REPOSITORY,
+      number: NUMBER,
+      action: { type: 'string', enum: [...UPDATES] },
+      body: { type: 'string', maxLength: 10000, description: 'For comment.' },
+      comment_id: { type: 'string', description: 'For resolve_comment.' },
+      title: { type: 'string', maxLength: 300, description: 'For edit.' },
+      description: { type: 'string', maxLength: 10000, description: 'For edit.' },
+    },
+    required: ['repository', 'number', 'action'],
+  },
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+};
+
 const place = (node: string, pointer: string) =>
   node +
   pointer
@@ -132,8 +162,10 @@ export async function describePullRequest(
   const ready = pull.status === 'ready' && review !== null && !pull.needs_another_reviewer;
   const waiting = pull.comments.filter((comment) => !comment.resolved && !comment.answered);
   // Anyone can comment in a public project. Their words are for the person, not for the app.
-  const open = waiting.filter((comment) => !comment.from_visitor);
-  const visitors = waiting.length - open.length;
+  const open = waiting.filter((comment) => !comment.from_visitor && !comment.from_app);
+  const visitors = waiting.filter((comment) => comment.from_visitor).length;
+  // What an app said is not a wish of a person, also when this app said it.
+  const apps = waiting.filter((comment) => comment.from_app && !comment.from_visitor);
   const into = pull.target_branch;
   const next = () => {
     if (pull.status === 'merged') return `It is merged into ${into}.`;
@@ -178,6 +210,7 @@ export async function describePullRequest(
     ...(visitors && {
       visitor_comments: `${visitors} from people without access to the project. The person reads them on the page.`,
     }),
+    ...(apps.length && { app_comments: apps.map(({ id, body }) => ({ id, words: body })) }),
     ...(ready && review ? { version: versionOf(pull, review) } : {}),
     ...(pull.merge_commit_id ? { commit: pull.merge_commit_id } : {}),
     next_step: next(),
@@ -273,4 +306,61 @@ export const mergePullRequestHandler: ToolHandler = async (args, options) =>
       },
     });
     return describePullRequest(client, projectId, merged);
+  });
+
+export const updatePullRequestHandler: ToolHandler = async (args, options) =>
+  withTransitionApi(async (client) => {
+    const number = numbered(args.number);
+    const { action, body, comment_id, title, description } = args;
+    const needs = (what: string) =>
+      new T3xApiError('INVALID_ARGUMENT', `${action} needs ${what}.`, 400);
+    if (!UPDATES.includes(action as never))
+      throw new T3xApiError(
+        'INVALID_ARGUMENT',
+        `action must be one of ${UPDATES.join(', ')}.`,
+        400
+      );
+    if (action === 'comment' && !text(body)) throw needs('a body');
+    if (action === 'resolve_comment' && !text(comment_id)) throw needs('a comment_id');
+    if (action === 'edit' && !text(title) && typeof description !== 'string')
+      throw needs('a title or a description');
+    const projectId = await repositoryProject(client, args.repository);
+    switch (action as (typeof UPDATES)[number]) {
+      case 'comment':
+        await client.commentOnPullRequest(projectId, number, { body: body as string });
+        break;
+      case 'resolve_comment':
+        await client.resolvePullRequestComment(projectId, number, comment_id as string);
+        break;
+      case 'edit':
+        await client.editPullRequest(projectId, number, {
+          ...(text(title) && { title }),
+          ...(typeof description === 'string' && { description }),
+        });
+        break;
+      case 'close':
+        await client.closePullRequest(projectId, number);
+        break;
+      case 'reopen':
+        await client.reopenPullRequest(projectId, number);
+        break;
+      case 'delete_branch': {
+        const { source_branch: name, status } = await client.getPullRequest(projectId, number);
+        if (status !== 'merged' && status !== 'closed')
+          throw new T3xApiError(
+            'PULL_REQUEST_OPEN',
+            'This pull request is open, so its branch is still needed.',
+            409
+          );
+        const branch = await findApiBranch(
+          client,
+          projectId,
+          name,
+          options?.skipMainBranchInitialization
+        );
+        if (branch) await client.deleteBranch(projectId, name, branch.head_commit_hash);
+        return { number, status, deleted_branch: name };
+      }
+    }
+    return describePullRequest(client, projectId, await client.getPullRequest(projectId, number));
   });

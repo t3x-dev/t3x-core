@@ -131,7 +131,7 @@ The page starts on **Write** for every module, up to what the app asked for. A p
 | --- | --- |
 | State | Edit drafts and propose changes. |
 | Schema | Change the rules that content follows. It needs State. |
-| Pull requests | Commit on a branch, never straight to main, open pull requests, and merge where the project allows it. It needs State. |
+| Pull requests | Commit on a branch, never straight to main, open, change and close pull requests, write issues, and merge where the project allows it. With all projects, also create private projects. Only the first version of an empty project goes to main itself. It needs State. |
 
 **The app follows the path of GitHub.** It starts a branch, commits there by itself and asks the person two things: “Can I open a pull request?” and “Can I merge?”. If the person already asked for one of them, it does not ask again. A merge takes the exact version that got the yes, so any newer commit, check or answer to a conflict needs a new yes. `main` never takes a commit straight from an app.
 

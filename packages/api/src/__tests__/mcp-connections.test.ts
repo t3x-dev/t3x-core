@@ -375,7 +375,7 @@ describe('App connections to several projects', () => {
       setup.sql`UPDATE project_grants SET role=${to} WHERE grant_id='pgr_shared'`;
     try {
       const { credential } = await connect('all', 'commit');
-      const { app, get, open, list } = await using(credential);
+      const { get, open, list } = await using(credential);
       expect((await list()).map((item) => item.project_id)).toContain(foreign);
       expect(await get(`projects/${foreign}/issues`)).toBe(200);
       expect(await open(foreign)).toBe(200);
@@ -386,10 +386,6 @@ describe('App connections to several projects', () => {
         body: JSON.stringify({ projectId: foreign, allowed: false }),
       });
       expect(change.status).toBe(403);
-      // An app never writes an issue.
-      const issue = await app.request(`/api/v1/projects/${foreign}/issues`, { method: 'POST' });
-      expect(issue.status).toBe(403);
-
       await role('viewer');
       expect(await get(`projects/${foreign}`)).toBe(200);
       expect(await open(foreign)).toBe(403);
@@ -413,6 +409,156 @@ describe('App connections to several projects', () => {
     } finally {
       await setup.sql`DELETE FROM project_grants WHERE grant_id='pgr_shared'`;
     }
+  });
+
+  /** Sends JSON as the app does, and returns what it gets back. */
+  async function sending(credential: string) {
+    const { app } = await using(credential);
+    return async (method: string, path: string, body?: unknown) => {
+      const response = await app.request('/api/v1/' + path, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      const { data, error } = await response.json();
+      return { status: response.status, data, error };
+    };
+  }
+
+  it('writes issues for its person, with the rights of that person', async () => {
+    const [{ namespace_id: namespace }] = await setup.sql<{ namespace_id: string }[]>`
+      SELECT namespace_id FROM projects WHERE project_id=${foreign}`;
+    await setup.sql`INSERT INTO project_grants
+      (grant_id, project_id, namespace_id, principal_kind, principal_id, role, status)
+      VALUES ('pgr_issues', ${foreign}, ${namespace}, 'human', ${userId}, 'viewer', 'active')`;
+    const issues = `projects/${foreign}/issues`;
+    try {
+      const send = await sending((await connect('all', 'commit')).credential);
+      const mine = await send('POST', issues, { title: 'Is this right?' });
+      expect(mine).toMatchObject({
+        status: 201,
+        data: { author_id: expect.stringMatching(/^agent:/), can_change_status: true },
+      });
+      const [{ number: others }] = await setup.sql<{ number: number }[]>`
+        INSERT INTO project_issues (project_id, number, title, author_id, created_at, updated_at)
+        VALUES (${foreign}, 50, 'Theirs', ${`user:${strangerId}`}, NOW(), NOW()) RETURNING number`;
+      const close = { kind: 'closed', body: 'Done' };
+      expect((await send('POST', `${issues}/${others}/events`, close)).status).toBe(403);
+      const answer = { kind: 'answer', body: 'I looked at it.' };
+      expect((await send('POST', `${issues}/${others}/events`, answer)).status).toBe(200);
+      // What the app raised belongs to its person, also in a newer connection or in the browser.
+      const again = await sending((await connect('all', 'commit')).credential);
+      expect((await again('POST', `${issues}/${mine.data.number}/events`, close)).status).toBe(200);
+      const reopened = await (await person()).request(
+        `/api/v1/${issues}/${mine.data.number}/events`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: 'reopened' }),
+        }
+      );
+      expect(reopened.status).toBe(200);
+      // Who can edit the project decides on every issue.
+      await setup.sql`UPDATE project_grants SET role='editor' WHERE grant_id='pgr_issues'`;
+      expect((await again('POST', `${issues}/${others}/events`, close)).status).toBe(200);
+      const reading = await sending((await connect('all', 'read')).credential);
+      expect((await reading('POST', issues, { title: 'No' })).status).toBe(403);
+    } finally {
+      await setup.sql`DELETE FROM project_grants WHERE grant_id='pgr_issues'`;
+    }
+  });
+
+  it('comments on, edits, closes and reopens a pull request, and deletes its branch', async () => {
+    const projectId = await project('Whole life', userId);
+    const commit = (ref: string, text: string, head: string | null) =>
+      commitRepositoryYOpsState({
+        db: setup.db,
+        projectId,
+        refName: ref,
+        expectedHead: head,
+        target: createYOpsState({ note: text } as never),
+        actor: { kind: 'human', id: `user:${userId}` },
+        intent: text,
+      });
+    const base = (await commit('main', 'Before', null)).commitDigest;
+    await insertBranch(setup.db, {
+      projectId,
+      name: 'fix/note',
+      parentBranch: 'main',
+      headCommitHash: base,
+    });
+    const head = (await commit('fix/note', 'After', base)).commitDigest;
+    const send = await sending((await connect([projectId], 'commit')).credential);
+    const pulls = `projects/${projectId}/pull-requests`;
+    const opened = await send('POST', pulls, {
+      title: 'Note',
+      source_branch: 'fix/note',
+      target_branch: 'main',
+      expected_source_commit_id: head,
+      expected_target_commit_id: base,
+    });
+    expect(opened.status).toBe(201);
+    const one = `${pulls}/${opened.data.number}`;
+    const said = await send('POST', `${one}/comments`, { body: 'I checked the note.' });
+    expect(said).toMatchObject({ status: 201, data: { comments: [{ from_app: true }] } });
+    // An app does not get the words of an app as a request.
+    const waiting = await send(
+      'GET',
+      `projects/${projectId}/pull-request-comments?branch=fix/note`
+    );
+    expect(waiting.data.comments).toEqual([]);
+    const id = said.data.comments[0].id;
+    expect(
+      (await send('POST', `${one}/comments/${id}/resolution`, { resolved: true })).status
+    ).toBe(200);
+    expect((await send('PATCH', one, { title: 'Better note' })).data.title).toBe('Better note');
+
+    const remove = (extra = {}) =>
+      send('DELETE', 'branches', {
+        project_id: projectId,
+        name: 'fix/note',
+        expected_head: head,
+        ...extra,
+      });
+    expect((await remove()).status).toBe(409);
+    expect((await send('POST', `${one}/close`)).data.status).toBe('closed');
+    // The commit is on no other branch. Only a person gives it up.
+    expect((await remove()).status).toBe(409);
+    expect((await remove({ unmerged: true })).status).toBe(403);
+    expect((await send('POST', `${one}/reopen`)).status).toBe(200);
+
+    const prepares = await sending((await connect([projectId], 'prepare')).credential);
+    expect((await prepares('POST', `${one}/close`)).status).toBe(403);
+    expect((await prepares('POST', `${one}/comments`, { body: 'x' })).status).toBe(403);
+    await permanentDeleteProject(setup.db, projectId);
+  });
+
+  it('creates a private project for its person, only with access to all projects', async () => {
+    const create = { name: 'japan-trip' };
+    for (const [projects, mode] of [
+      [[one], 'commit'],
+      ['all', 'prepare'],
+    ] as const) {
+      const send = await sending((await connect(projects as 'all', mode)).credential);
+      expect((await send('POST', 'projects', create)).status).toBe(403);
+    }
+    const send = await sending((await connect('all', 'commit')).credential);
+    const open = { ...create, visibility: 'public', confirm_publication: true };
+    expect((await send('POST', 'projects', open)).status).toBe(403);
+    const created = await send('POST', 'projects', create);
+    expect(created).toMatchObject({ status: 201, data: { visibility: 'private' } });
+    const id = created.data.project_id;
+    const [{ owner_id: owner }] = await setup.sql<{ owner_id: string }[]>`
+      SELECT owner_id FROM projects WHERE project_id=${id}`;
+    expect(owner).toBe(userId);
+    expect((await send('GET', `projects/${id}`)).status).toBe(200);
+    // Nobody else's account, and no other right of the person.
+    const [{ slug }] = await setup.sql<{ slug: string }[]>`
+      SELECT n.slug FROM namespaces n JOIN projects p USING (namespace_id)
+      WHERE p.project_id=${foreign}`;
+    expect((await send('POST', 'projects', { ...create, namespace: slug })).status).toBe(403);
+    expect((await send('DELETE', `projects/${id}`)).status).toBe(403);
+    await permanentDeleteProject(setup.db, id);
   });
 
   it('stops everywhere at once when disconnected or expired', async () => {

@@ -9,6 +9,8 @@ export const PullRequestCommentSchema = z.object({
   created_at: z.string(),
   /** Written by someone without access to the project. An AI does not get it as a request. */
   from_visitor: z.boolean().optional(),
+  /** Written by an AI app or another machine. It is not what a person asked for. */
+  from_app: z.boolean().optional(),
   /** The change it is about, as it was then. Null for the whole pull request. */
   about: z
     .object({

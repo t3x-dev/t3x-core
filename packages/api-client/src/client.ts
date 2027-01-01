@@ -1380,6 +1380,71 @@ export class T3xClient {
     return this.request('GET', `/v1/projects/${encodeURIComponent(projectId)}/issues/${number}`);
   }
 
+  /** Raise an issue about one entry, or about the whole project. */
+  async raiseIssue(
+    projectId: string,
+    issue: { title: string; body?: string; about?: { path: string; branch?: string } }
+  ): Promise<ProjectIssueDetail> {
+    return this.request('POST', `/v1/projects/${encodeURIComponent(projectId)}/issues`, issue);
+  }
+
+  /** Answer, close or reopen an issue. */
+  async changeIssue(
+    projectId: string,
+    number: number,
+    event: { kind: 'answer' | 'closed' | 'reopened'; body?: string }
+  ): Promise<ProjectIssueDetail> {
+    const path = `/v1/projects/${encodeURIComponent(projectId)}/issues/${number}/events`;
+    return this.request('POST', path, event);
+  }
+
+  async commentOnPullRequest(
+    projectId: string,
+    number: number,
+    comment: { body: string; change_id?: string }
+  ): Promise<PullRequestDetail> {
+    return this.request('POST', this.pullRequests(projectId, `/${number}/comments`), comment);
+  }
+
+  async resolvePullRequestComment(
+    projectId: string,
+    number: number,
+    commentId: string,
+    resolved = true
+  ): Promise<PullRequestDetail> {
+    const path = `/${number}/comments/${encodeURIComponent(commentId)}/resolution`;
+    return this.request('POST', this.pullRequests(projectId, path), { resolved });
+  }
+
+  async editPullRequest(
+    projectId: string,
+    number: number,
+    words: { title?: string; description?: string }
+  ): Promise<PullRequestDetail> {
+    return this.request('PATCH', this.pullRequests(projectId, `/${number}`), words);
+  }
+
+  async closePullRequest(projectId: string, number: number): Promise<unknown> {
+    return this.request('POST', this.pullRequests(projectId, `/${number}/close`));
+  }
+
+  async reopenPullRequest(projectId: string, number: number): Promise<PullRequestDetail> {
+    return this.request('POST', this.pullRequests(projectId, `/${number}/reopen`));
+  }
+
+  /** Delete a branch and keep its commits. Stops when commits are on no other branch. */
+  async deleteBranch(
+    projectId: string,
+    name: string,
+    expectedHead: string | null
+  ): Promise<{ name: string; head_commit_hash: string | null; parent_branch: string | null }> {
+    return this.request('DELETE', '/v1/branches', {
+      project_id: projectId,
+      name,
+      expected_head: expectedHead,
+    });
+  }
+
   async getPullRequest(projectId: string, number: number): Promise<PullRequestDetail> {
     return this.request('GET', this.pullRequests(projectId, `/${number}`));
   }
