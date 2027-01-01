@@ -3,7 +3,6 @@ import {
   fill,
   isList,
   isSection,
-  isSingle,
   itemName,
   makeNode,
   type Node,
@@ -14,14 +13,13 @@ import {
 import { fieldStep, findPlace, type Place, readItemStep, readPlace } from './place';
 import { copyValue, isFields, type Scalar, sameValue } from './value';
 
-/** The six words. A change is a list of them, done in order: all of them, or none. */
+/** The five words. A change is a list of them, done in order: all of them, or none. */
 export type Step =
   | { set: Place; to: YValue; was?: YValue }
   | { add: YValue; in: Place; name?: string; before?: Place; after?: Place }
   | { remove: Place; was?: YValue }
   | { rename: Place; to: Scalar }
-  | { move: Place; in?: Place; name?: string; before?: Place; after?: Place }
-  | { swap: Place; with: Place };
+  | { move: Place; in?: Place; name?: string; before?: Place; after?: Place };
 
 export const STEP_ERRORS = [
   'INVALID_STEP',
@@ -51,7 +49,6 @@ const WORDS: Record<string, { needs: string[]; may: string[] }> = {
   remove: { needs: [], may: ['was'] },
   rename: { needs: ['to'], may: [] },
   move: { needs: [], may: ['in', 'name', 'before', 'after'] },
-  swap: { needs: ['with'], may: [] },
 };
 
 class Refused extends Error {
@@ -91,11 +88,6 @@ function findInside(document: Tracked, place: unknown, word: string) {
   if (!found.path.length)
     throw new Refused('WRONG_KIND', `The whole document cannot be used with "${word}".`);
   return { ...found, parent: found.nodes.at(-2)!, key: found.path.at(-1)! };
-}
-
-function write(parent: Node, key: string | number, node: Node) {
-  if (isList(parent)) parent.content[key as number] = node;
-  else if (isSection(parent)) parent.content.set(key as string, node);
 }
 
 function take(parent: Node, key: string | number) {
@@ -159,7 +151,10 @@ function rename(document: Tracked, step: Raw) {
       throw new Refused('INVALID_VALUE', 'The new name of a field must be text.');
     if (to === key) return;
     if (parent.content.has(to))
-      throw new Refused('ALREADY_EXISTS', `There is already a "${to}" beside it.`);
+      throw new Refused(
+        'ALREADY_EXISTS',
+        `There is already a "${to}" beside it. To exchange two names, give one a temporary name first.`
+      );
     // The field keeps its position for people who read the file.
     parent.content = new Map(
       [...parent.content].map(([name, child]) => [name === key ? to : name, child])
@@ -178,7 +173,10 @@ function rename(document: Tracked, step: Raw) {
   const field = name.field ?? undefined;
   const items = parent.content as Node[];
   if (items.some((item) => item !== node && itemName(item, field) === to))
-    throw new Refused('ALREADY_EXISTS', `The list already has an item with the name "${to}".`);
+    throw new Refused(
+      'ALREADY_EXISTS',
+      `The list already has an item "${to}". To exchange two names, give one a temporary name first.`
+    );
   const named = field === undefined ? node : (node.content as Map<string, Node>).get(field)!;
   named.content = to;
 }
@@ -211,24 +209,6 @@ function move(document: Tracked, step: Raw) {
   const put = opening(parent, step.name, shown(step.in));
   take(parent, key);
   put(node, beside && beside.index + Number(beside.after) - Number(beside.index > (key as number)));
-}
-
-function swap(document: Tracked, step: Raw) {
-  const left = findInside(document, step.swap, 'swap');
-  const right = findInside(document, step.with, 'swap');
-  if (left.node === right.node) return;
-  if (left.nodes.includes(right.node) || right.nodes.includes(left.node))
-    throw new Refused(
-      'INSIDE_ITSELF',
-      'One of them is inside the other, so they cannot be swapped.'
-    );
-  if (isSingle(left.node) && isSingle(right.node)) {
-    // A single value has nothing inside that could be edited, so only the values trade places.
-    [left.node.content, right.node.content] = [right.node.content, left.node.content];
-    return;
-  }
-  write(left.parent, left.key, right.node);
-  write(right.parent, right.key, left.node);
 }
 
 function doStep(document: Tracked, step: unknown) {
@@ -267,10 +247,8 @@ function doStep(document: Tracked, step: unknown) {
     }
     case 'rename':
       return rename(document, raw);
-    case 'move':
-      return move(document, raw);
     default:
-      return swap(document, raw);
+      return move(document, raw);
   }
 }
 

@@ -2,12 +2,21 @@ name: YOps
 version: 2
 status: draft
 description: >
-  Six words say what a person does to a structured document. A change is a list of steps.
+  Five words say what a person does to a structured document. A change is a list of steps.
   All steps are done in order, or none of them.
 
 document:
   - Fields, lists, text, numbers, true, false and null, as in JSON.
   - The order of a list counts. The order of fields does not.
+
+facts:
+  description: >
+    Everything that is true about a thing. Each word changes one fact, and the thing stays the
+    same thing. So no word can be left out, and none is missing.
+  it is there: add, remove
+  its value: set
+  its name: rename
+  its section and its order: move
 
 place:
   description: >
@@ -45,7 +54,7 @@ words:
     fields: { rename: place, to: name }
     rules:
       - An item is renamed by the name in its place, such as [date=2027-04-10].
-      - The new name must be free.
+      - The new name must be free. To exchange two names, give one a temporary name first.
   move:
     does: Puts a field or an item in another section or list, or at another position of its list.
     fields: { move: place, in: place (optional), name: text (optional), before: place (optional), after: place (optional) }
@@ -53,11 +62,6 @@ words:
       - Without "in", the item stays in its list and needs "before" or "after".
       - Nothing can be moved into itself.
       - '"before" and "after" are read before the move.'
-  swap:
-    does: Exchanges the content of two places.
-    fields: { swap: place, with: place }
-    rules:
-      - Neither place may be inside the other.
 
 errors:
   INVALID_STEP: The step is not one word with the fields it needs.
@@ -245,22 +249,17 @@ tests:
     steps: [{ move: /a, in: '', name: b }]
     error: INVALID_STEP
 
-  - name: swap two values
+  - name: two values trade places
     document: { start: Rome, end: Oslo }
-    steps: [{ swap: /start, with: /end }]
+    steps: [{ set: /start, to: Oslo, was: Rome }, { set: /end, to: Rome, was: Oslo }]
     result: { start: Oslo, end: Rome }
-  - name: swap two items
-    document: { l: [1, 2, 3] }
-    steps: [{ swap: /l/0, with: /l/2 }]
-    result: { l: [3, 2, 1] }
-  - name: swap the dates of two days
+  - name: two days trade their dates
     document: { days: [{ date: 2027-04-10, city: Kyoto }, { date: 2027-04-11, city: Nara }] }
-    steps: [{ swap: '/days/[date=2027-04-10]/date', with: '/days/[date=2027-04-11]/date' }]
+    steps:
+      - { rename: '/days/[date=2027-04-10]', to: temporary }
+      - { rename: '/days/[date=2027-04-11]', to: 2027-04-10 }
+      - { rename: '/days/[date=temporary]', to: 2027-04-11 }
     result: { days: [{ date: 2027-04-11, city: Kyoto }, { date: 2027-04-10, city: Nara }] }
-  - name: swap refuses a place inside the other
-    document: { a: { b: 1 } }
-    steps: [{ swap: /a, with: /a/b }]
-    error: INSIDE_ITSELF
 
   - name: two items with one name are an error
     document: { l: [{ id: 1 }, { id: 1 }] }

@@ -3,13 +3,14 @@ import type { YValue } from '../src/types';
 import type { Step } from '../src/v2';
 import { runSteps } from '../src/v2/apply';
 import { copyTracked, type Node, type Tracked, track } from '../src/v2/node';
+import { findPlace } from '../src/v2/place';
 
 /**
  * Why these words and no others. A thing has five facts: if it exists, its value, its name, its
  * section and its order. A change may use a temporary name, but no temporary thing, because a
  * thing that is removed and added again is not the same thing any more.
  */
-const WORDS = ['set', 'add', 'remove', 'rename', 'move', 'swap'] as const;
+const WORDS = ['set', 'add', 'remove', 'rename', 'move'] as const;
 
 /** What a version is, with the identity of each thing. Every new thing is written as "new". */
 function picture(node: Node, old: Set<string>): string {
@@ -72,7 +73,6 @@ function reach(
             steps.push({ add, in: list, before: one });
           }
         for (const two of all) {
-          if (words.includes('swap')) steps.push({ swap: one, with: two });
           if (!words.includes('move')) continue;
           steps.push({ move: one, in: two }, { move: one, before: two }, { move: one, after: two });
           steps.push({ move: one, in: two.slice(0, two.lastIndexOf('/')), before: two });
@@ -110,7 +110,25 @@ function pictureAfter(before: YValue, step: Step) {
   return picture(document.root, old);
 }
 
-const FIVE = WORDS.filter((word) => word !== 'swap');
+/** The two things are exchanged directly, without any word. */
+function pictureTraded(before: YValue, left: string, right: string) {
+  const { root } = track(before, {}, 'old');
+  const old = new Set(idsOf(root));
+  const spots = [left, right].map((place) => {
+    const found = findPlace(root, place);
+    if ('code' in found) throw new Error(found.message);
+    return { node: found.nodes.at(-1)!, parent: found.nodes.at(-2)!, key: found.path.at(-1)! };
+  });
+  const [one, two] = spots as [(typeof spots)[0], (typeof spots)[0]];
+  for (const [spot, { node }] of [
+    [one, two],
+    [two, one],
+  ] as const) {
+    if (spot.parent.content instanceof Map) spot.parent.content.set(String(spot.key), node);
+    else (spot.parent.content as Node[])[Number(spot.key)] = node;
+  }
+  return picture(root, old);
+}
 
 describe('nothing can be removed', () => {
   const needs: Record<string, { before: YValue; step: Step }> = {
@@ -120,25 +138,25 @@ describe('nothing can be removed', () => {
     rename: { before: { a: {} }, step: { rename: '/a', to: 'b' } },
     move: { before: { a: {}, b: {} }, step: { move: '/a', in: '/b' } },
   };
-  it.each(FIVE)('%s is needed', (word) => {
+  it.each(WORDS)('%s is needed', (word) => {
     const { before, step } = needs[word]!;
     const wanted = pictureAfter(before, step);
     const limit = size(track(before).root) + Number(word === 'add');
     const options = { names: ['a', 'b', 'x', 'temporary'], values: [1, 2], limit };
-    const others = FIVE.filter((other) => other !== word);
+    const others = WORDS.filter((other) => other !== word);
     expect(reach(before, others, options).has(wanted)).toBe(false);
-    expect(reach(before, FIVE, options).has(wanted)).toBe(true);
+    expect(reach(before, WORDS, options).has(wanted)).toBe(true);
   });
 
   it.each([
-    { before: { a: { a: 1, b: 2 }, b: { a: 3, b: 4 } }, swap: '/a', with: '/b' },
-    { before: { a: [1], b: {} }, swap: '/a', with: '/b' },
-    { before: { a: 1, b: [2] }, swap: '/a', with: '/b' },
-    { before: { a: 1, b: { a: 2 } }, swap: '/a', with: '/b/a' },
-    { before: [[1], 2, {}], swap: '/0', with: '/2' },
-    { before: { a: [{}], b: { a: {} } }, swap: '/a/0', with: '/b/a' },
-  ])('swap is not needed for $before', ({ before, ...step }) => {
-    const wanted = pictureAfter(before as YValue, step);
+    { before: { a: { a: 1, b: 2 }, b: { a: 3, b: 4 } }, left: '/a', right: '/b' },
+    { before: { a: [1], b: {} }, left: '/a', right: '/b' },
+    { before: { a: 1, b: [2] }, left: '/a', right: '/b' },
+    { before: { a: 1, b: { a: 2 } }, left: '/a', right: '/b/a' },
+    { before: [[1], 2, {}], left: '/0', right: '/2' },
+    { before: { a: [{}], b: { a: {} } }, left: '/a/0', right: '/b/a' },
+  ])('two things can trade places in $before', ({ before, left, right }) => {
+    const wanted = pictureTraded(before as YValue, left, right);
     // Sets of the two values, or moves and one temporary name, do the same.
     const values = [1, 2];
     const limit = size(track(before as YValue).root);

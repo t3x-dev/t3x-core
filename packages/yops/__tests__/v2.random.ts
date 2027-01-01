@@ -70,7 +70,7 @@ export function randomSteps(seed: number, document: YValue, count: number): Step
   const beside = () => (next() < 0.4 ? { [pick(['before', 'after'])]: place() } : {});
   const name = () => (next() < 0.6 ? { name: pick(names) } : {});
   return Array.from({ length: count }, (): Step => {
-    switch (Math.floor(next() * 6)) {
+    switch (Math.floor(next() * 5)) {
       case 0:
         return { set: place(), to: value(1) };
       case 1:
@@ -79,10 +79,8 @@ export function randomSteps(seed: number, document: YValue, count: number): Step
         return { remove: place() };
       case 3:
         return { rename: place(), to: next() < 0.6 ? pick(names) : pick(singles) };
-      case 4:
-        return { move: place(), ...(next() < 0.7 && { in: place() }), ...name(), ...beside() };
       default:
-        return { swap: place(), with: place() };
+        return { move: place(), ...(next() < 0.7 && { in: place() }), ...name(), ...beside() };
     }
   });
 }

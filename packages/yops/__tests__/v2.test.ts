@@ -32,8 +32,8 @@ describe('yops-v2.yaml', () => {
     else expect(done).toEqual({ ok: true, document: result });
   });
 
-  it('describes the six words and every error', () => {
-    expect(Object.keys(spec.words)).toEqual(['set', 'add', 'remove', 'rename', 'move', 'swap']);
+  it('describes the five words and every error', () => {
+    expect(Object.keys(spec.words)).toEqual(['set', 'add', 'remove', 'rename', 'move']);
     expect(Object.keys(spec.errors)).toEqual([...STEP_ERRORS]);
     const tested = new Set(spec.tests.map((test) => test.error));
     // JSON and YAML files cannot hold such a value, so it is tested below.
@@ -130,8 +130,8 @@ describe('random documents', () => {
     }
   });
 
-  it('never loses, doubles or changes a value with move, rename of a field, or swap', () => {
-    const count = { move: 0, rename: 0, swap: 0 };
+  it('never loses, doubles or changes a value with move or rename of a field', () => {
+    const count = { move: 0, rename: 0 };
     for (let seed = 0; seed < 6000; seed++) {
       const document = maker(seed).fields(3);
       for (const step of randomSteps(seed, document, 6)) {
@@ -171,8 +171,8 @@ describe('random documents', () => {
   it('answers broken steps with an error and never throws', () => {
     for (let seed = 0; seed < 5000; seed++) {
       const { next, pick, value, fields } = maker(seed);
-      const words = ['set', 'add', 'remove', 'rename', 'move', 'swap'];
-      const keys = ['to', 'was', 'in', 'name', 'before', 'after', 'with', 'x'];
+      const words = ['set', 'add', 'remove', 'rename', 'move'];
+      const keys = ['to', 'was', 'in', 'name', 'before', 'after', 'x'];
       const any = () =>
         next() < 0.5 ? pick(['/a', '', '/', '/~', '/[', '/[=]', '/b/-1']) : value(1);
       const step = Object.fromEntries(

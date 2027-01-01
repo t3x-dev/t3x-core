@@ -6,7 +6,7 @@ import { type Fields, hasField, isFields, nameOfValue, type Scalar, sameValue } 
 
 /**
  * Writes the difference between two documents as steps, for a file that was edited elsewhere.
- * It never writes `rename` or `swap`, because two documents cannot show what a person meant.
+ * It never writes `rename`, because two documents cannot show what a person meant.
  */
 export function stepsBetween(before: YValue, after: YValue, { itemKey }: ItemKeys = {}): Step[] {
   const steps: Step[] = [];

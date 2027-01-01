@@ -97,7 +97,7 @@ export function findPlace(root: Node, place: unknown): Found | PlaceProblem {
     if (isSection(node)) {
       const child = node.content.get(step);
       if (!child) {
-        const close = closest(step, [...node.content.keys()]);
+        const close = closest(step, Array.from(node.content.keys(), String));
         return missing(
           `There is no "${step}" in ${here}.${close === undefined ? '' : ` Did you mean "${close}"?`}`
         );
