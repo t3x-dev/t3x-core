@@ -242,6 +242,8 @@ export interface PrepareRepositoryYOpsMergeWriteInput {
   sourceState: State;
   targetState: State;
   mergeBaseState: State;
+  /** The same versions with moved entries at their new place. The merge compares these. */
+  lined?: { base: State; source: State; target: State };
   sourceCommit: CommitV2;
   targetCommit: CommitV2;
   decisions: MergeDecision;
@@ -485,14 +487,18 @@ export function prepareRepositoryYOpsMergeWrite(
 ): PreparedRepositoryYOpsMergeWrite {
   const actor = immutableSnapshot(input.actor);
   const proposalActor = immutableSnapshot(input.proposalActor ?? input.actor);
-  const mergeInput = {
-    target: input.targetState,
-    mergeBase: input.mergeBaseState,
+  const lined = input.lined ?? {
+    base: input.mergeBaseState,
     source: input.sourceState,
-    decisions: input.decisions,
-    expectedTarget: input.targetCommit.result,
+    target: input.targetState,
   };
-  const content = mergeContentInputs(input.mergeBaseState, input.sourceState, input.targetState);
+  const mergeInput = {
+    target: lined.target,
+    mergeBase: lined.base,
+    source: lined.source,
+    decisions: input.decisions,
+  };
+  const content = mergeContentInputs(lined.base, lined.source, lined.target);
   prepareCheckedMerge(content.base, content.source, content.target, input.projectId).validatePaths(
     input.decisions
   );
@@ -515,6 +521,7 @@ export function prepareRepositoryYOpsMergeWrite(
     base: input.targetState,
     target: merged.result,
     merged: { base: input.mergeBaseState, source: input.sourceState },
+    expectedBase: input.targetCommit.result,
   });
   // Check the actual migrated result as well as the pre-reconstruction selections.
   validateLocalRelations(
