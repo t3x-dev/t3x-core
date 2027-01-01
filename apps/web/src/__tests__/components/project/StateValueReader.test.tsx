@@ -73,7 +73,7 @@ it('renders ambiguous strings and numeric-key objects from their stored values',
   expect(field('numericKeys')).toMatchObject({ type: 'object', value: '1 field' });
   expect(field('object')).toMatchObject({
     type: 'object',
-    value: 'Empty object',
+    value: 'Nothing inside',
     expandable: false,
   });
   expect(field('array')).toMatchObject({ type: 'array', value: 'Empty list', expandable: false });

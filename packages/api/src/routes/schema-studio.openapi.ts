@@ -43,6 +43,7 @@ import type { Context } from 'hono';
 import { isAuthenticationDisabled } from '../lib/auth-config';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
+import { orderSchema, readFieldOrder } from '../lib/field-order';
 import {
   assertProjectAccess,
   assertProjectReadWithEditPermission,
@@ -396,7 +397,7 @@ async function readSchemaEditCandidate(
       const input = { candidateIds, workspaceId, ...(candidateIds.length ? { composition } : {}) };
       const read = (options: StudioPreviewInput) =>
         timeRepositoryRead(c, 'schema_preview', () =>
-          previewStudio(c, db, projectId, options, undefined, draft, loadedComposition)
+          readPreview(c, db, projectId, options, draft, loadedComposition)
         ).catch((error: unknown) => {
           if (!(error instanceof StudioError)) throw error;
           return undefined;
@@ -525,6 +526,32 @@ schemaStudioRoutes.openapi(schemaStartupRoute, async (c) => {
   return c.json({ success: true as const, data }, 200);
 });
 
+/** A preview for the editor: sections and fields in the order people wrote them, not A to Z. */
+async function readPreview(
+  c: Context,
+  db: AnyDB,
+  projectId: string,
+  input: StudioPreviewInput,
+  draft?: Parameters<typeof previewStudio>[5],
+  composition?: Parameters<typeof previewStudio>[6]
+) {
+  const [preview, order] = await Promise.all([
+    previewStudio(c, db, projectId, input, undefined, draft, composition),
+    readFieldOrder(db, projectId),
+  ]);
+  const roots = [preview.workspace?.binding?.rootKey];
+  return {
+    ...preview,
+    schema: orderSchema(preview.schema, order, roots),
+    workspace: preview.workspace && {
+      ...preview.workspace,
+      ...(preview.workspace.boundSchema
+        ? { boundSchema: orderSchema(preview.workspace.boundSchema, order, roots) }
+        : {}),
+    },
+  };
+}
+
 async function readSchemaStartupDefinition(
   c: Context,
   db: AnyDB,
@@ -542,7 +569,7 @@ async function readSchemaStartupDefinition(
     const boundPreview =
       binding && (!candidate || candidate.authoringDraft?.resultSchemaHash === binding.schemaHash)
         ? await timeRepositoryRead(c, 'schema_preview', () =>
-            previewStudio(c, db, projectId, { candidateIds: [], workspaceId }, undefined, draft)
+            readPreview(c, db, projectId, { candidateIds: [], workspaceId }, draft)
           )
         : undefined;
     return { candidate, boundPreview };
@@ -729,7 +756,7 @@ schemaStudioRoutes.openapi(previewRoute, async (c) => {
   try {
     const input = c.req.valid('json');
     const data = await timeRepositoryRead(c, 'schema_preview', () =>
-      previewStudio(c, db, projectId, input)
+      readPreview(c, db, projectId, input)
     );
     return c.json({ success: true as const, data }, 200);
   } catch (error) {

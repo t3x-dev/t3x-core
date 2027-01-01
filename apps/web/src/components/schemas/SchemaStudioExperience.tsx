@@ -115,8 +115,10 @@ const SchemaSourceComposition = dynamic(
   () => import('./SchemaSourceComposition').then((module) => module.SchemaSourceComposition),
   { loading: () => <output className="px-4 py-3 text-sm">Loading combination…</output> }
 );
-const SchemaYamlEditor = dynamic(() =>
-  import('./SchemaYamlEditor').then((module) => module.SchemaYamlEditor)
+const SchemaYamlEditor = dynamic(
+  () => import('./SchemaYamlEditor').then((module) => module.SchemaYamlEditor),
+  // Keep the page in place while the dialog loads.
+  { loading: () => null }
 );
 
 export function SchemaStudioExperience({

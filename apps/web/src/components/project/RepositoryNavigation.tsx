@@ -24,8 +24,10 @@ import {
 } from './projectTabModel';
 import { usePrefetchRepositorySchema } from './RepositoryRouteContext';
 
-const ProjectSearch = dynamic(() =>
-  import('@/components/search/ProjectSearch').then((module) => module.ProjectSearch)
+const ProjectSearch = dynamic(
+  () => import('@/components/search/ProjectSearch').then((module) => module.ProjectSearch),
+  // Keep the page in place while the dialog loads.
+  { loading: () => null }
 );
 
 export function RepositoryNavigation({

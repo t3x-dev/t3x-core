@@ -61,7 +61,7 @@ export function buildStoredStateRows(
         ? `${count} ${unit}${count === 1 ? '' : 's'}`
         : type === 'array'
           ? 'Empty list'
-          : 'Empty object',
+          : 'Nothing inside',
     };
   });
 }

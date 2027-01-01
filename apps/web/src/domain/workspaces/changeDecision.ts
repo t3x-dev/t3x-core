@@ -323,7 +323,7 @@ function explainReason(
         title: 'Schema validation failed',
         detail: overrideAllowed
           ? 'You can still commit by recording why the failing check is acceptable.'
-          : 'Fix the reported fields in Compose, then prepare the review again.',
+          : 'Fix the reported fields in the draft, then prepare the review again.',
       };
     case 'VALIDATION_REQUIRED':
       return {

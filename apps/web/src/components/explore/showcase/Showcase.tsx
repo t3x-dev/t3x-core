@@ -5,8 +5,7 @@ import { type ReactNode, useState } from 'react';
 import { T3XArt } from '@/components/art/T3XArt';
 import { accountAccessHref } from '@/domain/authCallback';
 import { lookOf, plainName } from '@/domain/explore/showcase';
-import { DEFAULT_OWNER_SLUG } from '@/domain/project/repoPath';
-import { useNamespaceAccounts } from '@/hooks/accounts/useNamespaceAccounts';
+import { useDefaultOwner } from '@/hooks/accounts/useDefaultOwner';
 import { useExploreLikes } from '@/hooks/explore/useExploreShowcase';
 import { useReducedMotion } from '@/hooks/shared/useReducedMotion';
 import { Board } from './Board';
@@ -131,9 +130,9 @@ function Closing({ guest }: { guest: boolean }) {
 }
 
 function NewProject() {
-  const { activeAccount, accounts } = useNamespaceAccounts();
-  const owner = activeAccount?.namespace.slug ?? accounts[0]?.namespace.slug ?? DEFAULT_OWNER_SLUG;
-  return <Start href={`/${encodeURIComponent(owner)}/new`} label="Start a new project" />;
+  const owner = useDefaultOwner();
+  const href = owner ? `/${encodeURIComponent(owner)}/new` : '/repositories';
+  return <Start href={href} label="Start a new project" />;
 }
 
 function Start({ href, label }: { href: string; label: string }) {

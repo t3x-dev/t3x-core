@@ -51,7 +51,7 @@ export function contentRows(value: unknown): ContentRow[] {
           ? size + ' ' + unit + (size === 1 ? '' : 's')
           : node.kind === 'sequence'
             ? 'Empty list'
-            : 'Empty object',
+            : 'Nothing inside',
       type: stateValueType(node.value),
       expandable: node.expandable && !ambiguous,
       issueCount: 0,

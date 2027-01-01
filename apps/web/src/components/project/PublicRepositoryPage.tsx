@@ -28,6 +28,7 @@ import { schemaFieldRows } from '@/domain/schemas/schemaFieldEditing';
 import { sharedRules } from '@/domain/schemas/schemaRules';
 import { usePublicRepository } from '@/hooks/explore/useExploreData';
 import { useExploreSession } from '@/hooks/explore/useExploreSession';
+import { useDocumentTitle } from '@/hooks/shared/useDocumentTitle';
 import type { ApiCommit } from '@/types/api';
 import styles from './PublicRepositoryPage.module.css';
 import { tabIcons } from './projectTabIcons';
@@ -228,15 +229,7 @@ function PublicRepositoryContent({
   useEffect(() => {
     if (moved) router.replace(`${path}${suffix}`);
   }, [moved, path, suffix, router]);
-  useEffect(() => {
-    if (!data) return;
-    const previous = document.title;
-    const title = `${data.project.namespace}/${data.project.name} · T3X`;
-    document.title = title;
-    return () => {
-      if (document.title === title) document.title = previous;
-    };
-  }, [data]);
+  useDocumentTitle(data ? `${data.project.namespace}/${data.project.name} · T3X` : null);
   if (notFound) return unavailable;
   const base = path ?? `/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
   return (
