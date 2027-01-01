@@ -63,6 +63,21 @@ words:
       - Nothing can be moved into itself.
       - '"before" and "after" are read before the move.'
 
+merge:
+  description: >
+    Two changes of one document are put together fact by fact. The same rule merges a branch and
+    picks one commit. It never chooses a side by itself.
+  same thing:
+    - A thing stays the same when it gets another value, name, section or order.
+    - Two new things with one name in one place are the same thing.
+    - An item of a list has a name when the schema gives an item key, or when it is a single value that is there once.
+  questions:
+    existence: One side removed it, and the other side changed it or something in it.
+    value: Both gave it a different value. Also a list without names, when it is not certain which item is which.
+    name: Both gave it a different name, or two different things got one name.
+    section: Both moved it to a different section, or each into the other.
+    order: Both changed the order of a list in a different way.
+
 errors:
   INVALID_STEP: The step is not one word with the fields it needs.
   INVALID_PLACE: The place is not written correctly.
