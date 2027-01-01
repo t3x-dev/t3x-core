@@ -113,7 +113,7 @@ jobs:
           - id: mcp-1
             name: AI app tests (1/3)
             browser: true
-            run: node tools/mcp-qualification.mjs --run oauth-delegation workspace-validation-oci
+            run: node tools/mcp-qualification.mjs --run oauth-delegation
           - id: mcp-2
             name: AI app tests (2/3)
             browser: true
@@ -126,7 +126,7 @@ jobs:
             browser: true
             run: >-
               node tools/mcp-qualification.mjs --run source-context source-ingestion
-              proposal-generation journey source-artifact commit-validation workspace-validation
+              proposal-generation journey source-artifact commit-validation
     env:
       NODE_OPTIONS: --max-old-space-size=6144
     services:

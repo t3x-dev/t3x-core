@@ -41,10 +41,6 @@ import {
 import { repositoryReadTimingMiddleware } from './lib/repository-read-timing';
 import type { TransitionControlPlaneOptions } from './lib/transition-control-plane';
 import { connectedAppUsageMiddleware, recordInferenceUsage } from './lib/usage-tracking';
-import {
-  createWorkspaceSourceRunnerProvider,
-  type WorkspaceSourceTransitionCapabilities,
-} from './lib/workspace-source-transition';
 import { setupWebSocket } from './lib/ws';
 import { authMiddleware, type BearerTokenVerifier } from './middleware/auth';
 import { conversationAccessMiddleware } from './middleware/conversation-access';
@@ -115,7 +111,6 @@ import {
   workspaceAuthoringRoutes,
   workspaceExtractionProposalRoutes,
   workspaceRoutes,
-  workspaceValidationRoutes,
   yopsValidateRoutes,
   yschemaCompositionRoutes,
   yschemaValidationRoutes,
@@ -142,8 +137,6 @@ export interface CreateAppOptions {
   routes?: (api: OpenAPIHono) => void;
   /** Raw-token verifier for WebSocket upgrades. Defaults to persisted API keys. */
   websocketTokenVerifier?: BearerTokenVerifier;
-  /** Server-owned exact-source secret and Runner capabilities. */
-  workspaceSourceTransition?: WorkspaceSourceTransitionCapabilities;
   /** Server-owned Transition verification providers and external predicate allowlist. */
   transitionControlPlane?: TransitionControlPlaneOptions;
   /** Provider-neutral execution gateway and admission policy. Defaults preserve OSS behavior. */
@@ -175,16 +168,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   const rateLimitStore = options?.rateLimitStore ?? databaseRateLimitStore;
   const providerRuntime = options?.providerRuntime ?? defaultGenerationProviderRuntime;
   const inferenceRuntime = createInferenceRuntime(options?.inference);
-  const transitionControlPlane =
-    options?.workspaceSourceTransition?.runner === undefined
-      ? options?.transitionControlPlane
-      : {
-          ...options.transitionControlPlane,
-          nativeProviders: [
-            ...(options.transitionControlPlane?.nativeProviders ?? []),
-            createWorkspaceSourceRunnerProvider(options.workspaceSourceTransition),
-          ],
-        };
+  const transitionControlPlane = options?.transitionControlPlane;
 
   // Global middleware (order: RequestId → CORS → Logger → Response Cache Policy
   // → L1 Rate Limit → Auth/[extensions] → L2 Rate Limit). The cache policy wraps
@@ -306,7 +290,6 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', projectReviewsRoutes);
   api.route('/', stateSinceRoutes);
   api.route('/', contextRoutes);
-  api.route('/', workspaceValidationRoutes);
   api.route('/', workspaceExtractionProposalRoutes);
   api.route('/', workspaceRoutes);
   api.route('/', workspaceAuthoringRoutes);

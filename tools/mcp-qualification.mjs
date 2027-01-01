@@ -1,6 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import os from 'node:os';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -59,20 +58,6 @@ export const phases = [
   ],
   ['source-artifact', 'source-artifact', ['sources', 'state', 'transitions']],
   ['commit-validation', 'commit-validation', ['runs', 'schemas']],
-  [
-    'workspace-validation',
-    'workspace-validation',
-    ['runs', 'workspace'],
-    null,
-    'missing OCI runtime fixture',
-  ],
-  [
-    'workspace-validation-oci',
-    'workspace-validation',
-    ['runs', 'workspace'],
-    'pin an authoring Draft validation and restrict its evidence to the Workspace owner',
-    'real OCI runtime and pinned ESPHome image',
-  ],
 ].map(([name, spec, capabilities, scenario, dependency]) => ({
   name,
   file: `e2e/security/mcp-${spec}.spec.ts`,
@@ -220,7 +205,7 @@ async function qualify(selected) {
       '--filter=t3x-api-server',
       ...(selected.some((phase) => phase.name !== 'oauth-delegation')
         ? ['--filter=t3x-webui']
-        : []),
+        : ['--filter=t3x-webui^...']),
     ],
     env
   ).catch(() => ({ code: 1 }));
@@ -245,16 +230,8 @@ async function qualify(selected) {
         OPENAI_API_KEY: 't3x-local-fixture-only',
       });
     }
-    let fixtureBin;
     let execution;
     try {
-      if (phase.name === 'workspace-validation') {
-        fixtureBin = await mkdtemp(path.join(os.tmpdir(), 't3x-no-oci-'));
-        for (const name of ['docker', 'podman']) {
-          await writeFile(path.join(fixtureBin, name), '#!/bin/sh\nexit 127\n', { mode: 0o700 });
-        }
-        phaseEnv.PATH = [fixtureBin, env.PATH].filter(Boolean).join(path.delimiter);
-      }
       const filter = phase.scenario ? ['--grep', phase.scenario] : [];
       execution = await run(
         process.execPath,
@@ -269,8 +246,6 @@ async function qualify(selected) {
       };
       await save();
       continue;
-    } finally {
-      if (fixtureBin) await rm(fixtureBin, { recursive: true, force: true });
     }
     results[index] = summarizePhase(
       phase,

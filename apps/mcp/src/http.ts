@@ -23,8 +23,6 @@ export const managedMcpCapabilities = [
   'sources:generate',
   'schemas',
   'runs',
-  'runs:workspace',
-  'runs:workspace:trigger',
   'transitions',
   'transitions:prepare',
   'transitions:verify',

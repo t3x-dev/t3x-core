@@ -62,8 +62,6 @@ import {
   buildWorkspaceReviewArtifacts,
   persistWorkspaceReviewArtifacts,
 } from '../lib/workspace-review-artifacts';
-import { createWorkspaceSourceRunnerProvider } from '../lib/workspace-source-transition';
-import type { LocalOciCommandExecutor } from '../lib/workspace-validation/local-oci-provider';
 import { projectChecksRoutes } from '../routes/project-checks.openapi';
 import { createTransitionControlPlaneRoutes } from '../routes/transition-control-plane.openapi';
 import { workspaceRoutes } from '../routes/workspaces.openapi';
@@ -691,11 +689,6 @@ describe('Transition Decision and Commit routes', () => {
       'transition:commit:create',
       'transition:ref:advance',
     ]);
-    let runnerCalls = 0;
-    const executor: LocalOciCommandExecutor = async () => {
-      runnerCalls += 1;
-      return { exit_code: 0, stdout: '', stderr: '' };
-    };
     const runAcceptedTransition = async (input: {
       transitionId: string;
       suffix: string;
@@ -706,9 +699,6 @@ describe('Transition Decision and Commit routes', () => {
         transitionId: input.transitionId,
         requestId: `verify:${input.suffix}`,
         apiKey: writer,
-        options: {
-          nativeProviders: [createWorkspaceSourceRunnerProvider({ runner: { executor } })],
-        },
       });
       const accepted = await decide({
         projectId: project.projectId,
@@ -769,7 +759,6 @@ describe('Transition Decision and Commit routes', () => {
       suffix: 'exact-source-import',
       expectedHead: null,
     });
-    expect(runnerCalls).toBe(2);
     expect(imported.payload.data.workspace).toMatchObject({
       status: 'committed',
       sourceArtifact: {
@@ -827,7 +816,6 @@ describe('Transition Decision and Commit routes', () => {
       suffix: 'exact-source-edit',
       expectedHead: imported.payload.data.commit_digest,
     });
-    expect(runnerCalls).toBe(4);
     expect(edited.payload.data.workspace).toMatchObject({
       status: 'committed',
       sourceArtifact: {
@@ -856,7 +844,6 @@ describe('Transition Decision and Commit routes', () => {
       suffix: 'exact-source-revert',
       expectedHead: edited.payload.data.commit_digest,
     });
-    expect(runnerCalls).toBe(6);
     expect(reverted.payload.data.workspace).toMatchObject({
       status: 'committed',
       sourceArtifact: {

@@ -96,12 +96,6 @@ const GROUPS = {
   'runs:trigger': {
     operations: { t3x_commit_validation: { parameter: 'action', values: ['run'] } },
   },
-  'runs:workspace': {
-    operations: { t3x_workspace_validation: { parameter: 'action', values: ['read'] } },
-  },
-  'runs:workspace:trigger': {
-    operations: { t3x_workspace_validation: { parameter: 'action', values: ['run'] } },
-  },
   'state:presentation:revise': { tools: ['t3x_revise_state_presentation'] },
   'pages:propose': { tools: ['t3x_propose_page_design'] },
   'state:restore': { tools: ['t3x_restore_content'] },

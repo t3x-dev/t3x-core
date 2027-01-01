@@ -6,23 +6,18 @@ import {
   type TransitionInspectionView,
 } from '@t3x-dev/application';
 import {
-  bindEspHomeSourceInputs,
   type CommitV2,
   compileProposalDraft,
   createAcceptancePolicyResource,
   createHumanProposalDraft,
   createStateImportEffect,
   createYamlSourceEffect,
-  createYamlSourceResourceDescriptor,
   createYamlSourceState,
   createYOpsState,
   deriveYamlSourceRevertOperations,
   describeTransitionObject,
-  type EspHomeSourceInputIssue,
   type ProposalStatement,
   parseAcceptancePolicy,
-  type ReadyEspHomeSourceInputs,
-  RUNNER_VALIDATION_PREDICATE_TYPE,
   type State,
   type StatementObservation,
   type TransitionViewV1,
@@ -40,17 +35,10 @@ import {
   TransitionCommandConflictError,
   TransitionMembershipNotFoundError,
   type TransitionPolicyBinding,
-  type TransitionProposalMembership,
   type TransitionRefHead,
-  type TransitionStatementMembership,
 } from '@t3x-dev/storage';
-import {
-  type CanonicalTimestamp,
-  type ProtocolValue,
-  TransitionProtocolError,
-} from '@t3x-dev/transition';
+import { type ProtocolValue, TransitionProtocolError } from '@t3x-dev/transition';
 import { isMachineIngestedMaterial } from './source-attachments';
-import type { TransitionNativeStatementProvider } from './transition-control-plane';
 import {
   commitTransition,
   decideTransition,
@@ -58,11 +46,7 @@ import {
   TransitionReviewStaleError,
   type TransitionWorkspaceCommitProjection,
 } from './transition-control-plane/lifecycle';
-import {
-  canonicalTransitionRequest,
-  materializeTransitionProposal,
-  materializeTransitionStatement,
-} from './transition-control-plane/materialize';
+import { canonicalTransitionRequest } from './transition-control-plane/materialize';
 import {
   buildWorkspaceReviewArtifacts,
   persistWorkspaceReviewArtifacts,
@@ -74,8 +58,6 @@ import {
   type WorkspaceTransitionPrecondition,
   WorkspaceTransitionReviewStaleError,
 } from './workspace-transition';
-import { runEsphomeRunnerStatement } from './workspace-validation/esphome-runner-statement';
-import type { LocalOciCommandExecutor } from './workspace-validation/local-oci-provider';
 
 type ActorRef = ProposalStatement['actor'];
 
@@ -85,11 +67,11 @@ const REPLAY_ACTOR = Object.freeze({
   kind: 'service' as const,
   id: 'service:t3x-workspace-source-replay',
 });
+// T3X no longer runs this tool. The policy below keeps its name, because saved reviews hold the policy's digest.
 const RUNNER_ACTOR = Object.freeze({
   kind: 'service' as const,
   id: 'service:t3x-workspace-esphome-runner',
 });
-export const WORKSPACE_SOURCE_RUNNER_PROVIDER_SOURCE = 'provider:workspace-esphome-runner' as const;
 const REPLAY_TOOL = Object.freeze({
   name: '@t3x-dev/transition/replay',
   version: '1',
@@ -182,46 +164,6 @@ export type WorkspaceSourceChange =
       operations: YamlSourceReplaceScalarOperation[];
     };
 
-export interface WorkspaceSourceSecretResolver {
-  /** Returns only server-owned values for exactly the requested reference names. */
-  resolve(input: {
-    projectId: string;
-    workspaceId: string;
-    names: readonly string[];
-  }): Promise<Readonly<Record<string, string>>>;
-}
-
-export interface WorkspaceSourceRunnerCapability {
-  executor?: LocalOciCommandExecutor;
-  image?: string;
-  tempRoot?: string;
-  preflightTimeoutMs?: number;
-  configTimeoutMs?: number;
-}
-
-export interface WorkspaceSourceTransitionCapabilities {
-  secretResolver?: WorkspaceSourceSecretResolver;
-  /** Presence enables the canonical ESPHome provider; absence produces no Statement. */
-  runner?: WorkspaceSourceRunnerCapability;
-}
-
-export type WorkspaceSourceRunnerStatus =
-  | { mode: 'not_configured' }
-  | {
-      mode: 'inputs_unavailable';
-      reason: 'secret_resolver_unavailable' | 'secret_resolution_failed';
-      secretReferenceNames: string[];
-    }
-  | {
-      mode: 'no_statement';
-      reason: 'environment_required' | 'timed_out';
-    }
-  | {
-      mode: 'statement';
-      statementDigest: string;
-      outcome: 'passed' | 'failed';
-    };
-
 export interface WorkspaceSourceTransitionPrecondition {
   workspaceRevision: number;
   refHead: string | null;
@@ -263,7 +205,6 @@ export interface ReviewWorkspaceSourceTransitionResult {
   transitionId: string;
   transition: TransitionViewV1;
   precondition: WorkspaceSourceTransitionPrecondition;
-  runner: WorkspaceSourceRunnerStatus;
   reviewSnapshot: ReviewSnapshotV1;
   changeProjection: ChangeProjectionV1;
 }
@@ -307,15 +248,6 @@ export class WorkspaceSourceArtifactError extends Error {
   }
 }
 
-export class WorkspaceSourceInputsError extends Error {
-  readonly code = 'SOURCE_INPUTS_INVALID';
-
-  constructor(readonly issues: readonly EspHomeSourceInputIssue[]) {
-    super('Exact-source dependencies are incomplete or unsupported');
-    this.name = 'WorkspaceSourceInputsError';
-  }
-}
-
 export class WorkspaceSourceRevertUnavailableError extends Error {
   readonly code = 'SOURCE_REVERT_UNAVAILABLE';
 
@@ -344,44 +276,6 @@ interface BuiltWorkspaceSourceProposalInternal extends BuiltWorkspaceSourcePropo
   resolvedSourceArtifact: ResolvedSourceArtifact;
 }
 
-interface BoundSourceInputs {
-  ready: ReadyEspHomeSourceInputs | null;
-  secretValues: Readonly<Record<string, string>> | null;
-  unavailableSecrets: {
-    reason: 'secret_resolver_unavailable' | 'secret_resolution_failed';
-    names: string[];
-  } | null;
-}
-
-interface PreparedWorkspaceSourceTransition
-  extends Omit<
-    ReviewWorkspaceSourceTransitionResult,
-    'changeProjection' | 'reviewSnapshot' | 'transitionId'
-  > {
-  actor: ActorRef;
-  base: State;
-  effect: ReturnType<typeof createStateImportEffect>['effect'];
-  head: TransitionRefHead;
-  observations: StatementObservation[];
-  projectId: string;
-  proposal: Extract<ReturnType<typeof compileProposalDraft>, { ok: true }>['proposal'];
-  result: State;
-  requestKind: 'exact_source_import' | 'exact_source_edit' | 'exact_source_revert';
-  sourceArtifact: Record<string, unknown>;
-  targetBranch: string;
-  workspace: Record<string, unknown>;
-  workspaceId: string;
-}
-
-interface MaterializedPreparedWorkspaceSourceTransition {
-  membership: TransitionProposalMembership;
-  statements: TransitionStatementMembership[];
-}
-
-function asCanonicalTimestamp(value: string): CanonicalTimestamp {
-  return new Date(value).toISOString() as CanonicalTimestamp;
-}
-
 function comparePortable(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
@@ -392,14 +286,6 @@ function sha256(value: string): `sha256:${string}` {
 
 function sourceSelectorDigest(value: Record<string, unknown>): `sha256:${string}` {
   return sha256(`t3x-workspace-source-selector-v1\0${JSON.stringify(value)}`);
-}
-
-function materialUri(projectId: string, materialId: string): string {
-  return `t3x://projects/${encodeURIComponent(projectId)}/materials/${encodeURIComponent(materialId)}`;
-}
-
-function manifestUri(projectId: string, workspaceId: string, selectorDigest: string): string {
-  return `t3x://projects/${encodeURIComponent(projectId)}/workspaces/${encodeURIComponent(workspaceId)}/source-inputs/${selectorDigest}`;
 }
 
 function assertNonEmpty(value: string, field: string): string {
@@ -569,95 +455,6 @@ async function resolveSourceArtifact(
   };
 }
 
-function nonSecretIssues(issues: readonly EspHomeSourceInputIssue[]): EspHomeSourceInputIssue[] {
-  return issues.filter((issue) => issue.code !== 'MISSING_SECRET');
-}
-
-function missingSecretNames(issues: readonly EspHomeSourceInputIssue[]): string[] {
-  return [
-    ...new Set(
-      issues.flatMap((issue) =>
-        issue.code === 'MISSING_SECRET' && issue.reference !== undefined ? [issue.reference] : []
-      )
-    ),
-  ].sort(comparePortable);
-}
-
-function exactSecretSet(
-  names: readonly string[],
-  values: Readonly<Record<string, string>>
-): boolean {
-  const actual = Object.keys(values).sort(comparePortable);
-  return names.length === actual.length && names.every((name, index) => name === actual[index]);
-}
-
-async function bindSourceInputs(
-  input: { projectId: string; workspaceId: string },
-  artifact: ResolvedSourceArtifact,
-  result: State,
-  capabilities: WorkspaceSourceTransitionCapabilities
-): Promise<BoundSourceInputs> {
-  const resources = artifact.resources.map((resource) => ({
-    path: resource.path,
-    source: resource.source,
-    descriptor: createYamlSourceResourceDescriptor(
-      materialUri(input.projectId, resource.materialId),
-      resource.source
-    ),
-  }));
-  const bind = (availableSecretNames: readonly string[]) =>
-    bindEspHomeSourceInputs({
-      root: result,
-      rootPath: artifact.rootPath,
-      resources,
-      availableSecretNames,
-      manifestUri: manifestUri(input.projectId, input.workspaceId, artifact.selectorDigest),
-    });
-  const scanned = bind([]);
-  if (scanned.outcome === 'unsupported') {
-    throw new WorkspaceSourceInputsError(scanned.issues);
-  }
-  if (scanned.outcome === 'ready') {
-    return { ready: scanned, secretValues: {}, unavailableSecrets: null };
-  }
-  if (nonSecretIssues(scanned.issues).length > 0) {
-    throw new WorkspaceSourceInputsError(scanned.issues);
-  }
-
-  const names = missingSecretNames(scanned.issues);
-  if (capabilities.secretResolver === undefined) {
-    return {
-      ready: null,
-      secretValues: null,
-      unavailableSecrets: { reason: 'secret_resolver_unavailable', names },
-    };
-  }
-  let secretValues: Readonly<Record<string, string>>;
-  try {
-    secretValues = await capabilities.secretResolver.resolve({
-      projectId: input.projectId,
-      workspaceId: input.workspaceId,
-      names,
-    });
-  } catch {
-    return {
-      ready: null,
-      secretValues: null,
-      unavailableSecrets: { reason: 'secret_resolution_failed', names },
-    };
-  }
-  if (!exactSecretSet(names, secretValues)) {
-    return {
-      ready: null,
-      secretValues: null,
-      unavailableSecrets: { reason: 'secret_resolution_failed', names },
-    };
-  }
-  const rebound = bind(names);
-  if (rebound.outcome !== 'ready') throw new WorkspaceSourceInputsError(rebound.issues);
-  return { ready: rebound, secretValues, unavailableSecrets: null };
-}
-
 function sourceProviderArtifact(
   requestFacts: ProtocolValue | null
 ): WorkspaceSourceArtifactSelector {
@@ -764,142 +561,6 @@ export async function resolveCanonicalWorkspaceSourceCommitProjection(input: {
     requestFacts,
     apply({ workspace }) {
       return { ...workspace, sourceArtifact };
-    },
-  };
-}
-
-function sourceProviderSelection(input: {
-  requestKind: 'exact_source_import' | 'exact_source_edit';
-  requestFacts: ProtocolValue;
-}): Pick<BuildWorkspaceSourceProposalInput, 'artifact' | 'change'> {
-  if (!isRecord(input.requestFacts)) {
-    throw new TypeError('Stored exact-source request facts are malformed');
-  }
-  const requestFacts = input.requestFacts;
-  const artifact = sourceProviderArtifact(input.requestFacts);
-  if (input.requestKind === 'exact_source_import') {
-    const root = requestFacts.root;
-    if (
-      !isRecord(root) ||
-      typeof root.material_id !== 'string' ||
-      (root.content_hash !== undefined && typeof root.content_hash !== 'string')
-    ) {
-      throw new TypeError('Stored exact-source root facts are malformed');
-    }
-    return {
-      artifact,
-      change: {
-        mode: 'import',
-        root: {
-          materialId: root.material_id,
-          ...(root.content_hash === undefined ? {} : { contentHash: root.content_hash }),
-        },
-      },
-    };
-  }
-  if (!Array.isArray(requestFacts.operations)) {
-    throw new TypeError('Stored exact-source edit facts are malformed');
-  }
-  return {
-    artifact,
-    change: {
-      mode: 'edit',
-      operations: requestFacts.operations.map((operation) => {
-        if (
-          !isRecord(operation) ||
-          operation.op !== 'replace_scalar' ||
-          !Array.isArray(operation.path) ||
-          operation.path.some(
-            (part) => typeof part !== 'string' && (!Number.isInteger(part) || Number(part) < 0)
-          ) ||
-          typeof operation.expect !== 'string' ||
-          typeof operation.value !== 'string'
-        ) {
-          throw new TypeError('Stored exact-source edit operation facts are malformed');
-        }
-        return {
-          op: 'replace_scalar' as const,
-          path: operation.path as Array<string | number>,
-          expect: operation.expect,
-          value: operation.value,
-        };
-      }),
-    },
-  };
-}
-
-/** Native adapter that binds canonical exact-source requests to the ESPHome Runner profile. */
-export function createWorkspaceSourceRunnerProvider(
-  capabilities: WorkspaceSourceTransitionCapabilities
-): TransitionNativeStatementProvider {
-  return {
-    source: WORKSPACE_SOURCE_RUNNER_PROVIDER_SOURCE,
-    issuer: RUNNER_ACTOR,
-    predicateTypes: [RUNNER_VALIDATION_PREDICATE_TYPE],
-    async verify(input) {
-      if (
-        input.requestKind !== 'exact_source_import' &&
-        input.requestKind !== 'exact_source_edit' &&
-        input.requestKind !== 'exact_source_revert'
-      ) {
-        return { outcome: 'not_applicable' };
-      }
-      if (capabilities.runner === undefined) {
-        return {
-          outcome: 'no_statement',
-          code: 'RUNNER_NOT_CONFIGURED',
-          message: 'The ESPHome Runner is not configured.',
-        };
-      }
-      const selected =
-        input.requestKind === 'exact_source_revert'
-          ? { artifact: sourceProviderArtifact(input.preparationFacts), change: null }
-          : sourceProviderSelection({
-              requestKind: input.requestKind,
-              requestFacts: input.requestFacts,
-            });
-      const artifact = await resolveSourceArtifact(input.db, {
-        projectId: input.projectId,
-        artifact: selected.artifact,
-        ...(selected.change?.mode === 'import' ? { root: selected.change.root } : {}),
-      });
-      const bound = await bindSourceInputs(input, artifact, input.result, capabilities);
-      if (bound.unavailableSecrets !== null) {
-        return {
-          outcome: 'no_statement',
-          code:
-            bound.unavailableSecrets.reason === 'secret_resolver_unavailable'
-              ? 'SECRET_RESOLVER_UNAVAILABLE'
-              : 'SECRET_RESOLUTION_FAILED',
-          message: 'The exact-source secret references could not be resolved by the server.',
-        };
-      }
-      if (bound.ready === null || bound.secretValues === null) {
-        throw new TypeError('Ready exact-source inputs are missing their transient bindings');
-      }
-      const executed = await runEsphomeRunnerStatement({
-        state: input.result,
-        sourceInputs: bound.ready,
-        actor: RUNNER_ACTOR,
-        run: { id: input.run.id, recordedAt: asCanonicalTimestamp(input.run.recordedAt) },
-        secretValues: bound.secretValues,
-        image: capabilities.runner.image,
-        executor: capabilities.runner.executor,
-        tempRoot: capabilities.runner.tempRoot,
-        preflightTimeoutMs: capabilities.runner.preflightTimeoutMs,
-        configTimeoutMs: capabilities.runner.configTimeoutMs,
-      });
-      if (executed.outcome === 'no_statement') {
-        return {
-          outcome: 'no_statement',
-          code:
-            executed.reason === 'environment_required'
-              ? 'RUNNER_ENVIRONMENT_REQUIRED'
-              : 'RUNNER_TIMED_OUT',
-          message: 'The ESPHome Runner did not produce a configuration-validity conclusion.',
-        };
-      }
-      return { outcome: 'statement', statement: executed.statement };
     },
   };
 }
@@ -1154,74 +815,10 @@ function sourceInspectionWithTransition(
   return { ...inspection, transition };
 }
 
-async function materializePreparedWorkspaceSourceTransition(
-  db: AnyDB,
-  prepared: PreparedWorkspaceSourceTransition
-): Promise<MaterializedPreparedWorkspaceSourceTransition> {
-  const proposalDigest = describeTransitionObject(prepared.proposal).digest;
-  const requestId = [
-    'compat:workspace-source-transition-review',
-    prepared.requestKind,
-    prepared.workspaceId,
-    prepared.precondition.workspaceRevision,
-    proposalDigest,
-  ].join(':');
-  const created = await materializeTransitionProposal({
-    db,
-    projectId: prepared.projectId,
-    workspaceId: prepared.workspaceId,
-    workspaceRevision: prepared.precondition.workspaceRevision,
-    refName: prepared.targetBranch,
-    refHead: prepared.precondition.refHead,
-    requestKind: prepared.requestKind,
-    requestFacts: {
-      adapter: 'workspace_source_transition_review',
-      request_kind: prepared.requestKind,
-      workspace_id: prepared.workspaceId,
-      workspace_revision: prepared.precondition.workspaceRevision,
-      ref_name: prepared.targetBranch,
-      ref_head: prepared.precondition.refHead,
-      source_selector_digest: prepared.precondition.sourceSelectorDigest,
-      source_input_manifest_digest: prepared.precondition.sourceInputManifestDigest,
-      effect_digest: prepared.precondition.effectDigest,
-      proposal_digest: proposalDigest,
-    },
-    requestId,
-    actor: prepared.actor,
-    base: prepared.base,
-    result: prepared.result,
-    effect: prepared.effect,
-    proposal: prepared.proposal,
-  });
-  const statementDigests = prepared.observations.map(
-    (observation) => describeTransitionObject(observation.statement).digest
-  );
-  const statementRequestId = `${requestId}:verify`;
-  const requestFacts: ProtocolValue = {
-    operation: 'workspace_source_transition_review_verify',
-    effect_digest: prepared.precondition.effectDigest,
-    statement_digests: [...statementDigests].sort(comparePortable),
-  };
-  const statements: TransitionStatementMembership[] = [];
-  for (const observation of prepared.observations) {
-    const source =
-      observation.issuerContext.actor.id === REPLAY_ACTOR.id
-        ? 'server:workspace-source-replay'
-        : 'server:workspace-esphome-runner';
-    const persisted = await materializeTransitionStatement({
-      db,
-      projectId: created.membership.projectId,
-      transitionId: created.membership.transitionId,
-      statement: observation.statement,
-      source,
-      issuer: observation.issuerContext.actor,
-      requestId: statementRequestId,
-      requestFacts,
-    });
-    statements.push(persisted.membership);
-  }
-  return { membership: created.membership, statements };
-}
+type WorkspaceSourceRequestKind =
+  | 'exact_source_import'
+  | 'exact_source_edit'
+  | 'exact_source_revert';
 
 type WorkspaceSourceDecisionInput = {
   projectId: string;
@@ -1257,7 +854,7 @@ function canonicalPrecondition(
 function assertSourceMembership(
   graph: Awaited<ReturnType<typeof resolveTransitionProposalGraph>>,
   input: WorkspaceSourceDecisionInput,
-  requestKind: PreparedWorkspaceSourceTransition['requestKind']
+  requestKind: WorkspaceSourceRequestKind
 ): void {
   let requestFacts: unknown;
   try {
@@ -1281,7 +878,7 @@ function sourceFactsPrecondition(input: {
   graph: Awaited<ReturnType<typeof resolveTransitionProposalGraph>>;
   precondition: WorkspaceTransitionPrecondition;
 }): {
-  requestKind: PreparedWorkspaceSourceTransition['requestKind'];
+  requestKind: WorkspaceSourceRequestKind;
   precondition: WorkspaceSourceTransitionPrecondition;
 } {
   const requestKind = input.graph.membership.requestKind;
@@ -1319,42 +916,6 @@ function sourceFactsPrecondition(input: {
       statementDigests: [...input.precondition.statementDigests],
       policyDigest: input.precondition.policyDigest,
     },
-  };
-}
-
-function runnerStatusFromDurableGraph(
-  graph: Awaited<ReturnType<typeof resolveTransitionProposalGraph>>,
-  precondition: WorkspaceSourceTransitionPrecondition,
-  capabilities: WorkspaceSourceTransitionCapabilities
-): WorkspaceSourceRunnerStatus {
-  const runnerObservation = graph.observations.find(
-    (observation) => observation.issuerContext.actor.id === RUNNER_ACTOR.id
-  );
-  if (runnerObservation !== undefined) {
-    const predicate: unknown = runnerObservation.statement.predicate;
-    if (isRecord(predicate) && (predicate.outcome === 'passed' || predicate.outcome === 'failed')) {
-      return {
-        mode: 'statement',
-        statementDigest: runnerObservation.membership.statementDigest,
-        outcome: predicate.outcome,
-      };
-    }
-    throw new WorkspaceTransitionReviewStaleError();
-  }
-  if (capabilities.runner === undefined) return { mode: 'not_configured' };
-  if (precondition.sourceInputManifestDigest === null) {
-    return {
-      mode: 'inputs_unavailable',
-      reason:
-        capabilities.secretResolver === undefined
-          ? 'secret_resolver_unavailable'
-          : 'secret_resolution_failed',
-      secretReferenceNames: [],
-    };
-  }
-  return {
-    mode: 'no_statement',
-    reason: capabilities.runner.executor === undefined ? 'environment_required' : 'timed_out',
   };
 }
 
@@ -1405,22 +966,13 @@ function sourceArtifactForCommit(
   return normalized;
 }
 
-async function decidePreparedWorkspaceSourceTransition(
+async function decideWorkspaceSourceTransition(
   db: AnyDB,
   input: WorkspaceSourceDecisionInput,
-  prepared: PreparedWorkspaceSourceTransition | undefined,
-  requestKind: PreparedWorkspaceSourceTransition['requestKind'],
-  capabilities: WorkspaceSourceTransitionCapabilities
+  requestKind: WorkspaceSourceRequestKind
 ): Promise<DecideWorkspaceSourceTransitionResult> {
   try {
-    let transitionId = input.transitionId;
-    if (prepared !== undefined) {
-      const materialized = await materializePreparedWorkspaceSourceTransition(db, prepared);
-      if (transitionId !== undefined && transitionId !== materialized.membership.transitionId) {
-        throw new WorkspaceTransitionReviewStaleError();
-      }
-      transitionId = materialized.membership.transitionId;
-    }
+    const transitionId = input.transitionId;
     if (transitionId === undefined) throw new WorkspaceTransitionReviewStaleError();
 
     const graph = await resolveTransitionProposalGraph(db, input.projectId, transitionId);
@@ -1430,8 +982,6 @@ async function decidePreparedWorkspaceSourceTransition(
       input.precondition,
       graph.membership.refName
     );
-    const runner =
-      prepared?.runner ?? runnerStatusFromDurableGraph(graph, input.precondition, capabilities);
     const decisionFacts: ProtocolValue = {
       adapter: 'workspace_source_transition',
       operation: 'decide',
@@ -1502,7 +1052,6 @@ async function decidePreparedWorkspaceSourceTransition(
         transitionId,
         transition: decidedInspection.transition,
         precondition: input.precondition,
-        runner,
         decisionDigest: decided.decisionDigest,
         ...artifacts,
       };
@@ -1537,9 +1086,10 @@ async function decidePreparedWorkspaceSourceTransition(
         apply({ workspace }) {
           return {
             ...workspace,
-            sourceArtifact:
-              prepared?.sourceArtifact ??
-              sourceArtifactForCommit(workspace, input.precondition.sourceSelectorDigest),
+            sourceArtifact: sourceArtifactForCommit(
+              workspace,
+              input.precondition.sourceSelectorDigest
+            ),
           };
         },
       },
@@ -1557,7 +1107,6 @@ async function decidePreparedWorkspaceSourceTransition(
       transitionId,
       transition: committed.view,
       precondition: input.precondition,
-      runner,
       decisionDigest: decided.decisionDigest,
       commit: committed.commit,
       workspace: committed.workspace,
@@ -1580,8 +1129,7 @@ async function decidePreparedWorkspaceSourceTransition(
 
 export async function decideWorkspaceSourceReviewFromChanges(
   db: AnyDB,
-  input: DecideWorkspaceSourceReviewInput,
-  capabilities: WorkspaceSourceTransitionCapabilities = {}
+  input: DecideWorkspaceSourceReviewInput
 ): Promise<DecideWorkspaceSourceTransitionResult> {
   const graph = await resolveTransitionProposalGraph(db, input.projectId, input.transitionId);
   if (graph.membership.workspaceId !== input.workspaceId) {
@@ -1591,7 +1139,7 @@ export async function decideWorkspaceSourceReviewFromChanges(
     graph,
     precondition: input.precondition,
   });
-  return decidePreparedWorkspaceSourceTransition(
+  return decideWorkspaceSourceTransition(
     db,
     {
       projectId: input.projectId,
@@ -1603,8 +1151,6 @@ export async function decideWorkspaceSourceReviewFromChanges(
       actor: input.actor,
       ...(input.policyBinding === undefined ? {} : { policyBinding: input.policyBinding }),
     },
-    undefined,
-    source.requestKind,
-    capabilities
+    source.requestKind
   );
 }

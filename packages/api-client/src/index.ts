@@ -58,7 +58,3 @@ export type * from './types.js';
 export * from './webhook-events.js';
 export * from './workspace-assistant.js';
 export type * from './workspace-authoring';
-export type {
-  RunWorkspaceValidationInput,
-  WorkspaceValidationDetails,
-} from './workspace-validation.js';

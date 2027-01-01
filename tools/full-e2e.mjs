@@ -230,7 +230,6 @@ try {
       'public',
       'package.json',
       'tsconfig.json',
-      'next-env.d.ts',
       'next.config.ts',
       'postcss.config.mjs',
     ]) {

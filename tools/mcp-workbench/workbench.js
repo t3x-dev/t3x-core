@@ -457,7 +457,6 @@ byId('example').addEventListener('click', () => {
     ['proposal-generation', 'blocked', ['sources', 'workspace', 'transitions']],
     ['source-artifact', 'passed', ['sources', 'state']],
     ['commit-validation', 'passed', ['runs']],
-    ['workspace-validation', 'not-run', ['workspace', 'runs']],
   ];
   const call = '72500000-0000-4000-8000-000000000024';
   const phases = example.map(([name, state, capabilities]) => ({
