@@ -11,7 +11,7 @@ import {
   type ProtocolValue,
   type State,
 } from '@t3x-dev/transition';
-import { dump, JSON_SCHEMA } from 'js-yaml';
+import { dump, JSON_SCHEMA, load } from 'js-yaml';
 import { type Arrange, renderStateMarkdown } from './readableState';
 import { renderStatePage } from './statePage';
 
@@ -174,4 +174,18 @@ export function exportCommittedState(
     codec: input.state.codec,
     serialization: input.format === 'json' ? 't3x.json-value/v1' : 't3x.yaml-value/v1',
   };
+}
+
+/**
+ * The YAML file people download, read back from its text. Null when a plain file cannot hold the
+ * version.
+ */
+export function readYamlFile(input: CommittedStateInput): unknown {
+  try {
+    const { content } = exportCommittedState({ ...input, format: 'yaml', scope: 'document' });
+    return load(content, { schema: JSON_SCHEMA });
+  } catch (error) {
+    if (error instanceof StateExportDocumentError) return null;
+    throw error;
+  }
 }

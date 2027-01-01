@@ -29,6 +29,8 @@ export interface FactOrigin {
   at: string;
   /** Where the value was in that commit. It may have moved since. */
   place: FactPlace;
+  /** What that commit says there. */
+  value: unknown;
   approvedBy: { kind: string; id: string } | null;
   transitionId: string | null;
 }
@@ -111,6 +113,7 @@ async function readOrigins(
             digest,
             at: row.recordedAt,
             place,
+            value: valueAt(document, place),
             approvedBy: row.audit?.actor ?? null,
             transitionId: row.receipt?.transitionId ?? null,
           });
