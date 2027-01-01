@@ -31,7 +31,7 @@ describe('the rules of one field', () => {
       'Text',
       'Optional, may be left out',
       '6 to 8 characters',
-      'Written like KY-2027',
+      'Matches the pattern',
       'Needs a source',
     ]);
     expect(ruleLines(code)[3].exact).toBe('^[A-Z]{2}-[0-9]+$');

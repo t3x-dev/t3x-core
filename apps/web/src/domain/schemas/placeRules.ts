@@ -2,7 +2,7 @@ import type { SchemaMode } from '@t3x-dev/yschema';
 import { ruleWords, typeWords } from './fieldWords';
 import { patternWords } from './patternWords';
 import { ruleLines } from './ruleLines';
-import type { SchemaDefinition, SchemaFieldRow } from './schemaFieldEditing';
+import { type SchemaDefinition, type SchemaFieldRow, schemaRecord } from './schemaFieldEditing';
 import { schemaMode } from './schemaRestrictions';
 import { rulePaths, ruleSummary, sharedRules } from './schemaRules';
 
@@ -41,8 +41,38 @@ function openness(level: SchemaMode): PlaceRule {
   return { level, words: 'Anything can be added, and nothing stops a commit' };
 }
 
+/** A section can be one value instead of a group of fields. Its rules are those of a field. */
+export function valueRow(row: SchemaFieldRow): SchemaFieldRow {
+  const { value, description } = row.definition;
+  if (row.kind !== 'node' || value === undefined) return row;
+  return { ...row, kind: 'slot', definition: { description, ...schemaRecord(value) } };
+}
+
+/** The type and the limits of a value, one for each tag. Not empty goes without saying. */
+function valueWords({ kind, definition }: Pick<SchemaFieldRow, 'kind' | 'definition'>): string[] {
+  const { pattern, minLength, ...rules } = definition;
+  return [
+    typeWords({ kind, definition }),
+    ...(pattern === undefined ? [] : [patternWords(pattern) ?? 'Set format']),
+    ...ruleWords({ definition: minLength === 1 ? rules : { ...rules, minLength } }),
+  ];
+}
+
+/** What stands inside a group or inside each item of a list, one line for each part. */
+function partLines(definition: SchemaDefinition, around = ''): string[] {
+  const inside = schemaRecord(definition.items ?? definition);
+  const needed = [inside.requiredProperties].flat();
+  return Object.entries(schemaRecord(inside.properties)).flatMap(([name, value]) => {
+    const part = schemaRecord(value);
+    const words = valueWords({ kind: 'slot', definition: part });
+    if (needed.includes(name)) words.push('Required');
+    return [`${around}${name}: ${words.join(', ')}`, ...partLines(part, `${around}${name} › `)];
+  });
+}
+
 /** Every rule of one section or field. Inside a free section, nothing stops a commit. */
-export function placeRules(row: SchemaFieldRow, level: SchemaMode): PlaceRule[] {
+export function placeRules(place: SchemaFieldRow, level: SchemaMode): PlaceRule[] {
+  const row = valueRow(place);
   const held = level === 'free' ? 'free' : 'strict';
   if (row.kind === 'node')
     return [
@@ -60,6 +90,7 @@ export function placeRules(row: SchemaFieldRow, level: SchemaMode): PlaceRule[] 
           ? { level: 'free', words: 'Can be left out', line }
           : { level: held, words, line, exact }
     ),
+    ...partLines(row.definition).map((words): PlaceRule => ({ level: held, words })),
     ...guidance(row.definition),
   ];
 }
@@ -105,18 +136,12 @@ export function wholeRules(definition: SchemaDefinition, rows: SchemaFieldRow[])
 const SHOWN = 3;
 
 export function rowTags(row: SchemaFieldRow) {
-  const { kind, definition, required } = row;
-  const { pattern, minLength, ...rules } = definition;
-  const tags = [
-    typeWords({ kind, definition }),
-    ...(pattern === undefined ? [] : [patternWords(pattern) ?? 'Set format']),
-    // Not empty goes without saying.
-    ...ruleWords({ definition: minLength === 1 ? rules : { ...rules, minLength } }),
-  ];
+  const { kind, definition, required } = valueRow(row);
+  const tags = valueWords({ kind, definition });
   const room = required ? SHOWN - 1 : SHOWN;
   return {
     tags: [...tags.slice(0, room), ...(required ? ['Required'] : [])],
-    hidden: tags.slice(room),
+    hidden: [...tags.slice(room), ...partLines(definition)],
     about:
       typeof definition.description === 'string' && definition.description.trim()
         ? definition.description

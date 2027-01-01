@@ -51,11 +51,7 @@ import {
   schemaFieldRows,
 } from '@/domain/schemas/schemaFieldEditing';
 import { type SchemaSourcePin, schemaNodeProvenance } from '@/domain/schemas/schemaProvenance';
-import {
-  levelAround,
-  nodeMode,
-  schemaLevels,
-} from '@/domain/schemas/schemaRestrictions';
+import { levelAround, nodeMode, schemaLevels } from '@/domain/schemas/schemaRestrictions';
 import type { SchemaSection } from '@/domain/schemas/schemaSections';
 import {
   pruneSchemaMappings,

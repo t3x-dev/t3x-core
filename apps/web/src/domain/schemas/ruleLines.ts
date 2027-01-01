@@ -48,15 +48,23 @@ export function ruleLines(row: SchemaFieldRow): RuleLine[] {
       rule: { type, pattern: definition.pattern },
     });
   }
-  if (definition.items !== undefined)
+  if (definition.items !== undefined) {
+    const {
+      properties: _parts,
+      requiredProperties: _needed,
+      ...item
+    } = schemaRecord(definition.items);
     lines.push({
-      words: `Each item: ${fieldSummary({
-        kind: 'slot',
-        definition: schemaRecord(definition.items),
-      })
+      words: `Each item: ${fieldSummary({ kind: 'slot', definition: item })
         .replace('At least 1 character', 'not empty')
         .replaceAll(' · ', ', ')}`,
       rule: { type, items: definition.items },
+    });
+  }
+  if (definition.itemKey !== undefined)
+    lines.push({
+      words: `Each ${definition.itemKey} only once`,
+      rule: { type, items: definition.items, itemKey: definition.itemKey },
     });
   if (definition.provenanceRequired === true) lines.push({ words: 'Needs a source' });
   return lines;

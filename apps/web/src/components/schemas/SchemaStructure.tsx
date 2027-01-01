@@ -14,7 +14,7 @@ import { changeCrumbs } from '@/domain/changes/changePresentation';
 import { stateVersionHref } from '@/domain/project/objectLocation';
 import { workspaceShellLocation } from '@/domain/project/repoPath';
 import type { StateTreeContent } from '@/domain/project/stateViewModel';
-import { placeRules, relatedRules, wholeRules } from '@/domain/schemas/placeRules';
+import { placeRules, relatedRules, valueRow, wholeRules } from '@/domain/schemas/placeRules';
 import type { SchemaFieldRow } from '@/domain/schemas/schemaFieldEditing';
 import type { bindingFields } from '@/domain/schemas/schemaReading';
 import { schemaLevels, schemaMode } from '@/domain/schemas/schemaRestrictions';
@@ -320,10 +320,10 @@ export function SchemaStructure({
       title={active.name}
       onClose={wide ? () => choose(active) : undefined}
     >
-      {active.kind === 'node' ? (
+      {valueRow(active).kind === 'node' ? (
         <RuleGroups rules={[...placeRules(active, level), ...related]} />
       ) : (
-        <FieldRules row={active} level={level} more={related} />
+        <FieldRules row={valueRow(active)} level={level} more={related} />
       )}
       <details key={active.path} className={rules.story} open={!!field}>
         <summary>

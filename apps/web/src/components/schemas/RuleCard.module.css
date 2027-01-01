@@ -110,6 +110,10 @@
   display: flex;
   max-width: 100%;
 }
+.groups li > * {
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
 .groups code {
   color: var(--text-secondary);
   font-size: 12px;

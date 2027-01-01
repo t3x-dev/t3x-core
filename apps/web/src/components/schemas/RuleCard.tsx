@@ -184,6 +184,10 @@ export function OtherFacts({ row, story }: { row: SchemaFieldRow; story?: boolea
     pattern: _pattern,
     minLength: _length,
     items: _items,
+    itemKey: _itemKey,
+    properties: _properties,
+    requiredProperties: _requiredProperties,
+    value: _value,
     ...rest
   } = row.definition;
   return <SchemaFieldFacts story={story} definition={rest} />;

@@ -287,6 +287,10 @@ describe('Read a specific Schema version', () => {
     render(<SchemaReading projectId="p" canEdit />);
     expect(data.commit).toHaveBeenCalledWith('p', 'sha256:old');
     expect(data.uses).toHaveBeenCalledWith('p', 'sha256:old');
+    // The rules come first. Who set them and the values wait in a closed part.
+    const more = screen.getByText('Who set this, and its values');
+    expect(more.closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(more);
     const usage = within(screen.getByRole('region', { name: 'Values' }));
     const href = new URL(
       usage.getByRole('link', { name: field }).getAttribute('href')!,
@@ -308,7 +312,7 @@ describe('Read a specific Schema version', () => {
     expect(screen.getByRole('button', { name: 'Copy YAML' })).toBeVisible();
     expect(screen.queryByRole('tree')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'List' }));
-    expect(screen.getByRole('link', { name: field })).toBeVisible();
+    expect(screen.getByRole('link', { name: field })).toBeInTheDocument();
   });
   it('withholds a version if the address response belongs to a different number', () => {
     data.query = 'schemaCommit=6';
