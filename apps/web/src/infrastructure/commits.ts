@@ -209,6 +209,25 @@ export async function listCommits(
   return data.commits.map((commit) => normalizeApiCommit(commit, { branch, projectId }));
 }
 
+/** The commits that a pull request adds, oldest first. */
+export async function listPullRequestCommits(
+  projectId: string,
+  number: number,
+  signal?: AbortSignal
+) {
+  const res = await fetchWithTimeout(
+    `${API_V1}/projects/${encodeURIComponent(projectId)}/pull-requests/${number}/commits`,
+    undefined,
+    undefined,
+    signal
+  );
+  const { commits, total } = await handleResponse<{
+    commits: CommitHistoryProjection[];
+    total: number;
+  }>(res);
+  return { commits: commits.map((commit) => normalizeApiCommit(commit, { projectId })), total };
+}
+
 export function fetchCommits(
   projectId: string,
   branch?: string,

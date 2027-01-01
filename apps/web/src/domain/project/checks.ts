@@ -14,6 +14,30 @@ export function isEmptyPullRequestCheck(message: string) {
   );
 }
 
+/**
+ * These say whether two branches can be joined. The page says that beside Merge, as GitHub does.
+ * What is left checked the content itself.
+ */
+const BRANCH_CHECKS = new Set([
+  'source_commit',
+  'target_commit',
+  'base_freshness',
+  'merge_simulation',
+  'conflict_resolution',
+]);
+
+export function contentChecks<T extends { kind?: string }>(checks: readonly T[]): T[] {
+  return checks.filter(({ kind }) => !kind || !BRANCH_CHECKS.has(kind));
+}
+
+const CHECK_TITLES: Record<string, string> = {
+  'Schema three-way merge': 'Schemas of both branches fit together',
+  'Merged content against merged Schema': 'Values follow the Schema',
+};
+
+/** Saved checks keep the title they were saved with. */
+export const checkTitle = (title: string) => CHECK_TITLES[title] ?? title;
+
 export type CheckRecordKind = 'review' | 'validation' | 'schema' | 'pull-request';
 export interface CheckRecord {
   id: string;
@@ -202,7 +226,7 @@ export function checkItems(record: CheckRecord): CheckItem[] {
       if (check.status === 'passed' && isEmptyPullRequestCheck(message)) return [];
       return {
         id: textValue(check.checkId),
-        title: textValue(check.title),
+        title: checkTitle(textValue(check.title)),
         status: textValue(check.status),
         summary: describePullRequestCheck(message),
         findings:

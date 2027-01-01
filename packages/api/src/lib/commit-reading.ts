@@ -177,6 +177,34 @@ export async function listCommitHistoryForRef(
   return historyRows(db, projectId, reader, digests.slice(offset), summary);
 }
 
+/** The commits that `source` has and `target` does not, oldest first, as a pull request adds them. */
+export async function listCommitsAhead(
+  db: RepositoryDB,
+  projectId: string,
+  source: string,
+  target: string,
+  limit: number
+) {
+  const reader = new TransitionHistoryReader(db, projectId);
+  const known = await reader.distances(target);
+  const ahead = [...(await reader.distances(source)).keys()].filter((digest) => !known.has(digest));
+  const dated = await Promise.all(
+    ahead.map(async (digest, distance) => ({
+      digest,
+      distance,
+      at: Date.parse((await reader.commit(digest))?.recordedAt ?? ''),
+    }))
+  );
+  const digests = dated
+    .sort((left, right) => left.at - right.at || right.distance - left.distance)
+    .slice(-limit)
+    .map(({ digest }) => digest);
+  return {
+    commits: await historyRows(db, projectId, reader, digests, true),
+    total: ahead.length,
+  };
+}
+
 /** The newest commits on any branch. Branches share most of their history, so each is read once. */
 export async function listCommitHistoryForAllRefs(
   db: RepositoryDB,

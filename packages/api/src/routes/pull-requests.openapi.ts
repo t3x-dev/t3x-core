@@ -50,6 +50,7 @@ import type { ActorRef } from '@t3x-dev/transition';
 import type { Context } from 'hono';
 import { getAuthorFromContext } from '../lib/auth';
 import { commitDistances } from '../lib/commit-distances';
+import { listCommitsAhead } from '../lib/commit-reading';
 import { getDB } from '../lib/db';
 import { zodErrorHook } from '../lib/errors';
 import { readMergeDraftDecision, type StoredMergeDecision } from '../lib/merge-draft-decisions';
@@ -103,6 +104,7 @@ import {
   type MergeDecisionRequest,
   MergeDecisionRequestSchema,
 } from '../schemas/merge';
+import { CommitHistoryProjectionSchema } from './commits.openapi';
 
 export const pullRequestRoutes = new OpenAPIHono({ defaultHook: zodErrorHook });
 
@@ -916,6 +918,78 @@ pullRequestRoutes.openapi(getPullRequestRoute, async (c) => {
   );
   if (!detail) return c.json(errorBody('PULL_REQUEST_NOT_FOUND', 'Pull request not found.'), 404);
   return c.json({ success: true as const, data: detail }, 200);
+});
+
+const listPullRequestCommitsRoute = createRoute({
+  method: 'get',
+  path: '/v1/projects/{projectId}/pull-requests/{number}/commits',
+  tags: ['Pull requests'],
+  summary: 'List the commits that a pull request adds, oldest first',
+  request: {
+    params: z.object({ projectId: z.string().min(1), number: z.coerce.number().int().positive() }),
+  },
+  responses: {
+    200: {
+      description: 'The newest 250 commits of the pull request, and how many there are',
+      content: {
+        'application/json': {
+          schema: SuccessResponseSchema(
+            z.object({
+              commits: z.array(CommitHistoryProjectionSchema),
+              total: z.number().int().nonnegative(),
+            })
+          ),
+        },
+      },
+    },
+    404: {
+      description: 'Project or pull request not found',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+// @ts-expect-error - OpenAPI handler return type
+pullRequestRoutes.openapi(listPullRequestCommitsRoute, async (c) => {
+  const { number, projectId } = c.req.valid('param');
+  const { access, db } = await requireProject(c, projectId);
+  if (access instanceof Response) return access;
+  const pullRequest = await findPullRequestByNumber(db, projectId, number);
+  if (!pullRequest)
+    return c.json(errorBody('PULL_REQUEST_NOT_FOUND', 'Pull request not found.'), 404);
+  // An open pull request follows its branches. A finished one keeps what it was finished with.
+  const [source, target] = FINISHED_STATUSES.includes(pullRequest.status as PullRequestStatus)
+    ? []
+    : await Promise.all([
+        findBranchByName(db, projectId, pullRequest.sourceBranch),
+        findBranchByName(db, projectId, pullRequest.targetBranch),
+      ]);
+  const { commits, total } = await listCommitsAhead(
+    db,
+    projectId,
+    source?.headCommitHash ?? pullRequest.sourceCommitHash,
+    target?.headCommitHash ?? pullRequest.targetBaseCommitHash,
+    250
+  );
+  const addresses = await listRepositoryObjectAddresses(
+    db,
+    projectId,
+    'commit',
+    commits.map(({ id }) => id)
+  );
+  return c.json(
+    {
+      success: true as const,
+      data: {
+        commits: commits.map((commit) => ({
+          ...commit,
+          address_number: addresses.get(commit.id),
+        })),
+        total,
+      },
+    },
+    200
+  );
 });
 
 const listChecksRoute = createRoute({

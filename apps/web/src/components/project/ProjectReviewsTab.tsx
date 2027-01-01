@@ -24,7 +24,13 @@ import { changeHeadline } from '@/domain/changes/changePresentation';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { shortHash } from '@/domain/format/formatters';
 import type { ItemStatus } from '@/domain/format/itemStatus';
-import { describePullRequestCheck, isEmptyPullRequestCheck } from '@/domain/project/checks';
+import {
+  checkTitle,
+  contentChecks,
+  describePullRequestCheck,
+  isEmptyPullRequestCheck,
+  passedCheckCount,
+} from '@/domain/project/checks';
 import { communityLocation } from '@/domain/project/community';
 import type { PullRequestActivity } from '@/domain/project/pullRequestActivity';
 import { pullRequestChanges } from '@/domain/project/pullRequestChanges';
@@ -46,6 +52,7 @@ import type {
 } from '@/hooks/projects/useProjectPullRequestsApi';
 import { useProjectPullRequestsApi } from '@/hooks/projects/useProjectPullRequestsApi';
 import { usePullRequestChangePreview } from '@/hooks/projects/usePullRequestChangePreview';
+import { usePullRequestCommits } from '@/hooks/projects/usePullRequestCommits';
 import { usePullRequestReading } from '@/hooks/projects/usePullRequestReading';
 import { useNavigationReadyTiming } from '@/hooks/shared/useNavigationReadyTiming';
 import { invalidateQueries, useQuery } from '@/hooks/shared/useQuery';
@@ -57,12 +64,12 @@ import { FirstPullRequest } from './FirstPullRequest';
 import createStyles from './ProjectReviewsCreate.module.css';
 import detailStyles from './ProjectReviewsDetail.module.css';
 import listStyles from './ProjectReviewsList.module.css';
-import { PullRequestActivityPanel } from './PullRequestActivityPanel';
 import { PullRequestByline } from './PullRequestByline';
 import { PullRequestChangePreview, previewChanges } from './PullRequestChangePreview';
 import { type PullRequestCheck, PullRequestChecksPanel } from './PullRequestChecksPanel';
 import { PullRequestClose, PullRequestReopen } from './PullRequestClose';
 import type { CommentActions } from './PullRequestComments';
+import { PullRequestCommits } from './PullRequestCommits';
 import { PullRequestFinishActions } from './PullRequestFinishActions';
 import {
   type MergeDecisionSaveState,
@@ -80,7 +87,7 @@ type PullRequestView = 'list' | 'create' | 'detail';
 type PullRequestDetailTab = (typeof PR_DETAIL_TABS)[number];
 type PullRequestCompareStatus = ApiProjectPullRequestCompareCandidate['status'];
 const PR_LIST_MODES = ['open', 'merged', 'closed'] as const;
-const PR_DETAIL_TABS = ['overview', 'structured-diff', 'checks', 'activity'] as const;
+const PR_DETAIL_TABS = ['overview', 'commits', 'checks', 'structured-diff'] as const;
 
 interface ProjectPullRequest {
   id: string;
@@ -162,9 +169,9 @@ interface PullRequestCompareCandidate {
 
 const DETAIL_TABS: Array<{ id: PullRequestDetailTab; label: string }> = [
   { id: 'overview', label: 'Overview' },
-  { id: 'structured-diff', label: 'Changes' },
+  { id: 'commits', label: 'Commits' },
   { id: 'checks', label: 'Checks' },
-  { id: 'activity', label: 'Activity' },
+  { id: 'structured-diff', label: 'Changes' },
 ];
 
 function toProjectPullRequest(api: ApiProjectPullRequest): ProjectPullRequest {
@@ -247,7 +254,7 @@ function toProjectPullRequestDetail(api: ApiProjectPullRequestDetail): ProjectPu
         completedAt: check.completed_at,
         detail: describePullRequestCheck(check.message ?? 'No additional details.'),
         id: check.id,
-        label: check.title,
+        label: checkTitle(check.title),
         status: check.status,
       })),
     diffSummary: {
@@ -394,11 +401,13 @@ export function ProjectReviewsTab({
     initialPullRequestNumber ? 'detail' : startNew && canEdit ? 'create' : 'list'
   );
   const [selectedId, setSelectedId] = useState('');
-  // The former merge tab now lives in Changes.
+  // The former merge tab now lives in Changes, and activity in the conversation.
   const requestedTab =
     initialDetailTab === 'merge'
       ? 'structured-diff'
-      : PR_DETAIL_TABS.find((tab) => tab === initialDetailTab);
+      : initialDetailTab === 'activity'
+        ? 'overview'
+        : PR_DETAIL_TABS.find((tab) => tab === initialDetailTab);
   const {
     value: preferredDetailTab,
     select: rememberDetailTab,
@@ -1568,9 +1577,12 @@ function ModeButton({
 }
 
 function describeCheckStates(pr: ProjectPullRequest) {
-  const states = pr.checkStates ?? pr.checks;
-  if (!states) return 'View checks';
-  if (!states.length)
+  const recorded: readonly { kind?: string; status: string }[] | undefined =
+    pr.checkStates ?? pr.checks;
+  if (!recorded) return 'View checks';
+  const states = contentChecks(recorded);
+  if (recorded.length && !states.length) return 'No checks';
+  if (!recorded.length)
     return pr.status === 'open' || pr.status === 'checking' ? 'No results yet' : 'None recorded';
   if (pr.readinessCurrent === false && (pr.status === 'ready' || pr.status === 'blocked'))
     return `${states.length} ${states.length === 1 ? 'check' : 'checks'} from an earlier version`;
@@ -2390,7 +2402,7 @@ function PullRequestDetailView({
       : REVIEW_STATES[`pr_${rerunning ? 'checking' : readinessStatus}` as const].status;
   // Everything is fine, but the author cannot be the one who merges.
   const waitsForReviewer = status === 'Ready' && pullRequest.needsAnotherReviewer === true;
-  const checks = pullRequest.checks ?? [];
+  const checks = contentChecks(pullRequest.checks ?? []);
   const pendingConflict = reviewState.review ? conflictProgress?.next : undefined;
   const openConflict = () => {
     const open = document.querySelector<HTMLElement>('[data-decision="open"] fieldset button');
@@ -2401,7 +2413,7 @@ function PullRequestDetailView({
   };
   // The Overview has every change with its answers, so that is where a conflict is decided.
   const toConflict = () => {
-    if (detailTab === 'checks' || detailTab === 'activity') {
+    if (detailTab === 'checks' || detailTab === 'commits') {
       onChangeTab('overview');
       goToConflict.current = true;
     } else openConflict();
@@ -2458,8 +2470,21 @@ function PullRequestDetailView({
     disabled: mustFinishChanges && !checkResult,
     onPress: checkResult ?? onRerun,
   };
-  const passedChecks = checks.filter((check) => check.status === 'passed').length;
   const progress = reviewState.review ? conflictProgress : null;
+  const commits = usePullRequestCommits(
+    projectId,
+    pullRequest.number,
+    JSON.stringify([
+      pullRequest.sourceCommitId,
+      pullRequest.targetBaseCommitId,
+      terminal ? null : pullRequest.currentHeads,
+    ])
+  );
+  const counts: Partial<Record<PullRequestDetailTab, number>> = {
+    commits: commits.data?.total,
+    checks: checks.length,
+    'structured-diff': reviewState.review?.changes.length,
+  };
   const unreviewed = useMemo(
     () =>
       reviewState.review
@@ -2496,9 +2521,7 @@ function PullRequestDetailView({
                 : pullRequest.status === 'blocked'
                   ? 'Review the blocked checks and unresolved changes.'
                   : ready
-                    ? checks.length
-                      ? `${passedChecks} of ${checks.length} checks passed. Ready to merge.`
-                      : 'No checks were recorded.'
+                    ? 'Ready to merge.'
                     : pullRequest.status === 'checking'
                       ? 'Checks are running.'
                       : 'Run checks to confirm merge readiness.';
@@ -2511,9 +2534,15 @@ function PullRequestDetailView({
     progress?.total
       ? `${progress.total} of ${progress.total} conflicts decided`
       : 'No unresolved conflicts',
-    checks.length ? `${passedChecks} of ${checks.length} checks passed` : 'No recorded checks',
+    checks.length
+      ? `Checks: ${passedCheckCount(checks)}`
+      : pullRequest.checks?.length
+        ? ''
+        : 'No recorded checks',
     unblocked &&
-    checks.some((item) => item.kind === 'conflict_resolution' && item.status === 'blocked')
+    pullRequest.checks?.some(
+      (item) => item.kind === 'conflict_resolution' && item.status === 'blocked'
+    )
       ? 'Conflict check blocked earlier · decisions saved since then'
       : '',
     ...checks.filter((item) => item.status === 'warning').map((item) => 'Warning: ' + item.label),
@@ -2621,6 +2650,12 @@ function PullRequestDetailView({
                     : readinessMessage}
           </strong>
           {waitsForReviewer && <span>Somebody else reviews and merges your pull request.</span>}
+          {status === 'Ready' && (
+            <span>
+              No conflicts with {pullRequest.targetBranch}
+              {checks.length > 0 && ` · Checks: ${passedCheckCount(checks)}`}
+            </span>
+          )}
           {status === 'Ready' && !waitsForReviewer && unreviewed > 0 && (
             <span>
               {unreviewed} {unreviewed === 1 ? 'change was' : 'changes were'} not reviewed yet.
@@ -2700,6 +2735,11 @@ function PullRequestDetailView({
             type="button"
           >
             {tab.label}
+            {counts[tab.id] ? (
+              <span aria-hidden="true" className={detailStyles.tabCount}>
+                {counts[tab.id]}
+              </span>
+            ) : null}
           </button>
         ))}
       </div>
@@ -2792,17 +2832,14 @@ function PullRequestDetailView({
                   }
                   rerunning={rerunning}
                   requiresRecheck={Boolean(conflictProgress?.requiresRecheck)}
-                  onConflict={
-                    pendingConflict && !terminal && !checksOutdated ? openConflict : undefined
-                  }
                 />
               ) : null
-            ) : tab.id === 'activity' ? (
+            ) : tab.id === 'commits' ? (
               detailTab === tab.id ? (
-                <PullRequestActivityPanel
-                  activity={pullRequest.activity ?? []}
+                <PullRequestCommits
                   number={pullRequest.number}
                   projectId={projectId}
+                  read={commits}
                   repositoryPath={repositoryPath}
                 />
               ) : null

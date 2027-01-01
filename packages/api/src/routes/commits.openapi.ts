@@ -427,7 +427,7 @@ const DescriptorBaseSchema = z.object({
   digest: z.string(),
 });
 
-const CommitHistoryProjectionSchema = z.object({
+export const CommitHistoryProjectionSchema = z.object({
   ...CommitDisplayFields,
   address_number: z.string().optional(),
   format: z.literal('transition_v2'),
