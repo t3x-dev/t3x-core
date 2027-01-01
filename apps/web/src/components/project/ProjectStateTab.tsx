@@ -1693,7 +1693,10 @@ function StateStructureView({
     if (addressedField === lastAddress.current) return;
     lastAddress.current = addressedField;
     const byId = new Map(structureRows.map((row) => [row.id, row]));
-    const target = byId.get(addressedField);
+    // Saving a move keeps the address of the page, so follow the entry to its new place.
+    const target =
+      byId.get(addressedField) ??
+      byId.get(followDraft(headCommit.moves ?? [], addressedField).address);
     if (!target || target.virtualGroup) {
       setUnavailableField(true);
       setSelectedRowId(null);
@@ -1701,6 +1704,10 @@ function StateStructureView({
       return;
     }
     setUnavailableField(false);
+    if (target.id !== addressedField) {
+      lastAddress.current = target.id;
+      onAddressChange?.(target.id);
+    }
     if (reading?.state.tree?.selected === target.id) return;
     const reveal: Record<string, boolean> = {};
     let row: StateStructureRow | undefined = target;
@@ -1713,7 +1720,7 @@ function StateStructureView({
     revealOnEntry.current = target.id;
     setSelectedRowId(target.id);
     setChosenFile(fileOf(target.path)?.id ?? null);
-  }, [addressedField, fileOf, reading, structureRows]);
+  }, [addressedField, fileOf, headCommit.moves, onAddressChange, reading, structureRows]);
   // Scroll after the selected row is mounted. Recomputing modified dates must
   // neither cancel the first reveal nor move the reader a second time.
   useLayoutEffect(() => {

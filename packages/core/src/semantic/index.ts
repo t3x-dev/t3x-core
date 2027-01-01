@@ -70,6 +70,7 @@ export { checkRelationSanity, validateIntegrity } from './validate';
 
 // ── Value origin ──
 export {
+  earlierPlace,
   findValueOrigin,
   type OriginCommit,
   type ValueOrigin,

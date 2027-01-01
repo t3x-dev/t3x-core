@@ -63,11 +63,11 @@ export function useApproval(projectId: string, merges: string[]) {
 export function useChangeOrigins(
   projectId: string,
   review: Pick<ApiPullRequestMergeReview, 'source_commit_id' | 'target_commit_id'>,
-  change: Pick<PullRequestChange, 'id' | 'before' | 'proposed' | 'base'>
+  change: Pick<PullRequestChange, 'id' | 'before' | 'proposed' | 'base' | 'at'>
 ) {
   const { source_commit_id: source, target_commit_id: target } = review;
   return useQuery<ChangeOrigins>({
-    queryKey: ['change-origins', projectId, source, target, change.id],
+    queryKey: ['change-origins', projectId, source, target, change.id, change.at],
     queryFn: async () => {
       const pending = new Map<string, Promise<ApiCommit>>();
       const read = (hash: string) => {
@@ -77,6 +77,16 @@ export function useChangeOrigins(
       };
       const [ours, theirs] = await Promise.all([read(target), read(source)]);
       const place = changePlace(change.id, ours);
+      const { at } = change;
+      if (at) {
+        const side = (head: ApiCommit, path: string, value: unknown) =>
+          value === undefined ? undefined : findStateOrigin(head, path, read);
+        const [own, other] = await Promise.all([
+          side(ours, at.target, change.before),
+          side(theirs, at.source, change.proposed),
+        ]);
+        return { place: { node: at.source, steps: [] }, target: own, source: other };
+      }
       const find = (head: ApiCommit, value: unknown) =>
         value === undefined && change.base === undefined
           ? undefined

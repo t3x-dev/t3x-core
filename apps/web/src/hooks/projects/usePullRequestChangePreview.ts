@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import {
-  buildStructuredStateDiff,
-  type StructuredDiffChange,
-} from '@/domain/diff/structuredStateDiff';
-import { getApiCommit } from '@/infrastructure/commits';
+import { type CommittedStateDiff, committedStateDiff } from '@/domain/diff/committedStateDiff';
+import type { StructuredDiffChange } from '@/domain/diff/structuredStateDiff';
+import { getApiCommit, getCommitMoves } from '@/infrastructure/commits';
 import type { ApiCommit } from '@/types/api';
+
+type CommittedMoves = NonNullable<CommittedStateDiff['moved']>['moves'];
 
 /** Compare the exact candidate revisions; never substitute a moving branch HEAD. */
 export function usePullRequestChangePreview(
@@ -16,6 +16,8 @@ export function usePullRequestChangePreview(
   const [result, setResult] = useState<{
     key: string;
     changes: StructuredDiffChange[];
+    /** Items that were moved or renamed. Their own edits are in `changes`. */
+    moves?: CommittedMoves;
     error: string | null;
     head?: ApiCommit;
     baseline?: ApiCommit;
@@ -23,8 +25,13 @@ export function usePullRequestChangePreview(
   useEffect(() => {
     if (!key || !projectId || !source || !base) return;
     let cancelled = false;
-    Promise.all([getApiCommit(source, projectId), getApiCommit(base, projectId)])
-      .then(([head, baseline]) => {
+    Promise.all([
+      getApiCommit(source, projectId),
+      getApiCommit(base, projectId),
+      // Without them, a moved item shows as removed and added.
+      getCommitMoves(projectId, base, source).catch(() => []),
+    ])
+      .then(([head, baseline, recorded]) => {
         if (!head.content?.trees || !baseline.content?.trees)
           throw new Error('Field preview is unavailable for these revisions.');
         if (
@@ -34,15 +41,13 @@ export function usePullRequestChangePreview(
           baseline.project_id !== projectId
         )
           throw new Error('The comparison returned a different project or revision.');
-        const changes = buildStructuredStateDiff({
-          baseline: baseline.content,
-          head: head.content,
-          literalValues: true,
-        });
+        const diff = committedStateDiff(baseline.content, head.content, recorded);
+        const { changes, moves } = diff.moved ?? { changes: diff.changes, moves: undefined };
         if (!cancelled)
           setResult({
             key,
             changes,
+            moves,
             error: null,
             head,
             baseline,
@@ -64,6 +69,7 @@ export function usePullRequestChangePreview(
     head: result?.key === key ? result?.head : undefined,
     baseline: result?.key === key ? result?.baseline : undefined,
     changes: result?.key === key ? result?.changes : undefined,
+    moves: result?.key === key ? result?.moves : undefined,
     error: result?.key === key ? result?.error : null,
     loading: Boolean(key && result?.key !== key),
   };

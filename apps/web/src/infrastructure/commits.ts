@@ -2,7 +2,11 @@
  * Commits API (tree-based)
  */
 
-import type { CommitDisplayFields, WorkspaceCommitChanges } from '@t3x-dev/api-client';
+import type {
+  CommitDisplayFields,
+  WorkspaceCommitChanges,
+  WorkspaceMove,
+} from '@t3x-dev/api-client';
 import type { SemanticContent, TransitionViewV1 } from '@t3x-dev/core';
 import { readCommitted } from './committedReads';
 import { API_V1, ApiError, buildQueryString, fetchWithTimeout, handleResponse } from './core';
@@ -226,6 +230,16 @@ export async function getApiCommit(commitHash: string, projectId?: string): Prom
     );
     return normalizeApiCommit(data.commit, { projectId });
   });
+}
+
+/** What was moved or renamed in total between an earlier commit and a later one. */
+export async function getCommitMoves(projectId: string, since: string, hash: string) {
+  const { moves } = await handleResponse<{ moves: WorkspaceMove[] }>(
+    await fetchWithTimeout(
+      `${API_V1}/projects/${encodeURIComponent(projectId)}/commits/${encodeURIComponent(hash)}/moves?${new URLSearchParams({ since })}`
+    )
+  );
+  return moves;
 }
 
 /** Read the server-derived Transition product projection for one commit/ref. */

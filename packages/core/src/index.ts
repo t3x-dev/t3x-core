@@ -234,6 +234,8 @@ export {
   // Diff
   diffCommits,
   diffSlots,
+  // Value origin
+  earlierPlace,
   executeMerge,
   flattenTree,
   flattenTrees,

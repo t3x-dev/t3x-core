@@ -1,4 +1,8 @@
-import type { MergeSchemaResolution, MergeWorkspaceDecision } from '@t3x-dev/api-client';
+import type {
+  MergeSchemaResolution,
+  MergeWorkspaceDecision,
+  WorkspaceMove,
+} from '@t3x-dev/api-client';
 import type { TreeNode } from '@t3x-dev/core';
 import { chooseMerge, type MergeChange, type MergeChoices } from '@t3x-dev/core/merge-choices';
 
@@ -49,6 +53,8 @@ export interface ApiPullRequestMergeReview {
   decisions: MergeWorkspaceDecision | null;
   /** Everything a person can take or leave, down to one field or one list item. */
   changes: MergeChange[];
+  /** What the source branch moved or renamed. An older server does not say. */
+  moves?: WorkspaceMove[];
   /** The saved choices. `null` when nobody chose yet, or when sections were decided as a whole. */
   choices: MergeChoices | null;
   source_commit_id: string;

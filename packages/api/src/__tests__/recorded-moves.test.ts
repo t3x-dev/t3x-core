@@ -276,6 +276,24 @@ describe.each<Stored>(['files', 'trees'])('recorded moves in a project kept as %
       ).toMatchObject({ path: NEW });
   });
 
+  it('tells a pull request what the branch moved in total', async () => {
+    const { projectId, change, head } = await project(stored);
+    const targetDigest = await head('main');
+    const away = 'files/other/search.yaml';
+    await change('edit', [{ move: { from: OLD, to: 'files/other/checkout.yaml' } }]);
+    await change('edit', [
+      { move: { from: 'files/cluster/search.yaml', to: away } },
+      { set: { path: 'files/other/checkout.yaml/replicas', value: 9 } },
+    ]);
+    const sourceDigest = await change('edit', [
+      { move: { from: 'files/other/checkout.yaml', to: NEW } },
+      { move: { from: away, to: 'files/cluster/search.yaml' } },
+    ]);
+    const input = { db: setup.db, projectId, sourceDigest, targetDigest };
+    // The file that went back did not move.
+    expect((await reviewRepositoryYOpsMerge(input)).moves).toEqual([{ from: OLD, to: NEW }]);
+  });
+
   it('stops when the file was moved to two places', async () => {
     const { projectId, change } = await project(stored);
     const targetDigest = await change('main', MOVE);

@@ -1,5 +1,6 @@
 'use client';
 
+import type { WorkspaceMove } from '@t3x-dev/api-client';
 import type { TreeDiff } from '@t3x-dev/core';
 import {
   ArrowLeft,
@@ -41,6 +42,7 @@ import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { useCommitByHash } from '@/hooks/commits/useCommitByHash';
 import { useHistoryPosition } from '@/hooks/commits/useHistoryPosition';
+import { useMovesBetween } from '@/hooks/commits/useMovesBetween';
 import { useIntroDemoCompletion } from '@/hooks/onboarding/useIntroDemoCompletion';
 import { useIntroDemoQueryFlag } from '@/hooks/onboarding/useIntroDemoQueryFlag';
 import { useTreeDiff } from '@/hooks/shared/useTreeDiff';
@@ -231,6 +233,7 @@ const tabs = [
 type Comparison = {
   base: ApiCommit;
   target: ApiCommit;
+  moves: WorkspaceMove[];
   frame: DiffResponse | null;
   frameError?: string;
 };
@@ -257,6 +260,7 @@ function ComparisonView({ projectId, baseHash, targetHash }: DiffPageProps) {
   const address = buildReturnTo(pathname, params);
   const [choosing, setChoosing] = useState(false);
   const { loadCommit } = useCommitByHash();
+  const { loadMoves } = useMovesBetween();
   const { loadDiff } = useTreeDiff();
   const intro = useIntroDemoQueryFlag();
   const { completeIntroDemo } = useIntroDemoCompletion(projectId);
@@ -297,7 +301,7 @@ function ComparisonView({ projectId, baseHash, targetHash }: DiffPageProps) {
       : null
   );
   const diff = useMemo(
-    () => (data ? committedStateDiff(data.base.content, data.target.content) : null),
+    () => (data ? committedStateDiff(data.base.content, data.target.content, data.moves) : null),
     [data]
   );
   useEffect(() => {
@@ -308,9 +312,11 @@ function ComparisonView({ projectId, baseHash, targetHash }: DiffPageProps) {
     setError('');
     setData(undefined);
     async function read() {
-      const [base, target, frame] = await Promise.all([
+      const [base, target, moves, frame] = await Promise.all([
         loadCommit(baseHash, projectId),
         loadCommit(targetHash, projectId),
+        // Without them, a moved item shows as removed and added.
+        loadMoves(projectId, baseHash, targetHash).catch(() => []),
         loadDiff(baseHash, targetHash, projectId)
           .then((value) => ({ value, error: undefined }))
           .catch((cause: unknown) => ({
@@ -335,7 +341,7 @@ function ComparisonView({ projectId, baseHash, targetHash }: DiffPageProps) {
             shortHash(base.contentUnavailable ? baseHash : targetHash) +
             '.'
         );
-      setData({ base, target, frame: frame.value, frameError: frame.error });
+      setData({ base, target, moves, frame: frame.value, frameError: frame.error });
     }
     void read().catch((cause) => {
       if (!cancelled) setError(formatUserFacingError(cause, 'Failed to load diff.'));
@@ -343,7 +349,7 @@ function ComparisonView({ projectId, baseHash, targetHash }: DiffPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [projectId, baseHash, targetHash, loadDiff, loadCommit, retry]);
+  }, [projectId, baseHash, targetHash, loadDiff, loadCommit, loadMoves, retry]);
   function change(next: Record<string, string | null>, navigate = false) {
     const query = new URLSearchParams(params);
     for (const [key, value] of Object.entries(next)) {

@@ -13,6 +13,7 @@ import {
   type MergeChoices,
   pointerSteps,
 } from './pullRequestMergeReview';
+import { withMoves } from './pullRequestMoves';
 
 /**
  * `open` waits for a person. `included` goes in without a conflict, and nobody has answered it yet.
@@ -41,6 +42,10 @@ export interface PullRequestChange extends NamedChange {
   /** Both branches changed this, so the merge waits for a decision. */
   conflict: boolean;
   decision: ChangeDecision;
+  /** The address of a moved entry on each branch, because they differ. */
+  at?: { target: string; source: string };
+  /** What a moved or renamed entry held at its old place. */
+  held?: unknown;
 }
 
 /** The names a person gave, in place of the stored path. */
@@ -87,7 +92,7 @@ const decided = (choice: MergeChoice | undefined, conflict: boolean): ChangeDeci
  * is not used stays in the list and in its place, so a press never moves the next button.
  */
 export function pullRequestChanges(
-  review: Pick<ApiPullRequestMergeReview, 'nodes' | 'changes'>,
+  review: Pick<ApiPullRequestMergeReview, 'nodes' | 'changes' | 'moves'>,
   choices: MergeChoices = {}
 ): PullRequestChange[] {
   const nodes = new Map(review.nodes.map((node) => [node.path, node]));
@@ -126,7 +131,9 @@ export function pullRequestChanges(
       decision: decided(choice, change.conflict),
     };
   });
-  return items.sort((left, right) => Number(right.conflict) - Number(left.conflict));
+  return withMoves(items, review.moves).sort(
+    (left, right) => Number(right.conflict) - Number(left.conflict)
+  );
 }
 
 /** The changes that a place in the comparison belongs to. A whole section covers all inside it. */
