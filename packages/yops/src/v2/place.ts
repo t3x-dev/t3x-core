@@ -1,5 +1,5 @@
-import type { YValue } from '../types';
-import { hasField, isFields, type Scalar } from './value';
+import { isList, isSection, itemName, type Node } from './node';
+import type { Scalar } from './value';
 
 /**
  * A place is a JSON Pointer (RFC 6901). Inside a list, a step may also name the item:
@@ -9,10 +9,11 @@ export type Place = string;
 
 export type PlaceProblem = { code: 'INVALID_PLACE' | 'NOT_FOUND' | 'NOT_UNIQUE'; message: string };
 
-/** Where a value is: the steps to it, with every list item as its current number. */
+/** A thing with everything around it: the whole document first, the thing itself last. */
 export interface Found {
+  /** A field name or the current number of an item, for each step. */
   path: (string | number)[];
-  value: YValue;
+  nodes: Node[];
 }
 
 export interface ItemName {
@@ -80,40 +81,38 @@ export function readPlace(place: unknown): { steps: string[] } | PlaceProblem {
   };
 }
 
-export const nameOfItem = (item: YValue, field: string | null): Scalar | undefined => {
-  const value = field === null ? item : isFields(item) && hasField(item, field) ? item[field] : {};
-  return typeof value === 'object' && value !== null ? undefined : value;
-};
-
 const written = (steps: string[]) => steps.map((step) => `/${fieldStep(step)}`).join('');
 
-/** Finds exactly one value, or says why not. */
-export function findPlace(document: YValue, place: unknown): Found | PlaceProblem {
+/** Finds exactly one thing, or says why not. */
+export function findPlace(root: Node, place: unknown): Found | PlaceProblem {
   const read = readPlace(place);
   if ('code' in read) return read;
   const { steps } = read;
-  const path: Found['path'] = [];
-  let value = document;
+  const path: (string | number)[] = [];
+  const nodes = [root];
   for (const [depth, step] of steps.entries()) {
+    const node = nodes[depth]!;
     const here = written(steps.slice(0, depth)) || 'the document';
     const missing = (message: string): PlaceProblem => ({ code: 'NOT_FOUND', message });
-    if (isFields(value)) {
-      if (!hasField(value, step)) {
-        const close = closest(step, Object.keys(value));
+    if (isSection(node)) {
+      const child = node.content.get(step);
+      if (!child) {
+        const close = closest(step, [...node.content.keys()]);
         return missing(
           `There is no "${step}" in ${here}.${close === undefined ? '' : ` Did you mean "${close}"?`}`
         );
       }
       path.push(step);
-      value = value[step]!;
+      nodes.push(child);
       continue;
     }
-    if (!Array.isArray(value)) return missing(`${here} has nothing inside it.`);
+    if (!isList(node)) return missing(`${here} has nothing inside it.`);
+    const items = node.content;
     let index: number;
     if (INDEX.test(step)) {
       index = Number(step);
-      if (index >= value.length)
-        return missing(`${here} has ${value.length} items, so there is no item ${step}.`);
+      if (index >= items.length)
+        return missing(`${here} has ${items.length} items, so there is no item ${step}.`);
     } else {
       const name = readItemStep(step);
       if (!name)
@@ -121,27 +120,24 @@ export function findPlace(document: YValue, place: unknown): Found | PlaceProble
           code: 'INVALID_PLACE',
           message: `${here} is a list. Use a number or a name such as [id=7], not "${step}".`,
         };
-      index = value.findIndex((item) => nameOfItem(item, name.field) === name.value);
+      const names = items.map((item) => itemName(item, name.field ?? undefined));
+      index = names.indexOf(name.value);
       if (index < 0) {
-        const other = value.find((item) => {
-          const found = nameOfItem(item, name.field);
-          return found !== undefined && String(found) === String(name.value);
-        });
-        const hint = other === undefined ? undefined : nameOfItem(other, name.field);
+        const hint = names.find((other) => String(other) === String(name.value));
         return missing(
           `There is no item ${step} in ${here}.${hint === undefined ? '' : ` Did you mean ${itemStep({ field: name.field, value: hint })}?`}`
         );
       }
-      if (value.some((item, at) => at > index && nameOfItem(item, name.field) === name.value))
+      if (names.includes(name.value, index + 1))
         return {
           code: 'NOT_UNIQUE',
           message: `More than one item in ${here} is ${step}. Use its number.`,
         };
     }
     path.push(index);
-    value = value[index]!;
+    nodes.push(items[index]!);
   }
-  return { path, value };
+  return { path, nodes };
 }
 
 /** One clear neighbour for a spelling mistake, or nothing. */

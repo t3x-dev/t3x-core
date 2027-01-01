@@ -6,5 +6,6 @@ export {
   type StepErrorCode,
   type StepsResult,
 } from './apply';
-export { type CompareOptions, stepsBetween } from './compare';
-export { findPlace, type Place } from './place';
+export { stepsBetween } from './compare';
+export type { ItemKeys } from './node';
+export type { Place } from './place';

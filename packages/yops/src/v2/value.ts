@@ -10,6 +10,13 @@ export const isFields = (value: unknown): value is Fields =>
 
 export const hasField = (fields: object, name: string) => Object.hasOwn(fields, name);
 
+/** The single value that names an item: one of its fields, or the item itself. */
+export function nameOfValue(item: YValue, field: string | undefined): Scalar | undefined {
+  const name =
+    field === undefined ? item : isFields(item) && hasField(item, field) ? item[field]! : {};
+  return typeof name === 'object' && name !== null ? undefined : name;
+}
+
 /** Defines the field, so that a name such as `__proto__` is ordinary data. */
 export function setField(fields: Fields, name: string, value: YValue) {
   Object.defineProperty(fields, name, {

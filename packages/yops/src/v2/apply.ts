@@ -1,14 +1,18 @@
 import type { YValue } from '../types';
-import { type Found, findPlace, nameOfItem, type Place, readItemStep, readPlace } from './place';
 import {
-  copyValue,
-  type Fields,
-  hasField,
-  isFields,
-  type Scalar,
-  sameValue,
-  setField,
-} from './value';
+  fill,
+  isList,
+  isSection,
+  isSingle,
+  itemName,
+  makeNode,
+  type Node,
+  type Tracked,
+  toValue,
+  track,
+} from './node';
+import { fieldStep, findPlace, type Place, readItemStep, readPlace } from './place';
+import { copyValue, isFields, type Scalar, sameValue } from './value';
 
 /** The six words. A change is a list of them, done in order: all of them, or none. */
 export type Step =
@@ -60,7 +64,6 @@ class Refused extends Error {
 }
 
 type Raw = Record<string, unknown>;
-type Path = Found['path'];
 
 const clean = (value: unknown, label: string): YValue => {
   const copy = copyValue(value);
@@ -68,98 +71,99 @@ const clean = (value: unknown, label: string): YValue => {
   return copy.value;
 };
 
-function find(document: YValue, place: unknown): Found {
-  const found = findPlace(document, place);
-  if ('code' in found) throw new Refused(found.code, found.message);
-  return found;
+const shown = (place: unknown) => (place === '' ? 'the document' : String(place));
+
+interface Spot {
+  node: Node;
+  path: (string | number)[];
+  nodes: Node[];
 }
 
-const at = (document: YValue, path: Path): YValue =>
-  path.reduce<YValue>((value, step) => (value as Fields)[step as string]!, document);
+function find({ root }: Tracked, place: unknown): Spot {
+  const found = findPlace(root, place);
+  if ('code' in found) throw new Refused(found.code, found.message);
+  return { ...found, node: found.nodes.at(-1)! };
+}
 
-/** The field or the item itself. The whole document has no name and no place. */
-function findInside(document: YValue, place: unknown, word: string) {
+/** A field or an item with what holds it. The whole document has no name and no place. */
+function findInside(document: Tracked, place: unknown, word: string) {
   const found = find(document, place);
   if (!found.path.length)
     throw new Refused('WRONG_KIND', `The whole document cannot be used with "${word}".`);
-  return {
-    ...found,
-    parent: at(document, found.path.slice(0, -1)) as Fields | YValue[],
-    key: found.path.at(-1)!,
-  };
+  return { ...found, parent: found.nodes.at(-2)!, key: found.path.at(-1)! };
 }
 
-const within = (inner: Path, outer: Path) => outer.every((step, index) => step === inner[index]);
-
-function write(parent: Fields | YValue[], key: string | number, value: YValue) {
-  if (Array.isArray(parent)) parent[key as number] = value;
-  else setField(parent, key as string, value);
+function write(parent: Node, key: string | number, node: Node) {
+  if (isList(parent)) parent.content[key as number] = node;
+  else if (isSection(parent)) parent.content.set(key as string, node);
 }
 
-function take(parent: Fields | YValue[], key: string | number) {
-  if (Array.isArray(parent)) parent.splice(key as number, 1);
-  else delete parent[key as string];
+function take(parent: Node, key: string | number) {
+  if (isList(parent)) parent.content.splice(key as number, 1);
+  else if (isSection(parent)) parent.content.delete(key as string);
 }
 
 /** The neighbour in a list, or nothing for the end. */
-function neighbour(document: YValue, step: Raw, container: Found) {
+function neighbour(document: Tracked, step: Raw, container: Node) {
   const words = (['before', 'after'] as const).filter((word) => step[word] !== undefined);
   if (!words.length) return undefined;
   if (words.length > 1) throw new Refused('INVALID_STEP', 'Use "before" or "after", not both.');
-  if (!Array.isArray(container.value))
+  if (!isList(container))
     throw new Refused(
       'WRONG_KIND',
       `"${words[0]}" is for lists. The order of fields is not part of the document.`
     );
   const found = find(document, step[words[0]!]);
-  if (found.path.length !== container.path.length + 1 || !within(found.path, container.path))
+  if (found.nodes.at(-2) !== container)
     throw new Refused('INVALID_STEP', `"${words[0]}" must name an item of the same list.`);
   return { index: found.path.at(-1) as number, after: words[0] === 'after' };
 }
 
-/** Puts a value into a section under a free name, or into a list. */
-function put(
-  container: YValue,
-  value: YValue,
-  name: unknown,
-  index: number | undefined,
-  label: string
-) {
-  if (Array.isArray(container)) {
+/** Checks that a value fits here, and gives back what puts it there. */
+function opening(container: Node, name: unknown, label: string) {
+  if (isList(container)) {
     if (name !== undefined)
       throw new Refused('WRONG_KIND', 'An item of a list gets no "name". Leave it out.');
-    container.splice(index ?? container.length, 0, value);
-    return;
+    const items = container.content;
+    return (node: Node, index = items.length) => void items.splice(index, 0, node);
   }
-  if (!isFields(container)) throw new Refused('WRONG_KIND', `${label} is not a section or a list.`);
+  if (!isSection(container))
+    throw new Refused('WRONG_KIND', `${label} is not a section or a list.`);
   if (typeof name !== 'string')
     throw new Refused('INVALID_STEP', `A field in ${label} needs a "name", as text.`);
-  if (hasField(container, name))
+  if (container.content.has(name))
     throw new Refused('ALREADY_EXISTS', `There is already a "${name}" in ${label}.`);
-  setField(container, name, value);
+  return (node: Node) => void container.content.set(name, node);
 }
 
-function checkWas(step: Raw, value: YValue) {
+function checkWas(step: Raw, node: Node) {
   if (!Object.hasOwn(step, 'was')) return;
-  if (!sameValue(clean(step.was, 'was'), value))
+  if (!sameValue(clean(step.was, 'was'), toValue(node)))
     throw new Refused('WAS_DIFFERENT', 'The value is not the one in "was". Somebody changed it.');
 }
 
-const shown = (place: unknown) => (place === '' ? 'the document' : String(place));
+function add(document: Tracked, step: Raw) {
+  const { node: container } = find(document, step.in);
+  const beside = neighbour(document, step, container);
+  const put = opening(container, step.name, shown(step.in));
+  const last = isList(container) ? container.content.length : fieldStep(String(step.name));
+  const node = makeNode(document, clean(step.add, 'add'), `${step.in}/${last}`);
+  put(node, beside && beside.index + Number(beside.after));
+}
 
-function rename(document: YValue, step: Raw) {
-  const { parent, key, value } = findInside(document, step.rename, 'rename');
+function rename(document: Tracked, step: Raw) {
+  const { parent, key, node } = findInside(document, step.rename, 'rename');
   const to = clean(step.to, 'to');
-  if (!Array.isArray(parent)) {
+  if (isSection(parent)) {
     if (typeof to !== 'string')
       throw new Refused('INVALID_VALUE', 'The new name of a field must be text.');
     if (to === key) return;
-    if (hasField(parent, to))
+    if (parent.content.has(to))
       throw new Refused('ALREADY_EXISTS', `There is already a "${to}" beside it.`);
     // The field keeps its position for people who read the file.
-    const fields = Object.entries(parent);
-    for (const [name] of fields) delete parent[name];
-    for (const [name, item] of fields) setField(parent, name === key ? to : name, item);
+    parent.content = new Map(
+      [...parent.content].map(([name, child]) => [name === key ? to : name, child])
+    );
     return;
   }
   const read = readPlace(step.rename);
@@ -171,60 +175,63 @@ function rename(document: YValue, step: Raw) {
     );
   if (typeof to === 'object' && to !== null)
     throw new Refused('INVALID_VALUE', 'The new name of an item must be a single value.');
-  if (parent.some((item, index) => index !== key && nameOfItem(item, name.field) === to))
+  const field = name.field ?? undefined;
+  const items = parent.content as Node[];
+  if (items.some((item) => item !== node && itemName(item, field) === to))
     throw new Refused('ALREADY_EXISTS', `The list already has an item with the name "${to}".`);
-  if (name.field === null) parent[key as number] = to;
-  else setField(value as Fields, name.field, to);
+  const named = field === undefined ? node : (node.content as Map<string, Node>).get(field)!;
+  named.content = to;
 }
 
-function move(document: YValue, step: Raw) {
-  const source = findInside(document, step.move, 'move');
-  const parentPath = source.path.slice(0, -1);
-  const container =
-    step.in === undefined
-      ? { path: parentPath, value: source.parent as YValue }
-      : find(document, step.in);
-  if (within(container.path, source.path))
+function move(document: Tracked, step: Raw) {
+  const { node, parent, key } = findInside(document, step.move, 'move');
+  const target = step.in === undefined ? undefined : find(document, step.in);
+  if (target?.nodes.includes(node))
     throw new Refused('INSIDE_ITSELF', `${shown(step.move)} cannot be moved into itself.`);
+  const container = target?.node ?? parent;
   const beside = neighbour(document, step, container);
-  const same = container.value === source.parent;
-  if (same && !Array.isArray(source.parent)) {
-    if (step.in !== undefined && (step.name === undefined || step.name === source.key)) return;
+  if (container !== parent) {
+    const name = step.name ?? (isSection(container) && isSection(parent) ? key : undefined);
+    const put = opening(container, name, shown(step.in));
+    take(parent, key);
+    put(node, beside && beside.index + Number(beside.after));
+    return;
+  }
+  if (!isList(parent)) {
+    if (step.in !== undefined && (step.name === undefined || step.name === key)) return;
     throw new Refused(
       'INVALID_STEP',
       'Say where it goes with "in". For a new name in the same section, use "rename".'
     );
   }
-  if (same && !beside && step.in === undefined)
+  if (step.in === undefined && !beside)
     throw new Refused('INVALID_STEP', 'Say where it goes with "in", "before" or "after".');
-  if (same && beside?.index === source.key)
+  if (beside?.index === key)
     throw new Refused('INVALID_STEP', 'An item cannot be moved next to itself.');
-  let index = beside && beside.index + Number(beside.after);
-  if (same && index !== undefined && index > (source.key as number)) index--;
-  const name =
-    step.name ??
-    (Array.isArray(source.parent) || Array.isArray(container.value) ? undefined : source.key);
-  // The new place is checked first, and a list is shortened before the item is put back.
-  if (same) take(source.parent, source.key);
-  put(container.value, source.value, name, index, shown(step.in));
-  if (!same) take(source.parent, source.key);
+  const put = opening(parent, step.name, shown(step.in));
+  take(parent, key);
+  put(node, beside && beside.index + Number(beside.after) - Number(beside.index > (key as number)));
 }
 
-function swap(document: YValue, step: Raw) {
+function swap(document: Tracked, step: Raw) {
   const left = findInside(document, step.swap, 'swap');
   const right = findInside(document, step.with, 'swap');
-  if (left.path.length === right.path.length && within(left.path, right.path)) return;
-  if (within(left.path, right.path) || within(right.path, left.path))
+  if (left.node === right.node) return;
+  if (left.nodes.includes(right.node) || right.nodes.includes(left.node))
     throw new Refused(
       'INSIDE_ITSELF',
       'One of them is inside the other, so they cannot be swapped.'
     );
-  write(left.parent, left.key, right.value);
-  write(right.parent, right.key, left.value);
+  if (isSingle(left.node) && isSingle(right.node)) {
+    // A single value has nothing inside that could be edited, so only the values trade places.
+    [left.node.content, right.node.content] = [right.node.content, left.node.content];
+    return;
+  }
+  write(left.parent, left.key, right.node);
+  write(right.parent, right.key, left.node);
 }
 
-/** Does one step on a document that may be changed, and returns the document. */
-function doStep(document: YValue, step: unknown): YValue {
+function doStep(document: Tracked, step: unknown) {
   if (!isFields(step)) throw new Refused('INVALID_STEP', 'A step must be one word with its place.');
   const raw = step as Raw;
   const words = Object.keys(raw).filter((name) => Object.hasOwn(WORDS, name));
@@ -245,63 +252,56 @@ function doStep(document: YValue, step: unknown): YValue {
 
   switch (word) {
     case 'set': {
-      const { path, value } = find(document, raw.set);
-      checkWas(raw, value);
-      const to = clean(raw.to, 'to');
-      if (!path.length) return to;
-      write(at(document, path.slice(0, -1)) as Fields, path.at(-1)!, to);
-      return document;
+      const { node } = find(document, raw.set);
+      checkWas(raw, node);
+      fill(document, node, clean(raw.to, 'to'), raw.set as Place);
+      return;
     }
-    case 'add': {
-      const container = find(document, raw.in);
-      const beside = neighbour(document, raw, container);
-      const index = beside && beside.index + Number(beside.after);
-      put(container.value, clean(raw.add, 'add'), raw.name, index, shown(raw.in));
-      return document;
-    }
+    case 'add':
+      return add(document, raw);
     case 'remove': {
-      const { parent, key, value } = findInside(document, raw.remove, 'remove');
-      checkWas(raw, value);
+      const { parent, key, node } = findInside(document, raw.remove, 'remove');
+      checkWas(raw, node);
       take(parent, key);
-      return document;
+      return;
     }
     case 'rename':
-      rename(document, raw);
-      return document;
+      return rename(document, raw);
     case 'move':
-      move(document, raw);
-      return document;
+      return move(document, raw);
     default:
-      swap(document, raw);
-      return document;
+      return swap(document, raw);
   }
+}
+
+/** Does the steps on a tracked document, in place. After an error the document must not be used. */
+export function runSteps(document: Tracked, steps: readonly unknown[]): StepError | undefined {
+  if (!Array.isArray(steps)) return { code: 'INVALID_STEP', message: 'The steps must be a list.' };
+  for (const [step, value] of steps.entries()) {
+    try {
+      doStep(document, value);
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+      return { code: error.code, step, message: error.message };
+    }
+  }
+  return undefined;
 }
 
 /** Repeats the steps on a copy. The same document and steps always give the same answer. */
 export function applySteps(document: unknown, steps: readonly unknown[]): StepsResult {
+  const refused = (code: StepErrorCode, message: string): StepsResult => ({
+    ok: false,
+    error: { code, message },
+  });
   const copy = copyValue(document);
-  if ('problem' in copy)
-    return {
-      ok: false,
-      error: { code: 'INVALID_VALUE', message: `The document: ${copy.problem}.` },
-    };
-  if (!Array.isArray(steps))
-    return { ok: false, error: { code: 'INVALID_STEP', message: 'The steps must be a list.' } };
-  let result = copy.value;
-  for (const [step, value] of steps.entries()) {
-    try {
-      result = doStep(result, value);
-    } catch (error) {
-      if (!(error instanceof Refused)) throw error;
-      return { ok: false, error: { code: error.code, step, message: error.message } };
-    }
-  }
+  if ('problem' in copy) return refused('INVALID_VALUE', `The document: ${copy.problem}.`);
+  const tracked = track(copy.value);
+  const error = runSteps(tracked, steps);
+  if (error) return { ok: false, error };
   // Steps can nest a document deeper than any single value.
-  const checked = copyValue(result);
-  return 'problem' in checked
-    ? {
-        ok: false,
-        error: { code: 'INVALID_VALUE', message: `The result: ${checked.problem}.` },
-      }
-    : { ok: true, document: checked.value };
+  const result = copyValue(toValue(tracked.root));
+  return 'problem' in result
+    ? refused('INVALID_VALUE', `The result: ${result.problem}.`)
+    : { ok: true, document: result.value };
 }

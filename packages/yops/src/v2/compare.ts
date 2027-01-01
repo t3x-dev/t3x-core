@@ -1,22 +1,14 @@
 import type { YValue } from '../types';
 import type { Step } from './apply';
-import { fieldStep, itemStep, nameOfItem, type Place } from './place';
-import { type Fields, hasField, isFields, type Scalar, sameValue } from './value';
-
-export interface CompareOptions {
-  /** The field that names the items of this list, from the schema. */
-  itemKey?: (list: Place) => string | undefined;
-}
+import type { ItemKeys } from './node';
+import { fieldStep, itemStep, type Place } from './place';
+import { type Fields, hasField, isFields, nameOfValue, type Scalar, sameValue } from './value';
 
 /**
  * Writes the difference between two documents as steps, for a file that was edited elsewhere.
  * It never writes `rename` or `swap`, because two documents cannot show what a person meant.
  */
-export function stepsBetween(
-  before: YValue,
-  after: YValue,
-  { itemKey }: CompareOptions = {}
-): Step[] {
+export function stepsBetween(before: YValue, after: YValue, { itemKey }: ItemKeys = {}): Step[] {
   const steps: Step[] = [];
   const isSingle = (value: YValue): value is Scalar => typeof value !== 'object' || value === null;
   const visit = (place: Place, left: YValue, right: YValue) => {
@@ -36,7 +28,7 @@ export function stepsBetween(
   };
 
   const visitList = (place: Place, left: YValue[], right: YValue[]) => {
-    const field = itemKey?.(place) ?? null;
+    const field = itemKey?.(place);
     const old = itemSteps(left, field);
     const next = itemSteps(right, field);
     if (!old || !next) return visitByNumber(place, left, right);
@@ -105,12 +97,12 @@ export function stepsBetween(
 }
 
 /** One name for each item, or nothing when an item has none or shares it. */
-function itemSteps(list: YValue[], field: string | null): string[] | undefined {
+function itemSteps(list: YValue[], field: string | undefined): string[] | undefined {
   const steps: string[] = [];
   for (const item of list) {
-    const value = nameOfItem(item, field);
+    const value = nameOfValue(item, field);
     if (value === undefined) return undefined;
-    steps.push(itemStep({ field, value }));
+    steps.push(itemStep({ field: field ?? null, value }));
   }
   return new Set(steps).size === steps.length ? steps : undefined;
 }
