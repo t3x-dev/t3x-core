@@ -5,8 +5,7 @@ import { ItemList, ItemRow } from '@/components/page/PageLayout';
 import views from '@/components/reviews/ProjectReviewsPage.module.css';
 import { Button } from '@/components/ui/button';
 import { aboutText, type IssueState, issueHref, issueStatus } from '@/domain/project/issues';
-import { useActorLabel } from '@/hooks/accounts/useActorLabel';
-import { useProjectIssues } from '@/hooks/projects/useProjectIssues';
+import { useIssueNames, useProjectIssues } from '@/hooks/projects/useProjectIssues';
 import styles from './Issues.module.css';
 
 const STATES: { id: IssueState; label: string }[] = [
@@ -28,7 +27,7 @@ export function IssueList({
   const before = search.get('before') ?? undefined;
   const { data, error, refetch } = useProjectIssues(projectId, state, before);
   const issues = data?.issues ?? [];
-  const label = useActorLabel(
+  const label = useIssueNames(
     issues.map(({ author_id }) => author_id),
     projectId
   );
@@ -89,7 +88,7 @@ export function IssueList({
       ) : (
         <p className={`${styles.card} ${styles.empty}`}>
           {none
-            ? 'No issues yet. Raise one about a value in State, or about the whole project.'
+            ? 'No issues yet. Raise the first one.'
             : state === 'open'
               ? 'Nothing waits for an answer.'
               : 'No issue is done yet.'}

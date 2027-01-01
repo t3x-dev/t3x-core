@@ -13,6 +13,7 @@ export type { ExtractionStyleConfig, Pin } from '@t3x-dev/core';
 // ============================================================================
 
 export type ProjectVisibility = 'private' | 'unlisted' | 'public';
+export type ProjectPublicIssues = 'off' | 'members' | 'everyone';
 
 export interface Project {
   last_change?: { message: string | null; at: string } | null;
@@ -46,6 +47,7 @@ export interface Project {
 
 export interface ProjectDetail extends Project {
   public_reading?: 'introduction' | 'values';
+  public_issues?: ProjectPublicIssues;
   stats?: {
     conversations_count: number;
     turns_count: number;

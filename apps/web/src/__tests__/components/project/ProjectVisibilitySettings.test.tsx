@@ -43,7 +43,12 @@ describe('ProjectVisibilitySettings', () => {
 
   it('requires explicit publication confirmation and sends compare-and-set input', async () => {
     mocks.changeProjectVisibility.mockResolvedValue({
-      project: { ...privateProject, visibility: 'public', public_reading: 'values' },
+      project: {
+        ...privateProject,
+        visibility: 'public',
+        public_reading: 'values',
+        public_issues: 'everyone',
+      },
       changed: true,
       evidence_id: 'visibility-event-1',
     });
@@ -67,6 +72,7 @@ describe('ProjectVisibilitySettings', () => {
         expected_visibility: 'private',
         visibility: 'public',
         public_reading: 'values',
+        public_issues: 'everyone',
         confirm_publication: true,
       })
     );
@@ -83,7 +89,7 @@ describe('ProjectVisibilitySettings', () => {
     const shared = { ...privateProject, visibility: 'public' as const };
     mocks.fetchProject.mockResolvedValue({ ...shared, public_reading: 'introduction' });
     mocks.changeProjectVisibility.mockResolvedValue({
-      project: { ...shared, public_reading: 'values' },
+      project: { ...shared, public_reading: 'values', public_issues: 'everyone' },
       changed: true,
       evidence_id: 'visibility-event-2',
     });
@@ -98,10 +104,47 @@ describe('ProjectVisibilitySettings', () => {
         expected_visibility: 'public',
         visibility: 'public',
         public_reading: 'values',
+        public_issues: 'everyone',
         confirm_publication: true,
       })
     );
     await waitFor(() => expect(screen.queryByText(/people see only the introduction/)).toBeNull());
+  });
+
+  it('keeps issues closed in a project that was public before, until the owner opens them', async () => {
+    const shared = { ...privateProject, visibility: 'public' as const, public_reading: 'values' };
+    mocks.fetchProject.mockResolvedValue({ ...shared, public_issues: 'off' });
+    mocks.changeProjectVisibility.mockResolvedValue({
+      project: { ...shared, public_issues: 'members' },
+      changed: true,
+      evidence_id: 'visibility-event-3',
+    });
+    render(<ProjectVisibilitySettings projectId="project-1" />);
+    const issues = await screen.findByRole('combobox', { name: /Who can write issues/ });
+    expect(issues).toHaveValue('off');
+    const save = screen.getByRole('button', { name: 'Save visibility' });
+    expect(save).toBeDisabled();
+    fireEvent.change(issues, { target: { value: 'members' } });
+    expect(save).toBeDisabled();
+    expect(screen.getByText(/all issues and answers, also the earlier ones/)).toBeVisible();
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(mocks.changeProjectVisibility).toHaveBeenCalledWith('project-1', {
+        expected_visibility: 'public',
+        visibility: 'public',
+        public_reading: 'values',
+        public_issues: 'members',
+        confirm_publication: true,
+      })
+    );
+    // Closing them again shares less, so it needs no agreement.
+    await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull());
+    fireEvent.change(screen.getByRole('combobox', { name: /Who can write issues/ }), {
+      target: { value: 'off' },
+    });
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save visibility' })).toBeEnabled();
   });
 
   it('renders a useful hosted capacity denial without copying plan numbers', async () => {

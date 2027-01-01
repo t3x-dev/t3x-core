@@ -51,6 +51,7 @@ export type {
   LLMProviderInfo,
   Project,
   ProjectDetail,
+  ProjectPublicIssues,
   ProjectVisibility,
   Turn,
 } from '@/infrastructure/types';

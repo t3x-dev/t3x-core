@@ -539,8 +539,8 @@
       "method": "POST",
       "path": "/v1/projects/{projectId}/issues",
       "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
+      "rationale": "As on GitHub, everyone with read access can take part in issues. Only a person, and only the author or an editor closes one.",
+      "action": "project:read"
     },
     {
       "source": "project-issues.openapi.ts",
@@ -555,8 +555,8 @@
       "method": "POST",
       "path": "/v1/projects/{projectId}/issues/{number}/events",
       "policy": "project",
-      "rationale": "Project ownership or project-scoped resource boundary.",
-      "action": "project:edit"
+      "rationale": "As on GitHub, everyone with read access can take part in issues. Only a person, and only the author or an editor closes one.",
+      "action": "project:read"
     },
     {
       "source": "project-transfer.openapi.ts",
@@ -2264,6 +2264,41 @@
       "path": "/v1/public/explore/picks",
       "policy": "public",
       "rationale": "Editorial entries identify exact public releases, published snapshots or currently public repositories. Selection grants no additional visibility."
+    },
+    {
+      "source": "public-issues.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/projects/{projectId}/issues",
+      "policy": "public",
+      "rationale": "Public projects whose owner lets visitors see the issues. Returns names, never account ids, and no value of another branch."
+    },
+    {
+      "source": "public-issues.openapi.ts",
+      "method": "GET",
+      "path": "/v1/public/explore/projects/{projectId}/issues/{number}",
+      "policy": "public",
+      "rationale": "Public projects whose owner lets visitors see the issues. Returns names, never account ids, and no value of another branch."
+    },
+    {
+      "source": "public-issues.openapi.ts",
+      "method": "GET",
+      "path": "/v1/explore/projects/{projectId}/issues/{number}",
+      "policy": "authenticated",
+      "rationale": "Public projects whose owner lets visitors see the issues. Returns names, never account ids, and no value of another branch."
+    },
+    {
+      "source": "public-issues.openapi.ts",
+      "method": "POST",
+      "path": "/v1/explore/projects/{projectId}/issues",
+      "policy": "authenticated",
+      "rationale": "A signed-in person, and only where the owner lets everyone write issues. Closes and reopens only their own."
+    },
+    {
+      "source": "public-issues.openapi.ts",
+      "method": "POST",
+      "path": "/v1/explore/projects/{projectId}/issues/{number}/events",
+      "policy": "authenticated",
+      "rationale": "A signed-in person, and only where the owner lets everyone write issues. Closes and reopens only their own."
     }
   ]
 }

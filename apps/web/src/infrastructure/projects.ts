@@ -247,6 +247,7 @@ export type CreateProjectProfile = Pick<
   | 'visibility'
   | 'confirm_publication'
   | 'public_reading'
+  | 'public_issues'
 >;
 
 export async function createProject(

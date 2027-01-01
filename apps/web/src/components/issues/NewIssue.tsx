@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { issueHref, newIssueHref, placeHref, placeName } from '@/domain/project/issues';
+import { useIssueViewer } from '@/hooks/projects/useIssueViewer';
 import { useNewIssue } from '@/hooks/projects/useProjectIssues';
 import styles from './Issues.module.css';
 
@@ -22,6 +23,7 @@ export function NewIssue({
   const about = path ? { path, branch: search.get('on') || 'main' } : undefined;
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const team = useIssueViewer() === 'team';
   const { send, sending, error } = useNewIssue(projectId);
   return (
     <form
@@ -36,7 +38,7 @@ export function NewIssue({
       {about ? (
         <p className={styles.about}>
           About{' '}
-          <Link href={placeHref(repositoryPath, about.path, about.branch)}>
+          <Link href={team ? placeHref(repositoryPath, about.path, about.branch) : repositoryPath}>
             {placeName(about.path)}
           </Link>
           {about.branch !== 'main' && ` on ${about.branch}`}.{' '}
@@ -46,8 +48,14 @@ export function NewIssue({
         </p>
       ) : (
         <p className={`${styles.about} ${styles.quiet}`}>
-          About the whole project. To ask about one value, select it in{' '}
-          <Link href={repositoryPath}>State</Link> and press Raise an issue.
+          About the whole project.
+          {team && (
+            <>
+              {' '}
+              To ask about one value, select it in <Link href={repositoryPath}>State</Link> and
+              press Raise an issue.
+            </>
+          )}
         </p>
       )}
       <label>
