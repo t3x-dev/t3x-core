@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useMemo } from 'react';
 import { PageTitle, StatusLabel } from '@/components/page/PageLayout';
+import { Person } from '@/components/shared/Person';
+import { When } from '@/components/shared/When';
 import { Button } from '@/components/ui/button';
 import { reviewedSchema } from '@/domain/diff/committedSchemaDiff';
 import { countedMessage, shortHash, workspaceMessage } from '@/domain/format/formatters';
@@ -15,7 +17,7 @@ import {
   getProjectIdHistoryPath,
   getProjectIdRepoPath,
 } from '@/domain/project/repoPath';
-import { SAME_CHANGES } from '@/domain/project/reviews';
+import { reviewActor, SAME_CHANGES } from '@/domain/project/reviews';
 import { draftHref } from '@/domain/project/workspaceEntry';
 import { authoringSemanticContent } from '@/domain/workspaces/authoringReview';
 import {
@@ -28,6 +30,7 @@ import { composeValuesEqual } from '@/domain/workspaces/composeObjectChanges';
 import { documentChanges } from '@/domain/workspaces/proposalChanges';
 import { workspaceReviewHref } from '@/domain/workspaces/reviewNavigation';
 import { changeMessage } from '@/domain/workspaces/reviewTitle';
+import { useActorLabel } from '@/hooks/accounts/useActorLabel';
 import { useSessionUserId } from '@/hooks/shared/useSession';
 import { useViewPreference } from '@/hooks/shared/useViewPreference';
 import { useWorkspaceReviewSnapshot } from '@/hooks/workspaces/useWorkspaceReviewSnapshot';
@@ -162,6 +165,16 @@ export function WorkspaceSnapshotReview({
   const branch = snapshot?.review.precondition.refName;
   const refHead = snapshot?.review.precondition.refHead;
   const userId = useSessionUserId();
+  // The last person or app that changed the draft, as the list of reviews says it.
+  const lastActor = state.data?.draft_actions?.at(-1)?.actor;
+  const changedBy = lastActor && {
+    actor_id: lastActor.id,
+    delegator_id: lastActor.delegator?.id ?? null,
+  };
+  const actorName = useActorLabel(
+    [changedBy?.actor_id, changedBy?.delegator_id ?? undefined],
+    projectId
+  );
   const base = repositoryPath ?? getProjectIdRepoPath(projectId);
   const workspaceHref = branch
     ? draftHref(base, branch, workspaceId, userId, 'review')
@@ -631,7 +644,25 @@ export function WorkspaceSnapshotReview({
               }
             />
             {view && (
-              <p className="text-sm text-[var(--text-secondary)]">{identity(branch ?? 'main')}</p>
+              <p className="text-sm text-[var(--text-secondary)]">
+                {identity(branch ?? 'main')}
+                {changedBy && (
+                  <>
+                    {' · '}
+                    <Person
+                      id={changedBy.delegator_id ?? changedBy.actor_id}
+                      projectId={projectId}
+                      name={reviewActor(changedBy, actorName)}
+                    />
+                  </>
+                )}
+                {state.data?.created_at && (
+                  <>
+                    {' · '}
+                    <When at={state.data.created_at} />
+                  </>
+                )}
+              </p>
             )}
             {workbench}
           </section>

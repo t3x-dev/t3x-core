@@ -166,7 +166,14 @@ export const ProjectWithCountsSchema = ProjectSchema.extend({
     .optional()
     .describe('How many values main holds, when asked for. Null when empty or too large.'),
   last_change: z
-    .object({ message: z.string().nullable(), at: z.string() })
+    .object({
+      message: z.string().nullable(),
+      at: z.string(),
+      changed_paths: z
+        .array(z.string())
+        .optional()
+        .describe('The places that name a commit without a message.'),
+    })
     .nullable()
     .optional()
     .describe('The newest commit on any branch. Null when nothing was committed yet.'),

@@ -147,6 +147,7 @@ function normalizeApiCommit(
       committed_by: raw.committed_by,
       decided_by: raw.decided_by,
       operation_count: raw.operation_count,
+      changed_paths: raw.changed_paths,
       ...(raw.moves ? { moves: raw.moves } : {}),
       committed_at: raw.recordedAt,
       content: raw.content ?? emptySemanticContent(),

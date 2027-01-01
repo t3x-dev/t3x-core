@@ -198,7 +198,10 @@ export function projectReviewHref(
 }
 
 /** Who made the change, given the names of people. */
-export function reviewActor(review: ProjectReview, label: (id: string) => string) {
+export function reviewActor(
+  review: Pick<ProjectReview, 'actor_id' | 'delegator_id'>,
+  label: (id: string) => string
+) {
   if (!review.actor_id) return undefined;
   if (review.actor_id === 'service:t3x-proposal-generator' && review.delegator_id)
     return `T3X for ${label(review.delegator_id)}`;

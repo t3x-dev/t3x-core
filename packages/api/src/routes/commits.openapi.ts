@@ -410,6 +410,8 @@ const CommitDisplayFields = {
   decided_by: CommitActorSchema.nullable().optional(),
   operation_count: z.number().int().nonnegative().optional(),
   message: z.string().nullable().optional(),
+  /** The places that name a commit without a message. */
+  changed_paths: z.array(z.string()).optional(),
   /** Entries renamed or moved since the first parent, oldest first. */
   moves: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
 };
