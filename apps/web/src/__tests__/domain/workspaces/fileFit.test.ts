@@ -35,7 +35,7 @@ it('names the reason in a project from a template, whose schema describes the in
   ]);
   const missing = [{ path: 'budget.yaml', value: { currency: 'AUD' } }];
   expect([...filesThatDoNotFit(missing, trip, schema(nodes)).values()]).toEqual([
-    'limit is required before commit.',
+    'limit is required.',
   ]);
 });
 

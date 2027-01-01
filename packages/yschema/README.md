@@ -117,6 +117,34 @@ nodes:
 `result.warnings` and never affect `valid` or `ready`. A mode does not decide who
 approves a change.
 
+## Rules that warn, conditions and own functions
+
+A section or a field can also hold rules that only warn. They are listed in `result.warnings`:
+
+```yaml
+nodes:
+  trip:
+    requiredSlots: [start]
+    warn: { requiredSlots: [goal] } # expected, but a trip without a goal is accepted
+    slots:
+      start: { type: string, format: date }
+      end: { type: string, format: date }
+      goal: { type: string, maxWords: 20, warn: { maxWords: 8 }, synonyms: [aim] }
+      status: { enum: [to_book, booked] }
+      reference: { type: string }
+rules:
+  - { id: order, kind: condition, at: trip, check: on_or_after, fields: [end, start] }
+  - { id: booked, kind: needed_when, at: trip, field: reference, when: status, is: [booked] }
+```
+
+`at` is the part that a rule stands in. Use `days/*` for every entry of `days`, and leave it out for
+the top. A field that starts with a slash, such as `/hotels`, starts at the top of the document. Add
+`level: warn` to a rule that only tells. `check` is a comparison, `points_to`, or an own function
+from `functions` at the top of the schema. A broken condition has the code `RULE_BROKEN`. The words
+are explained below, in [Rules and meaning](#rules-and-meaning).
+
+`synonyms`, `mentioned` and `choices` tell people and AI what a part means. Nothing checks them.
+
 ## Single values
 
 A node can be one value instead of a group of slots. This checks fields at the

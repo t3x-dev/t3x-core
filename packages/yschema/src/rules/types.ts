@@ -68,6 +68,8 @@ export interface RuleWords {
   if?: RuleSchema | boolean;
   then?: RuleSchema | boolean;
   else?: RuleSchema | boolean;
+  /** More schemas about the same value, such as a second `if`. */
+  allOf?: (RuleSchema | boolean)[];
   additionalProperties?: RuleSchema | boolean;
 }
 

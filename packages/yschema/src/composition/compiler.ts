@@ -213,6 +213,7 @@ export async function compileYSchemaComposition(
     nodes: { ...core.schema.nodes },
     relationTypes: { ...core.schema.relationTypes },
     rules: [...(core.schema.rules ?? [])],
+    ...(core.schema.functions ? { functions: core.schema.functions } : {}),
   };
   const coreOrigin: YSchemaCompositionPathOrigin = {
     artifact: core.canonicalName,

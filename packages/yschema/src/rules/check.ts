@@ -129,6 +129,13 @@ const VALUE_TESTS: Partial<Record<keyof RuleWords, Test>> = {
 };
 const VALUE_WORDS = Object.keys(VALUE_TESTS) as (keyof RuleWords)[];
 
+/** What a message calls a place. An item of a list has no name of its own. */
+function nameOf(at: string[]): string {
+  const name = at.at(-1);
+  if (name === undefined) return 'The document';
+  return at.length > 1 && /^\d+$/.test(name) ? `${at.at(-2)} item ${Number(name) + 1}` : name;
+}
+
 function report(
   context: Context,
   level: RuleLevel,
@@ -142,7 +149,7 @@ function report(
     word,
     at,
     path: at.join('/'),
-    message: `${at.at(-1) ?? 'The document'} ${says}.`,
+    message: `${nameOf(at)} ${says}.`,
     ...more,
   });
 }
@@ -157,6 +164,7 @@ function checkItemKey(
   context: Context,
   level: RuleLevel,
   name: string,
+  known: boolean,
   value: unknown,
   at: string[]
 ): void {
@@ -166,7 +174,9 @@ function checkItemKey(
     if (!isObject(item)) return;
     const place = [...at, String(index), name];
     if (!Object.hasOwn(item, name)) {
-      report(context, level, 'itemKey', place, 'is required, because it names the item');
+      // The items can ask for the same name, and one message is enough.
+      if (!known)
+        report(context, level, 'required', place, 'is required, because it names the item');
       return;
     }
     const key = item[name];
@@ -283,7 +293,8 @@ function checkWords(
   level: RuleLevel,
   words: RuleWords,
   value: unknown,
-  at: string[]
+  at: string[],
+  items?: RuleSchema | boolean
 ): void {
   for (const word of VALUE_WORDS) {
     if (!Object.hasOwn(words, word)) continue;
@@ -291,7 +302,15 @@ function checkWords(
     const problem = VALUE_TESTS[word]!(value, limit);
     if (problem) report(context, level, word, at, problem, { expected: limit });
   }
-  if (words.itemKey !== undefined) checkItemKey(context, level, words.itemKey, value, at);
+  if (words.itemKey !== undefined) {
+    const item = isObject(items) ? (items as RuleSchema) : {};
+    const asked = [
+      ...(item.required ?? []),
+      ...(level === 'warn' ? (item.warn?.required ?? []) : []),
+    ];
+    const known = asked.includes(words.itemKey);
+    checkItemKey(context, level, words.itemKey, known, value, at);
+  }
   if (!isObject(value)) return;
   for (const name of words.required ?? []) {
     if (!Object.hasOwn(value, name)) {
@@ -314,14 +333,16 @@ function checkConditions(
   value: unknown,
   at: string[]
 ): void {
+  const more = [...(words.allOf ?? [])];
   if (words.if !== undefined) {
     const next = fits(context, words.if, value, at) ? words.then : words.else;
-    if (next !== undefined) {
-      const inner = { ...context, findings: [] as RuleFinding[] };
-      checkValue(inner, next, value, at);
-      for (const finding of inner.findings) {
-        context.findings.push(level === 'warn' ? { ...finding, level } : finding);
-      }
+    if (next !== undefined) more.push(next);
+  }
+  for (const schema of more) {
+    const inner = { ...context, findings: [] as RuleFinding[] };
+    checkValue(inner, schema, value, at);
+    for (const finding of inner.findings) {
+      context.findings.push(level === 'warn' ? { ...finding, level } : finding);
     }
   }
   for (const rule of words.rules ?? []) checkFieldRule(context, level, rule, value, at);
@@ -342,8 +363,8 @@ function checkValue(
     report(context, 'error', 'type', at, 'is nested too deep');
     return;
   }
-  checkWords(context, 'error', schema, value, at);
-  if (schema.warn) checkWords(context, 'warn', schema.warn, value, at);
+  checkWords(context, 'error', schema, value, at, schema.items);
+  if (schema.warn) checkWords(context, 'warn', schema.warn, value, at, schema.items);
   if (list(value) && schema.items !== undefined) {
     value.forEach((item, index) => {
       checkValue(context, schema.items!, item, [...at, String(index)]);

@@ -418,6 +418,15 @@ function policyFacts(input: EvaluateAcceptanceInput): {
     });
   }
 
+  const canAcceptFailure =
+    policy.override.allowFailedValidation === 'missing_sources'
+      ? acceptableValidation.every(
+          ({ statement: { predicate } }) =>
+            predicate.outcome !== 'failed' ||
+            (predicate.errors.length === 0 &&
+              predicate.gaps.every(({ code }) => code === 'REQUIRED_EVIDENCE_MISSING'))
+        )
+      : policy.override.allowFailedValidation;
   const validationOutcomes = new Set(
     acceptableValidation.map((observation) => observation.statement.predicate.outcome)
   );
@@ -426,14 +435,14 @@ function policyFacts(input: EvaluateAcceptanceInput): {
       code: 'VALIDATION_CONFLICT',
       path: '$.statements',
       message: 'Conflicting acceptable validation Statements were observed',
-      overrideable: policy.override.allowFailedValidation,
+      overrideable: canAcceptFailure,
     });
   } else if (validationOutcomes.has('failed')) {
     failures.push({
       code: 'VALIDATION_FAILED',
       path: '$.statements',
       message: 'An acceptable validation Statement reports failure',
-      overrideable: policy.override.allowFailedValidation,
+      overrideable: canAcceptFailure,
     });
   } else if (
     policy.checks.validation.requirement === 'required' &&

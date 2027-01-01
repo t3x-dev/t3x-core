@@ -45,7 +45,7 @@ export function resolveStudioComposition(
               ? entry.module.contribution.rules?.find((rule) => rule.id === key)
               : section === 'nodes'
                 ? entry.module.contribution.nodes?.[key]
-                : entry.module.contribution.relationTypes?.[key];
+                : entry.module.contribution[section as 'relationTypes' | 'functions']?.[key];
         return [entry.id, value];
       })
     );
@@ -54,7 +54,7 @@ export function resolveStudioComposition(
   }
   const whole = entries.flatMap((entry, index) => (entry.whole ? [index] : []));
   const metadataIndex = whole.length > 1 ? choose('$metadata', whole) : whole[0];
-  for (const section of ['nodes', 'relationTypes', 'rules'] as const) {
+  for (const section of ['nodes', 'relationTypes', 'rules', 'functions'] as const) {
     const owners = new Map<string, number[]>();
     entries.forEach(({ module }, index) => {
       const keys =

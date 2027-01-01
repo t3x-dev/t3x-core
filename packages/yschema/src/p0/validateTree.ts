@@ -1,5 +1,8 @@
 import type { YValue } from '@t3x-dev/yops';
-import { schemaFormat } from './formats';
+import { checkRules } from '../rules/check';
+import { translateYSchema } from '../rules/translate';
+import type { RuleFinding } from '../rules/types';
+import { valueAt } from '../rules/values';
 import {
   CONTENT_PATH_RE,
   ITEM_KEY_PATTERN,
@@ -69,30 +72,6 @@ function getOwnNode(
   return record !== undefined && hasOwnField(record, field) ? record[field] : undefined;
 }
 
-function isYValueEqual(left: YValue, right: YValue): boolean {
-  if (Object.is(left, right)) return true;
-  if (Array.isArray(left) || Array.isArray(right)) {
-    return (
-      Array.isArray(left) &&
-      Array.isArray(right) &&
-      left.length === right.length &&
-      left.every((item, index) => isYValueEqual(item, right[index] as YValue))
-    );
-  }
-  if (isMapping(left) || isMapping(right)) {
-    if (!isMapping(left) || !isMapping(right)) return false;
-    const leftKeys = Object.keys(left);
-    const rightKeys = Object.keys(right);
-    return (
-      leftKeys.length === rightKeys.length &&
-      leftKeys.every(
-        (key) => rightKeys.includes(key) && isYValueEqual(left[key] as YValue, right[key] as YValue)
-      )
-    );
-  }
-  return false;
-}
-
 function actualType(value: YValue): SlotType {
   if (value === null) return 'null';
   if (Array.isArray(value)) return 'array';
@@ -100,29 +79,6 @@ function actualType(value: YValue): SlotType {
   if (typeof value === 'object') return 'object';
   if (typeof value === 'boolean') return 'boolean';
   return 'string';
-}
-
-function articleFor(type: string): string {
-  return /^[aeiou]/.test(type) ? 'an' : 'a';
-}
-
-function matchesType(value: YValue, expected: SlotType): boolean {
-  switch (expected) {
-    case 'array':
-      return Array.isArray(value);
-    case 'boolean':
-      return typeof value === 'boolean';
-    case 'integer':
-      return typeof value === 'number' && Number.isInteger(value);
-    case 'null':
-      return value === null;
-    case 'number':
-      return typeof value === 'number' && Number.isFinite(value);
-    case 'object':
-      return isMapping(value);
-    case 'string':
-      return typeof value === 'string';
-  }
 }
 
 function resolvePath(root: YValue, path: YSchemaPath): YValue | undefined {
@@ -390,465 +346,155 @@ export function resolveSchemaMode(schema: Pick<YSchema, 'mode' | 'strict'>): Sch
   return schema.mode ?? (schema.strict === true ? 'strict' : 'guided');
 }
 
-/** Strict rejects undeclared content, guided allows and lists it, free expects it. */
-function reportUndeclared(
-  state: ValidationState,
-  code: 'UNEXPECTED_NODE' | 'UNEXPECTED_SLOT',
-  path: YSchemaPath
-): void {
-  const message = `${path} is not declared in schema.`;
-  if (state.mode === 'strict') pushError(state, code, path, message);
-  else if (state.mode === 'guided')
-    state.warnings.push({ code: 'UNDECLARED_FIELD', path, message });
-}
+const CODES: Record<string, ValidationErrorCode> = {
+  type: 'INVALID_TYPE',
+  enum: 'INVALID_ENUM',
+  const: 'INVALID_CONST',
+  minimum: 'INVALID_RANGE',
+  maximum: 'INVALID_RANGE',
+  minLength: 'INVALID_LENGTH',
+  maxLength: 'INVALID_LENGTH',
+  maxWords: 'INVALID_LENGTH',
+  minItems: 'INVALID_LENGTH',
+  maxItems: 'INVALID_LENGTH',
+  // Saved checks know a closed list of codes, and a format is a named pattern.
+  pattern: 'INVALID_PATTERN',
+  format: 'INVALID_PATTERN',
+  itemKey: 'INVALID_REPEATED_ITEM_KEY',
+  propertyNames: 'INVALID_REPEATED_ITEM_KEY',
+};
 
-function validateItems(
-  state: ValidationState,
-  path: YSchemaPath,
-  slot: SlotSchema,
-  value: YValue[]
-): boolean {
-  if (slot.items === undefined) return true;
-  let valid = true;
-  const seen = new Map<YValue, number>();
-  for (const [index, item] of value.entries()) {
-    const itemPath = joinPath(path, String(index));
-    if (!validateSlotValue(state, itemPath, itemPath, slot.items, item)) valid = false;
-    if (slot.itemKey === undefined || !isMapping(item)) continue;
+type Part = { node: NodeSchema } | { slot: SlotSchema };
 
-    const key = getOwnValue(item, slot.itemKey);
-    if (key === undefined) {
-      // requiredProperties already reports the same missing property.
-      if (!slot.items.requiredProperties?.includes(slot.itemKey)) {
-        pushMissingProperty(state, itemPath, slot.itemKey, slot.items);
-      }
+/** The declared part at a place of a document. */
+function partAt(schema: YSchema, at: readonly string[]): Part | undefined {
+  let part: Part | undefined = { node: { children: schema.nodes } };
+  let entry = false;
+  for (const name of at) {
+    if (part === undefined) return undefined;
+    if ('slot' in part) {
+      const { items, properties }: SlotSchema = part.slot;
+      const next: SlotSchema | undefined =
+        items ?? (properties && hasOwnField(properties, name) ? properties[name] : undefined);
+      part = next && { slot: next };
       continue;
     }
-    const first = seen.get(key);
-    if (first === undefined) {
-      seen.set(key, index);
+    const node: NodeSchema = part.node;
+    if (node.repeated && !entry) {
+      entry = true;
       continue;
     }
-    pushError(
-      state,
-      'INVALID_REPEATED_ITEM_KEY',
-      joinPath(itemPath, slot.itemKey),
-      `${itemPath} repeats ${slot.itemKey} "${String(key)}" from ${joinPath(path, String(first))}.`,
-      { itemKey: slot.itemKey, firstIndex: first }
-    );
-    valid = false;
+    entry = false;
+    const child: NodeSchema | undefined =
+      node.children === 'any' ? undefined : getOwnNode(node.children, name);
+    const slot: SlotSchema | undefined =
+      node.slots && hasOwnField(node.slots, name) ? node.slots[name] : undefined;
+    part = child ? (child.value ? { slot: child.value } : { node: child }) : slot && { slot };
   }
-  return valid;
+  return part;
 }
 
-function pushMissingProperty(
-  state: ValidationState,
-  path: YSchemaPath,
-  key: string,
-  slot: SlotSchema
-): void {
-  const propertyPath = joinPath(path, key);
-  pushGap(
-    state,
-    'REQUIRED_SLOT_MISSING',
-    propertyPath,
-    `${propertyPath} is required before commit.`,
-    { gapQuestion: slot.properties?.[key]?.gapQuestion }
-  );
+/** What a saved check tells about a broken value: its type, its size, or the value itself. */
+function actualOf(code: ValidationErrorCode, word: string, value: YValue): YValue {
+  if (code === 'INVALID_TYPE') return actualType(value);
+  if (code !== 'INVALID_LENGTH') return value;
+  if (Array.isArray(value)) return value.length;
+  const text = String(value);
+  return word === 'maxWords' ? (text.match(/\S+/g)?.length ?? 0) : [...text].length;
 }
 
-function validateProperties(
-  state: ValidationState,
-  path: YSchemaPath,
-  slot: SlotSchema,
-  value: Record<string, YValue>
-): boolean {
-  if (slot.properties === undefined) return true;
-  let valid = true;
-  for (const key of slot.requiredProperties ?? []) {
-    if (getOwnValue(value, key) === undefined) pushMissingProperty(state, path, key, slot);
-  }
-  for (const [key, propertyValue] of Object.entries(value)) {
-    const propertyPath = joinPath(path, key);
-    if (!hasOwnField(slot.properties, key)) {
-      reportUndeclared(state, 'UNEXPECTED_SLOT', propertyPath);
-      if (state.mode === 'strict') valid = false;
-      continue;
-    }
-    const property = slot.properties[key] as SlotSchema;
-    if (!validateSlotValue(state, propertyPath, propertyPath, property, propertyValue)) {
-      valid = false;
-    }
-  }
-  return valid;
-}
-
-function validateSlotValue(
-  state: ValidationState,
-  slotKey: YSchemaKey,
-  slotPath: YSchemaPath,
-  slot: SlotSchema,
-  value: YValue
-): boolean {
-  let valid = true;
-
-  if (slot.type !== undefined && !matchesType(value, slot.type)) {
-    pushError(
-      state,
-      'INVALID_TYPE',
-      slotPath,
-      `${slotKey} must be ${articleFor(slot.type)} ${slot.type}`,
-      {
-        expected: slot.type,
-        actual: actualType(value),
-      }
-    );
-    valid = false;
-  }
-
-  if (slot.enum !== undefined && !slot.enum.some((allowed) => isYValueEqual(allowed, value))) {
-    pushError(
-      state,
-      'INVALID_ENUM',
-      slotPath,
-      `${slotKey} must be one of ${slot.enum.join(', ')}`,
-      {
-        allowed: slot.enum,
-        actual: value,
-      }
-    );
-    if (slot.default !== undefined) {
-      addDefaultFix(state, slotKey, slotPath, slot, 'INVALID_ENUM');
-    }
-    valid = false;
-  }
-
-  if (slot.const !== undefined && !isYValueEqual(slot.const, value)) {
-    pushError(state, 'INVALID_CONST', slotPath, `${slotKey} must equal the schema constant.`, {
-      expected: slot.const,
-      actual: value,
-    });
-    valid = false;
-  }
-
-  if (typeof value === 'number') {
-    if (slot.minimum !== undefined && value < slot.minimum) {
-      pushError(state, 'INVALID_RANGE', slotPath, `${slotKey} must be at least ${slot.minimum}.`, {
-        minimum: slot.minimum,
-        actual: value,
-      });
-      valid = false;
-    }
-    if (slot.maximum !== undefined && value > slot.maximum) {
-      pushError(state, 'INVALID_RANGE', slotPath, `${slotKey} must be at most ${slot.maximum}.`, {
-        maximum: slot.maximum,
-        actual: value,
-      });
-      valid = false;
-    }
-  }
-
-  if (typeof value === 'string') {
-    if (slot.minLength !== undefined && value.length < slot.minLength) {
-      pushError(
-        state,
-        'INVALID_LENGTH',
-        slotPath,
-        `${slotKey} must be at least ${slot.minLength} characters.`,
-        {
-          minLength: slot.minLength,
-          actual: value.length,
-        }
-      );
-      valid = false;
-    }
-    if (slot.maxLength !== undefined && value.length > slot.maxLength) {
-      pushError(
-        state,
-        'INVALID_LENGTH',
-        slotPath,
-        `${slotKey} must be at most ${slot.maxLength} characters.`,
-        {
-          maxLength: slot.maxLength,
-          actual: value.length,
-        }
-      );
-      valid = false;
-    }
-    if (slot.maxWords !== undefined) {
-      const wordCount = value.trim() === '' ? 0 : value.trim().split(/\s+/).length;
-      if (wordCount > slot.maxWords) {
-        pushError(
-          state,
-          'INVALID_LENGTH',
-          slotPath,
-          `${slotKey} must be at most ${slot.maxWords} words.`,
-          {
-            maxWords: slot.maxWords,
-            actual: wordCount,
-          }
-        );
-        valid = false;
-      }
-    }
-    if (slot.pattern !== undefined && !new RegExp(slot.pattern).test(value)) {
-      pushError(state, 'INVALID_PATTERN', slotPath, `${slotKey} must match ${slot.pattern}.`, {
-        pattern: slot.pattern,
-        actual: value,
-      });
-      valid = false;
-    }
-    const format = schemaFormat(slot.format);
-    if (format && !format.test(value)) {
-      // Saved checks know a closed list of codes, and a format is a named pattern.
-      pushError(
-        state,
-        'INVALID_PATTERN',
-        slotPath,
-        `${slotKey} must be a valid ${slot.format}, such as ${format.example}.`,
-        { format: slot.format, actual: value }
-      );
-      valid = false;
-    }
-  }
-
-  if (Array.isArray(value)) {
-    if (slot.minLength !== undefined && value.length < slot.minLength) {
-      pushError(
-        state,
-        'INVALID_LENGTH',
-        slotPath,
-        `${slotKey} must contain at least ${slot.minLength} items.`,
-        {
-          minLength: slot.minLength,
-          actual: value.length,
-        }
-      );
-      valid = false;
-    }
-    if (slot.maxLength !== undefined && value.length > slot.maxLength) {
-      pushError(
-        state,
-        'INVALID_LENGTH',
-        slotPath,
-        `${slotKey} must contain at most ${slot.maxLength} items.`,
-        {
-          maxLength: slot.maxLength,
-          actual: value.length,
-        }
-      );
-      valid = false;
-    }
-    if (!validateItems(state, slotPath, slot, value)) valid = false;
-  }
-  if (isMapping(value) && !validateProperties(state, slotPath, slot, value)) valid = false;
-
-  return valid;
-}
-
-function validateSlots(
-  state: ValidationState,
-  nodePath: YSchemaPath,
-  node: NodeSchema,
-  value: Record<string, YValue>
-): void {
-  const slots = node.slots ?? {};
-  const requiredSlots = new Set(node.requiredSlots ?? []);
-
-  for (const [slotKey, slot] of Object.entries(slots)) {
-    validateSlot(
-      state,
-      slotKey,
-      joinPath(nodePath, slotKey),
-      slot,
-      requiredSlots.has(slotKey),
-      getOwnValue(value, slotKey)
-    );
-  }
-}
-
-/** Check one declared value, present or missing. */
-function validateSlot(
-  state: ValidationState,
-  slotKey: YSchemaKey,
-  slotPath: YSchemaPath,
-  slot: SlotSchema,
-  required: boolean,
-  slotValue: YValue | undefined
-): void {
-  if (slotValue === undefined) {
-    if (slot.default !== undefined) {
-      const code = required ? 'DEFAULT_REQUIRES_APPROVAL' : 'OPTIONAL_DEFAULT';
-      const fixId = addDefaultFix(state, slotKey, slotPath, slot, code);
-      if (required) {
-        pushGap(
-          state,
-          'DEFAULT_REQUIRES_APPROVAL',
-          slotPath,
-          `${slotPath} can use a schema default after review.`,
-          {
-            gapQuestion: slot.gapQuestion,
-            fixIds: [fixId],
-          }
-        );
-      }
-    } else if (required) {
-      pushGap(state, 'REQUIRED_SLOT_MISSING', slotPath, `${slotPath} is required before commit.`, {
-        gapQuestion: slot.gapQuestion,
-      });
-    }
-    return;
-  }
-
-  const slotValueIsValid = validateSlotValue(state, slotKey, slotPath, slot, slotValue);
-  if (
-    slotValueIsValid &&
-    slot.provenanceRequired === true &&
-    !hasAcceptedEvidence(state.provenanceByPath[slotPath])
-  ) {
-    pushGap(
-      state,
-      'REQUIRED_EVIDENCE_MISSING',
-      slotPath,
-      `${slotPath} needs accepted source evidence.`,
-      {
-        gapQuestion: slot.gapQuestion,
-      }
-    );
-  }
-}
-
-function validateUnexpectedKeys(
-  state: ValidationState,
-  nodePath: YSchemaPath,
-  node: NodeSchema,
-  value: Record<string, YValue>
-): void {
-  const allowed = new Set(Object.keys(node.slots ?? {}));
-  const allowsAnyChild = node.children === 'any';
-  if (!allowsAnyChild && node.children !== undefined) {
-    for (const childKey of Object.keys(node.children)) allowed.add(childKey);
-  }
-
-  for (const key of Object.keys(value)) {
-    if (allowed.has(key) || allowsAnyChild) continue;
-    reportUndeclared(state, 'UNEXPECTED_SLOT', joinPath(nodePath, key));
-  }
-}
-
-function validateNodeBody(
-  state: ValidationState,
-  nodePath: YSchemaPath,
-  node: NodeSchema,
-  value: Record<string, YValue>
-): void {
-  validateSlots(state, nodePath, node, value);
-
-  if (node.children !== undefined && node.children !== 'any') {
-    for (const [childKey, childNode] of Object.entries(node.children)) {
-      validateNode(state, joinPath(nodePath, childKey), childNode, getOwnValue(value, childKey));
-    }
-  }
-
-  validateUnexpectedKeys(state, nodePath, node, value);
-}
-
-function validateNode(
-  state: ValidationState,
-  nodePath: YSchemaPath,
-  node: NodeSchema,
-  nodeValue: YValue | undefined
-): void {
-  if (node.value !== undefined) {
-    const parentMode = state.mode;
-    // As for other nodes, a missing value follows the parent's mode.
-    if (nodeValue !== undefined) state.mode = node.mode ?? parentMode;
-    const key = nodePath.split('/').at(-1) as YSchemaKey;
-    validateSlot(state, key, nodePath, node.value, node.required === true, nodeValue);
-    state.mode = parentMode;
-    return;
-  }
-
-  if (node.required === true && nodeValue === undefined) {
-    const fixId = addDefineFix(state, nodePath);
-    pushGap(state, 'REQUIRED_NODE_MISSING', nodePath, `${nodePath} is required before commit.`, {
-      fixIds: [fixId],
-    });
-    return;
-  }
-
-  if (nodeValue === undefined) return;
-
-  const parentMode = state.mode;
-  state.mode = node.mode ?? parentMode;
-  validateNodeValue(state, nodePath, node, nodeValue);
-  state.mode = parentMode;
-}
-
-function validateNodeValue(
-  state: ValidationState,
-  nodePath: YSchemaPath,
-  node: NodeSchema,
-  nodeValue: YValue
-): void {
-  if (node.repeated === true) {
-    if (!isMapping(nodeValue)) {
-      pushError(
-        state,
-        'INVALID_TYPE',
-        nodePath,
-        `${nodePath} must be an object of repeated items.`,
-        {
-          expected: 'object',
-          actual: actualType(nodeValue),
-        }
-      );
-      return;
-    }
-
-    for (const [itemKey, itemValue] of Object.entries(nodeValue)) {
-      const itemPath = joinPath(nodePath, itemKey);
-      if (!isItemKey(itemKey)) {
-        pushError(
-          state,
-          'INVALID_REPEATED_ITEM_KEY',
-          itemPath,
-          `${itemPath} must start with a letter or number and use only letters, numbers, _, . or -.`,
-          {
-            keyPattern: ITEM_KEY_PATTERN,
-          }
-        );
-      }
-      if (!isMapping(itemValue)) {
-        pushError(state, 'INVALID_TYPE', itemPath, `${itemPath} must be an object.`, {
-          expected: 'object',
-          actual: actualType(itemValue),
-        });
+/** Turns what the rules found into the errors, gaps and warnings that T3X saves with a commit. */
+function reportFindings(state: ValidationState, findings: RuleFinding[]): void {
+  for (const finding of findings) {
+    const { at, word, message, expected } = finding;
+    const path = finding.path || '$root';
+    // A missing value has its own way of being solved: fill it in, or take the default.
+    state.mode = finding.level === 'warn' ? 'free' : 'strict';
+    const part = partAt(state.schema, at);
+    if (word === 'required') {
+      if (part && 'node' in part) {
+        const fixId = addDefineFix(state, path);
+        pushGap(state, 'REQUIRED_NODE_MISSING', path, message, { fixIds: [fixId] });
         continue;
       }
-      validateNodeBody(state, itemPath, node, itemValue);
+      const slot = part?.slot;
+      if (slot?.default === undefined) {
+        pushGap(state, 'REQUIRED_SLOT_MISSING', path, message, { gapQuestion: slot?.gapQuestion });
+        continue;
+      }
+      const code = 'DEFAULT_REQUIRES_APPROVAL';
+      const fixId = addDefaultFix(state, at.at(-1)!, path, slot, code);
+      pushGap(state, code, path, `${path} can use a schema default after review.`, {
+        gapQuestion: slot.gapQuestion,
+        fixIds: [fixId],
+      });
+      continue;
     }
-    return;
-  }
-
-  const expectsMapping = node.slots !== undefined || node.children !== undefined;
-  if (expectsMapping && !isMapping(nodeValue)) {
-    pushError(state, 'INVALID_TYPE', nodePath, `${nodePath} must be an object.`, {
-      expected: 'object',
-      actual: actualType(nodeValue),
+    if (word === 'additionalProperties') {
+      if (state.mode === 'free') state.warnings.push({ code: 'UNDECLARED_FIELD', path, message });
+      else pushError(state, at.length > 1 ? 'UNEXPECTED_SLOT' : 'UNEXPECTED_NODE', path, message);
+      continue;
+    }
+    const code = CODES[word] ?? 'RULE_BROKEN';
+    const value = at.length ? valueAt(state.tree, at.join('/')) : state.tree;
+    pushError(state, code, path, message, {
+      ...(code === 'RULE_BROKEN' ? { rule: word } : {}),
+      ...(expected === undefined ? {} : { expected }),
+      ...(finding.fields ? { fields: finding.fields } : {}),
+      ...(value === undefined ? {} : { actual: actualOf(code, word, value) }),
     });
-    return;
+    if (code === 'INVALID_ENUM' && part && 'slot' in part && part.slot.default !== undefined) {
+      addDefaultFix(state, at.at(-1)!, path, part.slot, code);
+    }
   }
-
-  if (isMapping(nodeValue)) validateNodeBody(state, nodePath, node, nodeValue);
 }
 
-function validateTopLevelUnexpectedNodes(state: ValidationState): void {
-  if (!isMapping(state.tree)) return;
-  const declaredNodes = new Set(Object.keys(state.schema.nodes));
-  for (const key of Object.keys(state.tree)) {
-    if (!declaredNodes.has(key)) {
-      reportUndeclared(state, 'UNEXPECTED_NODE', key);
+/** What depends on more than the document: defaults that can be taken, and sources. */
+function validateContext(
+  state: ValidationState,
+  schema: NodeSchema,
+  value: YValue | undefined,
+  path: YSchemaPath,
+  mode: SchemaMode,
+  broken: ReadonlySet<string>
+): void {
+  if (!isMapping(value)) return;
+  const at = (name: string) => (path ? joinPath(path, name) : name);
+  const slots: [string, SlotSchema, SchemaMode][] = Object.entries(schema.slots ?? {}).map(
+    ([name, slot]) => [name, slot, mode]
+  );
+  for (const [name, node] of Object.entries(
+    schema.children === 'any' ? {} : (schema.children ?? {})
+  )) {
+    const inner = node.mode ?? mode;
+    if (node.value) slots.push([name, node.value, inner]);
+    else if (node.repeated) {
+      const entries = getOwnValue(value, name);
+      if (!isMapping(entries)) continue;
+      for (const [entry, item] of Object.entries(entries)) {
+        validateContext(state, node, item, joinPath(at(name), entry), inner, broken);
+      }
+    } else validateContext(state, node, getOwnValue(value, name), at(name), inner, broken);
+  }
+  for (const [name, slot, slotMode] of slots) {
+    state.mode = slotMode;
+    const slotPath = at(name);
+    if (getOwnValue(value, name) === undefined) {
+      if (slot.default !== undefined) {
+        addDefaultFix(state, name, slotPath, slot, 'OPTIONAL_DEFAULT');
+      }
+    } else if (
+      slot.provenanceRequired === true &&
+      !broken.has(slotPath) &&
+      !hasAcceptedEvidence(state.provenanceByPath[slotPath])
+    ) {
+      pushGap(
+        state,
+        'REQUIRED_EVIDENCE_MISSING',
+        slotPath,
+        `${slotPath} needs accepted source evidence.`,
+        { gapQuestion: slot.gapQuestion }
+      );
     }
   }
 }
@@ -1119,19 +765,15 @@ export function validateTree(input: ValidationInput): ValidationResult {
 
   validateSchemaShape(state);
 
-  if (!isMapping(input.tree)) {
-    pushError(state, 'INVALID_TYPE', '$root', 'Tree root must be an object.', {
-      expected: 'object',
-      actual: actualType(input.tree),
-    });
-  }
-  state.mode = resolveSchemaMode(input.schema);
-  if (isMapping(input.tree)) {
-    validateTopLevelUnexpectedNodes(state);
-    for (const [nodeKey, node] of Object.entries(input.schema.nodes)) {
-      validateNode(state, nodeKey, node, getOwnValue(input.tree, nodeKey));
-    }
-  }
+  const { errors, warnings } = checkRules(translateYSchema(input.schema).schema, input.tree);
+  reportFindings(state, [...errors, ...warnings]);
+  const broken = new Set(
+    errors.flatMap(({ at }) => at.map((_, index) => at.slice(0, index + 1).join('/')))
+  );
+  const mode = resolveSchemaMode(input.schema);
+  validateContext(state, { children: input.schema.nodes }, input.tree, '', mode, broken);
+  // Links between parts block, unless the whole schema is open.
+  state.mode = mode;
 
   const relations = input.relations ?? [];
   validateRelations(state, relations);

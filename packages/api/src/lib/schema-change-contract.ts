@@ -3,7 +3,12 @@ import {
   AssistantSchemaSettingsInputSchema,
 } from '@t3x-dev/api-client';
 import { compileWorkspaceSchemaDefinition } from '@t3x-dev/core';
-import { isSchemaKey, normalizeYSchemaObject } from '@t3x-dev/yschema';
+import {
+  isSchemaKey,
+  movePartInRules,
+  normalizeYSchemaObject,
+  type YSchemaRuleSchema,
+} from '@t3x-dev/yschema';
 
 type Definition = Record<string, unknown>;
 const record = (value: unknown): Definition =>
@@ -69,6 +74,7 @@ export function schemaChangeTarget(baseInput: unknown, raw: AssistantSchemaSetti
     throw new TypeError(
       adding ? 'This definition already exists.' : 'The selected definition does not exist.'
     );
+  let movedPart: { from: string; to: string } | undefined;
   let pathMapping: { from: string; to: string } | undefined;
   if (input.action.startsWith('remove_')) delete owner[input.name];
   else if (input.action.startsWith('move_')) {
@@ -97,6 +103,7 @@ export function schemaChangeTarget(baseInput: unknown, raw: AssistantSchemaSetti
     destination[name] = owner[input.name];
     if (target) target[field] = destination;
     delete owner[input.name];
+    movedPart = { from, to: [input.targetNodePath, name].filter(Boolean).join('/') };
     if (kind === 'slot' && target) {
       const required = new Set((target.requiredSlots ?? []) as string[]);
       if (input.required ?? currentRequired) required.add(name);
@@ -110,6 +117,12 @@ export function schemaChangeTarget(baseInput: unknown, raw: AssistantSchemaSetti
     if (Object.hasOwn(owner, input.newName)) throw new TypeError('The new name already exists.');
     owner[input.newName] = owner[input.name];
     delete owner[input.name];
+    if (kind === 'node' || kind === 'slot') {
+      movedPart = {
+        from: [input.nodePath, input.name].filter(Boolean).join('/'),
+        to: [input.nodePath, input.newName].filter(Boolean).join('/'),
+      };
+    }
     if (kind === 'node') {
       pathMapping = {
         from: [input.nodePath, input.name].filter(Boolean).join('/'),
@@ -151,6 +164,12 @@ export function schemaChangeTarget(baseInput: unknown, raw: AssistantSchemaSetti
     if (parent.requiredSlots !== undefined || required.size > 0)
       parent.requiredSlots = [...required];
   }
+  if (movedPart && schema.rules)
+    schema.rules = movePartInRules(
+      schema.rules as YSchemaRuleSchema[],
+      movedPart.from,
+      movedPart.to
+    );
   if (kind === 'rule') schema.rules = Object.values(owner);
   return {
     schema,

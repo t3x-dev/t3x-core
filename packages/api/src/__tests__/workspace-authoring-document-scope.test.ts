@@ -1,10 +1,13 @@
 import {
   DraftAuthoringConflictError,
+  drafts,
+  findWorkspaceDraft,
   getTransitionRefHead,
   insertBranch,
   insertProject,
   upsertWorkspaceDraft,
 } from '@t3x-dev/storage';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   initializeWorkspaceAuthoring,
@@ -127,14 +130,14 @@ describe('strict schema covers the whole reviewed document', () => {
   });
 
   it('keeps a document that already has an outside section editable', async () => {
-    await openWorkspace('older_document');
+    await openWorkspace('older_document', []);
     await edit('older_document', { document, legacy: { note: 'already in history' } });
-    await decide(
-      'older_document',
-      'overridden',
-      'Recreate a document committed before this check.'
-    );
-
+    await decide('older_document', 'accepted');
+    const draft = await findWorkspaceDraft(setup.db, projectId, 'older_document');
+    await setup.db
+      .update(drafts)
+      .set({ workspaceStateJson: { ...draft!.workspace_state, schemaBindings: starter } })
+      .where(eq(drafts.id, draft!.id));
     await edit('older_document', { 'document/overview/title': 'Updated plan' });
     expect((await decide('older_document', 'accepted')).commit).toBeTruthy();
 

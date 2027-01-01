@@ -32,7 +32,12 @@ export function FindingDetails({
   onLog?: () => void;
 }) {
   const severity = severityOf(finding);
-  const required = finding.path && finding.message === `${finding.path} is required before commit.`;
+  const required =
+    finding.path &&
+    [
+      `${finding.path} is required before commit.`,
+      `${finding.path.split('/').at(-1)} is required.`,
+    ].includes(finding.message);
   const missingField =
     required && !source && severity === 'gap' && finding.code === 'REQUIRED_SLOT_MISSING';
   const message = missingField ? '' : required ? 'Required before commit.' : finding.message;

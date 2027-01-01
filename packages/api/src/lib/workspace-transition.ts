@@ -112,7 +112,7 @@ const OBSERVATION_SCOPE = Object.freeze({
 });
 
 const WORKSPACE_POLICY = createAcceptancePolicyResource({
-  uri: 't3x://policies/workspace-human-review/v1',
+  uri: 't3x://policies/workspace-human-review/v2',
   policy: parseAcceptancePolicy({
     schema: 't3x.dev/acceptance-policy/v1',
     version: 1,
@@ -152,7 +152,7 @@ const WORKSPACE_POLICY = createAcceptancePolicyResource({
     },
     override: {
       allowClaimFailures: false,
-      allowFailedValidation: true,
+      allowFailedValidation: 'missing_sources',
       allowMissingHumanConfirmation: false,
       allowMissingValidation: false,
     },

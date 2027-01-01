@@ -1,6 +1,7 @@
 export { checkRules, RULE_COMPARISONS } from './check';
 export type { RuleExampleResult } from './functions';
 export { RULE_OPERATIONS, runRuleExamples, runRuleFunction } from './functions';
+export { movePartInRules } from './places';
 export { RuleSchemaError, readRuleSchema, uncheckedFormats } from './read';
 export type { TranslatedSchema } from './translate';
 export { translateYSchema } from './translate';

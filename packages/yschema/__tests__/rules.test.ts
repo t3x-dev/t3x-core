@@ -103,7 +103,7 @@ describe('conditions between fields', () => {
     });
     expect(
       found(schema, { people: { mia: {}, leo: {} }, tasks: [{ owners: ['mia', 'sam'] }] })
-    ).toEqual(['error tasks/0/owners/1: 1 names sam, which is not in people.']);
+    ).toEqual(['error tasks/0/owners/1: owners item 2 names sam, which is not in people.']);
   });
 
   it('wants every item to have its own name', () => {

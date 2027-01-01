@@ -1,13 +1,19 @@
 import type { YValue } from '@t3x-dev/yops';
 import yaml from 'js-yaml';
+import { readRuleSchema } from '../rules/read';
+import { translateYSchema } from '../rules/translate';
 import { isSchemaKey, RELATION_TYPE_RE, SCHEMA_KEY_PATTERN, SCHEMA_PATH_RE } from './names';
 import type {
+  ConditionRuleSchema,
   ContentKind,
+  NeededWhenRuleSchema,
   NodeSchema,
   RelationTypeSchema,
   RequiredRelationRuleSchema,
   ReservedRuleSchema,
   SchemaMode,
+  SemanticWords,
+  SlotLimits,
   SlotSchema,
   SlotType,
   YOpsHint,
@@ -40,6 +46,7 @@ const ROOT_FIELDS = new Set([
   'relationTypes',
   'relation_types',
   'rules',
+  'functions',
 ]);
 const NODE_FIELDS = new Set([
   'mode',
@@ -55,6 +62,9 @@ const NODE_FIELDS = new Set([
   'required_slots',
   'slots',
   'children',
+  'warn',
+  'synonyms',
+  'mentioned',
 ]);
 const SLOT_FIELDS = new Set([
   'type',
@@ -89,7 +99,25 @@ const SLOT_FIELDS = new Set([
   'properties',
   'requiredProperties',
   'required_properties',
+  'warn',
+  'synonyms',
+  'mentioned',
+  'choices',
 ]);
+const LIMIT_FIELDS = new Set([
+  'enum',
+  'const',
+  'minimum',
+  'maximum',
+  'minLength',
+  'maxLength',
+  'maxWords',
+  'pattern',
+  'format',
+]);
+const PLACED_RULE_FIELDS = ['id', 'kind', 'at', 'level', 'description'];
+const CONDITION_RULE_FIELDS = new Set([...PLACED_RULE_FIELDS, 'check', 'fields']);
+const NEEDED_WHEN_RULE_FIELDS = new Set([...PLACED_RULE_FIELDS, 'field', 'when', 'is']);
 const YOPS_HINT_FIELDS = new Set(['preferredOp', 'preferred_op', 'path', 'slot']);
 const RELATION_TYPE_FIELDS = new Set([
   'from',
@@ -311,6 +339,66 @@ function normalizeYOpsHint(value: unknown, context: string): YOpsHint | undefine
   return hint;
 }
 
+function asTexts(value: unknown, context: string): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string' && item.trim())) {
+    invalidSchema(`${context} must be a list of words`);
+  }
+  return [...new Set(value as string[])];
+}
+
+/** What a part means beside its description. Nothing checks it. */
+function normalizeMeaning(raw: Record<string, unknown>, context: string): SemanticWords {
+  const synonyms = asTexts(getOwnField(raw, 'synonyms'), `${context}.synonyms`);
+  const mentioned = asTexts(getOwnField(raw, 'mentioned'), `${context}.mentioned`);
+  return {
+    ...(synonyms?.length ? { synonyms } : {}),
+    ...(mentioned?.length ? { mentioned } : {}),
+  };
+}
+
+function normalizeChoices(
+  value: unknown,
+  choices: YValue[] | undefined,
+  context: string
+): Record<string, string> | undefined {
+  if (value === undefined) return undefined;
+  const entries = Object.entries(asRecord(value, context));
+  for (const [choice, meaning] of entries) {
+    if (typeof meaning !== 'string') invalidSchema(`${context}.${choice} must be a string`);
+    if (!choices?.some((item) => String(item) === choice)) {
+      invalidSchema(`${context}.${choice} is not one of the allowed values`);
+    }
+  }
+  return entries.length ? (Object.fromEntries(entries) as Record<string, string>) : undefined;
+}
+
+/** Limits that only warn. They follow the same rules as the limits that stop a commit. */
+function normalizeSlotWarnings(
+  value: unknown,
+  type: SlotType | undefined,
+  context: string
+): SlotLimits | undefined {
+  if (value === undefined) return undefined;
+  const raw = asRecord(value, context);
+  rejectUnknownFields(raw, context, LIMIT_FIELDS);
+  const { type: _type, ...limits } = normalizeSlot(type ? { ...raw, type } : raw, context);
+  return Object.keys(limits).length ? limits : undefined;
+}
+
+function normalizeNodeWarnings(value: unknown, context: string): NodeSchema['warn'] {
+  if (value === undefined) return undefined;
+  const raw = asRecord(value, context);
+  rejectUnknownFields(raw, context, new Set(['required', 'requiredSlots']));
+  const required = asOptionalBoolean(getOwnField(raw, 'required'), `${context}.required`);
+  const requiredSlots = asKeyArray(getOwnField(raw, 'requiredSlots'), `${context}.requiredSlots`);
+  if (!required && !requiredSlots?.length) return undefined;
+  return {
+    ...(required ? { required } : {}),
+    ...(requiredSlots?.length ? { requiredSlots } : {}),
+  };
+}
+
 /** Evidence and edit hints are tracked per slot, not per value inside a slot. */
 function normalizeNestedSlot(def: unknown, context: string): SlotSchema {
   const slot = normalizeSlot(def, context);
@@ -523,6 +611,11 @@ function normalizeSlot(def: unknown, context: string): SlotSchema {
   if (normalizedYOpsHint !== undefined) slot.yopsHint = normalizedYOpsHint;
 
   normalizeSlotStructure(raw, slot, context);
+  const warn = normalizeSlotWarnings(getOwnField(raw, 'warn'), slot.type, `${context}.warn`);
+  if (warn) slot.warn = warn;
+  Object.assign(slot, normalizeMeaning(raw, context));
+  const choices = normalizeChoices(getOwnField(raw, 'choices'), slot.enum, `${context}.choices`);
+  if (choices) slot.choices = choices;
 
   return slot;
 }
@@ -600,6 +693,15 @@ function normalizeNode(def: unknown, context: string): NodeSchema {
     (node.repeated || node.slots || node.requiredSlots || node.children !== undefined)
   ) {
     invalidSchema(`${context} cannot combine value with repeated, slots or children`);
+  }
+
+  const warn = normalizeNodeWarnings(getOwnField(raw, 'warn'), `${context}.warn`);
+  if (warn) node.warn = warn;
+  Object.assign(node, normalizeMeaning(raw, context));
+  for (const slotKey of node.warn?.requiredSlots ?? []) {
+    if (!node.slots || !hasOwnField(node.slots, slotKey)) {
+      invalidSchema(`${context}.warn.requiredSlots references undeclared slot "${slotKey}"`);
+    }
   }
 
   if (node.repeated && node.children !== undefined) {
@@ -781,6 +883,48 @@ function normalizeRequiredRelationRule(
   };
 }
 
+function normalizePlacedRule(
+  raw: Record<string, unknown>,
+  context: string
+): ConditionRuleSchema | NeededWhenRuleSchema {
+  const isCondition = raw.kind === 'condition';
+  rejectUnknownFields(raw, context, isCondition ? CONDITION_RULE_FIELDS : NEEDED_WHEN_RULE_FIELDS);
+  const needs = (field: string) => {
+    const value = getOwnField(raw, field);
+    if (typeof value !== 'string' || !value) {
+      invalidSchema(`${context}.${field} must be a non-empty string`);
+    }
+    return value;
+  };
+  const level = getOwnField(raw, 'level');
+  if (level !== undefined && level !== 'warn' && level !== 'error') {
+    invalidSchema(`${context}.level must be "error" or "warn"`);
+  }
+  const at = asOptionalString(getOwnField(raw, 'at'), `${context}.at`);
+  const description = asOptionalString(getOwnField(raw, 'description'), `${context}.description`);
+  const common = {
+    id: needs('id'),
+    ...(at ? { at } : {}),
+    // Stopping a commit is what a rule does, so it goes without saying.
+    ...(level === 'warn' ? { level: 'warn' as const } : {}),
+    ...(description === undefined ? {} : { description }),
+  };
+  if (isCondition) {
+    const fields = asTexts(getOwnField(raw, 'fields'), `${context}.fields`);
+    if (!fields?.length) invalidSchema(`${context}.fields must name the fields`);
+    return { ...common, kind: 'condition', check: needs('check'), fields };
+  }
+  const is = asYValueArray(getOwnField(raw, 'is'), `${context}.is`);
+  if (is?.length === 0) invalidSchema(`${context}.is must not be empty`);
+  return {
+    ...common,
+    kind: 'needed_when',
+    field: needs('field'),
+    when: needs('when'),
+    ...(is ? { is } : {}),
+  };
+}
+
 function normalizeRules(
   value: unknown,
   nodes: Record<string, NodeSchema>,
@@ -794,11 +938,23 @@ function normalizeRules(
     if (kind === undefined) {
       return normalizeReservedRule(raw, `rules[${index}]`);
     }
+    if (kind === 'condition' || kind === 'needed_when') {
+      return normalizePlacedRule(raw, `rules[${index}]`);
+    }
     if (kind !== 'required_relation') {
-      invalidSchema(`rules[${index}].kind must be required_relation`);
+      invalidSchema(`rules[${index}].kind must be condition, needed_when or required_relation`);
     }
     return normalizeRequiredRelationRule(raw, `rules[${index}]`, nodes, relationTypes);
   });
+}
+
+/** A condition that names an unknown field, or a function with a mistake, would never be checked. */
+function assertRulesFit(schema: YSchema): void {
+  try {
+    readRuleSchema(translateYSchema(schema).schema);
+  } catch (error) {
+    invalidSchema(error instanceof Error ? error.message : 'The rules do not fit this schema');
+  }
 }
 
 export function normalizeYSchemaObject(rawInput: unknown): YSchema {
@@ -850,6 +1006,13 @@ export function normalizeYSchemaObject(rawInput: unknown): YSchema {
   if (description !== undefined) schema.description = description;
 
   if (relationTypes !== undefined) schema.relationTypes = relationTypes;
+
+  const functions = getOwnField(raw, 'functions');
+  if (functions !== undefined && Object.keys(asRecord(functions, 'functions')).length) {
+    schema.functions = functions as YSchema['functions'];
+  }
+  if (schema.functions || rules.some((rule) => 'kind' in rule && rule.kind !== 'required_relation'))
+    assertRulesFit(schema);
 
   return schema;
 }

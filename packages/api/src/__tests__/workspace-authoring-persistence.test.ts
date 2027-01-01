@@ -854,15 +854,11 @@ describe('durable Draft authoring commands', () => {
         },
       });
     await expect(decide('accepted')).rejects.toMatchObject({
-      failures: [expect.objectContaining({ code: 'VALIDATION_FAILED', overrideable: true })],
+      failures: [expect.objectContaining({ code: 'VALIDATION_FAILED', overrideable: false })],
     });
-    const decided = await decide('overridden', 'Ship the partial PRD');
-    expect(decided.commit).toBeDefined();
-    const renewed = await findWorkspaceDraft(setup.db, projectId, 'unprotected');
-    expect(renewed?.status).toBe('editing');
-    expect(renewed?.parent_commit_hash).toMatch(/^sha256:[a-f0-9]{64}$/);
-    expect(renewed?.workspace_state?.authoringBasis).toMatchObject({
-      refHead: renewed?.parent_commit_hash,
+    // A broken rule of the schema has no exception, also not with a reason.
+    await expect(decide('overridden', 'Ship the partial PRD')).rejects.toMatchObject({
+      failures: [expect.objectContaining({ code: 'VALIDATION_FAILED' })],
     });
   });
   it('does not ask again about values an earlier commit already decided', async () => {
@@ -891,6 +887,9 @@ describe('durable Draft authoring commands', () => {
       audience: 'Operators',
       outcome: 'Setup in 10 minutes',
     };
+    const requirements = {
+      guide: { title: 'Write a guide', priority: 'must', acceptance: ['It is online.'] },
+    };
     await publishWorkspaceAuthoringAction(setup.db, {
       ...scope,
       actionId: 'first',
@@ -899,7 +898,7 @@ describe('durable Draft authoring commands', () => {
       expectedRevision: 0,
       expectedWorkspaceRevision: init.draft.revision,
       expectedRefHead: null,
-      operations: [{ set: { path: 'prd', value: { summary } } }],
+      operations: [{ set: { path: 'prd', value: { summary, requirements } } }],
     });
     const first = await review('decided-first');
     const undecided = missing(first);
@@ -922,6 +921,12 @@ describe('durable Draft authoring commands', () => {
       },
     });
     expect(decided.commit).toBeDefined();
+    const stored = await findWorkspaceDraft(setup.db, projectId, workspaceId);
+    expect(stored?.status).toBe('editing');
+    expect(stored?.parent_commit_hash).toMatch(/^sha256:[a-f0-9]{64}$/);
+    expect(stored?.workspace_state?.authoringBasis).toMatchObject({
+      refHead: stored?.parent_commit_hash,
+    });
     const renewed = await readWorkspaceAuthoring(setup.db, scope);
     await publishWorkspaceAuthoringAction(setup.db, {
       ...scope,

@@ -78,6 +78,10 @@ const RULE_WORDS: Record<string, Shape> = {
   // biome-ignore lint/suspicious/noThenProperty: `then` is a word of JSON Schema.
   then: SCHEMA,
   else: SCHEMA,
+  allOf: [
+    (value) => Array.isArray(value) && value.length > 0 && value.every(isSchema),
+    'must be a list of schemas',
+  ],
 };
 const OTHER_WORDS: Record<string, Shape> = {
   $schema: TEXT,
@@ -238,6 +242,11 @@ function readNested(
     if (source[word] !== undefined) {
       result[word] = readPart(reading, source[word], at(word), depth + 1, word !== 'items');
     }
+  }
+  if (source.allOf) {
+    result.allOf = source.allOf.map((part, index) =>
+      readPart(reading, part, at(`allOf/${index}`), depth + 1, true)
+    );
   }
   if (source.properties) {
     result.properties = Object.fromEntries(

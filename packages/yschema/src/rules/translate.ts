@@ -1,5 +1,13 @@
 import { ITEM_KEY_PATTERN } from '../p0/names';
-import type { NodeSchema, SchemaMode, SlotSchema, YSchema } from '../p0/types';
+import type {
+  ConditionRuleSchema,
+  NeededWhenRuleSchema,
+  NodeSchema,
+  SchemaMode,
+  SlotLimits,
+  SlotSchema,
+  YSchema,
+} from '../p0/types';
 import type { RuleSchema, RuleWords, Semantic } from './types';
 
 export const JSON_SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema';
@@ -22,6 +30,9 @@ function meaning(part: SlotSchema | NodeSchema): { semantic?: Semantic } {
     instructions: part.contentGuidance,
     examples: slot.examples,
     ask: slot.gapQuestion,
+    synonyms: part.synonyms,
+    mentioned: part.mentioned,
+    choices: slot.choices,
   }) as Semantic;
   return some(semantic) ? { semantic } : {};
 }
@@ -46,25 +57,30 @@ function fromSlot(slot: SlotSchema, mode: SchemaMode, path: string, left: string
   const is = (...types: string[]) => slot.type === undefined || types.includes(slot.type);
   if (slot.provenanceRequired)
     left.push(`${path} asks for a source, which is not a rule any more.`);
+  // A limit for another type never had an effect.
+  const limits = (from: SlotLimits) =>
+    given({
+      enum: from.enum,
+      const: from.const,
+      minimum: is('number', 'integer') ? from.minimum : undefined,
+      maximum: is('number', 'integer') ? from.maximum : undefined,
+      minLength: is('string') ? from.minLength : undefined,
+      maxLength: is('string') ? from.maxLength : undefined,
+      maxWords: is('string') ? from.maxWords : undefined,
+      pattern: is('string') ? from.pattern : undefined,
+      format: is('string') ? from.format : undefined,
+      minItems: is('array') ? from.minLength : undefined,
+      maxItems: is('array') ? from.maxLength : undefined,
+    }) as RuleWords;
   const rules = given({
     type: slot.type,
-    enum: slot.enum,
-    const: slot.const,
-    // A limit for another type never had an effect.
-    minimum: is('number', 'integer') ? slot.minimum : undefined,
-    maximum: is('number', 'integer') ? slot.maximum : undefined,
-    minLength: is('string') ? slot.minLength : undefined,
-    maxLength: is('string') ? slot.maxLength : undefined,
-    maxWords: is('string') ? slot.maxWords : undefined,
-    pattern: is('string') ? slot.pattern : undefined,
-    format: is('string') ? slot.format : undefined,
-    minItems: is('array') ? slot.minLength : undefined,
-    maxItems: is('array') ? slot.maxLength : undefined,
+    ...limits(slot),
     itemKey: slot.itemKey,
     required: slot.requiredProperties?.length ? slot.requiredProperties : undefined,
   }) as RuleWords;
+  const warn = limits(slot.warn ?? {});
   return {
-    ...join(levelled(mode, rules), slot.properties ? others(mode) : {}),
+    ...join(levelled(mode, rules), slot.properties ? others(mode) : {}, some(warn) ? { warn } : {}),
     ...(slot.default === undefined ? {} : { default: slot.default }),
     ...(slot.items ? { items: fromSlot(slot.items, mode, `${path}/*`, left) } : {}),
     ...(slot.properties
@@ -82,7 +98,7 @@ function fromSlot(slot: SlotSchema, mode: SchemaMode, path: string, left: string
 }
 
 function fromGroup(
-  node: Pick<NodeSchema, 'slots' | 'requiredSlots' | 'children'>,
+  node: Pick<NodeSchema, 'slots' | 'requiredSlots' | 'children' | 'warn'>,
   mode: SchemaMode,
   path: string,
   left: string[]
@@ -94,6 +110,10 @@ function fromGroup(
     ...(node.requiredSlots ?? []),
     ...children.filter(([, child]) => child.required).map(([name]) => name),
   ];
+  const expected = [
+    ...(node.warn?.requiredSlots ?? []),
+    ...children.filter(([, child]) => child.warn?.required).map(([name]) => name),
+  ].filter((name) => !required.includes(name));
   const isGroup = node.slots !== undefined || node.children !== undefined;
   const properties = {
     ...Object.fromEntries(
@@ -112,7 +132,10 @@ function fromGroup(
         ...(isGroup ? { type: 'object' } : {}),
         ...(required.length ? { required } : {}),
       }),
-      open ? {} : others(mode)
+      open ? {} : others(mode),
+      expected.length
+        ? { warn: { required: mode === 'free' ? [...required, ...expected] : expected } }
+        : {}
     ),
     ...(some(properties) ? { properties } : {}),
   };
@@ -132,6 +155,56 @@ function fromNode(node: NodeSchema, parent: SchemaMode, path: string, left: stri
     additionalProperties: join(levelled(mode, { type: 'object' }), entry),
     ...meaning(node),
   };
+}
+
+/** The part of a schema at a place such as `days/*`, to add a rule to it. */
+function partAt(schema: RuleSchema, at = ''): RuleSchema {
+  let part = schema;
+  for (const name of at.split('/').filter(Boolean)) {
+    const inside: RuleSchema | boolean | undefined =
+      name === '*'
+        ? (part.items ?? part.additionalProperties)
+        : Object.hasOwn(part.properties ?? {}, name)
+          ? part.properties?.[name]
+          : undefined;
+    if (typeof inside !== 'object') throw new Error(`"${at}" is not a part of this schema`);
+    part = inside;
+  }
+  return part;
+}
+
+function addRule(schema: RuleSchema, rule: ConditionRuleSchema | NeededWhenRuleSchema): void {
+  const part = partAt(schema, rule.at);
+  const free = rule.level === 'warn';
+  if (free) part.warn ??= {};
+  const words: RuleWords = free ? part.warn! : part;
+  if (rule.kind === 'condition') {
+    words.rules = [...(words.rules ?? []), { [rule.check]: rule.fields }];
+    return;
+  }
+  for (const name of [rule.field, rule.when]) {
+    if (!Object.hasOwn(part.properties ?? {}, name)) {
+      throw new Error(`the rule "${rule.id}" names the unknown field "${name}"`);
+    }
+  }
+  const needed: RuleSchema = {
+    if: {
+      required: [rule.when],
+      ...(rule.is ? { properties: { [rule.when]: { enum: rule.is } } } : {}),
+    },
+    // biome-ignore lint/suspicious/noThenProperty: `then` is a word of JSON Schema.
+    then: { required: [rule.field] },
+  };
+  if (words.allOf) words.allOf = [...words.allOf, needed];
+  else if (words.if === undefined) Object.assign(words, needed);
+  else {
+    // A part has room for one `if`. With more of them, each one stands in the list.
+    const { if: first, then } = words;
+    delete words.if;
+    delete words.then;
+    // biome-ignore lint/suspicious/noThenProperty: `then` is a word of JSON Schema.
+    words.allOf = [{ if: first, then }, needed];
+  }
 }
 
 /**
@@ -154,13 +227,15 @@ export function translateYSchema(old: YSchema): TranslatedSchema {
     // These rules were only text, and nothing ever checked them. Advice is what they are.
     instructions: sentences.length ? sentences.join('\n') : undefined,
   }) as Semantic;
-  return {
-    schema: {
-      $schema: JSON_SCHEMA_DIALECT,
-      title: old.name,
-      ...group,
-      ...(some(semantic) ? { semantic } : {}),
-    },
-    left,
+  const schema: RuleSchema = {
+    $schema: JSON_SCHEMA_DIALECT,
+    title: old.name,
+    ...group,
+    ...(some(semantic) ? { semantic } : {}),
+    ...(some(old.functions) ? { functions: old.functions } : {}),
   };
+  for (const rule of old.rules ?? []) {
+    if ('kind' in rule && rule.kind !== 'required_relation') addRule(schema, rule);
+  }
+  return { schema, left };
 }

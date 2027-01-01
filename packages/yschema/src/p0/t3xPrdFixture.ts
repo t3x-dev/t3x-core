@@ -320,16 +320,16 @@ export const expectedHardErrorValidationResult: ValidationResult = {
     {
       code: 'INVALID_ENUM',
       path: 'requirements/review_gate/priority',
-      message: 'priority must be one of must, should, could',
+      message: 'priority must be one of must, should, could.',
       details: {
-        allowed: ['must', 'should', 'could'],
+        expected: ['must', 'should', 'could'],
         actual: 'critical',
       },
     },
     {
       code: 'INVALID_TYPE',
       path: 'requirements/review_gate/acceptance',
-      message: 'acceptance must be an array',
+      message: 'acceptance must be an array.',
       details: {
         expected: 'array',
         actual: 'string',
@@ -364,7 +364,7 @@ export const expectedGapValidationResult: ValidationResult = {
     {
       code: 'REQUIRED_SLOT_MISSING',
       path: 'summary/audience',
-      message: 'summary/audience is required before commit.',
+      message: 'audience is required.',
       gapQuestion: 'Who is this PRD for?',
     },
     {
