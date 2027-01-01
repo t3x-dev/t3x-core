@@ -84,7 +84,8 @@ const credentialContextRoute = createRoute({
 authMeRoutes.openapi(credentialContextRoute, async (c) => {
   c.header('Cache-Control', 'private, no-store');
   const principal = getRequestPrincipal(c);
-  if (!principal || principal.ingress !== 'http') {
+  const local = principal?.credential.kind === 'local_dev';
+  if (!principal || (principal.ingress !== 'http' && !local)) {
     return c.json(createError('UNAUTHORIZED', 'An authenticated credential is required'), 401);
   }
   // What a connected app may do depends on the project that the request names.
@@ -102,6 +103,8 @@ authMeRoutes.openapi(credentialContextRoute, async (c) => {
         ...(grant && {
           commits_on_branches: grant.branchWork && !grant.branchOnly && grant.mode === 'commit',
         }),
+        // On a T3X without sign-in, an app works for the one person who uses it.
+        ...(local && { commits_on_branches: true }),
       },
     },
     200

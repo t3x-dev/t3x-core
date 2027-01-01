@@ -2,9 +2,9 @@ import { type CreateMaterialInput, estimateTokens, sha256 } from '@t3x-dev/core'
 import { type AnyDB, createMaterial, restoreArchivedMaterial } from '@t3x-dev/storage';
 import { z } from 'zod';
 import { parseUrl } from '../import';
+import { findWords } from '../material-search';
 import type { AssistantCapabilities, AssistantTurn } from './contracts';
 import { AssistantInputError } from './mistakes';
-import { findWords } from './source-tools';
 import type { ToolContext } from './tool-context';
 
 const STRETCH = 12_000;

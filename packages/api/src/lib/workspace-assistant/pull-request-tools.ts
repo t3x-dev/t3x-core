@@ -10,9 +10,9 @@ import {
 import { z } from 'zod';
 import { pullRequestComments } from '../pull-request-comments';
 import { buildCompareCandidates } from '../pull-request-comparison';
+import { branchChanges } from '../repository-reading';
 import type { AssistantCapabilities } from './contracts';
 import { bounded } from './read-tools';
-import { branchChanges } from './repository-tools';
 import type { ToolContext } from './tool-context';
 
 const activeStatuses = ['draft', 'open', 'checking', 'ready', 'blocked'] as const;

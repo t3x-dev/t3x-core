@@ -5,7 +5,7 @@ import {
   type TransitionProtocolValue,
   type WorkspaceAuthoringView,
 } from '@t3x-dev/api-client';
-import { changeLine } from './change-line.js';
+import { changeLine, changeLines } from './change-line.js';
 import { prepareDraftReview } from './draft-review.js';
 import { describePullRequest, refreshPullRequest } from './pull-request.js';
 import { findApiBranch } from './repository-location.js';
@@ -23,7 +23,7 @@ export const proposeChangeDef: ToolDef = {
     'Main does not change. It takes your work through a pull request: t3x_create_pull_request.',
     'Always say which branch the change is on: the result names it.',
     'Use it as soon as the person settles or changes something this repository records.',
-    'Read the current values first, so that paths match: t3x_resolve_repository, then t3x_committed_state. Then read the open comments of that branch with t3x_context.',
+    'Read the current values first with t3x_read, so that paths match. Then read the open comments of that branch with t3x_context.',
     'The result lists every change in the Review as one line: "~ place: before → after", "+ place: new" or "- place: old". Show those lines and the link to the person. With includes_earlier_changes, some lines were already waiting in the Draft; say so.',
   ].join('\n'),
   inputSchema: {
@@ -50,13 +50,30 @@ export const proposeChangeDef: ToolDef = {
         minItems: 1,
         items: { type: 'object' },
         description:
-          'YOps in order, with slash-separated paths as the exported YAML nests them, starting at the name of the document. Examples: {"set":{"path":"trip/budget","value":3900}}, {"append":{"path":"trip/days","value":"Osaka"}}, {"unset":{"path":"trip/rail_pass"}}. A list item is its number in brackets, starting at 0: {"set":{"path":"trip/days/[2]/cost","value":380}}. Change only what the person decided.',
+          'YOps in order, each an object with one operation name. Use the paths from t3x_read as they are. {"set":{"path","value"}} writes one value. {"append":{"path","value"}} adds to the end of a list, the only place for something new: when the person named another place, add it at the end and say so. A new item goes into the children path of its collection as {"key","slots","children":[]}. {"drop":{"path"}} removes a value or an item. {"rename":{"path","to"}} and {"move":{"from","to"}} keep the value. To put an item into another list, move it to the children path of that list. An item without a key is its number in brackets, starting at 0: trip/days/[2]/cost. Change only what the person decided, never set a whole list again.',
       },
       quote: {
         type: 'string',
         maxLength: 4000,
         description:
-          'The exact words in which the person decided this, or the words of the comment. Copy them; never paraphrase or invent them.',
+          'The exact words in which the person decided this, or the words of the comment, file or web page that the value comes from. Copy them; never paraphrase or invent them.',
+      },
+      file: {
+        type: 'object',
+        description:
+          'The file that the value comes from, when the person asked you to take it from there. The quote is then the exact words of that file, and T3X refuses words that are not in it.',
+        properties: {
+          material_id: { type: 'string', description: 'From t3x_read files.' },
+          page: { type: 'integer', minimum: 1, description: 'The page, for a file with pages.' },
+        },
+        required: ['material_id'],
+        additionalProperties: false,
+      },
+      url: {
+        type: 'string',
+        maxLength: 2000,
+        description:
+          'The web page that the value comes from, when the person asked you to take it from there. The quote is then the exact words of that page.',
       },
       comment: {
         type: 'object',
@@ -202,6 +219,8 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
       operations,
       quote,
       comment,
+      file,
+      url,
       why,
       include_existing_edits,
       new_branch,
@@ -218,6 +237,8 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
       invalid(`request_id must be 1 to ${MAX_REQUEST_ID} characters.`);
     if (!Array.isArray(operations) || operations.length === 0)
       invalid('operations must be a non-empty array.');
+    if ([comment, file, url].filter((source) => source !== undefined).length > 1)
+      invalid('Send only one of comment, file and url. Make one change for each source.');
     if (!text(quote)) invalid('quote must hold the exact words in which the person decided this.');
     if (why !== undefined && !text(why)) invalid('Leave out why when there is no reason.');
 
@@ -266,6 +287,8 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
         source: {
           quote,
           ...(comment ? { comment: comment as ReportedChangeSourceInput['comment'] } : {}),
+          ...(file ? { file: file as ReportedChangeSourceInput['file'] } : {}),
+          ...(text(url) ? { url } : {}),
         },
         ...(text(why) ? { reason: why } : {}),
       });
@@ -319,6 +342,15 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
         expected_workspace_revision: draft.workspaceRevision,
         expected_revision: draft.compositionRevision,
         expected_ref_head: draft.basis.refHead,
+      }).catch((error: unknown) => {
+        if (!new_branch || !(error instanceof T3xApiError) || error.status >= 500) throw error;
+        throw new T3xApiError(
+          error.code,
+          `${error.message.replace(/[^.!?]$/, '$&.')} Nothing was saved, but the branch ${ref} is there now. Send the corrected change with ref ${ref} and a new request_id, without new_branch.`,
+          error.status,
+          error.details,
+          error.requestId
+        );
       });
       if (outcome.kind === 'no_change')
         return {
@@ -350,12 +382,12 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
         error.requestId
       );
     });
-    const changes = (draft.writtenChanges ?? draft.netDiff).map(changeLine);
+    const changes = changeLines((draft.writtenChanges ?? draft.netDiff).map(changeLine));
     const about = {
       branch: ref,
       ...(new_branch ? { started_from: from } : {}),
       review_page: page,
-      changes,
+      ...changes,
     };
     const committed =
       commits && ref !== 'main'

@@ -989,6 +989,27 @@ export class T3xClient {
     );
   }
 
+  /** A small part of a repository, for a reader that cannot take all of it at once. */
+  async readRepository(
+    projectId: string,
+    view: 'content' | 'search' | 'commits' | 'commit' | 'compare' | 'files',
+    query: {
+      at?: string;
+      to?: string;
+      path?: string;
+      query?: string;
+      material_id?: string;
+      from?: number;
+    } = {}
+  ): Promise<Record<string, unknown>> {
+    return this.request(
+      'GET',
+      `/v1/projects/${encodeURIComponent(projectId)}/reading/${view}`,
+      undefined,
+      query
+    );
+  }
+
   async getLegacyYOpsEvidence(
     projectId: string,
     conversationId: string,

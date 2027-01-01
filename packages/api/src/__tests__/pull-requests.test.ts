@@ -56,6 +56,7 @@ import {
   WorkspaceTransitionReviewStaleError,
 } from '../lib/workspace-transition';
 import { pullRequestRoutes } from '../routes/pull-requests.openapi';
+import { readingRoutes } from '../routes/reading.openapi';
 
 describe('Pull request routes', () => {
   let requestApiKey: ApiKey | undefined;
@@ -69,6 +70,7 @@ describe('Pull request routes', () => {
     await next();
   });
   app.route('/', pullRequestRoutes);
+  app.route('/', readingRoutes);
   let cleanup: () => Promise<void>;
 
   beforeAll(async () => {
@@ -375,6 +377,42 @@ describe('Pull request routes', () => {
     expect((await run('readPullRequests', { number: 1 })).changes).toMatchObject({ total: 2 });
     expect((await run('readCommits', { commit: '999' })).error).toContain('999');
     expect((await run('compareVersions', { to: 'nowhere' })).error).toContain('nowhere');
+  });
+
+  it('lets a connected app read the same small parts as the Workspace assistant', async () => {
+    const { projectId } = await createBranchFixture({ conflict: true });
+    const read = async (view: string, query = {}): Promise<any> => {
+      const response = await app.request(
+        `/v1/projects/${projectId}/reading/${view}?${new URLSearchParams(query)}`
+      );
+      const body = (await response.json()) as ApiResponse;
+      return { status: response.status, ...body.data, error: body.error };
+    };
+
+    const { commits } = await read('commits');
+    expect(commits.map(({ message }: any) => message)).toEqual([
+      'conflicting main update',
+      'main baseline',
+    ]);
+    const change = await read('commit', { at: commits[0].commit });
+    expect(change).toMatchObject({ total: 1, changes: [{ before: 1, after: 3 }] });
+    const { path } = change.changes[0];
+    expect(await read('content', { path })).toMatchObject({ value: 3 });
+    expect(await read('content', { path, at: 'feature/pr-flow' })).toMatchObject({ value: 2 });
+    expect(await read('content', { path, at: commits[1].commit })).toMatchObject({ value: 1 });
+    expect(await read('compare', { to: 'feature/pr-flow' })).toMatchObject({
+      newCommits: 1,
+      behind: 1,
+      total: 2,
+    });
+    expect(await read('files', { query: 'refund' })).toMatchObject({ status: 200, total: 0 });
+
+    expect((await read('content', { at: 'nowhere' })).status).toBe(404);
+    expect((await read('search')).status).toBe(400);
+    expect((await read('compare')).status).toBe(400);
+    // An app that was connected to another project reads nothing here.
+    requestApiKey = machineKey((await createBranchFixture()).projectId);
+    expect([403, 404]).toContain((await read('content')).status);
   });
 
   it('lets the Workspace assistant read and prepare a pull request without creating one', async () => {

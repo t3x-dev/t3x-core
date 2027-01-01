@@ -30,7 +30,7 @@ const GROUPS = {
     operations: { t3x_admin: { parameter: 'action', values: ['create_branch'] } },
   },
   state: {
-    tools: ['t3x_committed_state', 't3x_diff', 't3x_read_state_presentation'],
+    tools: ['t3x_read', 't3x_committed_state', 't3x_diff', 't3x_read_state_presentation'],
     operations: { t3x_query: { parameter: 'target', values: ['commit', 'commits'] } },
     resources: ['commit'],
   },
