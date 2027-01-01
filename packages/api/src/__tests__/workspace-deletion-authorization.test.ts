@@ -41,7 +41,7 @@ beforeAll(async () => {
   setup = await setupTestDB();
 });
 afterAll(async () => setup?.cleanup());
-async function fixture(mixed = false) {
+async function fixture(mixed = false, applied = false) {
   const db = setup.db;
   const projectId = (await insertProject(db, { name: `Deletion authorization ${++counter}` }))
     .projectId;
@@ -139,7 +139,7 @@ async function fixture(mixed = false) {
   await publishWorkspaceAuthoringAction(db, {
     projectId,
     workspaceId,
-    actor: generator,
+    actor: applied ? { ...generator, delegator: { kind: human.kind, id: human.id } } : generator,
     actionId: 'ai-delete',
     channel: 'assistant',
     operations,
@@ -237,4 +237,18 @@ it('rejects agents, stale confirmations, mixed replacements, and forged snapshot
     'Only an exact generated deletion'
   );
   expect((await mixed.verify()).outcome).toBe('failed');
+});
+
+it('takes a replacement that a person applied, and keeps the confirmation for a pure deletion', async () => {
+  const replaced = await fixture(true, true);
+  const check = await replaced.verify();
+  expect(check.outcome).toBe('passed');
+  expect(check.findings.map((item) => item.code)).toContain('HUMAN_APPLIED_REPLACEMENT');
+  // Without the server's own record, the same claim counts for nothing.
+  const facts = JSON.parse(
+    JSON.stringify(buildAuthoringPreparation(replaced.draft.workspace_state!))
+  );
+  facts.ledger.actions.at(-1).publishedAt = '2026-10-23T02:00:00.000Z';
+  expect((await replaced.verify(facts)).outcome).toBe('failed');
+  expect((await (await fixture(false, true)).verify()).outcome).toBe('failed');
 });

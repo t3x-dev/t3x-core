@@ -206,6 +206,8 @@ type PostureContext = Parameters<TransitionNativeStatementProvider['verify']>[0]
 type GenerationAssessmentContext = Omit<PostureContext, 'effect'> & {
   operations: ProtocolValue[];
   authorizedDeletionPaths?: string[];
+  /** A person saw this exact change and applied it to the Draft. */
+  appliedByPerson?: boolean;
 };
 async function assessGeneration(
   context: GenerationAssessmentContext,
@@ -220,6 +222,10 @@ async function assessGeneration(
       paths.length > 0 && paths.every((path) => context.authorizedDeletionPaths?.includes(path))
     );
   };
+  // A change that only deletes has its own confirmation.
+  const appliedGroup = (indexes: number[]) =>
+    context.appliedByPerson === true &&
+    pureDeletionPaths(indexes.map((index) => context.operations[index])).length === 0;
   for (const binding of preparation.bindings) {
     if (binding.origin !== 'source_backed') continue;
     const operations = binding.operationIndexes.map((index) => context.operations[index]!);
@@ -338,6 +344,16 @@ async function assessGeneration(
         : [];
     });
   });
+  const replacedByPerson = baseChanges.find(
+    (change) =>
+      !change.structural &&
+      support.every(
+        ({ groupId, outcome }) => groupId !== change.groupId || outcome !== 'supported'
+      ) &&
+      preparation.bindings.some(
+        (binding) => binding.groupId === change.groupId && appliedGroup(binding.operationIndexes)
+      )
+  );
   const report = verifyProposalGenerationPosture({
     preparation,
     sourceSupport: support,
@@ -347,7 +363,8 @@ async function assessGeneration(
           !conflict.structural &&
           !preparation.bindings.some(
             (binding) =>
-              binding.groupId === conflict.groupId && authorizedGroup(binding.operationIndexes)
+              binding.groupId === conflict.groupId &&
+              (authorizedGroup(binding.operationIndexes) || appliedGroup(binding.operationIndexes))
           )
       )
       .map((conflict) => ({
@@ -422,6 +439,17 @@ async function assessGeneration(
             message:
               'A human confirmed this exact deletion and version; this does not authorize new values or other changes.',
             path: context.authorizedDeletionPaths[0],
+          },
+        ]
+      : []),
+    ...(replacedByPerson
+      ? [
+          {
+            severity: 'warning' as const,
+            code: 'HUMAN_APPLIED_REPLACEMENT',
+            message:
+              'The new value is in the words of the AI. A person saw this exact change and applied it to the Draft.',
+            path: replacedByPerson.path,
           },
         ]
       : []),
