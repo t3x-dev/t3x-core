@@ -1,4 +1,5 @@
 import {
+  definitionOf,
   describeProtocolObject,
   digestProtocolObject,
   type Effect,
@@ -171,6 +172,38 @@ describe('YOps MutationDriver adapter', () => {
       { set: '/update', to: 'after', was: 'before' },
       { add: 2, in: '', name: 'add' },
     ]);
+  });
+
+  it('writes a merge as the steps from its first parent, and names what was merged', () => {
+    const [start, main, branch, both] = [
+      { trip: { budget: 1, days: ['Mon'] } },
+      { trip: { budget: 2, days: ['Mon'] } },
+      { trip: { budget: 1, days: ['Mon', 'Tue'] } },
+      { trip: { budget: 2, days: ['Mon', 'Tue'] } },
+    ].map((value) => createYOpsState(value));
+    const merged = { base: start!, source: branch! };
+    const { effect, result } = createYOpsReplacementEffect({ base: main!, target: both!, merged });
+    expect(result).toEqual(both);
+    expect(effect.operations).toEqual([{ add: 'Tue', in: '/trip/days' }]);
+    expect(effect.inputs).toEqual([
+      { role: 'merge-base', object: describeProtocolObject(start!) },
+      { role: 'merge-source', object: describeProtocolObject(branch!) },
+    ]);
+    // Main can also stay as it is, when a person leaves every change out.
+    const kept = createYOpsReplacementEffect({ base: main!, target: main!, merged });
+    expect(kept.effect.operations).toEqual([]);
+    expect(kept.result).toEqual(main);
+    expect(() =>
+      replay(
+        main!,
+        {
+          ...definitionOf(effect),
+          inputs: [{ role: 'other', object: describeProtocolObject(start!) }],
+        },
+        new Map([['other', start!]]),
+        yopsMutationDrivers
+      )
+    ).toThrow('do not use the input "other"');
   });
 
   it('can replace a name that the paths of version 1 could not write', () => {

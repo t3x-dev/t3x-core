@@ -510,6 +510,12 @@ export function prepareRepositoryYOpsMergeWrite(
             ...migration,
           })
         : createSemanticMergeEffect(mergeInput);
+  // Like every other commit, a merge holds the steps that lead from its first parent to the result.
+  const { effect, result } = createYOpsReplacementEffect({
+    base: input.targetState,
+    target: merged.result,
+    merged: { base: input.mergeBaseState, source: input.sourceState },
+  });
   // Check the actual migrated result as well as the pre-reconstruction selections.
   validateLocalRelations(
     merged.content.relations,
@@ -534,22 +540,22 @@ export function prepareRepositoryYOpsMergeWrite(
       intent: { mode: 'authored', value: input.message, evidence: [] },
       rationale: {
         mode: 'inferred',
-        value: `Merge CommitV2 ${input.sourceDigest} into ${input.targetDigest} using the pinned semantic merge driver.`,
+        value: `Merge CommitV2 ${input.sourceDigest} into ${input.targetDigest} and write the result as steps.`,
         evidence: [sourceEvidence],
       },
       review: emptyProposalReview(),
     },
-    effect: merged.effect,
+    effect,
     actor: proposalActor,
   });
   if (!compiled.ok) throw new RepositoryStateProposalError(compiled.issues);
 
   const replay = buildReplayVerificationStatement({
-    effect: merged.effect,
+    effect,
     actor: REPOSITORY_MERGE_REPLAY_ACTOR,
     predicate: {
       outcome: 'verified',
-      result: merged.effect.result,
+      result: effect.result,
       tool: REPOSITORY_MERGE_REPLAY_TOOL,
       run: {
         id: `repository:${input.projectId}:ref:${input.refName}:target:${input.targetDigest}:source:${input.sourceDigest}:merge-replay`,
@@ -571,8 +577,8 @@ export function prepareRepositoryYOpsMergeWrite(
   });
   const graph: Omit<PreparedRepositoryYOpsMergeWrite, 'target' | 'authority'> = immutableSnapshot({
     proposal: compiled.proposal,
-    effect: merged.effect,
-    result: merged.result,
+    effect,
+    result,
     rationale: { mode: 'unspecified' as const },
     decidedAt: input.recordedAt,
     parents: [input.targetCommit, input.sourceCommit],
@@ -580,7 +586,7 @@ export function prepareRepositoryYOpsMergeWrite(
       input.targetState,
       input.sourceState,
       input.mergeBaseState,
-      merged.result,
+      result,
       input.targetCommit,
       input.sourceCommit,
     ],

@@ -17,6 +17,7 @@ import {
   type ResolvedInputs,
   replay,
   SchemaInvalidError,
+  STATE_SCHEMA,
   StaleBaseError,
   type State,
   type StateDescriptor,
@@ -128,6 +129,13 @@ function assertNoInputs(definition: EffectDefinition, inputs: ResolvedInputs): v
   }
 }
 
+/** A merge names the States that were put together. The steps never read them. */
+function assertMergedStates(inputs: ResolvedInputs): void {
+  for (const [role, object] of inputs)
+    if (!role.startsWith('merge-') || object.schema !== STATE_SCHEMA)
+      throw new UnsupportedSemanticsError(`The five words do not use the input "${role}"`);
+}
+
 function parseOperation(operation: ProtocolValue, index: number): YOp {
   if (
     typeof operation === 'object' &&
@@ -176,7 +184,7 @@ export const yopsStepsMutationDriver: MutationDriver = Object.freeze({
   ...YOPS_STEPS_MUTATION_DRIVER_REF,
   execute(base: State, definition: EffectDefinition, inputs: ResolvedInputs): State {
     assertYOpsState(base);
-    assertNoInputs(definition, inputs);
+    assertMergedStates(inputs);
     const done = applySteps(yopsStateCodec.decode(base.value), definition.operations);
     if (done.ok) return createYOpsState(done.document);
     const { code, message, step } = done.error;
@@ -194,6 +202,8 @@ export const yopsMutationDrivers: MutationDriverRegistry = new Map([
 export interface CreateYOpsEffectInput {
   base: State;
   operations: readonly ProtocolValue[];
+  /** For a merge: the version that both sides started from, and the version that is merged in. */
+  merged?: { base: State; source: State };
   /** Optional optimistic concurrency check against the caller's observed Base. */
   expectedBase?: StateDescriptor;
 }
@@ -203,11 +213,9 @@ export interface CreatedYOpsEffect {
   result: State;
 }
 
-export interface CreateYOpsReplacementEffectInput {
-  base: State;
+export interface CreateYOpsReplacementEffectInput
+  extends Omit<CreateYOpsEffectInput, 'operations'> {
   target: State;
-  /** Optional optimistic concurrency check against the caller's observed Base. */
-  expectedBase?: StateDescriptor;
 }
 
 function descriptorsEqual(left: StateDescriptor, right: StateDescriptor): boolean {
@@ -244,16 +252,27 @@ export function createYOpsEffect(input: CreateYOpsEffectInput): CreatedYOpsEffec
     }
     throw new YOpsExecutionError(error);
   }
-  return effectOfSteps(input.base, baseDescriptor, written.steps);
+  return effectOfSteps(input.base, baseDescriptor, written.steps, input.merged);
 }
 
-function effectOfSteps(base: State, baseDescriptor: StateDescriptor, steps: Step[]) {
+function effectOfSteps(
+  base: State,
+  baseDescriptor: StateDescriptor,
+  steps: Step[],
+  merged?: CreateYOpsEffectInput['merged']
+) {
+  const states: ResolvedInputs = new Map(
+    merged && [
+      ['merge-base', merged.base],
+      ['merge-source', merged.source],
+    ]
+  );
   const definition: EffectDefinition = {
     driver: { ...YOPS_STEPS_MUTATION_DRIVER_REF },
     operations: JSON.parse(canonicalizeProtocolValue(steps as unknown as ProtocolValue)),
-    inputs: [],
+    inputs: [...states].map(([role, object]) => ({ role, object: describeProtocolObject(object) })),
   };
-  const result = replay(base, definition, new Map(), yopsMutationDrivers);
+  const result = replay(base, definition, states, yopsMutationDrivers);
   const effect = parseEffect({
     schema: EFFECT_SCHEMA,
     ...definition,
@@ -275,6 +294,7 @@ export function createYOpsReplacementEffect(
       yopsStateCodec.decode(input.target.value) as YValue
     ) as unknown as ProtocolValue[],
     ...(input.expectedBase === undefined ? {} : { expectedBase: input.expectedBase }),
+    ...(input.merged === undefined ? {} : { merged: input.merged }),
   });
   if (
     describeProtocolObject(created.result).digest !== describeProtocolObject(input.target).digest
