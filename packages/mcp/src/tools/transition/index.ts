@@ -8,14 +8,7 @@ import {
   type TransitionSourceMaterialSelector,
 } from '@t3x-dev/api-client';
 import { getApiClient } from '../../backend.js';
-import {
-  apiToolError,
-  ok,
-  type ToolDef,
-  type ToolHandler,
-  type ToolResult,
-  toolError,
-} from '../types.js';
+import { apiToolError, ok, type ToolDef, type ToolHandler, type ToolResult } from '../types.js';
 
 export function policyRecovery(ref: string) {
   return `Ask the repository owner or an authorized administrator to check the applicable acceptance policy for branch "${ref}". For an eligible existing delegation, use Settings → Agent access → Complete authorization.`;

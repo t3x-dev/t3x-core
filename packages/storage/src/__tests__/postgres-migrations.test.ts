@@ -125,6 +125,20 @@ describe('PostgreSQL schema migrations', () => {
     ]);
   });
 
+  it('forgets the GitHub keys of v114 and keeps every other setting', async () => {
+    const setup = await createTestDB();
+    cleanup = setup.cleanup;
+    await setup.sql.unsafe(`
+      INSERT INTO global_settings (key, value) VALUES
+        ('github_connection_v1_user_a', '{}'), ('github_change_v1_turn', '{}'), ('kept', '{}');
+      UPDATE _schema_version SET version = 114;
+    `);
+    await migratePostgresStorage({ connectionString: setup.connectionString });
+    expect(
+      await setup.sql`SELECT key FROM global_settings WHERE key = 'kept' OR key LIKE 'github%'`
+    ).toEqual([{ key: 'kept' }]);
+  });
+
   it('upgrades v92 with an empty public Content catalog and preserves published records on repeat', async () => {
     const setup = await createTestDB();
     cleanup = setup.cleanup;

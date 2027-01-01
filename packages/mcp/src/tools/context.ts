@@ -1,7 +1,7 @@
 import { T3xApiError } from '@t3x-dev/api-client';
 import { getApiClient, hasApiCredential } from '../backend.js';
 import { repositoryBranch } from './repository-location.js';
-import { apiToolError, ok, type ToolDef, type ToolHandler, toolError } from './types.js';
+import { apiToolError, ok, type ToolDef, type ToolHandler } from './types.js';
 
 export const contextDef: ToolDef = {
   name: 't3x_context',

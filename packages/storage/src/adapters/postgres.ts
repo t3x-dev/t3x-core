@@ -193,7 +193,7 @@ export async function closePostgresStorage(): Promise<void> {
 /**
  * Schema version — bump this number whenever you add migrations below.
  */
-export const POSTGRES_SCHEMA_VERSION = 114;
+export const POSTGRES_SCHEMA_VERSION = 115;
 
 function schemaStatus(currentVersion: number | null, tableExists: boolean): PostgresSchemaStatus {
   if (!tableExists) return 'missing';
@@ -3104,6 +3104,11 @@ async function recordSchemaVersion(
         END IF;
       END LOOP;
     END $$;
+  `);
+  // v115. T3X no longer changes GitHub for a person, so it must not keep their GitHub keys.
+  await sql.unsafe(`
+    DELETE FROM global_settings
+    WHERE starts_with(key, 'github_connection_v1_') OR starts_with(key, 'github_change_v1_')
   `);
   await sql.unsafe(`
     INSERT INTO _schema_version (singleton, version, applied_at)

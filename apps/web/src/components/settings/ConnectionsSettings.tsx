@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { AlertDialog } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { endsSoon, type T3xApiKey } from '@/domain/apiKeys';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { relativeTime } from '@/domain/format/formatters';
@@ -14,7 +13,6 @@ import { useApiKeys } from '@/hooks/access/useApiKeys';
 import { useConnectedApps } from '@/hooks/access/useMcpDelegations';
 import { useAccountIdentity } from '@/hooks/accounts/useAccountIdentity';
 import { useProjectDetail } from '@/hooks/projects/useProjectDetail';
-import { useGitHubConnection } from '@/hooks/settings/useGitHubConnection';
 import { useRowAction } from '@/hooks/settings/useRowAction';
 import palette from '@/styles/management-palette.module.css';
 import { ApiKeyDialog } from './ApiKeyDialog';
@@ -23,15 +21,13 @@ import {
   IconTile,
   RowButton,
   RowMenu,
-  SettingsDialog,
-  SettingsField,
   SettingsGroup,
   SettingsList,
   SettingsNote,
   SettingsRow,
 } from './SettingsList';
 
-/** Everything outside T3X that can reach this account: apps, GitHub, and keys. */
+/** Everything outside T3X that can reach this account: apps and keys. */
 export function ConnectionsSettings() {
   return (
     <>
@@ -68,6 +64,7 @@ function Apps() {
           Could not load your apps.
         </SettingsNote>
       )}
+      {data?.apps.length === 0 && <SettingsNote>No apps connected yet.</SettingsNote>}
       <SettingsList label="Apps">
         {data?.apps.map((app) => {
           const ending = endsSoon(app.expiresAt);
@@ -101,7 +98,6 @@ function Apps() {
             />
           );
         })}
-        <GitHubRow />
       </SettingsList>
       {removing && (
         <AlertDialog
@@ -124,93 +120,6 @@ function Apps() {
         />
       )}
     </SettingsGroup>
-  );
-}
-
-const TOKEN_PAGE = 'https://github.com/settings/personal-access-tokens/new';
-
-function GitHubRow() {
-  const { connection, busy, error, load, connect, disconnect } = useGitHubConnection();
-  const [open, setOpen] = useState(false);
-  const [token, setToken] = useState('');
-  const problem =
-    error === undefined ? '' : formatUserFacingError(error, 'GitHub could not be reached.');
-  const close = () => {
-    setOpen(false);
-    setToken('');
-  };
-  return (
-    <>
-      <SettingsRow
-        icon={
-          <IconTile>
-            <BrandMark name="GitHub" />
-          </IconTile>
-        }
-        name="GitHub"
-        detail={connection?.connected ? connection.login : 'Private repositories'}
-        status={
-          !connection
-            ? problem
-              ? 'Not reached'
-              : ''
-            : problem && !open
-              ? 'Not saved'
-              : connection.connected
-                ? 'Connected'
-                : 'Off'
-        }
-        tone={problem && !open ? 'bad' : connection?.connected ? 'good' : undefined}
-        action={
-          connection?.connected ? (
-            <RowButton
-              aria-label="Disconnect GitHub"
-              disabled={busy}
-              onClick={() => void disconnect()}
-            >
-              Disconnect
-            </RowButton>
-          ) : (
-            <RowButton
-              aria-label={connection || !problem ? 'Connect GitHub' : 'Try GitHub again'}
-              disabled={busy}
-              onClick={() => (connection ? setOpen(true) : void load())}
-            >
-              {connection || !problem ? 'Connect' : 'Try again'}
-            </RowButton>
-          )
-        }
-      />
-      {open && (
-        <SettingsDialog
-          title="Connect GitHub"
-          description="So chat can read your private repositories and prepare changes. Public ones work without this."
-          submit={busy ? 'Checking' : 'Connect'}
-          busy={busy}
-          disabled={!token.trim()}
-          error={problem}
-          onSubmit={() => void connect(token.trim()).then((connected) => connected && close())}
-          onClose={close}
-        >
-          <SettingsField label="GitHub key (personal access token)">
-            <Input
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              value={token}
-              onChange={(event) => setToken(event.target.value)}
-            />
-          </SettingsField>
-          <p>
-            <a href={TOKEN_PAGE} target="_blank" rel="noreferrer">
-              Create a key on GitHub
-            </a>{' '}
-            for only the repositories you need. Allow reading Contents, Issues, Pull requests and
-            Checks. Allow writing the first three only if you want to send changes.
-          </p>
-        </SettingsDialog>
-      )}
-    </>
   );
 }
 

@@ -25,7 +25,6 @@ const toolRoles = {
   presentWorkspace: 'display',
   prepareCommit: 'display',
   preparePullRequest: 'display',
-  prepareGitHubChange: 'display',
   showSchemaChangeCard: 'settings',
   requestProposal: 'proposal',
   applyUserEdit: 'apply',

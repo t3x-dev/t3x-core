@@ -28,7 +28,7 @@ export function createAssistantCapabilities(
     ...createReadTools(input.db, context),
     ...createTableTools(context),
     ...createPullRequestTools(input.db, context),
-    ...createGitHubTools(input.db, context, { ownerId: input.githubOwnerId, signal: input.signal }),
+    ...createGitHubTools(context, input.signal),
   };
   const rich = prepared.input.richMessages;
   if (rich) {

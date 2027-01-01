@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 
-const saved = vi.hoisted(() => ({ key: null as string | null }));
-vi.mock('@t3x-dev/storage', () => ({ getGitHubToken: async () => saved.key }));
-
 import { clearGitHubCache } from '../lib/github-read';
 import { createGitHubTools } from '../lib/workspace-assistant/github-tools';
 
@@ -20,7 +17,7 @@ function serve(pages: Record<string, unknown>) {
   });
 }
 
-function tools(richMessages = true, ownerId?: string) {
+function tools(richMessages = true) {
   const context = {
     capability: (
       name: string,
@@ -33,14 +30,11 @@ function tools(richMessages = true, ownerId?: string) {
     }),
     prepared: { input: { richMessages } },
   } as never;
-  return createGitHubTools({} as never, context, { ownerId });
+  return createGitHubTools(context);
 }
-const read = (input: Record<string, unknown>, ownerId?: string) =>
+const read = (input: Record<string, unknown>) =>
   // biome-ignore lint/suspicious/noExplicitAny: compact assertions on a model-facing result
-  tools(true, ownerId).readGitHub.execute(
-    { owner: 'octo', repo: 'app', ...input },
-    'op'
-  ) as Promise<any>;
+  tools().readGitHub.execute({ owner: 'octo', repo: 'app', ...input }, 'op') as Promise<any>;
 
 const API = 'https://api.github.com/repos/octo/app';
 const RAW = 'https://raw.githubusercontent.com/octo/app';
@@ -49,7 +43,6 @@ describe('reading public GitHub from Workspace chat', () => {
   beforeEach(() => {
     clearGitHubCache();
     fetchMock.mockReset();
-    saved.key = null;
     vi.stubGlobal('fetch', fetchMock);
   });
   afterEach(() => {
@@ -115,7 +108,7 @@ describe('reading public GitHub from Workspace chat', () => {
       }),
     });
     const { message } = await read({ action: 'pull_requests' });
-    expect(message).toMatch(/without a key.*about (9|10) minutes/);
+    expect(message).toMatch(/without an account.*about (9|10) minutes/);
   });
 
   it('follows a renamed repository but never leaves GitHub', async () => {
@@ -156,54 +149,16 @@ describe('reading public GitHub from Workspace chat', () => {
     expect(tools()).toEqual({});
   });
 
-  describe('with a personal key', () => {
-    const url = `${API}/contents/a.ts`;
-    const file = { type: 'file', encoding: 'base64', content: btoa('private') };
-    const sentKeys = () =>
-      fetchMock.mock.calls.map(([, init]) => new Headers(init.headers).get('authorization'));
-    beforeEach(() => {
-      saved.key = 'personal-key';
+  it('reads the GitHub Enterprise that the operator set, folders and files alike', async () => {
+    const enterprise = 'https://github.example.com/api/v3';
+    vi.stubEnv('T3X_GITHUB_API_URL', `${enterprise}/`);
+    serve({
+      [`${enterprise}/repos/octo/app/contents/a.ts`]: {
+        encoding: 'base64',
+        content: btoa('hello'),
+      },
     });
-
-    it('reads a private file, and never answers anyone else from memory', async () => {
-      serve({ [url]: file });
-      const input = { action: 'file', path: 'a.ts' };
-      expect(await read(input, 'ana')).toMatchObject({ content: 'private' });
-      expect(sentKeys()).toEqual(['Bearer personal-key']);
-
-      saved.key = null;
-      serve({});
-      expect(await read(input, 'bo')).toMatchObject({ status: 'unavailable' });
-      saved.key = 'another-key';
-      expect(await read(input, 'bo')).toMatchObject({ status: 'unavailable' });
-    });
-
-    it("does not use a person's key for an agent", async () => {
-      serve({ [`${RAW}/HEAD/a.ts`]: 'public' });
-      expect(await read({ action: 'file', path: 'a.ts' })).toMatchObject({ content: 'public' });
-      expect(sentKeys()).toEqual([null]);
-      expect(tools().prepareGitHubChange).toBeUndefined();
-    });
-
-    it('never sends a GitHub Enterprise key to github.com', async () => {
-      const input = { action: 'commits' };
-      vi.stubEnv('T3X_GITHUB_MCP_URL', 'https://github.example.com/mcp/');
-      serve({ [`${API}/commits?per_page=30`]: [] });
-      expect(await read(input, 'ana')).toMatchObject({ status: 'available' });
-      expect(sentKeys()).toEqual([null]);
-
-      fetchMock.mockClear();
-      const enterprise = 'https://github.example.com/api/v3';
-      vi.stubEnv('T3X_GITHUB_API_URL', `${enterprise}/`);
-      serve({ [`${enterprise}/repos/octo/app/commits?per_page=30`]: [] });
-      expect(await read(input, 'ana')).toMatchObject({ status: 'available' });
-      expect(sentKeys()).toEqual(['Bearer personal-key']);
-    });
-
-    it('says when the key was refused', async () => {
-      serve({ [url]: new Response('{}', { status: 401 }) });
-      const { message } = await read({ action: 'file', path: 'a.ts' }, 'ana');
-      expect(message).toContain('did not accept the key');
-    });
+    expect(await read({ action: 'file', path: 'a.ts' })).toMatchObject({ content: 'hello' });
+    expect(requested()).toEqual([`${enterprise}/repos/octo/app/contents/a.ts`]);
   });
 });

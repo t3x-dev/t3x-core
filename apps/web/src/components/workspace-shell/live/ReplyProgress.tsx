@@ -44,7 +44,6 @@ const steps = new Map<string, [LucideIcon, string]>([
   ['readPullRequests', [GitPullRequest, 'Pull requests']],
   ['preparePullRequest', [GitPullRequest, 'New pull request']],
   ['readGitHub', [FolderGit2, 'GitHub']],
-  ['prepareGitHubChange', [FolderGit2, 'GitHub change']],
   ['presentWorkspace', [PanelsTopLeft, 'Preview']],
   ['showSchemaChangeCard', [ListTree, 'Schema preview']],
   ['confirmSchemaChange', [ListTree, 'Schema decision']],
@@ -98,8 +97,6 @@ function runningLabel(activity?: WorkspaceAssistantActivity | null) {
       return 'Preparing pull request…';
     case 'readGitHub':
       return 'Reading GitHub…';
-    case 'prepareGitHubChange':
-      return 'Preparing GitHub change…';
     case 'presentWorkspace':
       return 'Preparing preview…';
     case 'askClarification':
