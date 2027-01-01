@@ -1543,6 +1543,11 @@ describe('Assistant Schema settings using Studio', () => {
       stop_reason: 'tool_use',
       usage: { inputTokens: 1, outputTokens: 1 },
     });
+    model.tools.mockResolvedValueOnce({
+      tool_calls: [],
+      text: 'Confirm the cards.',
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
     const first = await post('/stream', {
       request_id: 'show',
       conversation_id: conversation.conversationId,
@@ -1553,8 +1558,8 @@ describe('Assistant Schema settings using Studio', () => {
     const firstEvents = await first.text();
     expect(firstEvents).toContain('awaiting_confirmation');
     expect(firstEvents).not.toContain('"type":"error"');
-    expect(model.tools).toHaveBeenCalledTimes(toolsBefore + 1);
-    expect(model.text).toHaveBeenCalledTimes(textBefore + 1);
+    expect(model.tools).toHaveBeenCalledTimes(toolsBefore + 2);
+    expect(model.text).toHaveBeenCalledTimes(textBefore);
     let card = (
       await (
         await app.request(
@@ -1594,8 +1599,8 @@ describe('Assistant Schema settings using Studio', () => {
         })
       ).toEqual(transcript);
     }
-    expect(model.tools).toHaveBeenCalledTimes(toolsBefore + 1);
-    expect(model.text).toHaveBeenCalledTimes(textBefore + 1);
+    expect(model.tools).toHaveBeenCalledTimes(toolsBefore + 2);
+    expect(model.text).toHaveBeenCalledTimes(textBefore);
     expect(card.cards.map((item: { status: string }) => item.status)).toEqual([
       'applied',
       'applied',

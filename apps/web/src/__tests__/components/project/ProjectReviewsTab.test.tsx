@@ -133,15 +133,17 @@ describe('a copy of a public project', () => {
     up_to_date: false,
     head: 'h1',
     base: 'h0',
+    branch: 'fix/my-trip',
+    branch_exists: false,
   };
-  const open = async (answer = original) => {
+  const open = async (answer = original, base_branches = ['main']) => {
     clearQueryCache();
     push.mockReset();
     originalApi.sendToOriginal.mockReset();
     originalApi.fetchProjectOriginal.mockResolvedValue(answer);
     pullRequestApi.fetchPullRequests.mockResolvedValue({ pull_requests: [] });
     pullRequestApi.fetchCompareCandidates.mockResolvedValue({
-      base_branches: ['main'],
+      base_branches,
       compare_branches: [],
     });
     render(
@@ -160,11 +162,16 @@ describe('a copy of a public project', () => {
     originalApi.sendToOriginal
       .mockRejectedValueOnce(new Error('Connection lost'))
       .mockResolvedValue({ name: 'mira/trip', number: 7 });
+    expect(screen.getByRole('combobox', { name: 'From branch' })).toHaveTextContent('fix/my-trip');
+    expect(screen.getByRole('combobox', { name: 'Into branch' })).toHaveTextContent(/^main$/);
+    expect(screen.queryByRole('button', { name: 'Merge inside my copy instead' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Branch name'), { target: { value: '' } });
+    expect(screen.getByRole('combobox', { name: 'From branch' })).toHaveTextContent('New branch');
+    fireEvent.change(screen.getByLabelText('Branch name'), {
+      target: { value: 'fix/quieter hotel' },
+    });
     expect(screen.getByRole('combobox', { name: 'From branch' })).toHaveTextContent(
-      'ben/my-trip: main'
-    );
-    expect(screen.getByRole('combobox', { name: 'Into branch' })).toHaveTextContent(
-      'mira/trip: main'
+      'fix/quieter-hotel'
     );
     expect(screen.getByText(/Everyone can read this pull request/)).toBeVisible();
     const create = screen.getByRole('button', { name: 'Create pull request' });
@@ -179,6 +186,7 @@ describe('a copy of a public project', () => {
     expect(push.mock.calls[0]![0]).toContain('/mira/trip/pull-requests?pr=7');
     expect(originalApi.sendToOriginal).toHaveBeenLastCalledWith('p1', {
       branch: 'main',
+      new_branch: 'fix/quieter-hotel',
       expected_commit: 'h1',
       title: 'A quieter hotel',
       description: '',
@@ -186,7 +194,8 @@ describe('a copy of a public project', () => {
   });
 
   it('adds to the open pull request, and sends nothing twice', async () => {
-    await open({ ...original, pull_request: 7 });
+    await open({ ...original, pull_request: 7, branch_exists: true });
+    expect(screen.queryByLabelText('Branch name')).toBeNull();
     expect(screen.getByRole('button', { name: 'Add to pull request #7' })).toBeDisabled();
     expect(screen.queryByLabelText('Description')).toBeNull();
   });
@@ -196,6 +205,20 @@ describe('a copy of a public project', () => {
     expect(screen.getByRole('button', { name: 'Create pull request' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'View PR #7' }));
     expect(push.mock.calls[0]![0]).toContain('/mira/trip/pull-requests?pr=7');
+  });
+
+  it('offers a branch of the copy by its own name, and never a second main', async () => {
+    await open({ ...original, changes: 0 }, ['main', 'feature/food']);
+    const from = await screen.findByRole('combobox', { name: 'From branch' });
+    await waitFor(() => expect(from).toHaveTextContent('feature/food'));
+    expect(originalApi.fetchProjectOriginal).toHaveBeenCalledWith(
+      'p1',
+      'feature/food',
+      expect.anything()
+    );
+    expect(screen.queryByLabelText('Branch name')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Merge inside my copy instead' }));
+    expect(await screen.findByRole('button', { name: 'Swap' })).toBeVisible();
   });
 });
 
@@ -446,13 +469,47 @@ describe('ProjectReviewsTab', () => {
     pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
     pullRequestApi.fetchPullRequest.mockResolvedValue(merged);
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={7} />);
-    const link = await screen.findByRole('link', { name: /Result commit/ });
+    const link = await screen.findByRole('link', { name: /^Commit / });
     const href = new URL(link.getAttribute('href')!, location.href);
     expect(href.searchParams.get('commit')).toBe('sha256:result');
     expect(href.searchParams.get('branch')).toBe(merged.target_branch);
     expect(href.searchParams.get('returnTo')).toBe(
       '/project/proj_real?tab=pull-requests&pr=7&prTab=overview'
     );
+  });
+  it('says who opened and who merged a pull request, and when', async () => {
+    pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
+    const event = { ...blockedPullRequestDetail.activity?.[0], message: '', details: null };
+    pullRequestApi.fetchPullRequest.mockResolvedValue({
+      ...blockedPullRequestDetail,
+      number: 7,
+      status: 'merged',
+      author_id: 'human:local-user',
+      merge_commit_id: 'sha256:result',
+      activity: [
+        {
+          ...event,
+          id: 'a',
+          type: 'created',
+          actor_id: 'human:local-user',
+          created_at: '2026-10-30T00:00:00Z',
+        },
+        {
+          ...event,
+          id: 'b',
+          type: 'merged',
+          actor_id: 'human:local-user',
+          created_at: '2026-10-31T00:00:00Z',
+        },
+      ],
+    });
+    render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={7} />);
+    const merged = (await screen.findByText('Merged into main')).closest('p')!;
+    expect(merged).toHaveTextContent('Merged into main by You');
+    expect(merged.querySelector('time')).toHaveAttribute('datetime', '2026-10-31T00:00:00Z');
+    const opened = screen.getByText(/^Opened by/);
+    expect(opened).toHaveTextContent('Opened by You');
+    expect(opened.querySelector('time')).toHaveAttribute('datetime', '2026-10-30T00:00:00Z');
   });
   it('shows exact actor and revision facts in the pull request audit trail', async () => {
     pullRequestApi.fetchMergeReview.mockReturnValue(new Promise(() => {}));
@@ -555,7 +612,7 @@ describe('ProjectReviewsTab', () => {
     const section = await screen.findByRole('region', { name: 'Pull request audit trail' });
     const events = within(section).getAllByRole('listitem');
     expect(events.map((e) => e.querySelector('h3')?.textContent)).toEqual([
-      'Created',
+      'Opened',
       'Commented',
       'Merged',
     ]);
@@ -1470,7 +1527,7 @@ describe('ProjectReviewsTab', () => {
       await screen.findByText(/You cannot merge into main.*Ask someone with merge access/)
     ).toBeVisible();
     expect(prStatus()).toBe('Blocked');
-    expect(screen.queryByRole('link', { name: /Result commit/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^Commit / })).toBeNull();
     expectNoMerge();
     expect(pullRequestApi.mergePullRequest).toHaveBeenCalledTimes(1);
   });
@@ -2461,11 +2518,11 @@ describe('ProjectReviewsTab', () => {
     });
     pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
-    await screen.findByText('Merged into main.');
+    await screen.findByText('Merged into main');
     expect(prStatus()).toBe('Done');
     expect(screen.queryByText('Needs decision')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
-    expect(screen.getByText('Merged into main.')).toBeVisible();
+    expect(screen.getByText('Merged into main')).toBeVisible();
     expect(await screen.findByRole('heading', { name: 'Recorded decision' })).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Keep main: candidate.product.problem' })

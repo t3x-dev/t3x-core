@@ -55,7 +55,6 @@ export { webhooksRoutes } from './webhooks.openapi';
 export { workspaceAssistantRoutes } from './workspace-assistant.openapi';
 export { workspaceAuthoringRoutes } from './workspace-authoring.openapi';
 export { workspaceExtractionProposalRoutes } from './workspace-extraction-proposals.openapi';
-export { workspaceValidationRoutes } from './workspace-validation.openapi';
 export { workspaceRoutes } from './workspaces.openapi';
 export { yopsValidateRoutes } from './yops-validate.openapi';
 export { yschemaCompositionRoutes } from './yschema-composition.openapi';

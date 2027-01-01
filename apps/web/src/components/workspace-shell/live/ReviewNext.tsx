@@ -9,9 +9,12 @@ export function ReviewNext({
   action,
   open,
   showing,
+  answered,
 }: {
   /** The button goes away while the panel already shows the changes. */
   showing?: string | null;
+  /** A newer card asks for a press. The chat has one main button at a time. */
+  answered?: boolean;
   action?: Pick<WorkspaceAuthoringAction, 'actionId' | 'afterRevision'>;
   open: (tool: Tool, source: HTMLButtonElement) => void;
 }) {
@@ -19,6 +22,7 @@ export function ReviewNext({
   if (!draft || !action || !draft.view.hasChanges) return null;
   const { activity, view, changes } = draft;
   if (
+    answered ||
     showing === changes.id ||
     activity.newActivity ||
     action.afterRevision !== view.compositionRevision ||

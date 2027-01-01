@@ -239,56 +239,6 @@ export const extraSchemaEcosystemStarters: Starter[] = [
     '# Prompt pack\n\nName each prompt and keep the reviewed text beside it. T3X does not call a model.\n\nT3X-authored; Apache-2.0.'
   ),
   starter(
-    'evaluation-cases',
-    'Evaluation cases',
-    'Define reviewable cases before connecting an evaluation runner.',
-    ['ai', 'evaluation', 'agents', 'ecosystem:t3x'],
-    {
-      list: {
-        required: true,
-        slots: {
-          title: {
-            type: 'string',
-            minLength: 1,
-          },
-        },
-        requiredSlots: ['title'],
-      },
-      items: {
-        required: true,
-        repeated: true,
-        slots: {
-          case: {
-            type: 'string',
-            minLength: 1,
-          },
-          input: {
-            type: 'string',
-            minLength: 1,
-          },
-          expected: {
-            type: 'string',
-            minLength: 1,
-          },
-        },
-        requiredSlots: ['case', 'input', 'expected'],
-      },
-    },
-    {
-      list: {
-        title: 'Assistant checks',
-      },
-      items: {
-        greeting: {
-          case: 'Greeting',
-          input: 'Hello',
-          expected: 'Friendly reply with a next step',
-        },
-      },
-    },
-    '# Evaluation cases\n\nName the case, input and expected signal. T3X does not score a model or run a harness.\n\nT3X-authored; Apache-2.0.'
-  ),
-  starter(
     'agent-handoff',
     'Agent handoff',
     'Record what an agent finished and what the next owner should do.',

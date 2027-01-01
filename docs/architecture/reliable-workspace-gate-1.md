@@ -165,8 +165,7 @@ surfaces, without exposing storage mutations.
   revision and expected ref head. Actor identity is derived from authenticated
   server context; strict request schemas reject caller-supplied actors.
 - The write inventory classifies each current path as `migrated`,
-  `legacy_adapter` or `prohibited`. The evaluation runner remains prohibited
-  from Workspace persistence until it adopts the guarded API client capability.
+  `legacy_adapter` or `prohibited`.
 - Source-entry contract tests prove Web, CLI and MCP do not import storage or
   call `upsertWorkspaceDraft`/`transactWorkspaceAuthoring`. Existing legacy
   Workspace PATCH paths are metadata-only once a ledger exists.

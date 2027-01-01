@@ -166,7 +166,9 @@ function OwnerRepoProjectPageContent() {
     );
   }
   if (!address) return null;
-  if (!supported)
+  const numberMissing =
+    numbered && (object.error as { code?: string } | null)?.code === 'NOT_FOUND';
+  if (!supported || numberMissing)
     return (
       <RepositoryFrame>
         <div className="flex flex-col items-center gap-4 p-8 text-center">

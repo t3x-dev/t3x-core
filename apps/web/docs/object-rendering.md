@@ -43,8 +43,8 @@ placement and color of its badges can change within the
   affects the judgment.
 - **Order and relationships.** Use recorded order, direction and parentage.
   Do not infer causation, overlap or start times from duration or proximity.
-  For example, a [runner step](../../runner/src/schemas/run-record.ts)
-  has an execution index and may identify a parent. A duration alone does not
+  For example, a step in a result from an outside tool can have an execution
+  index and identify a parent. A duration alone does not
   establish how the parent accounts for child time.
 - **Outcome and risk.** Keep blocking issues, conflicts, stale evidence
   and material uncertainty visible at the decision point even with details

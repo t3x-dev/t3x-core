@@ -278,34 +278,6 @@ export async function findValidationRunDetailsById(
   };
 }
 
-export async function findLatestValidationRunByWorkspace(
-  db: AnyDB,
-  input: {
-    project_id: string;
-    workspace_id: string;
-    workflow_name?: string;
-    owner?: WorkspaceOwner | null;
-  }
-): Promise<ValidationRunOutput | null> {
-  const conditions = [
-    eq(validationRuns.projectId, input.project_id),
-    eq(validationRuns.workspaceId, input.workspace_id),
-    validationRunVisibility(validationRuns.resultJson, input.owner),
-  ];
-  if (input.workflow_name) {
-    conditions.push(eq(validationRuns.workflowName, input.workflow_name));
-  }
-
-  const [row] = await db
-    .select()
-    .from(validationRuns)
-    .where(and(...conditions))
-    .orderBy(desc(validationRuns.createdAt), desc(validationRuns.id))
-    .limit(1);
-
-  return row ? runToOutput(row) : null;
-}
-
 function shortId(): string {
   return randomUUID().replace(/-/g, '').slice(0, 16);
 }
@@ -371,13 +343,4 @@ function findingToOutput(row: ValidationFindingRecord): ValidationFindingOutput 
     evidence_json: row.evidenceJson,
     created_at: row.createdAt.toISOString(),
   };
-}
-
-export async function findValidationRunProjectId(db: AnyDB, id: string): Promise<string | null> {
-  const [run] = await db
-    .select({ projectId: validationRuns.projectId })
-    .from(validationRuns)
-    .where(eq(validationRuns.id, id))
-    .limit(1);
-  return run?.projectId ?? null;
 }

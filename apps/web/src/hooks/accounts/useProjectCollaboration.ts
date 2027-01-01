@@ -14,13 +14,14 @@ export function projectCollaborationQueryKey(
 
 export function useProjectCollaboration(
   projectId: string,
-  { includeInvitations = true, guestsStaleTime = 30_000 } = {}
+  { includeInvitations = true, guestsStaleTime = 30_000, enabled = true } = {}
 ) {
   const client = getSharedApiClient();
   const guestsQuery = useQuery({
     queryKey: projectCollaborationQueryKey(projectId, 'guests'),
     queryFn: () => client.listProjectGuests(projectId),
     staleTime: guestsStaleTime,
+    enabled,
   });
   const canManageGuests =
     !guestsQuery.error &&

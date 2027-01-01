@@ -120,9 +120,10 @@ export function activityFacts(item: PullRequestActivity) {
   // Machine-generated messages include full hashes or draft IDs. Preserve the
   // original text in the disclosure, without showing those twice in the row.
   const summarized = Boolean(
-    (item.kind === 'checks_reran' &&
-      status &&
-      item.detail.startsWith('Deterministic merge readiness prepared in draft ')) ||
+    item.detail === 'Pull request created. Merge readiness checks are queued.' ||
+      (item.kind === 'checks_reran' &&
+        status &&
+        item.detail.startsWith('Deterministic merge readiness prepared in draft ')) ||
       (item.kind === 'merged' &&
         result &&
         item.detail.startsWith('Merged ') &&

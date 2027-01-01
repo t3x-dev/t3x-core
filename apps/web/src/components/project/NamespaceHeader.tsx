@@ -20,11 +20,14 @@ export function NamespaceLink({
   owner,
   kind,
   withinRepository = false,
+  foreign = false,
   href = namespaceHref(owner),
 }: {
   owner?: string;
   kind?: NamespaceKind;
   withinRepository?: boolean;
+  /** The account of somebody else, whose own list is closed to this person. */
+  foreign?: boolean;
   href?: string;
 }) {
   const OwnerIcon = !owner
@@ -35,7 +38,9 @@ export function NamespaceLink({
         ? CircleUserRound
         : UsersRound;
   const prefetch =
-    withinRepository && owner ? () => prefetchRepositoryDirectoryPage(owner) : undefined;
+    withinRepository && owner && !foreign
+      ? () => prefetchRepositoryDirectoryPage(owner)
+      : undefined;
   return (
     <Link
       className={withinRepository ? styles.owner : `${styles.owner} ${styles.currentContext}`}

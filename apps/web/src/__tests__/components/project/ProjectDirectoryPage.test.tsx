@@ -48,6 +48,8 @@ vi.mock('@/hooks/projects/useOpenReviews', async () => {
 const routerPush = vi.fn();
 const selectNamespace = vi.fn();
 let namespaceAccounts: Array<{ namespace: { slug: string; namespace_id: string } }> = [];
+const { access } = vi.hoisted(() => ({ access: { of: 'member' } }));
+vi.mock('@/hooks/accounts/useOwnerAccess', () => ({ useOwnerAccess: () => access.of }));
 vi.mock('@/hooks/accounts/useNamespaceAccounts', () => ({
   useNamespaceAccounts: () => ({
     accounts: namespaceAccounts,
@@ -381,6 +383,23 @@ describe('ProjectDirectoryPage', () => {
     for (const link of screen.getAllByRole('link', { name: /new project/i })) {
       expect(link).toHaveAttribute('href', '/lqw905/new');
     }
+  });
+
+  it('shows an invited person the projects of the owner that they can open', () => {
+    access.of = 'guest';
+    hookProjects = projects.map((project, index) => ({
+      ...project,
+      namespace: index ? 'maya' : 'someone-else',
+      canonical_path: `/${index ? 'maya' : 'someone-else'}/${project.name}`,
+    }));
+    render(<ProjectDirectoryPage ownerSlug="maya" />);
+    access.of = 'member';
+    expect(screen.getByRole('heading', { name: 'maya' })).toBeVisible();
+    const list = screen.getByRole('list', { name: 'Projects of maya' });
+    expect(list.querySelectorAll('li')).toHaveLength(projects.length - 1);
+    // Their settings and new projects are not for a guest.
+    expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'New project' })).toBeNull();
   });
 
   it('aggregates repositories the current user owns or can access', () => {

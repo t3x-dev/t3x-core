@@ -1,0 +1,5 @@
+.link {
+  color: inherit;
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
+}

@@ -105,8 +105,7 @@ export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, i
     return c.req.query('project_id') === grant.projectId;
   if (read && /^(?:conversations\/[^/]+|turns(?:\/[^/]+(?:\/chain)?)?)$/.test(path)) return true;
   // These resource lookups perform their own exact project and Workspace owner checks.
-  if (read && /^(?:workspace-validation-runs|yschema-validation-runs)\/[^/]+$/.test(path))
-    return true;
+  if (read && /^yschema-validation-runs\/[^/]+$/.test(path)) return true;
   if (!project || decodeURIComponent(project[1]!) !== grant.projectId) return false;
   if (read)
     return (
@@ -154,7 +153,7 @@ export async function allowsRepositoryDelegationRequest(c: Context, db: AnyDB, i
     return member !== null && permittedRef(member.refName);
   }
   const draft = target.match(
-    /^workspaces\/([^/]+)\/(authoring(?:\/(?:actions|schema-actions|reviews|content-restores|candidates\/[^/]+\/publication|reconciliation(?:\/preparations)?))?|validation-runs|extraction-proposals|transition\/review)$/
+    /^workspaces\/([^/]+)\/(authoring(?:\/(?:actions|schema-actions|reviews|content-restores|candidates\/[^/]+\/publication|reconciliation(?:\/preparations)?))?|extraction-proposals|transition\/review)$/
   );
   if (method === 'POST' && draft)
     return (

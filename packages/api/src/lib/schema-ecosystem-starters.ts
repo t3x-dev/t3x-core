@@ -156,6 +156,9 @@ export const libraryOnlyNames = [
   ...builtInYSchemaModules,
 ].map((item) => item.canonicalName);
 
+/** Starters that are no longer shipped. Databases seeded earlier still hold them: no list shows them, and projects that use one can still read it by name. */
+export const retiredStarterNames = ['t3x/evaluation-cases'];
+
 /** The shipped original of a release, with its sections in the written order. The database keeps no order. */
 export async function shippedStarter(
   canonicalName: string,

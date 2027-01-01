@@ -7,6 +7,7 @@ import { PullRequestActivityPanel } from '@/components/project/PullRequestActivi
 import { PullRequestFinishActions } from '@/components/project/PullRequestFinishActions';
 
 vi.mock('@/hooks/accounts/useActorLabel', () => ({
+  usePerson: () => ({}),
   useActorName: () => (id: string) => (id === 'human:local-user' ? 'You' : undefined),
 }));
 

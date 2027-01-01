@@ -76,6 +76,8 @@ export function CommentList({
           <li key={id} data-resolved={resolved ? true : undefined}>
             <StoryBy
               who={name(author_id)}
+              id={author_id}
+              projectId={projectId}
               how={comment.from_visitor && team ? 'commented as a visitor' : 'commented'}
               at={created_at}
               title={author_id}

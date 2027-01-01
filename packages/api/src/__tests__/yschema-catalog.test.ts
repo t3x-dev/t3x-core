@@ -633,3 +633,17 @@ it('uses the stored publisher and one tag identity for search, filter and sugges
     await db.delete(yschemaArtifacts).where(eq(yschemaArtifacts.artifactId, artifact.artifactId));
   }
 });
+
+it('lists a starter that is no longer shipped nowhere, and still reads it by name', async () => {
+  const name = 't3x/evaluation-cases';
+  await publish('retired-starter', { canonicalName: name, visibility: 'official' });
+  const names = async (path: string) =>
+    (await (await app.request(path)).json()).data.items.map(
+      (item: { identity: { canonicalName: string } }) => item.identity.canonicalName
+    );
+  const explore = '/v1/public/explore/catalog?limit=100';
+  for (const path of [`${explore}&group=artifact`, `${explore}&view=library`])
+    expect(await names(path)).not.toContain(name);
+  expect(await names('/v1/yschema/catalog?q=retired-starter')).not.toContain(name);
+  expect(await names(`${explore}&canonical_name=${encodeURIComponent(name)}`)).toEqual([name]);
+});

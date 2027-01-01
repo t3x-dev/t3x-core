@@ -336,6 +336,7 @@ export function ProjectDetailPageContent({
         return (
           <ProjectCommunityTab
             projectId={projectId}
+            canManagePeople={fetchedProject?.canManageAgentAccess}
             namespaceId={
               fetchedProject?.namespaceId === undefined
                 ? namespaceIdOverride

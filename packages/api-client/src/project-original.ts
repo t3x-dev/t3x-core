@@ -13,6 +13,10 @@ export const ProjectOriginalSchema = z.object({
   /** The newest commit of the branch in the copy, and the commit its changes are counted from. */
   head: z.string(),
   base: z.string(),
+  /** The branch in the original that the changes go on. */
+  branch: z.string(),
+  /** That branch is there already. Otherwise its name is a suggestion. */
+  branch_exists: z.boolean(),
 });
 export type ProjectOriginal = z.infer<typeof ProjectOriginalSchema>;
 

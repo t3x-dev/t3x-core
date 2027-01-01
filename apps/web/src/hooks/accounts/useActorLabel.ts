@@ -98,6 +98,19 @@ export function useAppNames(
   ];
 }
 
+/** The name of one person or agent, and the page of the person who did it or whom it works for. */
+export function usePerson(id?: string, projectId?: string) {
+  const agent = useProjectActors([id], projectId)?.find((entry) => entry.actor_id === id);
+  const person = agent?.delegator ? `user:${agent.delegator.user_id}` : id;
+  const profile = useActorProfiles([person])?.find((user) => person === `user:${user.user_id}`);
+  const name = useActorName([id], projectId)(id ?? '');
+  return {
+    name,
+    handle: profile && `@${profile.username}`,
+    href: profile?.namespace ? `/${encodeURIComponent(profile.namespace)}` : undefined,
+  };
+}
+
 export function useActorLabel(actorIds: readonly (string | undefined)[] = [], projectId?: string) {
   const name = useActorName(actorIds, projectId);
   return (id: string) => name(id) ?? composeActorLabel(id);

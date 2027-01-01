@@ -67,6 +67,7 @@ export async function runAssistantTurn(input: TurnInput) {
   let dispatched = 0;
   let mistakes = 0;
   let explanation: Explanation | undefined;
+  let textOnly = false;
   const emitText = (content: string) => emit({ type: 'text', content });
   // Until the response is complete it may still turn into a tool request.
   const emitProvisional = async (content: string) => {
@@ -89,9 +90,10 @@ export async function runAssistantTurn(input: TurnInput) {
   };
   function explain(what: Explanation) {
     explanation = what;
-    prompt.system = (prompt.system ?? '') + '\n' + explanationInstructions[what];
+    // At the end, so that providers can reuse everything they have read before it.
+    prompt.messages.push({ role: 'user', content: explanationInstructions[what] });
   }
-  // The last step has no tools, so work that runs long still ends with an answer.
+  // The last step runs no tools, so work that runs long still ends with an answer.
   const endStep = (step: number) => {
     if (!explanation && (mistakes > MAX_MISTAKES || (maxSteps > 1 && step === maxSteps - 2)))
       explain('stopped');
@@ -102,7 +104,7 @@ export async function runAssistantTurn(input: TurnInput) {
   }
   // A proposal has one separately metered, text-only follow-up, even
   // if the candidate was the final permitted tool step.
-  for (let step = 0; step < maxSteps || explanation === 'proposal'; step++) {
+  for (let step = 0; step < maxSteps || explanation === 'proposal' || textOnly; step++) {
     if (signal?.aborted) return finish('cancelled');
     await (explanation && input.authorizeContinuation
       ? input.authorizeContinuation()
@@ -117,11 +119,12 @@ export async function runAssistantTurn(input: TurnInput) {
     const model = proposalReply ? { ...input, reasoningEffort: 'low' as const } : input;
     const response = await invokeAssistantModel(model, {
       runId: proposalReply ? input.inference.runId + ':proposal-reply' : input.inference.runId,
-      attemptIndex: proposalReply ? 0 : step,
+      attemptIndex: proposalReply ? Number(textOnly) : step,
       prompt,
       maxOutputTokens: proposalReply ? 512 : 4096,
-      tools: allowTools ? tools : undefined,
-      streamPlainText: !allowTools,
+      // An explanation keeps the tools it may not use: without them it would be read anew.
+      tools: tools.length && !textOnly ? tools : undefined,
+      streamPlainText: !tools.length || textOnly,
       emitText,
       emitProvisional,
       onWebSearch: allowTools && input.webSearch ? onWebSearch : undefined,
@@ -140,7 +143,12 @@ export async function runAssistantTurn(input: TurnInput) {
         explanation === 'settings' || (explanation === 'proposal' && input.richMessages);
       return finish(awaiting ? 'awaiting_confirmation' : 'completed');
     }
-    if (!allowTools) throw new TypeError('Invalid Assistant tool response');
+    if (!allowTools) {
+      if (!tools.length || textOnly) throw new TypeError('Invalid Assistant tool response');
+      // Nothing it asked for runs. It answers again without tools.
+      textOnly = true;
+      continue;
+    }
     const plan = planToolBatch(calls, capabilities, seen);
     for (const call of calls) seen.add(call.id);
     prompt.messages.push({

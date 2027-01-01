@@ -49,8 +49,9 @@ export function RepositoryRow({
   query: string;
   owner?: string | null;
   onOpen: (project: ProjectSummary) => void;
-  onRename: (project: ProjectSummary) => void;
-  onDelete: (project: ProjectSummary) => void;
+  /** Left out on the page of another owner, where a person only opens projects. */
+  onRename?: (project: ProjectSummary) => void;
+  onDelete?: (project: ProjectSummary) => void;
 }) {
   const { lastChange } = project;
   const path = getProjectRepoPath(project);
@@ -80,7 +81,7 @@ export function RepositoryRow({
       onNavigate={() => onOpen(project)}
       note={matchNote(project, query)}
       menu={
-        (status || project.canEdit === true || project.canDelete === true) && (
+        (status || project.canEdit === true || (project.canDelete === true && onDelete)) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button aria-label={`Actions for ${project.name}`} size="icon-sm" variant="ghost">
@@ -106,13 +107,15 @@ export function RepositoryRow({
               )}
               {project.canEdit === true && (
                 <>
-                  <DropdownMenuItem
-                    aria-label={`Rename repository ${project.name}`}
-                    onSelect={() => onRename(project)}
-                  >
-                    <Pencil aria-hidden="true" size={15} />
-                    Rename
-                  </DropdownMenuItem>
+                  {onRename && (
+                    <DropdownMenuItem
+                      aria-label={`Rename repository ${project.name}`}
+                      onSelect={() => onRename(project)}
+                    >
+                      <Pencil aria-hidden="true" size={15} />
+                      Rename
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem asChild>
                     <Link
                       href={`${path}/settings`}
@@ -126,7 +129,7 @@ export function RepositoryRow({
                   </DropdownMenuItem>
                 </>
               )}
-              {project.canDelete === true && (
+              {project.canDelete === true && onDelete && (
                 <DropdownMenuItem
                   className={styles.dangerAction}
                   aria-label={`Delete repository ${project.name}`}

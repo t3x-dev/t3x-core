@@ -75,6 +75,13 @@ export function LiveConversation({
     | undefined
   >(session.thread, 'shell.answer', undefined);
   const turn = last?.id ?? '';
+  const step = replies.get(turn)?.block?.kind;
+  // The one card that waits for a press: an open proposal, or a commit or pull request to confirm.
+  const asking =
+    session.openId ??
+    (active && context.canEdit && (step === 'draft_commit' || step === 'pull_request')
+      ? turn
+      : undefined);
   const pending = answer?.turn === turn ? answer : undefined;
   const value = pending?.value ?? '';
   const original = pending?.undo?.after === chat.input ? pending.undo.before : undefined;
@@ -148,13 +155,16 @@ export function LiveConversation({
               reply={reply}
               last={last === message}
               tools={catalog}
+              answered={!!asking && asking !== message.id}
               active={
-                active &&
-                last === message &&
-                ((block?.kind !== 'input' &&
-                  block?.kind !== 'pull_request' &&
-                  block?.kind !== 'draft_commit') ||
-                  context.canEdit)
+                message.id === session.openId ||
+                (active &&
+                  last === message &&
+                  block?.kind !== 'proposal' &&
+                  ((block?.kind !== 'input' &&
+                    block?.kind !== 'pull_request' &&
+                    block?.kind !== 'draft_commit') ||
+                    context.canEdit))
               }
               proposal={proposal}
               saved={recorded}

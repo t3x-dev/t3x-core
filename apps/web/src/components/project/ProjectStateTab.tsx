@@ -367,11 +367,11 @@ export function ProjectStateTab({
   );
 
   const updateBranchFocus = useCallback(
-    (focus: BranchFocus) => {
+    (focus: BranchFocus, keepField = false) => {
       ++branchCreationScope.request;
       const params = new URLSearchParams(routeQueryRef.current);
       params.delete('commit');
-      params.delete('field');
+      if (!keepField) params.delete('field');
       params.delete('artifact');
       replaceRoute(
         repositoryBranchHref(repositoryPath ?? getProjectIdRepoPath(projectId), '', focus, params),
@@ -921,7 +921,8 @@ export function ProjectStateTab({
       // Branch creation also persists the owner's inherited Workspace.
       await refreshWorkspaces();
       if (!isCurrent()) return;
-      updateBranchFocus(name);
+      // The new branch holds the same content, so the chosen value stays open.
+      updateBranchFocus(name, true);
       return true;
     },
     [
@@ -1064,9 +1065,10 @@ export function ProjectStateTab({
   );
   const branchLine =
     canEditRepository && !focusedCommitHash && !editMode && headCommit ? (
-      startedFrom?.kind === 'project' && inspectedBranch === 'main' ? (
+      startedFrom?.kind === 'project' ? (
         <StateOriginalLine
           projectId={projectId}
+          branch={inspectedBranch}
           head={headCommit.hash}
           repositoryPath={repositoryPath ?? getProjectIdRepoPath(projectId)}
         />
@@ -1163,7 +1165,7 @@ export function ProjectStateTab({
                   }
                 : undefined
             }
-            onBranchChange={updateBranchFocus}
+            onBranchChange={(focus) => updateBranchFocus(focus)}
             onCreateBranch={handleCreateBranch}
             workspaceHref={workspaceHref}
             shareHref={shareHref}
@@ -1716,7 +1718,9 @@ function StateStructureView({
     // Saving a move keeps the address of the page, so follow the entry to its new place.
     const target =
       byId.get(addressedField) ??
-      byId.get(followDraft(headCommit.moves ?? [], addressedField).address);
+      byId.get(followDraft(headCommit.moves ?? [], addressedField).address) ??
+      // A link from a change names the place as it is written, such as `bookings.yaml`.
+      byId.get(stateAddress(addressedField));
     if (!target || target.virtualGroup) {
       setUnavailableField(true);
       setSelectedRowId(null);
@@ -2388,14 +2392,14 @@ function StateFieldTracePanel({
         rule={
           committedSchema && !committedSchema.loading
             ? {
-                field: fieldAtBinding(committedSchema.snapshot, row.path),
+                field: fieldAtBinding(committedSchema.snapshot, row.writtenPath ?? row.path),
                 href:
                   schemaHref &&
                   commitSchemaHref(
                     schemaHref,
                     (repositoryPath && headCommit.address_number) || headCommit.hash,
                     versionReturn,
-                    row.path
+                    row.writtenPath ?? row.path
                   ),
               }
             : undefined

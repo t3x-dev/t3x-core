@@ -18,7 +18,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { readFailure } from '@/components/layout/ApiStatus';
-import { T3XHome } from '@/components/layout/T3XMark';
 import { ItemList, ItemRow, PageTitle, StatusLabel } from '@/components/page/PageLayout';
 import { ReviewSections } from '@/components/reviews/ReviewSections';
 import { Button } from '@/components/ui/button';
@@ -27,6 +26,7 @@ import { changeHeadline } from '@/domain/changes/changePresentation';
 import { formatUserFacingError } from '@/domain/format/errors';
 import { shortHash } from '@/domain/format/formatters';
 import type { ItemStatus } from '@/domain/format/itemStatus';
+import { getBranchNameError, normalizeBranchName } from '@/domain/project/branchName';
 import { describePullRequestCheck, isEmptyPullRequestCheck } from '@/domain/project/checks';
 import { communityLocation } from '@/domain/project/community';
 import type { PullRequestActivity } from '@/domain/project/pullRequestActivity';
@@ -39,7 +39,7 @@ import {
 } from '@/domain/project/repoPath';
 import { REVIEW_STATES } from '@/domain/project/reviews';
 import { prReportHref } from '@/domain/project/runNavigation';
-import { useActorName, useRecordedUser } from '@/hooks/accounts/useActorLabel';
+import { useActorName } from '@/hooks/accounts/useActorLabel';
 import { PR_LIST_FRESH_MS, pullRequestListKey } from '@/hooks/projects/usePrefetchPullRequestList';
 import { useProjectOriginal, useSendToOriginal } from '@/hooks/projects/useProjectOriginal';
 import type {
@@ -62,6 +62,7 @@ import createStyles from './ProjectReviewsCreate.module.css';
 import detailStyles from './ProjectReviewsDetail.module.css';
 import listStyles from './ProjectReviewsList.module.css';
 import { PullRequestActivityPanel } from './PullRequestActivityPanel';
+import { PullRequestByline } from './PullRequestByline';
 import { PullRequestChangePreview, previewChanges } from './PullRequestChangePreview';
 import { type PullRequestCheck, PullRequestChecksPanel } from './PullRequestChecksPanel';
 import { PullRequestClose, PullRequestReopen } from './PullRequestClose';
@@ -199,11 +200,11 @@ function toProjectPullRequest(api: ApiProjectPullRequest): ProjectPullRequest {
 }
 
 const ACTIVITY_LABELS: Record<ApiProjectPullRequestActivity['type'], string> = {
-  created: 'Created',
+  created: 'Opened',
   title_updated: 'Title updated',
   description_updated: 'Description updated',
   status_changed: 'Status changed',
-  checks_reran: 'Readiness rerun',
+  checks_reran: 'Checked',
   commented: 'Commented',
   comment_answered: 'Comment answered',
   copy_sent: 'Changes sent from a copy',
@@ -401,7 +402,6 @@ export function ProjectReviewsTab({
     initialPullRequestNumber ? 'detail' : startNew && canEdit ? 'create' : 'list'
   );
   const [selectedId, setSelectedId] = useState('');
-  const [highlightedId, setHighlightedId] = useState<string | null>(null);
   // The former merge tab now lives in Changes.
   const requestedTab =
     initialDetailTab === 'merge'
@@ -494,7 +494,7 @@ export function ProjectReviewsTab({
     setListVersion((version) => version + 1);
     setPath(undefined);
   }
-  const [completed, setCompleted] = useState<ProjectPullRequest | null>(null);
+  const [justMerged, setJustMerged] = useState<string>();
   const [detailGeneration, refreshComparison] = useState(0);
   const [closeError, setCloseError] = useState<CommandProblem | null>(null);
   const [closingId, setClosingId] = useState<string | null>(null);
@@ -520,7 +520,7 @@ export function ProjectReviewsTab({
     targetBranch: 'main',
   });
   const [apiError, setApiError] = useState<string | null>(null);
-  const [intoOriginal, setIntoOriginal] = useState(startIntoOriginal);
+  const [intoOriginal, setIntoOriginal] = useState(startIntoOriginal || !startFrom);
   const original = useProjectOriginal(projectId, { enabled: canEdit && view === 'create' });
   const originalName = original.data?.name;
   const [conflictDecision, setConflictDecision] = useState<MergeChoiceDecision | null>(null);
@@ -736,7 +736,6 @@ export function ProjectReviewsTab({
   const listUnavailable = listLoading || Boolean(listError);
   const filterUnavailable = Boolean(!everLoaded.current && listUnavailable);
   const changeListMode = (nextMode: PullRequestListMode) => {
-    setCompleted(null);
     selectMode(nextMode);
     status.show();
   };
@@ -803,8 +802,7 @@ export function ProjectReviewsTab({
   }, [createForm.sourceBranch, selectedCompareCandidate, view]);
 
   const openPullRequest = (pullRequest: ProjectPullRequest, refresh = false) => {
-    setCompleted(null);
-    setHighlightedId(null);
+    setJustMerged(undefined);
     setCloseError(null);
     setMergeError(null);
     setReadinessError(null);
@@ -851,7 +849,6 @@ export function ProjectReviewsTab({
     }
 
     setSelectedId('');
-    setHighlightedId(null);
     setCloseError(null);
     setMergeError(null);
     setReadinessError(null);
@@ -931,6 +928,7 @@ export function ProjectReviewsTab({
       });
   };
 
+  /** The page stays, and now says who finished it, when and in which commit. */
   const showFinishedPullRequest = (finished: ProjectPullRequest) => {
     invalidateList();
     setPullRequests((items) =>
@@ -938,16 +936,11 @@ export function ProjectReviewsTab({
         item.id === finished.id || item.number === finished.number ? finished : item
       )
     );
-    setCompleted(finished);
-    onPullRequestNumberChange?.(undefined);
-    setSelectedId(finished.id);
-    setHighlightedId(finished.id);
-    showMode(finished.status === 'merged' ? 'merged' : 'closed');
-    setQuery('');
+    setJustMerged(finished.status === 'merged' ? finished.id : undefined);
+    setDetailTab('overview');
     setCloseError(null);
     setMergeError(null);
     setReadinessError(null);
-    setView('list');
   };
 
   const canMergePullRequest = (pullRequest: ProjectPullRequest) =>
@@ -1093,6 +1086,7 @@ export function ProjectReviewsTab({
   if (
     view === 'create' &&
     originalName &&
+    original.data &&
     (intoOriginal || (onlyOneBranch && !compareLoading && !compareError))
   ) {
     return (
@@ -1100,16 +1094,15 @@ export function ProjectReviewsTab({
         projectId={projectId}
         repositoryPath={repositoryPath}
         originalName={originalName}
-        ownBranches={baseBranches}
+        mainHasChanges={original.data.changes > 0}
+        startFrom={startFrom}
+        ownBranches={baseBranches.filter((branch) => branch !== 'main')}
         onBack={() => setView('list')}
-        onChooseOwn={(targetBranch) => {
-          setIntoOriginal(false);
-          setCreateForm((form) => ({ ...form, sourceBranch: '', targetBranch }));
-        }}
+        onChooseOwn={() => setIntoOriginal(false)}
       />
     );
   }
-  if (view === 'create' && original.isLoading && (intoOriginal || onlyOneBranch)) {
+  if (view === 'create' && original.isLoading && (startIntoOriginal || onlyOneBranch)) {
     return <output className={listStyles.page}>Comparing with the original…</output>;
   }
   // With one branch there is nothing to compare, so the form would only be a dead end.
@@ -1128,7 +1121,7 @@ export function ProjectReviewsTab({
         comparisonStale={comparisonStale}
         projectId={projectId}
         repositoryPath={repositoryPath}
-        baseBranches={originalName ? [...baseBranches, `${originalName}: main`] : baseBranches}
+        baseBranches={baseBranches}
         canCreate={canCreatePullRequest}
         candidates={visibleCompareCandidates}
         compareError={compareError}
@@ -1138,10 +1131,6 @@ export function ProjectReviewsTab({
         form={createForm}
         onBack={() => setView('list')}
         onChange={(next) => {
-          if (originalName && next.targetBranch === `${originalName}: main`) {
-            setIntoOriginal(true);
-            return;
-          }
           if (next.title !== createForm.title) editedCreateFields.current.title = true;
           if (next.description !== createForm.description) {
             editedCreateFields.current.description = true;
@@ -1206,6 +1195,7 @@ export function ProjectReviewsTab({
             ? reviewSource
             : undefined
         }
+        justMerged={justMerged === selectedPullRequest.id}
         reportHref={prReportHref(
           repositoryPath ?? getProjectIdRepoPath(projectId),
           selectedPullRequest.number,
@@ -1282,8 +1272,6 @@ export function ProjectReviewsTab({
     );
   }
 
-  const resultHref = completed ? resultCommitHref(completed, projectId, repositoryPath) : undefined;
-
   function renderChecks(pullRequest: ProjectPullRequest) {
     const summary = describeCheckStates(pullRequest);
     return (
@@ -1323,7 +1311,6 @@ export function ProjectReviewsTab({
         whoTitle={pullRequest.author}
         status={status}
         time={pullRequest.updatedAtIso}
-        current={id === highlightedId}
         open={open}
         onOpen={() => setOpenRowId(open ? undefined : id)}
       >
@@ -1397,30 +1384,6 @@ export function ProjectReviewsTab({
       >
         <ReviewSections repositoryPath={repositoryPath} pullRequests />
       </PageTitle>
-      {completed &&
-        !hasListFilters &&
-        completed.id === highlightedId &&
-        mode === completed.status && (
-          <output aria-live="polite" className={listStyles.receipt}>
-            {completed.status === 'merged' && <T3XHome />}
-            <span>
-              PR #{completed.number}{' '}
-              {completed.status === 'merged'
-                ? `merged into ${completed.targetBranch}.`
-                : `closed without merging. ${completed.targetBranch} was not changed by this PR.`}
-            </span>
-            {resultHref && completed.mergeCommitId && (
-              <Link href={resultHref} title={completed.mergeCommitId}>
-                Result commit <code>{shortHash(completed.mergeCommitId)}</code>{' '}
-                <ArrowRight aria-hidden="true" />
-              </Link>
-            )}
-            <button onClick={() => openPullRequest(completed)} type="button">
-              View PR #{completed.number}
-            </button>
-          </output>
-        )}
-
       <div className={listStyles.controls}>
         <div
           aria-label="Pull request states"
@@ -1760,6 +1723,8 @@ function PullRequestIntoOriginal({
   projectId,
   repositoryPath,
   originalName,
+  mainHasChanges,
+  startFrom,
   ownBranches,
   onBack,
   onChooseOwn,
@@ -1767,24 +1732,33 @@ function PullRequestIntoOriginal({
   projectId: string;
   repositoryPath?: string;
   originalName: string;
+  mainHasChanges: boolean;
+  startFrom?: string;
+  /** The branches of the copy besides main. */
   ownBranches: string[];
   onBack: () => void;
-  onChooseOwn: (branch: string) => void;
+  onChooseOwn: () => void;
 }) {
   const router = useRouter();
-  const [branch, setBranch] = useState('main');
+  const [chosen, setBranch] = useState(startFrom);
+  const branch = chosen ?? (mainHasChanges ? 'main' : (ownBranches[0] ?? 'main'));
+  const main = useProjectOriginal(projectId).data;
+  const [typedName, setTypedName] = useState<string>();
   const [text, setText] = useState({ title: '', description: '' });
   const titleEdited = useRef(false);
   const { data, error: unread, isLoading, refetch } = useProjectOriginal(projectId, { branch });
   const { send, sending, error } = useSendToOriginal(projectId);
-  const target = `${originalName}: main`;
-  const own = repositoryPath ? `${repositoryPath.slice(1)}: ` : '';
+  // Work on main of the copy gets a branch of its own, so nobody has to choose between two mains.
+  const mainName = main?.branch_exists ? main.branch : (typedName ?? main?.branch ?? '');
+  const shownName = branch === 'main' ? mainName || 'New branch' : branch;
   const open = data?.pull_request ?? undefined;
   const ready = !!data?.changes && !data.up_to_date;
+  const naming = ready && branch === 'main' && !data.branch_exists;
+  const nameError = naming ? getBranchNameError(mainName, []) : null;
   const candidate = (name: string): PullRequestCompareCandidate => ({
     id: name,
-    branch: own + name,
-    baseBranch: target,
+    branch: name === 'main' ? mainName || 'New branch' : name,
+    baseBranch: 'main',
     title: '',
     description: '',
     headCommitId: '',
@@ -1809,7 +1783,7 @@ function PullRequestIntoOriginal({
         aheadBy: data.changes,
         changedNodes: data.changes,
         status: ready ? 'ready' : data.up_to_date ? 'already_open' : 'no_changes',
-        statusLabel: `${originalName} has everything from ${branch}`,
+        statusLabel: `There is nothing new to send to ${originalName}`,
         openPullRequestNumber: data.up_to_date ? data.pull_request : null,
       }
     : null;
@@ -1817,24 +1791,29 @@ function PullRequestIntoOriginal({
     router.push(pullRequestsHref('', `/${name}`, number));
   return (
     <PullRequestCreateView
-      acrossProjects={{ addTo: ready ? open : undefined, name: originalName }}
+      acrossProjects={{
+        addTo: ready ? open : undefined,
+        name: originalName,
+        onChooseOwn: ownBranches.length ? onChooseOwn : undefined,
+        branchName: naming
+          ? { value: mainName, error: nameError, onChange: setTypedName }
+          : undefined,
+      }}
       comparisonStale={false}
       projectId={projectId}
       repositoryPath={repositoryPath}
-      baseBranches={[target, ...ownBranches]}
-      canCreate={ready && !!text.title.trim()}
-      candidates={ownBranches.map(candidate)}
+      baseBranches={['main']}
+      canCreate={ready && !!text.title.trim() && !(naming && (!mainName || nameError))}
+      candidates={[...(mainHasChanges || branch === 'main' ? ['main'] : []), ...ownBranches].map(
+        candidate
+      )}
       compareError={unread ? readFailure(unread) : null}
       compareLoading={isLoading}
       creating={sending}
       error={error ? readFailure(error) : null}
-      form={{ ...text, sourceBranch: own + branch, targetBranch: target }}
+      form={{ ...text, sourceBranch: shownName, targetBranch: 'main' }}
       onBack={onBack}
       onChange={(next) => {
-        if (next.targetBranch !== target) {
-          onChooseOwn(next.targetBranch);
-          return;
-        }
         if (next.title !== text.title) titleEdited.current = true;
         setText({ title: next.title, description: next.description });
       }}
@@ -1842,6 +1821,7 @@ function PullRequestIntoOriginal({
         if (!data || sending) return;
         const sent = await send({
           branch,
+          new_branch: naming ? mainName : undefined,
           expected_commit: data.head,
           title: text.title.trim(),
           description: text.description,
@@ -1883,7 +1863,14 @@ function PullRequestCreateView({
   selectedCandidate,
 }: {
   /** Set when the changes go to another project, perhaps into a pull request that is open there. */
-  acrossProjects?: { addTo?: number; name: string };
+  acrossProjects?: {
+    addTo?: number;
+    name: string;
+    /** Compare inside the copy instead. */
+    onChooseOwn?: () => void;
+    /** Names the branch for work that has none yet. */
+    branchName?: { value: string; error: string | null; onChange: (name: string) => void };
+  };
   projectId: string;
   repositoryPath?: string;
   baseBranches: string[];
@@ -2085,10 +2072,18 @@ function PullRequestCreateView({
         </div>
         {form.sourceBranch && !compareLoading ? (
           <p className={createStyles.effect}>
-            Only <strong>{form.targetBranch}</strong> changes. <strong>{form.sourceBranch}</strong>{' '}
-            stays as it is.
-            {acrossProjects &&
-              ` Everyone can read this pull request, and the people of ${acrossProjects.name} decide whether to merge it.`}
+            {acrossProjects ? (
+              <>
+                Into <strong>main</strong> of <strong>{acrossProjects.name}</strong>. Everyone can
+                read this pull request, and the people of {acrossProjects.name} decide whether to
+                merge it.
+              </>
+            ) : (
+              <>
+                Only <strong>{form.targetBranch}</strong> changes.{' '}
+                <strong>{form.sourceBranch}</strong> stays as it is.
+              </>
+            )}
           </p>
         ) : null}
         {comparable && baseline && !acrossProjects ? (
@@ -2228,6 +2223,28 @@ function PullRequestCreateView({
                 value={form.title}
               />
             </label>
+            {acrossProjects?.branchName && (
+              <label>
+                <span>Branch name</span>
+                <input
+                  aria-invalid={!!acrossProjects.branchName.error}
+                  aria-label="Branch name"
+                  disabled={creating}
+                  onChange={(event) =>
+                    acrossProjects.branchName?.onChange(normalizeBranchName(event.target.value))
+                  }
+                  placeholder="fix/opening-hours"
+                  value={acrossProjects.branchName.value}
+                />
+                <small
+                  className="!ml-0 mt-1.5 block"
+                  role={acrossProjects.branchName.error ? 'alert' : undefined}
+                >
+                  {acrossProjects.branchName.error ??
+                    'Say what it is, such as fix/opening-hours or feature/food.'}
+                </small>
+              </label>
+            )}
             {!acrossProjects?.addTo && (
               <label>
                 <span>
@@ -2304,6 +2321,16 @@ function PullRequestCreateView({
             >
               Back to pull requests
             </button>
+            {acrossProjects?.onChooseOwn && (
+              <button
+                className={createStyles.backLink}
+                disabled={creating}
+                onClick={acrossProjects.onChooseOwn}
+                type="button"
+              >
+                Merge inside my copy instead
+              </button>
+            )}
           </div>
         </aside>
       </div>
@@ -2353,6 +2380,7 @@ function CreateBranchSelect({
 }
 
 function PullRequestDetailView({
+  justMerged,
   initialCheckId,
   reportHref,
   communityHref,
@@ -2399,6 +2427,8 @@ function PullRequestDetailView({
   detailError: string | null;
   detailLoading: boolean;
   reportHref?: string;
+  /** The merge happened on this page a moment ago. */
+  justMerged: boolean;
   detailTab: PullRequestDetailTab;
   fetchMergeReview: PullRequestMergeReviewPanelProps['fetchMergeReview'];
   mergeError: CommandProblem | null;
@@ -2425,11 +2455,6 @@ function PullRequestDetailView({
   const [reopening, setReopening] = useState(false);
   const [reopenError, setReopenError] = useState<string>();
   // Keep one review session across tabs so pending decision saves are not discarded.
-  const recordedUser = useRecordedUser(
-    pullRequest.authorKind === 'human' ? pullRequest.author : undefined
-  );
-  const actorName = useActorName([pullRequest.author], projectId);
-  const authorLabel = recordedUser ?? authorName(pullRequest, actorName);
   // A rerun replaces check IDs even when the heads and the displayed time stay the same.
   const reviewKey = JSON.stringify([
     pullRequest.number,
@@ -2662,8 +2687,8 @@ function PullRequestDetailView({
   );
   const readinessMessage = terminal
     ? pullRequest.status === 'merged'
-      ? `Merged into ${pullRequest.targetBranch}.`
-      : 'Closed without merging.'
+      ? `Merged into ${pullRequest.targetBranch}`
+      : 'Closed without merging'
     : comparisonBlocker
       ? comparisonBlocker
       : saveState === 'error'
@@ -2740,9 +2765,14 @@ function PullRequestDetailView({
             {status && <StatusLabel status={waitsForReviewer ? 'Needs decision' : status} />}
           </PullRequestTitle>
         </div>
-        {terminal ? (
-          <p className={detailStyles.footerSummary}>{readinessMessage}</p>
-        ) : !canEdit ? (
+        <PullRequestByline
+          projectId={projectId}
+          pullRequest={pullRequest}
+          result={terminal ? readinessMessage : undefined}
+          commitHref={resultCommitHref(pullRequest, projectId, repositoryPath)}
+          celebrate={justMerged}
+        />
+        {!terminal && !canEdit ? (
           <div className={detailStyles.footerSummary}>
             Read-only access. Project edit permission is required to save choices, run checks, merge
             or close.
@@ -2910,10 +2940,8 @@ function PullRequestDetailView({
                 <PullRequestOverview
                   projectId={projectId}
                   repositoryPath={repositoryPath}
-                  authorLabel={authorLabel}
                   canDecide={canEdit}
                   outdated={checksOutdated}
-                  resultHref={resultCommitHref(pullRequest, projectId, repositoryPath)}
                   onOpenChange={openChange}
                   onOpenTab={onChangeTab}
                   pullRequest={pullRequest}

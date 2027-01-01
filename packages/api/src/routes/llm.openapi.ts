@@ -32,7 +32,7 @@ llmRoutes.get('/v1/llm/models', async (c) => {
         providers: [
           {
             name: 'managed',
-            label: 'Managed inference',
+            label: 'T3X AI',
             available: models.length > 0,
             default_model: catalog.defaultModelId,
             models: models.map((model) => ({

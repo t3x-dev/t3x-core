@@ -25,7 +25,8 @@ export function ChangeCard({
   stage: ChangeStage;
   stageLabel?: ReactNode;
   meta?: ReactNode;
-  title: ReactNode;
+  /** Left out where the card's own form shows it. */
+  title?: ReactNode;
   children?: ReactNode;
   /** Warnings, limits and recovery. These always stay above the action. */
   notice?: ReactNode;
@@ -44,20 +45,22 @@ export function ChangeCard({
           <ChangeStatus stage={stage}>{stageLabel}</ChangeStatus>
           {meta && <span className={styles.meta}>{meta}</span>}
         </p>
-        <h3>
-          {onOpen ? (
-            <button
-              type="button"
-              className={styles.open}
-              aria-current={open || undefined}
-              onClick={(event) => onOpen(event.currentTarget)}
-            >
-              {title}
-            </button>
-          ) : (
-            title
-          )}
-        </h3>
+        {title && (
+          <h3>
+            {onOpen ? (
+              <button
+                type="button"
+                className={styles.open}
+                aria-current={open || undefined}
+                onClick={(event) => onOpen(event.currentTarget)}
+              >
+                {title}
+              </button>
+            ) : (
+              title
+            )}
+          </h3>
+        )}
       </header>
       {children}
       {notice && <div className={styles.notice}>{notice}</div>}

@@ -126,7 +126,7 @@ describe('useChatModelSelection', () => {
       providers: [
         {
           name: 'managed',
-          label: 'Managed inference',
+          label: 'T3X AI',
           available: true,
           models: [makeModel('small', 'Small'), makeModel('large', 'Large')],
         },

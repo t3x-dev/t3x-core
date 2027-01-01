@@ -56,7 +56,7 @@ import { liveTools } from './liveTools';
 import { manageTool } from './ManageChanges';
 import { type OpeningDraft, openingTools, resumeTools } from './OpeningTools';
 import { LiveProposals } from './ProposalCards';
-import { type EntryControls, useRepositoryTools } from './RepositoryTools';
+import { type EntryControls, ReaderStart, useRepositoryTools } from './RepositoryTools';
 import styles from './RichMessage.module.css';
 import { ShareChat } from './ShareChat';
 import { useFirstMessage } from './useFirstMessage';
@@ -342,7 +342,7 @@ function Connected({
       ) : draft.active ? (
         <output>Loading draft…</output>
       ) : (
-        <p>Starting a draft requires edit access.</p>
+        <ReaderStart {...controls} />
       )}
     </ChatStart>
   );

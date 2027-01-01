@@ -1,0 +1,28 @@
+.byline {
+  grid-row: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+.byline p {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.byline p:not(:has(> span)) {
+  display: block;
+}
+.byline strong {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+.byline a {
+  color: var(--action);
+  text-decoration: var(--link-line);
+  text-underline-offset: 3px;
+}

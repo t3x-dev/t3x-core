@@ -20,7 +20,13 @@ export async function fetchProjectOriginal(
 
 export async function sendToOriginal(
   projectId: string,
-  input: { branch: string; expected_commit: string; title: string; description: string }
+  input: {
+    branch: string;
+    new_branch?: string;
+    expected_commit: string;
+    title: string;
+    description: string;
+  }
 ) {
   const response = await fetchWithTimeout(`${address(projectId)}/pull-requests`, {
     method: 'POST',

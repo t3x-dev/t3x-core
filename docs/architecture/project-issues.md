@@ -29,12 +29,14 @@ changes content.
   cannot resolve, close or merge.
 - **Changes from a copy.** A copy remembers the commit it was made from (`project_origins`). Where
   the original has `public_reading: all` and `public_issues: everyone`, the person who edits the
-  copy can send the changes of a branch back from the normal New pull request page, where the original
-  is a choice under Into (`POST /v1/projects/{copy}/original/pull-requests`). They arrive
-  on a branch of their own in the original, which starts at that same commit, so the normal
+  copy can send the changes of a branch back from the normal New pull request page (`POST
+  /v1/projects/{copy}/original/pull-requests`). The page shows one named branch into one `main`, that
+  of the original. A branch keeps its name. Work on `main` of the copy gets a branch name that says
+  what it is, such as `fix/opening-hours`, never the name of a person. The branch in the original
+  starts at the commit that was copied, so the normal
   comparison, checks and merge apply and newer work in the original is never undone. Sending again
-  while the pull request is open adds a commit to it, and work after a merge continues on the same
-  branch in a new pull request. If someone else committed to that branch, the copy starts a new one.
+  while the pull request is open adds a commit to it, and work after a merge starts at
+  what was merged, in a new pull request. If someone else committed to that branch, the copy starts a new one.
   Only values are sent, never the Schema, and
   the sender gets no other right in the original.
 - **Words of strangers.** A comment by a visitor carries `from_visitor`. It is left out of the

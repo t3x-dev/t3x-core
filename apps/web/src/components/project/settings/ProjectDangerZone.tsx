@@ -55,7 +55,9 @@ export function ProjectDangerZone({
       title="Danger zone"
       tone="danger"
     >
-      <ProjectHandOver projectId={project.project_id} projectName={project.name} />
+      {project.can_manage_agent_access && (
+        <ProjectHandOver projectId={project.project_id} projectName={project.name} />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           <p className="text-[13px] font-semibold text-[var(--text-primary)]">

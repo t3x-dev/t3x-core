@@ -7,18 +7,7 @@ import {
 } from '@t3x-dev/storage';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { proposeTransition, verifyTransition } from '../lib/transition-control-plane';
-import { createWorkspaceSourceRunnerProvider } from '../lib/workspace-source-transition';
-import type {
-  LocalOciCommandExecutor,
-  LocalOciCommandResult,
-} from '../lib/workspace-validation/local-oci-provider';
 import { setupTestDB, testData } from './setup';
-
-function commandResult(): LocalOciCommandResult {
-  return { exit_code: 0, stdout: '', stderr: '' };
-}
-
-const runnerExecutor: LocalOciCommandExecutor = async () => commandResult();
 
 describe('Workspace source Transition durable review', () => {
   let db: AnyDB;
@@ -32,7 +21,7 @@ describe('Workspace source Transition durable review', () => {
 
   afterAll(async () => cleanup());
 
-  it('runs the native ESPHome provider from canonical exact-source Verify', async () => {
+  it('verifies a canonical exact-source import without running any outside tool', async () => {
     const project = await insertProject(db, testData.project({ name: 'Canonical source Verify' }));
     await ensureMainBranch(db, project.projectId);
     const workspaceId = 'workspace_canonical_source_verify';
@@ -82,18 +71,10 @@ describe('Workspace source Transition durable review', () => {
       transitionId: proposed.view.transitionId,
       requestId: 'verify:canonical-source',
       actor,
-      options: {
-        nativeProviders: [
-          createWorkspaceSourceRunnerProvider({ runner: { executor: runnerExecutor } }),
-        ],
-      },
     });
 
     expect(verified.operationalResults).toEqual([]);
-    expect(verified.statements.map((statement) => statement.source).sort()).toEqual([
-      'provider:workspace-esphome-runner',
-      'server:replay',
-    ]);
-    expect(verified.view.transition.checks.runner.outcomes).toEqual(['passed']);
+    expect(verified.statements.map((statement) => statement.source)).toEqual(['server:replay']);
+    expect(verified.view.transition.checks.runner.observation).not.toBe('observed');
   });
 });

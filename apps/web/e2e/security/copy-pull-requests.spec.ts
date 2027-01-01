@@ -115,15 +115,16 @@ test.describe('pull requests from a copy', () => {
       await visitorPage.screenshot(shot('00-copy-changed'));
       await line.getByRole('link', { name: 'New pull request' }).click();
       await expect(visitorPage.getByRole('combobox', { name: 'From branch' })).toHaveText(
-        `${visitor.namespace}/my-trip: main`
+        'fix/my-trip'
       );
       await expect(visitorPage.getByRole('combobox', { name: 'Into branch' })).toHaveText(
-        `${owner.namespace}/trip: main`
+        /^main$/
       );
       await expect(visitorPage.getByText('near the river').first()).toBeVisible();
+      await visitorPage.getByLabel('Branch name').fill('fix/quieter-hotel');
       await visitorPage.getByLabel('Title').fill('A quieter hotel');
       await visitorPage.getByLabel('Description').fill('The first one is loud.');
-      await visitorPage.screenshot(shot('01-new-pull-request'));
+      await visitorPage.screenshot({ ...shot('01-new-pull-request'), fullPage: true });
       await visitorPage.getByRole('button', { name: 'Create pull request' }).click();
       await expect(visitorPage).toHaveURL(new RegExp(`${original}/pull-requests\\?pr=1`));
       await expect(visitorPage.getByRole('heading', { name: /A quieter hotel/ })).toBeVisible();
@@ -144,7 +145,7 @@ test.describe('pull requests from a copy', () => {
       await page.screenshot(shot('05-owner-pull-request'));
       await merge.click();
       await page.getByRole('button', { name: 'Confirm merge' }).click();
-      await expect(page.getByText('Merged', { exact: true }).first()).toBeVisible();
+      await expect(page.getByText('Merged into main')).toBeVisible();
       await guest.goto(original);
       await expect(guest.getByText('near the river', { exact: true })).toBeVisible();
       // What the original has now is no longer offered.

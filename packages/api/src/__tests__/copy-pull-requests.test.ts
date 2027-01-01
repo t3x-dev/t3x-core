@@ -82,9 +82,10 @@ async function share(publicReading: ProjectPublicReading, publicIssues?: Project
     publicationConfirmed: true,
   });
 }
-const offer = async (as = 'ben', title = 'A quieter hotel', branch = 'main') =>
+const offer = async (as = 'ben', title = 'A quieter hotel', branch = 'main', new_branch?: string) =>
   send(as, `/v1/projects/${copy}/original/pull-requests`, {
     branch,
+    new_branch,
     title,
     expected_commit: (await findBranchByName(db, copy, branch))!.headCommitHash,
   });
@@ -129,6 +130,8 @@ it('has nothing to send before the copy changes', async () => {
     changes: 0,
     pull_request: null,
     up_to_date: false,
+    branch: 'fix/my-trip',
+    branch_exists: false,
   });
   expect((await offer()).status).toBe(400);
 });
@@ -152,7 +155,9 @@ it('sends nothing where the owner does not take changes, or for someone else', a
 it('opens a pull request in the original with only the changes of the copy', async () => {
   // The original moved on after the copy was made. That is not undone.
   await write('mira', original, { hotel: 'Near Gion', days: 5 });
-  const sent = await offer();
+  for (const name of ['main', 'Main', 'not a name'])
+    expect((await offer('ben', 'A quieter hotel', 'main', name)).status, name).toBe(400);
+  const sent = await offer('ben', 'A quieter hotel', 'main', 'fix/quieter-hotel');
   expect(sent.status, JSON.stringify(sent.error)).toBe(201);
   expect(sent.data).toMatchObject({ name: 'mira/trip' });
   const path = `/v1/projects/${original}/pull-requests/${sent.data.number}`;
@@ -160,7 +165,7 @@ it('opens a pull request in the original with only the changes of the copy', asy
   expect(pull.data).toMatchObject({
     status: 'ready',
     author_id: 'user:ben',
-    source_branch: 'ben-name/my-trip',
+    source_branch: 'fix/quieter-hotel',
     target_branch: 'main',
   });
   const review = await send('mira', `${path}/merge-review`);
@@ -169,7 +174,12 @@ it('opens a pull request in the original with only the changes of the copy', asy
     expect.objectContaining({ path: '/hotel', source: 'Near the river', conflict: false }),
   ]);
   expect((await offer()).status).toBe(400);
-  expect(await look()).toMatchObject({ up_to_date: true, pull_request: sent.data.number });
+  expect(await look()).toMatchObject({
+    up_to_date: true,
+    pull_request: sent.data.number,
+    branch: 'fix/quieter-hotel',
+    branch_exists: true,
+  });
 });
 
 it('adds later changes to the same pull request while it is open', async () => {
@@ -184,7 +194,7 @@ it('adds later changes to the same pull request while it is open', async () => {
   expect(JSON.stringify(review.data.changes)).toContain('Near the station');
 });
 
-it('offers only newer work after the owner merged, on the same branch', async () => {
+it('offers only newer work after the owner merged, on a branch with a new name', async () => {
   const { pull_request } = await look();
   const path = `/v1/projects/${original}/pull-requests/${pull_request}`;
   const pull = (await send('mira', path)).data;
@@ -198,7 +208,12 @@ it('offers only newer work after the owner merged, on the same branch', async ()
 
   await write('ben', copy, { hotel: 'Near the station', days: 4 });
   expect(await look()).toMatchObject({ changes: 1, pull_request: null });
-  const next = await offer('ben', 'One more day');
+  const next = await offer('ben', 'One more day', 'main', 'feature/one-more-day');
+  expect(next.status, JSON.stringify(next.error)).toBe(201);
+  expect(
+    (await send('mira', `/v1/projects/${original}/pull-requests/${next.data.number}`)).data
+      .source_branch
+  ).toBe('feature/one-more-day');
   expect(next.data.number).not.toBe(pull_request);
   const review = await send(
     'mira',
@@ -235,7 +250,7 @@ it('sends only what the person saw, and any branch of the copy', async () => {
   const sent = await offer('ben', 'Food', 'food');
   expect(sent.status, JSON.stringify(sent.error)).toBe(201);
   const pull = await send('mira', `/v1/projects/${original}/pull-requests/${sent.data.number}`);
-  expect(pull.data.source_branch).toBe('ben-name/food');
+  expect(pull.data.source_branch).toBe('food');
   const food = await send('ben', `/v1/projects/${copy}/original?branch=food`);
   expect(food.data).toMatchObject({ pull_request: sent.data.number, up_to_date: true });
   expect((await look()).pull_request).not.toBe(sent.data.number);

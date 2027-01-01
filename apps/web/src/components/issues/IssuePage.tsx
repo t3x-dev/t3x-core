@@ -229,6 +229,8 @@ export function IssuePage({
             <li>
               <StoryBy
                 who={label(issue.author_id)}
+                id={issue.author_id}
+                projectId={place.projectId}
                 how="raised this"
                 at={issue.created_at}
                 title={issue.author_id}
@@ -243,6 +245,8 @@ export function IssuePage({
               <li key={event.id}>
                 <StoryBy
                   who={label(event.actor_id)}
+                  id={event.actor_id}
+                  projectId={place.projectId}
                   how={
                     event.pull_request_number
                       ? 'merged the pull request that fixes this'

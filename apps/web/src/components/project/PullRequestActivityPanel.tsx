@@ -4,6 +4,7 @@ import { ArrowDown, ArrowRight, ArrowUp, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { JsonBlock } from '@/components/shared/JsonView';
+import { Person } from '@/components/shared/Person';
 import { When } from '@/components/shared/When';
 import { shortHash } from '@/domain/format/formatters';
 import {
@@ -104,11 +105,18 @@ function ActivityRow({
     <li className={styles.event} id={anchor} tabIndex={-1}>
       <div className={styles.meta}>
         {facts.by ? (
-          <strong title={facts.by}>{name(facts.by) ?? facts.by}</strong>
+          <strong title={facts.by}>
+            <Person
+              id={facts.by}
+              projectId={location.projectId}
+              name={name(facts.by) ?? facts.by}
+            />
+          </strong>
         ) : (
           <span title={event.actor}>Actor not recorded</span>
         )}
-        {facts.delegate && (
+        {/* The name of an app already says whom it works for. */}
+        {facts.delegate && !name(facts.by ?? '')?.includes(' for @') && (
           <span title={facts.delegate}>on behalf of {name(facts.delegate) ?? facts.delegate}</span>
         )}
         <h3>{event.label}</h3>

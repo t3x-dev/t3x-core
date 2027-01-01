@@ -17,7 +17,6 @@ on:
       - 'packages/api-client/**'
       - 'packages/application/**'
       - 'packages/core/**'
-      - 'packages/runner/**'
       - 'packages/storage/**'
       - 'packages/transition/**'
       - 'packages/yops/**'

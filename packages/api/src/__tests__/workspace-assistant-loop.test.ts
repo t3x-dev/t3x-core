@@ -141,7 +141,7 @@ describe('metered Assistant loop', () => {
     });
     expect(execute).toHaveBeenCalledTimes(4);
     expect(generateFromPrompt).toHaveBeenCalledOnce();
-    expect(generateFromPrompt.mock.calls[0]![0].system).toContain('last step');
+    expect(JSON.stringify(generateFromPrompt.mock.calls[0]![0])).toContain('last step');
     expect(JSON.stringify(generateFromPrompt.mock.calls[0]![0])).toContain('Unknown path');
     expect(events).toContainEqual({ type: 'text', content: 'I could not find that value.' });
     expect(events.at(-1)).toEqual({ type: 'done', reason: 'completed' });
@@ -174,7 +174,8 @@ describe('metered Assistant loop', () => {
         },
       },
     });
-    expect(generateWithTools).toHaveBeenCalledTimes(7);
+    // The eighth asked for a tool again, which did not run. It then answered without tools.
+    expect(generateWithTools).toHaveBeenCalledTimes(8);
     const last = JSON.stringify(generateFromPrompt.mock.calls[0]![0]);
     expect(last.length).toBeLessThan(140_000);
     expect(last).toContain('Explain current Draft');
@@ -204,14 +205,11 @@ describe('metered Assistant loop', () => {
       .mockResolvedValueOnce({
         tool_calls: [{ id: 'b', name: 'requestProposal', input: {} }],
         usage,
-      });
+      })
+      .mockResolvedValueOnce({ tool_calls: [], text: 'Proposed.', usage });
     const run = runAssistantTurn({
       ...input,
-      provider: {
-        id: 'test',
-        generateWithTools,
-        generateFromPrompt: vi.fn(async () => ({ text: 'Proposed.', usage })),
-      } as unknown as LLMProvider,
+      provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
       capabilities: {
         requestProposal: {
           definition: { name: 'requestProposal', description: '', input_schema: {} },
@@ -509,14 +507,11 @@ describe('metered Assistant loop', () => {
       .mockResolvedValueOnce({
         tool_calls: [{ id: 'single-card', name: 'showSchemaChangeCard', input: {} }],
         usage,
-      });
+      })
+      .mockResolvedValueOnce({ tool_calls: [], text: '请在时间轴逐张确认。', usage });
     await runAssistantTurn({
       ...input,
-      provider: {
-        id: 'test',
-        generateWithTools,
-        generateFromPrompt: vi.fn().mockResolvedValue({ text: '请在时间轴逐张确认。', usage }),
-      } as unknown as LLMProvider,
+      provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
       capabilities: {
         readSchema: {
           definition: { name: 'readSchema', description: '', input_schema: {} },
@@ -534,9 +529,9 @@ describe('metered Assistant loop', () => {
     expect(events.at(-1)).toEqual({ type: 'done', reason: 'awaiting_confirmation' });
   });
   it.each([
-    ['invalid definition', 4],
-    ['permission failure', 1],
-  ] as const)('bounds Schema card correction for %s', async (kind, attempts) => {
+    ['invalid definition', 4, 5],
+    ['permission failure', 1, 1],
+  ] as const)('bounds Schema card correction for %s', async (kind, attempts, requests) => {
     const { input } = fixture();
     let step = 0;
     const failure =
@@ -563,7 +558,7 @@ describe('metered Assistant loop', () => {
     if (attempts > 1) await run;
     else await expect(run).rejects.toBe(failure);
     expect(execute).toHaveBeenCalledTimes(attempts);
-    expect(generateWithTools).toHaveBeenCalledTimes(attempts);
+    expect(generateWithTools).toHaveBeenCalledTimes(requests);
   });
   it('returns one invalid Schema card definition to AI for correction instead of stopping the conversation', async () => {
     const { input, events } = fixture();
@@ -583,11 +578,11 @@ describe('metered Assistant loop', () => {
       .mockResolvedValueOnce({
         tool_calls: [{ id: 'corrected', name: 'showSchemaChangeCard', input: {} }],
         usage,
-      });
-    const generateFromPrompt = vi.fn(async () => ({ text: '请确认修正后的结构。', usage }));
+      })
+      .mockResolvedValueOnce({ tool_calls: [], text: '请确认修正后的结构。', usage });
     await runAssistantTurn({
       ...input,
-      provider: { id: 'test', generateWithTools, generateFromPrompt } as unknown as LLMProvider,
+      provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
       capabilities: {
         showSchemaChangeCard: {
           definition: { name: 'showSchemaChangeCard', description: 'settings', input_schema: {} },
@@ -599,24 +594,22 @@ describe('metered Assistant loop', () => {
     expect(JSON.stringify(generateWithTools.mock.calls[1][0])).toContain('invalid_definition');
     expect(events.at(-1)).toEqual({ type: 'done', reason: 'awaiting_confirmation' });
   });
-  it('returns the settings tool result to a text-only AI continuation before awaiting confirmation', async () => {
+  it('lets the AI explain the settings tool result with the same beginning before awaiting confirmation', async () => {
     const { input, events } = fixture();
     const execute = vi.fn(async () => ({
       status: 'awaiting_confirmation',
       settings: { settingsId: 's' },
     }));
-    const generateWithTools = vi.fn(async () => ({
-      tool_calls: [{ id: 'settings', name: 'showSchemaChangeCard', input: {} }],
-      stop_reason: 'tool_use',
-      usage,
-    }));
-    const generateFromPrompt = vi.fn(async (_prompt: LLMPrompt) => ({
-      text: '请确认上方的字段设置。',
-      usage,
-    }));
+    const prompts: LLMPrompt[] = [];
+    const generateWithTools = vi.fn(async (prompt: LLMPrompt, _tools: unknown) => {
+      prompts.push(structuredClone(prompt));
+      return prompts.length === 1
+        ? { tool_calls: [{ id: 'settings', name: 'showSchemaChangeCard', input: {} }], usage }
+        : { tool_calls: [], text: '请确认上方的字段设置。', usage };
+    });
     await runAssistantTurn({
       ...input,
-      provider: { id: 'test', generateWithTools, generateFromPrompt } as unknown as LLMProvider,
+      provider: { id: 'test', generateWithTools } as unknown as LLMProvider,
       capabilities: {
         showSchemaChangeCard: {
           definition: {
@@ -628,13 +621,15 @@ describe('metered Assistant loop', () => {
         },
       },
     });
-    expect(generateWithTools).toHaveBeenCalledTimes(1);
+    expect(generateWithTools).toHaveBeenCalledTimes(2);
     expect(execute).toHaveBeenCalledTimes(1);
-    expect(generateFromPrompt).toHaveBeenCalledOnce();
-    expect(JSON.stringify(generateFromPrompt.mock.calls[0][0])).toContain('tool_result');
-    expect(JSON.stringify(generateFromPrompt.mock.calls[0][0])).toContain('awaiting_confirmation');
-    expect(generateFromPrompt.mock.calls[0][0].system).toContain('one brief reply');
-    expect(generateFromPrompt.mock.calls[0][0].system).toContain('parent Node');
+    // Providers reuse what they have read only while nothing before it changes.
+    const [first, second] = prompts as [LLMPrompt, LLMPrompt];
+    expect(generateWithTools.mock.calls[1]![1]).toEqual(generateWithTools.mock.calls[0]![1]);
+    expect(second.system).toBe(first.system);
+    expect(second.messages.slice(0, first.messages.length)).toEqual(first.messages);
+    expect(JSON.stringify(second.messages.at(-2))).toContain('awaiting_confirmation');
+    expect(second.messages.at(-1)!.content).toContain('one brief reply');
     expect(events).toContainEqual({ type: 'text', content: '请确认上方的字段设置。' });
     expect(events.at(-1)).toEqual({ type: 'done', reason: 'awaiting_confirmation' });
   });
@@ -859,24 +854,24 @@ describe('metered Assistant loop', () => {
     const result = { kind: 'content', status: 'candidate', transitionId: 'transition:1' };
     const execute = vi.fn(async () => result);
     const authorizeContinuation = vi.fn(async () => {});
-    const generateWithTools = vi.fn().mockResolvedValueOnce({
-      tool_calls: [
-        {
-          id: 'call_1',
-          name: 'requestProposal',
-          input: { instruction: 'change replicas from 4 to 10' },
-        },
-      ],
-      stop_reason: 'tool_use',
-      usage,
-    });
-    const generateFromPrompt = vi.fn();
-    const streamFromPrompt = vi.fn(async function* () {
-      expect(events.at(-1)).toEqual({ type: 'proposal_ready', transitionId: 'transition:1' });
-      yield { type: 'text' as const, text: 'I proposed changing ' };
-      yield { type: 'text' as const, text: 'the number of replicas to 10.' };
-      yield { type: 'done' as const, usage };
-    });
+    const generateWithTools = vi
+      .fn()
+      .mockResolvedValueOnce({
+        tool_calls: [
+          {
+            id: 'call_1',
+            name: 'requestProposal',
+            input: { instruction: 'change replicas from 4 to 10' },
+          },
+        ],
+        stop_reason: 'tool_use',
+        usage,
+      })
+      .mockImplementationOnce(async (_prompt, _tools, { onText }) => {
+        expect(events.at(-1)).toEqual({ type: 'proposal_ready', transitionId: 'transition:1' });
+        await onText('I proposed changing ');
+        return { tool_calls: [], text: 'I proposed changing the number of replicas to 10.', usage };
+      });
     await runAssistantTurn({
       ...input,
       maxSteps: 1,
@@ -888,8 +883,6 @@ describe('metered Assistant loop', () => {
       provider: {
         id: 'test',
         generateWithTools,
-        generateFromPrompt,
-        streamFromPrompt,
       } as unknown as LLMProvider,
       capabilities: {
         requestProposal: {
@@ -898,10 +891,9 @@ describe('metered Assistant loop', () => {
         },
       },
     });
-    expect(generateFromPrompt).not.toHaveBeenCalled();
     expect(events.flatMap((event) => (event.type === 'text' ? [event] : []))).toEqual([
-      { type: 'text', content: 'I proposed changing ' },
-      { type: 'text', content: 'the number of replicas to 10.' },
+      { type: 'text', content: 'I proposed changing ', provisional: true },
+      { type: 'text', content: 'I proposed changing the number of replicas to 10.' },
     ]);
     expect(execute).toHaveBeenCalledWith(
       { instruction: 'change replicas from 4 to 10' },
@@ -915,13 +907,11 @@ describe('metered Assistant loop', () => {
         result,
       })
     );
-    expect(generateWithTools).toHaveBeenCalledOnce();
-    expect(streamFromPrompt).toHaveBeenCalledOnce();
-    expect(streamFromPrompt).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ maxTokens: 512, reasoningEffort: 'low' }),
-      undefined
-    );
+    expect(generateWithTools).toHaveBeenCalledTimes(2);
+    expect(generateWithTools.mock.calls[1]![2]).toMatchObject({
+      maxTokens: 512,
+      reasoningEffort: 'low',
+    });
     expect(metered.mock.calls[1]?.[0]).toMatchObject({
       runId: 'inference-parent:proposal-reply',
       attemptIndex: 0,

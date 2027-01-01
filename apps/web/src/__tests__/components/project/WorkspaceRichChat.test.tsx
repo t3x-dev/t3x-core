@@ -96,6 +96,7 @@ vi.mock('@/infrastructure/auth', async (importOriginal) => ({
   getAuthMe: api.me,
 }));
 vi.mock('@/hooks/accounts/useActorLabel', () => ({
+  usePerson: () => ({}),
   useActorLabel: () => (id: string) => (id === 'human:local-user' ? 'You' : id),
   useActorName: () => (id: string) => id,
   useAppNames: () => [],
@@ -357,6 +358,24 @@ function receipt(id = 'candidate') {
     success: true,
     data: { operationId: 'operation', transitionId: id, status: 'candidate', workspaceRevision: 8 },
   });
+}
+/** A newer proposal makes the first one an earlier one. */
+async function replaceProposal() {
+  const newer = { ...proposal, transitionId: 'newer', operationId: 'newer-operation' };
+  const { result, ...operation } = proposalOperation();
+  const requested = {
+    ...operation,
+    operationId: newer.operationId,
+    result: { ...result, transitionId: newer.transitionId },
+  };
+  api.fetch.mockImplementation(async (input) =>
+    String(input).includes('/operations/')
+      ? receipt(String(input).includes('newer-operation') ? 'newer' : 'candidate')
+      : turn('Next answer.', newer, [requested])
+  );
+  send('Another change');
+  await screen.findByText('Next answer.');
+  await screen.findByText('Earlier proposal');
 }
 async function open(canEdit = true) {
   function Route() {
@@ -1122,6 +1141,25 @@ describe('Workspace Shell attachments', () => {
     expect(api.upload).not.toHaveBeenCalled();
   });
 
+  it('tells a reader without a draft what they can do', async () => {
+    api.fresh = true;
+    render(
+      <RepositoryWorkspaceShell
+        projectId="project"
+        name="Flight notes"
+        canEdit={false}
+        onBranchChange={vi.fn()}
+      />
+    );
+    expect(await screen.findByText(/You can read this project, but not change it/)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Open State' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('view=overview')
+    );
+    expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
+    expect(api.draft).not.toHaveBeenCalled();
+  });
+
   it('provides no upload action to a reader', async () => {
     await open(false);
     expect(screen.queryByRole('button', { name: /Files and sources/ })).toBeNull();
@@ -1192,14 +1230,11 @@ describe('Workspace Shell view preferences', () => {
     api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
     send();
     await screen.findByRole('button', { name: 'Apply to draft' });
-    // The older card first looks for the commit that holds it.
-    api.fetch.mockResolvedValueOnce(receipt()).mockResolvedValueOnce(turn('Next answer.'));
-    send('Another question');
-    await screen.findByText('Next answer.');
+    await replaceProposal();
     api.fetch.mockResolvedValueOnce(published());
-    click('Check receipt');
+    click('See what it proposed');
     await within(shown()).findByText('Content version 2 → 3');
-    expect(get('Check receipt')).toHaveAttribute('aria-current', 'true');
+    expect(get('See what it proposed')).toHaveAttribute('aria-current', 'true');
     cleanup();
 
     api.fetch.mockImplementation(async () => published());
@@ -3475,6 +3510,49 @@ describe('live Workspace Shell replies', () => {
     expect(screen.queryByText('A newer draft is available.')).toBeNull();
   });
 
+  it('gives the commit card the one main button and names the commit once', async () => {
+    await open();
+    api.fetch
+      .mockResolvedValueOnce(proposalResponse())
+      .mockResolvedValueOnce(receipt())
+      .mockImplementationOnce(async () =>
+        turn(
+          'Use the button below.',
+          { kind: 'draft_commit', title: 'Raise the timeout', pullRequest: false },
+          [],
+          { workspaceRevision: 9, compositionRevision: 3 }
+        )
+      );
+    send();
+    api.publishCandidate.mockResolvedValueOnce({
+      kind: 'published',
+      workspaceRevision: 9,
+      compositionRevision: 3,
+      action: saved,
+    });
+    api.read.mockResolvedValue({
+      ...view,
+      hasChanges: true,
+      actions: [saved],
+      workspaceRevision: 9,
+      compositionRevision: 3,
+      selected: { action: saved, cards: preview.cards },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply to draft' }));
+    expect(await screen.findByRole('button', { name: 'Review changes' })).toBeVisible();
+
+    send('Commit it');
+    const commit = within(await screen.findByRole('region', { name: 'Commit' }));
+    expect(await commit.findByRole('button', { name: 'Commit to main' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Review changes' })).toBeNull();
+
+    const title = commit.getByRole('textbox', { name: 'Title of this commit' });
+    expect(title).toHaveValue('Raise the timeout');
+    expect(commit.queryByRole('heading')).toBeNull();
+    fireEvent.change(title, { target: { value: '' } });
+    expect(title).toHaveValue('');
+  });
+
   it('revalidates a restored preview before allowing a save, then keeps the exact result visible', async () => {
     await open();
     api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
@@ -3822,6 +3900,25 @@ describe('live Workspace Shell replies', () => {
     expect(get(new RegExp(`^Draft · ${total} changes?$`))).toBeVisible();
   });
 
+  it('keeps an open proposal and its button while and after a question is answered', async () => {
+    await open();
+    api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
+    send();
+    await screen.findByRole('button', { name: 'Apply to draft' });
+    let answer!: (response: Response) => void;
+    api.fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        answer = resolve;
+      })
+    );
+    send('Another question');
+    await waitFor(() => expect(get('Apply to draft')).toBeDisabled());
+    answer(turn('Next answer.'));
+    await screen.findByText('Next answer.');
+    await waitFor(() => expect(get('Apply to draft')).toBeEnabled());
+    expect(screen.queryByText('Earlier proposal')).toBeNull();
+  });
+
   it('leaves a closed panel closed when a proposal arrives', async () => {
     await open();
     api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
@@ -3849,12 +3946,9 @@ describe('live Workspace Shell replies', () => {
     api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());
     send();
     await screen.findByRole('button', { name: 'Apply to draft' });
-    // The older card first looks for the commit that holds it.
-    api.fetch.mockResolvedValueOnce(receipt()).mockResolvedValueOnce(turn('Next answer.'));
-    send('Another question');
-    await screen.findByText('Next answer.');
+    await replaceProposal();
     api.fetch.mockResolvedValueOnce(receipt());
-    click('Check receipt');
+    click('See what it proposed');
     const panel = within(shown());
     expect(await panel.findByText('No save recorded')).toBeVisible();
     expect(panel.queryByRole('alert')).toBeNull();

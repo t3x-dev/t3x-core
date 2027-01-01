@@ -194,45 +194,6 @@ export const extraOfficialStarterPacks = [
     ),
   },
   {
-    slug: 'evaluation-cases',
-    title: 'Evaluation cases',
-    description: 'Define reviewable cases before connecting an evaluation runner.',
-    tags: ['ai', 'evaluation', 'agents', 'ecosystem:t3x'],
-    color: '#6d28d9',
-    message: 'Add the uncertainty case',
-    readme:
-      '# Evaluation cases\n\nName the case, input and expected signal. T3X does not score a model or run a harness.\n\nT3X-authored; Apache-2.0.',
-    ...listed(
-      { case: text(), input: text(), expected: text() },
-      ['case', 'input', 'expected'],
-      {
-        title: 'Assistant checks',
-        items: {
-          greeting: {
-            case: 'Greeting',
-            input: 'Hello',
-            expected: 'Friendly reply with a next step',
-          },
-        },
-      },
-      {
-        title: 'Assistant checks',
-        items: {
-          greeting: {
-            case: 'Greeting',
-            input: 'Hello',
-            expected: 'Friendly reply with a next step',
-          },
-          unknown: {
-            case: 'Uncertainty',
-            input: 'Unknown topic',
-            expected: 'Acknowledge uncertainty',
-          },
-        },
-      }
-    ),
-  },
-  {
     slug: 'agent-handoff',
     title: 'Agent handoff',
     description: 'Record what an agent finished and what the next owner should do.',

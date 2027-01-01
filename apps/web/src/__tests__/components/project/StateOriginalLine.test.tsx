@@ -19,9 +19,13 @@ const original = {
   up_to_date: false,
   head: 'h1',
   base: 'h0',
+  branch: 'fix/my-trip',
+  branch_exists: false,
 };
-const line = () =>
-  render(<StateOriginalLine projectId="p1" head="h1" repositoryPath="/ben/my-trip" />);
+const line = (branch = 'main') =>
+  render(
+    <StateOriginalLine projectId="p1" branch={branch} head="h1" repositoryPath="/ben/my-trip" />
+  );
 beforeEach(() => {
   clearQueryCache();
   read.mockReset();
@@ -29,10 +33,10 @@ beforeEach(() => {
 
 it('leads to the page for a new pull request into the original', async () => {
   read.mockResolvedValue(original);
-  line();
+  line('feature/food');
   expect(await screen.findByRole('link', { name: 'New pull request' })).toHaveAttribute(
     'href',
-    '/ben/my-trip/pull-requests?new=1&into=original'
+    '/ben/my-trip/pull-requests?new=1&into=original&from=feature%2Ffood'
   );
   expect(screen.getByRole('region')).toHaveTextContent('1 change is not in mira/trip yet.');
 });

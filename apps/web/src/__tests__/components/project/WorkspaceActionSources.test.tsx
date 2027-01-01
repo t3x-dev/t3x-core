@@ -3,6 +3,7 @@ import '@testing-library/jest-dom';
 import type { WorkspaceAuthoringAction } from '@t3x-dev/api-client';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { StorySource, type ValueStoryFacts } from '@/components/changes/ValueStory';
 import { ActionSources } from '@/components/workspace-shell/live/ActionSources';
 import { actionSources, excerptOffset, writtenPlaces } from '@/domain/workspaces/actionSources';
 
@@ -17,6 +18,7 @@ vi.mock('@/infrastructure/materials', () => ({
 afterEach(() => {
   cleanup();
   read.mockReset();
+  locate.mockReset();
 });
 const hash = 'sha256:' + 'a'.repeat(64);
 const resource = { uri: 't3x://projects/p/conversations/chat/turns/' + encodeURIComponent(hash) };
@@ -112,6 +114,26 @@ it('never exposes another conversation or interprets a related turn as a citatio
     bindings: [null, {}],
   });
   expect(actionSources('p', bad)).toEqual({ bindings: [], related: [] });
+});
+
+it('shows beside one value only the words that led to it', async () => {
+  locate.mockResolvedValue({ material_id: 'mat_1', name: 'terms.pdf', found: true, pages: [3] });
+  const binding = (path: string, words: string) => ({
+    paths: [path],
+    reason: 'About ' + path,
+    evidence: [
+      {
+        resource: { uri: 't3x://projects/p/materials/mat_1' },
+        locator: { scheme: 't3x.text-quote/v1', value: { quote: words } },
+      },
+    ],
+  });
+  const both = action({
+    bindings: [binding('dinner', 'Dinner at seven'), binding('budget', 'At most 3900')],
+  });
+  render(<StorySource projectId="p" story={{ action: both, path: 'budget' } as ValueStoryFacts} />);
+  expect(await screen.findByText(/At most 3900/)).toBeVisible();
+  expect(screen.queryByText(/Dinner at seven/)).toBeNull();
 });
 
 it('shows a quote from a PDF in the same box, with its page and the text around it', async () => {

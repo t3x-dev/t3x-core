@@ -56,7 +56,6 @@ it('keeps tags open and makes no external execution claim', () => {
     'homelab',
     'ai',
     'agents',
-    'evaluation',
     'science',
     'research',
     'security',
@@ -70,7 +69,7 @@ it('keeps tags open and makes no external execution claim', () => {
     'work',
     'care',
   ];
-  expect(schemaEcosystemStarters).toHaveLength(36);
+  expect(schemaEcosystemStarters).toHaveLength(35);
   for (const module of schemaEcosystemStarters) {
     expect(module.license).toBe('Apache-2.0');
     expect(module.provides.every((item) => item.capability.startsWith('t3x.starter.'))).toBe(true);

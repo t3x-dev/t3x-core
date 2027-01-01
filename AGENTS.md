@@ -203,7 +203,7 @@ The pre-push hook runs `pnpm check` and `pnpm build`. It runs tests only when
   mutation path.
 - Source development defaults to no auth locally. Docker/self-hosted evaluation
   keeps auth on by default.
-- CLI, MCP, WebUI, API, runner, storage, and YSchema are not all equally stable;
+- CLI, MCP, WebUI, API, storage, and YSchema are not all equally stable;
   keep preview/WIP/internal wording accurate.
 
 ## Where To Look

@@ -35,7 +35,7 @@ For this alpha, the release-facing packages are:
 - `@t3x-dev/local`
 - `@t3x-dev/yops`
 
-The WebUI, API, CLI, MCP, runner, and storage packages are available in the
+The WebUI, API, CLI, MCP, and storage packages are available in the
 repository for source development and self-hosted evaluation, but their external
 contracts remain preview or internal until promoted.
 
