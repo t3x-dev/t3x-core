@@ -1,4 +1,5 @@
 import type { TransitionProtocolValue, WorkspaceMove } from '@t3x-dev/api-client';
+import { isStep, pathsOfStep } from '@t3x-dev/yops';
 import { placeMoves } from '@/domain/changes/moves';
 import { composeValuesEqual } from './composeObjectChanges';
 import {
@@ -130,6 +131,7 @@ export function operationsAtReviewPath(
   };
   return operations.filter((operation) => {
     if (!operation || typeof operation !== 'object' || Array.isArray(operation)) return false;
+    if (isStep(operation)) return pathsOfStep(operation).includes(path);
     if (typeof operation.op === 'string') return matches(operation.path);
     return Object.entries(operation).some(
       ([key, body]) =>

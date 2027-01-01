@@ -4,7 +4,17 @@ import {
   type ProtocolValue,
   type ResourceDescriptor,
 } from '@t3x-dev/transition';
-import { resolvePath, spec, type YOp, YOpSchema, type YValue } from '@t3x-dev/yops';
+import {
+  isStep,
+  pathsOfStep,
+  resolvePath,
+  type Step,
+  spec,
+  stepProblem,
+  type YOp,
+  YOpSchema,
+  type YValue,
+} from '@t3x-dev/yops';
 import type { ProposalDraft } from './draft';
 import {
   type DraftBasisPointer,
@@ -190,7 +200,7 @@ function canonicalOperation(
   operation: ProtocolValue,
   path: string,
   issues: ProposalGenerationCompileIssue[]
-): { operation: ProtocolValue; parsed: YOp } | null {
+): { operation: ProtocolValue; parsed: YOp | Step } | null {
   if (
     operation !== null &&
     typeof operation === 'object' &&
@@ -203,6 +213,17 @@ function canonicalOperation(
       message: 'Generated Effect operations cannot carry source metadata',
     });
     return null;
+  }
+  if (isStep(operation)) {
+    const problem = stepProblem(operation);
+    if (problem) {
+      issues.push({ code: 'OPERATION_INVALID', path, message: problem.message });
+      return null;
+    }
+    return {
+      operation: JSON.parse(canonicalizeProtocolValue(operation as unknown as ProtocolValue)),
+      parsed: operation,
+    };
   }
   const parsed = YOpSchema.safeParse(operation);
   if (!parsed.success) {
@@ -222,7 +243,9 @@ function canonicalOperation(
 }
 
 /** Derive relevant YOps paths from the native specification rather than model-authored metadata. */
-export function generationOperationPaths(operation: YOp): string[] {
+export function generationOperationPaths(operation: YOp | Step): string[] {
+  if (isStep(operation))
+    return [...new Set(pathsOfStep(operation).map((path) => path || '$'))].sort();
   const operationName = Object.keys(operation)[0];
   const operationSpec = operationName === undefined ? undefined : spec.operations[operationName];
   const payload =
@@ -266,7 +289,13 @@ function generationScalarValues(value: unknown): string[] {
  * spec-declared top-level path fields. Nested data keys that happen to be
  * named `path`, `from`, or `to` remain content and cannot evade source checks.
  */
-export function generationOperationIntroducedScalars(operation: YOp): string[] {
+export function generationOperationIntroducedScalars(operation: YOp | Step): string[] {
+  // The name of a field that is added comes with it. A rename only gives a new name.
+  if (isStep(operation)) {
+    if ('set' in operation) return generationScalarValues(operation.to);
+    if ('add' in operation) return generationScalarValues(operation.add);
+    return 'rename' in operation ? [String(operation.to)] : [];
+  }
   const operationName = Object.keys(operation)[0];
   const operationSpec = operationName === undefined ? undefined : spec.operations[operationName];
   const payload =

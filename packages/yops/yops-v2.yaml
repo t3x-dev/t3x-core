@@ -1,6 +1,6 @@
 name: YOps
 version: 2
-status: draft
+status: current
 description: >
   Five words say what a person does to a structured document. A change is a list of steps.
   All steps are done in order, or none of them.

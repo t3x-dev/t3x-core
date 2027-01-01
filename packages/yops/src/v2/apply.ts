@@ -43,7 +43,8 @@ export interface StepError {
 
 export type StepsResult = { ok: true; document: YValue } | { ok: false; error: StepError };
 
-const WORDS: Record<string, { needs: string[]; may: string[] }> = {
+/** The words and the fields that each one needs or may have. */
+export const STEP_WORDS: Readonly<Record<string, { needs: string[]; may: string[] }>> = {
   set: { needs: ['to'], may: ['was'] },
   add: { needs: ['in'], may: ['name', 'before', 'after'] },
   remove: { needs: [], may: ['was'] },
@@ -211,17 +212,18 @@ function move(document: Tracked, step: Raw) {
   put(node, beside && beside.index + Number(beside.after) - Number(beside.index > (key as number)));
 }
 
-function doStep(document: Tracked, step: unknown) {
+/** The word of a step, when it has exactly the fields that the word needs. */
+function readStep(step: unknown) {
   if (!isFields(step)) throw new Refused('INVALID_STEP', 'A step must be one word with its place.');
   const raw = step as Raw;
-  const words = Object.keys(raw).filter((name) => Object.hasOwn(WORDS, name));
+  const words = Object.keys(raw).filter((name) => Object.hasOwn(STEP_WORDS, name));
   if (words.length !== 1)
     throw new Refused(
       'INVALID_STEP',
-      `A step needs exactly one of: ${Object.keys(WORDS).join(', ')}.`
+      `A step needs exactly one of: ${Object.keys(STEP_WORDS).join(', ')}.`
     );
   const word = words[0]!;
-  const { needs, may } = WORDS[word]!;
+  const { needs, may } = STEP_WORDS[word]!;
   const missing = needs.find((name) => raw[name] === undefined);
   if (missing) throw new Refused('INVALID_STEP', `"${word}" needs "${missing}".`);
   const unknown = Object.keys(raw).find(
@@ -229,7 +231,29 @@ function doStep(document: Tracked, step: unknown) {
   );
   if (unknown !== undefined)
     throw new Refused('INVALID_STEP', `"${word}" does not know "${unknown}".`);
+  return { word, raw };
+}
 
+/** What is wrong with a step that no document can correct, such as a missing field. */
+export function stepProblem(step: unknown): { code: StepErrorCode; message: string } | undefined {
+  try {
+    const { word, raw } = readStep(step);
+    for (const name of [word === 'add' ? 'in' : word, 'in', 'before', 'after']) {
+      const read = raw[name] === undefined ? undefined : readPlace(raw[name]);
+      if (read && 'code' in read) return read;
+    }
+    for (const name of ['to', 'was', 'add']) if (Object.hasOwn(raw, name)) clean(raw[name], name);
+    if (raw.name !== undefined && typeof raw.name !== 'string')
+      return { code: 'INVALID_STEP', message: 'A "name" must be text.' };
+    return undefined;
+  } catch (error) {
+    if (error instanceof Refused) return { code: error.code, message: error.message };
+    throw error;
+  }
+}
+
+function doStep(document: Tracked, step: unknown) {
+  const { word, raw } = readStep(step);
   switch (word) {
     case 'set': {
       const { node } = find(document, raw.set);

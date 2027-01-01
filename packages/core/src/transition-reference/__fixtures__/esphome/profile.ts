@@ -4,9 +4,9 @@ import type { YSchema } from '@t3x-dev/yschema';
 import yaml from 'js-yaml';
 import {
   createYSchemaResourceDescriptor,
-  YOPS_MUTATION_DRIVER_REF,
   YOPS_STATE_CODEC_VERSION,
   YOPS_STATE_MEDIA_TYPE,
+  YOPS_STEPS_MUTATION_DRIVER_REF,
   YSCHEMA_NATIVE_PROFILE,
 } from '../../../transition-adapters';
 
@@ -59,7 +59,7 @@ export function createEspHomeStageAProfile(schema: YSchema) {
       mediaType: YOPS_STATE_MEDIA_TYPE,
       version: YOPS_STATE_CODEC_VERSION,
     }),
-    mutationDriver: YOPS_MUTATION_DRIVER_REF,
+    mutationDriver: YOPS_STEPS_MUTATION_DRIVER_REF,
     validation: Object.freeze({
       schemaResource: Object.freeze(
         createYSchemaResourceDescriptor(ESPHOME_STAGE_A_SCHEMA_URI, schema)
