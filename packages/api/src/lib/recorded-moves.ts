@@ -144,6 +144,19 @@ function movesBetween(
   return simplestMoves(old, pairs);
 }
 
+/** What moved in total between two versions, for display. The older one leads to the newer one. */
+export async function movesBetweenCommits(
+  db: AnyDB,
+  projectId: string,
+  before: { digest: string; value: unknown },
+  after: { digest: string; value: unknown }
+): Promise<DraftMove[]> {
+  const moves = await movesSince(db, projectId, after.digest, before.digest);
+  return moves.length
+    ? movesBetween(before.value as DraftDocument, after.value as DraftDocument, moves)
+    : [];
+}
+
 export function valueAtKeys(document: unknown, path: readonly string[]): unknown {
   let current = document;
   for (const key of path) {

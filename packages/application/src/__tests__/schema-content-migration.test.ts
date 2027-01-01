@@ -158,4 +158,76 @@ describe('guarded Schema content migration', () => {
       content: { relations: [{ from: 'candidate/features' }] },
     });
   });
+
+  it('fills missing values and adds a link in content that is stored as entries', () => {
+    const document = {
+      domain: 't3x.dev/semantic-content',
+      version: 1,
+      content: { trees: [{ key: 'plan', slots: {}, children: [] }], relations: [] },
+    };
+    const { document: result } = compileSchemaContentMigration(document, 'plan', [
+      { kind: 'link', type: 'supports', from: 'steps/one', to: 'goal' },
+      { kind: 'fill', path: 'plan/goal/title', value: 'Go' },
+      // The section is there by now, so nothing in it is lost.
+      { kind: 'fill', path: 'plan/goal', value: {} },
+      { kind: 'fill', path: 'plan/steps/one', value: {} },
+    ]);
+    expect(result).toMatchObject({
+      content: {
+        trees: [
+          {
+            key: 'plan',
+            children: [
+              { key: 'goal', slots: { title: 'Go' } },
+              { key: 'steps', children: [{ key: 'one' }] },
+            ],
+          },
+        ],
+        relations: [{ type: 'supports', from: 'plan/steps/one', to: 'plan/goal' }],
+      },
+    });
+  });
+
+  it('stores links only where a project has no commits without them', () => {
+    const commands = [
+      { kind: 'fill', path: 'plan/goal/title', value: 'Go' },
+      { kind: 'fill', path: 'plan/step/tags', value: ['a', 'b'] },
+      { kind: 'link', type: 'supports', from: 'step', to: 'goal' },
+    ] as const;
+    expect(() => compileSchemaContentMigration({}, 'plan', commands)).toThrow('without links');
+    const { document } = compileSchemaContentMigration({}, 'plan', commands, 'legacy', {
+      storeLinks: true,
+    });
+    expect(document).toMatchObject({
+      domain: 't3x.dev/semantic-content',
+      content: {
+        trees: [
+          {
+            key: 'plan',
+            children: [
+              { key: 'goal', slots: { title: 'Go' } },
+              { key: 'step', slots: { tags: ['a', 'b'] } },
+            ],
+          },
+        ],
+        relations: [{ type: 'supports', from: 'plan/step', to: 'plan/goal' }],
+      },
+    });
+    expect(() =>
+      compileSchemaContentMigration(
+        {},
+        'plan',
+        [commands[0], { ...commands[2], from: 'nothing' }],
+        'legacy',
+        { storeLinks: true }
+      )
+    ).toThrow('nothing');
+  });
+
+  it('keeps a missing value inside the root', () => {
+    for (const path of ['other/title', 'plan', 'plan/__proto__/x', 'plan/[0]'])
+      expect(() =>
+        compileSchemaContentMigration({}, 'plan', [{ kind: 'fill', path, value: 1 }])
+      ).toThrow(TypeError);
+  });
 });

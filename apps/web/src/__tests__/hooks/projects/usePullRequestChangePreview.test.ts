@@ -4,13 +4,17 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { usePullRequestChangePreview } from '@/hooks/projects/usePullRequestChangePreview';
 
 const read = vi.hoisted(() => vi.fn());
-vi.mock('@/infrastructure/commits', () => ({ getApiCommit: read }));
+const readMoves = vi.hoisted(() => vi.fn());
+vi.mock('@/infrastructure/commits', () => ({ getApiCommit: read, getCommitMoves: readMoves }));
 const commit = (hash: string, title: string) => ({
   hash,
   project_id: 'project',
   content: { trees: [{ key: 'prd', slots: { title }, children: [] }], relations: [] },
 });
-beforeEach(() => read.mockReset());
+beforeEach(() => {
+  read.mockReset();
+  readMoves.mockReset().mockResolvedValue([]);
+});
 it('compares pinned revisions and hides stale results when the branch selection changes', async () => {
   read.mockImplementation(async (hash: string) => commit(hash, hash));
   const view = renderHook(({ source }) => usePullRequestChangePreview('project', source, 'base'), {
@@ -54,4 +58,23 @@ it('keeps numbers as numbers, and gives both versions for the story of a change'
   expect(result.current.changes?.[0]?.values).toEqual({ before: 560, after: 500 });
   expect(result.current.baseline?.hash).toBe('base');
   expect(result.current.head?.hash).toBe('source');
+});
+it('shows a renamed section as a move, with only what was edited inside it', async () => {
+  readMoves.mockResolvedValue([{ from: 'food', to: 'meals' }]);
+  read.mockImplementation(async (hash: string) => ({
+    ...commit(hash, ''),
+    content: {
+      trees: [
+        hash === 'base'
+          ? { key: 'food', slots: { lunch: 20, dinner: 30 }, children: [] }
+          : { key: 'meals', slots: { lunch: 25, dinner: 30 }, children: [] },
+      ],
+      relations: [],
+    },
+  }));
+  const { result } = renderHook(() => usePullRequestChangePreview('project', 'source', 'base'));
+  await waitFor(() => expect(result.current.moves).toEqual([{ from: 'food', to: 'meals' }]));
+  expect(result.current.changes?.map(({ path, values }) => [path, values])).toEqual([
+    ['meals/lunch', { before: 20, after: 25 }],
+  ]);
 });

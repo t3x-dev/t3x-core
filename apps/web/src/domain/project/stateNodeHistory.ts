@@ -1,3 +1,4 @@
+import { earlierPlace } from '@t3x-dev/core/value-origin';
 import * as yaml from 'js-yaml';
 import type { StructuredDiffKind } from '@/domain/diff/structuredStateDiff';
 import { readStatePointValue } from '@/domain/project/stateViewModel';
@@ -42,6 +43,25 @@ export function movedStatePath(commit: ApiCommit, path: string) {
     moved = { path: current, written: move.from, to: moved?.to ?? move.to };
   }
   return moved && current !== path ? moved : undefined;
+}
+
+type PointValues = ReadonlyMap<string, { value: unknown } | null>;
+
+/**
+ * The address a value had in the parent, or null when this revision wrote it. It follows recorded
+ * moves and items that changed their number in a list, with the rule the server uses too.
+ */
+export function earlierStatePath(
+  commit: ApiCommit,
+  path: string,
+  now: PointValues,
+  before: PointValues
+): string | null {
+  const read = (values: PointValues) => (at: readonly string[]) => values.get(at.join('/'))?.value;
+  const moved = movedStatePath(commit, path)?.path ?? path;
+  return (
+    earlierPlace(path.split('/'), moved.split('/'), read(now), read(before))?.join('/') ?? null
+  );
 }
 
 export function serializeStateNodeHistoryValue(value: unknown): string {

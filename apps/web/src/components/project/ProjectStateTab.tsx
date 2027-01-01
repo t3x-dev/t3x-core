@@ -805,6 +805,8 @@ export function ProjectStateTab({
     forFiles?: boolean;
     /** An older commit whose content the draft starts with. */
     restore?: PlannedEdit['restore'];
+    /** Begins with the list of what the schema asks for. */
+    fill?: boolean;
   } | null>(null);
   const editMode = mode?.branch === inspectedBranch && !focusedCommitHash ? mode : null;
   const [session, setSession] = useState<DraftSession | null>(null);
@@ -1411,6 +1413,11 @@ export function ProjectStateTab({
                   settled={!!session?.view && session.settled}
                   onUnsaved={setUnsaved}
                   onEdit={focusedCommitHash ? undefined : edit}
+                  onFill={
+                    addFiles && !focusedCommitHash && !editMode
+                      ? () => setMode({ branch: inspectedBranch, draft: addFiles, fill: true })
+                      : undefined
+                  }
                   onEdited={endEditing}
                   canRaise={!focusedCommitHash}
                   reviewHref={draftReviewHref(workspaceBase, inspectedBranch)}
@@ -1432,6 +1439,7 @@ export function ProjectStateTab({
           branches={branches}
           needsPullRequest={branchInfo?.[inspectedBranch]?.needsPullRequest}
           restore={editMode.restore}
+          fill={editMode.fill}
           onNewBranch={async (name) => {
             planEdit({ projectId, branch: name, from: inspectedBranch });
             try {
@@ -1610,6 +1618,7 @@ function StateStructureView({
   settled,
   onUnsaved,
   onEdit,
+  onFill,
   onEdited,
   canRaise,
   reviewHref,
@@ -1626,6 +1635,8 @@ function StateStructureView({
   draftNodes?: ReturnType<typeof readStateDraft>;
   editing: StateEditing | null;
   onEdit?: (path: string, action?: PlaceAction) => void;
+  /** Opens Edit mode with the list of what the schema asks for. */
+  onFill?: () => void;
   onEdited: () => void;
   artifactAction?: ReactNode;
   addressedField?: string;
@@ -1693,7 +1704,10 @@ function StateStructureView({
     if (addressedField === lastAddress.current) return;
     lastAddress.current = addressedField;
     const byId = new Map(structureRows.map((row) => [row.id, row]));
-    const target = byId.get(addressedField);
+    // Saving a move keeps the address of the page, so follow the entry to its new place.
+    const target =
+      byId.get(addressedField) ??
+      byId.get(followDraft(headCommit.moves ?? [], addressedField).address);
     if (!target || target.virtualGroup) {
       setUnavailableField(true);
       setSelectedRowId(null);
@@ -1701,6 +1715,10 @@ function StateStructureView({
       return;
     }
     setUnavailableField(false);
+    if (target.id !== addressedField) {
+      lastAddress.current = target.id;
+      onAddressChange?.(target.id);
+    }
     if (reading?.state.tree?.selected === target.id) return;
     const reveal: Record<string, boolean> = {};
     let row: StateStructureRow | undefined = target;
@@ -1713,7 +1731,7 @@ function StateStructureView({
     revealOnEntry.current = target.id;
     setSelectedRowId(target.id);
     setChosenFile(fileOf(target.path)?.id ?? null);
-  }, [addressedField, fileOf, reading, structureRows]);
+  }, [addressedField, fileOf, headCommit.moves, onAddressChange, reading, structureRows]);
   // Scroll after the selected row is mounted. Recomputing modified dates must
   // neither cancel the first reveal nor move the reader a second time.
   useLayoutEffect(() => {
@@ -2023,6 +2041,7 @@ function StateStructureView({
           schema={committedSchema}
           workspaceHref={workspaceHref}
           schemaHref={schemaHref}
+          onFill={onFill}
         />
       ) : null}
       <div

@@ -65,7 +65,7 @@ test('Studio combines exact sources, saves them as one commit, and returns to ac
     expect(draft.currentSchema.definition.nodes).toHaveProperty('system_architecture');
     expect(draft.currentSchema.schemaHash).toBe(applied.schemaBindings[0].schemaHash);
     expect(applied.schemaReview.verdict).toBe('ready');
-    expect(draft.basis.refHead).toBe(committed.review_snapshot.objects.commit.digest);
+    expect(draft.basis.refHead).toBe(committed);
     expect(draft.hasChanges).toBe(false);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: testInfo.outputPath('studio-mobile.png'), animations: 'disabled' });

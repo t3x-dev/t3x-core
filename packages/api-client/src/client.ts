@@ -295,6 +295,8 @@ export class T3xClient {
             `${authoringPath(projectId, workspaceId)}/reconciliation/decisions`,
             input
           ),
+        commit: (projectId, workspaceId, input) =>
+          this.request('POST', `${authoringPath(projectId, workspaceId)}/commits`, input),
         prepareReview: (projectId, workspaceId, input) =>
           this.request('POST', `${authoringPath(projectId, workspaceId)}/reviews`, input),
         read: (projectId, workspaceId, query) =>

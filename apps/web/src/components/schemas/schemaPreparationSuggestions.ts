@@ -1,6 +1,6 @@
 import type { SchemaPreparationPreview, TransitionProtocolValue } from '@t3x-dev/api-client';
 import { isItemKey } from '@t3x-dev/yschema/names';
-import { draftPathSegment, isSemanticEnvelope } from '@/domain/workspaces/draftStructure';
+import { draftPathSegment } from '@/domain/workspaces/draftStructure';
 import { editablePreparationCommand, type PreparationChange } from './SchemaPreparationFields';
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -49,7 +49,7 @@ export function semanticNode(trees: readonly unknown[], keys: readonly string[])
   return node && { node, path, listPath };
 }
 
-/** Resolve validation's logical path to an explicit edit in the original document. */
+/** The edit that fills in what a check found missing. */
 export function requiredContentChange(
   data: SchemaPreparationPreview,
   issue: SchemaPreparationPreview['issues'][number]
@@ -64,35 +64,12 @@ export function requiredContentChange(
   const defaultValue = definition.default ?? definition.const;
   const value = nodeMissing ? {} : defaultValue !== undefined ? defaultValue : '';
   const logical = [data.rootKey, ...parts];
-  let path = logical.map(draftPathSegment).join('/');
-  let change: PreparationChange;
-  if (isSemanticEnvelope(data.after)) {
-    const parent = semanticNode(data.after.content.trees, logical.slice(0, -1));
-    if (!parent) return;
-    change = nodeMissing
-      ? editablePreparationCommand({
-          kind: 'append',
-          path: parent.listPath,
-          value: { key: parts.at(-1)!, slots: {}, children: [] },
-        })
-      : editablePreparationCommand({
-          kind: 'set',
-          path: `${parent.path}/slots/${draftPathSegment(parts.at(-1)!)}`,
-          value: value as TransitionProtocolValue,
-        });
-  } else {
-    // The empty document has no root yet. Create only the explicitly requested node.
-    if (nodeMissing && parts.length === 1 && !Object.hasOwn(record(data.after), data.rootKey)) {
-      path = draftPathSegment(data.rootKey);
-      change = editablePreparationCommand({ kind: 'set', path, value: { [parts[0]]: {} } });
-    } else {
-      change = editablePreparationCommand({
-        kind: 'set',
-        path,
-        value: value as TransitionProtocolValue,
-      });
-    }
-  }
+  // The server knows how the document is stored, and makes the sections around the value.
+  const change = editablePreparationCommand({
+    kind: 'fill',
+    path: logical.map(draftPathSegment).join('/'),
+    value: value as TransitionProtocolValue,
+  });
   if (!nodeMissing && defaultValue === undefined) {
     const type = definition.type;
     change.value.type =

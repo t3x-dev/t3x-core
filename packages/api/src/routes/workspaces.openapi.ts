@@ -9,7 +9,11 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
-import { WorkspaceFullSchemaReviewSchema } from '@t3x-dev/api-client';
+import {
+  SchemaPreparationInputSchema,
+  SchemaPreparationPreviewSchema,
+  WorkspaceFullSchemaReviewSchema,
+} from '@t3x-dev/api-client';
 import { currentComposition, type DraftActionLedger } from '@t3x-dev/application';
 import type { Draft } from '@t3x-dev/core';
 import {
@@ -35,6 +39,7 @@ import {
   upsertWorkspaceDraft,
 } from '@t3x-dev/storage';
 import { isAuthenticationDisabled } from '../lib/auth-config';
+import { commitWorkspaceDraft } from '../lib/commit-workspace-draft';
 import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { openWorkspace } from '../lib/open-workspace';
@@ -42,6 +47,8 @@ import { assertProjectAccess, assertProjectReadWithEditPermission } from '../lib
 import { ReservedFileNameError, shownDraftMoves } from '../lib/recorded-moves';
 import { getRequestPrincipal } from '../lib/request-principal';
 import { reviewedDraftActions, reviewPage } from '../lib/review-page';
+import { SchemaSourceUnavailableError } from '../lib/schema-studio';
+import { StudioError } from '../lib/studio-error';
 import {
   requireTransitionAuthority,
   TransitionPolicyBindingRequiredError,
@@ -475,6 +482,59 @@ const decideWorkspaceTransitionRoute = createRoute({
   },
 });
 
+const commitRejected = {
+  description: 'Nothing was committed',
+  content: { 'application/json': { schema: ErrorResponseSchema } },
+};
+const commitWorkspaceDraftRoute = createRoute({
+  method: 'post',
+  path: '/v1/projects/{projectId}/workspaces/{workspaceId}/authoring/commits',
+  tags: ['Workspaces'],
+  summary: 'Check a whole draft and commit it in one request',
+  request: {
+    params: workspaceParams,
+    body: {
+      content: {
+        'application/json': {
+          schema: z.strictObject({
+            request_id: z.string().trim().min(1).max(160),
+            expected_workspace_revision: z.number().int().positive(),
+            expected_revision: z.number().int().nonnegative(),
+            expected_ref_head: z
+              .string()
+              .regex(/^sha256:[a-f0-9]{64}$/)
+              .nullable(),
+            reason: z.string().trim().max(2000).optional(),
+            schema: SchemaPreparationInputSchema.optional(),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description:
+        'The commit, or what has to be settled first: a review that refuses it, or a schema that needs answers about the values',
+      content: {
+        'application/json': {
+          schema: SuccessResponseSchema(
+            z.object({
+              commit: z.string().nullable(),
+              review: WorkspaceTransitionReviewSnapshotResponseSchema.optional(),
+              preparation: SchemaPreparationPreviewSchema.optional(),
+            })
+          ),
+        },
+      },
+    },
+    400: commitRejected,
+    403: commitRejected,
+    404: commitRejected,
+    409: commitRejected,
+    500: commitRejected,
+  },
+});
+
 const listWorkspaceTransitionReviewSnapshotsRoute = createRoute({
   method: 'get',
   path: '/v1/projects/{projectId}/workspaces/{workspaceId}/transition/review-snapshots',
@@ -677,6 +737,57 @@ workspaceRoutes.openapi(decideWorkspaceTransitionRoute, async (c) => {
     });
   } catch (error) {
     return workspaceTransitionErrorResponse(c, error);
+  }
+});
+
+workspaceRoutes.openapi(commitWorkspaceDraftRoute, async (c) => {
+  const { projectId, workspaceId } = c.req.valid('param');
+  const body = c.req.valid('json');
+  const db = await getDB();
+  const access = await assertProjectAccess(c, db, projectId, 'project:edit');
+  if (access instanceof Response) return access;
+  const principal = transitionApiKey(c);
+  try {
+    const result = await commitWorkspaceDraft(c, db, {
+      projectId,
+      workspaceId,
+      principal,
+      requestId: body.request_id,
+      expectedWorkspaceRevision: body.expected_workspace_revision,
+      expectedRevision: body.expected_revision,
+      expectedRefHead: body.expected_ref_head,
+      reason: body.reason,
+      schema: body.schema,
+    });
+    if (result.kind === 'committed')
+      return c.json({ success: true as const, data: { commit: result.commit } }, 200);
+    if (result.kind === 'preparation')
+      return c.json(
+        { success: true as const, data: { commit: null, preparation: result.preparation } },
+        200
+      );
+    if (!result.review)
+      return errorResponse(
+        c,
+        'DECISION_NOT_PERMITTED',
+        'This branch has no rule that lets you commit to it.'
+      );
+    const review = {
+      ...(await transitionReviewSnapshotToWire(db, result.review)),
+      can_request_accept: canRequestWorkspaceDecision(principal, projectId, 'accepted'),
+      can_request_reject: canRequestWorkspaceDecision(principal, projectId, 'rejected'),
+      can_request_override: canRequestWorkspaceDecision(principal, projectId, 'overridden'),
+    };
+    return c.json({ success: true as const, data: { commit: null, review } }, 200);
+  } catch (error) {
+    if (error instanceof StudioError) return errorResponse(c, error.code, error.message);
+    if (error instanceof SchemaSourceUnavailableError)
+      return errorResponse(c, 'FORBIDDEN', error.message);
+    return workspaceTransitionErrorResponse(
+      c,
+      error,
+      'The draft or its branch changed. Look at it and save again.'
+    );
   }
 });
 
@@ -1226,7 +1337,11 @@ function transitionPreconditionFromWire(
   };
 }
 
-function workspaceTransitionErrorResponse(c: Parameters<typeof errorResponse>[0], error: unknown) {
+function workspaceTransitionErrorResponse(
+  c: Parameters<typeof errorResponse>[0],
+  error: unknown,
+  stale = 'Workspace or ref facts changed; review again.'
+) {
   if (
     error instanceof TransitionScopeDeniedError ||
     error instanceof TransitionProjectScopeDeniedError ||
@@ -1250,7 +1365,7 @@ function workspaceTransitionErrorResponse(c: Parameters<typeof errorResponse>[0]
     error instanceof WorkspaceTransitionReviewStaleError ||
     error instanceof TransitionHeadConflictError
   ) {
-    return errorResponse(c, 'STALE_REVIEW', 'Workspace or ref facts changed; review again.');
+    return errorResponse(c, 'STALE_REVIEW', stale);
   }
   if (error instanceof WorkspaceTransitionSchemaUnavailableError) {
     return errorResponse(c, 'SCHEMA_UNAVAILABLE', error.message, {

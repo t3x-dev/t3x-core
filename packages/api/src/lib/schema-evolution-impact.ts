@@ -8,6 +8,7 @@ import {
 import type { AnyDB } from '@t3x-dev/storage';
 import {
   diffYSchemas,
+  isMissingIssue,
   type NodeSchema,
   normalizeYSchemaObject,
   sha256CompositionValue,
@@ -29,7 +30,6 @@ type Content = {
   relations: YSchemaRelation[];
 };
 const EMPTY_SCHEMA = normalizeYSchemaObject({ yschema: '0.1', name: 'Unbound', nodes: {} });
-const INPUT_ERRORS = new Set(['REQUIRED_RELATION_MISSING']);
 
 /** Read the complete current document. Never use a selected action or a client-provided sample. */
 export function workspaceContent(workspace: Record<string, unknown>): Content {
@@ -304,7 +304,7 @@ export async function assessWorkspaceSchemaImpact(
     const targetPaths = definitionPaths(target.nodes);
     for (const issue of [...current.errors, ...current.gaps]) {
       if (previousIssues.has(`${issue.code}:${issue.path}`)) continue;
-      const gap = current.gaps.includes(issue as never) || INPUT_ERRORS.has(issue.code);
+      const gap = isMissingIssue(issue);
       for (const item of items) {
         const location = targetPaths.get(item.path);
         if (

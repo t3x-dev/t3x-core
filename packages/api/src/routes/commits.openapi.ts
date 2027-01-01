@@ -47,6 +47,7 @@ import { getDB } from '../lib/db';
 import { errorResponse, zodErrorHook } from '../lib/errors';
 import { arrangeAsWritten } from '../lib/field-order';
 import { assertProjectAccess } from '../lib/project-access';
+import { movesBetweenCommits } from '../lib/recorded-moves';
 import {
   commitRepositoryYOpsState,
   createRepositoryYOpsStateFromSemanticContent,
@@ -132,6 +133,57 @@ commitRoutes.openapi(getCommittedSchemaBindingRoute, async (c) => {
         })
       : { commit_digest: hash, status: result.status };
   return c.json({ success: true as const, data }, 200);
+});
+
+const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/);
+const getCommitMovesRoute = createRoute({
+  method: 'get',
+  path: '/v1/projects/{projectId}/commits/{hash}/moves',
+  tags: ['Commits'],
+  summary: 'Read what was moved or renamed between an earlier commit and this one',
+  request: {
+    params: z.object({ projectId: z.string().min(1), hash: digest }),
+    query: z.object({ since: digest }),
+  },
+  responses: {
+    200: {
+      description: 'The moves in total. An entry that went back is left out.',
+      content: {
+        'application/json': {
+          schema: SuccessResponseSchema(
+            z.object({ moves: z.array(z.object({ from: z.string(), to: z.string() })) })
+          ),
+        },
+      },
+    },
+    403: {
+      description: 'Project access denied',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: 'Commit not found in this project',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+commitRoutes.openapi(getCommitMovesRoute, async (c) => {
+  const { projectId, hash } = c.req.valid('param');
+  const { since } = c.req.valid('query');
+  const db = await getDB();
+  const access = await assertProjectAccess(c, db, projectId);
+  if (access instanceof Response) return access;
+  const [before, after] = await Promise.all(
+    [since, hash].map((commit) => getVerifiedTransitionCommitGraph(db, projectId, commit))
+  );
+  if (!before || !after)
+    return errorResponse(c, 'COMMIT_NOT_FOUND', 'Commit not found in this project');
+  const moves = await movesBetweenCommits(
+    db,
+    projectId,
+    { digest: since, value: before.state.value },
+    { digest: hash, value: after.state.value }
+  );
+  return c.json({ success: true as const, data: { moves } }, 200);
 });
 
 const getCommitChangesRoute = createRoute({

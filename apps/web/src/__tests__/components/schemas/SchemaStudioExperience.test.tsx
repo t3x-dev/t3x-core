@@ -6,6 +6,7 @@ import type {
   StudioSchemaEditCandidate,
   StudioSchemaEditCandidateRead,
 } from '@t3x-dev/api-client';
+import { schemaPreparationKeepsContent } from '@t3x-dev/api-client';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { dump, load } from 'js-yaml';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -161,17 +162,27 @@ vi.mock('@/hooks/schemas/useSchemaReviewStatus', () => ({
   },
 }));
 vi.mock('@/hooks/workspaces/useSaveDraft', () => ({
-  useSaveDraft: ({ onSaved }: { onSaved: (commit: string) => void }) => ({
-    save: async (view: unknown, title: string) => {
-      await mocks.commit(view, title);
+  useSaveDraft: ({
+    workspaceId,
+    onSaved,
+  }: {
+    workspaceId: string;
+    onSaved: (commit: string) => void;
+  }) => ({
+    // As the server does it: a schema that fits goes in first, and one with questions comes back.
+    save: async (view: unknown, title: string, schema?: object) => {
+      if (schema) {
+        const plan = await mocks.contentPreview(workspaceId, schema);
+        if (!schemaPreparationKeepsContent(plan)) return plan;
+        await mocks.prepareContent(workspaceId, { ...schema, previewHash: plan.previewHash });
+      }
+      await mocks.commit(schema ? await mocks.readDraft(workspaceId) : view, title);
       onSaved('sha256:saved');
     },
     reset: vi.fn(),
     saving: false,
     problem: undefined,
-    commit: undefined,
   }),
-  useCommitOnce: vi.fn(),
 }));
 vi.mock('@/hooks/schemas/useSchemaReviewFlow', () => ({
   useSchemaReviewFlow: () => ({

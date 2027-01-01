@@ -4,6 +4,7 @@ import {
   SchemaPreparationInputSchema,
   type SchemaPreparationPreview,
   type SchemaPreparationTarget,
+  schemaPreparationKeepsContent,
 } from '@t3x-dev/api-client';
 import type { YValue } from '@t3x-dev/yops';
 import { canonicalJson } from '@t3x-dev/yops/canonical';
@@ -24,10 +25,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  assertSchemaPreparationDraft,
-  schemaPreparationKeepsContent,
-} from '@/domain/schemas/schemaWorkflowStatus';
+import { assertSchemaPreparationDraft } from '@/domain/schemas/schemaWorkflowStatus';
 import { draftPathSegment, walkDraftStructure } from '@/domain/workspaces/draftStructure';
 import {
   type PreparedSchemaDraft,
@@ -81,6 +79,14 @@ const nextWords = {
     retry: 'Try again',
     failed: 'It is not a commit yet.',
   },
+  draft: {
+    button: 'Add to your draft',
+    effect: 'Nothing is committed yet. What is left can wait.',
+    applied: () => 'Your changes are in your draft',
+    waiting: 'Opening your draft…',
+    retry: 'Try again',
+    failed: 'Your draft could not be opened.',
+  },
 };
 
 export function SchemaContentPreparationDialog({
@@ -98,6 +104,7 @@ export function SchemaContentPreparationDialog({
   onOpenChange,
   onPrepared,
   next,
+  onKept,
   embedded = false,
 }: {
   projectId: string;
@@ -114,7 +121,9 @@ export function SchemaContentPreparationDialog({
   targetInfo?: SchemaTargetInfo;
   superseded?: boolean;
   /** What follows once the draft fits the schema. Without it, the draft is all that is saved. */
-  next?: 'review' | 'commit';
+  next?: 'review' | 'commit' | 'draft';
+  /** Offers to keep a draft in which something is still missing. */
+  onKept?: () => void | Promise<void>;
   embedded?: boolean;
 }) {
   const scope = JSON.stringify([projectId, workspaceId, revision, target, open]);
@@ -293,20 +302,37 @@ export function SchemaContentPreparationDialog({
       if (epoch.current === token) setBusy(false);
     }
   }
+  /** In a draft, one value is progress too. Only a commit needs all of them. */
+  const filling = next === 'draft';
   const canSave =
-    !superseded && (review?.data.canPrepare === true || (!!words && !review && allSettled));
-  async function prepare() {
-    if (busy || saving.current || (!saved && !canSave)) return;
+    !superseded &&
+    (filling
+      ? changes.length > 0
+      : review?.data.canPrepare === true || (!!words && !review && allSettled));
+  const canKeep =
+    !superseded &&
+    !!onKept &&
+    !saved &&
+    !allSettled &&
+    (review ? review.data.canKeepUnfinished === true : context?.canKeepUnfinished === true);
+  async function prepare(unfinished = filling) {
+    if (busy || saving.current || (!saved && !(canSave || (unfinished && canKeep)))) return;
+    const fits = (data?: SchemaPreparationPreview) =>
+      data?.canPrepare === true || (unfinished && data?.canKeepUnfinished === true);
     // The rows show what each value becomes, so one press checks them and goes on.
-    const checked = saved || review?.data.canPrepare ? review : await preview();
-    if (!saved && !checked?.data.canPrepare) return;
+    const checked = saved || fits(review?.data) ? review : await preview();
+    if (!saved && !fits(checked?.data)) return;
     const token = ++epoch.current;
     saving.current = true;
     setBusy(true);
     setError(undefined);
     try {
-      const receipt = saved ?? (checked && (await preparation.prepare(checked)));
+      const receipt = saved ?? (checked && (await preparation.prepare(checked, unfinished)));
       if (!receipt || epoch.current !== token) return;
+      if (unfinished && !filling) {
+        await onKept?.();
+        return;
+      }
       setSaved(receipt);
       try {
         await onPrepared(receipt);
@@ -417,14 +443,22 @@ export function SchemaContentPreparationDialog({
           </span>
           <div className="min-w-0 space-y-1">
             <Heading {...(embedded ? { id: headingId } : {})} className="text-base font-semibold">
-              {compact || unknown ? 'Check your schema changes' : 'Update your content'}
+              {filling
+                ? 'Fill in what is missing'
+                : compact || unknown
+                  ? 'Check your schema changes'
+                  : 'Update your content'}
             </Heading>
             <Description className="max-w-3xl text-xs leading-relaxed">
-              {compact
-                ? 'Your values stay as they are.'
-                : unknown
-                  ? 'T3X checks whether your values fit the new schema.'
-                  : 'Some values must change to fit the new schema.'}
+              {filling
+                ? context && !context.issues.length
+                  ? 'Nothing is missing. Your content fits the schema.'
+                  : 'Every value and link that the schema still asks for.'
+                : compact
+                  ? 'Your values stay as they are.'
+                  : unknown
+                    ? 'T3X checks whether your values fit the new schema.'
+                    : 'Some values must change to fit the new schema.'}
             </Description>
           </div>
         </div>
@@ -848,7 +882,12 @@ export function SchemaContentPreparationDialog({
         <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
           {embedded ? 'Back to schema' : 'Cancel'}
         </Button>
-        {(!compact || !review) && !(words && simple) && (
+        {canKeep && (
+          <Button variant="outline" disabled={busy} onClick={() => void prepare(true)}>
+            Keep as draft
+          </Button>
+        )}
+        {(!compact || !review) && !(words && simple) && !filling && (
           <Button
             variant="outline"
             disabled={busy || !!saved || superseded}

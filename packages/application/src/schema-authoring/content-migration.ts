@@ -3,8 +3,11 @@ import {
   type NativeYOp,
   type NativeYValue,
   parseNativeYOpsPath,
+  REPOSITORY_SEMANTIC_CONTENT_DOMAIN,
   resolveNativeYOpsPath,
+  yvalueToTrees,
 } from '@t3x-dev/core';
+import { placeDraftOperations, writtenDocument } from '../workspace-authoring/placement';
 import type { DraftDocument } from '../workspace-authoring/types';
 
 /** Concrete native document paths, not Schema definition paths or wildcard patterns. */
@@ -13,14 +16,19 @@ export type SchemaContentMigrationCommand =
   | { kind: 'append'; path: string; value: DraftDocument }
   | { kind: 'remove'; path: string }
   | { kind: 'move'; from: string; to: string }
-  | { kind: 'rename_node'; path: string; toKey: string };
+  | { kind: 'rename_node'; path: string; toKey: string }
+  /** A value at the path that pages show. The sections around it are made when they are missing. */
+  | { kind: 'fill'; path: string; value: DraftDocument }
+  /** A link between two entries, by their paths inside the root. */
+  | { kind: 'link'; type: string; from: string; to: string };
 
 /** Compile user-confirmed content edits through the existing native engine, without side effects. */
 export function compileSchemaContentMigration(
   document: DraftDocument,
   rootKey: string,
   commands: readonly SchemaContentMigrationCommand[],
-  relationScope: 'legacy' | 'project' = 'legacy'
+  relationScope: 'legacy' | 'project' = 'legacy',
+  options: { storeLinks?: boolean } = {}
 ) {
   if (!document || typeof document !== 'object' || Array.isArray(document))
     throw new TypeError('Schema migration requires a mapping document.');
@@ -47,9 +55,28 @@ export function compileSchemaContentMigration(
     )
       throw new TypeError(`Migration path must stay inside ${root}: ${path}`);
   };
-  for (const command of commands) {
+  // Links come last, because they can only connect entries that are there.
+  const ordered = [
+    ...commands.filter(({ kind }) => kind !== 'link'),
+    ...commands.filter(({ kind }) => kind === 'link'),
+  ];
+  for (const command of ordered) {
     let edits: NativeYOp[];
-    if (command.kind === 'move') {
+    if (command.kind === 'fill') {
+      edits = fillEdits(result, rootKey, command);
+      if (!edits.length) continue;
+    } else if (command.kind === 'link') {
+      const { type, from, to } = command;
+      edits = [
+        ...(isSemantic(result) ? [] : linkStorageEdits(result, rootKey, options.storeLinks)),
+        {
+          append: {
+            path: 'content/relations',
+            value: { from: `${rootKey}/${from}`, to: `${rootKey}/${to}`, type },
+          },
+        },
+      ];
+    } else if (command.kind === 'move') {
       check(command.from);
       check(command.to);
       edits = [{ move: { from: command.from, to: command.to } }];
@@ -92,8 +119,59 @@ export function compileSchemaContentMigration(
   }
   const replay = applyNativeYOps(document as NativeYValue, operations);
   if (!replay.ok) throw new TypeError(replay.error?.message ?? 'Content migration replay failed.');
-  if (semantic) assertSemanticResult(replay.doc, rootKey, relationScope);
+  if (isSemantic(replay.doc)) assertSemanticResult(replay.doc, rootKey, relationScope);
   return { operations, document: replay.doc as DraftDocument };
+}
+
+const isMapping = (value: unknown): value is Record<string, NativeYValue> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+const isSemantic = (value: unknown) =>
+  isMapping(value) && value.domain === REPOSITORY_SEMANTIC_CONTENT_DOMAIN;
+
+/** The stored edits that give one missing entry its value. An entry that is there stays as it is. */
+function fillEdits(
+  document: DraftDocument,
+  rootKey: string,
+  { path, value }: { path: string; value: DraftDocument }
+): NativeYOp[] {
+  const keys = parseNativeYOpsPath(path).map((segment) => {
+    if (segment.type !== 'key' || ['__proto__', 'prototype', 'constructor'].includes(segment.value))
+      throw new TypeError(`A missing value needs a path of names: ${path}`);
+    return segment.value;
+  });
+  if (keys.length < 2 || keys[0] !== rootKey)
+    throw new TypeError(`Migration path must stay inside ${rootKey}: ${path}`);
+  let existing: unknown = writtenDocument(document);
+  for (const key of keys)
+    existing = isMapping(existing) && Object.hasOwn(existing, key) ? existing[key] : undefined;
+  if (isMapping(existing) && isMapping(value) && !Object.keys(value).length) return [];
+  return placeDraftOperations(document, [{ set: { path, value: structuredClone(value) } }]);
+}
+
+/** Only content that is stored as entries can hold links between them. */
+function linkStorageEdits(
+  document: DraftDocument,
+  rootKey: string,
+  allowed: boolean | undefined
+): NativeYOp[] {
+  if (!allowed)
+    throw new TypeError(
+      'This project already has commits that are stored without links, so a link cannot be added to it.'
+    );
+  const roots = Object.keys(document as Record<string, unknown>);
+  if (roots.some((key) => key !== rootKey))
+    throw new TypeError(`Move everything into ${rootKey} before you add a link.`);
+  return [
+    ...roots.map((key): NativeYOp => ({ unset: { path: JSON.stringify(key) } })),
+    { set: { path: 'domain', value: REPOSITORY_SEMANTIC_CONTENT_DOMAIN } },
+    { set: { path: 'version', value: 1 } },
+    {
+      set: {
+        path: 'content',
+        value: { trees: yvalueToTrees(document as NativeYValue), relations: [] } as never,
+      },
+    },
+  ];
 }
 
 function assertSemanticResult(

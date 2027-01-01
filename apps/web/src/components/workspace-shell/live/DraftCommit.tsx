@@ -13,7 +13,7 @@ import {
 } from '@/domain/project/repoPath';
 import { branchNameFor } from '@/domain/workspaces/reviewTitle';
 import { useDraftPullRequest } from '@/hooks/workspaces/useDraftPullRequest';
-import { useCommitOnce, useSaveDraft } from '@/hooks/workspaces/useSaveDraft';
+import { useSaveDraft } from '@/hooks/workspaces/useSaveDraft';
 import styles from './DraftBrief.module.css';
 import ui from './RichMessage.module.css';
 
@@ -53,7 +53,7 @@ export function DraftCommit({
   const branchField = useId();
   const [title, setTitle] = useState('');
   const [name, setName] = useState<string>();
-  const { save, saving, problem, commit } = useSaveDraft({ projectId, workspaceId, onSaved });
+  const { save, saving, problem } = useSaveDraft({ projectId, workspaceId, onSaved });
   const request = useDraftPullRequest({
     projectId,
     workspaceId,
@@ -202,13 +202,6 @@ export function DraftCommit({
           </>
         )}
       </div>
-      {commit && <Commit key={commit.snapshotId} {...commit} />}
-      {request.commit && <Commit key={request.commit.snapshotId} {...request.commit} />}
     </form>
   );
-}
-
-function Commit(props: Parameters<typeof useCommitOnce>[0]) {
-  useCommitOnce(props);
-  return null;
 }

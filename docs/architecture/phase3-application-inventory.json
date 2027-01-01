@@ -118,6 +118,7 @@
     "apps/web/src/domain/workspaces/reviewNavigation.ts",
     "apps/web/src/hooks/workspaces/useWorkspaceComposeReviewController.ts",
     "apps/web/src/hooks/workspaces/useWorkspaceReviewSnapshot.ts",
+    "packages/api/src/lib/commit-workspace-draft.ts",
     "packages/api/src/lib/workspace-change-decision.ts",
     "packages/api/src/lib/workspace-review-artifacts.ts",
     "packages/api/src/lib/workspace-source-transition.ts",

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { SchemaContentPreparationDialog } from '@/components/schemas/SchemaContentPreparationDialog';
 import { SaveBar } from '@/components/shared/SaveBar';
 import { formatUserFacingError } from '@/domain/format/errors';
 import type { PlannedEdit } from '@/domain/project/plannedEdit';
@@ -9,8 +10,10 @@ import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges
 import { proposalChanges } from '@/domain/workspaces/proposalChanges';
 import { changeMessage } from '@/domain/workspaces/reviewTitle';
 import { type DraftSession, useDraftSession } from '@/hooks/workspaces/useDraftSession';
-import { useCommitOnce, useSaveDraft } from '@/hooks/workspaces/useSaveDraft';
+import { useSaveDraft } from '@/hooks/workspaces/useSaveDraft';
 import type { OpenDraftProps } from './OpenDraft';
+
+const CURRENT_SCHEMA = { kind: 'current' } as const;
 
 /** What the card with the open value still holds back from the draft. */
 export type Unsaved = 'saving' | 'open' | null;
@@ -22,6 +25,7 @@ export function StateEditBar({
   onNewBranch,
   needsPullRequest,
   restore,
+  fill,
   unsaved,
   reviewHref,
   onSession,
@@ -36,6 +40,8 @@ export function StateEditBar({
   needsPullRequest?: boolean;
   /** The draft starts with the content of this older commit. */
   restore?: PlannedEdit['restore'];
+  /** Begins with the list of what the schema asks for. */
+  fill?: boolean;
   unsaved: Unsaved;
   reviewHref: string;
   onSession: (session: DraftSession | null) => void;
@@ -57,7 +63,7 @@ export function StateEditBar({
         : undefined,
     [view]
   );
-  const { save, reset, saving, problem, commit } = useSaveDraft({
+  const { save, reset, saving, problem } = useSaveDraft({
     projectId: workspace.projectId,
     workspaceId: workspace.id,
     onSaved,
@@ -93,6 +99,7 @@ export function StateEditBar({
     if (session.error) setDiscarded(false);
     else if (empty) onLeave();
   }, [discarded, empty, session.error, onLeave]);
+  const [filling, setFilling] = useState(!!fill);
   // The schema can be the only thing that changed.
   const count = changes?.total || (view?.schemaHasChanges ? 1 : 0);
   return (
@@ -137,6 +144,10 @@ export function StateEditBar({
               <button type="button" onClick={problem.retry}>
                 Check again
               </button>
+            ) : problem.missing ? (
+              <button type="button" onClick={() => setFilling(true)}>
+                Fill it in
+              </button>
             ) : problem.review ? (
               <Link href={reviewHref}>See why</Link>
             ) : null}
@@ -145,7 +156,20 @@ export function StateEditBar({
           <span role="alert">{restoring.message}</span>
         ) : undefined}
       </SaveBar>
-      {commit ? <Commit key={commit.snapshotId} {...commit} /> : null}
+      {filling && view && session.settled && !session.behind ? (
+        <SchemaContentPreparationDialog
+          projectId={workspace.projectId}
+          workspaceId={workspace.id}
+          revision={view.workspaceRevision}
+          target={CURRENT_SCHEMA}
+          next="draft"
+          open
+          onOpenChange={setFilling}
+          onPrepared={async () => {
+            await session.reload();
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -196,9 +220,4 @@ function useRestoredContent(
   // Going back is the first step of the draft. After the next one, Save checks the content again.
   const untouched = view?.compositionRevision === 1;
   return { busy: state !== 'done' && !error, message: message ?? (untouched ? misfit : undefined) };
-}
-
-function Commit(props: Parameters<typeof useCommitOnce>[0]) {
-  useCommitOnce(props);
-  return null;
 }

@@ -6,6 +6,8 @@ export type {
   RenderYSchemaMarkdownInput,
 } from './renderMarkdown';
 export { renderComposedYSchemaMarkdown, renderYSchemaMarkdown } from './renderMarkdown';
+export type { MissingRelation, SchemaFit, SchemaFitIssue } from './schemaFit';
+export { checkSchemaFit, isMissingIssue } from './schemaFit';
 export { t3xPrdP0Fixtures } from './t3xPrdFixture';
 export { t3xPromptP0Fixtures } from './t3xPromptFixture';
 export { t3xSkillP0Fixtures } from './t3xSkillFixture';
