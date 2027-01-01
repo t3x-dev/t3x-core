@@ -958,6 +958,9 @@ describe('Workspace conversation', () => {
         wanted,
         other,
       ]);
+      expect(first.context.openPullRequests.newest).toEqual([
+        { number, title: 'Faster answers', from: 'main', into: 'release' },
+      ]);
       const second = await ask(
         'Also name it Sync.',
         [act('Rename the service', [heading], [])],
