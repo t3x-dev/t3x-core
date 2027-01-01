@@ -20,7 +20,7 @@ import { changePlaces } from '@/domain/format/valueText';
 import { getCanonicalRepositoryPath } from '@/domain/project/repoPath';
 import { matchesReviewDraft } from '@/domain/workspaces/authoringReview';
 import { authoringSemanticPath } from '@/domain/workspaces/authoringSemanticPath';
-import { changeCheckRows } from '@/domain/workspaces/changeDecision';
+import { changeCheckRows, contentValidation } from '@/domain/workspaces/changeDecision';
 import { composeDraftChangeCards } from '@/domain/workspaces/composeDraftChanges';
 import { type DraftRootPlacement, missingDraftRoot } from '@/domain/workspaces/draftRoot';
 import {
@@ -196,7 +196,7 @@ function ReviewedChecks({
     return <Fact {...fact} value={state.loading ? 'Loading checks…' : 'Checks unavailable'} />;
   const checks = changeCheckRows(
     transition,
-    state.data?.schema_review?.contentValidation ?? state.recordedValidation
+    contentValidation(state.data?.schema_review, state.recordedValidation)
   ).filter((check) => check.status !== 'not_applicable');
   const passed = checks.filter((check) => check.status === 'passed').length;
   return (
@@ -527,9 +527,7 @@ function DraftCard() {
         : 'Change status unavailable.'
       : !canEdit && !view.fixedReview
         ? 'Preparing a review requires edit access.'
-        : schema?.status === 'unbound'
-          ? 'Bind a Schema before review.'
-          : undefined);
+        : undefined);
   const error = preparationError || controller.error;
   const saved = proposalChanges(
     composeDraftChangeCards(view.netDiff, view.base, view.current, view.moves)
@@ -737,7 +735,7 @@ function DraftCard() {
                 <p>
                   Schema ·{' '}
                   {schema?.status === 'unbound'
-                    ? 'None bound.'
+                    ? 'None, so values are not checked.'
                     : schema?.status !== 'bound'
                       ? 'Unavailable.'
                       : view.schemaHasChanges

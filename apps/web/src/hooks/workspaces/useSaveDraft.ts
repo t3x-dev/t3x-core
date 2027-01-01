@@ -68,8 +68,6 @@ export function useSaveDraft({
       setSnapshotId(undefined);
       setChecking(true);
       try {
-        if (view.currentSchema?.status === 'unbound')
-          return setProblem({ message: 'This project needs a schema first.', review: true });
         const reason = title.trim() || reviewTitle(view);
         const api = getSharedApiClient().workspaces;
         const { workspaceRevision, compositionRevision, basis } = view;

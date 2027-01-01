@@ -10,7 +10,6 @@ const { api } = vi.hoisted(() => ({
     listPullRequests: vi.fn(),
     listBranches: vi.fn(),
     createBranch: vi.fn(),
-    getCommittedSchemaBinding: vi.fn(),
     getLatestReviewSnapshot: vi.fn(),
     getReviewSnapshot: vi.fn(),
     open: vi.fn(),
@@ -29,7 +28,6 @@ vi.mock('../backend.js', () => ({
     commitTransition: api.commitTransition,
     listPullRequests: api.listPullRequests,
     createBranch: api.createBranch,
-    getCommittedSchemaBinding: api.getCommittedSchemaBinding,
     workspaces: {
       open: api.open,
       getLatestReviewSnapshot: api.getLatestReviewSnapshot,
@@ -99,7 +97,6 @@ beforeEach(() => {
   api.resolveRepository.mockResolvedValue({ project_id: 'p-1' });
   api.getCredentialContext.mockResolvedValue({});
   api.listBranches.mockResolvedValue({ name: 'main', head_commit_hash: head });
-  api.getCommittedSchemaBinding.mockResolvedValue({ status: 'bound' });
   api.open.mockResolvedValue({ workspace_id: 'w-1' });
   api.read.mockResolvedValueOnce(clean).mockResolvedValue(edited);
   api.publish.mockResolvedValue({ kind: 'published' });
@@ -238,11 +235,11 @@ describe('t3x_propose_change', () => {
     expect(api.publish).not.toHaveBeenCalled();
   });
 
-  it('makes no branch when a change on it could not be checked', async () => {
-    api.getCommittedSchemaBinding.mockResolvedValue({ status: 'unbound' });
-    expect((await run({ new_branch: 'trip' })).error.code).toBe('SCHEMA_REQUIRED');
+  it('starts no branch from a repository without commits', async () => {
     api.listBranches.mockResolvedValue({ name: 'main', head_commit_hash: null });
-    expect((await run({ new_branch: 'trip' })).error.code).toBe('SCHEMA_REQUIRED');
+    const { error } = await run({ new_branch: 'trip' });
+    expect(error.code).toBe('NO_COMMITS');
+    expect(error.message).toContain('send ref main');
     expect(api.createBranch).not.toHaveBeenCalled();
   });
 
@@ -342,12 +339,14 @@ describe('t3x_propose_change', () => {
     expect(api.publish).not.toHaveBeenCalled();
   });
 
-  it('saves nothing when the repository has no Schema to check against', async () => {
+  it('works in a repository without a Schema', async () => {
+    const unbound = { currentSchema: { status: 'unbound' } };
     api.read.mockReset();
-    api.read.mockResolvedValue({ ...clean, currentSchema: { status: 'unbound' } });
-    const result = await run();
-    expect(result.error.code).toBe('SCHEMA_REQUIRED');
-    expect(api.publish).not.toHaveBeenCalled();
+    api.read
+      .mockResolvedValueOnce({ ...clean, ...unbound })
+      .mockResolvedValue({ ...edited, ...unbound });
+    expect((await run()).status).toBe('needs_decision');
+    expect(api.publish).toHaveBeenCalledOnce();
   });
 
   it('makes no Review when nothing changes', async () => {

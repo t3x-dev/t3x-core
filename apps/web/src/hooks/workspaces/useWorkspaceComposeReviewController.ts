@@ -465,9 +465,6 @@ export function useWorkspaceComposeReviewController({
         if (authoringView?.hasChanges === false) {
           throw new Error(EMPTY_WORKSPACE_REVIEW);
         }
-        if (inspected && authoringView?.currentSchema?.status === 'unbound') {
-          throw new Error('Choose and save a Schema in Compose before preparing Review.');
-        }
         const documents = authoringReviewDocuments(
           authoringView ? { ...authoringView, selected: null } : null
         );

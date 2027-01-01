@@ -115,14 +115,26 @@ export function isGeneratedChange(view: TransitionGraphViewV1): boolean {
   return view.checks.runner.runs.some((run) => run.predicate.tool.name === POSTURE_TOOL);
 }
 
+/** Why the values of a review were not checked, when that is as it should be. */
+export type ContentValidation = 'not_applicable' | 'no_schema';
+
+export function contentValidation(
+  review: WorkspaceFullSchemaReview | null | undefined,
+  recorded?: 'not_applicable'
+): ContentValidation | undefined {
+  return review?.draft.status === 'unbound' && review.base.status === 'unbound'
+    ? 'no_schema'
+    : (review?.contentValidation ?? recorded);
+}
+
 export function changeCheckRows(
   view: TransitionGraphViewV1,
-  contentValidation?: 'not_applicable'
+  contentValidation?: ContentValidation
 ): ChangeCheckRow[] {
   const { checks } = view;
   const required = new Set(view.capabilities.accept.reasons.map((reason) => reason.code));
   const contentExempt =
-    contentValidation === 'not_applicable' &&
+    contentValidation !== undefined &&
     checks.validation.observation === 'no_statement_observed' &&
     !checks.validation.outcomes.length &&
     !checks.validation.runs.length;
@@ -152,7 +164,9 @@ export function changeCheckRows(
       label: contentExempt ? 'Content validation' : 'Schema validation',
       status: contentExempt ? 'not_applicable' : validation,
       summary: contentExempt
-        ? 'Content validation does not apply because no business content is being submitted. Required fields apply when content is added.'
+        ? contentValidation === 'no_schema'
+          ? 'This project has no schema, so its values are not checked.'
+          : 'Content validation does not apply because no business content is being submitted. Required fields apply when content is added.'
         : validation === 'missing' && required.has('VALIDATION_REQUIRED')
           ? 'Required Schema validation has no recorded evidence.'
           : validationSummary(view, validation),
