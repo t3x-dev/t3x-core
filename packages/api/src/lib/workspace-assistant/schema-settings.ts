@@ -294,16 +294,19 @@ export function createAssistantSchemaSettingsService(
             ? { required: settings.required ?? currentRequired }
             : {}),
         }
-      : renameMappings
-        ? {
-            ...settings,
-            renameContentMode: settings.renameContentMode ?? ('preserve' as const),
-            contentMigration:
-              settings.contentMigration ?? renameMappings[settings.renameContentMode ?? 'preserve'],
-          }
-        : removalMappings
-          ? { ...settings, contentMigration: removalMappings }
-          : settings;
+      : settings.action === 'add_rule'
+        ? { ...settings, definition: proposedDefinition }
+        : renameMappings
+          ? {
+              ...settings,
+              renameContentMode: settings.renameContentMode ?? ('preserve' as const),
+              contentMigration:
+                settings.contentMigration ??
+                renameMappings[settings.renameContentMode ?? 'preserve'],
+            }
+          : removalMappings
+            ? { ...settings, contentMigration: removalMappings }
+            : settings;
     const basis = await resolveWorkspaceSchemaEditBasis(
       c,
       db,

@@ -2,7 +2,6 @@ import type { YValue } from '@t3x-dev/yops';
 import { canonicalJson } from '@t3x-dev/yops/canonical';
 import type { SchemaMode } from '@t3x-dev/yschema';
 import type { ChangeKind, NamedChange } from '@/domain/changes/changePresentation';
-import { reviewChangedFields } from '@/domain/workspaces/reviewComparison';
 import { fieldFormat, fieldTypeLabel } from './fieldTypes';
 import { fieldConstraintLabels } from './fieldValidation';
 import { patternWords } from './patternWords';
@@ -200,54 +199,7 @@ export interface SchemaFieldChange {
   after?: unknown;
 }
 
-const isEmpty = (value: unknown) =>
+export const isEmpty = (value: unknown) =>
   value === undefined ||
   value === false ||
   (value !== null && typeof value === 'object' && !Object.keys(value).length);
-
-/** A new Schema also stores its format, a name that T3X made and empty lists. Nobody wrote those. */
-function isWritten({ node, before, after }: ReturnType<typeof reviewChangedFields>[number]) {
-  const values = [before?.value, after?.value];
-  return !(
-    node.path === 'yschema' ||
-    (node.path === 'name' &&
-      values.every((name) => name === undefined || String(name).startsWith('studio:'))) ||
-    values.every(isEmpty)
-  );
-}
-
-/** One change for each section or field, then the relations and shared rules. */
-export function schemaFieldChanges(
-  before: SchemaDefinition,
-  after: SchemaDefinition
-): SchemaFieldChange[] {
-  const next = schemaFieldRows(after);
-  const { rows: changed } = schemaRowChanges(next, before);
-  const kept = new Set(next.map((row) => row.path));
-  const changes: SchemaFieldChange[] = next.flatMap((row) => {
-    const change = changed.get(row.path);
-    if (!change) return [];
-    const { kind, before: prior } = change;
-    return [
-      {
-        path: row.semanticPath,
-        kind,
-        before: prior && fieldSummary(prior),
-        after: fieldSummary(row),
-      },
-    ];
-  });
-  for (const row of schemaFieldRows(before))
-    if (!kept.has(row.path))
-      changes.push({ path: row.semanticPath, kind: 'removed', before: fieldSummary(row) });
-  const { nodes: _before, ...beforeRest } = before;
-  const { nodes: _after, ...afterRest } = after;
-  for (const row of reviewChangedFields(beforeRest, afterRest).filter(isWritten))
-    changes.push({
-      path: row.node.path,
-      kind: row.kind === 'added' || row.kind === 'removed' ? row.kind : 'edited',
-      before: row.before?.value,
-      after: row.after?.value,
-    });
-  return changes;
-}

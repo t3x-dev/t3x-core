@@ -3,6 +3,7 @@ import type {
   ReportedChangeSourceInput,
   TransitionProtocolValue,
 } from '@t3x-dev/api-client';
+import { SCHEMA_RULE_GUIDE } from '@t3x-dev/yschema';
 /** t3x_edit — compatibility name for a structured_yops Transition proposal. */
 
 import { proposeTransitionHandler, withTransitionApi } from '../transition/index.js';
@@ -67,7 +68,9 @@ export const editDef: ToolDef = {
       schema_settings: {
         type: 'object',
         description:
-          'One exact Schema action using the same confirmation and application service as Workspace chat.',
+          'One exact Schema action using the same confirmation and application service as Workspace chat: {action, nodePath, name, definition, required, intent}. action is add, edit, remove, rename or move, then _node, _slot, _relation or _rule. ' +
+          SCHEMA_RULE_GUIDE +
+          ' A rule uses an empty nodePath. Put its own function in the same definition, as function.',
       },
       project_id: { type: 'string', description: 'Project that owns the Workspace.' },
       workspace_id: { type: 'string', description: 'Existing Repository Workspace.' },

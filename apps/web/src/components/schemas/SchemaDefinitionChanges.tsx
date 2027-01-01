@@ -3,7 +3,7 @@
 import { Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ReviewChangeList } from '@/components/workspaces/ReviewChangeList';
-import { schemaFieldChanges } from '@/domain/schemas/fieldWords';
+import { schemaFieldChanges } from '@/domain/schemas/schemaChanges';
 import type { SchemaDefinition } from '@/domain/schemas/schemaFieldEditing';
 import type { ReviewComparisonRow } from '@/domain/workspaces/reviewComparison';
 import s from './SchemaComparison.module.css';

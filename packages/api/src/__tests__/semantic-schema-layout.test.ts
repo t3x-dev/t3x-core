@@ -39,6 +39,51 @@ const plain = (tree: Tree): Record<string, unknown> => ({
 });
 
 describe('semanticSchemaLayout', () => {
+  it('tells an AI the limits, the warnings, the meaning and the rules between fields', () => {
+    const layout = semanticSchemaLayout(
+      {
+        yschema: '0.1',
+        name: 't3x/trip',
+        nodes: {
+          trip: {
+            synonyms: ['journey'],
+            warn: { requiredSlots: ['goal'] },
+            slots: {
+              start: { type: 'string', format: 'date' },
+              end: { type: 'string', format: 'date' },
+              goal: {
+                type: 'string',
+                maxWords: 12,
+                warn: { maxWords: 6 },
+                synonyms: ['aim'],
+                gapQuestion: 'Why do you go?',
+              },
+            },
+          },
+        },
+        rules: [
+          { id: 'order', kind: 'condition', at: 'trip', check: 'after', fields: ['end', 'start'] },
+        ],
+      },
+      'candidate'
+    );
+    expect(layout.nodes[0]).toMatchObject({
+      meaning: { synonyms: ['journey'] },
+      slots: [
+        { key: 'start', limits: { format: 'date' } },
+        { key: 'end' },
+        {
+          key: 'goal',
+          required: false,
+          limits: { maxWords: 12 },
+          warn: { maxWords: 6, required: true },
+          meaning: { synonyms: ['aim'], gapQuestion: 'Why do you go?' },
+        },
+      ],
+    });
+    expect(layout.conditions).toEqual([expect.objectContaining({ check: 'after' })]);
+  });
+
   it('places schema nodes under the bound root and repeated items under their collection', () => {
     const layout = semanticSchemaLayout(productBrief, 'candidate');
 
@@ -50,8 +95,8 @@ describe('semanticSchemaLayout', () => {
         repeated: false,
         slotsPath: 'content/trees/[key=candidate]/children/[key=product]/slots',
         slots: [
-          { key: 'title', required: true, type: 'string' },
-          { key: 'problem', required: true, type: 'string' },
+          { key: 'title', required: true, type: 'string', limits: { minLength: 1 } },
+          { key: 'problem', required: true, type: 'string', limits: { minLength: 1 } },
         ],
       }),
       expect.objectContaining({

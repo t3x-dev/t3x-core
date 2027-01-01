@@ -23,7 +23,8 @@ export const proposeChangeDef: ToolDef = {
     'Main does not change. It takes your work through a pull request: t3x_create_pull_request.',
     'Always say which branch the change is on: the result names it.',
     'Use it as soon as the person settles or changes something this repository records.',
-    'Read the current values first with t3x_read, so that paths match. Then read the open comments of that branch with t3x_context.',
+    'Read the current values first with t3x_read, so that paths match, and its schema, so that values fit. Then read the open comments of that branch with t3x_context.',
+    'warnings are rules of the Schema that only warn. They never stop a commit: tell the person about each one that your change caused, and offer to correct it.',
     'The result lists every change in the Review as one line: "~ place: before → after", "+ place: new" or "- place: old". Show those lines and the link to the person. With includes_earlier_changes, some lines were already waiting in the Draft; say so.',
   ].join('\n'),
   inputSchema: {
@@ -178,6 +179,16 @@ function failedChecks({ transition: { checks } }: PreparedView) {
           message,
         }))
       : []
+  );
+}
+
+/** Rules that only warn. They never stop a commit, so the person has to hear about them. */
+function brokenWarnings({ transition: { checks } }: PreparedView) {
+  return checks.validation.runs.flatMap(({ predicate }) =>
+    // A field that the Schema does not name is allowed, so it is no warning.
+    ('warnings' in predicate ? (predicate.warnings ?? []) : [])
+      .filter(({ code }) => code !== 'UNDECLARED_FIELD')
+      .map(({ path, message }) => ({ path, message }))
   );
 }
 
@@ -383,8 +394,10 @@ export const proposeChangeHandler: ToolHandler = async (args, options) =>
       );
     });
     const changes = changeLines((draft.writtenChanges ?? draft.netDiff).map(changeLine));
+    const warnings = brokenWarnings(prepared.view);
     const about = {
       branch: ref,
+      ...(warnings.length ? { warnings } : {}),
       ...(new_branch ? { started_from: from } : {}),
       review_page: page,
       ...changes,
