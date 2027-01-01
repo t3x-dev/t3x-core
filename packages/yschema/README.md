@@ -17,6 +17,22 @@ YSchema gives callers a package-level validation surface for catching shape
 issues and preparing deterministic repair operations without requiring an LLM
 in the mutation path.
 
+## Principles
+
+1. **A schema has two parts.** Rules are checked by code. Meaning is never checked: it tells people
+   and AI what a field is for.
+2. **A rule says one thing.** "At most 20 characters" is one rule, "needed when booked" is another.
+3. **Rules combine in one way: all of them hold.** Nobody writes the "and".
+4. **"Or" stays inside one rule,** such as a list of choices, or `is: [booked, paid]`. Rules never
+   form a tree of and/or.
+5. **A rule is an error or a warning.** An error stops a commit, a warning only tells. One field can
+   have both for the same limit.
+6. **Anything unusual is an own function.** It is data, comes with examples, and may use `or`.
+7. **A new word needs a real use** that an own function makes clumsy. The official JSON Schema word
+   comes first. A word never changes its meaning, because old commits are read with it.
+
+[`principles.test.ts`](__tests__/principles.test.ts) holds the package to them.
+
 ## Release status
 
 `@t3x-dev/yschema@1.3.1` is part of the public T3X alpha release surface.
@@ -88,34 +104,27 @@ An error names the exact item, such as `spec/containers/1/image`. Property names
 may use any case. `default`, `provenanceRequired` and `yopsHint` apply to a whole
 field, not to a value inside it.
 
-## Strict, guided and free
+## Fields that the schema does not name
 
-A mode decides what happens when content does not match the schema.
-
-| | Undeclared field | Wrong value | Missing required field |
-| --- | --- | --- | --- |
-| `strict` | Blocks | Blocks | Blocks |
-| `guided` (default) | Warning | Blocks | Blocks |
-| `free` | Allowed | Warning | Warning |
-
-Set `mode` on the schema, and on any node that should differ. A node's mode
-covers everything inside it:
+A section takes other fields unless it says no. `mode: strict` refuses them, and covers everything
+inside the section. Without it, other fields are accepted and listed in `result.warnings`:
 
 ```yaml
 yschema: "0.1"
 name: service
-mode: strict
+mode: strict # no other fields
 nodes:
   service:
     slots:
       image: { type: string }
   notes:
-    mode: free
+    mode: guided # other fields can be added here
 ```
 
-`strict: true` still means `mode: strict`. Warnings are listed in
-`result.warnings` and never affect `valid` or `ready`. A mode does not decide who
-approves a change.
+`strict: true` means the same as `mode: strict`. Warnings never affect `valid` or `ready`.
+
+Schemas from before rules had a level can also say `mode: free`. Every rule in such a part only
+warns. In a new schema, put `warn` on the rules that should only warn.
 
 ## Rules that warn, conditions and own functions
 
