@@ -246,14 +246,15 @@ describe('API Keys Storage', () => {
 
     it('returns null for an expired Credential', async () => {
       const rawKey = testApiKey('expiredcredential123456');
+      const day = 24 * 60 * 60 * 1000;
       await createApiKey(db, {
         name: 'Expired later',
         keyValue: rawKey,
-        expiresAt: new Date('2027-01-01T00:00:00.000Z'),
+        expiresAt: new Date(Date.now() + day),
       });
 
       await expect(
-        findApiKeyByValue(db, rawKey, new Date('2028-01-01T00:00:00.000Z'))
+        findApiKeyByValue(db, rawKey, new Date(Date.now() + 2 * day))
       ).resolves.toBeNull();
     });
   });
