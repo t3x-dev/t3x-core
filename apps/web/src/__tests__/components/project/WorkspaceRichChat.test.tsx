@@ -3509,6 +3509,49 @@ describe('live Workspace Shell replies', () => {
     expect(screen.queryByText('A newer draft is available.')).toBeNull();
   });
 
+  it('gives the commit card the one main button and names the commit once', async () => {
+    await open();
+    api.fetch
+      .mockResolvedValueOnce(proposalResponse())
+      .mockResolvedValueOnce(receipt())
+      .mockImplementationOnce(async () =>
+        turn(
+          'Use the button below.',
+          { kind: 'draft_commit', title: 'Raise the timeout', pullRequest: false },
+          [],
+          { workspaceRevision: 9, compositionRevision: 3 }
+        )
+      );
+    send();
+    api.publishCandidate.mockResolvedValueOnce({
+      kind: 'published',
+      workspaceRevision: 9,
+      compositionRevision: 3,
+      action: saved,
+    });
+    api.read.mockResolvedValue({
+      ...view,
+      hasChanges: true,
+      actions: [saved],
+      workspaceRevision: 9,
+      compositionRevision: 3,
+      selected: { action: saved, cards: preview.cards },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply to draft' }));
+    expect(await screen.findByRole('button', { name: 'Review changes' })).toBeVisible();
+
+    send('Commit it');
+    const commit = within(await screen.findByRole('region', { name: 'Commit' }));
+    expect(await commit.findByRole('button', { name: 'Commit to main' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Review changes' })).toBeNull();
+
+    const title = commit.getByRole('textbox', { name: 'Title of this commit' });
+    expect(title).toHaveValue('Raise the timeout');
+    expect(commit.queryByRole('heading')).toBeNull();
+    fireEvent.change(title, { target: { value: '' } });
+    expect(title).toHaveValue('');
+  });
+
   it('revalidates a restored preview before allowing a save, then keeps the exact result visible', async () => {
     await open();
     api.fetch.mockResolvedValueOnce(proposalResponse()).mockResolvedValueOnce(receipt());

@@ -51,7 +51,7 @@ export function DraftCommit({
   const pathname = usePathname();
   const branch = view.basis.refName;
   const branchField = useId();
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState<string>();
   const [name, setName] = useState<string>();
   const { save, saving, problem } = useSaveDraft({ projectId, workspaceId, onSaved });
   const request = useDraftPullRequest({
@@ -64,7 +64,7 @@ export function DraftCommit({
   // An empty main has nothing that a pull request could be compared with.
   const first = branch === base && view.basis.refHead === null;
   const onlyRequest = !first && (needsPullRequest || pullRequestOnly || !!problem?.pullRequest);
-  const heading = title.trim() || suggestedTitle;
+  const heading = title?.trim() || suggestedTitle;
   const busy = saving || request.busy;
   const asking = name !== undefined;
   const newBranch = (asking ? name : '').trim();
@@ -113,7 +113,7 @@ export function DraftCommit({
           disabled={busy}
           maxLength={120}
           placeholder={suggestedTitle}
-          value={title}
+          value={title ?? suggestedTitle}
           onChange={(event) => setTitle(event.target.value)}
         />
       )}

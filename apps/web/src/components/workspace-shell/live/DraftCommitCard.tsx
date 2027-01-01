@@ -25,12 +25,14 @@ export function DraftCommitCard({ block, active }: { block: Block; active: boole
       // Activity owns its read error and offers to refresh.
     });
   const count = changes.total || (view.schemaHasChanges ? 1 : 0);
+  const naming = !done && !moved && canEdit && active && count > 0;
   return (
     <ChangeCard
       label="Commit"
       stage={done ? 'draft' : active ? 'proposed' : 'earlier'}
       stageLabel={done ? `Committed to ${candidate.targetBranch}` : 'Your draft'}
-      title={block.title}
+      // The form shows the title in a field, ready to change.
+      title={naming ? undefined : block.title}
       proof={
         done || moved
           ? undefined
@@ -40,7 +42,7 @@ export function DraftCommitCard({ block, active }: { block: Block; active: boole
       }
       action={done && <CommitLink candidate={candidate} hash={done} />}
     >
-      {!done && canEdit && (moved || (active && count > 0)) && (
+      {(naming || (!done && canEdit && moved)) && (
         <div className={styles.inCard}>
           <DraftCommit
             projectId={candidate.projectId}
