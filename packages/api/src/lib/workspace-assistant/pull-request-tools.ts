@@ -12,6 +12,7 @@ import { pullRequestComments } from '../pull-request-comments';
 import { buildCompareCandidates } from '../pull-request-comparison';
 import type { AssistantCapabilities } from './contracts';
 import { bounded } from './read-tools';
+import { branchChanges } from './repository-tools';
 import type { ToolContext } from './tool-context';
 
 const activeStatuses = ['draft', 'open', 'checking', 'ready', 'blocked'] as const;
@@ -68,7 +69,7 @@ export function createPullRequestTools(
     ),
     readPullRequests: capability(
       'readPullRequests',
-      'Read T3X pull requests in this repository, and which branches have committed changes ready for one. Give a number to read one pull request with its checks and comments. These are T3X pull requests, not GitHub ones.',
+      'Read T3X pull requests in this repository, and which branches have committed changes ready for one. Give a number to read one pull request with the values it changes, its checks and comments. These are T3X pull requests, not GitHub ones.',
       z
         .object({
           number: z.number().int().positive().optional(),
@@ -84,11 +85,25 @@ export function createPullRequestTools(
             listPullRequestChecks(db, found.pullRequestId),
             listPullRequestActivity(db, found.pullRequestId),
           ]);
+          const heads = new Map(
+            (await findBranchesByProject(db, { projectId, limit: 1000, offset: 0 })).map(
+              ({ name, headCommitHash }) => [name, headCommitHash]
+            )
+          );
+          const into = heads.get(found.targetBranch);
+          const from = heads.get(found.sourceBranch);
+          // A finished pull request has nothing left to compare. Its commit is in the history.
+          const active = activeStatuses.some((status) => status === found.status);
+          const changes =
+            active && into && from
+              ? await branchChanges(db, projectId, into, from, 0, 6_000)
+              : undefined;
           return bounded({
             ...version,
             ...summary(found),
             description: found.description.slice(0, 4000),
-            changes: found.diffSummary,
+            summary: found.diffSummary,
+            ...(changes ? { changes } : {}),
             comments: pullRequestComments(found, activity)
               .slice(-50)
               .map(({ body, about, resolved, created_at }) => ({

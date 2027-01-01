@@ -2,6 +2,7 @@ import type { DraftDocument } from '@t3x-dev/application';
 import { resolveNativeYOpsPath } from '@t3x-dev/core';
 import { describe, expect, it } from 'vitest';
 import {
+  documentChanges,
   outlineDocument,
   RESULT_CHARS,
   readPart,
@@ -107,5 +108,43 @@ describe('parts of a large document', () => {
       path: 'content/nothing',
       missing: true,
     });
+  });
+});
+
+describe('what differs between two versions', () => {
+  const list = (...items: Array<[string, string]>) => ({
+    children: items.map(([key, note]) => ({ key, slots: { note } })),
+  });
+  it('matches items by key, so a new first item does not read as a change of every other', () => {
+    expect(
+      documentChanges(list(['a', 'x'], ['b', 'y']), list(['c', 'z'], ['a', 'x'], ['b', 'w']))
+    ).toEqual({
+      changes: [
+        { path: 'children/[key=c]', after: { key: 'c', slots: { note: 'z' } } },
+        { path: 'children/[key=b]/slots/note', before: 'y', after: 'w' },
+      ],
+      total: 2,
+    });
+  });
+  it('opens a long new part, shows a removed one and reads on', () => {
+    const items = Array.from({ length: 300 }, (_, n): [string, string] => [
+      `k${n}`,
+      'x'.repeat(90),
+    ]);
+    const first = documentChanges({}, list(...items));
+    expect(first.total).toBe(300);
+    expect(first.changes[0]!.path).toBe('children/[key=k0]');
+    const seen = [...first.changes];
+    for (let from = first.nextFrom; from; ) {
+      const page = documentChanges({}, list(...items), from);
+      seen.push(...page.changes);
+      from = page.nextFrom;
+    }
+    expect(new Set(seen.map(({ path }) => path)).size).toBe(300);
+    expect(documentChanges({ a: 1, b: [] }, { b: {} }).changes).toEqual([
+      { path: 'b', before: [], after: {} },
+      { path: 'a', before: 1 },
+    ]);
+    expect(documentChanges(list(...items), list(...items)).total).toBe(0);
   });
 });

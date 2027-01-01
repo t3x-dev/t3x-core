@@ -22,6 +22,8 @@ const toolRoles = {
   readSource: 'read',
   readLink: 'read',
   calculateTable: 'read',
+  readCommits: 'read',
+  compareVersions: 'read',
   readPullRequests: 'read',
   readGitHub: 'read',
   askClarification: 'question',
