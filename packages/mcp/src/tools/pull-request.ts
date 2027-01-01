@@ -5,7 +5,7 @@ import {
   T3xApiError,
   type T3xClient,
 } from '@t3x-dev/api-client';
-import { changeLine } from './change-line.js';
+import { changeLine, changeLines } from './change-line.js';
 import { repositoryBranch } from './repository-location.js';
 import { withTransitionApi } from './transition/index.js';
 import type { ToolDef, ToolHandler } from './types.js';
@@ -155,12 +155,14 @@ export async function describePullRequest(
     branch: pull.source_branch,
     into,
     page: pull.page_url ?? pull.page_path,
-    changes: changes.map(({ node, path, kind, target, source }) =>
-      changeLine({
-        path: place(node, path),
-        ...(kind === 'added' ? {} : { before: target as never }),
-        ...(kind === 'removed' ? {} : { after: source as never }),
-      })
+    ...changeLines(
+      changes.map(({ node, path, kind, target, source }) =>
+        changeLine({
+          path: place(node, path),
+          ...(kind === 'added' ? {} : { before: target as never }),
+          ...(kind === 'removed' ? {} : { after: source as never }),
+        })
+      )
     ),
     checks: pull.checks.map(({ title, status, message }) => ({
       title,

@@ -10,9 +10,9 @@ import {
 import { z } from 'zod';
 import { pullRequestComments } from '../pull-request-comments';
 import { buildCompareCandidates } from '../pull-request-comparison';
+import { branchChanges } from '../repository-reading';
 import type { AssistantCapabilities } from './contracts';
 import { bounded } from './read-tools';
-import { branchChanges } from './repository-tools';
 import type { ToolContext } from './tool-context';
 
 const activeStatuses = ['draft', 'open', 'checking', 'ready', 'blocked'] as const;
@@ -43,6 +43,7 @@ export function createPullRequestTools(
   if (!prepared.input.richMessages) return {};
   const { projectId } = prepared.input;
   const currentBranch = prepared.basis.refName;
+  const firstCommit = prepared.basis.refHead === null;
   return {
     prepareCommit: capability(
       'prepareCommit',
@@ -61,7 +62,13 @@ export function createPullRequestTools(
         .strict(),
       async ({ message, title, pullRequest }) =>
         prepared.compositionRevision > 0
-          ? { status: 'available', message, commit: { title, pullRequest } }
+          ? firstCommit && pullRequest
+            ? {
+                status: 'available',
+                message: `This is the first commit, so a pull request has nothing to compare with yet. Use the button to commit it to ${currentBranch}. The next changes can go through a pull request.`,
+                commit: { title, pullRequest: false },
+              }
+            : { status: 'available', message, commit: { title, pullRequest } }
           : {
               status: 'unavailable',
               message: 'The Draft has no changes yet. A proposal has to be applied to it first.',

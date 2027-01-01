@@ -61,7 +61,9 @@ export function DraftCommit({
     onMoved,
     onOpened: (number) => router.push(pullRequestsHref(projectId, pathname, number)),
   });
-  const onlyRequest = needsPullRequest || pullRequestOnly || !!problem?.pullRequest;
+  // An empty main has nothing that a pull request could be compared with.
+  const first = branch === base && view.basis.refHead === null;
+  const onlyRequest = !first && (needsPullRequest || pullRequestOnly || !!problem?.pullRequest);
   const heading = title.trim() || suggestedTitle;
   const busy = saving || request.busy;
   const asking = name !== undefined;
@@ -180,16 +182,18 @@ export function DraftCommit({
                 Review
               </Button>
             )}
-            <Button
-              key="ask"
-              type="button"
-              variant={onlyRequest ? undefined : 'outline'}
-              disabled={busy || blocked}
-              onClick={openRequest}
-            >
-              <GitPullRequest size={16} aria-hidden="true" />
-              {request.busy ? 'Opening…' : 'Pull request'}
-            </Button>
+            {!first && (
+              <Button
+                key="ask"
+                type="button"
+                variant={onlyRequest ? undefined : 'outline'}
+                disabled={busy || blocked}
+                onClick={openRequest}
+              >
+                <GitPullRequest size={16} aria-hidden="true" />
+                {request.busy ? 'Opening…' : 'Pull request'}
+              </Button>
+            )}
             {!onlyRequest && (
               <Button type="submit" disabled={busy || blocked}>
                 {saving ? 'Committing…' : `Commit to ${branch}`}

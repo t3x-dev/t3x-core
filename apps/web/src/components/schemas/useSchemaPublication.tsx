@@ -6,8 +6,10 @@ import { useEffect, useState } from 'react';
 import { studioPublicationBlocker } from '@/domain/schemas/studioPublication';
 import { useSessionReadEpoch } from '@/hooks/shared/useSession';
 
-const StudioPublishDialog = dynamic(() =>
-  import('./StudioPublishDialog').then((module) => module.StudioPublishDialog)
+const StudioPublishDialog = dynamic(
+  () => import('./StudioPublishDialog').then((module) => module.StudioPublishDialog),
+  // Keep the page in place while the dialog loads.
+  { loading: () => null }
 );
 
 export type PublicationAction = {

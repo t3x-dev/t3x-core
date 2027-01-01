@@ -168,3 +168,22 @@ it('offers nothing to press while the draft is blocked', () => {
   expect(screen.getByRole('button', { name: 'Commit to main' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Pull request' })).toBeDisabled();
 });
+
+it('offers only the commit while main is empty, because a pull request has nothing to compare with', async () => {
+  const empty = view('main');
+  render(
+    <DraftCommit
+      projectId="project"
+      workspaceId="workspace"
+      view={{ ...empty, basis: { ...empty.basis, refHead: null } }}
+      suggestedTitle="First values"
+      pullRequestOnly
+      blocked={false}
+      onMoved={moved}
+      onSaved={saved}
+    />
+  );
+  expect(screen.queryByRole('button', { name: 'Pull request' })).toBeNull();
+  press('Commit to main');
+  await waitFor(() => expect(saved).toHaveBeenCalledWith('sha256:new'));
+});

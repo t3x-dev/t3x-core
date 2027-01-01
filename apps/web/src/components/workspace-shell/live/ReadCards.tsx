@@ -26,7 +26,7 @@ export function ValueSummary({ value }: { value: unknown }) {
     return <p className={styles.value}>{previewDraftValue(value) || 'Empty value'}</p>;
   const list = Array.isArray(value);
   const entries = Object.entries(value);
-  if (!entries.length) return <p>{list ? 'No items' : 'Empty object'}</p>;
+  if (!entries.length) return <p>{list ? 'No items' : 'Nothing inside'}</p>;
   return (
     <ul className={styles.rows}>
       {entries.slice(0, 3).map(([key, item]) => (

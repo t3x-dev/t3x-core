@@ -35,7 +35,7 @@ export function NewProjectForm({
   const id = useId();
   const { name, setup, source } = form;
   const locked = setup.pending || setup.started;
-  const problem = locked ? undefined : name.problem;
+  const problem = locked || form.findingOwner ? undefined : name.problem;
   const ready = setup.started ? Boolean(setup.error) : name.ready && !waiting;
 
   async function submit(event: FormEvent) {

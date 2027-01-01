@@ -36,7 +36,7 @@ vi.mock('@/hooks/explore/useExploreData', () => ({
   }),
 }));
 vi.mock('@/hooks/accounts/useNamespaceAccounts', () => ({
-  useNamespaceAccounts: () => ({ accounts: [] }),
+  useNamespaceAccounts: () => ({ accounts: [{ namespace: { slug: 'ana' } }] }),
 }));
 vi.mock('@/hooks/schemas/useStudioCandidates', () => ({
   useStudioCandidates: () => ({ items: mocks.items, add: mocks.add }),
@@ -155,7 +155,7 @@ it('offers creation without an editable target and preserves the release on the 
   expect(screen.getByText('You don’t have an editable project yet.')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /New project/ })).toHaveAttribute(
     'href',
-    '/t3x-dev/new?returnTo=%2Fexplore%3FcatalogName%3Dteam%252Fdefinition'
+    '/ana/new?returnTo=%2Fexplore%3FcatalogName%3Dteam%252Fdefinition'
   );
   expect(mocks.add).not.toHaveBeenCalled();
 });

@@ -176,14 +176,16 @@ describe('Workspace conversation', () => {
     }
   });
   afterAll(async () => setup?.cleanup());
-  async function fixture(requireOwner: boolean | 'weekly' | 'sourced' | 'empty' = false) {
+  async function fixture(
+    requireOwner: boolean | 'weekly' | 'sourced' | 'empty' | 'no-schema' = false
+  ) {
     const { db } = setup;
     const schema =
       requireOwner === 'weekly'
         ? weekly
         : requireOwner === 'sourced'
           ? sourced
-          : fixtureSchema(requireOwner);
+          : fixtureSchema(requireOwner === true);
     const workspaceId = randomUUID();
     const scope = { projectId, workspaceId };
     await upsertWorkspaceDraft(db, {
@@ -194,7 +196,7 @@ describe('Workspace conversation', () => {
       workspace_state: {
         targetBranch: 'main',
         schemaBindings:
-          requireOwner === 'empty'
+          requireOwner === 'empty' || requireOwner === 'no-schema'
             ? []
             : [
                 {
@@ -459,6 +461,58 @@ describe('Workspace conversation', () => {
     expect(JSON.stringify(second.preview?.cards)).toContain('"timeout":45');
     expect(JSON.stringify(second.preview?.cards)).toContain('search');
     expect(runtime.generateStructured).not.toHaveBeenCalled();
+  });
+
+  it('changes and adds values in a project without a schema, and binds none', async () => {
+    const ask = await fixture('no-schema');
+    const { candidate, scope, context } = await ask(
+      'Set the timeout to 45 and keep a list of contacts.',
+      [
+        write([
+          { operations: [set(timeout, 45)], reason: 'You asked for 45.' },
+          // No schema, so a new part of any name may stand beside the others.
+          {
+            operations: [
+              { append: { path: 'content/trees', value: tree('contacts', { owner: 'Sam' }) } },
+            ],
+            reason: 'You asked for contacts.',
+          },
+        ]),
+      ],
+      [],
+      rich
+    );
+    expect(context.schema).toBeUndefined();
+    await publishWorkspaceGeneration({
+      ...scope,
+      db: setup.db,
+      actor,
+      requestId: 'compose:' + candidate.transitionId,
+      transitionId: candidate.transitionId,
+    });
+    const { current } = await readWorkspaceAuthoring(setup.db, scope);
+    expect(generationValueAtPath(current, timeout)).toBe(45);
+    expect(generationValueAtPath(current, 'content/trees/[key=contacts]/slots/owner')).toBe('Sam');
+    const draft = await findWorkspaceDraft(setup.db, scope.projectId, scope.workspaceId);
+    expect(draft?.workspace_state?.schemaBindings).toEqual([]);
+  });
+
+  it('offers the first commit on main itself, because a pull request has nothing to compare with', async () => {
+    const ask = await fixture();
+    const { reply, conversationId } = await ask(
+      'Open a pull request.',
+      [
+        {
+          name: 'prepareCommit',
+          input: { message: 'Press the button.', title: 'First values', pullRequest: true },
+        },
+      ],
+      [],
+      rich
+    );
+    expect(reply.richMessage.block).toMatchObject({ kind: 'draft_commit', pullRequest: false });
+    const saved = await findTurnsByConversation(setup.db, { conversationId, order: 'asc' });
+    expect(JSON.stringify(saved)).toContain('This is the first commit');
   });
 
   it('moves an item that the same edit adds', async () => {

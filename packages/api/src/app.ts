@@ -99,6 +99,7 @@ import {
   publicIssueRoutes,
   publicPullRequestRoutes,
   pullRequestRoutes,
+  readingRoutes,
   schemaStudioRoutes,
   shareRoutes,
   sourceChatDraftReplyRoutes,
@@ -293,6 +294,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
   api.route('/', projectTransferRoutes);
   api.route('/', importRoutes);
   api.route('/', materialsRoutes);
+  api.route('/', readingRoutes);
   api.route('/', providersRoutes);
   api.route('/', llmRoutes);
   api.route('/', projectChecksRoutes);
@@ -399,6 +401,7 @@ export function createApp(options?: CreateAppOptions): CreateAppResult {
       },
       { name: 'Import', description: 'Import project data from archives' },
       { name: 'Materials', description: 'Imported materials and source documents' },
+      { name: 'Reading', description: 'Small parts of a repository for connected apps' },
       { name: 'Ingest', description: 'External content ingestion' },
       { name: 'Providers', description: 'LLM provider configuration and status' },
       { name: 'Usage', description: 'Token and request usage metering' },

@@ -122,6 +122,33 @@ describe('plain documents', () => {
     ).toEqual({ one: { a: 1 }, two: { b: 2 } });
   });
 
+  it.each([
+    'json',
+    'yaml',
+  ])('keeps the written order in a %s document, but not in the full State', (format) => {
+    const turned = (value: object) => Object.fromEntries(Object.entries(value).reverse());
+    const names = (content: string) => Object.keys(load(content) as object);
+    const plain = {
+      ...fixture({ a: 1, z: 2 }),
+      format,
+      arrange: (v: unknown) => turned(v as object),
+    };
+    expect(names(exportCommittedState({ ...plain, scope: 'document' }).content)).toEqual([
+      'z',
+      'a',
+    ]);
+    expect(names(exportCommittedState(plain).content)).toEqual(['a', 'z']);
+    // The order of a T3X document starts at its root, which the plain file leaves out.
+    const tree = semantic([{ key: 'trip', slots: { end: 2, start: 1 }, children: [] }]);
+    const arrange = (value: unknown) => {
+      const { content, domain } = value as { domain: string; content: { trees: (typeof root)[] } };
+      const trees = content.trees.map((item) => ({ ...item, slots: turned(item.slots) }));
+      return { domain, content: { ...content, trees } };
+    };
+    const file = exportCommittedState({ ...tree, format, scope: 'document', arrange });
+    expect(names(file.content)).toEqual(['start', 'end']);
+  });
+
   it('refuses to drop relations or a field that shares a name', () => {
     const tree = (key: string) => ({ key, slots: {}, children: [] });
     const related = semantic(

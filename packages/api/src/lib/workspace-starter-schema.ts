@@ -88,6 +88,28 @@ export function withStarterSchema(workspace: Record<string, unknown>): Record<st
   };
 }
 
+/** Stands for "no Schema" where a generated change has to name one. It is never bound or listed. */
+export const NO_SCHEMA_NAME = 't3x/no-schema';
+
+/** States no rules, so it accepts whatever a repository without a Schema holds. */
+export const noYSchema = normalizeYSchemaObject({
+  yschema: '0.1',
+  name: NO_SCHEMA_NAME,
+  version: 'v1',
+  mode: 'free',
+  nodes: {},
+});
+
+/** What a generated change is written against: the Schema, the starter for an empty Draft, or none. */
+export function withGenerationSchema(workspace: Record<string, unknown>): Record<string, unknown> {
+  const started = withStarterSchema(workspace);
+  if (Array.isArray(started.schemaBindings) && started.schemaBindings.length > 0) return started;
+  return {
+    ...started,
+    schemaBindings: [{ canonicalName: NO_SCHEMA_NAME, version: noYSchema.version, mode: 'pinned' }],
+  };
+}
+
 /** A document that holds nothing but a person's files. */
 export function isFilesDocument(document: unknown): boolean {
   if (document === null || typeof document !== 'object' || Array.isArray(document)) return false;

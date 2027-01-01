@@ -8,7 +8,10 @@ import ui from './RichMessage.module.css';
 export function ReviewNext({
   action,
   open,
+  showing,
 }: {
+  /** The button goes away while the panel already shows the changes. */
+  showing?: string | null;
   action?: Pick<WorkspaceAuthoringAction, 'actionId' | 'afterRevision'>;
   open: (tool: Tool, source: HTMLButtonElement) => void;
 }) {
@@ -16,6 +19,7 @@ export function ReviewNext({
   if (!draft || !action || !draft.view.hasChanges) return null;
   const { activity, view, changes } = draft;
   if (
+    showing === changes.id ||
     activity.newActivity ||
     action.afterRevision !== view.compositionRevision ||
     !view.actions.some(({ actionId }) => actionId === action.actionId)

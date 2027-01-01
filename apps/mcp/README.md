@@ -26,6 +26,7 @@ other [capabilities](#business-capability-configuration).
 
 Read, edit and commit:
 
+- `t3x_read`
 - `t3x_query`
 - `t3x_extract`, with `sources:write`
 - `t3x_edit`
@@ -33,6 +34,11 @@ Read, edit and commit:
 - `t3x_resolve_repository`
 - `t3x_committed_state`
 - `t3x_open_workspace`
+
+Start with `t3x_read`. It takes the `owner/name` address and returns small parts:
+the values of a branch, a search in them, the history, what one commit or branch
+changed, and a search in the files that people added. A part that is too large comes
+back as an outline with paths to open next.
 
 Use `t3x_resolve_repository` with an `owner/repo` address and explicit branch
 name. It returns the canonical path, project ID, ref, and a `null` head for an
@@ -61,7 +67,8 @@ Use `t3x_propose_change` to do all of this in one call when a person settles or
 changes something. It takes the `owner/name` address, a request ID, YOps and the
 person's exact words. It needs the `workspace:write` and `transitions:prepare`
 capabilities; the connected app is then told to use it without being asked. A
-reason is optional. If the Draft holds the person's own unfinished edits, the
+reason is optional. For a value from a file or a web page, send `file` or `url` and
+quote the exact words; T3X refuses words that are not there. If the Draft holds the person's own unfinished edits, the
 call saves nothing and asks first. To retry, send the same request ID and values.
 
 An app that was connected with commit access works on a branch, never straight

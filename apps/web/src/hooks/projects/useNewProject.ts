@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DEFAULT_OWNER_SLUG } from '@/domain/project/repoPath';
+import { useDefaultOwner } from '@/hooks/accounts/useDefaultOwner';
 import { useNamespaceAccounts } from '@/hooks/accounts/useNamespaceAccounts';
 import { useFreeProjectName } from './useFreeProjectName';
 import { type ProjectSource, useRepositorySetup } from './useRepositorySetup';
@@ -18,12 +18,9 @@ export function useNewProject({
   /** The owner in the address of the page. */
   routeOwner?: string;
 }) {
-  const { activeAccount, accounts } = useNamespaceAccounts();
-  const first =
-    routeOwner ||
-    activeAccount?.namespace.slug ||
-    accounts[0]?.namespace.slug ||
-    DEFAULT_OWNER_SLUG;
+  const { accounts, isLoading } = useNamespaceAccounts();
+  const defaultOwner = useDefaultOwner();
+  const first = routeOwner || defaultOwner || '';
   const [chosenOwner, setOwner] = useState<string>();
   const owner = chosenOwner ?? first;
   const name = useFreeProjectName(owner, suggestion);
@@ -33,6 +30,8 @@ export function useNewProject({
   const setup = useRepositorySetup();
   return {
     owner,
+    /** Nobody knows yet under whose name the project goes. */
+    findingOwner: !owner && isLoading,
     owners: [...new Set([first, ...accounts.map((account) => account.namespace.slug)])],
     setOwner,
     name,

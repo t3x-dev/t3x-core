@@ -108,7 +108,8 @@
 }
 
 .proof:empty,
-.actions:empty {
+.actions:empty,
+.card > footer:has(> .actions:only-child:empty) {
   display: none;
 }
 

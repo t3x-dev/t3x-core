@@ -169,6 +169,18 @@ describe('t3x_propose_change', () => {
     expect(api.publish.mock.calls[0]?.[2].source).toEqual({ quote: input.quote, comment });
   });
 
+  it('names the file or web page that the value comes from, and only one of them', async () => {
+    const file = { material_id: 'mat_1', page: 2 };
+    await run({ file });
+    expect(api.publish.mock.calls[0]?.[2].source).toEqual({ quote: input.quote, file });
+    const url = 'https://example.com/prices';
+    api.read.mockResolvedValueOnce(clean);
+    await run({ url });
+    expect(api.publish.mock.calls[1]?.[2].source).toEqual({ quote: input.quote, url });
+    expect((await run({ file, url })).error.message).toContain('only one of');
+    expect(api.publish).toHaveBeenCalledTimes(2);
+  });
+
   it('saves one change with the exact revisions and returns lines and the Review link', async () => {
     const result = await run({ why: 'Hotels cost more' });
     expect(api.publish).toHaveBeenCalledWith('p-1', 'w-1', {

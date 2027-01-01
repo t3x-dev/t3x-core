@@ -38,6 +38,7 @@ export { providersRoutes } from './providers.openapi';
 export { publicIssueRoutes } from './public-issues.openapi';
 export { publicPullRequestRoutes } from './public-pull-requests.openapi';
 export { pullRequestRoutes } from './pull-requests.openapi';
+export { readingRoutes } from './reading.openapi';
 export { schemaStudioRoutes } from './schema-studio.openapi';
 export { shareRoutes } from './share.openapi';
 export { sourceChatDraftReplyRoutes } from './source-chat-draft-replies.openapi';

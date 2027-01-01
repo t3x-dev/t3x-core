@@ -4,15 +4,22 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { UseThis } from '@/components/project/UseThis';
 
-const mocks = vi.hoisted(() => ({ create: vi.fn(), push: vi.fn(), taken: new Set<string>() }));
+const mocks = vi.hoisted(() => ({
+  create: vi.fn(),
+  push: vi.fn(),
+  taken: new Set<string>(),
+  checked: [] as string[],
+  accounts: { activeAccount: { namespace: { slug: 'ana' } }, accounts: [] } as object,
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock('@/components/schemas/AddToStudio', () => ({ AddToStudio: () => <p>Choose a project</p> }));
 vi.mock('@/commands/projects', () => ({ createProject: mocks.create }));
 vi.mock('@/hooks/accounts/useNamespaceAccounts', () => ({
-  useNamespaceAccounts: () => ({ activeAccount: { namespace: { slug: 'ana' } }, accounts: [] }),
+  useNamespaceAccounts: () => mocks.accounts,
 }));
 vi.mock('@/queries/projects', () => ({
-  checkRepositoryName: async (_owner: string, name: string) => {
+  checkRepositoryName: async (owner: string, name: string) => {
+    mocks.checked.push(owner);
     const available = !mocks.taken.has(name);
     return {
       name: name.replaceAll(' ', '-'),
@@ -62,6 +69,35 @@ it('copies the finished example ', async () => {
   expect(mocks.create).toHaveBeenCalledWith('care-checklist', undefined, 'ana', undefined, {
     template: { ...template, with_content: true },
   });
+});
+
+it('asks about a name only once it knows who the owner is', async () => {
+  const known = mocks.accounts;
+  mocks.checked.length = 0;
+  mocks.accounts = { accounts: [], isLoading: true };
+  const view = show();
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  expect(mocks.checked).toEqual([]);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Create project' })).toBeDisabled();
+  mocks.accounts = known;
+  view.rerender(
+    <UseThis
+      title="Care checklist"
+      source={{
+        ...template,
+        kind: 'template',
+        title: 'Care checklist',
+        content: true,
+        structure: true,
+      }}
+    />
+  );
+  // The open window reads the accounts again.
+  fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'mine' } });
+  await use();
+  await waitFor(() => expect(mocks.create).toHaveBeenCalled());
+  expect(new Set(mocks.checked)).toEqual(new Set(['ana']));
 });
 
 it('keeps only the structure when asked, or when there is no example', async () => {

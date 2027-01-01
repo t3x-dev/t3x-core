@@ -23,8 +23,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { safeExploreReturn } from '@/domain/project/exploreLocation';
-import { DEFAULT_OWNER_SLUG } from '@/domain/project/repoPath';
-import { useNamespaceAccounts } from '@/hooks/accounts/useNamespaceAccounts';
+import { useDefaultOwner } from '@/hooks/accounts/useDefaultOwner';
 import { useSchemaTargets } from '@/hooks/explore/useExploreData';
 import {
   type SchemaImportTarget,
@@ -245,10 +244,11 @@ function Destination({
   const targets = useSchemaTargets(
     new URLSearchParams({ limit: '30', ...(query ? { q: query } : {}) }).toString()
   );
-  const { activeAccount, accounts } = useNamespaceAccounts();
-  const owner = activeAccount?.namespace.slug ?? accounts[0]?.namespace.slug ?? DEFAULT_OWNER_SLUG;
+  const owner = useDefaultOwner();
   const safeReturn = safeExploreReturn(returnTo);
-  const newProjectHref = `/${encodeURIComponent(owner)}/new${safeReturn ? `?${new URLSearchParams({ returnTo: safeReturn })}` : ''}`;
+  const newProjectHref = owner
+    ? `/${encodeURIComponent(owner)}/new${safeReturn ? `?${new URLSearchParams({ returnTo: safeReturn })}` : ''}`
+    : '/repositories';
   const items = targets.data?.items ?? [];
   const selected = items.find((item) => item.projectId === projectId);
   return (

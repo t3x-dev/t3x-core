@@ -65,7 +65,7 @@ export function documentFields({ slots, children }: TreeNode): Record<string, un
 }
 
 /** The file a person wrote: fields without the storage envelope or the schema's root name. */
-function plainDocument(state: State): unknown {
+function plainDocument(state: State, arrange: Arrange = (document) => document): unknown {
   const value = state.value;
   if (
     value === null ||
@@ -73,9 +73,14 @@ function plainDocument(state: State): unknown {
     Array.isArray(value) ||
     (value as Record<string, unknown>).domain !== REPOSITORY_SEMANTIC_CONTENT_DOMAIN
   ) {
-    return value;
+    return arrange(value);
   }
-  const { trees, relations } = decodeRepositorySemanticState(state);
+  // The order is known by the full path, so it comes before the root name goes.
+  const { content } = arrange({
+    domain: REPOSITORY_SEMANTIC_CONTENT_DOMAIN,
+    content: decodeRepositorySemanticState(state),
+  }) as { content: ReturnType<typeof decodeRepositorySemanticState> };
+  const { trees, relations } = content;
   if (relations.length > 0) {
     throw new StateExportDocumentError(
       'This State has relations, which a plain file cannot hold. Export the full State instead.'
@@ -111,7 +116,7 @@ export function exportCommittedState(
     format: string;
     scope?: StateExportScope;
     title?: string;
-    /** Puts the fields of a page or Markdown file in the order people wrote them. */
+    /** Puts the fields of a document in the order people wrote them. The full State keeps its own. */
     arrange?: Arrange;
   }
 ) {
@@ -146,17 +151,18 @@ export function exportCommittedState(
   }
   // Canonicalization validates the protocol value and orders keys before serialization.
   // JSON.parse also removes prototypes without changing the committed value.
-  const value = JSON.parse(
-    canonicalizeProtocolValue(
-      scope === 'document' ? (plainDocument(input.state) as ProtocolValue) : input.state.value
-    )
-  );
+  const canonical = (value: unknown) => canonicalizeProtocolValue(value as ProtocolValue);
+  const arranged = scope === 'document' && input.arrange !== undefined;
+  const source =
+    scope === 'document' ? plainDocument(input.state, input.arrange) : input.state.value;
+  const sorted = canonical(source);
+  const value = JSON.parse(arranged ? JSON.stringify(source) : sorted);
   const content =
     input.format === 'json'
       ? `${JSON.stringify(value, null, 2)}\n`
       : dump(value, {
           schema: JSON_SCHEMA,
-          sortKeys: true,
+          sortKeys: !arranged,
           noRefs: true,
           lineWidth: -1,
           noCompatMode: false,
