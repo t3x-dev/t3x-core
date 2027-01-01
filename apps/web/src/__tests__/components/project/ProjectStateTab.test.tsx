@@ -1008,7 +1008,7 @@ describe('ProjectStateTab', () => {
       expect.stringContaining('tab=workspace-shell')
     );
     fireEvent.click(screen.getByRole('button', { name: 'Code', exact: true }));
-    const code = await screen.findByRole('region', { name: 'Canonical YAML content' });
+    const code = await screen.findByRole('region', { name: 'YAML content' });
     expect(code).toHaveTextContent('{}');
     expect(code).not.toHaveTextContent('checklist');
     expect(screen.getByRole('button', { name: /Expected structure/ })).toHaveAttribute(
@@ -1030,7 +1030,7 @@ describe('ProjectStateTab', () => {
     const tree = await screen.findByRole('region', { name: 'State structure rows' });
     expect(tree).toHaveTextContent('Office workers');
     fireEvent.click(screen.getByRole('button', { name: 'Code', exact: true }));
-    expect(await screen.findByRole('region', { name: 'Canonical YAML content' })).toHaveTextContent(
+    expect(await screen.findByRole('region', { name: 'YAML content' })).toHaveTextContent(
       'Office workers'
     );
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Overview', exact: true }), { button: 0 });
@@ -2658,9 +2658,9 @@ describe('ProjectStateTab', () => {
     expect(within(codeView).queryByRole('button', { name: 'Download' })).not.toBeInTheDocument();
     expect(
       within(codeView).getByRole('complementary', { name: 'Source information' })
-    ).toHaveTextContent('Canonical YAML');
+    ).toHaveTextContent('YAML');
     const codeScroller = within(codeView).getByRole('region', {
-      name: 'Canonical YAML content',
+      name: 'YAML content',
     });
     expect(codeScroller).toHaveAttribute('tabindex', '0');
     const codeScrollArea = codeScroller.closest('[data-slot="state-scroll-area"]');
@@ -2668,7 +2668,7 @@ describe('ProjectStateTab', () => {
     expect(codeScrollArea).toHaveAttribute('data-scroll-axes', 'both');
     expect(codeView.querySelector('code')).toBeInTheDocument();
     expect(within(codeView).getByText('problem:').parentElement).toHaveClass('whitespace-pre');
-    expect(within(codeView).getByRole('heading', { name: 'State tree projection' })).toBeVisible();
+    expect(within(codeView).getByRole('heading', { name: 'State as code' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Version actions' }));
     fireEvent.click(screen.getByRole('button', { name: 'Export State' }));
     expect(screen.getByRole('dialog', { name: 'Export State' })).toHaveTextContent(PRD_COMMIT.hash);

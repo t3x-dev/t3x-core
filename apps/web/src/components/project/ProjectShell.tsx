@@ -2,7 +2,7 @@
 
 import type { RepositoryProfile } from '@t3x-dev/api-client';
 import Link from 'next/link';
-import { type ReactNode, useContext, useEffect } from 'react';
+import { type ReactNode, useContext } from 'react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import headerStyles from '@/components/layout/AppHeader.module.css';
 import {
@@ -14,6 +14,7 @@ import { getProjectTabLabel, type ProjectTabId } from '@/components/project/proj
 import { getProjectRepoPath } from '@/domain/project/repoPath';
 import { repositoryLocation } from '@/domain/project/repositoryLocation';
 import type { YSchemaValidationSummary } from '@/domain/project/yschemaValidation';
+import { useDocumentTitle } from '@/hooks/shared/useDocumentTitle';
 import { rememberRepositorySettingsReturn } from '@/utils/repositorySettingsReturn';
 import { NamespaceLink } from './NamespaceHeader';
 import { ProjectShellLayoutContext } from './ProjectShellLayoutContext';
@@ -95,15 +96,8 @@ export function ProjectShell({
   let title = `${repositoryName} · T3X`;
   if (activeTab !== 'state' || pageTitle) title = `${sectionTitle} · ${title}`;
   else if (description) title = `${repositoryName}: ${description}`;
-  useEffect(() => {
-    if (pageTitle === null) return;
-    // The repository identity is resolved by the client route after access checks.
-    const previousTitle = document.title;
-    document.title = title;
-    return () => {
-      if (document.title === title) document.title = previousTitle;
-    };
-  }, [pageTitle, title]);
+  // The repository identity is resolved by the client route after access checks.
+  useDocumentTitle(pageTitle === null ? null : title);
 
   // Route content still owns its exact object title when the layout owns navigation.
   if (hasLayoutShell) return children;

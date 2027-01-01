@@ -28,7 +28,8 @@ export function useFreeProjectName(owner: string, suggestion: string) {
   const taken = check.result?.valid === true && !check.result.available;
   const search = typed === undefined || taken;
   useEffect(() => {
-    if (!search) return;
+    // Without an owner there is nothing to look in, and asking anyway is refused.
+    if (!search || !owner) return;
     let stopped = false;
     void findFreeName(owner, wanted, () => stopped).then(
       (free) => {

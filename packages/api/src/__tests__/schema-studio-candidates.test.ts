@@ -3,6 +3,7 @@ import {
   findWorkspaceDraft,
   insertProject,
   listSchemaStudioCandidates,
+  saveWrittenFieldOrder,
   updateYSchemaArtifactIdentity,
   upsertWorkspaceDraft,
   upsertYSchemaArtifactVersion,
@@ -303,6 +304,17 @@ it('binds layered checks and review hashes to the saved candidate revision', asy
   );
   const repeated = (await (await preview(firstInput)).json()).data;
   expect(repeated.reviewHash).toBe(first.reviewHash);
+  // The editor lists sections in the order people wrote them. What is reviewed stays the same.
+  const names = Object.keys(first.schema.nodes);
+  expect(names.length).toBeGreaterThan(1);
+  await saveWrittenFieldOrder(
+    db,
+    target,
+    [...names].reverse().map((name) => [name])
+  );
+  const arranged = (await (await preview(firstInput)).json()).data;
+  expect(Object.keys(arranged.schema.nodes)).toEqual([...names].reverse());
+  expect(arranged.reviewHash).toBe(first.reviewHash);
 
   const updated = (
     await (

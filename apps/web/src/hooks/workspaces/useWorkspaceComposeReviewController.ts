@@ -559,7 +559,7 @@ export function useWorkspaceComposeReviewController({
         }
 
         if (!onPrepareDraft) {
-          throw new Error('Prepare the current Compose draft before Review.');
+          throw new Error('Prepare the current draft before Review.');
         }
         const prepared = await onPrepareDraft(workingCandidate, {});
         if (!isCurrent() || generation !== reviewGenerationRef.current) return false;

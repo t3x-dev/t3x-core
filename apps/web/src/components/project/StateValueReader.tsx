@@ -24,7 +24,7 @@ export function StateValueReader({
   if (!entries.length)
     return (
       <span className="text-xs text-[var(--text-tertiary)]">
-        {Array.isArray(value) ? 'Empty list' : 'Empty object'}
+        {Array.isArray(value) ? 'Empty list' : 'Nothing inside'}
       </span>
     );
   if (

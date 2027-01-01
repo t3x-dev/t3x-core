@@ -37,7 +37,7 @@ function* summarizeFields(
       return;
     }
     if (path.length === 0) return;
-    yield { path, value: Array.isArray(value) ? 'Empty list' : 'Empty object' };
+    yield { path, value: Array.isArray(value) ? 'Empty list' : 'Nothing inside' };
     return;
   }
 

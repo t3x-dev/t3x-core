@@ -48,6 +48,18 @@ const edited =
   "yschema: '0.1'\nname: example\nnodes: {}\nrules:\n  - id: documented\n    description: Human review\n";
 
 describe('Schema YAML editor', () => {
+  it('takes a pasted Schema with its own name and keeps the name of this one', async () => {
+    const { change, onSave } = setup();
+    expect(screen.queryByText(/stay as they were/)).toBeNull();
+    change(edited.replace('name: example', 'name: another\nversion: "7"'));
+    expect(screen.getByText(/stay as they were/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    const [saved] = onSave.mock.calls[0];
+    expect(saved).toMatchObject({ name: 'example', rules: [{ id: 'documented' }] });
+    expect(saved).not.toHaveProperty('version');
+  });
+
   it('keeps advanced settings in the draft and closes with Done', async () => {
     const { change, onSave, onOpenChange } = setup();
     change(edited);

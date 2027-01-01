@@ -141,7 +141,7 @@ export function StateCodeView({
     <div className={`${styles.card} ${renderLayout ? styles.embeddedCard : ''}`}>
       <header className={styles.toolbar}>
         <div className={styles.titleGroup}>
-          <h2>State tree projection</h2>
+          <h2>State as code</h2>
         </div>
 
         <div className={styles.controls}>
@@ -266,11 +266,7 @@ export function StateCodeView({
         <StateScrollArea
           ref={viewport}
           label={
-            mode === 'json'
-              ? 'JSON content'
-              : mode === 'raw'
-                ? 'Raw YAML content'
-                : 'Canonical YAML content'
+            mode === 'json' ? 'JSON content' : mode === 'raw' ? 'Raw YAML content' : 'YAML content'
           }
           horizontal
           className={cn(styles.codeArea, 'min-h-0 flex-1')}
@@ -317,7 +313,7 @@ export function StateCodeView({
 
         <div className={styles.statusRow}>
           <FileText aria-hidden="true" />
-          <span>{modeLabel === 'YAML' ? 'Canonical YAML' : modeLabel}</span>
+          <span>{modeLabel}</span>
           <span aria-hidden="true">·</span>
           <span>Read-only</span>
           <span>· {error ? '—' : lines.length} lines</span>
@@ -345,7 +341,7 @@ export function StateCodeView({
         <h3>Source</h3>
         <dl>
           <dt>Format</dt>
-          <dd>{modeLabel === 'YAML' ? 'Canonical YAML' : modeLabel}</dd>
+          <dd>{modeLabel}</dd>
           <dt>Lines</dt>
           <dd>{error ? '—' : lines.length}</dd>
           <dt>Size</dt>

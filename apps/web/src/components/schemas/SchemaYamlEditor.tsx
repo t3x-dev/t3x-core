@@ -16,6 +16,20 @@ import { WorkspaceYOpsEditor } from '@/components/workspaces/WorkspaceYOpsEditor
 import { schemaDefinitionError } from '@/domain/schemas/fieldValidation';
 import type { SchemaSaveState } from '@/types/schemas';
 
+const IDENTITY = ['name', 'version', 'description'] as const;
+
+/** A pasted Schema may come with its own name. The one in this project keeps its own. */
+function keepIdentity(definition: Record<string, unknown>, own?: Record<string, unknown>) {
+  if (!own || IDENTITY.every((key) => definition[key] === own[key]))
+    return { definition, kept: false };
+  const named = { ...definition };
+  for (const key of IDENTITY) {
+    if (own[key] === undefined) delete named[key];
+    else named[key] = own[key];
+  }
+  return { definition: named, kept: true };
+}
+
 export function SchemaYamlEditor({
   open,
   onOpenChange,
@@ -89,14 +103,16 @@ export function SchemaYamlEditor({
         const invalid = schemaDefinitionError(definition);
         if (invalid) throw new Error(invalid);
       }
-      return { definition, error: undefined };
+      const named = keepIdentity(definition, initialDefinition);
+      return { ...named, error: undefined };
     } catch (cause) {
       return {
         definition: undefined,
+        kept: false,
         error: cause instanceof Error ? cause.message : 'Invalid Schema YAML.',
       };
     }
-  }, [yaml, autoSave]);
+  }, [yaml, autoSave, initialDefinition]);
   const dirty = needsSave || yaml !== baseline;
   useEffect(() => {
     if (!open || !dirty) return;
@@ -252,6 +268,10 @@ export function SchemaYamlEditor({
               >
                 {parsed.error || error}
               </p>
+            ) : parsed.kept ? (
+              <output className="shrink-0 border-t border-[var(--stroke-divider)] px-4 py-2 text-xs text-[var(--text-secondary)]">
+                The name, version and description stay as they were. Everything else is used.
+              </output>
             ) : null}
           </div>
         </div>
