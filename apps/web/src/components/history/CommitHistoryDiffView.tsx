@@ -4,6 +4,7 @@ import { ArrowRight, ArrowUpRight, GitBranch, GitMerge } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo } from 'react';
 import { CommittedChanges } from '@/components/diff/CommittedChanges';
+import { Person } from '@/components/shared/Person';
 import { When } from '@/components/shared/When';
 import { committedStateDiff } from '@/domain/diff/committedStateDiff';
 import { commitByline, shortHash } from '@/domain/format/formatters';
@@ -181,14 +182,18 @@ export function CommitHistoryDiffCard({
       {!inline && <h2>{title}</h2>}
       <div className={styles.commitMeta}>
         <span title={commitByline(commit)}>
-          {commit.committed_by
-            ? merge
-              ? 'Merged by '
-              : 'Committed by '
-            : commit.decided_by
-              ? 'Decided by '
-              : ''}
-          {account || participantName(commit, actorName)}
+          {merge && actor
+            ? 'Merged by '
+            : commit.committed_by
+              ? 'Committed by '
+              : commit.decided_by
+                ? 'Decided by '
+                : ''}
+          <Person
+            id={actor?.id}
+            projectId={commit.project_id}
+            name={account || participantName(commit, actorName)}
+          />
           {!merge && apps.length > 0 && ` with ${apps.join(' and ')}`}
         </span>
         <When at={commit.committed_at} />

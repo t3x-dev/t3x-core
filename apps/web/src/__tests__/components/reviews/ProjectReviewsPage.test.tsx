@@ -12,6 +12,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(state.search),
 }));
 vi.mock('@/hooks/accounts/useActorLabel', () => ({
+  usePerson: () => ({}),
   useActorLabel: () => (id: string) => (id.startsWith('agent:') ? 'Claude for @dana' : '@kim'),
   useActorName: () => () => '@kim',
   useAppNames: () => [],

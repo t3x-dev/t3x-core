@@ -96,6 +96,7 @@ vi.mock('@/infrastructure/auth', async (importOriginal) => ({
   getAuthMe: api.me,
 }));
 vi.mock('@/hooks/accounts/useActorLabel', () => ({
+  usePerson: () => ({}),
   useActorLabel: () => (id: string) => (id === 'human:local-user' ? 'You' : id),
   useActorName: () => (id: string) => id,
   useAppNames: () => [],

@@ -1,5 +1,4 @@
-.page,
-.receipt {
+.page {
   display: flex;
   gap: 12px 20px;
   flex-wrap: wrap;
@@ -14,25 +13,6 @@
 .page {
   max-width: var(--project-page-max-width, 1264px);
   margin-inline: auto;
-}
-.receipt span {
-  flex: 1;
-  min-width: 180px;
-  overflow-wrap: anywhere;
-}
-.receipt a,
-.receipt button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--accent-commit);
-  text-decoration: var(--link-line);
-  text-underline-offset: 3px;
-  font-weight: 500;
-}
-.receipt a svg {
-  width: 14px;
-  height: 14px;
 }
 .listPage {
   width: 100%;

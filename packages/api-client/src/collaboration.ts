@@ -109,7 +109,13 @@ export const SearchCollaborationUsersResponseSchema = z
 export const ResolveCollaborationUsersResponseSchema = z
   .object({
     users: z
-      .array(CollaborationUserSearchResultSchema.extend({ username: CollaborationUsernameSchema }))
+      .array(
+        CollaborationUserSearchResultSchema.extend({
+          username: CollaborationUsernameSchema,
+          /** The address of the person's own page, such as /maya. */
+          namespace: z.string().nullable().optional(),
+        })
+      )
       .max(100),
   })
   .strict();

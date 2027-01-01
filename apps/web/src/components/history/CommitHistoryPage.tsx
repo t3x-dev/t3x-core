@@ -13,7 +13,7 @@ import { BranchLoadError } from '@/components/project/BranchLoadError';
 
 import { Button } from '@/components/ui/button';
 import { formatUserFacingError } from '@/domain/format/errors';
-import { commitByline, shortHash } from '@/domain/format/formatters';
+import { commitActor, commitByline, shortHash } from '@/domain/format/formatters';
 import { commitActorIds, historyParticipants, revisionLabel } from '@/domain/history/historySearch';
 import { historyTimeline } from '@/domain/history/historyTimeline';
 import { comparisonHref, historyLocation } from '@/domain/project/historyLocation';
@@ -794,13 +794,14 @@ function CommitHistoryContent({
             commits.length > 0 &&
             (visibleCommits.length > 0 ? (
               <div data-intro-target="history-timeline">
-                <ItemList label="Commits" columns={['Name', 'Change', 'Branch', 'Status', 'Time']}>
+                <ItemList label="Commits" columns={['Name', 'Change', 'Branch', 'Who', 'Time']}>
                   {visibleCommits.map((item) => {
                     const { hash } = item.commit;
                     return (
                       <CommitHistoryRow
                         key={hash}
                         item={item}
+                        who={commitActor(item.commit, actorName)}
                         isActive={activeHash === hash}
                         open={targetHash === hash && collapsed !== hash}
                         onOpen={toggleRow}

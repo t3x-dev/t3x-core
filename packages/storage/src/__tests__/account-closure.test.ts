@@ -154,7 +154,13 @@ describe('Closing and erasing an account', () => {
     expect(await searchUserProfiles(db, 'ann')).toEqual([]);
     expect(await findUserProfilesByIds(db, [ann.id, bo.id])).toEqual(
       expect.arrayContaining([
-        { id: ann.id, username: 'deleted-user', name: 'Deleted user', avatarUrl: null },
+        {
+          id: ann.id,
+          username: 'deleted-user',
+          name: 'Deleted user',
+          avatarUrl: null,
+          namespace: null,
+        },
         expect.objectContaining({ id: bo.id, username: 'bo-user' }),
       ])
     );

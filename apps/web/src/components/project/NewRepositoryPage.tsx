@@ -3,11 +3,12 @@
 import { ArrowLeft, Ellipsis, FileUp, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NamespaceHeader } from '@/components/project/NamespaceHeader';
 import { Button } from '@/components/ui/button';
 import { safeExploreReturn } from '@/domain/project/exploreLocation';
 import { namespaceSettingsHref } from '@/domain/settingsLocation';
+import { useNewProjectOwner } from '@/hooks/accounts/useNewProjectOwner';
 import { usePublicRepository } from '@/hooks/explore/useExploreData';
 import { useExploreEditorPicks } from '@/hooks/explore/useExploreEditorPicks';
 import { useNewProject } from '@/hooks/projects/useNewProject';
@@ -25,6 +26,11 @@ export function NewRepositoryPage() {
   const params = useParams<{ owner?: string | string[] }>();
   const routeOwner = (Array.isArray(params.owner) ? params.owner[0] : params.owner) || '';
   const router = useRouter();
+  // A guest cannot add a project to the account of somebody else, so theirs starts in their own.
+  const place = useNewProjectOwner(routeOwner);
+  useEffect(() => {
+    if (place.foreign) router.replace(`/${place.owner}/new`);
+  }, [place.foreign, place.owner, router]);
   const returnTo = safeExploreReturn(useSearchParams()?.get('returnTo'));
 
   // Someone who comes from a Schema has already chosen what to start with.
@@ -159,8 +165,8 @@ export function NewRepositoryPage() {
                     <>
                       <strong>Everything in the file</strong>
                       <p>
-                        All versions with who approved them, branches, schemas, sources and files.
-                        Nobody who had access to the old project gets access to this one.
+                        All commits with their authors, branches, schemas, sources and files. Nobody
+                        who had access to the old project gets access to this one.
                       </p>
                     </>
                   ) : returnTo ? (

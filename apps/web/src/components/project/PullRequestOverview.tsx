@@ -1,11 +1,9 @@
 import type { PullRequestComment } from '@t3x-dev/api-client';
-import { ArrowRight, GitBranch, ListChecks, UserRound } from 'lucide-react';
-import Link from 'next/link';
+import { GitBranch, ListChecks } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 import { ChangesCard } from '@/components/changes/ChangesCard';
 import { NumberedWords } from '@/components/issues/NumberedWords';
 import { CheckBlocks, Fact, Facts } from '@/components/page/Facts';
-import { shortHash } from '@/domain/format/formatters';
 import type { ItemStatus } from '@/domain/format/itemStatus';
 import { changePlaces } from '@/domain/format/valueText';
 import { passedCheckCount } from '@/domain/project/checks';
@@ -37,11 +35,9 @@ export function PullRequestOverview({
   projectId,
   repositoryPath,
   pullRequest,
-  authorLabel,
   reviewState,
   outdated,
   canDecide,
-  resultHref,
   onOpenChange,
   onOpenTab,
   comments: commentActions,
@@ -59,12 +55,10 @@ export function PullRequestOverview({
     checks?: PullRequestCheck[];
     comments?: PullRequestComment[];
   };
-  authorLabel: string;
   reviewState: MergeReviewLoadState;
   /** A branch moved after these checks ran. */
   outdated: boolean;
   canDecide: boolean;
-  resultHref?: string;
   onOpenChange: (path: string, field?: string) => void;
   onOpenTab: (tab: 'structured-diff' | 'checks' | 'activity') => void;
   /** Left out for a person who only reads. */
@@ -156,20 +150,7 @@ export function PullRequestOverview({
           icon={<GitBranch />}
           tone="branch"
         />
-        <Fact
-          name="Opened by"
-          value={authorLabel}
-          icon={<UserRound />}
-          tone="sources"
-          onOpen={() => onOpenTab('activity')}
-        />
       </Facts>
-      {resultHref && pullRequest.mergeCommitId && (
-        <Link className={styles.result} href={resultHref} title={pullRequest.mergeCommitId}>
-          Result commit <code>{shortHash(pullRequest.mergeCommitId)}</code>
-          <ArrowRight aria-hidden="true" size={14} />
-        </Link>
-      )}
       <PullRequestComments
         projectId={projectId}
         repositoryPath={repositoryPath}

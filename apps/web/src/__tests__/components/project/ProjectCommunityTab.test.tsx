@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   guests: { data: undefined as unknown, error: null as Error | null, isLoading: false },
   members: { data: undefined as unknown, error: null as Error | null, isLoading: false },
   canManageGuests: false,
+  collaboration: vi.fn(),
   namespaceCollaboration: vi.fn(),
   prs: vi.fn(),
   commits: vi.fn(),
@@ -24,10 +25,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/hooks/accounts/useProjectCollaboration', () => ({
-  useProjectCollaboration: () => ({
-    guestsQuery: mocks.guests,
-    canManageGuests: mocks.canManageGuests,
-  }),
+  useProjectCollaboration: (...args: unknown[]) => {
+    mocks.collaboration(...args);
+    return { guestsQuery: mocks.guests, canManageGuests: mocks.canManageGuests };
+  },
 }));
 const accountQuery = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/accounts/useNamespaceAccounts', () => ({
@@ -83,6 +84,29 @@ describe('ProjectCommunityTab', () => {
     expect(mocks.prs).not.toHaveBeenCalled();
     expect(mocks.commits).not.toHaveBeenCalled();
     expect(mocks.workspaces).not.toHaveBeenCalled();
+  });
+
+  it('shows an invited person who works here, and never asks for the invitations', async () => {
+    mocks.commits.mockResolvedValue([
+      {
+        project_id: 'p1',
+        hash: `sha256:${'a'.repeat(64)}`,
+        address_number: '4',
+        committed_at: '2026-12-31T00:00:00Z',
+        message: 'Book the hotel',
+        parents: ['b', 'c'],
+        decided_by: { kind: 'human', id: 'user:user_m' },
+      },
+    ]);
+    render(<ProjectCommunityTab projectId="p1" canManagePeople={false} />);
+    const people = await screen.findByRole('table', { name: 'Contributors' });
+    expect(people).toHaveTextContent('Commit #4Book the hotel');
+    expect(people).not.toHaveTextContent('Decision');
+    expect(mocks.collaboration).toHaveBeenLastCalledWith(
+      'p1',
+      expect.objectContaining({ enabled: false })
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('deduplicates namespace members and project guests while retaining both scopes', async () => {

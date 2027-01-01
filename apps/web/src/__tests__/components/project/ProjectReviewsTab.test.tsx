@@ -366,13 +366,47 @@ describe('ProjectReviewsTab', () => {
     pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
     pullRequestApi.fetchPullRequest.mockResolvedValue(merged);
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={7} />);
-    const link = await screen.findByRole('link', { name: /Result commit/ });
+    const link = await screen.findByRole('link', { name: /^Commit / });
     const href = new URL(link.getAttribute('href')!, location.href);
     expect(href.searchParams.get('commit')).toBe('sha256:result');
     expect(href.searchParams.get('branch')).toBe(merged.target_branch);
     expect(href.searchParams.get('returnTo')).toBe(
       '/project/proj_real?tab=pull-requests&pr=7&prTab=overview'
     );
+  });
+  it('says who opened and who merged a pull request, and when', async () => {
+    pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
+    const event = { ...blockedPullRequestDetail.activity?.[0], message: '', details: null };
+    pullRequestApi.fetchPullRequest.mockResolvedValue({
+      ...blockedPullRequestDetail,
+      number: 7,
+      status: 'merged',
+      author_id: 'human:local-user',
+      merge_commit_id: 'sha256:result',
+      activity: [
+        {
+          ...event,
+          id: 'a',
+          type: 'created',
+          actor_id: 'human:local-user',
+          created_at: '2026-10-30T00:00:00Z',
+        },
+        {
+          ...event,
+          id: 'b',
+          type: 'merged',
+          actor_id: 'human:local-user',
+          created_at: '2026-10-31T00:00:00Z',
+        },
+      ],
+    });
+    render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={7} />);
+    const merged = (await screen.findByText('Merged into main')).closest('p')!;
+    expect(merged).toHaveTextContent('Merged into main by You');
+    expect(merged.querySelector('time')).toHaveAttribute('datetime', '2026-10-31T00:00:00Z');
+    const opened = screen.getByText(/^Opened by/);
+    expect(opened).toHaveTextContent('Opened by You');
+    expect(opened.querySelector('time')).toHaveAttribute('datetime', '2026-10-30T00:00:00Z');
   });
   it('shows exact actor and revision facts in the pull request audit trail', async () => {
     pullRequestApi.fetchMergeReview.mockReturnValue(new Promise(() => {}));
@@ -475,7 +509,7 @@ describe('ProjectReviewsTab', () => {
     const section = await screen.findByRole('region', { name: 'Pull request audit trail' });
     const events = within(section).getAllByRole('listitem');
     expect(events.map((e) => e.querySelector('h3')?.textContent)).toEqual([
-      'Created',
+      'Opened',
       'Commented',
       'Merged',
     ]);
@@ -1390,7 +1424,7 @@ describe('ProjectReviewsTab', () => {
       await screen.findByText(/You cannot merge into main.*Ask someone with merge access/)
     ).toBeVisible();
     expect(prStatus()).toBe('Blocked');
-    expect(screen.queryByRole('link', { name: /Result commit/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^Commit / })).toBeNull();
     expectNoMerge();
     expect(pullRequestApi.mergePullRequest).toHaveBeenCalledTimes(1);
   });
@@ -2381,11 +2415,11 @@ describe('ProjectReviewsTab', () => {
     });
     pullRequestApi.fetchMergeReview.mockResolvedValue(conflictReview);
     render(<ProjectReviewsTab projectId="proj_real" initialPullRequestNumber={1} />);
-    await screen.findByText('Merged into main.');
+    await screen.findByText('Merged into main');
     expect(prStatus()).toBe('Done');
     expect(screen.queryByText('Needs decision')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Changes' }));
-    expect(screen.getByText('Merged into main.')).toBeVisible();
+    expect(screen.getByText('Merged into main')).toBeVisible();
     expect(await screen.findByRole('heading', { name: 'Recorded decision' })).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Keep main: candidate.product.problem' })

@@ -14,6 +14,17 @@ import {
   RepositoryStateDomainUnsupportedError,
 } from './repository-state-transition';
 
+/**
+ * The words of a new pull request: what a person wrote about the branch, or else its name, so that
+ * "one-more-night" reads as "One more night". An AI tool marks its own branch to find it again.
+ */
+export function suggestedPullRequestWords(branch: { name: string; description?: string | null }) {
+  const written = branch.description?.trim() ?? '';
+  const description = /^Started by t3x_propose_change, request \S+$/.test(written) ? '' : written;
+  const name = branch.name.replace(/[-_\s]+/g, ' ').trim() || branch.name;
+  return { title: description || name.charAt(0).toUpperCase() + name.slice(1), description };
+}
+
 const ComparedBranchSchema = z.object({
   id: z.string(),
   branch: z.string(),
@@ -163,9 +174,8 @@ export async function buildCompareCandidates(
         id: `${projectId}:compare:${branch.branchId}`,
         branch: branch.name,
         base_branch: baseBranch.name,
-        title: branch.description?.trim() || `Merge ${branch.name}`,
         // A pull request already names its branches. Only words that a person wrote describe it.
-        description: branch.description?.trim() ?? '',
+        ...suggestedPullRequestWords(branch),
         head_commit_id: branch.headCommitHash,
         base_commit_id: baseBranch.headCommitHash,
         updated_at: branch.updatedAt.toISOString(),

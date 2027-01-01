@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   query: '',
   create: vi.fn(),
   push: vi.fn(),
+  replace: vi.fn(),
+  place: { owner: 'ana', foreign: false },
   read: vi.fn(),
   accounts: [] as { namespace: { slug: string } }[],
   setup: { pending: false, started: false, error: null as string | null },
@@ -16,7 +18,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(mocks.query),
   useParams: () => ({ owner: 'ana' }),
   usePathname: () => '/ana/new',
-  useRouter: () => ({ push: mocks.push }),
+  useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
 }));
 vi.mock('@/components/project/NamespaceHeader', () => ({ NamespaceHeader: () => null }));
 vi.mock('@/queries/projects', () => ({
@@ -27,6 +29,9 @@ vi.mock('@/queries/projects', () => ({
     available: Boolean(name) && name !== 'recipes',
     message: name ? 'This name is taken.' : 'Enter a name.',
   }),
+}));
+vi.mock('@/hooks/accounts/useNewProjectOwner', () => ({
+  useNewProjectOwner: () => mocks.place,
 }));
 vi.mock('@/hooks/accounts/useNamespaceAccounts', () => ({
   useNamespaceAccounts: () => ({ accounts: mocks.accounts }),
@@ -85,6 +90,13 @@ async function press(name = 'Create project') {
   await waitFor(() => expect(button).toBeEnabled());
   fireEvent.click(button);
 }
+
+it('goes to the own account of a person who is only a guest at this one', async () => {
+  mocks.place = { owner: 'leo', foreign: true };
+  render(<NewRepositoryPage />);
+  mocks.place = { owner: 'ana', foreign: false };
+  expect(mocks.replace).toHaveBeenCalledWith('/leo/new');
+});
 
 it('makes an empty private project in one press', async () => {
   render(<NewRepositoryPage />);

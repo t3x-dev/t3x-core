@@ -27,7 +27,7 @@ function ContributionLink({ item }: { item: Contribution }) {
   );
 }
 
-function RecentWork({
+export function RecentWork({
   items,
   loading,
   failed,

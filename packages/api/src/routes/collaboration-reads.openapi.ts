@@ -234,6 +234,7 @@ collaborationReadRoutes.openapi(resolveUsersRoute, async (c) => {
         username: user.username,
         display_name: user.name,
         avatar_url: user.avatarUrl || null,
+        namespace: user.namespace,
       })),
     },
   });

@@ -13,6 +13,7 @@ import { useReviewSources } from '@/components/workspaces/ReviewSources';
 import { documentChanges } from '@/domain/workspaces/proposalChanges';
 
 vi.mock('@/hooks/accounts/useActorLabel', () => ({
+  usePerson: () => ({}),
   useActorLabel: () => (id: string) => (id === 'user:dana' ? '@dana' : 'AI agent'),
   useActorName: () => () => undefined,
   useAppNames: () => [],
