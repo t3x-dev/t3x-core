@@ -140,6 +140,7 @@ async function readSharedValues(db: AnyDB, projectId: string, branch: string): P
       return {
         hash: commit.id,
         message: commit.message,
+        changed_paths: commit.changed_paths,
         operations: commit.operation_count,
         // An app or an unknown account is named by its kind, never by a stored credential.
         who: actor ? (names.get(actor.id) ?? (actor.kind === 'human' ? null : 'An app')) : null,

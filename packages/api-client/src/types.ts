@@ -76,7 +76,7 @@ export interface Project {
   /** The newest commit on any branch, on lists that include counts. */
   /** How many values main holds, on lists that ask for it. Left out for a very large State. */
   fields_count?: number | null;
-  last_change?: { message: string | null; at: string } | null;
+  last_change?: { message: string | null; at: string; changed_paths?: string[] } | null;
 }
 
 export interface ProjectWithStats extends Project {
@@ -320,6 +320,8 @@ export interface CommitDisplayFields {
   decided_by?: TransitionActorRef | null;
   operation_count?: number;
   message?: string | null;
+  /** The places that name a commit without a message. */
+  changed_paths?: string[];
   /** Entries renamed or moved since the first parent, oldest first. */
   moves?: Array<{ from: string; to: string }>;
 }

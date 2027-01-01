@@ -121,7 +121,7 @@ export function recentContributions(
       label:
         (commit.committed_by || isMerge(commit) ? 'Commit ' : 'Decision on commit ') +
         (commit.address_number ? '#' + commit.address_number : shortHash(commit.hash)),
-      title: commitTitle(commit.message, commit.operation_count),
+      title: commitTitle(commit.message, commit.operation_count, commit.changed_paths),
       time: commit.committed_at,
       href: getProjectIdHistoryPath(projectId, {
         repositoryPath: getCanonicalRepositoryPath(pathname),

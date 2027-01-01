@@ -161,7 +161,11 @@ export function StatePageToolbar({
                     <code>{shortHash(headCommit.hash)}</code>
                   </Link>
                   <span>{versionStatus}</span>
-                  {headCommit.message?.trim() && <span>{commitTitle(headCommit.message)}</span>}
+                  {(headCommit.message?.trim() || headCommit.changed_paths) && (
+                    <span>
+                      {commitTitle(headCommit.message, undefined, headCommit.changed_paths)}
+                    </span>
+                  )}
                 </span>
               ) : null}
               <button type="button" onClick={onViewLatest} className={inspectionStyles.latest}>

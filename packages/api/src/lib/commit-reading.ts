@@ -1,3 +1,4 @@
+import { operationPaths } from '@t3x-dev/application';
 import type { SemanticContent } from '@t3x-dev/core';
 import {
   describeCommitV2,
@@ -34,6 +35,25 @@ function proposalMessage(graph: Pick<CommitRecord, 'proposal'>): string | null {
   if (intent.mode !== 'unspecified') return intent.value;
   const rationale = graph.proposal.predicate.rationale;
   return rationale.mode === 'unspecified' ? null : rationale.value;
+}
+
+/** Above this, a name made from the places would take more to send than it tells. */
+const NAMED_PATHS = 50;
+
+/**
+ * The places a commit without a message touched, so that a page can name it by them. Nothing is
+ * added to the record. An operation that touches no single place, or replaces the whole document,
+ * leaves the commit without a name.
+ */
+export function changedPaths(recorded: readonly unknown[]): string[] | undefined {
+  const edits = (recorded as Parameters<typeof operationPaths>[0]).filter(
+    (operation) => !('assert' in operation)
+  );
+  const places = edits.map((edit) => operationPaths([edit]));
+  const paths = [...new Set(places.flat())];
+  const whole = ['content', 'content/trees'];
+  const complete = places.every((place) => place.length && !place.some((at) => whole.includes(at)));
+  return complete && paths.length && paths.length <= NAMED_PATHS ? paths : undefined;
 }
 
 export function semanticContentFromTransitionState(
@@ -79,6 +99,8 @@ async function commitFields(
 ) {
   // Without its State, a row is a summary.
   const { state } = graph;
+  const message = proposalMessage(graph);
+  const paths = message?.trim() ? undefined : changedPaths(graph.effect.operations);
   const moves = state
     ? await commitMoves(
         db,
@@ -98,7 +120,8 @@ async function commitFields(
           content: orderContent(semanticContentFromTransitionState(state), order),
         }
       : {}),
-    message: proposalMessage(graph),
+    message,
+    ...(paths ? { changed_paths: paths } : {}),
     ...(moves.length
       ? {
           moves: moves.map(({ from, to }) => ({
